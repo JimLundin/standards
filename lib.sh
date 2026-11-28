@@ -385,13 +385,17 @@ known() {
 
 # Verifying, fails the unit named second for each of the check's scopes,
 # which have no recorded pass, naming the key, and is true; it runs nothing.
+# Each such scope also gets a line `missing <scope> <unit> <key>`, with `-`
+# for an absent key, which the README names as the interface a queue reads.
 unproven() {
-	local check=$1 name=$2 scope
+	local check=$1 name=$2 scope key
 	shift 2
 	[ -n "$verify" ] || return 1
 	(($# > 0)) || return 0
 	for scope; do
-		line "$name" FAIL "no recorded pass of $scope under ${keys["$check $scope"]:-no key}"
+		key=${keys["$check $scope"]:-}
+		line "$name" FAIL "no recorded pass of $scope under ${key:-no key}"
+		printf 'missing %s %s %s\n' "$scope" "$name" "${key:--}"
 	done
 	failed+=("$name")
 }

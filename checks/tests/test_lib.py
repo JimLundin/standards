@@ -218,6 +218,20 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     assert workspace.runs() == 1
 
 
+def test_verify_prints_a_missing_line_for_each_unit_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = workspace.run("commit")
+    run = workspace.run("commit", "--verify")
+    missing = [line for line in run.lines if line.startswith("missing ")]
+    (absent,) = missing
+    word, scope, unit, key = absent.split(" ")
+    assert (word, scope, unit) == ("missing", ".", "absent")
+    assert len(key) == 40
+    assert f"{int(key, 16):040x}" == key
+
+
 def test_verify_passes_a_tree_whose_every_unit_passed(
     workspace: Workspace,
 ) -> None:
