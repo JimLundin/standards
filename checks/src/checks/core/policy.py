@@ -5,7 +5,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
 from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
-from checks.core.exceptions import EXCEPTIONS, exceptions_in, validate
+from checks.core.exceptions import EXCEPTIONS, Issue, exceptions_in, validate
 from checks.core.suppressions import suppressions, used_attributes
 from checks.core.values import (
     Inputs,
@@ -70,6 +70,19 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     )
 
 
+def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
+    return FrozenList(
+        Issue(
+            path,
+            (
+                "git ignores this tracked file, which hides it from the checks;"
+                " fix: stop ignoring it, or remove it from git"
+            ),
+        )
+        for path in options(arguments, "--ignored=")
+    )
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     language = operands(arguments)[0]
     snapshot = snapshot_of(arguments, inputs)
@@ -86,6 +99,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
         *drifted,
+        *ignored(arguments),
     )
     return summarized(
         FrozenList(f"{issue.path}: {issue.message}" for issue in issues)

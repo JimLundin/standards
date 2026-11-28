@@ -288,3 +288,15 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
     found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
     assert found[0].startswith("exceptions.toml (src/*, unused): names items")
     assert "src/a.ts" in found[0]
+
+
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
+    arguments = ("typescript", STD, "--ignored=src/dead.ts", "src/dead.ts")
+    outcome = run(arguments, inputs({"src/dead.ts": "export const a = 1;\n"}))
+    assert lines(outcome) == (
+        (
+            "src/dead.ts: git ignores this tracked file, which hides it from"
+            " the checks; fix: stop ignoring it, or remove it from git"
+        ),
+        "Found 1 issues",
+    )

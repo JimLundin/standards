@@ -173,9 +173,9 @@ if [ -f tsconfig.json ]; then
 		npx -y -p "typescript@${pins[TYPESCRIPT]}" tsc -p "$(native "$logs/tsconfig.json")"
 fi
 # Each knip run reads a config that `checks knip-config` writes from the
-# project's: `production` adds each `unused` exception's path as an ignore and
-# the standard's test files as ignored files, and `tests` adds only the
-# ignores. Production mode runs on the first, the default mode on the second.
+# project's: `production` adds each `unused` exception's path as an ignore,
+# the standard's test files as ignored files and each workspace's declared
+# entries in place of knip's defaults, and `tests` adds only the ignores. Production mode runs on the first, the default mode on the second.
 knip_written() {
 	local config
 	mkdir -p node_modules/.cache/standards
