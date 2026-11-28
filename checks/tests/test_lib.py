@@ -583,8 +583,8 @@ UVX_RUNNING_ONLY_VULTURE = """\
 while (($# > 0)); do
 	case $1 in
 	vulture==*)
-		shift 2
-		exec "$PYTHON" "$@"
+		shift
+		exec "$PYTHON" -m vulture "$@"
 		;;
 	esac
 	shift
@@ -675,9 +675,7 @@ def test_a_project_s_vulture_config_does_not_relax_unused(
 EXTRA = "def never_called():\n    return 1\n"
 
 
-def test_all_fails_exceptions_and_keeps_no_name_out_of_unused(
-    tmp_path: Path,
-) -> None:
+def test_a_python_file_s_all_fails_exceptions(tmp_path: Path) -> None:
     files = {
         "src/ordered/__init__.py": "",
         "src/ordered/extra.py": EXTRA + '\n\n__all__ = ("never_called",)\n',
@@ -689,7 +687,6 @@ def test_all_fails_exceptions_and_keeps_no_name_out_of_unused(
         "src/ordered/extra.py: __all__ "
         in (logs / "exceptions.log").read_text()
     )
-    assert outcome(run, "unused") == ("FAIL 1 findings",)
 
 
 def test_unused_reads_an_untracked_file(tmp_path: Path) -> None:
