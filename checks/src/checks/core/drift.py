@@ -287,6 +287,13 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         yield from basedpyright_drift(
             table(lookup(standard, "tool.basedpyright")), basedpyright
         )
+    if "vulture" in table(project.get("tool")):
+        yield drift(
+            path,
+            "tool.vulture",
+            "tool.vulture would take code out of unused, and vulture never reads it",
+            "remove tool.vulture",
+        )
     yield from missing(
         path,
         "tool.pytest.addopts",

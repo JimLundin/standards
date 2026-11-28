@@ -290,6 +290,19 @@ def test_python_project_that_weakens_every_check() -> None:
     )
 
 
+def test_a_python_project_s_vulture_config_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT
+        + '[tool.vulture]\nignore_names = ["_never_called"]\n',
+        "tests/conftest.py": STANDARD_CONFTEST,
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+        "pyproject.toml",
+        "tool.vulture",
+        "tool.vulture would take code out of unused, and vulture never reads it; fix: remove tool.vulture",
+    ))
+
+
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
     standards = {"python/pyproject.toml": "", "python/conftest.py": ""}
     assert (

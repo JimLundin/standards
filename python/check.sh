@@ -80,7 +80,7 @@ measured() {
 unused_findings() {
 	local side=$1 findings status
 	shift
-	findings=$(uvx -q --python 3.15 "vulture==${pins[VULTURE]}" "$@" 2>&1)
+	findings=$(uvx -q --python 3.15 "vulture==${pins[VULTURE]}" --config "$config" "$@" 2>&1)
 	status=$?
 	if ((status != 0 && status != 3)); then
 		echo "$findings"

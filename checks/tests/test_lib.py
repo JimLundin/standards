@@ -647,6 +647,18 @@ def test_no_finding_left_after_the_excepted_files_passes(
     assert python_check(tmp_path, files) == ("ok 0 findings",)
 
 
+def test_a_project_s_vulture_config_does_not_relax_unused(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": "from app.library import helper\n\nhelper()\n",
+        "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
 def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
     files = {
         "app/__init__.py": "",
