@@ -7,7 +7,7 @@ arguments "$@"
 cd "$project" || exit 2
 begin typescript
 # The standard's own part holds the fixture trees of its S1 harness, which
-# typescript_fixtures.py checks as projects of their own and whose breaking
+# test_typescript_fixtures.py checks as projects of their own and whose breaking
 # trees break rules on purpose, and the oxlint-plugins package, a part of its
 # own, so its checks leave them out.
 foreign=()
