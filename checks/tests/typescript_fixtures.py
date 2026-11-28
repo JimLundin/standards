@@ -355,6 +355,60 @@ def test_a_knip_production_entry_naming_one_file_passes_exceptions(
     ].findings
 
 
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    dead = "packages/core/src/dead.ts"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            ".gitignore": f"node_modules/\n{dead}\n",
+            dead: "export const dead = 1;\n",
+        },
+    )
+    _ = git(project, "add", "-f", dead)
+    _ = git(project, "commit", "-q", "-m", "ignored")
+    run = fixtures.run("commit", project)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert f"{dead}: git ignores" in exceptions.findings
+
+
+CLI = FrozenOrderedDict({
+    "src/cli.ts": (
+        'import { Effect } from "effect";\n'
+        'import { shout } from "./extra.ts";\n'
+        "\n"
+        'Effect.runSync(Effect.sync(() => shout("Ada")));\n'
+    ),
+    "src/extra.ts": (
+        "export const shout = (text: string): string => text.toUpperCase();\n"
+    ),
+})
+KNIP = (FIXTURES / COMPLIANT / "knip.json").read_text()
+
+
+def test_a_default_entry_nothing_declares_fails_unused(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=CLI)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    assert re.search(r"^src/extra\.ts", unused.findings, re.MULTILINE)
+
+
+def test_a_declared_entry_keeps_its_file_and_imports(
+    fixtures: Fixtures,
+) -> None:
+    declared = KNIP.replace("{", '{\n  "entry": ["src/cli.ts!"],', 1)
+    assert declared != KNIP
+    run = fixtures.check("commit", files={**CLI, "knip.json": declared})
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert run.units["unused"].outcome == "ok", run.units["unused"].findings
+
+
 def exporting_every_source() -> str:
     path = FIXTURES / COMPLIANT / "packages/core/package.json"
     export = '"./welcome": "./src/welcome.tsx"'

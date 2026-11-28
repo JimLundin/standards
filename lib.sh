@@ -497,7 +497,10 @@ release_versions() {
 }
 
 policy() {
-	checks policy "$language" "$(native "$home")" "$@" "${tracked[@]}"
+	local ignored
+	mapfile -t ignored < <(git ls-files -ci --exclude-standard)
+	checks policy "$language" "$(native "$home")" "$@" \
+		"${ignored[@]/#/--ignored=}" "${tracked[@]}"
 }
 
 # The exceptions unit runs policy, or the language's command named first,

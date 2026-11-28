@@ -23,6 +23,8 @@ from checks.core.values import (
 )
 
 CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
+MANIFEST = "package.json"
+ROOT = "."
 CACHE = "node_modules/.cache/standards"
 WRITTEN = FrozenOrderedDict({
     "production": f"{CACHE}/knip.json",
@@ -113,20 +115,56 @@ def excepted(exceptions: Exceptions) -> FrozenList[str]:
     )
 
 
-def tests_config(
-    config: Mapping[str, object], exceptions: Exceptions
-) -> Mapping[str, object]:
+def tests_config(inputs: Inputs) -> Mapping[str, object]:
+    config = config_of(inputs.texts).fields
     return {
         **config,
-        "ignore": [*patterns(config.get("ignore")), *excepted(exceptions)],
+        "ignore": [
+            *patterns(config.get("ignore")),
+            *excepted(exceptions_in(inputs)),
+        ],
     }
 
 
-def production_config(
-    config: Mapping[str, object], exceptions: Exceptions
+def listed(manifest: Mapping[str, object]) -> FrozenList[str]:
+    value = manifest.get(WORKSPACES)
+    return FrozenList(
+        pattern.removeprefix("./")
+        for pattern in strings(value) or strings(table(value).get("packages"))
+        if not pattern.startswith("!")
+    )
+
+
+def declared_entries(
+    config: Mapping[str, object], manifest: Mapping[str, object]
 ) -> Mapping[str, object]:
+    workspaces = table(config.get(WORKSPACES))
     return {
-        **tests_config(config, exceptions),
+        **{pattern: {ENTRY: []} for pattern in listed(manifest)},
+        **{
+            name: {ENTRY: [*patterns(table(workspace).get(ENTRY))]}
+            for name, workspace in workspaces.items()
+        },
+        ROOT: {
+            ENTRY: [
+                *patterns(config.get(ENTRY)),
+                *patterns(table(workspaces.get(ROOT)).get(ENTRY)),
+            ]
+        },
+    }
+
+
+def production_config(inputs: Inputs) -> Mapping[str, object]:
+    config = config_of(inputs.texts).fields
+    return {
+        **{
+            key: value
+            for key, value in tests_config(inputs).items()
+            if key != ENTRY
+        },
+        WORKSPACES: declared_entries(
+            config, parse_json(inputs.texts.get(MANIFEST))
+        ),
         "includeEntryExports": True,
         "ignoreFiles": [
             *patterns(config.get("ignoreFiles")),
@@ -142,14 +180,12 @@ CONFIGURED = FrozenOrderedDict({
 
 
 def request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((*CONFIGS, EXCEPTIONS)))
+    return Request(FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)))
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     written = WRITTEN[arguments[0]]
-    config = CONFIGURED[arguments[0]](
-        config_of(inputs.texts).fields, exceptions_in(inputs)
-    )
+    config = CONFIGURED[arguments[0]](inputs)
     return Outcome(
         FrozenList((written,)),
         writes=FrozenOrderedDict({written: json.dumps(config)}),
