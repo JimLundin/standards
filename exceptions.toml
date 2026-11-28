@@ -4,7 +4,8 @@
 # clippy::shadow_reuse, lint/eslint/no-restricted-globals, PUR003 or
 # PUR001:attrs for one module), "mutation", "comment" (a source file whose
 # comments explain what its code can't be reshaped to say), "unused" (with
-# optional names = ["Class.method"] to cover only those items), "api"
+# optional names = ["Class.method"] to cover only those items, or on one
+# package.json names = ["wasm-pack"] for its binaries and dependencies), "api"
 # (a Rust file whose public items may take more than data), "shell" (a Rust
 # shell file whose functions may make more decisions, or Cargo.toml for the
 # shell's share of them), "box" (a Rust core file that may use Box, Rc or
