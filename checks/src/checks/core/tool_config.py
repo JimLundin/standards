@@ -14,8 +14,10 @@ from checks.core.exceptions import (
     ExceptionEntry,
     exceptions_in,
     kind,
+    named,
     oxlint_rule,
 )
+from checks.core.sides import SIDES, side_of, tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -23,24 +25,34 @@ from checks.core.values import (
     absolute,
     listing,
     matches,
+    operands,
+    option,
     parse_json,
     posix,
     strings,
     table,
+    text,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 
+TEST_IGNORES = FrozenList((
+    "assert",
+    "implicit-namespace-package",
+    "magic-value-comparison",
+))
+
+
 def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict()
+    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
+        (glob, TEST_IGNORES) for glob in tests_of("python")
+    )
     for entry in exceptions_in(inputs).entries:
         if kind("python", entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
             rules |= {entry.path: FrozenList((*known, entry.rule))}
-    if not rules:
-        return Outcome()
     pairs = ", ".join(
         f"{json.dumps(path)} = {json.dumps(list(names))}"
         for path, names in rules.items()
@@ -187,24 +199,64 @@ def drops(entry: ExceptionEntry, finding: Finding) -> bool:
     )
 
 
-def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
+def bound(node: ast.AST) -> tuple[int, str] | None:
+    match node:
+        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
+            return node.lineno, node.name
+        case ast.Name(ctx=ast.Store()):
+            return node.lineno, node.id
+        case ast.Attribute(ctx=ast.Store()):
+            return node.lineno, node.attr
+        case ast.alias():
+            return node.lineno, (node.asname or node.name).partition(".")[0]
+        case ast.arg():
+            return node.lineno, node.arg
+        case _:
+            return None
+
+
+def items(text: str) -> FrozenList[str]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return FrozenList()
+    found = scopes(text)
     return FrozenList(
-        entry for entry in entries if entry.names and entry.rule == UNUSED
+        qualified(found, *binding)
+        for node in ast.walk(tree)
+        if (binding := bound(node))
     )
 
 
 def stale(
-    entry: ExceptionEntry, findings: Sequence[Finding], read: Sequence[str]
+    entry: ExceptionEntry,
+    findings: Sequence[Finding],
+    arguments: Sequence[str],
+    texts: Mapping[str, str],
 ) -> FrozenList[str]:
-    if not any(matches(posix(file), entry.path) for file in read):
+    side = SIDES.get(option(arguments, "--side="))
+    covered = FrozenList(
+        path
+        for file in operands(arguments)
+        if matches(path := posix(file), entry.path)
+    )
+    here = FrozenList(path for path in covered if side_of(path) == side)
+    if not here:
         return FrozenList()
+    defined_here = FrozenList(
+        item for path in here for item in items(text(texts, path))
+    )
+    defined = FrozenList(
+        item for path in covered for item in items(text(texts, path))
+    )
     return FrozenList(
         (
             f"{EXCEPTIONS} ({entry.path}): unused name `{name}` matches no"
             " finding; fix: remove it from `names`"
         )
         for name in entry.names
-        if not any(
+        if (name in defined_here or name not in defined)
+        and not any(
             finding.item == name and matches(finding.file, entry.path)
             for finding in findings
         )
@@ -226,7 +278,7 @@ def filter_vulture(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         + FrozenList(
             line
             for entry in named(entries)
-            for line in stale(entry, findings, arguments)
+            for line in stale(entry, findings, arguments, inputs.texts)
         )
     )
 
@@ -235,7 +287,7 @@ def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
     entries = named(exceptions_in(inputs).entries)
     covered = FrozenList(
         file
-        for file in arguments
+        for file in operands(arguments)
         if any(matches(posix(file), entry.path) for entry in entries)
     )
     return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
