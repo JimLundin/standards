@@ -1,4 +1,5 @@
 import json
+from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -46,6 +47,12 @@ def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
         )
         for path, key, problem in entries
     )
+    assert_each_names_the_fix(found)
+    return found
+
+
+def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
+    found = FrozenList(starmap(Issue, entries))
     assert_each_names_the_fix(found)
     return found
 
@@ -296,10 +303,9 @@ def test_a_python_project_s_vulture_config_is_drift() -> None:
         + '[tool.vulture]\nignore_names = ["_never_called"]\n',
         "tests/conftest.py": STANDARD_CONFTEST,
     }
-    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == refused((
         "pyproject.toml",
-        "tool.vulture",
-        "tool.vulture would take code out of unused, and vulture never reads it; fix: remove tool.vulture",
+        "tool.vulture would take code out of unused, and vulture never reads it; fix: remove tool.vulture, or name the items it kept in an `unused` exception",
     ))
 
 
@@ -311,9 +317,8 @@ def test_a_python_file_s_all_is_drift() -> None:
             'def never_called():\n    return 1\n\n\n__all__ = ("never_called",)\n'
         ),
     }
-    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == refused((
         "src/ordered/extra.py",
-        "__all__",
         "__all__ would keep its names out of unused; fix: remove __all__, or name a library's public items in an `unused` exception",
     ))
 
@@ -327,10 +332,9 @@ def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
     return FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
 
 
-def alias_issue(path: str, name: str, alias: str) -> tuple[str, str, str]:
+def alias_issue(path: str, name: str, alias: str) -> tuple[str, str]:
     return (
         path,
-        "import-alias",
         f"`{name} as {alias}` would keep {name} out of unused; fix: import it without `as`, or name a library's public items in an `unused` exception",
     )
 
@@ -340,17 +344,40 @@ def test_a_redundant_alias_in_a_package_s_init_is_drift() -> None:
     found = alias_drift(
         path, "from .extra import never_called as never_called\n"
     )
-    assert found == issues(alias_issue(path, "never_called", "never_called"))
+    assert found == refused(alias_issue(path, "never_called", "never_called"))
 
 
 def test_a_redundant_alias_of_a_module_is_drift() -> None:
     found = alias_drift("src/ordered/extra.py", "import json as json\n")
-    assert found == issues(alias_issue("src/ordered/extra.py", "json", "json"))
+    assert found == refused(alias_issue("src/ordered/extra.py", "json", "json"))
 
 
-def test_a_renaming_alias_is_not_drift() -> None:
-    found = alias_drift("src/ordered/extra.py", "import json as encoding\n")
-    assert found == issues()
+def test_a_renaming_alias_in_a_package_s_init_is_refused() -> None:
+    path = "src/ordered/__init__.py"
+    found = alias_drift(path, "from .extra import never_called as nc\n")
+    assert found == refused(alias_issue(path, "never_called", "nc"))
+
+
+def test_a_renaming_alias_of_a_module_in_a_package_s_init_is_refused() -> None:
+    found = alias_drift("__init__.py", "import json as encoding\n")
+    assert found == refused(alias_issue("__init__.py", "json", "encoding"))
+
+
+def test_a_renaming_alias_a_package_s_init_reads_is_not_drift() -> None:
+    found = alias_drift(
+        "src/ordered/__init__.py",
+        (
+            "from collections.abc import Set as AbstractSet\n\n\n"
+            "class Ordered(AbstractSet[int]):\n    pass\n"
+        ),
+    )
+    assert found == refused()
+
+
+def test_a_renaming_alias_outside_a_package_s_init_is_not_drift() -> None:
+    for path in ("src/ordered/extra.py", "src/ordered/not__init__.py"):
+        found = alias_drift(path, "import json as encoding\n")
+        assert found == refused()
 
 
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
@@ -972,25 +999,22 @@ def test_typescript_project_that_weakens_every_check() -> None:
             "arbitrary.fast",
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
+    ) + refused(
         (
             "knip.jsonc",
-            "ignore:dist/**",
-            "ignore sets `dist/**`, which takes files out of the dead-code checks; fix: remove it",
+            "ignore sets `dist/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
         ),
         (
             "knip.jsonc",
-            "ignore:gen/**",
-            "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
+            "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
         ),
         (
             "knip.jsonc",
-            "ignoreDependencies:lodash",
-            "ignoreDependencies sets `lodash`, which takes files out of the dead-code checks; fix: remove it",
+            "ignoreDependencies sets `lodash`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
         ),
         (
             "knip.jsonc",
-            "other:x",
-            "other sets `x`, which takes files out of the dead-code checks; fix: remove it",
+            "other sets `x`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
         ),
     )
 
@@ -1085,10 +1109,9 @@ def test_typescript_knip_json_is_checked() -> None:
         "vitest.config.ts": KEPT_RUNS,
     }
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues((
+    assert tuple(found) == refused((
         "knip.json",
-        "ignore:gen/**",
-        "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
+        "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
 
 

@@ -1,6 +1,8 @@
 import json
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -10,6 +12,7 @@ from checks.core.exceptions import (
     UNUSED,
     Exceptions,
     exceptions_in,
+    named,
     rule_covers,
 )
 from checks.core.sides import tests_of
@@ -18,6 +21,8 @@ from checks.core.values import (
     Outcome,
     Request,
     is_list,
+    listing,
+    matches,
     parse_json,
     strings,
     table,
@@ -37,6 +42,12 @@ DECLARED = FrozenList(("$schema", ENTRY, WORKSPACES))
 WILDCARDS = "*?[{("
 PRODUCTION = "!"
 REMOVE = "remove it"
+IGNORED = FrozenList(("ignoreBinaries", "ignoreDependencies"))
+IGNORED_KEYS = "|".join(IGNORED)
+UNUSED_IGNORE = re.compile(
+    rf"^(\S+) +Remove from \S+(?: → (.+?))? → ({IGNORED_KEYS}) *$"
+)
+ROOT_HINT = "(root)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +142,68 @@ def excepted(exceptions: Exceptions) -> FrozenList[str]:
     )
 
 
-def tests_config(inputs: Inputs) -> Mapping[str, object]:
+def workspace_of(path: str) -> str:
+    return str(PurePosixPath(path).parent)
+
+
+def manifests(exceptions: Exceptions) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (workspace_of(entry.path), entry.path)
+        for entry in named(exceptions.entries)
+        if PurePosixPath(entry.path).name == MANIFEST
+    )
+
+
+def named_items(
+    exceptions: Exceptions,
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    return FrozenOrderedDict(
+        (
+            workspace,
+            FrozenList(
+                dict.fromkeys(
+                    name
+                    for entry in named(exceptions.entries)
+                    if workspace_of(entry.path) == workspace
+                    for name in entry.names
+                )
+            ),
+        )
+        for workspace in manifests(exceptions)
+    )
+
+
+def depth(pattern: str) -> int:
+    return len(pattern.split("/"))
+
+
+def covering(
+    workspaces: Mapping[str, object], workspace: str
+) -> Mapping[str, object]:
+    if workspace in workspaces:
+        return table(workspaces[workspace])
+    keys = sorted(
+        (key for key in workspaces if matches(workspace, key)), key=depth
+    )
+    return table(workspaces[keys[-1]]) if keys else {}
+
+
+def with_names(
+    workspaces: Mapping[str, object], items: Mapping[str, Sequence[str]]
+) -> Mapping[str, object]:
+    return {
+        **workspaces,
+        **{
+            workspace: {
+                **covering(workspaces, workspace),
+                **{key: [*names] for key in IGNORED},
+            }
+            for workspace, names in items.items()
+        },
+    }
+
+
+def ignored(inputs: Inputs) -> Mapping[str, object]:
     config = config_of(inputs.texts).fields
     return {
         **config,
@@ -139,6 +211,23 @@ def tests_config(inputs: Inputs) -> Mapping[str, object]:
             *patterns(config.get("ignore")),
             *excepted(exceptions_in(inputs)),
         ],
+    }
+
+
+def tests_config(inputs: Inputs) -> Mapping[str, object]:
+    config = ignored(inputs)
+    items = named_items(exceptions_in(inputs))
+    if not items:
+        return config
+    if WORKSPACES in config:
+        return {
+            **config,
+            WORKSPACES: with_names(table(config[WORKSPACES]), items),
+        }
+    root = {ENTRY: config[ENTRY]} if ENTRY in config else {}
+    return {
+        **{key: value for key, value in config.items() if key != ENTRY},
+        WORKSPACES: with_names({ROOT: root}, items),
     }
 
 
@@ -174,12 +263,11 @@ def production_config(inputs: Inputs) -> Mapping[str, object]:
     config = config_of(inputs.texts).fields
     return {
         **{
-            key: value
-            for key, value in tests_config(inputs).items()
-            if key != ENTRY
+            key: value for key, value in ignored(inputs).items() if key != ENTRY
         },
-        WORKSPACES: declared_entries(
-            config, parse_json(inputs.texts.get(MANIFEST))
+        WORKSPACES: with_names(
+            declared_entries(config, parse_json(inputs.texts.get(MANIFEST))),
+            named_items(exceptions_in(inputs)),
         ),
         "includeEntryExports": True,
         "ignoreFiles": [
@@ -205,4 +293,34 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return Outcome(
         FrozenList((written,)),
         writes=FrozenOrderedDict({written: json.dumps(config)}),
+    )
+
+
+def stale_request(_: Sequence[str], _inputs: Inputs) -> Request:
+    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
+
+
+def stale(_: Sequence[str], inputs: Inputs) -> Outcome:
+    hints = FrozenList(
+        (
+            found[1],
+            ROOT if found[2] in {None, ROOT_HINT} else found[2],
+            found[3],
+        )
+        for line in inputs.stdin.splitlines()
+        if (found := UNUSED_IGNORE.match(line))
+    )
+    paths = manifests(exceptions_in(inputs))
+    return listing(
+        FrozenList(
+            (
+                f"{EXCEPTIONS} ({paths.get(workspace, workspace)}): unused"
+                f" name `{name}` matches no finding; fix: remove it from"
+                " `names`"
+            )
+            for name, workspace in dict.fromkeys(
+                (name, workspace) for name, workspace, _ in hints
+            )
+            if all((name, workspace, key) in hints for key in IGNORED)
+        )
     )

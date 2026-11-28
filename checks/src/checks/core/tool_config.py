@@ -212,13 +212,20 @@ def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
 
 
 def run_by_pytest(finding: Finding) -> bool:
-    name = finding.item.rpartition(".")[2]
+    *owners, name = finding.item.split(".")
+    in_classes = all(owner.startswith("Test") for owner in owners)
     match finding.kind:
         case "class":
-            named = name.startswith("Test")
-        case "function" | "method":
+            named = in_classes and name.startswith("Test")
+        case "function":
+            named = not owners and (
+                name.startswith("test_") or name in PYTEST_HOOKS["function"]
+            )
+        case "method":
             named = (
-                name.startswith("test_") or name in PYTEST_HOOKS[finding.kind]
+                bool(owners)
+                and in_classes
+                and (name.startswith("test_") or name in PYTEST_HOOKS["method"])
             )
         case _:
             named = False
@@ -321,7 +328,8 @@ def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
     covered = FrozenList(
         file
         for file in operands(arguments)
-        if any(matches(posix(file), entry.path) for entry in entries)
+        if collected(path := posix(file))
+        or any(matches(path, entry.path) for entry in entries)
     )
     return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
 

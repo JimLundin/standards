@@ -8,6 +8,7 @@ dependencies = [
     "tree-sitter>=0.27.0",
     "tree-sitter-rust>=0.24.2",
     "tree-sitter-typescript>=0.23.2",
+    "vulture",
 ]
 
 [build-system]
@@ -34,7 +35,7 @@ root_package = "checks"
 name = "core is the bottom layer"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "notes", "git", "core"]
+layers = ["(__main__)", "shell", "unused", "notes", "git", "core"]
 exhaustive = true
 
 [tool.pytest]

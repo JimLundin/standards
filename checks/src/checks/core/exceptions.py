@@ -2,6 +2,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from itertools import starmap
+from pathlib import PurePosixPath
 lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
@@ -34,6 +35,8 @@ PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
 OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
 OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+MANIFEST = "package.json"
+KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
 
 
 def rule_covers(excepted: str, found: str) -> bool:
@@ -229,14 +232,39 @@ def invalidity(
     )
     if entry.names and typescript is not None:
         return (
-            "names items, which only Python's unused checks read, and its"
-            f" path covers `{typescript}`; fix: narrow the path to Python"
-            " files, or remove `names`"
+            "names items, which only Python's unused checks and knip's"
+            f" package.json checks read, and its path covers `{typescript}`;"
+            " fix: narrow the path to Python files or one package.json, or"
+            " remove `names`"
         )
+    manifests = FrozenList(
+        file for file in matched if PurePosixPath(file).name == MANIFEST
+    )
+    if entry.names and manifests:
+        return manifest_names(entry, manifests)
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
     ):
         return "no matching #[expect] attribute; fix: remove the entry"
+    return ""
+
+
+def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
+    if manifests != (entry.path,):
+        covered = ", ".join(f"`{file}`" for file in manifests)
+        return (
+            "names a package.json's binaries and dependencies, which knip"
+            f" ignores in one workspace, and its path covers {covered}; fix:"
+            " point the path at one package.json"
+        )
+    pattern = next(
+        (name for name in entry.names if KNIP_PATTERN.search(name)), None
+    )
+    if pattern is not None:
+        return (
+            f"names `{pattern}`, which knip reads as a pattern; fix: name the"
+            " binary or dependency exactly"
+        )
     return ""
 
 

@@ -5,6 +5,7 @@ tier step, since its npm install needs Node and the network; a name without
 the `test_` prefix keeps it out of the test unit.
 """
 
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.values import parse_json
 from tests.helpers import STANDARDS
 from tests.test_lib import git
 
@@ -283,6 +285,74 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions(
     assert "names items" in exceptions.findings
 
 
+DEPENDENCIES = FrozenList(("dependencies", "devDependencies"))
+
+
+def piped(manifest: str) -> FrozenOrderedDict[str, str]:
+    fields = parse_json((FIXTURES / COMPLIANT / manifest).read_text())
+    keys = FrozenList(fields)
+    at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
+    piping = {
+        **{key: fields[key] for key in keys[:at]},
+        "scripts": {"pipe": "wasm-pack build ../crates/web"},
+        **{key: fields[key] for key in keys[at:]},
+    }
+    return FrozenOrderedDict({manifest: f"{json.dumps(piping, indent=2)}\n"})
+
+
+def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({
+        "exceptions.toml": (
+            "[[exception]]\n"
+            f'path = "{path}"\n'
+            'rule = "unused"\n'
+            'reason = "a Rust tool installed outside npm"\n'
+            f"names = {names}\n"
+        )
+    })
+
+
+def test_a_script_running_an_unlisted_binary_fails_unused_tests_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("step", files=piped("package.json"))
+    unused_tests = run.units["unused-tests"]
+    assert unused_tests.outcome == "FAIL"
+    assert re.search(
+        r"^wasm-pack +package\.json", unused_tests.findings, re.MULTILINE
+    )
+
+
+def test_an_unused_exception_naming_a_binary_on_package_json_covers_it(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        **piped("package.json"),
+        **named_exception("package.json", '["wasm-pack"]'),
+    }
+    run = fixtures.check("step", files=files)
+    assert run.failing() == {}
+
+
+def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
+    fixtures: Fixtures,
+) -> None:
+    manifest = "packages/core/package.json"
+    files = {
+        **piped(manifest),
+        **named_exception(manifest, '["wasm-pack", "cargo"]'),
+    }
+    run = fixtures.check("step", files=files)
+    unused_tests = run.units["unused-tests"]
+    assert unused_tests.outcome == "FAIL"
+    assert (
+        f"exceptions.toml ({manifest}): unused name `cargo` matches no"
+        " finding; fix: remove it from `names`"
+    ) in unused_tests.findings
+    assert "`wasm-pack`" not in unused_tests.findings
+    assert "Unlisted binaries" not in unused_tests.findings
+
+
 def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
     run = fixtures.check("commit", files=HELPER)
     assert "unused" in run.units
@@ -355,6 +425,26 @@ def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
     exceptions = run.units["exceptions"]
     assert exceptions.outcome == "FAIL"
     assert named in exceptions.findings
+
+
+def test_a_drift_exception_no_longer_allows_a_knip_ignore(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/casing.ts"
+    files = {
+        **casing("upper", 'upper("Ada")'),
+        "knip.json": f'{{ "ignore": ["{path}"] }}\n',
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "knip.json"\n'
+            f'rule = "drift:ignore:{path}"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert f"knip.json: ignore sets `{path}`" in exceptions.findings
 
 
 def test_a_knip_production_entry_naming_one_file_passes_exceptions(

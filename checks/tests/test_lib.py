@@ -4,7 +4,6 @@ import os
 import select
 import signal
 import subprocess
-import sys
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from typing import IO
@@ -216,6 +215,20 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     (suite,) = outcome(run, "absent-suite")
     assert suite.startswith("FAIL no recorded pass of absent-suite under ")
     assert workspace.runs() == 1
+
+
+def test_verify_prints_a_missing_line_for_each_unit_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = workspace.run("commit")
+    run = workspace.run("commit", "--verify")
+    missing = [line for line in run.lines if line.startswith("missing ")]
+    (absent,) = missing
+    word, scope, unit, key = absent.split(" ")
+    assert (word, scope, unit) == ("missing", ".", "absent")
+    assert len(key) == 40
+    assert f"{int(key, 16):040x}" == key
 
 
 def test_verify_passes_a_tree_whose_every_unit_passed(
@@ -578,18 +591,7 @@ def test_a_wrapper_the_caller_set_starts_no_server(tmp_path: Path) -> None:
     assert not (tmp_path / "calls").exists()
 
 
-UVX_RUNNING_ONLY_VULTURE = """\
-#!/usr/bin/env bash
-while (($# > 0)); do
-	case $1 in
-	vulture==*)
-		shift 2
-		exec "$PYTHON" "$@"
-		;;
-	esac
-	shift
-done
-"""
+UVX_RUNNING_NOTHING = "#!/bin/sh\n"
 LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
 USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
 
@@ -613,7 +615,7 @@ def python_run(
     write(project, untracked)
     uvx = tmp_path / "bin/uvx"
     uvx.parent.mkdir()
-    _ = uvx.write_text(UVX_RUNNING_ONLY_VULTURE, newline="\n")
+    _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
     uvx.chmod(0o755)
     done = subprocess.run(
         ("bash", str(STANDARDS / "python/check.sh"), "commit", "--no-cache"),
@@ -624,7 +626,6 @@ def python_run(
         env={
             **os.environ,
             "PATH": f"{uvx.parent}:{os.environ['PATH']}",
-            "PYTHON": sys.executable,
             "STANDARDS_CACHE": str(tmp_path / "cache"),
         },
     )
@@ -725,6 +726,64 @@ def test_a_test_function_pytest_never_collects_fails_unused_tests(
     }
     run = python_run(tmp_path, files, {})
     assert outcome(run, "unused-tests") == ("FAIL 1 findings",)
+
+
+NOQA_IN_STRINGS = """\
+MARKER = "# noqa"
+
+
+def quiet(marker: str = "# noqa") -> str:
+    return marker
+"""
+
+
+def test_a_noqa_inside_a_string_hides_nothing_from_unused(
+    tmp_path: Path,
+) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": NOQA_IN_STRINGS}
+    assert python_check(tmp_path, files) == ("FAIL 2 findings",)
+
+
+def test_a_dead_private_variable_fails_unused(tmp_path: Path) -> None:
+    files = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/extra.py": "_PRIVATE_DEAD = 1\n",
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+IGNORED_ARGUMENTS = """\
+def handle(_event: int, _: int) -> int:
+    return 1
+
+
+_ = handle(1, 2)
+"""
+
+
+def test_an_underscore_argument_passes_unused(tmp_path: Path) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": IGNORED_ARGUMENTS}
+    assert python_check(tmp_path, files) == ("ok 0 findings",)
+
+
+UNCOLLECTED_TESTS = """\
+class Helper:
+    def test_method(self):
+        pass
+
+
+def outer():
+    def test_inner():
+        pass
+"""
+
+
+def test_test_names_pytest_never_collects_fail_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {"tests/__init__.py": "", "tests/test_mod.py": UNCOLLECTED_TESTS}
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 4 findings",)
 
 
 def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:

@@ -185,11 +185,28 @@ knip_written() {
 		"$@" --config "$(native "$config")"
 }
 
-knip_findings="joined '^(Unused|Unlisted|Duplicate) [^(]+\([0-9]+\)'"
+# Only the default run prints knip's configuration hints, where knip names
+# each `ignoreBinaries` and `ignoreDependencies` entry that matched nothing.
+# `checks knip-stale` reads them and fails each name an `unused` exception
+# gives a `package.json` that knip used in neither list.
+knip_tests() {
+	local findings status stale
+	findings=$(knip_written tests 2>&1)
+	status=$?
+	echo "$findings"
+	stale=$(sed 's/\x1b\[[0-9;]*m//g' <<<"$findings" | checks knip-stale) || return 1
+	[ -z "$stale" ] || {
+		echo "$stale"
+		return 1
+	}
+	return "$status"
+}
+
+knip_findings="joined '^(Unused|Unlisted|Duplicate) [^(]+\([0-9]+\)|unused name \`[^\`]+\`'"
 if [ -f package.json ]; then
 	unit unused "$knip_findings" knip_written production --production
 	if at_least step; then
-		unit unused-tests "$knip_findings" knip_written tests
+		unit unused-tests "$knip_findings" knip_tests
 	fi
 fi
 # vitest runs on the project's own config, a vitest.config.* or the
