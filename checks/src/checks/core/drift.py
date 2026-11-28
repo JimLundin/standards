@@ -275,6 +275,19 @@ def layered(data: Mapping[str, object]) -> bool:
     )
 
 
+def binds_all(text: str) -> bool:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    return any(
+        isinstance(node, ast.Name)
+        and node.id == "__all__"
+        and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(tree)
+    )
+
+
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
     standard = snapshot.standard_toml("python/pyproject.toml")
@@ -294,6 +307,16 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
             "tool.vulture would take code out of unused, and vulture never reads it",
             "remove tool.vulture",
         )
+    yield from (
+        drift(
+            file,
+            "__all__",
+            "__all__ would keep its names out of unused",
+            "remove __all__, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw")) and binds_all(text)
+    )
     yield from missing(
         path,
         "tool.pytest.addopts",

@@ -31,7 +31,7 @@ ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
 	ruff_config=()
 fi
-mapfile -t sources < <(git ls-files '*.py' '*.pyw')
+mapfile -t sources < <(listed '*.py' '*.pyw')
 source_files=()
 test_files=()
 if ((${#sources[@]} > 0)); then
@@ -80,7 +80,9 @@ measured() {
 unused_findings() {
 	local side=$1 findings status
 	shift
-	findings=$(uvx -q --python 3.15 "vulture==${pins[VULTURE]}" --config "$config" "$@" 2>&1)
+	findings=$(uvx -q --python 3.15 --from "vulture==${pins[VULTURE]}" python -c 'import vulture.core as core
+core.Vulture.visit_Assign = lambda _vulture, _node: None
+core.main()' --config "$config" "$@" 2>&1)
 	status=$?
 	if ((status != 0 && status != 3)); then
 		echo "$findings"

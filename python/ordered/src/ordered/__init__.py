@@ -1,25 +1,10 @@
-from ._ordered import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-    OrderedCollection,
-    OrderedItemsView,
-    OrderedKeysView,
-    OrderedMapping,
-    OrderedSequence,
-    OrderedSet,
-    OrderedValuesView,
-)
-
-__all__ = (
-    "FrozenList",
-    "FrozenOrderedDict",
-    "FrozenOrderedSet",
-    "OrderedCollection",
-    "OrderedItemsView",
-    "OrderedKeysView",
-    "OrderedMapping",
-    "OrderedSequence",
-    "OrderedSet",
-    "OrderedValuesView",
-)
+from ._ordered import FrozenList as FrozenList
+from ._ordered import FrozenOrderedDict as FrozenOrderedDict
+from ._ordered import FrozenOrderedSet as FrozenOrderedSet
+from ._ordered import OrderedCollection as OrderedCollection
+from ._ordered import OrderedItemsView as OrderedItemsView
+from ._ordered import OrderedKeysView as OrderedKeysView
+from ._ordered import OrderedMapping as OrderedMapping
+from ._ordered import OrderedSequence as OrderedSequence
+from ._ordered import OrderedSet as OrderedSet
+from ._ordered import OrderedValuesView as OrderedValuesView

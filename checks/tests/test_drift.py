@@ -303,6 +303,21 @@ def test_a_python_project_s_vulture_config_is_drift() -> None:
     ))
 
 
+def test_a_python_file_s_all_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        "src/ordered/extra.py": (
+            'def never_called():\n    return 1\n\n\n__all__ = ("never_called",)\n'
+        ),
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+        "src/ordered/extra.py",
+        "__all__",
+        "__all__ would keep its names out of unused; fix: remove __all__, or name a library's public items in an `unused` exception",
+    ))
+
+
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
     standards = {"python/pyproject.toml": "", "python/conftest.py": ""}
     assert (
