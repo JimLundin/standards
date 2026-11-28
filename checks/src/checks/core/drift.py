@@ -110,6 +110,10 @@ def drift(path: str, key: str, problem: str, fix: str) -> Issue:
     )
 
 
+def refusal(path: str, problem: str, fix: str) -> Issue:
+    return Issue(path, f"{problem}; fix: {fix}")
+
+
 def missing(
     path: str, key: str, standard: Sequence[str], project: Sequence[str]
 ) -> Iterator[Issue]:
@@ -292,13 +296,21 @@ def binds_all(text: str) -> bool:
     )
 
 
-def redundant_aliases(text: str) -> Iterator[ast.alias]:
+def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
+    module = parsed(text)
+    read = FrozenOrderedSet(
+        node.id
+        for node in ast.walk(module)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    )
+    package = file.rpartition("/")[2] == "__init__.py"
     return (
         alias
-        for node in ast.walk(parsed(text))
+        for node in ast.walk(module)
         if isinstance(node, (ast.Import, ast.ImportFrom))
         for alias in node.names
         if alias.asname == alias.name
+        or (package and alias.asname and alias.asname not in read)
     )
 
 
@@ -315,16 +327,14 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
             table(lookup(standard, "tool.basedpyright")), basedpyright
         )
     if "vulture" in table(project.get("tool")):
-        yield drift(
+        yield refusal(
             path,
-            "tool.vulture",
             "tool.vulture would take code out of unused, and vulture never reads it",
-            "remove tool.vulture",
+            "remove tool.vulture, or name the items it kept in an `unused` exception",
         )
     yield from (
-        drift(
+        refusal(
             file,
-            "__all__",
             "__all__ would keep its names out of unused",
             "remove __all__, or name a library's public items in an `unused` exception",
         )
@@ -332,15 +342,14 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         if file.endswith((".py", ".pyw")) and binds_all(text)
     )
     yield from (
-        drift(
+        refusal(
             file,
-            "import-alias",
-            f"`{alias.name} as {alias.name}` would keep {alias.name} out of unused",
+            f"`{alias.name} as {alias.asname}` would keep {alias.name} out of unused",
             "import it without `as`, or name a library's public items in an `unused` exception",
         )
         for file, text in snapshot.project.items()
         if file.endswith((".py", ".pyw"))
-        for alias in redundant_aliases(text)
+        for alias in hiding_aliases(file, text)
     )
     yield from missing(
         path,
@@ -783,20 +792,21 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
     knip = config_of(snapshot.project)
     yield from (
-        drift(
+        refusal(
             knip.path,
-            f"{refusal.where}:{refusal.pattern}",
             (
-                f"{refusal.where} {refusal.problem} `{refusal.pattern}`,"
+                f"{found.where} {found.problem} `{found.pattern}`,"
                 " which takes files out of the dead-code checks"
             ),
-            refusal.fix,
+            (
+                f"{found.fix}, or, if they must stay out, an `unused`"
+                " exception for them with its reason"
+            ),
         )
-        for refusal in refusals(knip.fields, snapshot.files)
+        for found in refusals(knip.fields, snapshot.files)
     )
     if PNPM_WORKSPACE in snapshot.files:
-        yield drift(
-            PNPM_WORKSPACE,
+        yield refusal(
             PNPM_WORKSPACE,
             (
                 "declares pnpm workspaces, which knip reads in place of"

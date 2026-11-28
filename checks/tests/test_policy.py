@@ -1,4 +1,5 @@
 import json
+lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
@@ -325,3 +326,79 @@ def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
         ),
         "Found 1 issues",
     )
+
+
+def drift_excepted(
+    language: str, rule: str, texts: Mapping[str, str]
+) -> FrozenList[str]:
+    excepted = {"exceptions.toml": entry("**", rule), **texts}
+    files = tuple(path for path in texts if path != "exceptions.toml")
+    return lines(run((language, STD, *files), inputs(excepted)))
+
+
+def test_a_drift_exception_no_longer_allows_all() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:__all__",
+        {"src/extra.py": '__all__ = ("never_called",)\n'},
+    )
+    assert found == (
+        (
+            "src/extra.py: __all__ would keep its names out of unused; fix:"
+            " remove __all__, or name a library's public items in an `unused`"
+            " exception"
+        ),
+        "Found 1 issues",
+    )
+
+
+def test_a_drift_exception_no_longer_allows_an_import_alias() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:import-alias",
+        {"src/extra.py": "import json as json\n"},
+    )
+    assert found[0].startswith("src/extra.py: `json as json` would keep")
+    assert len(found) == 2
+
+
+def test_a_drift_exception_no_longer_allows_a_vulture_config() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:tool.vulture",
+        {"pyproject.toml": '[tool.vulture]\nignore_names = ["kept"]\n'},
+    )
+    assert found == (
+        (
+            "pyproject.toml: tool.vulture would take code out of unused, and"
+            " vulture never reads it; fix: remove tool.vulture, or name the"
+            " items it kept in an `unused` exception"
+        ),
+        "Found 1 issues",
+    )
+
+
+def test_a_drift_exception_no_longer_allows_a_knip_ignore() -> None:
+    found = knip_findings(
+        {"ignore": ["src/a.ts"]}, entry("knip.json", "drift:ignore:src/a.ts")
+    )
+    assert found == (
+        (
+            "knip.json: ignore sets `src/a.ts`, which takes files out of the"
+            " dead-code checks; fix: remove it, or, if they must stay out, an"
+            " `unused` exception for them with its reason"
+        ),
+        "Found 1 issues",
+    )
+    assert_lines_name_the_fix(found[:1])
+
+
+def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
+    texts = {
+        "knip.json": "{}",
+        "exceptions.toml": entry("**", "drift:pnpm-workspace.yaml"),
+    }
+    files = (*KNIP_FILES, "pnpm-workspace.yaml")
+    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    assert found[0].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+    assert len(found) == 2

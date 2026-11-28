@@ -357,6 +357,26 @@ def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
     assert named in exceptions.findings
 
 
+def test_a_drift_exception_no_longer_allows_a_knip_ignore(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/casing.ts"
+    files = {
+        **casing("upper", 'upper("Ada")'),
+        "knip.json": f'{{ "ignore": ["{path}"] }}\n',
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "knip.json"\n'
+            f'rule = "drift:ignore:{path}"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert f"knip.json: ignore sets `{path}`" in exceptions.findings
+
+
 def test_a_knip_production_entry_naming_one_file_passes_exceptions(
     fixtures: Fixtures,
 ) -> None:
