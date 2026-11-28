@@ -71,33 +71,6 @@ measured() {
 		uv run --frozen -q python -m coverage report
 }
 
-# Vulture reads the files of one side, the sources or the tests, so a use in a
-# test never keeps a source alive. Within a side, a use in a file excepted
-# from `unused` still counts; the findings such an exception covers are dropped
-# after it runs. The filter reads every Python file, so it knows which side
-# defines an item an exception names. Vulture guesses test files by their
-# absolute path and then ignores the test names in them, with no switch to turn
-# that off, so the run replaces its `_is_test_file` (vulture/core.py:60 at
-# 2.16) and the filter drops only what pytest runs in a module
-# `checks.core.sides` names. The unused tests in test_lib.py fail if a new
-# VULTURE pin moves that hook. Vulture exits 3 when it finds unused code, and
-# with another nonzero status when it fails.
-unused_findings() {
-	local side=$1 findings status
-	shift
-	findings=$(uvx -q --python 3.15 --from "vulture==${pins[VULTURE]}" python -I -c 'from vulture import core
-core._is_test_file = lambda _: False
-core.main()' --config "$config" "$@" 2>&1)
-	status=$?
-	if ((status != 0 && status != 3)); then
-		echo "$findings"
-		return "$status"
-	fi
-	findings=$(checks filter-vulture "--side=$side" "${sources[@]}" <<<"$findings")
-	echo "$findings"
-	[ -z "$findings" ]
-}
-
 covered() {
 	echo "$(summed 'passed|failed|errors?' "$1"); coverage $(last '[0-9]+%' "$1")"
 }
@@ -145,12 +118,12 @@ unit immutability "last 'Found [0-9]+ issues|All checks passed'" \
 unit purity "last 'Found [0-9]+ issues|All checks passed'" \
 	checks purity "${sources[@]}"
 if ((${#source_files[@]} > 0)); then
-	tools_of[unused]=uvx
-	unit unused "count ': unused ' findings" unused_findings sources "${source_files[@]}"
+	unit unused "count ': unused ' findings" \
+		checks vulture --side=sources "${sources[@]}"
 fi
 if ((${#test_files[@]} > 0)); then
-	tools_of[unused-tests]=uvx
-	unit unused-tests "count ': unused ' findings" unused_findings tests "${test_files[@]}"
+	unit unused-tests "count ': unused ' findings" \
+		checks vulture --side=tests "${sources[@]}"
 fi
 if grep -qs "tool.importlinter" pyproject.toml || [ -f .importlinter ]; then
 	imports=(uvx -q --from "import-linter==${pins[IMPORT_LINTER]}" lint-imports)

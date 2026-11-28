@@ -282,6 +282,71 @@ def test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects() -> 
     )
 
 
+UNCOLLECTED = """\
+class Helper:
+    def test_method(self):
+        pass
+
+
+def outer():
+    def test_inner():
+        pass
+"""
+UNCOLLECTED_FINDINGS = (
+    "1: unused class 'Helper'",
+    "2: unused method 'test_method'",
+    "6: unused function 'outer'",
+    "7: unused function 'test_inner'",
+)
+
+
+def test_filter_vulture_keeps_test_names_pytest_never_collects_in_a_test_module() -> (
+    None
+):
+    path = "tests/test_mod.py"
+    found = tuple(
+        f"{path}:{finding} (60% confidence)" for finding in UNCOLLECTED_FINDINGS
+    )
+    stdin = "".join(f"{finding}\n" for finding in found)
+    arguments = ("filter-vulture", "--side=tests", path)
+    texts = {path: UNCOLLECTED}
+    assert lines(run(arguments, inputs(texts, stdin=stdin))) == found
+
+
+NESTED_TEST_CLASS = """\
+class TestOuter:
+    class TestInner:
+        def test_runs(self):
+            pass
+"""
+
+
+def test_filter_vulture_drops_a_test_class_pytest_collects_in_a_test_class() -> (
+    None
+):
+    path = "tests/test_nested.py"
+    stdin = (
+        f"{path}:1: unused class 'TestOuter' (60% confidence)\n"
+        f"{path}:2: unused class 'TestInner' (60% confidence)\n"
+        f"{path}:3: unused method 'test_runs' (60% confidence)\n"
+    )
+    arguments = ("filter-vulture", "--side=tests", path)
+    texts = {path: NESTED_TEST_CLASS}
+    assert lines(run(arguments, inputs(texts, stdin=stdin))) == ()
+
+
+def test_filter_vulture_requests_the_modules_pytest_collects() -> None:
+    arguments = (
+        "filter-vulture",
+        "--side=tests",
+        "tests/test_a.py",
+        "tests/helpers.py",
+    )
+    assert request(arguments, inputs({})) == Request(
+        FrozenList(("exceptions.toml", "tests/test_a.py")), stdin=True
+    )
+
+
 ORDERED = "src/ordered/_ordered.py"
 ORDERED_SOURCE = """\
 class OrderedMapping:

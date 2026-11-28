@@ -4,9 +4,9 @@ from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks import notes
+from checks import notes, unused
 from checks.core.tools import request, run
-from checks.core.values import Inputs
+from checks.core.values import Inputs, Outcome
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -40,10 +40,25 @@ def gather(arguments: FrozenList[str]) -> Inputs:
     return inputs
 
 
+def vulture(arguments: FrozenList[str]) -> Outcome:
+    found = unused.findings(arguments)
+    if found is None:
+        return Outcome(status=1)
+    command = FrozenList(("filter-vulture", *arguments))
+    inputs = collect(
+        command, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
+    )
+    stdin = "".join(f"{line}\n" for line in found)
+    outcome = run(command, replace(inputs, stdin=stdin))
+    return replace(outcome, status=1 if outcome.lines else 0)
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
     if arguments[:1] == ("notes",):
         outcome = notes.run(arguments[1:], ".")
+    elif arguments[:1] == ("vulture",):
+        outcome = vulture(arguments[1:])
     else:
         outcome = run(arguments, gather(arguments))
     for path, text in outcome.writes.items():
