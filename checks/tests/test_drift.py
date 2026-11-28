@@ -637,8 +637,9 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
         OXLINT: json.dumps(dict(STANDARD_OXLINT)),
         "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
     }
+    files = (*project, "src/cli.ts")
     found = typescript_drift(
-        snapshot(project, TYPESCRIPT_STANDARDS, (), resolved)
+        snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
     assert tuple(found) == ()
 

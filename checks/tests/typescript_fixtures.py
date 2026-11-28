@@ -307,6 +307,19 @@ def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
     assert run.units["unused"].outcome == "ok", run.units["unused"].findings
 
 
+CLI = FrozenOrderedDict({
+    "src/cli.ts": (
+        'import { Effect } from "effect";\n'
+        'import { shout } from "./extra.ts";\n'
+        "\n"
+        'Effect.runSync(Effect.sync(() => shout("Ada")));\n'
+    ),
+    "src/extra.ts": (
+        "export const shout = (text: string): string => text.toUpperCase();\n"
+    ),
+})
+
+
 @pytest.mark.parametrize(
     ("config", "named"),
     [
@@ -348,7 +361,7 @@ def test_a_knip_production_entry_naming_one_file_passes_exceptions(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check(
-        "commit", files={"knip.json": '{ "entry": ["src/cli.ts!"] }\n'}
+        "commit", files={**CLI, "knip.json": '{ "entry": ["src/cli.ts!"] }\n'}
     )
     assert run.units["exceptions"].outcome == "ok", run.units[
         "exceptions"
@@ -374,17 +387,39 @@ def test_a_tracked_file_git_ignores_fails_exceptions_naming_it(
     assert f"{dead}: git ignores" in exceptions.findings
 
 
-CLI = FrozenOrderedDict({
-    "src/cli.ts": (
-        'import { Effect } from "effect";\n'
-        'import { shout } from "./extra.ts";\n'
-        "\n"
-        'Effect.runSync(Effect.sync(() => shout("Ada")));\n'
-    ),
-    "src/extra.ts": (
-        "export const shout = (text: string): string => text.toUpperCase();\n"
-    ),
-})
+def test_a_pnpm_workspace_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files={"pnpm-workspace.yaml": "packages:\n  - packages/*\n"}
+    )
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "pnpm-workspace.yaml: " in exceptions.findings
+
+
+def test_an_entry_naming_an_ignored_untracked_file_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    hidden = (
+        'import { shout } from "./extra.ts";\n\nconsole.log(shout("Ada"));\n'
+    )
+    run = fixtures.check(
+        "commit",
+        files={
+            ".gitignore": "node_modules/\nsrc/hidden.ts\n",
+            "src/hidden.ts": hidden,
+            "src/extra.ts": CLI["src/extra.ts"],
+            "knip.json": '{ "entry": ["src/hidden.ts!"] }\n',
+        },
+    )
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "entry names the unlisted file `src/hidden.ts!`" in (
+        exceptions.findings
+    )
+
+
 KNIP = (FIXTURES / COMPLIANT / "knip.json").read_text()
 
 

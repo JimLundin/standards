@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -74,7 +75,9 @@ def shown(value: object) -> FrozenList[str]:
     return FrozenList((json.dumps(value),))
 
 
-def problem(key: str, pattern: str) -> tuple[str, str] | None:
+def problem(
+    key: str, pattern: str, named: str, files: Sequence[str]
+) -> tuple[str, str] | None:
     if pattern.startswith("!"):
         return "negates", REMOVE
     if key != ENTRY:
@@ -83,28 +86,41 @@ def problem(key: str, pattern: str) -> tuple[str, str] | None:
         return "has the wildcard", REMOVE
     if not pattern.endswith(PRODUCTION):
         return f"lacks `{PRODUCTION}` on", f"end it in `{PRODUCTION}`"
+    path = f"{named}/{pattern.removeprefix('./').removesuffix(PRODUCTION)}"
+    if not any(fnmatchcase(file, path.removeprefix("./")) for file in files):
+        return "names the unlisted file", "name a file git lists, or remove it"
     return None
 
 
 def scope_refusals(
-    where: str, scope: Mapping[str, object], declared: Sequence[str]
+    where: str,
+    scope: Mapping[str, object],
+    declared: Sequence[str],
+    named: str,
+    files: Sequence[str],
 ) -> Iterator[Refusal]:
     for key, value in scope.items():
         if key == WORKSPACES and key in declared:
             for name, workspace in table(value).items():
                 yield from scope_refusals(
-                    f"{where}{key}.{name}.", table(workspace), (ENTRY,)
+                    f"{where}{key}.{name}.",
+                    table(workspace),
+                    (ENTRY,),
+                    name,
+                    files,
                 )
         elif key not in declared or key == ENTRY:
             yield from (
                 Refusal(f"{where}{key}", pattern, *found)
                 for pattern in shown(value)
-                if (found := problem(key, pattern))
+                if (found := problem(key, pattern, named, files))
             )
 
 
-def refusals(config: Mapping[str, object]) -> FrozenList[Refusal]:
-    return FrozenList(scope_refusals("", config, DECLARED))
+def refusals(
+    config: Mapping[str, object], files: Sequence[str]
+) -> FrozenList[Refusal]:
+    return FrozenList(scope_refusals("", config, DECLARED, ROOT, files))
 
 
 def excepted(exceptions: Exceptions) -> FrozenList[str]:

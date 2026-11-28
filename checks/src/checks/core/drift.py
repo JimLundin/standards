@@ -45,6 +45,7 @@ VITEST_CONFIGS_IN_ORDER_READ = FrozenList((
     "vitest.config.ts",
     "vite.config.ts",
 ))
+PNPM_WORKSPACE = "pnpm-workspace.yaml"
 PROJECT_FILES = FrozenOrderedDict({
     "python": FrozenList(("pyproject.toml",)),
     "rust": FrozenList((
@@ -767,8 +768,18 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             ),
             refusal.fix,
         )
-        for refusal in refusals(knip.fields)
+        for refusal in refusals(knip.fields, snapshot.files)
     )
+    if PNPM_WORKSPACE in snapshot.files:
+        yield drift(
+            PNPM_WORKSPACE,
+            PNPM_WORKSPACE,
+            (
+                "declares pnpm workspaces, which knip reads in place of"
+                " package.json's, though the standard is npm-only"
+            ),
+            "remove it, and list the workspaces in package.json",
+        )
 
 
 DRIFT = FrozenOrderedDict({

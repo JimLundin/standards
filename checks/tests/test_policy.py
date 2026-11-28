@@ -170,7 +170,7 @@ def test_policy_ignores_attributes_outside_rust() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
-KNIP_FILES = ("src/a.ts", "src/cli.ts")
+KNIP_FILES = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
 
 
 def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
@@ -244,6 +244,31 @@ def test_a_knip_production_entry_naming_one_file_passes_exceptions() -> None:
     assert found == ("All checks passed",)
 
 
+def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
+    None
+):
+    found = knip_findings({
+        "entry": ["src/hidden.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/cli.ts!"}},
+    })
+    assert found[0].startswith(
+        "knip.json: entry names the unlisted file `src/hidden.ts!`"
+    )
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert found[1].startswith(
+        f"{workspace} names the unlisted file `src/cli.ts!`"
+    )
+    assert len(found) == 3
+
+
+def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
+    texts = {"knip.json": "{}", "exceptions.toml": ""}
+    files = (*KNIP_FILES, "pnpm-workspace.yaml")
+    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    assert found[0].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+    assert len(found) == 2
+
+
 def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
     found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
     assert found[0].startswith("knip.json: project negates `!src/**!`")
@@ -271,7 +296,7 @@ def test_every_knip_key_but_entry_fails_exceptions() -> None:
         "ignoreDependencies": ["left-pad"],
         "ignoreExportsUsedInFile": True,
         "vitest": False,
-        "workspaces": {"packages/core": {"entry": "src/cli.ts!", "paths": {}}},
+        "workspaces": {"packages/core": {"entry": "src/main.ts!", "paths": {}}},
     })
     assert [line.split(" sets ")[0] for line in found[:-1]] == [
         "knip.json: ignoreDependencies",
