@@ -560,10 +560,6 @@ TYPESCRIPT_STANDARDS = FrozenOrderedDict({
     "typescript/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "typescript/tsconfig.base.json": STANDARD_TSCONFIG,
     "typescript/stryker.config.json": STANDARD_STRYKER,
-    "typescript/knip.json": json.dumps({
-        "ignore": ["dist/**"],
-        "ignoreBinaries": ["tsc"],
-    }),
     "typescript/vitest.config.ts": (
         "const modes = {\n"
         "\tfast: { runs: 10 },\n"
@@ -606,7 +602,7 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
             "compilerOptions": {"noImplicitAny": True}
         }),
         "stryker.config.json": STANDARD_STRYKER,
-        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
         "vitest.config.ts": KEPT_RUNS,
     }
     resolved = {
@@ -914,13 +910,23 @@ def test_typescript_project_that_weakens_every_check() -> None:
         ),
         (
             "knip.jsonc",
+            "ignore:dist/**",
+            "ignore sets `dist/**`, which takes files out of the dead-code checks; fix: remove it",
+        ),
+        (
+            "knip.jsonc",
             "ignore:gen/**",
-            "ignore adds `gen/**`; fix: remove `gen/**` from ignore",
+            "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
         ),
         (
             "knip.jsonc",
             "ignoreDependencies:lodash",
-            "ignoreDependencies adds `lodash`; fix: remove `lodash` from ignoreDependencies",
+            "ignoreDependencies sets `lodash`, which takes files out of the dead-code checks; fix: remove it",
+        ),
+        (
+            "knip.jsonc",
+            "other:x",
+            "other sets `x`, which takes files out of the dead-code checks; fix: remove it",
         ),
     )
 
@@ -1018,7 +1024,7 @@ def test_typescript_knip_json_is_checked() -> None:
     assert tuple(found) == issues((
         "knip.json",
         "ignore:gen/**",
-        "ignore adds `gen/**`; fix: remove `gen/**` from ignore",
+        "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
     ))
 
 

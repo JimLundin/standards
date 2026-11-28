@@ -6,6 +6,7 @@ lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
+from checks.core.sides import language_of
 from checks.core.values import (
     Inputs,
     entries,
@@ -222,6 +223,15 @@ def invalidity(
         return (
             "path matches no tracked file; fix: point the path at a tracked"
             " file, or remove the entry"
+        )
+    typescript = next(
+        (file for file in matched if language_of(file) == "typescript"), None
+    )
+    if entry.names and typescript is not None:
+        return (
+            "names items, which only Python's unused checks read, and its"
+            f" path covers `{typescript}`; fix: narrow the path to Python"
+            " files, or remove `names`"
         )
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched

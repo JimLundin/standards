@@ -52,18 +52,22 @@ def tests_of(language: Language) -> FrozenList[str]:
     return TEST_FOLDERS + LANGUAGES[language].tests
 
 
-def side_of(path: str) -> Side | None:
-    language = next(
+def language_of(path: str) -> Language | None:
+    return next(
         (
-            files
-            for files in LANGUAGES.values()
+            language
+            for language, files in LANGUAGES.items()
             if any(matches(path, glob) for glob in files.files)
         ),
         None,
     )
+
+
+def side_of(path: str) -> Side | None:
+    language = language_of(path)
     if language is None:
         return None
-    if any(matches(path, glob) for glob in TEST_FOLDERS + language.tests):
+    if any(matches(path, glob) for glob in tests_of(language)):
         return "tests"
     return "sources"
 

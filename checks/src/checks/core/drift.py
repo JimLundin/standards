@@ -72,7 +72,6 @@ STANDARD_FILES = FrozenOrderedDict({
         "typescript/oxlint.config.ts",
         "typescript/tsconfig.base.json",
         "typescript/stryker.config.json",
-        "typescript/knip.json",
         "typescript/vitest.config.ts",
     )),
 })
@@ -727,20 +726,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
             vitest_runs(snapshot.project[vitest]),
         )
-    standard_knip = snapshot.standard_json(f"{folder}knip.json")
     knip = config_of(snapshot.project)
-    for key, value in knip.fields.items():
-        if key.startswith("ignore"):
-            yield from extra(
-                knip.path,
-                key,
-                FrozenList(
-                    item
-                    for item in strings(value) or FrozenList((str(value),))
-                    if not item.startswith("!")
-                ),
-                strings(standard_knip.get(key)),
-            )
     yield from (
         drift(
             knip.path,

@@ -226,3 +226,44 @@ def test_a_knip_entry_naming_one_file_passes_exceptions() -> None:
 def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
     found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
     assert found[0].startswith("knip.json: project negates `!src/**!`")
+
+
+def test_a_workspace_knip_ignore_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "workspaces": {"packages/core": {"ignore": ["src/generated/**"]}}
+    })
+    assert found[0].startswith(
+        "knip.json: workspaces.packages/core.ignore sets `src/generated/**`"
+    )
+    assert len(found) == 2
+
+
+def test_a_knip_rule_turning_an_issue_type_off_fails_exceptions() -> None:
+    found = knip_findings({"rules": {"exports": "off"}})
+    assert found[0].startswith('knip.json: rules sets `{"exports": "off"}`')
+    assert len(found) == 2
+
+
+def test_every_knip_key_but_entry_fails_exceptions() -> None:
+    found = knip_findings({
+        "$schema": "https://unpkg.com/knip@6/schema.json",
+        "ignoreDependencies": ["left-pad"],
+        "ignoreExportsUsedInFile": True,
+        "vitest": False,
+        "workspaces": {"packages/core": {"entry": "src/cli.ts", "paths": {}}},
+    })
+    assert [line.split(" sets ")[0] for line in found[:-1]] == [
+        "knip.json: ignoreDependencies",
+        "knip.json: ignoreExportsUsedInFile",
+        "knip.json: vitest",
+        "knip.json: workspaces.packages/core.paths",
+    ]
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
+    None
+):
+    texts = {"exceptions.toml": entry("src/*", "unused") + 'names = ["kept"]\n'}
+    found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+    assert found[0].startswith("exceptions.toml (src/*, unused): names items")
+    assert "src/a.ts" in found[0]

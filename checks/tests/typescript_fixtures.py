@@ -239,6 +239,44 @@ def test_a_test_helper_no_test_imports_fails_unused_tests_naming_it(
     assert "packages/core/test/named.ts" in unused_tests.findings
 
 
+def test_unused_tests_honours_an_unused_exception(fixtures: Fixtures) -> None:
+    files = {
+        **HELPER,
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/test/**"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("step", files=files)
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert run.units["unused-tests"].outcome == "ok", run.units[
+        "unused-tests"
+    ].findings
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/index.ts"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+            'names = ["greet"]\n'
+        )
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "packages/core/src/index.ts" in exceptions.findings
+    assert "names items" in exceptions.findings
+
+
 def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
     run = fixtures.check("commit", files=HELPER)
     assert "unused" in run.units
@@ -264,24 +302,32 @@ def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
 
 
 @pytest.mark.parametrize(
-    "config",
+    ("config", "named"),
     [
-        '{ "project": ["src/index.ts!"] }',
-        '{ "entry": ["src/**/*.ts!"] }',
-        '{ "ignore": ["!src/**"] }',
+        ('{ "project": ["src/index.ts!"] }', "project sets `src/index.ts!`"),
+        (
+            '{ "entry": ["src/**/*.ts!"] }',
+            "entry has the wildcard `src/**/*.ts!`",
+        ),
+        ('{ "ignore": ["!src/**"] }', "ignore negates `!src/**`"),
+        (
+            '{ "workspaces": { "packages/core": { "ignore": ["src/**"] } } }',
+            "workspaces.packages/core.ignore sets `src/**`",
+        ),
+        (
+            '{ "rules": { "exports": "off" } }',
+            'rules sets `{"exports": "off"}`',
+        ),
     ],
-    ids=["project", "wildcard-entry", "negation"],
+    ids=["project", "wildcard-entry", "negation", "workspace-ignore", "rules"],
 )
-def test_a_knip_config_that_narrows_production_fails_exceptions_naming_it(
-    fixtures: Fixtures, config: str
+def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
+    fixtures: Fixtures, config: str, named: str
 ) -> None:
     run = fixtures.check("commit", files={"knip.json": f"{config}\n"})
     exceptions = run.units["exceptions"]
     assert exceptions.outcome == "FAIL"
-    pattern = re.search(r'"(\w+)": \["([^"]+)"\]', config)
-    assert pattern
-    assert f"{pattern[1]} " in exceptions.findings
-    assert f"`{pattern[2]}`" in exceptions.findings
+    assert named in exceptions.findings
 
 
 def test_a_knip_entry_naming_one_file_passes_exceptions(

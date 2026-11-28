@@ -172,25 +172,24 @@ if [ -f tsconfig.json ]; then
 	unit types "count 'error TS' errors" \
 		npx -y -p "typescript@${pins[TYPESCRIPT]}" tsc -p "$(native "$logs/tsconfig.json")"
 fi
-knip_run() {
-	npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress "$@"
-}
-
-# Production mode runs on the project's knip config with the standard's test
-# files as ignored files and each `unused` exception's path as an ignore,
-# which `checks knip-config` writes.
-knip_production() {
+# Each knip run reads a config that `checks knip-config` writes from the
+# project's: `production` adds each `unused` exception's path as an ignore and
+# the standard's test files as ignored files, and `tests` adds only the
+# ignores. Production mode runs on the first, the default mode on the second.
+knip_written() {
 	local config
 	mkdir -p node_modules/.cache/standards
-	config=$(checks knip-config) || return 1
-	knip_run --production --config "$(native "$config")"
+	config=$(checks knip-config "$1") || return 1
+	shift
+	npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress \
+		"$@" --config "$(native "$config")"
 }
 
 knip_findings="joined '^(Unused|Unlisted|Duplicate) [^(]+\([0-9]+\)'"
 if [ -f package.json ]; then
-	unit unused "$knip_findings" knip_production
+	unit unused "$knip_findings" knip_written production --production
 	if at_least step; then
-		unit unused-tests "$knip_findings" knip_run
+		unit unused-tests "$knip_findings" knip_written tests
 	fi
 fi
 # vitest runs on the project's own config, a vitest.config.* or the

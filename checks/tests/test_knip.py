@@ -8,6 +8,7 @@ from checks.core.values import Inputs, Request, parse_json
 from tests.helpers import entry, inputs
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
+WRITTEN_TESTS = "node_modules/.cache/standards/knip-tests.json"
 TESTS = (
     "**/test/**",
     "**/tests/**",
@@ -17,10 +18,16 @@ TESTS = (
 )
 
 
+def written(
+    run_name: str, path: str, texts: Mapping[str, str]
+) -> Mapping[str, object]:
+    outcome = run(("knip-config", run_name), inputs(texts))
+    assert outcome.lines == (path,)
+    return parse_json(outcome.writes[path])
+
+
 def production(texts: Mapping[str, str]) -> Mapping[str, object]:
-    outcome = run(("knip-config",), inputs(texts))
-    assert outcome.lines == (WRITTEN,)
-    return parse_json(outcome.writes[WRITTEN])
+    return written("production", WRITTEN, texts)
 
 
 def test_knip_config_reads_the_project_s_knip_config_and_exceptions() -> None:
@@ -57,4 +64,17 @@ def test_an_unused_exception_s_path_is_ignored_in_production() -> None:
     assert production(texts) == {
         "ignore": ["dist/**", "src/generated/**"],
         "ignoreFiles": [*TESTS],
+    }
+
+
+def test_the_tests_run_ignores_the_exceptions_and_keeps_the_test_files() -> (
+    None
+):
+    texts = {
+        "knip.json": json.dumps({"entry": ["src/cli.ts"]}),
+        "exceptions.toml": entry("test/fixtures/**", "unused"),
+    }
+    assert written("tests", WRITTEN_TESTS, texts) == {
+        "entry": ["src/cli.ts"],
+        "ignore": ["test/fixtures/**"],
     }
