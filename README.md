@@ -24,6 +24,8 @@ A unit that can't run, such as one whose tool isn't installed, is skipped; in CI
 
 `--verify` runs nothing: it takes every unit key of the tier and fails each unit without a recorded pass, naming its scope and key. A queue runs it on the commit it is about to land.
 
+For each scope of a unit without a recorded pass, `--verify` also prints a line `missing <scope> <unit> <key>` to stdout, its fields split by single spaces and the key `-` where the scope has none. A queue reads these lines and no others, so they are the interface; the `FAIL` lines beside them are for people and may change.
+
 `--affected` runs nothing either: it prints, one a line, the packages whose units the tier would check, those without a recorded pass, which are the packages changed since their last pass and the packages that depend on them. While iterating, check only those.
 
 The scripts' own tools live in `checks`, a uv project that depends on `ordered` and passes the Python standard itself, so every language's checks need uv.
