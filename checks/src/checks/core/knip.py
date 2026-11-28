@@ -1,0 +1,208 @@
+import json
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+lazy from collections.abc import Iterator, Mapping, Sequence
+
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    UNUSED,
+    Exceptions,
+    exceptions_in,
+    rule_covers,
+)
+from checks.core.sides import tests_of
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    is_list,
+    parse_json,
+    strings,
+    table,
+)
+
+CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
+MANIFEST = "package.json"
+ROOT = "."
+CACHE = "node_modules/.cache/standards"
+WRITTEN = FrozenOrderedDict({
+    "production": f"{CACHE}/knip.json",
+    "tests": f"{CACHE}/knip-tests.json",
+})
+ENTRY = "entry"
+WORKSPACES = "workspaces"
+DECLARED = FrozenList(("$schema", ENTRY, WORKSPACES))
+WILDCARDS = "*?[{("
+PRODUCTION = "!"
+REMOVE = "remove it"
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    path: str
+    fields: Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    where: str
+    pattern: str
+    problem: str
+    fix: str
+
+
+def config_of(texts: Mapping[str, str]) -> Config:
+    path = next((path for path in CONFIGS if path in texts), CONFIGS[0])
+    return Config(path, parse_json(texts.get(path)))
+
+
+def patterns(value: object) -> FrozenList[str]:
+    if isinstance(value, str):
+        return FrozenList((value,))
+    return strings(value)
+
+
+def shown(value: object) -> FrozenList[str]:
+    if isinstance(value, str):
+        return FrozenList((value,))
+    if is_list(value):
+        return FrozenList(
+            item if isinstance(item, str) else json.dumps(item)
+            for item in value
+        )
+    return FrozenList((json.dumps(value),))
+
+
+def problem(
+    key: str, pattern: str, named: str, files: Sequence[str]
+) -> tuple[str, str] | None:
+    if pattern.startswith("!"):
+        return "negates", REMOVE
+    if key != ENTRY:
+        return "sets", REMOVE
+    if any(char in pattern for char in WILDCARDS):
+        return "has the wildcard", REMOVE
+    if not pattern.endswith(PRODUCTION):
+        return f"lacks `{PRODUCTION}` on", f"end it in `{PRODUCTION}`"
+    path = f"{named}/{pattern.removeprefix('./').removesuffix(PRODUCTION)}"
+    if not any(fnmatchcase(file, path.removeprefix("./")) for file in files):
+        return "names the unlisted file", "name a file git lists, or remove it"
+    return None
+
+
+def scope_refusals(
+    where: str,
+    scope: Mapping[str, object],
+    declared: Sequence[str],
+    named: str,
+    files: Sequence[str],
+) -> Iterator[Refusal]:
+    for key, value in scope.items():
+        if key == WORKSPACES and key in declared:
+            for name, workspace in table(value).items():
+                yield from scope_refusals(
+                    f"{where}{key}.{name}.",
+                    table(workspace),
+                    (ENTRY,),
+                    name,
+                    files,
+                )
+        elif key not in declared or key == ENTRY:
+            yield from (
+                Refusal(f"{where}{key}", pattern, *found)
+                for pattern in shown(value)
+                if (found := problem(key, pattern, named, files))
+            )
+
+
+def refusals(
+    config: Mapping[str, object], files: Sequence[str]
+) -> FrozenList[Refusal]:
+    return FrozenList(scope_refusals("", config, DECLARED, ROOT, files))
+
+
+def excepted(exceptions: Exceptions) -> FrozenList[str]:
+    return FrozenList(
+        entry.path
+        for entry in exceptions.entries
+        if rule_covers(entry.rule, UNUSED) and not entry.names
+    )
+
+
+def tests_config(inputs: Inputs) -> Mapping[str, object]:
+    config = config_of(inputs.texts).fields
+    return {
+        **config,
+        "ignore": [
+            *patterns(config.get("ignore")),
+            *excepted(exceptions_in(inputs)),
+        ],
+    }
+
+
+def listed(manifest: Mapping[str, object]) -> FrozenList[str]:
+    value = manifest.get(WORKSPACES)
+    return FrozenList(
+        pattern.removeprefix("./")
+        for pattern in strings(value) or strings(table(value).get("packages"))
+        if not pattern.startswith("!")
+    )
+
+
+def declared_entries(
+    config: Mapping[str, object], manifest: Mapping[str, object]
+) -> Mapping[str, object]:
+    workspaces = table(config.get(WORKSPACES))
+    return {
+        **{pattern: {ENTRY: []} for pattern in listed(manifest)},
+        **{
+            name: {ENTRY: [*patterns(table(workspace).get(ENTRY))]}
+            for name, workspace in workspaces.items()
+        },
+        ROOT: {
+            ENTRY: [
+                *patterns(config.get(ENTRY)),
+                *patterns(table(workspaces.get(ROOT)).get(ENTRY)),
+            ]
+        },
+    }
+
+
+def production_config(inputs: Inputs) -> Mapping[str, object]:
+    config = config_of(inputs.texts).fields
+    return {
+        **{
+            key: value
+            for key, value in tests_config(inputs).items()
+            if key != ENTRY
+        },
+        WORKSPACES: declared_entries(
+            config, parse_json(inputs.texts.get(MANIFEST))
+        ),
+        "includeEntryExports": True,
+        "ignoreFiles": [
+            *patterns(config.get("ignoreFiles")),
+            *tests_of("typescript"),
+        ],
+    }
+
+
+CONFIGURED = FrozenOrderedDict({
+    "production": production_config,
+    "tests": tests_config,
+})
+
+
+def request(_: Sequence[str], _inputs: Inputs) -> Request:
+    return Request(FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)))
+
+
+def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    written = WRITTEN[arguments[0]]
+    config = CONFIGURED[arguments[0]](inputs)
+    return Outcome(
+        FrozenList((written,)),
+        writes=FrozenOrderedDict({written: json.dumps(config)}),
+    )

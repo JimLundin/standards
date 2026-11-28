@@ -117,7 +117,7 @@ lint() {
 }
 
 core() {
-	local output status=0 packages=() library
+	local output status=0 packages=() library files
 	for library in "${libraries[@]}"; do
 		packages+=(-p "$library")
 	done
@@ -133,7 +133,8 @@ core() {
 		echo "rustup target add $core_target"
 		return "$status"
 	fi
-	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${tracked[@]}" || status=1
+	mapfile -t files < <(listed)
+	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${files[@]}" || status=1
 	if grep -q 'could not compile' <<<"$output"; then
 		echo "uses std: $(grep -oE 'could not compile `[^`]+`' <<<"$output" |
 			cut -d'`' -f2 | sort -u | paste -sd ' ' -)"

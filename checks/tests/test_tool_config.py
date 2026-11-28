@@ -1,10 +1,20 @@
 import json
+import tomllib
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
 from checks.core.tools import request, run
-from checks.core.values import Inputs, Request
-from tests.helpers import entry, inputs, lines
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    lookup,
+    matches,
+    strings,
+    table,
+)
+from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
 
 def test_each_subcommand_requests_exceptions_and_what_it_names() -> None:
@@ -42,6 +52,13 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
     assert lines(run(("nextest-config",), inputs({}))) == ()
 
 
+def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
+    (line,) = lines(run(("ruff-config",), inputs(texts)))
+    config: Mapping[str, object] = tomllib.loads(line)
+    ignores = table(lookup(config, "lint.extend-per-file-ignores"))
+    return {glob: strings(rules) for glob, rules in ignores.items()}
+
+
 def test_ruff_config_groups_rules_by_path() -> None:
     texts = {
         "exceptions.toml": entry("a.py", "E501")
@@ -50,10 +67,24 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", "IMM001")
         + entry("a.py", "unused")
     }
-    assert lines(run(("ruff-config",), inputs(texts))) == (
-        'lint.extend-per-file-ignores = {"a.py" = ["E501", "T201"], "b.py" = ["F401"]}',
+    ignores = ruff_ignores(texts)
+    assert ignores["a.py"] == ("E501", "T201")
+    assert ignores["b.py"] == ("F401",)
+
+
+def ignored_in(path: str) -> FrozenList[str]:
+    return FrozenList(
+        rule
+        for glob, rules in ruff_ignores({}).items()
+        if matches(path, glob)
+        for rule in rules
     )
-    assert lines(run(("ruff-config",), inputs({}))) == ()
+
+
+def test_ruff_config_gives_test_files_the_test_ignores() -> None:
+    for path in ("test/helpers.py", "pkg/__tests__/a.py", "conftest.py"):
+        assert "assert" in ignored_in(path), path
+    assert ignored_in("src/testing.py") == ()
 
 
 def test_globs() -> None:
@@ -193,6 +224,203 @@ def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
     assert lines(outcome) == (
         "app/core.py:5: unused function 'f' (60% confidence)",
     )
+
+
+TEST_MODULE = """\
+def setup_module():
+    pass
+
+
+def test_runs():
+    pass
+
+
+class TestRuns:
+    def setup_method(self):
+        pass
+
+    def test_runs(self):
+        pass
+
+
+def helper():
+    pass
+"""
+RUN_BY_PYTEST = (
+    "1: unused function 'setup_module'",
+    "5: unused function 'test_runs'",
+    "9: unused class 'TestRuns'",
+    "10: unused method 'setup_method'",
+    "13: unused method 'test_runs'",
+)
+HELPER = "17: unused function 'helper'"
+
+
+def filtered_tests(path: str) -> FrozenList[str]:
+    stdin = "".join(
+        f"{path}:{finding} (60% confidence)\n"
+        for finding in (*RUN_BY_PYTEST, HELPER)
+    )
+    arguments = ("filter-vulture", "--side=tests", path)
+    texts = {path: TEST_MODULE}
+    return lines(run(arguments, inputs(texts, stdin=stdin)))
+
+
+def test_filter_vulture_drops_what_pytest_runs_in_a_test_module() -> None:
+    assert filtered_tests("tests/test_a.py") == (
+        f"tests/test_a.py:{HELPER} (60% confidence)",
+    )
+
+
+def test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects() -> (
+    None
+):
+    path = "tests/helpers.py"
+    assert filtered_tests(path) == tuple(
+        f"{path}:{finding} (60% confidence)"
+        for finding in (*RUN_BY_PYTEST, HELPER)
+    )
+
+
+ORDERED = "src/ordered/_ordered.py"
+ORDERED_SOURCE = """\
+class OrderedMapping:
+    def keys(self):
+        return ()
+
+    @property
+    def values(self):
+        return ()
+
+
+def _never_called():
+    return 1
+"""
+KEYS = f"{ORDERED}:2: unused method 'keys' (60% confidence)"
+VALUES = f"{ORDERED}:5: unused property 'values' (60% confidence)"
+NEVER_CALLED = f"{ORDERED}:10: unused function '_never_called' (60% confidence)"
+
+
+def named_entry(path: str, names: Sequence[str]) -> str:
+    return entry(path, "unused") + f"names = {json.dumps(list(names))}\n"
+
+
+def filtered(
+    names: Sequence[str], findings: Sequence[str], read: Sequence[str]
+) -> Outcome:
+    texts = {
+        "exceptions.toml": named_entry(ORDERED, names),
+        ORDERED: ORDERED_SOURCE,
+    }
+    stdin = "".join(f"{finding}\n" for finding in findings)
+    return run(
+        ("filter-vulture", "--side=sources", *read), inputs(texts, stdin=stdin)
+    )
+
+
+def test_filter_vulture_requests_the_files_a_named_exception_covers() -> None:
+    texts = {"exceptions.toml": named_entry("src/**", ("A.f",))}
+    arguments = ("filter-vulture", "--side=sources", "src/a.py", "tests/b.py")
+    assert request(arguments, inputs(texts)) == Request(
+        FrozenList(("exceptions.toml", "src/a.py")), stdin=True
+    )
+
+
+def test_an_exception_naming_an_item_drops_only_that_items_findings() -> None:
+    findings = (KEYS, VALUES, NEVER_CALLED)
+    outcome = filtered(("OrderedMapping.keys",), findings, (ORDERED,))
+    assert lines(outcome) == (VALUES, NEVER_CALLED)
+
+
+def test_a_name_qualifies_a_decorated_item_by_its_class() -> None:
+    names = ("OrderedMapping.keys", "OrderedMapping.values")
+    outcome = filtered(names, (KEYS, VALUES, NEVER_CALLED), (ORDERED,))
+    assert lines(outcome) == (NEVER_CALLED,)
+
+
+def test_an_excepted_name_matching_no_finding_is_reported() -> None:
+    names = ("OrderedMapping.keys", "OrderedMapping.items")
+    outcome = filtered(names, (KEYS,), (ORDERED,))
+    assert lines(outcome) == (
+        (
+            f"exceptions.toml ({ORDERED}): unused name `OrderedMapping.items`"
+            " matches no finding; fix: remove it from `names`"
+        ),
+    )
+    assert_lines_name_the_fix(
+        line.partition(": ")[2] for line in lines(outcome)
+    )
+
+
+def test_names_in_a_file_vulture_did_not_read_are_not_reported() -> None:
+    outcome = filtered(("OrderedMapping.items",), (), ("tests/test_a.py",))
+    assert lines(outcome) == ()
+
+
+PROBE = "src/ordered/test_probe.py"
+PROBE_SOURCE = """\
+from ordered._ordered import OrderedMapping
+
+
+def test_keys():
+    assert OrderedMapping().keys() == ()
+"""
+
+
+def unit(
+    side: str, path: str, names: Sequence[str], findings: Sequence[str]
+) -> FrozenList[str]:
+    texts = {
+        "exceptions.toml": named_entry(path, names),
+        ORDERED: ORDERED_SOURCE,
+        PROBE: PROBE_SOURCE,
+    }
+    stdin = "".join(f"{finding}\n" for finding in findings)
+    arguments = ("filter-vulture", f"--side={side}", ORDERED, PROBE)
+    return lines(run(arguments, inputs(texts, stdin=stdin)))
+
+
+def stale_name(path: str, name: str) -> str:
+    return (
+        f"exceptions.toml ({path}): unused name `{name}` matches no finding;"
+        " fix: remove it from `names`"
+    )
+
+
+BOTH = "src/ordered/*.py"
+TESTS_ONLY = "src/ordered/test_*.py"
+
+
+def test_a_name_is_stale_only_on_the_side_that_holds_its_item() -> None:
+    names = ("OrderedMapping.keys",)
+    assert unit("sources", BOTH, names, (KEYS,)) == ()
+    assert unit("tests", BOTH, names, ()) == ()
+
+
+def test_a_name_of_an_item_in_a_test_file_is_stale_only_on_the_tests_side() -> (
+    None
+):
+    names = ("test_keys",)
+    assert unit("tests", BOTH, names, ()) == (stale_name(BOTH, "test_keys"),)
+    assert unit("sources", BOTH, names, ()) == ()
+
+
+def test_a_name_no_file_defines_is_stale_on_every_side_its_path_covers() -> (
+    None
+):
+    names = ("OrderedMapping.items",)
+    stale = (stale_name(BOTH, "OrderedMapping.items"),)
+    assert unit("sources", BOTH, names, ()) == stale
+    assert unit("tests", BOTH, names, ()) == stale
+
+
+def test_a_typo_in_an_exception_covering_only_tests_fails_unused_tests() -> (
+    None
+):
+    names = ("test_kyes",)
+    stale = (stale_name(TESTS_ONLY, "test_kyes"),)
+    assert unit("tests", TESTS_ONLY, names, ()) == stale
+    assert unit("sources", TESTS_ONLY, names, ()) == ()
 
 
 def test_stryker_mutate_adds_excepted_globs() -> None:

@@ -290,6 +290,69 @@ def test_python_project_that_weakens_every_check() -> None:
     )
 
 
+def test_a_python_project_s_vulture_config_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT
+        + '[tool.vulture]\nignore_names = ["_never_called"]\n',
+        "tests/conftest.py": STANDARD_CONFTEST,
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+        "pyproject.toml",
+        "tool.vulture",
+        "tool.vulture would take code out of unused, and vulture never reads it; fix: remove tool.vulture",
+    ))
+
+
+def test_a_python_file_s_all_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        "src/ordered/extra.py": (
+            'def never_called():\n    return 1\n\n\n__all__ = ("never_called",)\n'
+        ),
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == issues((
+        "src/ordered/extra.py",
+        "__all__",
+        "__all__ would keep its names out of unused; fix: remove __all__, or name a library's public items in an `unused` exception",
+    ))
+
+
+def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        path: imports,
+    }
+    return FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
+
+
+def alias_issue(path: str, name: str, alias: str) -> tuple[str, str, str]:
+    return (
+        path,
+        "import-alias",
+        f"`{name} as {alias}` would keep {name} out of unused; fix: import it without `as`, or name a library's public items in an `unused` exception",
+    )
+
+
+def test_a_redundant_alias_in_a_package_s_init_is_drift() -> None:
+    path = "src/ordered/__init__.py"
+    found = alias_drift(
+        path, "from .extra import never_called as never_called\n"
+    )
+    assert found == issues(alias_issue(path, "never_called", "never_called"))
+
+
+def test_a_redundant_alias_of_a_module_is_drift() -> None:
+    found = alias_drift("src/ordered/extra.py", "import json as json\n")
+    assert found == issues(alias_issue("src/ordered/extra.py", "json", "json"))
+
+
+def test_a_renaming_alias_is_not_drift() -> None:
+    found = alias_drift("src/ordered/extra.py", "import json as encoding\n")
+    assert found == issues()
+
+
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
     standards = {"python/pyproject.toml": "", "python/conftest.py": ""}
     assert (
@@ -560,10 +623,6 @@ TYPESCRIPT_STANDARDS = FrozenOrderedDict({
     "typescript/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "typescript/tsconfig.base.json": STANDARD_TSCONFIG,
     "typescript/stryker.config.json": STANDARD_STRYKER,
-    "typescript/knip.json": json.dumps({
-        "ignore": ["dist/**"],
-        "ignoreBinaries": ["tsc"],
-    }),
     "typescript/vitest.config.ts": (
         "const modes = {\n"
         "\tfast: { runs: 10 },\n"
@@ -606,15 +665,16 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
             "compilerOptions": {"noImplicitAny": True}
         }),
         "stryker.config.json": STANDARD_STRYKER,
-        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
         "vitest.config.ts": KEPT_RUNS,
     }
     resolved = {
         OXLINT: json.dumps(dict(STANDARD_OXLINT)),
         "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
     }
+    files = (*project, "src/cli.ts")
     found = typescript_drift(
-        snapshot(project, TYPESCRIPT_STANDARDS, (), resolved)
+        snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
     assert tuple(found) == ()
 
@@ -913,14 +973,24 @@ def test_typescript_project_that_weakens_every_check() -> None:
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
         (
-            "knip.json",
-            "ignore:gen/**",
-            "ignore adds `gen/**`; fix: remove `gen/**` from ignore",
+            "knip.jsonc",
+            "ignore:dist/**",
+            "ignore sets `dist/**`, which takes files out of the dead-code checks; fix: remove it",
         ),
         (
-            "knip.json",
+            "knip.jsonc",
+            "ignore:gen/**",
+            "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
+        ),
+        (
+            "knip.jsonc",
             "ignoreDependencies:lodash",
-            "ignoreDependencies adds `lodash`; fix: remove `lodash` from ignoreDependencies",
+            "ignoreDependencies sets `lodash`, which takes files out of the dead-code checks; fix: remove it",
+        ),
+        (
+            "knip.jsonc",
+            "other:x",
+            "other sets `x`, which takes files out of the dead-code checks; fix: remove it",
         ),
     )
 
@@ -1018,7 +1088,7 @@ def test_typescript_knip_json_is_checked() -> None:
     assert tuple(found) == issues((
         "knip.json",
         "ignore:gen/**",
-        "ignore adds `gen/**`; fix: remove `gen/**` from ignore",
+        "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it",
     ))
 
 

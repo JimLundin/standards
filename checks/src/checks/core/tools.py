@@ -6,12 +6,14 @@ from ordered import FrozenOrderedDict
 from checks.core import (
     attribution,
     immutability,
+    knip,
     policy,
     purity,
     rust_api,
     rust_core,
     rust_layers,
     rust_shell,
+    sides,
     tool_config,
     units,
 )
@@ -23,6 +25,7 @@ TOOLS = FrozenOrderedDict({
     "core-clippy": (rust_core.clippy_request, rust_core.clippy_run),
     "core-libraries": (rust_layers.request, rust_layers.run),
     "immutability": (immutability.request, immutability.run),
+    "knip-config": (knip.request, knip.run),
     "passed": (attribution.request, attribution.run),
     "policy": (policy.request, policy.run),
     "purity": (purity.request, purity.run),
@@ -31,6 +34,7 @@ TOOLS = FrozenOrderedDict({
     "rust-roots": (rust_shell.roots_request, rust_shell.roots),
     "rust-shell": (rust_shell.request, rust_shell.run),
     "rust-shell-share": (rust_shell.request, rust_shell.share_run),
+    "sides": (sides.request, sides.run),
     "units": (units.request, units.run),
     **tool_config.COMMANDS,
 })

@@ -224,6 +224,21 @@ listing() {
 	staged . ls-files -s -z -- . >"$1"
 }
 
+listed() {
+	local entry path pattern
+	while IFS= read -r -d '' entry; do
+		path=${entry#*$'\t'}
+		for pattern in "${@:-*}"; do
+			case $path in
+			$pattern)
+				echo "$path"
+				break
+				;;
+			esac
+		done
+	done <"$logs/listing"
+}
+
 declare -A pins=()
 while IFS='=' read -r name value; do
 	[[ $name =~ ^[A-Z_]+$ ]] && pins[$name]=$value
@@ -309,7 +324,6 @@ begin() {
 	lock
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	mapfile -t tracked < <(git ls-files)
 	checks notes fetch
 	[ -n "$lookup" ] || return 0
 	local key
@@ -497,7 +511,11 @@ release_versions() {
 }
 
 policy() {
-	checks policy "$language" "$(native "$home")" "$@" "${tracked[@]}"
+	local files=("${tracked[@]}") ignored
+	((${#files[@]} > 0)) || mapfile -t files < <(listed)
+	mapfile -t ignored < <(git ls-files -ci --exclude-standard)
+	checks policy "$language" "$(native "$home")" "$@" \
+		"${ignored[@]/#/--ignored=}" "${files[@]}"
 }
 
 # The exceptions unit runs policy, or the language's command named first,

@@ -1,8 +1,10 @@
+import json
+
 from ordered import FrozenList
 
 from checks.core.policy import request, run
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import entry, inputs, lines
+from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
 STD = "C:/standards"
 NEEDS = (
@@ -166,3 +168,160 @@ def test_policy_ignores_attributes_outside_rust() -> None:
     }
     outcome = run(("typescript", STD, "a.ts"), inputs(texts))
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+
+
+KNIP_FILES = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
+
+
+def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
+    texts = {"knip.json": json.dumps(config), "exceptions.toml": exceptions}
+    return lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+
+
+def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
+    found = knip_findings({
+        "ignore": ["!src/**"],
+        "workspaces": {"packages/core": {"ignoreFiles": ["!test/**"]}},
+    })
+    assert found[0].startswith("knip.json: ignore negates `!src/**`")
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.ignoreFiles negates `!test/**`"
+    )
+    assert len(found) == 3
+    assert_lines_name_the_fix(found[:2])
+
+
+def test_a_knip_project_fails_exceptions_naming_its_pattern() -> None:
+    found = knip_findings({
+        "project": ["src/index.ts!"],
+        "workspaces": {"packages/core": {"project": "lib/**!"}},
+    })
+    assert found[0].startswith("knip.json: project sets `src/index.ts!`")
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.project sets `lib/**!`"
+    )
+    assert len(found) == 3
+
+
+def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "entry": ["src/**/*.ts!", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": ["src/main.{ts,tsx}"]}},
+    })
+    assert found[0].startswith(
+        "knip.json: entry has the wildcard `src/**/*.ts!`"
+    )
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert found[1].startswith(
+        f"{workspace} has the wildcard `src/main.{{ts,tsx}}`"
+    )
+    assert len(found) == 3
+
+
+DEAD_ENTRY = (
+    "knip.json: entry lacks `!` on `src/dead.ts`, which takes files out"
+    " of the dead-code checks; fix: end it in `!`"
+)
+
+
+def test_a_knip_entry_without_a_production_suffix_fails_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/dead.ts", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts"}},
+    })
+    assert found[0].startswith(DEAD_ENTRY)
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.entry lacks `!` on `src/main.ts`"
+    )
+    assert len(found) == 3
+
+
+def test_a_knip_production_entry_naming_one_file_passes_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts!"}},
+    })
+    assert found == ("All checks passed",)
+
+
+def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
+    None
+):
+    found = knip_findings({
+        "entry": ["src/hidden.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/cli.ts!"}},
+    })
+    assert found[0].startswith(
+        "knip.json: entry names the unlisted file `src/hidden.ts!`"
+    )
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert found[1].startswith(
+        f"{workspace} names the unlisted file `src/cli.ts!`"
+    )
+    assert len(found) == 3
+
+
+def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
+    texts = {"knip.json": "{}", "exceptions.toml": ""}
+    files = (*KNIP_FILES, "pnpm-workspace.yaml")
+    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    assert found[0].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+    assert len(found) == 2
+
+
+def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
+    found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
+    assert found[0].startswith("knip.json: project negates `!src/**!`")
+
+
+def test_a_workspace_knip_ignore_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "workspaces": {"packages/core": {"ignore": ["src/generated/**"]}}
+    })
+    assert found[0].startswith(
+        "knip.json: workspaces.packages/core.ignore sets `src/generated/**`"
+    )
+    assert len(found) == 2
+
+
+def test_a_knip_rule_turning_an_issue_type_off_fails_exceptions() -> None:
+    found = knip_findings({"rules": {"exports": "off"}})
+    assert found[0].startswith('knip.json: rules sets `{"exports": "off"}`')
+    assert len(found) == 2
+
+
+def test_every_knip_key_but_entry_fails_exceptions() -> None:
+    found = knip_findings({
+        "$schema": "https://unpkg.com/knip@6/schema.json",
+        "ignoreDependencies": ["left-pad"],
+        "ignoreExportsUsedInFile": True,
+        "vitest": False,
+        "workspaces": {"packages/core": {"entry": "src/main.ts!", "paths": {}}},
+    })
+    assert [line.split(" sets ")[0] for line in found[:-1]] == [
+        "knip.json: ignoreDependencies",
+        "knip.json: ignoreExportsUsedInFile",
+        "knip.json: vitest",
+        "knip.json: workspaces.packages/core.paths",
+    ]
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
+    None
+):
+    texts = {"exceptions.toml": entry("src/*", "unused") + 'names = ["kept"]\n'}
+    found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+    assert found[0].startswith("exceptions.toml (src/*, unused): names items")
+    assert "src/a.ts" in found[0]
+
+
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
+    arguments = ("typescript", STD, "--ignored=src/dead.ts", "src/dead.ts")
+    outcome = run(arguments, inputs({"src/dead.ts": "export const a = 1;\n"}))
+    assert lines(outcome) == (
+        (
+            "src/dead.ts: git ignores this tracked file, which hides it from"
+            " the checks; fix: stop ignoring it, or remove it from git"
+        ),
+        "Found 1 issues",
+    )

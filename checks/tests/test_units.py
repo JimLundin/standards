@@ -169,15 +169,23 @@ def rerun(*paths: str, tier: str = "commit") -> FrozenList[str]:
 PROJECT_UNITS = ("exceptions .", "format .")
 
 
-def test_request_reads_the_listing_the_suites_the_metadata_and_the_pins() -> (
+def test_request_reads_the_listing_suites_exceptions_metadata_and_pins() -> (
     None
 ):
     arguments = ("rust", "step", "l", "--metadata=m.json", "--pins=t.env")
     assert request(arguments, Inputs()) == (
-        Request(FrozenList(("l", "checks.toml", "m.json", "t.env")))
+        Request(
+            FrozenList((
+                "l",
+                "checks.toml",
+                "exceptions.toml",
+                "m.json",
+                "t.env",
+            ))
+        )
     )
     assert request(("python", "step", "l"), Inputs()) == Request(
-        FrozenList(("l", "checks.toml"))
+        FrozenList(("l", "checks.toml", "exceptions.toml"))
     )
 
 
@@ -416,3 +424,102 @@ def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
         "problem\tchecks.toml: suite 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
     )
     assert result.status == 1
+
+
+PYTHON_FILES = FrozenOrderedDict({
+    "pyproject.toml": "a1",
+    "exceptions.toml": "a2",
+    "uv.lock": "a3",
+    "pkg/core.py": "b1",
+    "pkg/test_core.py": "b2",
+    "tests/test_core.py": "c1",
+    "conftest.py": "c2",
+})
+
+
+def python_keys(
+    *edits: str, exceptions: str = ""
+) -> FrozenOrderedDict[str, str]:
+    files = FrozenOrderedDict(
+        (path, "f" if path in edits else blob)
+        for path, blob in PYTHON_FILES.items()
+    )
+    arguments = (
+        "python",
+        "commit",
+        "listing",
+        "--project=lint,unused,unused-tests",
+        "--side=unused=sources",
+        "--side=unused-tests=tests",
+    )
+    texts = {"listing": listing(files), "exceptions.toml": exceptions}
+    result = run(arguments, Inputs(FrozenOrderedDict(texts)))
+    return FrozenOrderedDict(
+        (fields[1], fields[3])
+        for line in result.lines
+        if (fields := line.split("\t"))[0] == "unit"
+    )
+
+
+def python_rerun(*paths: str) -> FrozenList[str]:
+    return changed(python_keys(), python_keys(*paths))
+
+
+def test_a_source_file_reruns_the_sources_side_only() -> None:
+    assert python_rerun("pkg/core.py") == ("lint", "unused")
+
+
+def test_a_test_file_reruns_the_tests_side_only() -> None:
+    for path in ("tests/test_core.py", "pkg/test_core.py", "conftest.py"):
+        assert python_rerun(path) == ("lint", "unused-tests"), path
+
+
+def test_the_config_reruns_both_sides() -> None:
+    for path in ("pyproject.toml", "exceptions.toml"):
+        assert python_rerun(path) == ("lint", "unused", "unused-tests"), path
+
+
+def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
+    exceptions = (
+        '[[exception]]\npath = "pkg/*.py"\nrule = "unused"\nreason = "r"\n'
+        'names = ["f"]\n'
+    )
+    for path in ("pkg/core.py", "pkg/test_core.py"):
+        before = python_keys(exceptions=exceptions)
+        after = python_keys(path, exceptions=exceptions)
+        assert changed(before, after) == ("lint", "unused", "unused-tests")
+    before = python_keys(exceptions=exceptions)
+    after = python_keys("tests/test_core.py", exceptions=exceptions)
+    assert changed(before, after) == ("lint", "unused-tests")
+
+
+def test_a_check_without_a_side_reruns_on_any_file() -> None:
+    assert all("lint" in python_rerun(path) for path in PYTHON_FILES)
+
+
+def side_problems(*sides: str) -> Outcome:
+    arguments = ("python", "commit", "listing", "--project=unused", *sides)
+    return run(
+        arguments, Inputs(FrozenOrderedDict({"listing": listing(PYTHON_FILES)}))
+    )
+
+
+def test_an_unknown_side_is_a_problem() -> None:
+    result = side_problems("--side=unused=test")
+    assert result.lines[-1] == (
+        "problem\t--side=unused=test: unknown side `test`; fix: name `sources` or `tests`"
+    )
+    assert result.status == 1
+
+
+def test_a_side_for_a_check_outside_the_project_checks_is_a_problem() -> None:
+    result = side_problems("--side=unused-tests=tests")
+    assert result.lines[-1] == (
+        "problem\t--side=unused-tests=tests: `unused-tests` is not a check of"
+        " --project; fix: add it to --project, or remove the side"
+    )
+    assert result.status == 1
+
+
+def test_known_sides_of_project_checks_are_no_problem() -> None:
+    assert side_problems("--side=unused=sources").status == 0

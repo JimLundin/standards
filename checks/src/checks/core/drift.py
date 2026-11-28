@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import Issue
+from checks.core.knip import config_of, refusals
 from checks.core.values import (
     entries,
     is_list,
@@ -44,6 +45,7 @@ VITEST_CONFIGS_IN_ORDER_READ = FrozenList((
     "vitest.config.ts",
     "vite.config.ts",
 ))
+PNPM_WORKSPACE = "pnpm-workspace.yaml"
 PROJECT_FILES = FrozenOrderedDict({
     "python": FrozenList(("pyproject.toml",)),
     "rust": FrozenList((
@@ -71,7 +73,6 @@ STANDARD_FILES = FrozenOrderedDict({
         "typescript/oxlint.config.ts",
         "typescript/tsconfig.base.json",
         "typescript/stryker.config.json",
-        "typescript/knip.json",
         "typescript/vitest.config.ts",
     )),
 })
@@ -275,6 +276,32 @@ def layered(data: Mapping[str, object]) -> bool:
     )
 
 
+def parsed(text: str) -> ast.Module:
+    try:
+        return ast.parse(text)
+    except SyntaxError:
+        return ast.Module()
+
+
+def binds_all(text: str) -> bool:
+    return any(
+        isinstance(node, ast.Name)
+        and node.id == "__all__"
+        and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(parsed(text))
+    )
+
+
+def redundant_aliases(text: str) -> Iterator[ast.alias]:
+    return (
+        alias
+        for node in ast.walk(parsed(text))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+        if alias.asname == alias.name
+    )
+
+
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
     standard = snapshot.standard_toml("python/pyproject.toml")
@@ -287,6 +314,34 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         yield from basedpyright_drift(
             table(lookup(standard, "tool.basedpyright")), basedpyright
         )
+    if "vulture" in table(project.get("tool")):
+        yield drift(
+            path,
+            "tool.vulture",
+            "tool.vulture would take code out of unused, and vulture never reads it",
+            "remove tool.vulture",
+        )
+    yield from (
+        drift(
+            file,
+            "__all__",
+            "__all__ would keep its names out of unused",
+            "remove __all__, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw")) and binds_all(text)
+    )
+    yield from (
+        drift(
+            file,
+            "import-alias",
+            f"`{alias.name} as {alias.name}` would keep {alias.name} out of unused",
+            "import it without `as`, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw"))
+        for alias in redundant_aliases(text)
+    )
     yield from missing(
         path,
         "tool.pytest.addopts",
@@ -726,16 +781,29 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
             vitest_runs(snapshot.project[vitest]),
         )
-    standard_knip = snapshot.standard_json(f"{folder}knip.json")
-    knip = snapshot.json("knip.json") or snapshot.json("knip.jsonc")
-    for key, value in knip.items():
-        if key.startswith("ignore"):
-            yield from extra(
-                "knip.json",
-                key,
-                strings(value) or FrozenList((str(value),)),
-                strings(standard_knip.get(key)),
-            )
+    knip = config_of(snapshot.project)
+    yield from (
+        drift(
+            knip.path,
+            f"{refusal.where}:{refusal.pattern}",
+            (
+                f"{refusal.where} {refusal.problem} `{refusal.pattern}`,"
+                " which takes files out of the dead-code checks"
+            ),
+            refusal.fix,
+        )
+        for refusal in refusals(knip.fields, snapshot.files)
+    )
+    if PNPM_WORKSPACE in snapshot.files:
+        yield drift(
+            PNPM_WORKSPACE,
+            PNPM_WORKSPACE,
+            (
+                "declares pnpm workspaces, which knip reads in place of"
+                " package.json's, though the standard is npm-only"
+            ),
+            "remove it, and list the workspaces in package.json",
+        )
 
 
 DRIFT = FrozenOrderedDict({

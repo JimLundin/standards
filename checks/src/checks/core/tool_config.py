@@ -1,9 +1,10 @@
+import ast
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -13,32 +14,45 @@ from checks.core.exceptions import (
     ExceptionEntry,
     exceptions_in,
     kind,
+    named,
     oxlint_rule,
 )
+from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
     absolute,
     listing,
+    matches,
+    operands,
+    option,
     parse_json,
     posix,
     strings,
     table,
+    text,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 
+TEST_IGNORES = FrozenList((
+    "assert",
+    "implicit-namespace-package",
+    "magic-value-comparison",
+))
+
+
 def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict()
+    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
+        (glob, TEST_IGNORES) for glob in tests_of("python")
+    )
     for entry in exceptions_in(inputs).entries:
         if kind("python", entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
             rules |= {entry.path: FrozenList((*known, entry.rule))}
-    if not rules:
-        return Outcome()
     pairs = ", ".join(
         f"{json.dumps(path)} = {json.dumps(list(names))}"
         for path, names in rules.items()
@@ -51,6 +65,20 @@ def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+PYTEST_HOOKS = FrozenOrderedDict({
+    "function": FrozenOrderedSet((
+        "setup_module",
+        "teardown_module",
+        "setup_function",
+        "teardown_function",
+    )),
+    "method": FrozenOrderedSet((
+        "setup_class",
+        "teardown_class",
+        "setup_method",
+        "teardown_method",
+    )),
+})
 
 
 def oxlint_override(project_root: str, entry: ExceptionEntry) -> str:
@@ -118,19 +146,184 @@ def filter_mutmut(_: Sequence[str], inputs: Inputs) -> Outcome:
     )
 
 
-def vulture_finding_file(finding: str) -> str:
-    return posix(finding.partition(":")[0])
+@dataclass(frozen=True, slots=True)
+class Scope:
+    name: str
+    start: int
+    header: int
+    end: int
 
 
-def filter_vulture(_: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    return listing(
-        FrozenList(
-            line
-            for line in inputs.stdin.splitlines()
-            if not exceptions.covers(UNUSED, vulture_finding_file(line))
+def scopes(text: str) -> FrozenList[Scope]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return FrozenList()
+    return FrozenList(
+        Scope(
+            node.name,
+            min(
+                (decorator.lineno for decorator in node.decorator_list),
+                default=node.lineno,
+            ),
+            node.lineno,
+            node.end_lineno or node.lineno,
+        )
+        for node in ast.walk(tree)
+        if isinstance(
+            node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
         )
     )
+
+
+def qualified(found: Sequence[Scope], line: int, name: str) -> str:
+    enclosing = sorted(
+        (
+            scope
+            for scope in found
+            if scope.start <= line <= scope.end
+            and not (scope.name == name and line <= scope.header)
+        ),
+        key=lambda scope: scope.start,
+    )
+    return ".".join((*(scope.name for scope in enclosing), name))
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    line: str
+    file: str
+    kind: str
+    item: str
+
+
+def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
+    file, _, rest = line.partition(":")
+    number, _, message = rest.partition(":")
+    before, _, quoted = message.partition("'")
+    name = quoted.partition("'")[0]
+    found = before.split()[-1:]
+    kind = found[0] if found else ""
+    path = posix(file)
+    text = texts.get(path)
+    if text is None or not number.isdigit():
+        return Finding(line, path, kind, name)
+    return Finding(line, path, kind, qualified(scopes(text), int(number), name))
+
+
+def run_by_pytest(finding: Finding) -> bool:
+    name = finding.item.rpartition(".")[2]
+    match finding.kind:
+        case "class":
+            named = name.startswith("Test")
+        case "function" | "method":
+            named = (
+                name.startswith("test_") or name in PYTEST_HOOKS[finding.kind]
+            )
+        case _:
+            named = False
+    return named and collected(finding.file)
+
+
+def drops(entry: ExceptionEntry, finding: Finding) -> bool:
+    return entry.covers(UNUSED, finding.file) and (
+        not entry.names or finding.item in entry.names
+    )
+
+
+def bound(node: ast.AST) -> tuple[int, str] | None:
+    match node:
+        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
+            return node.lineno, node.name
+        case ast.Name(ctx=ast.Store()):
+            return node.lineno, node.id
+        case ast.Attribute(ctx=ast.Store()):
+            return node.lineno, node.attr
+        case ast.alias():
+            return node.lineno, (node.asname or node.name).partition(".")[0]
+        case ast.arg():
+            return node.lineno, node.arg
+        case _:
+            return None
+
+
+def items(text: str) -> FrozenList[str]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return FrozenList()
+    found = scopes(text)
+    return FrozenList(
+        qualified(found, *binding)
+        for node in ast.walk(tree)
+        if (binding := bound(node))
+    )
+
+
+def stale(
+    entry: ExceptionEntry,
+    findings: Sequence[Finding],
+    arguments: Sequence[str],
+    texts: Mapping[str, str],
+) -> FrozenList[str]:
+    side = SIDES.get(option(arguments, "--side="))
+    covered = FrozenList(
+        path
+        for file in operands(arguments)
+        if matches(path := posix(file), entry.path)
+    )
+    here = FrozenList(path for path in covered if side_of(path) == side)
+    if not here:
+        return FrozenList()
+    defined_here = FrozenList(
+        item for path in here for item in items(text(texts, path))
+    )
+    defined = FrozenList(
+        item for path in covered for item in items(text(texts, path))
+    )
+    return FrozenList(
+        (
+            f"{EXCEPTIONS} ({entry.path}): unused name `{name}` matches no"
+            " finding; fix: remove it from `names`"
+        )
+        for name in entry.names
+        if (name in defined_here or name not in defined)
+        and not any(
+            finding.item == name and matches(finding.file, entry.path)
+            for finding in findings
+        )
+    )
+
+
+def filter_vulture(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    entries = exceptions_in(inputs).entries
+    findings = FrozenList(
+        finding_of(line, inputs.texts) for line in inputs.stdin.splitlines()
+    )
+    kept = FrozenList(
+        finding.line
+        for finding in findings
+        if not run_by_pytest(finding)
+        and not any(drops(entry, finding) for entry in entries)
+    )
+    return listing(
+        kept
+        + FrozenList(
+            line
+            for entry in named(entries)
+            for line in stale(entry, findings, arguments, inputs.texts)
+        )
+    )
+
+
+def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    entries = named(exceptions_in(inputs).entries)
+    covered = FrozenList(
+        file
+        for file in operands(arguments)
+        if any(matches(posix(file), entry.path) for entry in entries)
+    )
+    return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +400,7 @@ COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
         "globs": (exceptions_only, globs),
         "oxlint-config": (exceptions_only, oxlint_config),
         "filter-mutmut": (with_stdin, filter_mutmut),
-        "filter-vulture": (with_stdin, filter_vulture),
+        "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),
         "stryker-config": (with_named, stryker_config),
         "nextest-config": (exceptions_only, nextest_config),

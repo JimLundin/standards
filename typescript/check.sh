@@ -7,7 +7,7 @@ arguments "$@"
 cd "$project" || exit 2
 begin typescript
 # The standard's own part holds the fixture trees of its S1 harness, which
-# typescript_fixtures.py checks as projects of their own and whose breaking
+# test_typescript_fixtures.py checks as projects of their own and whose breaking
 # trees break rules on purpose, and the oxlint-plugins package, a part of its
 # own, so its checks leave them out.
 foreign=()
@@ -24,6 +24,7 @@ versions=(
 	"--tool=lint=${pins[OXLINT]},${pins[OXLINT_TSGOLINT]},${pins[CLOUDFLARE_OXLINT_CONFIG]}"
 	"--tool=types=${pins[TYPESCRIPT]}"
 	"--tool=unused=${pins[KNIP]}"
+	"--tool=unused-tests=${pins[KNIP]}"
 	"--tool=test=${pins[VITEST]},${pins[EFFECT]}"
 	"--tool=test-release=${pins[VITEST]},${pins[EFFECT]}"
 )
@@ -51,7 +52,7 @@ if full; then
 fi
 release_versions
 units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
-	--project=exceptions,format,lint,types,unused,test,test-release,mutation,duplication,volume
+	--project=exceptions,format,lint,types,unused,unused-tests,test,test-release,mutation,duplication,volume
 
 project=$(pwd)
 # oxfmt finds a project's own config itself, and is given the standard's
@@ -171,9 +172,25 @@ if [ -f tsconfig.json ]; then
 	unit types "count 'error TS' errors" \
 		npx -y -p "typescript@${pins[TYPESCRIPT]}" tsc -p "$(native "$logs/tsconfig.json")"
 fi
+# Each knip run reads a config that `checks knip-config` writes from the
+# project's: `production` adds each `unused` exception's path as an ignore,
+# the standard's test files as ignored files and each workspace's declared
+# entries in place of knip's defaults, and `tests` adds only the ignores. Production mode runs on the first, the default mode on the second.
+knip_written() {
+	local config
+	mkdir -p node_modules/.cache/standards
+	config=$(checks knip-config "$1") || return 1
+	shift
+	npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress \
+		"$@" --config "$(native "$config")"
+}
+
+knip_findings="joined '^(Unused|Unlisted|Duplicate) [^(]+\([0-9]+\)'"
 if [ -f package.json ]; then
-	unit unused "joined '^(Unused|Unlisted|Duplicate) [^(]+\([0-9]+\)'" \
-		npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress
+	unit unused "$knip_findings" knip_written production --production
+	if at_least step; then
+		unit unused-tests "$knip_findings" knip_written tests
+	fi
 fi
 # vitest runs on the project's own config, a vitest.config.* or the
 # vite.config.* vitest reads without one, or else on the standard's, copied

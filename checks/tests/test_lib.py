@@ -583,8 +583,8 @@ UVX_RUNNING_ONLY_VULTURE = """\
 while (($# > 0)); do
 	case $1 in
 	vulture==*)
-		shift
-		exec "$PYTHON" -m vulture "$@"
+		shift 2
+		exec "$PYTHON" "$@"
 		;;
 	esac
 	shift
@@ -594,13 +594,23 @@ LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
 USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
 
 
-def python_check(tmp_path: Path, files: Mapping[str, str]) -> FrozenList[str]:
-    project = tmp_path / "project"
+def write(project: Path, files: Mapping[str, str]) -> None:
     for path, text in files.items():
         (project / path).parent.mkdir(parents=True, exist_ok=True)
         _ = (project / path).write_text(text, newline="\n")
+
+
+def python_run(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str],
+    checkout: str = "project",
+) -> Run:
+    project = tmp_path / checkout
+    write(project, files)
     _ = git(project, "init", "-q")
     _ = git(project, "add", "-A")
+    write(project, untracked)
     uvx = tmp_path / "bin/uvx"
     uvx.parent.mkdir()
     _ = uvx.write_text(UVX_RUNNING_ONLY_VULTURE, newline="\n")
@@ -618,9 +628,15 @@ def python_check(tmp_path: Path, files: Mapping[str, str]) -> FrozenList[str]:
             "STANDARDS_CACHE": str(tmp_path / "cache"),
         },
     )
-    return outcome(
-        Run(done.returncode, FrozenList(done.stdout.splitlines()), ""), "unused"
-    )
+    return Run(done.returncode, FrozenList(done.stdout.splitlines()), "")
+
+
+def python_check(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str] | None = None,
+) -> FrozenList[str]:
+    return outcome(python_run(tmp_path, files, untracked or {}), "unused")
 
 
 def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
@@ -645,6 +661,70 @@ def test_no_finding_left_after_the_excepted_files_passes(
         "exceptions.toml": entry("app/**", "unused"),
     }
     assert python_check(tmp_path, files) == ("ok 0 findings",)
+
+
+def test_a_project_s_vulture_config_does_not_relax_unused(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": "from app.library import helper\n\nhelper()\n",
+        "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+EXTRA = "def never_called():\n    return 1\n"
+
+
+def test_a_python_file_s_all_fails_exceptions(tmp_path: Path) -> None:
+    files = {
+        "src/ordered/__init__.py": "",
+        "src/ordered/extra.py": EXTRA + '\n\n__all__ = ("never_called",)\n',
+    }
+    run = python_run(tmp_path, files, {})
+    logs = Path(run.lines[-1].rpartition("logs: ")[2])
+    assert outcome(run, "exceptions")[0].startswith("FAIL")
+    assert (
+        "src/ordered/extra.py: __all__ "
+        in (logs / "exceptions.log").read_text()
+    )
+
+
+def test_unused_reads_an_untracked_file(tmp_path: Path) -> None:
+    files = {"src/ordered/__init__.py": ""}
+    untracked = {"src/ordered/extra.py": EXTRA.replace("never", "_never")}
+    assert python_check(tmp_path, files, untracked) == ("FAIL 1 findings",)
+
+
+ABLE = """\
+def test_never_called():
+    return 1
+
+
+class NeverTested:
+    pass
+"""
+
+
+def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
+    tmp_path: Path,
+) -> None:
+    files = {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
+    run = python_run(tmp_path, files, {}, "test/project")
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
+
+
+def test_a_test_function_pytest_never_collects_fails_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "tests/__init__.py": "",
+        "tests/helpers.py": "def test_never_collected():\n    return 1\n",
+    }
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 1 findings",)
 
 
 def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:

@@ -8,6 +8,8 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import suites
 from checks.core.cargo import Package, dependencies, owned, workspace
+from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
+from checks.core.sides import OTHER, SIDES, Side, side_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -143,6 +145,65 @@ def suite_inputs(
     ))
 
 
+def project_inputs(
+    files: Sequence[File], side: Side | None, shared: Sequence[str]
+) -> str:
+    excluded = OTHER.get(side) if side else None
+    return fingerprint(
+        FrozenList(
+            file
+            for file in files
+            if excluded is None
+            or side_of(file.path) != excluded
+            or any_match(file.path, shared)
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Sides:
+    sides: FrozenOrderedDict[str, Side]
+    problems: FrozenList[str]
+
+
+def parsed_side(value: str) -> tuple[str, Side | None]:
+    check, _, side = value.partition("=")
+    return check, SIDES.get(side)
+
+
+def side_problem(value: str, projects: Sequence[str]) -> str:
+    option = f"--side={value}"
+    check, _, side = value.partition("=")
+    if side not in SIDES:
+        return (
+            f"{option}: unknown side `{side}`; fix: name `sources` or `tests`"
+        )
+    if check not in projects:
+        return (
+            f"{option}: `{check}` is not a check of --project; fix: add it to"
+            " --project, or remove the side"
+        )
+    return ""
+
+
+def sides_of(arguments: Sequence[str]) -> Sides:
+    projects = checks_of(arguments, "--project=")
+    values = options(arguments, "--side=")
+    sides: FrozenOrderedDict[str, Side] = FrozenOrderedDict({
+        check: side
+        for check, side in map(parsed_side, values)
+        if side and check in projects
+    })
+    return Sides(
+        sides,
+        FrozenList(
+            problem
+            for value in values
+            if (problem := side_problem(value, projects))
+        ),
+    )
+
+
 def checks_of(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
     return FrozenList(
         check
@@ -164,6 +225,7 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
         FrozenList((
             operands(arguments)[2],
             suites.SUITES,
+            EXCEPTIONS,
             *options(arguments, "--metadata="),
             *options(arguments, "--pins="),
         ))
@@ -185,7 +247,10 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     files = listing(text(inputs.texts, listed))
     packages = described(arguments, inputs)
-    whole = fingerprint(files)
+    sides = sides_of(arguments)
+    shared = FrozenList(
+        entry.path for entry in named(exceptions_in(inputs).entries)
+    )
     scoped = package_inputs(files, packages)
     names = FrozenList(package.name for package in packages)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
@@ -200,7 +265,13 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return Outcome(
         FrozenList((
             *(
-                f"unit\t{check}\t{PROJECT}\t{key(context, check, PROJECT, whole)}"
+                f"unit\t{check}\t{PROJECT}\t"
+                + key(
+                    context,
+                    check,
+                    PROJECT,
+                    project_inputs(files, sides.sides.get(check), shared),
+                )
                 for check in checks_of(arguments, "--project=")
             ),
             *(
@@ -228,6 +299,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             *(f"package\t{name}" for name in names),
             *(f"suite\t{suite.name}\t{suite.command}" for suite, _ in chosen),
             *(f"problem\t{problem}" for problem in loaded.problems),
+            *(f"problem\t{problem}" for problem in sides.problems),
         )),
-        1 if loaded.problems else 0,
+        1 if loaded.problems or sides.problems else 0,
     )

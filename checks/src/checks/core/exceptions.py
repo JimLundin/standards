@@ -1,11 +1,12 @@
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import starmap
 lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
+from checks.core.sides import language_of
 from checks.core.values import (
     Inputs,
     entries,
@@ -17,6 +18,7 @@ from checks.core.values import (
 
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
+NAMES = "names"
 API = "api"
 SHELL = "shell"
 FLAKY = "flaky"
@@ -47,6 +49,7 @@ class ExceptionEntry:
     path: str
     rule: str
     reason: str
+    names: FrozenList[str] = field(default_factory=FrozenList)
 
     def covers(self, rule: str, path: str) -> bool:
         return rule_covers(self.rule, rule) and matches(path, self.path)
@@ -75,17 +78,46 @@ class Exceptions:
         )
 
 
+def parse_names(
+    where: str, rule: str, names: object
+) -> FrozenList[str] | Issue:
+    if names is None:
+        return FrozenList()
+    if rule != UNUSED:
+        return Issue(
+            EXCEPTIONS,
+            (
+                f"{where} names items, which only rule `unused` takes; fix:"
+                " remove `names`"
+            ),
+        )
+    given = entries(names)
+    texts = FrozenList(item.strip() for item in given if isinstance(item, str))
+    if texts and len(texts) == len(given) and all(texts):
+        return texts
+    return Issue(
+        EXCEPTIONS,
+        (
+            f"{where} needs `names` as a list of item names such as"
+            " `Class.method`; fix: give each name as a non-empty string,"
+            " or remove `names`"
+        ),
+    )
+
+
 def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
     fields = table(entry)
     where = f"exception {index + 1}"
-    unknown = sorted(key for key in fields if key not in FIELDS)
+    unknown = sorted(
+        key for key in fields if key not in FIELDS and key != NAMES
+    )
     if unknown:
         keys = ", ".join(unknown)
         return Issue(
             EXCEPTIONS,
             (
                 f"{where} has unknown keys: {keys}; fix: remove them, leaving"
-                " only path, rule and reason"
+                " only path, rule, reason and names"
             ),
         )
     values = FrozenList(fields.get(key) for key in FIELDS)
@@ -94,7 +126,10 @@ def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
     )
     if len(texts) == len(values) and all(texts):
         path, rule, reason = texts
-        return ExceptionEntry(path, rule, reason)
+        names = parse_names(where, rule, fields.get(NAMES))
+        if isinstance(names, Issue):
+            return names
+        return ExceptionEntry(path, rule, reason, names)
     return Issue(
         EXCEPTIONS,
         (
@@ -128,6 +163,12 @@ def load(text: str | None) -> Exceptions:
     )
 
 
+def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
+    return FrozenList(
+        entry for entry in entries if entry.names and entry.rule == UNUSED
+    )
+
+
 def exceptions_in(inputs: Inputs) -> Exceptions:
     return load(inputs.texts.get(EXCEPTIONS))
 
@@ -146,9 +187,15 @@ def kind(language: str, rule: str) -> str:
         return python_kind(rule)
     if language == "rust" and RUST_LINT.fullmatch(rule):
         return "attribute"
-    if language == "typescript" and oxlint_rule(rule):
-        return "oxlint"
+    if language == "typescript":
+        return typescript_kind(rule)
     return ""
+
+
+def typescript_kind(rule: str) -> str:
+    if oxlint_rule(rule):
+        return "oxlint"
+    return UNUSED if rule == UNUSED else ""
 
 
 def python_kind(rule: str) -> str:
@@ -176,6 +223,15 @@ def invalidity(
         return (
             "path matches no tracked file; fix: point the path at a tracked"
             " file, or remove the entry"
+        )
+    typescript = next(
+        (file for file in matched if language_of(file) == "typescript"), None
+    )
+    if entry.names and typescript is not None:
+        return (
+            "names items, which only Python's unused checks read, and its"
+            f" path covers `{typescript}`; fix: narrow the path to Python"
+            " files, or remove `names`"
         )
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched

@@ -25,9 +25,9 @@ FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
 # The standard's config files that a project copies to its root. Oxlint's
 # type-aware rules read the tsconfig.json there, which extends the
-# standard's. Oxlint and vitest run on the standard's configs, as in a
+# standard's. Oxlint, knip and vitest run on the standard's configs, as in a
 # project without its own.
-COPIED = FrozenList(("knip.json", "stryker.config.json", "tsconfig.base.json"))
+COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 LOGS = re.compile(r"^tier: \w+, logs: (.+)$")
@@ -163,11 +163,12 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
 
 
 COMMIT_UNITS = FrozenList(("exceptions", "format", "lint", "types", "unused"))
+STEP_UNITS = FrozenList((*COMMIT_UNITS, "unused-tests", "test"))
 
 
 @pytest.mark.parametrize(
     ("tier", "units"),
-    [("commit", COMMIT_UNITS), ("step", FrozenList((*COMMIT_UNITS, "test")))],
+    [("commit", COMMIT_UNITS), ("step", STEP_UNITS)],
     ids=["commit", "step"],
 )
 def test_the_compliant_tree_passes_every_unit(
@@ -177,6 +178,397 @@ def test_the_compliant_tree_passes_every_unit(
     assert run.failing() == {}
     assert FrozenList(run.units) == units
     assert run.status == 0
+
+
+INDEX = (FIXTURES / COMPLIANT / "packages/core/src/index.ts").read_text()
+CASING = """export const upper = (text: string): string => text.toUpperCase();
+
+export const lower = (text: string): string => text.toLowerCase();
+"""
+CASED = """import { describe, expect, it } from "@effect/vitest";
+import { lower } from "./casing.ts";
+
+describe(lower, () => {
+  it("lowers a name", () => {
+    expect.hasAssertions();
+    expect(lower("Ada")).toBe("ada");
+  });
+});
+"""
+
+
+MAIN = (FIXTURES / COMPLIANT / "packages/core/src/main.tsx").read_text()
+
+
+def casing(imported: str, name: str) -> FrozenOrderedDict[str, str]:
+    welcome = 'import { Welcome } from "./welcome.tsx";'
+    assert welcome in MAIN
+    return FrozenOrderedDict({
+        "packages/core/src/casing.ts": CASING,
+        "packages/core/src/casing.test.ts": CASED,
+        "packages/core/src/main.tsx": MAIN.replace(
+            welcome, f'import {{ {imported} }} from "./casing.ts";\n{welcome}'
+        ).replace('name="Ada"', f"name={{{name}}}"),
+    })
+
+
+def test_an_export_only_a_test_imports_fails_unused_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=casing("upper", 'upper("Ada")'))
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    assert re.search(
+        r"^lower +packages/core/src/casing\.ts", unused.findings, re.MULTILINE
+    )
+
+
+def test_an_export_an_entry_also_imports_passes_unused(
+    fixtures: Fixtures,
+) -> None:
+    files = casing("lower, upper", 'lower(upper("Ada"))')
+    run = fixtures.check("commit", files=files)
+    assert run.units["unused"].outcome == "ok", run.units["unused"].findings
+
+
+HELPER = FrozenOrderedDict({
+    "packages/core/test/named.ts": 'export const named = "Ada";\n'
+})
+
+
+def test_a_test_helper_no_test_imports_fails_unused_tests_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("step", files=HELPER)
+    unused_tests = run.units["unused-tests"]
+    assert unused_tests.outcome == "FAIL"
+    assert "packages/core/test/named.ts" in unused_tests.findings
+
+
+def test_unused_tests_honours_an_unused_exception(fixtures: Fixtures) -> None:
+    files = {
+        **HELPER,
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/test/**"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("step", files=files)
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert run.units["unused-tests"].outcome == "ok", run.units[
+        "unused-tests"
+    ].findings
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/index.ts"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+            'names = ["greet"]\n'
+        )
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "packages/core/src/index.ts" in exceptions.findings
+    assert "names items" in exceptions.findings
+
+
+def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
+    run = fixtures.check("commit", files=HELPER)
+    assert "unused" in run.units
+    assert "unused-tests" not in run.units
+
+
+NAMED = """import { describe, expect, it } from "@effect/vitest";
+import { named } from "../test/named.ts";
+
+describe("named", () => {
+  it("names Ada", () => {
+    expect.hasAssertions();
+    expect(named).toBe("Ada");
+  });
+});
+"""
+
+
+def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
+    files = {**HELPER, "packages/core/src/named.test.ts": NAMED}
+    run = fixtures.check("commit", files=files)
+    assert run.units["unused"].outcome == "ok", run.units["unused"].findings
+
+
+CLI = FrozenOrderedDict({
+    "src/cli.ts": (
+        'import { Effect } from "effect";\n'
+        'import { shout } from "./extra.ts";\n'
+        "\n"
+        'Effect.runSync(Effect.sync(() => shout("Ada")));\n'
+    ),
+    "src/extra.ts": (
+        "export const shout = (text: string): string => text.toUpperCase();\n"
+    ),
+})
+
+
+@pytest.mark.parametrize(
+    ("config", "named"),
+    [
+        ('{ "project": ["src/index.ts!"] }', "project sets `src/index.ts!`"),
+        (
+            '{ "entry": ["src/**/*.ts!"] }',
+            "entry has the wildcard `src/**/*.ts!`",
+        ),
+        ('{ "ignore": ["!src/**"] }', "ignore negates `!src/**`"),
+        (
+            '{ "workspaces": { "packages/core": { "ignore": ["src/**"] } } }',
+            "workspaces.packages/core.ignore sets `src/**`",
+        ),
+        (
+            '{ "rules": { "exports": "off" } }',
+            'rules sets `{"exports": "off"}`',
+        ),
+        ('{ "entry": ["src/dead.ts"] }', "entry lacks `!` on `src/dead.ts`"),
+    ],
+    ids=[
+        "project",
+        "wildcard-entry",
+        "negation",
+        "workspace-ignore",
+        "rules",
+        "entry-without-production",
+    ],
+)
+def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
+    fixtures: Fixtures, config: str, named: str
+) -> None:
+    run = fixtures.check("commit", files={"knip.json": f"{config}\n"})
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert named in exceptions.findings
+
+
+def test_a_knip_production_entry_naming_one_file_passes_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files={**CLI, "knip.json": '{ "entry": ["src/cli.ts!"] }\n'}
+    )
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+
+
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    dead = "packages/core/src/dead.ts"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            ".gitignore": f"node_modules/\n{dead}\n",
+            dead: "export const dead = 1;\n",
+        },
+    )
+    _ = git(project, "add", "-f", dead)
+    _ = git(project, "commit", "-q", "-m", "ignored")
+    run = fixtures.run("commit", project)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert f"{dead}: git ignores" in exceptions.findings
+
+
+def test_a_pnpm_workspace_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files={"pnpm-workspace.yaml": "packages:\n  - packages/*\n"}
+    )
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "pnpm-workspace.yaml: " in exceptions.findings
+
+
+def test_an_entry_naming_an_ignored_untracked_file_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    hidden = (
+        'import { shout } from "./extra.ts";\n\nconsole.log(shout("Ada"));\n'
+    )
+    run = fixtures.check(
+        "commit",
+        files={
+            ".gitignore": "node_modules/\nsrc/hidden.ts\n",
+            "src/hidden.ts": hidden,
+            "src/extra.ts": CLI["src/extra.ts"],
+            "knip.json": '{ "entry": ["src/hidden.ts!"] }\n',
+        },
+    )
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "entry names the unlisted file `src/hidden.ts!`" in (
+        exceptions.findings
+    )
+
+
+KNIP = (FIXTURES / COMPLIANT / "knip.json").read_text()
+
+
+def test_a_default_entry_nothing_declares_fails_unused(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=CLI)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    assert re.search(r"^src/extra\.ts", unused.findings, re.MULTILINE)
+
+
+def test_a_declared_entry_keeps_its_file_and_imports(
+    fixtures: Fixtures,
+) -> None:
+    declared = KNIP.replace("{", '{\n  "entry": ["src/cli.ts!"],', 1)
+    assert declared != KNIP
+    run = fixtures.check("commit", files={**CLI, "knip.json": declared})
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert run.units["unused"].outcome == "ok", run.units["unused"].findings
+
+
+def exporting_every_source() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    export = '"./welcome": "./src/welcome.tsx"'
+    text = path.read_text()
+    assert export in text
+    return text.replace(export, f'{export},\n    "./*": "./src/*.ts"')
+
+
+def test_an_exports_pattern_leaves_an_unimported_file_s_exports_in_unused(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "packages/core/package.json": exporting_every_source(),
+        "packages/core/src/casing.ts": CASING,
+        "packages/core/src/casing.test.ts": CASED,
+    }
+    run = fixtures.check("commit", files=files)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    for name in ("upper", "lower"):
+        assert re.search(
+            rf"^{name} +packages/core/src/casing\.ts",
+            unused.findings,
+            re.MULTILINE,
+        )
+
+
+def test_a_knip_tag_fails_exceptions_under_a_comment_exception(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        **casing("upper", 'upper("Ada")'),
+        "packages/core/src/casing.ts": CASING.replace(
+            "export const lower", "/** @public */\nexport const lower"
+        ),
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/casing.ts"\n'
+            'rule = "comment"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert (
+        "packages/core/src/casing.ts:3: knip tag `@public`"
+        in exceptions.findings
+    )
+
+
+def depending_on_vue() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    used = '"react": "19.3.1"'
+    text = path.read_text()
+    assert used in text
+    return text.replace(used, f'{used},\n    "vue": "3.5.13"')
+
+
+def test_an_unimported_vue_file_fails_unused(fixtures: Fixtures) -> None:
+    files = {
+        "packages/core/package.json": depending_on_vue(),
+        "packages/core/src/Dead.vue": "<template><p>dead</p></template>\n",
+    }
+    run = fixtures.check("commit", files=files)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    assert "packages/core/src/Dead.vue" in unused.findings
+
+
+GENERATED = FrozenOrderedDict({
+    "packages/core/src/core.ts": (
+        "export const kept = 1;\n\nexport const spare = 2;\n"
+    ),
+    "packages/core/src/generated/api.ts": (
+        "export const fresh = 1;\n\nexport const stale = 2;\n"
+    ),
+    "packages/core/src/index.ts": (
+        'export { kept } from "./core.ts";\n'
+        'export { fresh } from "./generated/api.ts";\n'
+        f"{INDEX}"
+    ),
+    "exceptions.toml": (
+        "[[exception]]\n"
+        'path = "packages/core/src/generated/**"\n'
+        'rule = "unused"\n'
+        'reason = "a fixture"\n'
+    ),
+})
+
+
+def test_an_unused_exception_drops_findings_only_in_its_path(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=GENERATED)
+    unused = run.units["unused"]
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert unused.outcome == "FAIL"
+    assert re.search(
+        r"^spare +packages/core/src/core\.ts", unused.findings, re.MULTILINE
+    )
+    assert "stale" not in unused.findings
+
+
+def with_unused_dev_dependency() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    used = '"@types/react": "19.3.0"'
+    text = path.read_text()
+    assert used in text
+    return text.replace(used, f'{used},\n    "left-pad": "1.3.0"')
+
+
+def test_an_unused_dev_dependency_fails_only_unused_tests(
+    fixtures: Fixtures,
+) -> None:
+    files = {"packages/core/package.json": with_unused_dev_dependency()}
+    step = fixtures.check("step", files=files)
+    assert step.units["unused-tests"].outcome == "FAIL"
+    assert "left-pad" in step.units["unused-tests"].findings
+    commit = fixtures.check("commit", files=files)
+    assert commit.units["unused"].outcome == "ok", commit.units[
+        "unused"
+    ].findings
 
 
 # Indented by tabs; oxfmt indents by two spaces.

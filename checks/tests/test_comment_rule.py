@@ -237,3 +237,60 @@ def test_a_triple_slash_directive_fails_naming_compiler_options_types() -> None:
         f"a.ts:1: {DIRECTIVE}",
         "Found 1 issues",
     )
+
+
+def hidden(place: str, tag: str) -> str:
+    return (
+        f"{place}: knip tag `{tag}` takes the code after it out of the"
+        " dead-code checks; fix: remove it"
+    )
+
+
+@pytest.mark.parametrize("tag", ["@public", "@beta", "@alias", "@internal"])
+def test_a_knip_tag_fails_even_under_a_comment_exception(tag: str) -> None:
+    texts = {
+        "exceptions.toml": entry("a.ts", "comment"),
+        "a.ts": f"const a = 1;\n/** {tag} */\nexport const b = a;\n",
+    }
+    assert checked("typescript", texts) == (
+        hidden("a.ts:2", tag),
+        "Found 1 issues",
+    )
+
+
+def test_a_knip_tag_in_a_line_comment_fails() -> None:
+    texts = {
+        "exceptions.toml": entry("a.ts", "comment"),
+        "a.ts": "// note\n// @internal\nexport const b = 1;\n",
+    }
+    assert checked("typescript", texts) == (
+        hidden("a.ts:2", "@internal"),
+        "Found 1 issues",
+    )
+
+
+def test_a_knip_tag_fails_beside_the_comment_it_sits_in() -> None:
+    text = "/** @public */\nexport const b = 1;\n"
+    assert checked("typescript", {"a.ts": text}) == (
+        hidden("a.ts:1", "@public"),
+        f"a.ts:1: JSDoc comment; {RESHAPE}",
+        "Found 2 issues",
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/** @publicly @param b */\nexport const b = 1;\n",
+        'export const b = "@public";\n',
+    ],
+    ids=["other-tag", "string"],
+)
+def test_text_that_is_no_knip_tag_passes(text: str) -> None:
+    texts = {"exceptions.toml": entry("a.ts", "comment"), "a.ts": text}
+    assert checked("typescript", texts) == ("All checks passed",)
+
+
+def test_a_knip_tag_outside_typescript_passes() -> None:
+    texts = {"exceptions.toml": entry("a.py", "comment"), "a.py": "# @public\n"}
+    assert checked("python", texts) == ("All checks passed",)
