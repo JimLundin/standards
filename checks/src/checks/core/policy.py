@@ -5,7 +5,14 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
 from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
-from checks.core.exceptions import EXCEPTIONS, Issue, exceptions_in, validate
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    Exceptions,
+    Issue,
+    exceptions_in,
+    kind,
+    validate,
+)
 from checks.core.suppressions import suppressions, used_attributes
 from checks.core.values import (
     Inputs,
@@ -83,19 +90,35 @@ def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
     )
 
 
+def stale_drift(
+    language: str, exceptions: Exceptions, found: Sequence[Issue]
+) -> FrozenList[Issue]:
+    return FrozenList(
+        Issue(
+            f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            "matches no drift; fix: remove the entry",
+        )
+        for entry in exceptions.entries
+        if kind(language, entry.rule) == "drift"
+        and not any(entry.covers(issue.rule, issue.path) for issue in found)
+    )
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     language = operands(arguments)[0]
     snapshot = snapshot_of(arguments, inputs)
     exceptions = exceptions_in(inputs)
     parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
+    found = FrozenList(DRIFT[language](snapshot))
     drifted = FrozenList(
         issue
-        for issue in DRIFT[language](snapshot)
+        for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes),
+        *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
         *drifted,

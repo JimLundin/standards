@@ -16,6 +16,7 @@ UNTRACKED = (
     "path matches no tracked file; fix: point the path at a tracked file,"
     " or remove the entry"
 )
+STALE = "matches no drift; fix: remove the entry"
 UNKNOWN = "unknown rule for rust; fix: name a rule the rust checks print, or remove the entry"
 
 
@@ -90,7 +91,8 @@ def test_policy_validates_rust_exceptions() -> None:
             "exceptions.toml (src/lib.rs, clippy::b): no matching #[expect]"
             " attribute; fix: remove the entry"
         ),
-        "Found 4 issues",
+        f"exceptions.toml (profiles/**, drift:lints.rust.x): {STALE}",
+        "Found 5 issues",
     )
 
 
@@ -189,7 +191,7 @@ def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
         "knip.json: workspaces.packages/core.ignoreFiles negates `!test/**`"
     )
     assert len(found) == 3
-    assert_lines_name_the_fix(found[:2])
+    assert_lines_name_the_fix(found[1:2])
 
 
 def test_a_knip_project_fails_exceptions_naming_its_pattern() -> None:
@@ -343,12 +345,13 @@ def test_a_drift_exception_no_longer_allows_all() -> None:
         {"src/extra.py": '__all__ = ("never_called",)\n'},
     )
     assert found == (
+        f"exceptions.toml (**, drift:__all__): {STALE}",
         (
             "src/extra.py: __all__ would keep its names out of unused; fix:"
             " remove __all__, or name a library's public items in an `unused`"
             " exception"
         ),
-        "Found 1 issues",
+        "Found 2 issues",
     )
 
 
@@ -358,8 +361,9 @@ def test_a_drift_exception_no_longer_allows_an_import_alias() -> None:
         "drift:import-alias",
         {"src/extra.py": "import json as json\n"},
     )
-    assert found[0].startswith("src/extra.py: `json as json` would keep")
-    assert len(found) == 2
+    assert found[0] == f"exceptions.toml (**, drift:import-alias): {STALE}"
+    assert found[1].startswith("src/extra.py: `json as json` would keep")
+    assert len(found) == 3
 
 
 def test_a_drift_exception_no_longer_allows_a_vulture_config() -> None:
@@ -369,12 +373,13 @@ def test_a_drift_exception_no_longer_allows_a_vulture_config() -> None:
         {"pyproject.toml": '[tool.vulture]\nignore_names = ["kept"]\n'},
     )
     assert found == (
+        f"exceptions.toml (**, drift:tool.vulture): {STALE}",
         (
             "pyproject.toml: tool.vulture would take code out of unused, and"
             " vulture never reads it; fix: remove tool.vulture, or name the"
             " items it kept in an `unused` exception"
         ),
-        "Found 1 issues",
+        "Found 2 issues",
     )
 
 
@@ -383,14 +388,15 @@ def test_a_drift_exception_no_longer_allows_a_knip_ignore() -> None:
         {"ignore": ["src/a.ts"]}, entry("knip.json", "drift:ignore:src/a.ts")
     )
     assert found == (
+        f"exceptions.toml (knip.json, drift:ignore:src/a.ts): {STALE}",
         (
             "knip.json: ignore sets `src/a.ts`, which takes files out of the"
             " dead-code checks; fix: remove it, or, if they must stay out, an"
             " `unused` exception for them with its reason"
         ),
-        "Found 1 issues",
+        "Found 2 issues",
     )
-    assert_lines_name_the_fix(found[:1])
+    assert_lines_name_the_fix(found[1:2])
 
 
 def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
@@ -400,5 +406,38 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
     }
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
     found = lines(run(("typescript", STD, *files), inputs(texts)))
-    assert found[0].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
-    assert len(found) == 2
+    assert found[0] == (
+        f"exceptions.toml (**, drift:pnpm-workspace.yaml): {STALE}"
+    )
+    assert found[1].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+    assert len(found) == 3
+
+
+def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
+    texts = {
+        "exceptions.toml": entry(
+            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+        ),
+        "pyproject.toml": "",
+        f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+    }
+    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+
+
+def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
+    texts = {
+        "exceptions.toml": entry(
+            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+        ),
+        "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+    }
+    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    assert lines(outcome) == (
+        (
+            "exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a):"
+            f" {STALE}"
+        ),
+        "Found 1 issues",
+    )
