@@ -275,16 +275,29 @@ def layered(data: Mapping[str, object]) -> bool:
     )
 
 
-def binds_all(text: str) -> bool:
+def parsed(text: str) -> ast.Module:
     try:
-        tree = ast.parse(text)
+        return ast.parse(text)
     except SyntaxError:
-        return False
+        return ast.Module()
+
+
+def binds_all(text: str) -> bool:
     return any(
         isinstance(node, ast.Name)
         and node.id == "__all__"
         and isinstance(node.ctx, ast.Store)
-        for node in ast.walk(tree)
+        for node in ast.walk(parsed(text))
+    )
+
+
+def redundant_aliases(text: str) -> Iterator[ast.alias]:
+    return (
+        alias
+        for node in ast.walk(parsed(text))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+        if alias.asname == alias.name
     )
 
 
@@ -316,6 +329,17 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
         for file, text in snapshot.project.items()
         if file.endswith((".py", ".pyw")) and binds_all(text)
+    )
+    yield from (
+        drift(
+            file,
+            "import-alias",
+            f"`{alias.name} as {alias.name}` would keep {alias.name} out of unused",
+            "import it without `as`, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw"))
+        for alias in redundant_aliases(text)
     )
     yield from missing(
         path,

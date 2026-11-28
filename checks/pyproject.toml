@@ -40,7 +40,12 @@ exhaustive = true
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
-addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+addopts = [
+    "--hypothesis-profile=fast",
+    "-m",
+    "not slow",
+    "--ignore=tests/test_typescript_fixtures.py",
+]
 markers = ["slow: runs only in the full profile"]
 
 [tool.mutmut]

@@ -28,6 +28,7 @@ TYPESCRIPT_EXTENSIONS = FrozenList((
     "cts",
 ))
 TEST_FOLDERS = FrozenList(("**/test/**", "**/tests/**", "**/__tests__/**"))
+PYTEST_MODULES = FrozenList(("**/test_*.py",))
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +40,7 @@ class Files:
 LANGUAGES: FrozenOrderedDict[Language, Files] = FrozenOrderedDict({
     "python": Files(
         FrozenList(("**/*.py", "**/*.pyw")),
-        FrozenList(("**/test_*.py", "**/conftest.py")),
+        PYTEST_MODULES + FrozenList(("**/conftest.py",)),
     ),
     "typescript": Files(
         FrozenList(f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS),
@@ -50,6 +51,10 @@ LANGUAGES: FrozenOrderedDict[Language, Files] = FrozenOrderedDict({
 
 def tests_of(language: Language) -> FrozenList[str]:
     return TEST_FOLDERS + LANGUAGES[language].tests
+
+
+def collected(path: str) -> bool:
+    return any(matches(path, glob) for glob in PYTEST_MODULES)
 
 
 def language_of(path: str) -> Language | None:

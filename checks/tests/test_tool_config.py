@@ -226,6 +226,62 @@ def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
     )
 
 
+TEST_MODULE = """\
+def setup_module():
+    pass
+
+
+def test_runs():
+    pass
+
+
+class TestRuns:
+    def setup_method(self):
+        pass
+
+    def test_runs(self):
+        pass
+
+
+def helper():
+    pass
+"""
+RUN_BY_PYTEST = (
+    "1: unused function 'setup_module'",
+    "5: unused function 'test_runs'",
+    "9: unused class 'TestRuns'",
+    "10: unused method 'setup_method'",
+    "13: unused method 'test_runs'",
+)
+HELPER = "17: unused function 'helper'"
+
+
+def filtered_tests(path: str) -> FrozenList[str]:
+    stdin = "".join(
+        f"{path}:{finding} (60% confidence)\n"
+        for finding in (*RUN_BY_PYTEST, HELPER)
+    )
+    arguments = ("filter-vulture", "--side=tests", path)
+    texts = {path: TEST_MODULE}
+    return lines(run(arguments, inputs(texts, stdin=stdin)))
+
+
+def test_filter_vulture_drops_what_pytest_runs_in_a_test_module() -> None:
+    assert filtered_tests("tests/test_a.py") == (
+        f"tests/test_a.py:{HELPER} (60% confidence)",
+    )
+
+
+def test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects() -> (
+    None
+):
+    path = "tests/helpers.py"
+    assert filtered_tests(path) == tuple(
+        f"{path}:{finding} (60% confidence)"
+        for finding in (*RUN_BY_PYTEST, HELPER)
+    )
+
+
 ORDERED = "src/ordered/_ordered.py"
 ORDERED_SOURCE = """\
 class OrderedMapping:
