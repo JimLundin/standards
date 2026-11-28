@@ -318,6 +318,41 @@ def test_a_python_file_s_all_is_drift() -> None:
     ))
 
 
+def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        path: imports,
+    }
+    return FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
+
+
+def alias_issue(path: str, name: str, alias: str) -> tuple[str, str, str]:
+    return (
+        path,
+        "import-alias",
+        f"`{name} as {alias}` would keep {name} out of unused; fix: import it without `as`, or name a library's public items in an `unused` exception",
+    )
+
+
+def test_a_redundant_alias_in_a_package_s_init_is_drift() -> None:
+    path = "src/ordered/__init__.py"
+    found = alias_drift(
+        path, "from .extra import never_called as never_called\n"
+    )
+    assert found == issues(alias_issue(path, "never_called", "never_called"))
+
+
+def test_a_redundant_alias_of_a_module_is_drift() -> None:
+    found = alias_drift("src/ordered/extra.py", "import json as json\n")
+    assert found == issues(alias_issue("src/ordered/extra.py", "json", "json"))
+
+
+def test_a_renaming_alias_is_not_drift() -> None:
+    found = alias_drift("src/ordered/extra.py", "import json as encoding\n")
+    assert found == issues()
+
+
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
     standards = {"python/pyproject.toml": "", "python/conftest.py": ""}
     assert (

@@ -583,8 +583,8 @@ UVX_RUNNING_ONLY_VULTURE = """\
 while (($# > 0)); do
 	case $1 in
 	vulture==*)
-		shift
-		exec "$PYTHON" -m vulture "$@"
+		shift 2
+		exec "$PYTHON" "$@"
 		;;
 	esac
 	shift
@@ -601,9 +601,12 @@ def write(project: Path, files: Mapping[str, str]) -> None:
 
 
 def python_run(
-    tmp_path: Path, files: Mapping[str, str], untracked: Mapping[str, str]
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str],
+    checkout: str = "project",
 ) -> Run:
-    project = tmp_path / "project"
+    project = tmp_path / checkout
     write(project, files)
     _ = git(project, "init", "-q")
     _ = git(project, "add", "-A")
@@ -693,6 +696,35 @@ def test_unused_reads_an_untracked_file(tmp_path: Path) -> None:
     files = {"src/ordered/__init__.py": ""}
     untracked = {"src/ordered/extra.py": EXTRA.replace("never", "_never")}
     assert python_check(tmp_path, files, untracked) == ("FAIL 1 findings",)
+
+
+ABLE = """\
+def test_never_called():
+    return 1
+
+
+class NeverTested:
+    pass
+"""
+
+
+def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
+    tmp_path: Path,
+) -> None:
+    files = {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
+    run = python_run(tmp_path, files, {}, "test/project")
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
+
+
+def test_a_test_function_pytest_never_collects_fails_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "tests/__init__.py": "",
+        "tests/helpers.py": "def test_never_collected():\n    return 1\n",
+    }
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 1 findings",)
 
 
 def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:

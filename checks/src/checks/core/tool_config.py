@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -17,7 +17,7 @@ from checks.core.exceptions import (
     named,
     oxlint_rule,
 )
-from checks.core.sides import SIDES, side_of, tests_of
+from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -65,6 +65,20 @@ def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+PYTEST_HOOKS = FrozenOrderedDict({
+    "function": FrozenOrderedSet((
+        "setup_module",
+        "teardown_module",
+        "setup_function",
+        "teardown_function",
+    )),
+    "method": FrozenOrderedSet((
+        "setup_class",
+        "teardown_class",
+        "setup_method",
+        "teardown_method",
+    )),
+})
 
 
 def oxlint_override(project_root: str, entry: ExceptionEntry) -> str:
@@ -179,18 +193,36 @@ def qualified(found: Sequence[Scope], line: int, name: str) -> str:
 class Finding:
     line: str
     file: str
+    kind: str
     item: str
 
 
 def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
     file, _, rest = line.partition(":")
     number, _, message = rest.partition(":")
-    name = message.partition("'")[2].partition("'")[0]
+    before, _, quoted = message.partition("'")
+    name = quoted.partition("'")[0]
+    found = before.split()[-1:]
+    kind = found[0] if found else ""
     path = posix(file)
     text = texts.get(path)
     if text is None or not number.isdigit():
-        return Finding(line, path, name)
-    return Finding(line, path, qualified(scopes(text), int(number), name))
+        return Finding(line, path, kind, name)
+    return Finding(line, path, kind, qualified(scopes(text), int(number), name))
+
+
+def run_by_pytest(finding: Finding) -> bool:
+    name = finding.item.rpartition(".")[2]
+    match finding.kind:
+        case "class":
+            named = name.startswith("Test")
+        case "function" | "method":
+            named = (
+                name.startswith("test_") or name in PYTEST_HOOKS[finding.kind]
+            )
+        case _:
+            named = False
+    return named and collected(finding.file)
 
 
 def drops(entry: ExceptionEntry, finding: Finding) -> bool:
@@ -271,7 +303,8 @@ def filter_vulture(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     kept = FrozenList(
         finding.line
         for finding in findings
-        if not any(drops(entry, finding) for entry in entries)
+        if not run_by_pytest(finding)
+        and not any(drops(entry, finding) for entry in entries)
     )
     return listing(
         kept
