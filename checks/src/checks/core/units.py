@@ -68,7 +68,7 @@ def key(context: Context, check: str, scope: str, inputs: str) -> str:
 
 def parse_record(record: str) -> File:
     stat, _, path = record.partition("\t")
-    mode, blob, _stage = stat.split()
+    mode, blob, _ = stat.split()
     return File(posix(path), f"{mode} {blob}")
 
 
