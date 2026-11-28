@@ -22,6 +22,7 @@ TYPE_COMMENT = re.compile(r"#\s*type\s*:")
 DIRECTIVE = re.compile(r"///\s*<reference\b")
 LICENCE = re.compile(r"SPDX-License-Identifier|Copyright")
 SAFETY = re.compile(r"(?://|/\*)\s*SAFETY:")
+KNIP_TAG = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
 
 
 def blocks(found: FrozenList[Comment]) -> Iterator[FrozenList[Comment]]:
@@ -107,9 +108,27 @@ def file_issues(language: str, file: str, source: Source) -> Iterator[Issue]:
     )
 
 
+def tag_issues(file: str, source: Source) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{comment.line}",
+            (
+                f"knip tag `{tag}` takes the code after it out of the"
+                " dead-code checks; fix: remove it"
+            ),
+        )
+        for comment in source.comments
+        for tag in FrozenOrderedSet(
+            found.group() for found in KNIP_TAG.finditer(comment.text)
+        )
+    )
+
+
 def comment_issues(
     language: str, sources: Mapping[str, Source], exceptions: Exceptions
 ) -> Iterator[Issue]:
     for file, source in sources.items():
+        if language == "typescript":
+            yield from tag_issues(file, source)
         if not exceptions.covers(COMMENT, file):
             yield from file_issues(language, file, source)

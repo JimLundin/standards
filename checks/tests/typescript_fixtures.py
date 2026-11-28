@@ -197,20 +197,25 @@ describe(lower, () => {
 """
 
 
-def casing(exported: str) -> FrozenOrderedDict[str, str]:
+MAIN = (FIXTURES / COMPLIANT / "packages/core/src/main.tsx").read_text()
+
+
+def casing(imported: str, name: str) -> FrozenOrderedDict[str, str]:
+    welcome = 'import { Welcome } from "./welcome.tsx";'
+    assert welcome in MAIN
     return FrozenOrderedDict({
         "packages/core/src/casing.ts": CASING,
         "packages/core/src/casing.test.ts": CASED,
-        "packages/core/src/index.ts": (
-            f'export {{ {exported} }} from "./casing.ts";\n{INDEX}'
-        ),
+        "packages/core/src/main.tsx": MAIN.replace(
+            welcome, f'import {{ {imported} }} from "./casing.ts";\n{welcome}'
+        ).replace('name="Ada"', f"name={{{name}}}"),
     })
 
 
 def test_an_export_only_a_test_imports_fails_unused_naming_it(
     fixtures: Fixtures,
 ) -> None:
-    run = fixtures.check("commit", files=casing("upper"))
+    run = fixtures.check("commit", files=casing("upper", 'upper("Ada")'))
     unused = run.units["unused"]
     assert unused.outcome == "FAIL"
     assert re.search(
@@ -218,10 +223,11 @@ def test_an_export_only_a_test_imports_fails_unused_naming_it(
     )
 
 
-def test_an_export_the_index_also_imports_passes_unused(
+def test_an_export_an_entry_also_imports_passes_unused(
     fixtures: Fixtures,
 ) -> None:
-    run = fixtures.check("commit", files=casing("lower, upper"))
+    files = casing("lower, upper", 'lower(upper("Ada"))')
+    run = fixtures.check("commit", files=files)
     assert run.units["unused"].outcome == "ok", run.units["unused"].findings
 
 
@@ -318,8 +324,16 @@ def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
             '{ "rules": { "exports": "off" } }',
             'rules sets `{"exports": "off"}`',
         ),
+        ('{ "entry": ["src/dead.ts"] }', "entry lacks `!` on `src/dead.ts`"),
     ],
-    ids=["project", "wildcard-entry", "negation", "workspace-ignore", "rules"],
+    ids=[
+        "project",
+        "wildcard-entry",
+        "negation",
+        "workspace-ignore",
+        "rules",
+        "entry-without-production",
+    ],
 )
 def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
     fixtures: Fixtures, config: str, named: str
@@ -330,15 +344,66 @@ def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
     assert named in exceptions.findings
 
 
-def test_a_knip_entry_naming_one_file_passes_exceptions(
+def test_a_knip_production_entry_naming_one_file_passes_exceptions(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check(
-        "commit", files={"knip.json": '{ "entry": ["src/cli.ts"] }\n'}
+        "commit", files={"knip.json": '{ "entry": ["src/cli.ts!"] }\n'}
     )
     assert run.units["exceptions"].outcome == "ok", run.units[
         "exceptions"
     ].findings
+
+
+def exporting_every_source() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    export = '"./welcome": "./src/welcome.tsx"'
+    text = path.read_text()
+    assert export in text
+    return text.replace(export, f'{export},\n    "./*": "./src/*.ts"')
+
+
+def test_an_exports_pattern_leaves_an_unimported_file_s_exports_in_unused(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "packages/core/package.json": exporting_every_source(),
+        "packages/core/src/casing.ts": CASING,
+        "packages/core/src/casing.test.ts": CASED,
+    }
+    run = fixtures.check("commit", files=files)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    for name in ("upper", "lower"):
+        assert re.search(
+            rf"^{name} +packages/core/src/casing\.ts",
+            unused.findings,
+            re.MULTILINE,
+        )
+
+
+def test_a_knip_tag_fails_exceptions_under_a_comment_exception(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        **casing("upper", 'upper("Ada")'),
+        "packages/core/src/casing.ts": CASING.replace(
+            "export const lower", "/** @public */\nexport const lower"
+        ),
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/casing.ts"\n'
+            'rule = "comment"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert (
+        "packages/core/src/casing.ts:3: knip tag `@public`"
+        in exceptions.findings
+    )
 
 
 def depending_on_vue() -> str:

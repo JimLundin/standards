@@ -32,6 +32,8 @@ ENTRY = "entry"
 WORKSPACES = "workspaces"
 DECLARED = FrozenList(("$schema", ENTRY, WORKSPACES))
 WILDCARDS = "*?[{("
+PRODUCTION = "!"
+REMOVE = "remove it"
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +47,7 @@ class Refusal:
     where: str
     pattern: str
     problem: str
+    fix: str
 
 
 def config_of(texts: Mapping[str, str]) -> Config:
@@ -69,13 +72,15 @@ def shown(value: object) -> FrozenList[str]:
     return FrozenList((json.dumps(value),))
 
 
-def problem(key: str, pattern: str) -> str | None:
+def problem(key: str, pattern: str) -> tuple[str, str] | None:
     if pattern.startswith("!"):
-        return "negates"
+        return "negates", REMOVE
     if key != ENTRY:
-        return "sets"
+        return "sets", REMOVE
     if any(char in pattern for char in WILDCARDS):
-        return "has the wildcard"
+        return "has the wildcard", REMOVE
+    if not pattern.endswith(PRODUCTION):
+        return f"lacks `{PRODUCTION}` on", f"end it in `{PRODUCTION}`"
     return None
 
 
@@ -90,7 +95,7 @@ def scope_refusals(
                 )
         elif key not in declared or key == ENTRY:
             yield from (
-                Refusal(f"{where}{key}", pattern, found)
+                Refusal(f"{where}{key}", pattern, *found)
                 for pattern in shown(value)
                 if (found := problem(key, pattern))
             )
@@ -122,6 +127,7 @@ def production_config(
 ) -> Mapping[str, object]:
     return {
         **tests_config(config, exceptions),
+        "includeEntryExports": True,
         "ignoreFiles": [
             *patterns(config.get("ignoreFiles")),
             *tests_of("typescript"),

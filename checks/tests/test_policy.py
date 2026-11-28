@@ -218,8 +218,29 @@ def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
     assert len(found) == 3
 
 
-def test_a_knip_entry_naming_one_file_passes_exceptions() -> None:
-    found = knip_findings({"entry": ["src/cli.ts"]})
+DEAD_ENTRY = (
+    "knip.json: entry lacks `!` on `src/dead.ts`, which takes files out"
+    " of the dead-code checks; fix: end it in `!`"
+)
+
+
+def test_a_knip_entry_without_a_production_suffix_fails_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/dead.ts", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts"}},
+    })
+    assert found[0].startswith(DEAD_ENTRY)
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.entry lacks `!` on `src/main.ts`"
+    )
+    assert len(found) == 3
+
+
+def test_a_knip_production_entry_naming_one_file_passes_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts!"}},
+    })
     assert found == ("All checks passed",)
 
 
@@ -250,7 +271,7 @@ def test_every_knip_key_but_entry_fails_exceptions() -> None:
         "ignoreDependencies": ["left-pad"],
         "ignoreExportsUsedInFile": True,
         "vitest": False,
-        "workspaces": {"packages/core": {"entry": "src/cli.ts", "paths": {}}},
+        "workspaces": {"packages/core": {"entry": "src/cli.ts!", "paths": {}}},
     })
     assert [line.split(" sets ")[0] for line in found[:-1]] == [
         "knip.json: ignoreDependencies",

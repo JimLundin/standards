@@ -37,7 +37,11 @@ def test_knip_config_reads_the_project_s_knip_config_and_exceptions() -> None:
 
 
 def test_the_test_files_leave_production_as_ignored_files() -> None:
-    assert production({}) == {"ignore": [], "ignoreFiles": [*TESTS]}
+    assert production({})["ignoreFiles"] == [*TESTS]
+
+
+def test_production_reports_the_unused_exports_of_entry_files() -> None:
+    assert production({})["includeEntryExports"] is True
 
 
 def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
@@ -49,6 +53,7 @@ def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
     assert production({"knip.jsonc": json.dumps(config)}) == {
         **config,
         "ignore": [],
+        "includeEntryExports": True,
         "ignoreFiles": ["scripts/**", *TESTS],
     }
 
@@ -63,6 +68,7 @@ def test_an_unused_exception_s_path_is_ignored_in_production() -> None:
     }
     assert production(texts) == {
         "ignore": ["dist/**", "src/generated/**"],
+        "includeEntryExports": True,
         "ignoreFiles": [*TESTS],
     }
 

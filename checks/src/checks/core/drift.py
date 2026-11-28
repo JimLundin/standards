@@ -735,7 +735,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
                 f"{refusal.where} {refusal.problem} `{refusal.pattern}`,"
                 " which takes files out of the dead-code checks"
             ),
-            "remove it",
+            refusal.fix,
         )
         for refusal in refusals(knip.fields)
     )
