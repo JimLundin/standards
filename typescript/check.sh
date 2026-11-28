@@ -177,7 +177,8 @@ knip_run() {
 }
 
 # Production mode runs on the project's knip config with the standard's test
-# files negated in every workspace, which `checks knip-config` writes.
+# files as ignored files and each `unused` exception's path as an ignore,
+# which `checks knip-config` writes.
 knip_production() {
 	local config
 	mkdir -p node_modules/.cache/standards

@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import UNUSED, Issue
-from checks.core.knip import config_of, negations
+from checks.core.exceptions import Issue
+from checks.core.knip import config_of, refusals
 from checks.core.values import (
     entries,
     is_list,
@@ -734,21 +734,24 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             yield from extra(
                 knip.path,
                 key,
-                strings(value) or FrozenList((str(value),)),
+                FrozenList(
+                    item
+                    for item in strings(value) or FrozenList((str(value),))
+                    if not item.startswith("!")
+                ),
                 strings(standard_knip.get(key)),
             )
     yield from (
-        Issue(
-            negation.files,
+        drift(
+            knip.path,
+            f"{refusal.where}:{refusal.pattern}",
             (
-                f"{knip.path} {negation.where} negates `{negation.pattern}`,"
-                " which takes these files out of the dead-code checks; fix:"
-                " remove the pattern, or, if it can't apply, an `unused`"
-                f" exception for `{negation.files}` with its reason"
+                f"{refusal.where} {refusal.problem} `{refusal.pattern}`,"
+                " which takes files out of the dead-code checks"
             ),
-            UNUSED,
+            "remove it",
         )
-        for negation in negations(knip.fields)
+        for refusal in refusals(knip.fields)
     )
 
 

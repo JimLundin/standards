@@ -5,17 +5,16 @@ from ordered import FrozenList
 
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Request, parse_json
-from tests.helpers import inputs
+from tests.helpers import entry, inputs
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
-NEGATED = (
-    "!**/test/**!",
-    "!**/tests/**!",
-    "!**/__tests__/**!",
-    "!**/*.test.*!",
-    "!**/*.spec.*!",
+TESTS = (
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**",
+    "**/*.test.*",
+    "**/*.spec.*",
 )
-DEFAULT = "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!"
 
 
 def production(texts: Mapping[str, str]) -> Mapping[str, object]:
@@ -24,56 +23,38 @@ def production(texts: Mapping[str, str]) -> Mapping[str, object]:
     return parse_json(outcome.writes[WRITTEN])
 
 
-def test_knip_config_reads_the_project_s_knip_config_and_package_json() -> None:
+def test_knip_config_reads_the_project_s_knip_config_and_exceptions() -> None:
     assert request(("knip-config",), Inputs()) == Request(
-        FrozenList(("knip.json", "knip.jsonc", "package.json"))
+        FrozenList(("knip.json", "knip.jsonc", "exceptions.toml"))
     )
 
 
-def test_every_workspace_leaves_the_test_files_out_of_production() -> None:
-    texts = {"package.json": json.dumps({"workspaces": ["./packages/*"]})}
-    assert production(texts) == {
-        "workspaces": {
-            ".": {"project": [DEFAULT, *NEGATED]},
-            "packages/*": {"project": [DEFAULT, *NEGATED]},
-        }
-    }
+def test_the_test_files_leave_production_as_ignored_files() -> None:
+    assert production({}) == {"ignore": [], "ignoreFiles": [*TESTS]}
 
 
-def test_the_project_s_own_patterns_keep_their_place_before_the_negations() -> (
-    None
-):
+def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
     config = {
         "$schema": "s",
-        "ignore": ["gen/**"],
-        "entry": "src/main.ts!",
-        "project": ["src/**/*.ts!"],
+        "ignoreFiles": ["scripts/**"],
+        "workspaces": {"packages/core": {"entry": ["src/cli.ts!"]}},
     }
     assert production({"knip.jsonc": json.dumps(config)}) == {
         **config,
-        "workspaces": {
-            ".": {
-                "ignore": ["gen/**"],
-                "entry": ["src/main.ts!", *NEGATED],
-                "project": ["src/**/*.ts!", *NEGATED],
-            }
-        },
+        "ignore": [],
+        "ignoreFiles": ["scripts/**", *TESTS],
     }
 
 
-def test_a_configured_workspace_keeps_its_config_beside_the_listed_ones() -> (
-    None
-):
-    config = {"workspaces": {"packages/core": {"project": ["lib/**!"]}}}
-    manifest = {"workspaces": {"packages": ["packages/*", "!packages/skip"]}}
+def test_an_unused_exception_s_path_is_ignored_in_production() -> None:
     texts = {
-        "knip.json": json.dumps(config),
-        "package.json": json.dumps(manifest),
+        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "exceptions.toml": entry("src/generated/**", "unused")
+        + entry("src/a.ts", "lint/eslint/no-bitwise")
+        + entry("pkg/a.py", "unused")
+        + 'names = ["A.b"]\n',
     }
     assert production(texts) == {
-        "workspaces": {
-            ".": {"project": [DEFAULT, *NEGATED]},
-            "packages/*": {"project": [DEFAULT, *NEGATED]},
-            "packages/core": {"project": ["lib/**!", *NEGATED]},
-        }
+        "ignore": ["dist/**", "src/generated/**"],
+        "ignoreFiles": [*TESTS],
     }

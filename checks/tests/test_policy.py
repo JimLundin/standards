@@ -1,6 +1,6 @@
 import json
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from checks.core.policy import request, run
 from checks.core.values import Inputs, Outcome, Request
@@ -170,31 +170,59 @@ def test_policy_ignores_attributes_outside_rust() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
-KNIP_NEGATIONS = FrozenOrderedDict({
-    "knip.json": json.dumps({
-        "project": ["**/*.ts!", "!src/**!"],
-        "workspaces": {"packages/core": {"entry": ["!test/**"]}},
+KNIP_FILES = ("src/a.ts", "src/cli.ts")
+
+
+def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
+    texts = {"knip.json": json.dumps(config), "exceptions.toml": exceptions}
+    return lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+
+
+def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
+    found = knip_findings({
+        "ignore": ["!src/**"],
+        "workspaces": {"packages/core": {"ignoreFiles": ["!test/**"]}},
     })
-})
-NEGATED_FILES = ("src/a.ts", "packages/core/test/b.ts")
-
-
-def test_a_negated_knip_pattern_fails_exceptions_naming_it() -> None:
-    outcome = run(("typescript", STD, *NEGATED_FILES), inputs(KNIP_NEGATIONS))
-    found = lines(outcome)
-    assert outcome.status == 1
+    assert found[0].startswith("knip.json: ignore negates `!src/**`")
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.ignoreFiles negates `!test/**`"
+    )
     assert len(found) == 3
-    assert found[0].startswith("src/**: knip.json project negates `!src/**!`")
-    workspace = "packages/core/test/**: knip.json workspaces.packages/core"
-    assert found[1].startswith(f"{workspace}.entry negates `!test/**`")
     assert_lines_name_the_fix(found[:2])
 
 
-def test_an_unused_exception_covers_a_negated_knip_pattern() -> None:
-    texts = {
-        **KNIP_NEGATIONS,
-        "exceptions.toml": entry("src/**", "unused")
-        + entry("packages/core/**", "unused"),
-    }
-    outcome = run(("typescript", STD, *NEGATED_FILES), inputs(texts))
-    assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+def test_a_knip_project_fails_exceptions_naming_its_pattern() -> None:
+    found = knip_findings({
+        "project": ["src/index.ts!"],
+        "workspaces": {"packages/core": {"project": "lib/**!"}},
+    })
+    assert found[0].startswith("knip.json: project sets `src/index.ts!`")
+    assert found[1].startswith(
+        "knip.json: workspaces.packages/core.project sets `lib/**!`"
+    )
+    assert len(found) == 3
+
+
+def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "entry": ["src/**/*.ts!", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": ["src/main.{ts,tsx}"]}},
+    })
+    assert found[0].startswith(
+        "knip.json: entry has the wildcard `src/**/*.ts!`"
+    )
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert found[1].startswith(
+        f"{workspace} has the wildcard `src/main.{{ts,tsx}}`"
+    )
+    assert len(found) == 3
+
+
+def test_a_knip_entry_naming_one_file_passes_exceptions() -> None:
+    found = knip_findings({"entry": ["src/cli.ts"]})
+    assert found == ("All checks passed",)
+
+
+def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
+    found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
+    assert found[0].startswith("knip.json: project negates `!src/**!`")

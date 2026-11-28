@@ -2,11 +2,17 @@ import json
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.sides import TYPESCRIPT_EXTENSIONS, tests_of
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    UNUSED,
+    Exceptions,
+    exceptions_in,
+    rule_covers,
+)
+from checks.core.sides import tests_of
 from checks.core.values import (
-    EMPTY,
     Inputs,
     Outcome,
     Request,
@@ -16,28 +22,9 @@ from checks.core.values import (
 )
 
 CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
-MANIFEST = "package.json"
 WRITTEN = "node_modules/.cache/standards/knip.json"
-ROOT = "."
-PATTERNS = FrozenList(("entry", "project"))
-ROOT_ONLY = FrozenOrderedSet((
-    "$schema",
-    "rules",
-    "cycles",
-    "ignoreWorkspaces",
-    "compilers",
-    "asyncCompilers",
-    "tags",
-    "treatConfigHintsAsErrors",
-    "treatTagHintsAsErrors",
-    "preprocessor",
-    "preprocessorOptions",
-    "include",
-    "exclude",
-    "workspaces",
-))
-DEFAULT_PROJECT = FrozenList((f"**/*.{{{','.join(TYPESCRIPT_EXTENSIONS)}}}!",))
-NEGATED_TESTS = FrozenList(f"!{glob}!" for glob in tests_of("typescript"))
+PATTERNS = FrozenList(("entry", "project", "ignore", "ignoreFiles"))
+WILDCARDS = "*?[{("
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +34,10 @@ class Config:
 
 
 @dataclass(frozen=True, slots=True)
-class Negation:
+class Refusal:
     where: str
     pattern: str
-    files: str
+    problem: str
 
 
 def config_of(texts: Mapping[str, str]) -> Config:
@@ -64,89 +51,58 @@ def patterns(value: object) -> FrozenList[str]:
     return strings(value)
 
 
-def scopes(
-    config: Mapping[str, object],
-) -> FrozenOrderedDict[str, Mapping[str, object]]:
-    keyed = table(config.get("workspaces"))
-    if "workspaces" in config:
-        root = table(keyed.get(ROOT))
-    else:
-        root = FrozenOrderedDict(
-            (key, value)
-            for key, value in config.items()
-            if key not in ROOT_ONLY
-        )
-    return FrozenOrderedDict({
-        ROOT: root,
-        **{key: table(value) for key, value in keyed.items()},
-    })
+def problem(key: str, pattern: str) -> str | None:
+    if pattern.startswith("!"):
+        return "negates"
+    if key == "project":
+        return "sets"
+    if key == "entry" and any(char in pattern for char in WILDCARDS):
+        return "has the wildcard"
+    return None
 
 
-def negations(config: Mapping[str, object]) -> FrozenList[Negation]:
+def refusals(config: Mapping[str, object]) -> FrozenList[Refusal]:
     places = (
-        ("", "", config),
+        ("", config),
         *(
-            (
-                f"workspaces.{key}.",
-                "" if key == ROOT else f"{key}/",
-                table(scope),
-            )
-            for key, scope in table(config.get("workspaces")).items()
+            (f"workspaces.{name}.", table(scope))
+            for name, scope in table(config.get("workspaces")).items()
         ),
     )
     return FrozenList(
-        Negation(f"{where}{key}", pattern, f"{folder}{pattern.strip('!')}")
-        for where, folder, scope in places
+        Refusal(f"{where}{key}", pattern, found)
+        for where, scope in places
         for key in PATTERNS
         for pattern in patterns(scope.get(key))
-        if pattern.startswith("!")
+        if (found := problem(key, pattern))
     )
-
-
-def listed_workspaces(manifest: Mapping[str, object]) -> FrozenList[str]:
-    listed = manifest.get("workspaces")
-    globs = strings(listed) or strings(table(listed).get("packages"))
-    return FrozenList(
-        glob.removeprefix("./") for glob in globs if not glob.startswith("!")
-    )
-
-
-def production(scope: Mapping[str, object]) -> Mapping[str, object]:
-    entry = (
-        {"entry": [*patterns(scope["entry"]), *NEGATED_TESTS]}
-        if "entry" in scope
-        else {}
-    )
-    project = (
-        patterns(scope["project"]) if "project" in scope else DEFAULT_PROJECT
-    )
-    return {**scope, **entry, "project": [*project, *NEGATED_TESTS]}
 
 
 def production_config(
-    config: Mapping[str, object], manifest: Mapping[str, object]
+    config: Mapping[str, object], exceptions: Exceptions
 ) -> Mapping[str, object]:
-    configured = scopes(config)
-    workspaces = FrozenOrderedDict({
-        ROOT: configured[ROOT],
-        **dict.fromkeys(listed_workspaces(manifest), EMPTY),
-        **configured,
-    })
+    excepted = FrozenList(
+        entry.path
+        for entry in exceptions.entries
+        if rule_covers(entry.rule, UNUSED) and not entry.names
+    )
     return {
         **config,
-        "workspaces": {
-            key: production(scope) for key, scope in workspaces.items()
-        },
+        "ignore": [*patterns(config.get("ignore")), *excepted],
+        "ignoreFiles": [
+            *patterns(config.get("ignoreFiles")),
+            *tests_of("typescript"),
+        ],
     }
 
 
 def request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((*CONFIGS, MANIFEST)))
+    return Request(FrozenList((*CONFIGS, EXCEPTIONS)))
 
 
 def run(_: Sequence[str], inputs: Inputs) -> Outcome:
     config = production_config(
-        config_of(inputs.texts).fields, parse_json(inputs.texts.get(MANIFEST))
+        config_of(inputs.texts).fields, exceptions_in(inputs)
     )
     return Outcome(
         FrozenList((WRITTEN,)),

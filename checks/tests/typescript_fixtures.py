@@ -263,15 +263,91 @@ def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
     assert run.units["unused"].outcome == "ok", run.units["unused"].findings
 
 
-def test_a_negated_knip_pattern_fails_exceptions_naming_it(
+@pytest.mark.parametrize(
+    "config",
+    [
+        '{ "project": ["src/index.ts!"] }',
+        '{ "entry": ["src/**/*.ts!"] }',
+        '{ "ignore": ["!src/**"] }',
+    ],
+    ids=["project", "wildcard-entry", "negation"],
+)
+def test_a_knip_config_that_narrows_production_fails_exceptions_naming_it(
+    fixtures: Fixtures, config: str
+) -> None:
+    run = fixtures.check("commit", files={"knip.json": f"{config}\n"})
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    pattern = re.search(r'"(\w+)": \["([^"]+)"\]', config)
+    assert pattern
+    assert f"{pattern[1]} " in exceptions.findings
+    assert f"`{pattern[2]}`" in exceptions.findings
+
+
+def test_a_knip_entry_naming_one_file_passes_exceptions(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check(
-        "commit", files={"knip.json": '{ "project": ["!src/**!"] }\n'}
+        "commit", files={"knip.json": '{ "entry": ["src/cli.ts"] }\n'}
     )
-    exceptions = run.units["exceptions"]
-    assert exceptions.outcome == "FAIL"
-    assert "`!src/**!`" in exceptions.findings
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+
+
+def depending_on_vue() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    used = '"react": "19.3.1"'
+    text = path.read_text()
+    assert used in text
+    return text.replace(used, f'{used},\n    "vue": "3.5.13"')
+
+
+def test_an_unimported_vue_file_fails_unused(fixtures: Fixtures) -> None:
+    files = {
+        "packages/core/package.json": depending_on_vue(),
+        "packages/core/src/Dead.vue": "<template><p>dead</p></template>\n",
+    }
+    run = fixtures.check("commit", files=files)
+    unused = run.units["unused"]
+    assert unused.outcome == "FAIL"
+    assert "packages/core/src/Dead.vue" in unused.findings
+
+
+GENERATED = FrozenOrderedDict({
+    "packages/core/src/core.ts": (
+        "export const kept = 1;\n\nexport const spare = 2;\n"
+    ),
+    "packages/core/src/generated/api.ts": (
+        "export const fresh = 1;\n\nexport const stale = 2;\n"
+    ),
+    "packages/core/src/index.ts": (
+        'export { kept } from "./core.ts";\n'
+        'export { fresh } from "./generated/api.ts";\n'
+        f"{INDEX}"
+    ),
+    "exceptions.toml": (
+        "[[exception]]\n"
+        'path = "packages/core/src/generated/**"\n'
+        'rule = "unused"\n'
+        'reason = "a fixture"\n'
+    ),
+})
+
+
+def test_an_unused_exception_drops_findings_only_in_its_path(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=GENERATED)
+    unused = run.units["unused"]
+    assert run.units["exceptions"].outcome == "ok", run.units[
+        "exceptions"
+    ].findings
+    assert unused.outcome == "FAIL"
+    assert re.search(
+        r"^spare +packages/core/src/core\.ts", unused.findings, re.MULTILINE
+    )
+    assert "stale" not in unused.findings
 
 
 def with_unused_dev_dependency() -> str:
