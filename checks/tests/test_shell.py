@@ -37,6 +37,7 @@ def test_tools_dispatch_to_each_tool() -> None:
         "core-libraries",
         "immutability",
         "knip-config",
+        "knip-stale",
         "passed",
         "policy",
         "purity",

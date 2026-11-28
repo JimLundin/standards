@@ -315,6 +315,39 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
     assert "src/a.ts" in found[0]
 
 
+MANIFESTS = ("package.json", "packages/web/package.json")
+
+
+def named_findings(path: str, names: str) -> FrozenList[str]:
+    texts = {"exceptions.toml": entry(path, "unused") + f"names = {names}\n"}
+    return lines(run(("typescript", STD, *MANIFESTS), inputs(texts)))
+
+
+def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
+    None
+):
+    found = named_findings("packages/web/package.json", '["wasm-pack"]')
+    assert found == ("All checks passed",)
+
+
+def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
+    found = named_findings("**/package.json", '["wasm-pack"]')
+    assert found[0] == (
+        "exceptions.toml (**/package.json, unused): names a package.json's"
+        " binaries and dependencies, which knip ignores in one workspace,"
+        " and its path covers `package.json`, `packages/web/package.json`;"
+        " fix: point the path at one package.json"
+    )
+
+
+def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
+    found = named_findings("package.json", '["wasm-*"]')
+    assert found[0] == (
+        "exceptions.toml (package.json, unused): names `wasm-*`, which knip"
+        " reads as a pattern; fix: name the binary or dependency exactly"
+    )
+
+
 def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
     arguments = ("typescript", STD, "--ignored=src/dead.ts", "src/dead.ts")
     outcome = run(arguments, inputs({"src/dead.ts": "export const a = 1;\n"}))

@@ -26,6 +26,7 @@ TOOLS = FrozenOrderedDict({
     "core-libraries": (rust_layers.request, rust_layers.run),
     "immutability": (immutability.request, immutability.run),
     "knip-config": (knip.request, knip.run),
+    "knip-stale": (knip.stale_request, knip.stale),
     "passed": (attribution.request, attribution.run),
     "policy": (policy.request, policy.run),
     "purity": (purity.request, purity.run),
