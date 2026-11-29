@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
-from checks.core.policy import request, run
+from checks.core.policy import INLINE_TESTS, request, run
 from checks.core.values import Inputs, Outcome, Request
 from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
@@ -94,6 +94,33 @@ def test_policy_validates_rust_exceptions() -> None:
         f"exceptions.toml (profiles/**, drift:lints.rust.x): {STALE}",
         "Found 5 issues",
     )
+
+
+def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
+    None
+):
+    source = (
+        'const S: &str = "#[cfg(test)] mod t { }";\n'
+        "#[cfg(test)]\n"
+        "impl S {}\n"
+        "#[cfg(test)]\n"
+        '#[expect(clippy::a, reason = "x")]\n'
+    )
+    inline = f"{source}mod tests {{\n    #[test]\n    fn t() {{}}\n}}\n"
+    moved = f"{source}mod tests;\n"
+    tests = "#[test]\nfn t() {}\n"
+    files = ("src/lib.rs", "src/tests.rs")
+    texts = {"exceptions.toml": entry("src/lib.rs", "clippy::a")}
+    refused = run(
+        ("rust", STD, *files),
+        inputs({**texts, "src/lib.rs": inline, "src/tests.rs": tests}),
+    )
+    passed = run(
+        ("rust", STD, *files),
+        inputs({**texts, "src/lib.rs": moved, "src/tests.rs": tests}),
+    )
+    assert lines(refused) == (f"src/lib.rs:6: {INLINE_TESTS}", "Found 1 issues")
+    assert lines(passed) == ("All checks passed",)
 
 
 def test_flaky_tests_are_named_not_tracked_paths() -> None:

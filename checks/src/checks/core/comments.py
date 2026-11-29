@@ -1,5 +1,5 @@
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import StringIO
 from tokenize import COMMENT, TokenError, generate_tokens
 from typing import TYPE_CHECKING, Literal
@@ -37,6 +37,7 @@ DOC_MARKERS = FrozenOrderedSet((
     "inner_doc_comment_marker",
 ))
 ATTRIBUTES = FrozenOrderedSet(("attribute_item", "inner_attribute_item"))
+BEFORE_ITEM = FrozenOrderedSet(("attribute_item", *RUST_COMMENTS))
 STATEMENTS = FrozenOrderedSet(("expression_statement", "let_declaration"))
 UNSAFE = "unsafe_block"
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
@@ -62,6 +63,7 @@ class Source:
     text: str
     comments: FrozenList[Comment]
     attributes: FrozenList[Attribute]
+    test_modules: FrozenList[int] = field(default_factory=FrozenList)
 
 
 def is_source(language: str, file: str) -> bool:
@@ -153,6 +155,25 @@ def rust_attribute(node: Node) -> Attribute:
     return Attribute(node.start_point.row + 1, node_text(path), arguments)
 
 
+def outer_attributes(item: Node) -> Iterator[Attribute]:
+    sibling = item.prev_named_sibling
+    while sibling is not None and sibling.type in BEFORE_ITEM:
+        if sibling.type == "attribute_item":
+            yield rust_attribute(sibling)
+        sibling = sibling.prev_named_sibling
+
+
+def is_inline_test_module(node: Node) -> bool:
+    return (
+        node.type == "mod_item"
+        and node.child_by_field_name("body") is not None
+        and any(
+            attribute.name == "cfg" and attribute.arguments == "(test)"
+            for attribute in outer_attributes(node)
+        )
+    )
+
+
 def rust_source(text: str) -> Source:
     tree = Parser(RUST).parse(text.encode())
     nodes = FrozenList(named_children(tree.root_node))
@@ -163,6 +184,11 @@ def rust_source(text: str) -> Source:
         ),
         FrozenList(
             rust_attribute(node) for node in nodes if node.type in ATTRIBUTES
+        ),
+        FrozenList(
+            node.start_point.row + 1
+            for node in nodes
+            if is_inline_test_module(node)
         ),
     )
 

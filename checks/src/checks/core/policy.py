@@ -24,7 +24,15 @@ from checks.core.values import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.comments import Source
+
+INLINE_TESTS = (
+    "inline test module; fix: move its tests to `tests/` to test the public"
+    " API, or to a file of their own, such as `tests.rs`, declared with"
+    " `#[cfg(test)] mod tests;`"
+)
 
 
 def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
@@ -104,6 +112,14 @@ def stale_drift(
     )
 
 
+def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    yield from (
+        Issue(f"{file}:{line}", INLINE_TESTS)
+        for file, source in sources.items()
+        for line in source.test_modules
+    )
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     language = operands(arguments)[0]
     snapshot = snapshot_of(arguments, inputs)
@@ -121,6 +137,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
+        *test_module_issues(parsed),
         *drifted,
         *ignored(arguments),
     )
