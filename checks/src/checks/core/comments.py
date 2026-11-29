@@ -1,6 +1,7 @@
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import StringIO
+from itertools import groupby
 from tokenize import COMMENT, TokenError, generate_tokens
 from typing import TYPE_CHECKING, Literal
 
@@ -10,7 +11,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterator, Mapping, Sequence
 
 type Kind = Literal["line", "block", "doc", "docstring"]
 
@@ -37,6 +38,7 @@ DOC_MARKERS = FrozenOrderedSet((
     "inner_doc_comment_marker",
 ))
 ATTRIBUTES = FrozenOrderedSet(("attribute_item", "inner_attribute_item"))
+BEFORE_ITEM = FrozenOrderedSet(("attribute_item", *RUST_COMMENTS))
 STATEMENTS = FrozenOrderedSet(("expression_statement", "let_declaration"))
 UNSAFE = "unsafe_block"
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
@@ -62,6 +64,7 @@ class Source:
     text: str
     comments: FrozenList[Comment]
     attributes: FrozenList[Attribute]
+    test_modules: FrozenList[int] = field(default_factory=FrozenList)
 
 
 def is_source(language: str, file: str) -> bool:
@@ -142,15 +145,70 @@ def rust_comment(node: Node) -> Comment:
     return Comment(line, kind, text, precedes=preceded(node))
 
 
-def rust_attribute(node: Node) -> Attribute:
-    attribute = next(
+def attribute_of(node: Node) -> Node:
+    return next(
         child for child in node.named_children if child.type == "attribute"
     )
-    path, *rest = attribute.named_children
+
+
+def rust_attribute(node: Node) -> Attribute:
+    path, *rest = attribute_of(node).named_children
     arguments = "".join(
         node_text(child) for child in rest if child.type == "token_tree"
     )
     return Attribute(node.start_point.row + 1, node_text(path), arguments)
+
+
+def predicates(tree: Node) -> Iterator[FrozenList[Node]]:
+    for comma, tokens in groupby(tree.children[1:-1], key=is_comma):
+        if not comma:
+            yield FrozenList(tokens)
+
+
+def is_comma(node: Node) -> bool:
+    return node.type == ","
+
+
+def requires_test(predicate: Sequence[Node]) -> bool:
+    match FrozenList((node.type, node_text(node)) for node in predicate):
+        case (("identifier", "test"),):
+            return True
+        case (("identifier", "all"), ("token_tree", _)):
+            return any(map(requires_test, predicates(predicate[1])))
+        case _:
+            return False
+
+
+def is_test_only(node: Node) -> bool:
+    match attribute_of(node).named_children:
+        case [path, tree] if node_text(path) == "cfg":
+            return any(map(requires_test, predicates(tree)))
+        case _:
+            return False
+
+
+def outer_attributes(item: Node) -> Iterator[Node]:
+    sibling = item.prev_named_sibling
+    while sibling is not None and sibling.type in BEFORE_ITEM:
+        yield sibling
+        sibling = sibling.prev_named_sibling
+
+
+def is_inline_test_module(node: Node) -> bool:
+    body = node.child_by_field_name("body")
+    if node.type != "mod_item" or body is None:
+        return False
+    outer = (
+        sibling
+        for sibling in outer_attributes(node)
+        if sibling.type == "attribute_item"
+    )
+    inner = (
+        child
+        for child in body.named_children
+        if child.type == "inner_attribute_item"
+    )
+    return any(map(is_test_only, (*outer, *inner)))
 
 
 def rust_source(text: str) -> Source:
@@ -163,6 +221,11 @@ def rust_source(text: str) -> Source:
         ),
         FrozenList(
             rust_attribute(node) for node in nodes if node.type in ATTRIBUTES
+        ),
+        FrozenList(
+            node.start_point.row + 1
+            for node in nodes
+            if is_inline_test_module(node)
         ),
     )
 

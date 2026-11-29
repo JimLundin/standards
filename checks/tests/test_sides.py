@@ -35,13 +35,15 @@ def test_every_other_python_file_is_a_source() -> None:
     assert side_of("app/main.pyw") == "sources"
 
 
+def test_rust_tests_rs_files_and_files_under_tests_are_tests() -> None:
+    for path in ("src/tests.rs", "src/foo_tests.rs", "tests/a.rs"):
+        assert side_of(path) == "tests", path
+    for path in ("src/lib.rs", "src/test_core.rs", "src/testsuite.rs"):
+        assert side_of(path) == "sources", path
+
+
 def test_a_file_that_is_not_python_has_no_side() -> None:
-    for path in (
-        "tests/data.json",
-        "pyproject.toml",
-        "pkg/test_core.rs",
-        "src/a.spec.css",
-    ):
+    for path in ("tests/data.json", "pyproject.toml", "src/a.spec.css"):
         assert side_of(path) is None, path
 
 

@@ -18,13 +18,27 @@ from checks.core.values import (
     Inputs,
     Outcome,
     Request,
+    matches,
     operands,
     options,
     summarized,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.comments import Source
+
+INLINE_TESTS = (
+    "inline test module; fix: move its tests to `tests/` to test the public"
+    " API, or to a file of their own, such as `tests.rs`, declared with"
+    " `#[cfg(test)] mod tests;`"
+)
+INTEGRATION_TESTS = "**/tests/**"
+WRAPPED_TESTS = (
+    "test-only module in a file under `tests/`, which cargo builds only for"
+    " tests; fix: drop its `#[cfg(test)]` and keep its tests"
+)
 
 
 def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
@@ -104,6 +118,17 @@ def stale_drift(
     )
 
 
+def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{line}",
+            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+        )
+        for file, source in sources.items()
+        for line in source.test_modules
+    )
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     language = operands(arguments)[0]
     snapshot = snapshot_of(arguments, inputs)
@@ -121,6 +146,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
+        *test_module_issues(parsed),
         *drifted,
         *ignored(arguments),
     )

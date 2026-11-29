@@ -7,7 +7,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.values import Inputs, Outcome, Request, listing, matches
 
 type Side = Literal["sources", "tests"]
-type Language = Literal["python", "typescript"]
+type Language = Literal["python", "rust", "typescript"]
 
 SIDES: FrozenOrderedDict[str, Side] = FrozenOrderedDict({
     "sources": "sources",
@@ -41,6 +41,9 @@ LANGUAGES: FrozenOrderedDict[Language, Files] = FrozenOrderedDict({
     "python": Files(
         FrozenList(("**/*.py", "**/*.pyw")),
         PYTEST_MODULES + FrozenList(("**/conftest.py",)),
+    ),
+    "rust": Files(
+        FrozenList(("**/*.rs",)), FrozenList(("**/tests.rs", "**/*_tests.rs"))
     ),
     "typescript": Files(
         FrozenList(f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS),
