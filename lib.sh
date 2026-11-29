@@ -302,8 +302,24 @@ nested_lock() {
 	return 1
 }
 
+# STANDARDS_RUN_SLOTS lets that many runs run at once, each on its own slot
+# file: run.lock, then run.1.lock and on. A run takes the first free slot.
+# When every slot is held it waits on each in turn for a second, so it takes
+# whichever slot frees first; with one slot that is a plain wait.
+slots() {
+	local count=${STANDARDS_RUN_SLOTS:-1} slot
+	if ! [[ $count =~ ^[1-9][0-9]*$ ]]; then
+		echo "STANDARDS_RUN_SLOTS=$count is not a positive whole number; fix: set it to how many runs may run at once, or unset it for one" >&2
+		exit 2
+	fi
+	files=("$lock_root/run.lock")
+	for ((slot = 1; slot < count; slot++)); do
+		files+=("$lock_root/run.$slot.lock")
+	done
+}
+
 lock() {
-	local file
+	local file nested='' files held=''
 	dry && return 0
 	if ! command -v flock >/dev/null; then
 		echo "flock not installed, so this run doesn't wait for another; fix: install util-linux" >&2
@@ -312,15 +328,31 @@ lock() {
 	lock_root=$(cache_root)
 	mkdir -p "$lock_root"
 	lock_root=$(cd "$lock_root" && pwd -P)
-	file=$(nested_lock) || file="$lock_root/run.lock"
-	mkdir -p "${file%/*}"
-	exec {run_lock}>&- {run_lock}>>"$file"
-	if ! flock -n "$run_lock"; then
-		echo "$(holder "$file") holds $(native "$file"); waiting for it to exit (fix: stop that run or let it finish)" >&2
-		flock "$run_lock"
+	if file=$(nested_lock); then
+		nested=1
+		files=("$file")
+	else
+		slots
+	fi
+	mkdir -p "${files[0]%/*}"
+	for file in "${files[@]}"; do
+		exec {run_lock}>&- {run_lock}>>"$file"
+		flock -n "$run_lock" && break
+		held+="$(holder "$file") holds $(native "$file"); "
+		file=
+	done
+	if [ -z "$file" ]; then
+		echo "${held}waiting for one to exit (fix: stop that run or let it finish)" >&2
+		while [ -z "$file" ]; do
+			for file in "${files[@]}"; do
+				exec {run_lock}>&- {run_lock}>>"$file"
+				flock -w 1 "$run_lock" && break
+				file=
+			done
+		done
 	fi
 	# A waiting nested checker may outlive the unit that admitted it.
-	if [ "$file" != "$lock_root/run.lock" ] && ! nested_lock >/dev/null; then
+	if [ -n "$nested" ] && ! nested_lock >/dev/null; then
 		exec {run_lock}>&- {run_lock}>/dev/null
 		lock
 		return

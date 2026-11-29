@@ -926,13 +926,18 @@ lock
 
 
 @contextmanager
-def running(root: Path, script: str) -> Generator[subprocess.Popen[str]]:
+def running(
+    root: Path, script: str, *settings: str
+) -> Generator[subprocess.Popen[str]]:
     run = subprocess.Popen(
         (
             "env",
+            "-u",
+            "STANDARDS_RUN_SLOTS",
             f"LIB={STANDARDS / 'lib.sh'}",
             f"STANDARDS_CACHE={root / 'cache'}",
             f"FIXTURE={root}",
+            *settings,
             "bash",
             "-c",
             PRELUDE + script,
@@ -1001,7 +1006,12 @@ def test_a_nested_checker_still_blocks_an_unrelated_run(tmp_path: Path) -> None:
             assert unrelated.wait(timeout=5) == 0
 
 
-def test_nested_siblings_wait_for_each_other(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "settings", [FrozenList(()), FrozenList(("STANDARDS_RUN_SLOTS=2",))]
+)
+def test_nested_siblings_wait_for_each_other(
+    tmp_path: Path, settings: FrozenList[str]
+) -> None:
     _ = (tmp_path / "first.sh").write_text(
         PRELUDE
         + 'echo first >"$FIXTURE/events"\n'
@@ -1023,7 +1033,9 @@ wait
         channel(tmp_path, "release", "w") as gate,
         channel(tmp_path, "launch", "w") as launch,
         running(
-            tmp_path, 'step siblings ending bash "$FIXTURE/siblings.sh"\n'
+            tmp_path,
+            'step siblings ending bash "$FIXTURE/siblings.sh"\n',
+            *settings,
         ) as outer,
     ):
         assert received(events) == "first"
@@ -1034,6 +1046,75 @@ wait
         release(gate)
         assert received(events) == "second"
         assert outer.wait(timeout=5) == 0
+
+
+HELD = 'echo held >"$FIXTURE/events"\nread -r _ <"$FIXTURE/release"\n'
+
+
+def test_with_two_slots_two_runs_hold_at_once_and_a_third_waits(
+    tmp_path: Path,
+) -> None:
+    slots = "STANDARDS_RUN_SLOTS=2"
+    with (
+        channel(tmp_path, "events", "r") as events,
+        channel(tmp_path, "release", "w") as gate,
+        running(tmp_path, HELD, slots) as first,
+    ):
+        assert received(events) == "held"
+        with running(tmp_path, HELD, slots) as second:
+            assert received(events) == "held"
+            with running(tmp_path, HELD, slots) as third:
+                assert third.stderr is not None
+                waiting = received(third.stderr)
+                assert f"pid {first.pid}" in waiting
+                assert f"pid {second.pid}" in waiting
+                assert "/run.lock;" in waiting
+                assert "/run.1.lock;" in waiting
+                release(gate)
+                assert received(events) == "held"
+                release(gate)
+                release(gate)
+                assert first.wait(timeout=5) == 0
+                assert second.wait(timeout=5) == 0
+                assert third.wait(timeout=5) == 0
+
+
+@pytest.mark.parametrize(
+    "settings", [FrozenList(()), FrozenList(("STANDARDS_RUN_SLOTS=1",))]
+)
+def test_with_one_slot_a_second_run_waits_on_the_one_lock(
+    tmp_path: Path, settings: FrozenList[str]
+) -> None:
+    with (
+        channel(tmp_path, "events", "r") as events,
+        channel(tmp_path, "release", "w") as gate,
+        running(tmp_path, HELD, *settings) as first,
+    ):
+        assert received(events) == "held"
+        with running(tmp_path, HELD, *settings) as second:
+            assert second.stderr is not None
+            waiting = received(second.stderr)
+            assert f"pid {first.pid}" in waiting
+            assert "/run.lock;" in waiting
+            release(gate)
+            assert received(events) == "held"
+            release(gate)
+            assert first.wait(timeout=5) == 0
+            assert second.wait(timeout=5) == 0
+    assert sorted(path.name for path in (tmp_path / "cache").iterdir()) == [
+        "run.lock"
+    ]
+
+
+@pytest.mark.parametrize("count", ["0", "two", "-1"])
+def test_a_slot_count_that_is_not_a_positive_number_stops_the_run(
+    tmp_path: Path, count: str
+) -> None:
+    with running(tmp_path, "true\n", f"STANDARDS_RUN_SLOTS={count}") as run:
+        _, errors = run.communicate(timeout=5)
+    assert run.returncode == 2
+    assert f"STANDARDS_RUN_SLOTS={count} is not" in errors
+    assert_names_the_fix(errors)
 
 
 @pytest.mark.parametrize("owner_alive", [True, False])
