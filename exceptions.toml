@@ -10,8 +10,10 @@
 # shell file whose functions may make more decisions, or Cargo.toml for the
 # shell's share of them), "box" (a Rust core file that may use Box, Rc or
 # Arc), "flaky" (a Rust test, named by its nextest name or a glob of it,
-# that nextest retries once; a pass on the retry is reported as flaky), or a
-# drift:… rule printed by the check.
+# that nextest retries once; a pass on the retry is reported as flaky),
+# workflows/<kind> (an actionlint finding in a workflow, such as
+# workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
+# code), or a drift:… rule printed by the check.
 #
 # [[exception]]
 # path = "src/app/main.py"

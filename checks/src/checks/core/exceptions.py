@@ -36,6 +36,7 @@ RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
 OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
 OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
 MANIFEST = "package.json"
+WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
 
 
@@ -182,8 +183,12 @@ def oxlint_rule(rule: str) -> str:
 
 
 def kind(language: str, rule: str) -> str:
-    if rule in EVERY_LANGUAGE or (language == "rust" and rule in RUST_RULES):
-        return rule
+    if (
+        rule in EVERY_LANGUAGE
+        or (language == "rust" and rule in RUST_RULES)
+        or WORKFLOWS.fullmatch(rule)
+    ):
+        return rule.partition("/")[0]
     if rule.startswith("drift:"):
         return "drift"
     if language == "python":

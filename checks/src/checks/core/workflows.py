@@ -1,0 +1,57 @@
+import re
+from typing import TypedDict, cast
+lazy from collections.abc import Sequence
+
+from ordered import FrozenList
+
+from checks.core.decoding import decode
+from checks.core.exceptions import Exceptions, exceptions_in
+from checks.core.values import Inputs, Outcome, summarized
+
+SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
+
+
+class ActionlintError(TypedDict):
+    message: str
+    filepath: str
+    line: int
+    column: int
+    kind: str
+
+
+def error_of(line: str) -> ActionlintError:
+    return cast("ActionlintError", decode(line))
+
+
+def rule_of(error: ActionlintError) -> str:
+    code = SHELLCHECK_CODE.search(error["message"])
+    if error["kind"] == "shellcheck" and code:
+        return f"workflows/shellcheck/{code[0]}"
+    return f"workflows/{error['kind']}"
+
+
+def reported(error: ActionlintError) -> str:
+    rule = rule_of(error)
+    return (
+        f"{error['filepath']}:{error['line']}:{error['column']}:"
+        f" {error['message']} [{rule}]; fix: correct the workflow as"
+        f" actionlint says, or, if it can't apply, a `{rule}` exception with"
+        " its reason"
+    )
+
+
+def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
+    return FrozenList(
+        reported(error)
+        for error in map(error_of, lines)
+        if not exceptions.covers(rule_of(error), error["filepath"])
+    )
+
+
+def run(_: Sequence[str], inputs: Inputs) -> Outcome:
+    return summarized(
+        uncovered(
+            FrozenList(line for line in inputs.stdin.splitlines() if line),
+            exceptions_in(inputs),
+        )
+    )

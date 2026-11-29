@@ -255,6 +255,8 @@ listed() {
 	done <"$logs/listing"
 }
 
+workflow_globs=('.github/workflows/*.yml' '.github/workflows/*.yaml')
+workflow_files=()
 declare -A pins=()
 while IFS='=' read -r name value; do
 	[[ $name =~ ^[A-Z_]+$ ]] && pins[$name]=$value
@@ -355,8 +357,9 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local kind first second argument name names=() known=,
-	unit_arguments=("$@")
-	for argument; do
+	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/**,exceptions.toml"
+		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
+	for argument in "${unit_arguments[@]}"; do
 		case $argument in
 		--project=* | --package=*) known+="${argument#*=}," ;;
 		esac
@@ -562,6 +565,70 @@ policy() {
 # which runs policy with the options it needs.
 exceptions_unit() {
 	unit exceptions "last 'Found [0-9]+ issues|All checks passed'" "${1:-policy}"
+}
+
+fetched() {
+	local tool=$1 url=$2 sums=$3 member=$4 target=$5 fresh archive=${2##*/}
+	[ ! -x "$target" ] || return 0
+	fresh=$(mktemp -d "$logs/fetch.XXXXXX")
+	curl -fsSL -o "$fresh/$archive" "$url" &&
+		grep " $archive\$" "$sums" | (cd "$fresh" && sha256sum -c --strict --quiet) &&
+		tar -xzf "$fresh/$archive" -C "$fresh" "$member" &&
+		mkdir -p "${target%/*}" &&
+		mv "$fresh/$member" "$target" && return
+	echo "$tool not fetched from $url"
+	return 1
+}
+
+platform() {
+	uname -s | tr '[:upper:]' '[:lower:]'
+}
+
+actionlint_fetch() {
+	local version=${pins[ACTIONLINT]} arch= url
+	actionlint="$(cache_root)/actionlint/$version/actionlint"
+	case $(uname -m) in
+	x86_64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	esac
+	url=https://github.com/rhysd/actionlint/releases/download/v$version
+	[ -x "$actionlint" ] || curl -fsSL -o "$logs/actionlint.sha256" "$url/actionlint_${version}_checksums.txt"
+	fetched "actionlint $version" "$url/actionlint_${version}_$(platform)_$arch.tar.gz" \
+		"$logs/actionlint.sha256" actionlint "$actionlint"
+}
+
+shellcheck_fetch() {
+	local version=${pins[SHELLCHECK]} arch=
+	shellcheck="$(cache_root)/shellcheck/$version/shellcheck"
+	case $(uname -m) in
+	x86_64) arch=x86_64 ;;
+	aarch64 | arm64) arch=aarch64 ;;
+	esac
+	fetched "shellcheck $version" \
+		"https://github.com/koalaman/shellcheck/releases/download/v$version/shellcheck-v$version.$(platform).$arch.tar.gz" \
+		"$home/shellcheck.sha256" "shellcheck-v$version/shellcheck" "$shellcheck"
+}
+
+actionlint_run() {
+	local status=0
+	actionlint_fetch && shellcheck_fetch || return
+	: >"$logs/actionlint.yaml"
+	"$actionlint" -config-file "$(native "$logs/actionlint.yaml")" \
+		"-shellcheck=$(native "$shellcheck")" -pyflakes= \
+		-format '{{range $err := .}}{{json $err}}\n{{end}}' \
+		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
+	((status <= 1)) || return "$status"
+	checks workflows <"$logs/actionlint.jsonl"
+}
+
+workflows_unit() {
+	mapfile -t workflow_files < <(listed "${workflow_globs[@]}")
+	if ((${#workflow_files[@]} == 0)); then
+		reported line workflows skip "no workflows in .github/workflows"
+		return
+	fi
+	unit workflows "last 'Found [0-9]+ issues|All checks passed|[a-z]+ [0-9.]+ not fetched from .*'" \
+		actionlint_run
 }
 
 # The duplication and volume units of a release, over jscpd's formats and

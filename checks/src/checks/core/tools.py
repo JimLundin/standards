@@ -16,6 +16,7 @@ from checks.core import (
     sides,
     tool_config,
     units,
+    workflows,
 )
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ TOOLS = FrozenOrderedDict({
     "rust-shell-share": (rust_shell.request, rust_shell.share_run),
     "sides": (sides.request, sides.run),
     "units": (units.request, units.run),
+    "workflows": (tool_config.with_stdin, workflows.run),
     **tool_config.COMMANDS,
 })
 

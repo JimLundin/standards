@@ -493,6 +493,46 @@ def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
     assert changed(before, after) == ("lint", "unused-tests")
 
 
+WORKFLOW_FILES = FrozenOrderedDict({
+    **PYTHON_FILES,
+    ".github/workflows/ci.yml": "d1",
+    ".github/actions/setup/action.yml": "d2",
+})
+
+
+def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
+    files = FrozenOrderedDict(
+        (path, "f" if path in edits else blob)
+        for path, blob in WORKFLOW_FILES.items()
+    )
+    arguments = (
+        "python",
+        "commit",
+        "listing",
+        "--project=lint,workflows",
+        "--paths=workflows=.github/**,exceptions.toml",
+    )
+    texts = FrozenOrderedDict({"listing": listing(files)})
+    return FrozenOrderedDict(
+        (fields[1], fields[3])
+        for line in run(arguments, Inputs(texts)).lines
+        if (fields := line.split("\t"))[0] == "unit"
+    )
+
+
+def test_a_check_with_paths_reruns_only_on_those_files() -> None:
+    for path in (
+        ".github/workflows/ci.yml",
+        ".github/actions/setup/action.yml",
+        "exceptions.toml",
+    ):
+        assert changed(workflow_keys(), workflow_keys(path)) == (
+            "lint",
+            "workflows",
+        ), path
+    assert changed(workflow_keys(), workflow_keys("pkg/core.py")) == ("lint",)
+
+
 def test_a_check_without_a_side_reruns_on_any_file() -> None:
     assert all("lint" in python_rerun(path) for path in PYTHON_FILES)
 
@@ -523,3 +563,16 @@ def test_a_side_for_a_check_outside_the_project_checks_is_a_problem() -> None:
 
 def test_known_sides_of_project_checks_are_no_problem() -> None:
     assert side_problems("--side=unused=sources").status == 0
+
+
+def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
+    result = side_problems("--paths=workflows=.github/**")
+    assert result.lines[-1] == (
+        "problem\t--paths=workflows=.github/**: `workflows` is not a check of"
+        " --project; fix: add it to --project, or remove the paths"
+    )
+    assert result.status == 1
+
+
+def test_paths_of_project_checks_are_no_problem() -> None:
+    assert side_problems("--paths=unused=pkg/**").status == 0
