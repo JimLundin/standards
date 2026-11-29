@@ -148,3 +148,37 @@ def test_a_rust_comment_names_what_it_precedes() -> None:
         (7, "let_declaration"),
         (10, "expression_statement"),
     )
+
+
+def inline_modules(text: str) -> FrozenList[int]:
+    return sources("rust", {"a.rs": text})["a.rs"].test_modules
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        ("#[cfg(test)]\n// c\n#[expect(x)]\nmod t {}\n", 4),
+        ('#[cfg(all(test, feature = "y"))]\nmod t {}\n', 2),
+        ("#[cfg(all(unix, all(test)))]\nmod t {}\n", 2),
+        ("mod t {\n    #![cfg(test)]\n}\n", 1),
+        ("mod outer {\n    #[cfg(test)]\n    mod t {}\n}\n", 3),
+    ],
+)
+def test_a_test_only_module_with_a_body_is_inline(text: str, line: int) -> None:
+    assert inline_modules(text) == (line,)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#[cfg(not(test))]\nmod t {}\n",
+        "#[expect(test)]\nmod t {}\n",
+        '#[cfg(any(test, feature = "y"))]\nmod t {}\n',
+        '#[cfg(feature = "test")]\nmod t {}\n',
+        "#[cfg(test)]\nmod t;\n",
+        "#[cfg(test)]\nfn f() {}\nmod t {}\n",
+        "mod t {\n    #[cfg(test)]\n    fn f() {}\n}\n",
+    ],
+)
+def test_a_module_cfg_test_does_not_require_is_not_inline(text: str) -> None:
+    assert inline_modules(text) == ()

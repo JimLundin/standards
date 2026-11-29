@@ -18,6 +18,7 @@ from checks.core.values import (
     Inputs,
     Outcome,
     Request,
+    matches,
     operands,
     options,
     summarized,
@@ -32,6 +33,11 @@ INLINE_TESTS = (
     "inline test module; fix: move its tests to `tests/` to test the public"
     " API, or to a file of their own, such as `tests.rs`, declared with"
     " `#[cfg(test)] mod tests;`"
+)
+INTEGRATION_TESTS = "**/tests/**"
+WRAPPED_TESTS = (
+    "test-only module in a file under `tests/`, which cargo builds only for"
+    " tests; fix: drop its `#[cfg(test)]` and keep its tests"
 )
 
 
@@ -114,7 +120,10 @@ def stale_drift(
 
 def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
-        Issue(f"{file}:{line}", INLINE_TESTS)
+        Issue(
+            f"{file}:{line}",
+            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+        )
         for file, source in sources.items()
         for line in source.test_modules
     )
