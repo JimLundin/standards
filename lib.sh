@@ -568,53 +568,17 @@ exceptions_unit() {
 }
 
 fetched() {
-	local tool=$1 url=$2 sums=$3 member=$4 target=$5 fresh archive=${2##*/}
-	[ ! -x "$target" ] || return 0
-	fresh=$(mktemp -d "$logs/fetch.XXXXXX")
-	curl -fsSL -o "$fresh/$archive" "$url" &&
-		grep " $archive\$" "$sums" | (cd "$fresh" && sha256sum -c --strict --quiet) &&
-		tar -xzf "$fresh/$archive" -C "$fresh" "$member" &&
-		mkdir -p "${target%/*}" &&
-		mv "$fresh/$member" "$target" && return
-	echo "$tool not fetched from $url"
+	uvx -q --from "$1-py==$2" "$1" --version >/dev/null 2>&1 && return
+	echo "$1 $2 not fetched from https://pypi.org/project/$1-py/$2/"
 	return 1
-}
-
-platform() {
-	uname -s | tr '[:upper:]' '[:lower:]'
-}
-
-actionlint_fetch() {
-	local version=${pins[ACTIONLINT]} arch= url
-	actionlint="$(cache_root)/actionlint/$version/actionlint"
-	case $(uname -m) in
-	x86_64) arch=amd64 ;;
-	aarch64 | arm64) arch=arm64 ;;
-	esac
-	url=https://github.com/rhysd/actionlint/releases/download/v$version
-	[ -x "$actionlint" ] || curl -fsSL -o "$logs/actionlint.sha256" "$url/actionlint_${version}_checksums.txt"
-	fetched "actionlint $version" "$url/actionlint_${version}_$(platform)_$arch.tar.gz" \
-		"$logs/actionlint.sha256" actionlint "$actionlint"
-}
-
-shellcheck_fetch() {
-	local version=${pins[SHELLCHECK]} arch=
-	shellcheck="$(cache_root)/shellcheck/$version/shellcheck"
-	case $(uname -m) in
-	x86_64) arch=x86_64 ;;
-	aarch64 | arm64) arch=aarch64 ;;
-	esac
-	fetched "shellcheck $version" \
-		"https://github.com/koalaman/shellcheck/releases/download/v$version/shellcheck-v$version.$(platform).$arch.tar.gz" \
-		"$home/shellcheck.sha256" "shellcheck-v$version/shellcheck" "$shellcheck"
 }
 
 actionlint_run() {
 	local status=0
-	actionlint_fetch && shellcheck_fetch || return
+	fetched actionlint "${pins[ACTIONLINT]}" && fetched shellcheck "${pins[SHELLCHECK]}" || return
 	: >"$logs/actionlint.yaml"
-	"$actionlint" -config-file "$(native "$logs/actionlint.yaml")" \
-		"-shellcheck=$(native "$shellcheck")" -pyflakes= \
+	uvx -q --from "actionlint-py==${pins[ACTIONLINT]}" --with "shellcheck-py==${pins[SHELLCHECK]}" \
+		actionlint -config-file "$(native "$logs/actionlint.yaml")" -shellcheck=shellcheck -pyflakes= \
 		-format '{{range $err := .}}{{json $err}}\n{{end}}' \
 		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
 	((status <= 1)) || return "$status"

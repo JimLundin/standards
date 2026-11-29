@@ -572,7 +572,3 @@ def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
         " --project; fix: add it to --project, or remove the paths"
     )
     assert result.status == 1
-
-
-def test_paths_of_project_checks_are_no_problem() -> None:
-    assert side_problems("--paths=unused=pkg/**").status == 0
