@@ -769,46 +769,25 @@ def test_a_project_s_vulture_config_does_not_relax_unused(
     assert python_check(tmp_path, files) == ("FAIL 1 findings",)
 
 
-RUNNER_IN_JOB_ENV = """\
-on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    env:
-      SCRATCH: ${{ runner.temp }}/scratch
-    steps:
-      - run: echo "$SCRATCH"
-"""
-RUNNER_IN_STEP_ENV = """\
-on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "$SCRATCH"
-        env:
-          SCRATCH: ${{ runner.temp }}/scratch
-"""
+CURL_OFFLINE = "#!/bin/sh\nexit 6\n"
 
 
-def test_the_runner_context_fails_workflows_in_a_job_env_only(
+def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
     tmp_path: Path,
 ) -> None:
-    runs = {
-        checkout: python_run(
-            tmp_path,
-            {".github/workflows/ci.yml": workflow},
-            {},
-            checkout,
-            ("commit", "--no-cache", "--checks=workflows"),
-        )
-        for checkout, workflow in (
-            ("job", RUNNER_IN_JOB_ENV),
-            ("step", RUNNER_IN_STEP_ENV),
-        )
-    }
-    assert outcome(runs["job"], "workflows") == ("FAIL Found 1 issues",)
-    assert outcome(runs["step"], "workflows") == ("ok All checks passed",)
+    write(tmp_path, {"bin/curl": CURL_OFFLINE})
+    (tmp_path / "bin/curl").chmod(0o755)
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    run = python_run(
+        tmp_path,
+        {".github/workflows/ci.yml": "on: push\n"},
+        {},
+        arguments=("commit", "--no-cache", "--checks=workflows"),
+    )
+    (verdict,) = outcome(run, "workflows")
+    assert verdict.startswith(
+        f"FAIL actionlint {pins['ACTIONLINT']} not fetched from https://"
+    )
 
 
 def test_a_project_without_workflows_skips_workflows(tmp_path: Path) -> None:

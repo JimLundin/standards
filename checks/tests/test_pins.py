@@ -21,3 +21,14 @@ def test_pins_are_the_name_and_version_lines() -> None:
 def test_the_checks_run_vulture_at_its_pin() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     assert version("vulture") == pins["VULTURE"]
+
+
+def test_the_shellcheck_checksums_are_of_its_pin() -> None:
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    sums = (STANDARDS / "shellcheck.sha256").read_text(encoding="utf-8")
+    archives = [line.split("  ")[1] for line in sums.splitlines()]
+    assert archives
+    assert all(
+        archive.startswith(f"shellcheck-v{pins['SHELLCHECK']}.")
+        for archive in archives
+    )

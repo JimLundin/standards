@@ -1,60 +1,57 @@
-from dataclasses import dataclass
+import re
+from typing import TypedDict, cast
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
+from checks.core.decoding import decode
 from checks.core.exceptions import Exceptions, exceptions_in
-from checks.core.values import Inputs, Outcome, parse_json, summarized
+from checks.core.values import Inputs, Outcome, summarized
+
+SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
 
 
-@dataclass(frozen=True, slots=True)
-class Finding:
-    path: str
+class ActionlintError(TypedDict):
+    message: str
+    filepath: str
     line: int
     column: int
     kind: str
-    message: str
-
-    @property
-    def rule(self) -> str:
-        return f"workflows/{self.kind}"
 
 
-def finding_of(line: str) -> Finding:
-    record = parse_json(line)
-    return Finding(
-        str(record.get("filepath")),
-        int(str(record.get("line"))),
-        int(str(record.get("column"))),
-        str(record.get("kind")),
-        str(record.get("message")),
-    )
+def error_of(line: str) -> ActionlintError:
+    return cast("ActionlintError", decode(line))
 
 
-def reported(finding: Finding) -> str:
+def rule_of(error: ActionlintError) -> str:
+    code = SHELLCHECK_CODE.search(error["message"])
+    if error["kind"] == "shellcheck" and code:
+        return f"workflows/shellcheck/{code[0]}"
+    return f"workflows/{error['kind']}"
+
+
+def reported(error: ActionlintError) -> str:
+    rule = rule_of(error)
     return (
-        f"{finding.path}:{finding.line}:{finding.column}: {finding.message}"
-        f" [{finding.rule}]; fix: correct the workflow as actionlint says,"
-        f" or, if it can't apply, a `{finding.rule}` exception with its reason"
+        f"{error['filepath']}:{error['line']}:{error['column']}:"
+        f" {error['message']} [{rule}]; fix: correct the workflow as"
+        f" actionlint says, or, if it can't apply, a `{rule}` exception with"
+        " its reason"
     )
 
 
 def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
-        reported(finding)
-        for finding in map(finding_of, lines)
-        if not exceptions.covers(finding.rule, finding.path)
+        reported(error)
+        for error in map(error_of, lines)
+        if not exceptions.covers(rule_of(error), error["filepath"])
     )
 
 
 def run(_: Sequence[str], inputs: Inputs) -> Outcome:
     return summarized(
         uncovered(
-            FrozenList(
-                line
-                for line in inputs.stdin.splitlines()
-                if line.startswith("{")
-            ),
+            FrozenList(line for line in inputs.stdin.splitlines() if line),
             exceptions_in(inputs),
         )
     )

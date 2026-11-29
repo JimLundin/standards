@@ -254,6 +254,8 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("go", "lint/eslint/no-bitwise", ""),
         ("rust", "workflows/expression", "workflows"),
         ("typescript", "workflows/shellcheck", "workflows"),
+        ("python", "workflows/shellcheck/SC2086", "workflows"),
+        ("rust", "workflows/shellcheck/2086", ""),
         ("python", "workflows/Expression", "ruff"),
     ],
 )

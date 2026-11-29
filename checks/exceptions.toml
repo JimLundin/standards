@@ -117,3 +117,9 @@ reason = "says why STANDARDS searches upward for lib.sh: mutmut runs a copy of t
 path = "tests/test_typescript_fixtures.py"
 rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
+
+[[exception]]
+path = "src/checks/core/workflows.py"
+rule = "unused"
+names = ["ActionlintError.filepath"]
+reason = "a key of actionlint's JSON, which the code reads by subscript, where vulture sees no use"

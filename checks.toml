@@ -6,3 +6,12 @@ command = "uv run --frozen -q --project checks python -m pytest -q checks/tests/
 tools = ["NODE"]
 [[suite.when]]
 tier = "step"
+
+# The workflows unit on fixture workflows, which fetches actionlint and
+# shellcheck from their releases, so it stays out of commit.
+[[suite]]
+name = "workflow-fixtures"
+command = "uv run --frozen -q --project checks python -m pytest -q checks/tests/test_workflow_fixtures.py"
+tools = ["ACTIONLINT", "SHELLCHECK"]
+[[suite.when]]
+tier = "step"

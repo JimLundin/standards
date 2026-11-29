@@ -12,7 +12,8 @@
 # Arc), "flaky" (a Rust test, named by its nextest name or a glob of it,
 # that nextest retries once; a pass on the retry is reported as flaky),
 # workflows/<kind> (an actionlint finding in a workflow, such as
-# workflows/expression), or a drift:… rule printed by the check.
+# workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
+# code), or a drift:… rule printed by the check.
 #
 # [[exception]]
 # path = "src/app/main.py"

@@ -193,12 +193,34 @@ def side_problem(value: str, projects: Sequence[str]) -> str:
         return (
             f"{option}: unknown side `{side}`; fix: name `sources` or `tests`"
         )
-    if check not in projects:
-        return (
-            f"{option}: `{check}` is not a check of --project; fix: add it to"
-            " --project, or remove the side"
+    return outside_project(option, check, projects, "the side")
+
+
+def outside_project(
+    option: str, check: str, projects: Sequence[str], what: str
+) -> str:
+    if check in projects:
+        return ""
+    return (
+        f"{option}: `{check}` is not a check of --project; fix: add it to"
+        f" --project, or remove {what}"
+    )
+
+
+def paths_problems(arguments: Sequence[str]) -> FrozenList[str]:
+    projects = checks_of(arguments, "--project=")
+    return FrozenList(
+        problem
+        for value in options(arguments, "--paths=")
+        if (
+            problem := outside_project(
+                f"--paths={value}",
+                value.partition("=")[0],
+                projects,
+                "the paths",
+            )
         )
-    return ""
+    )
 
 
 def sides_of(arguments: Sequence[str]) -> Sides:
@@ -264,6 +286,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     packages = described(arguments, inputs)
     sides = sides_of(arguments)
     paths = paths_of(arguments)
+    stray = paths_problems(arguments)
     shared = FrozenList(
         entry.path for entry in named(exceptions_in(inputs).entries)
     )
@@ -318,6 +341,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             *(f"suite\t{suite.name}\t{suite.command}" for suite, _ in chosen),
             *(f"problem\t{problem}" for problem in loaded.problems),
             *(f"problem\t{problem}" for problem in sides.problems),
+            *(f"problem\t{problem}" for problem in stray),
         )),
-        1 if loaded.problems or sides.problems else 0,
+        1 if loaded.problems or sides.problems or stray else 0,
     )
