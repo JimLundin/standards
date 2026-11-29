@@ -5,7 +5,7 @@ project=.
 lookup=1
 verify=
 affected=
-choosing=
+picked=
 only_suite=
 outcome=
 suffix=
@@ -18,7 +18,7 @@ selected=()
 tracked=()
 suite_names=()
 suite_commands=()
-declare -A keys=() recorded=() affected_packages=() chosen_checks=()
+declare -A keys=() recorded=() affected_packages=()
 # The tool a unit needs to run, where its command is a function of the
 # script; any other unit needs its command.
 declare -A tools_of=()
@@ -35,6 +35,15 @@ line() {
 	else
 		printf '%-20s %-5s %s\n' "$1" "$2" "$3" | tee -a "$logs/summary.txt"
 	fi
+}
+
+failing() {
+	line "$1" FAIL "$2"
+	failed+=("$1")
+}
+
+reported() {
+	! chosen "$2" || "$@"
 }
 
 plain() {
@@ -75,8 +84,7 @@ in_ci() {
 # no tree with a unit it didn't run.
 skipped() {
 	if in_ci; then
-		line "$1" FAIL "$2; fix: $3 in CI, which runs every unit"
-		failed+=("$1")
+		failing "$1" "$2; fix: $3 in CI, which runs every unit"
 	else
 		line "$1" skip "$2; fix: $3, or leave the unit to CI, which runs every unit"
 	fi
@@ -145,20 +153,13 @@ existing() {
 }
 
 arguments() {
-	local name names
 	while (($# > 0)); do
 		case $1 in
 		commit | step | release) tier=$1 ;;
 		--no-cache) lookup= ;;
 		--verify) verify=1 ;;
 		--affected) affected=1 ;;
-		--checks=*)
-			choosing=1
-			IFS=, read -r -a names <<<"${1#--checks=}"
-			for name in "${names[@]}"; do
-				chosen_checks[$name]=1
-			done
-			;;
+		--checks=*) picked=",${1#--checks=}," ;;
 		--suite=*) only_suite=${1#--suite=} ;;
 		-*)
 			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
@@ -182,10 +183,8 @@ arguments() {
 	fi
 }
 
-# Whether the check named first is in the run: every check of the tier, or
-# those `--checks=` names.
 chosen() {
-	[ -z "$choosing" ] || [ -n "${chosen_checks[$1]:-}" ]
+	[ -z "$picked" ] || [[ $picked == *",$1,"* ]]
 }
 
 at_least() {
@@ -355,8 +354,20 @@ begin() {
 # as the toolchain, and lists the workspace's packages and the tier's
 # suites. Out of git, every unit runs and none is recorded.
 units() {
-	local kind first second
+	local kind first second argument name names=() known=,
 	unit_arguments=("$@")
+	for argument; do
+		case $argument in
+		--project=* | --package=*) known+="${argument#*=}," ;;
+		esac
+	done
+	[ -z "$picked" ] || IFS=, read -r -a names <<<"${picked:1:-1}"
+	for name in "${names[@]}"; do
+		if [[ $known != *",$name,"* ]]; then
+			echo "--checks names $name, which is no check of $language; use one of ${known:1:-1}" >&2
+			exit 2
+		fi
+	done
 	rekey || return
 	while IFS=$'\t' read -r kind first second; do
 		case $kind in
@@ -366,8 +377,7 @@ units() {
 			suite_commands+=("$second")
 			;;
 		problem)
-			line suites FAIL "$first"
-			failed+=(suites)
+			failing suites "$first"
 			;;
 		esac
 	done <"$logs/units.txt"
@@ -385,8 +395,7 @@ rekey() {
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
 		"${unit_arguments[@]}" >"$logs/units.txt" 2>"$logs/units.log"
 	if [ ! -s "$logs/units.txt" ]; then
-		line units FAIL "the units check failed; fix: read $(native "$logs/units.log")"
-		failed+=(units)
+		failing units "the units check failed; fix: read $(native "$logs/units.log")"
 		keyed=
 		return 1
 	fi
@@ -500,8 +509,6 @@ batch() {
 
 # A suite runs with the pinned Python first on PATH, so its python3 is the
 # one its key names.
-# Listing the affected packages, each suite without a recorded pass is
-# printed after them. `--suite=` runs only the suite it names.
 suites() {
 	local index name program words python found=
 	if python=$(readlink -f "$(uv python find --no-project "$UV_PYTHON" 2>/dev/null)") && [ -n "$python" ]; then
@@ -531,8 +538,7 @@ suites() {
 		esac
 	done
 	if [ -n "$only_suite" ] && [ -z "$found" ]; then
-		line suites FAIL "no suite $only_suite at $tier; fix: name a suite of checks.toml that $tier runs"
-		failed+=(suites)
+		failing suites "no suite $only_suite at $tier; fix: name a suite of checks.toml that $tier runs"
 	fi
 }
 

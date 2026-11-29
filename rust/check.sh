@@ -105,7 +105,7 @@ release_versions
 units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" \
 	"${described[@]}" "${versions[@]}" \
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
-	"--package=lint,core,api,shell,$test_check"
+	--package=lint,core,api,shell,test,test-release
 
 # The package checks run over the whole workspace, so that cargo resolves
 # features once and rebuilds only what changed; `-p` would resolve each
@@ -208,14 +208,11 @@ exceptions_unit
 unit format "count '^Diff in' differences" "${cargo[@]}" fmt --check "${format[@]}"
 batch lint "last '[0-9]+ previous errors?|Finished'" lint "${members[@]}"
 if ((listed != 0)); then
-	if chosen core; then
-		line core FAIL "${layering:-cargo metadata failed}"
-		failed+=(core)
-	fi
-	! chosen api || skipped api "no libraries, as cargo metadata failed" "make cargo metadata pass"
+	reported failing core "${layering:-cargo metadata failed}"
+	reported skipped api "no libraries, as cargo metadata failed" "make cargo metadata pass"
 elif ((${#libraries[@]} == 0)); then
-	! chosen core || line core ok "no libraries"
-	! chosen api || line api ok "no libraries"
+	reported line core ok "no libraries"
+	reported line api ok "no libraries"
 else
 	batch core ending core "${libraries[@]}"
 	batch api issues api "${libraries[@]}"
@@ -232,7 +229,7 @@ if full; then
 		find . -path ./target -prune -o -name lib.rs -path '*/src/*' -print | grep -q .; then
 		unit doctest "summed 'passed|failed'" "${cargo[@]}" test --doc --quiet
 	fi
-	if ! dry && [ ! -f "$logs/shell-files.txt" ] && command -v rust-decisions >/dev/null; then
+	if chosen mutation && ! dry && [ ! -f "$logs/shell-files.txt" ] && command -v rust-decisions >/dev/null; then
 		shell >/dev/null 2>&1
 	fi
 	if [ -f "$logs/shell-files.txt" ]; then
