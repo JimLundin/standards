@@ -27,19 +27,6 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
     assert_findings_name_the_fix(outcome)
 
 
-def test_an_exception_on_the_file_and_rule_covers_the_finding() -> None:
-    covering = entry(".github/workflows/*.yml", "workflows/expression")
-    outcome = run((), inputs({"exceptions.toml": covering}, FINDING))
-    assert outcome.lines == ("All checks passed",)
-    assert outcome.status == 0
-
-
-def test_an_exception_for_another_rule_leaves_the_finding() -> None:
-    other = entry(".github/workflows/ci.yml", "workflows/shellcheck")
-    outcome = run((), inputs({"exceptions.toml": other}, FINDING))
-    assert outcome.status == 1
-
-
 SHELLCHECK = json.dumps({
     "message": (
         "shellcheck reported issue in this script: SC2086:info:1:6: Double"

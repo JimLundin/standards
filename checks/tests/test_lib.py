@@ -699,8 +699,9 @@ def python_run(
     write(project, untracked)
     uvx = tmp_path / "bin/uvx"
     uvx.parent.mkdir(exist_ok=True)
-    _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
-    uvx.chmod(0o755)
+    if not uvx.exists():
+        _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
+        uvx.chmod(0o755)
     done = subprocess.run(
         ("bash", str(STANDARDS / "python/check.sh"), *arguments),
         cwd=project,
@@ -769,24 +770,23 @@ def test_a_project_s_vulture_config_does_not_relax_unused(
     assert python_check(tmp_path, files) == ("FAIL 1 findings",)
 
 
-CURL_OFFLINE = "#!/bin/sh\nexit 6\n"
-
-
 def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path, {"bin/curl": CURL_OFFLINE})
-    (tmp_path / "bin/curl").chmod(0o755)
-    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    pin = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))[
+        "ACTIONLINT"
+    ]
+    write(tmp_path, {"bin/uvx": "#!/bin/sh\nexit 2\n"})
+    (tmp_path / "bin/uvx").chmod(0o755)
     run = python_run(
         tmp_path,
         {".github/workflows/ci.yml": "on: push\n"},
         {},
         arguments=("commit", "--no-cache", "--checks=workflows"),
     )
-    (verdict,) = outcome(run, "workflows")
-    assert verdict.startswith(
-        f"FAIL actionlint {pins['ACTIONLINT']} not fetched from https://"
+    url = f"https://pypi.org/project/actionlint-py/{pin}/"
+    assert outcome(run, "workflows") == (
+        f"FAIL actionlint {pin} not fetched from {url}",
     )
 
 

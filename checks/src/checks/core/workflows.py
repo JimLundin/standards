@@ -32,8 +32,9 @@ def rule_of(error: ActionlintError) -> str:
 
 def reported(error: ActionlintError) -> str:
     rule = rule_of(error)
+    filepath = error["filepath"]
     return (
-        f"{error['filepath']}:{error['line']}:{error['column']}:"
+        f"{filepath}:{error['line']}:{error['column']}:"
         f" {error['message']} [{rule}]; fix: correct the workflow as"
         f" actionlint says, or, if it can't apply, a `{rule}` exception with"
         " its reason"
