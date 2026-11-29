@@ -5,6 +5,8 @@ project=.
 lookup=1
 verify=
 affected=
+picked=
+only_suite=
 outcome=
 suffix=
 keyed=
@@ -33,6 +35,15 @@ line() {
 	else
 		printf '%-20s %-5s %s\n' "$1" "$2" "$3" | tee -a "$logs/summary.txt"
 	fi
+}
+
+failing() {
+	line "$1" FAIL "$2"
+	failed+=("$1")
+}
+
+reported() {
+	! chosen "$2" || "$@"
 }
 
 plain() {
@@ -73,8 +84,7 @@ in_ci() {
 # no tree with a unit it didn't run.
 skipped() {
 	if in_ci; then
-		line "$1" FAIL "$2; fix: $3 in CI, which runs every unit"
-		failed+=("$1")
+		failing "$1" "$2; fix: $3 in CI, which runs every unit"
 	else
 		line "$1" skip "$2; fix: $3, or leave the unit to CI, which runs every unit"
 	fi
@@ -149,8 +159,10 @@ arguments() {
 		--no-cache) lookup= ;;
 		--verify) verify=1 ;;
 		--affected) affected=1 ;;
+		--checks=*) picked=",${1#--checks=}," ;;
+		--suite=*) only_suite=${1#--suite=} ;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -169,6 +181,10 @@ arguments() {
 		echo "$tier runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows" >&2
 		exit 2
 	fi
+}
+
+chosen() {
+	[ -z "$picked" ] || [[ $picked == *",$1,"* ]]
 }
 
 at_least() {
@@ -338,8 +354,20 @@ begin() {
 # as the toolchain, and lists the workspace's packages and the tier's
 # suites. Out of git, every unit runs and none is recorded.
 units() {
-	local kind first second
+	local kind first second argument name names=() known=,
 	unit_arguments=("$@")
+	for argument; do
+		case $argument in
+		--project=* | --package=*) known+="${argument#*=}," ;;
+		esac
+	done
+	[ -z "$picked" ] || IFS=, read -r -a names <<<"${picked:1:-1}"
+	for name in "${names[@]}"; do
+		if [[ $known != *",$name,"* ]]; then
+			echo "--checks names $name, which is no check of $language; use one of ${known:1:-1}" >&2
+			exit 2
+		fi
+	done
 	rekey || return
 	while IFS=$'\t' read -r kind first second; do
 		case $kind in
@@ -349,8 +377,7 @@ units() {
 			suite_commands+=("$second")
 			;;
 		problem)
-			line suites FAIL "$first"
-			failed+=(suites)
+			failing suites "$first"
 			;;
 		esac
 	done <"$logs/units.txt"
@@ -368,8 +395,7 @@ rekey() {
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
 		"${unit_arguments[@]}" >"$logs/units.txt" 2>"$logs/units.log"
 	if [ ! -s "$logs/units.txt" ]; then
-		line units FAIL "the units check failed; fix: read $(native "$logs/units.log")"
-		failed+=(units)
+		failing units "the units check failed; fix: read $(native "$logs/units.log")"
 		keyed=
 		return 1
 	fi
@@ -430,7 +456,7 @@ remember() {
 
 # A check of the whole project.
 unit() {
-	[ -z "$affected" ] || return 0
+	[ -z "$affected" ] && chosen "$1" || return 0
 	if known "$1" .; then
 		line "$1" ok "passed (recorded)"
 		return
@@ -452,6 +478,7 @@ batch() {
 	local -a passing
 	shift 3
 	selected=()
+	chosen "$check" || return 0
 	for scope; do
 		known "$check" "$scope" || selected+=("$scope")
 	done
@@ -483,14 +510,20 @@ batch() {
 # A suite runs with the pinned Python first on PATH, so its python3 is the
 # one its key names.
 suites() {
-	local index name program words python
+	local index name program words python found=
 	if python=$(readlink -f "$(uv python find --no-project "$UV_PYTHON" 2>/dev/null)") && [ -n "$python" ]; then
 		local -x PATH="${python%/*}:$PATH"
 	fi
 	for index in "${!suite_names[@]}"; do
 		name=${suite_names[index]}
+		[ -z "$only_suite" ] || [ "$name" = "$only_suite" ] || continue
+		found=1
 		if known suite "$name"; then
 			line "$name" ok "passed (recorded)"
+			continue
+		fi
+		if [ -n "$affected" ]; then
+			echo "$name"
 			continue
 		fi
 		unproven suite "$name" "$name" && continue
@@ -504,6 +537,9 @@ suites() {
 		ok | flaky) remember suite "$name" ;;
 		esac
 	done
+	if [ -n "$only_suite" ] && [ -z "$found" ]; then
+		failing suites "no suite $only_suite at $tier; fix: name a suite of checks.toml that $tier runs"
+	fi
 }
 
 # A release adds a version of scc to the keys of the volume unit and of
@@ -546,18 +582,14 @@ list_affected() {
 	for member in "${members[@]}"; do
 		[ -z "${affected_packages[$member]:-}" ] || echo "$member"
 	done
-	((${#failed[@]} == 0))
 }
 
 finish() {
-	if [ -n "$affected" ]; then
-		list_affected
-		return
-	fi
+	[ -z "$affected" ] || list_affected
 	suites
 	if [ -n "$wrote" ] && ! checks notes push; then
 		line notes - "passes not pushed to origin"
 	fi
-	echo "tier: $tier, logs: $(native "$logs")"
+	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
 	((${#failed[@]} == 0))
 }

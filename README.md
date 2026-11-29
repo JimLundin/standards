@@ -7,7 +7,7 @@ Each config file can be copied to its usual place in a project, and the scripts 
 ## Running the checks
 
 ```bash
-python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [project]
+python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]
 rust/check.sh …
 typescript/check.sh …
 ```
@@ -26,7 +26,7 @@ A unit that can't run, such as one whose tool isn't installed, is skipped; in CI
 
 For each scope of a unit without a recorded pass, `--verify` also prints a line `missing <scope> <unit> <key>` to stdout, its fields split by single spaces and the key `-` where the scope has none. A queue reads these lines and no others, so they are the interface; the `FAIL` lines beside them are for people and may change.
 
-`--affected` runs nothing either: it prints, one a line, the packages whose units the tier would check, those without a recorded pass, which are the packages changed since their last pass and the packages that depend on them. While iterating, check only those.
+`--affected` runs nothing either: it prints, one a line, the packages whose units the tier would check, those without a recorded pass, which are the packages changed since their last pass and the packages that depend on them, and then the suites without a recorded pass. While iterating, check only those.
 
 The scripts' own tools live in `checks`, a uv project that depends on `ordered` and passes the Python standard itself, so every language's checks need uv.
 
@@ -55,6 +55,8 @@ A tier runs as units, each a check over a scope:
 - in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, format, shell share and release checks of the whole project;
 - in Python and TypeScript, each check of the project, where dead code is two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
 - each suite in `checks.toml`.
+
+`--checks=NAME,...` runs only the named checks of the tier, such as `--checks=lint,test`, and then every suite. A name outside the tier, such as `test` at `commit`, runs nothing, so one selection serves every tier, and a name that is no check of the language stops the run before its first unit. `release` runs its tests as `test-release`, with their coverage, so a selection that covers `release` names `test-release` beside `test`. `--checks=` with no names runs the suites alone. A check outside the selection doesn't run, isn't recorded and prints no line, so `--verify` prints no `missing` line for it and `--affected` doesn't list its packages. The selection is part of the command: CI and a local run must pass the same one, or the local run proves less than CI asks for. `--suite=NAME` runs only that suite of the tier's, and fails when the tier has no suite of that name; with `--checks=` it runs that suite alone, as a CI job on a runner of its own would.
 
 The standard decides which files are tests, in `checks.core.sides`. In either language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
 

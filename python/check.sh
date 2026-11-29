@@ -108,9 +108,9 @@ print(json.dumps({**config, "extraPaths": sys.argv[2:]}))' \
 			uv run --frozen -q python -m pytest -q
 	fi
 else
-	line types skip "no uv.lock"
+	reported line types skip "no uv.lock"
 	if at_least step; then
-		line test skip "no uv.lock"
+		reported line test skip "no uv.lock"
 	fi
 fi
 unit immutability "last 'Found [0-9]+ issues|All checks passed'" \
@@ -137,9 +137,9 @@ lint_imports_command()')
 fi
 if full; then
 	if [ ! -f uv.lock ]; then
-		line mutation skip "no uv.lock"
+		reported line mutation skip "no uv.lock"
 	elif ! dry && ! uv run --frozen -q python -c 'import os; os.fork' 2>/dev/null; then
-		skipped mutation "mutmut needs os.fork" "run it on Linux, macOS or WSL"
+		reported skipped mutation "mutmut needs os.fork" "run it on Linux, macOS or WSL"
 	else
 		unit mutation mutants mutate
 	fi

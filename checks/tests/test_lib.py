@@ -248,6 +248,66 @@ def test_verify_needs_the_recorded_passes(workspace: Workspace) -> None:
     assert workspace.runs() == 0
 
 
+def test_a_selection_runs_its_checks_and_every_suite(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present")
+    assert run.status == 0
+    assert outcome(run, "present") == ("ok",)
+    assert outcome(run, "absent") == ()
+    alone = workspace.run("commit", "--checks=")
+    assert outcome(alone, "present") == ()
+    assert outcome(alone, "absent-suite") == (SKIPPED,)
+    assert workspace.runs() == 1
+
+
+def test_a_selection_naming_no_check_stops_before_any_unit(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present,prsent")
+    assert run.status == 2
+    assert "--checks names prsent" in run.errors
+    assert workspace.runs() == 0
+
+
+def test_verify_misses_only_the_selected_units_and_the_suites(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--verify", "--checks=present")
+    assert run.status == 1
+    assert [
+        line.split(" ")[1:3]
+        for line in run.lines
+        if line.startswith("missing ")
+    ] == [[".", "present"], ["absent-suite", "absent-suite"]]
+
+
+SUITE_PAIR = """\
+[[suite]]
+name = "first"
+command = "echo first >>$MARKER"
+[[suite.when]]
+tier = "commit"
+[[suite]]
+name = "second"
+command = "echo second >>$MARKER"
+[[suite.when]]
+tier = "commit"
+"""
+
+
+def test_a_named_suite_runs_alone_and_a_missing_one_fails(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert workspace.run("commit", "--checks=", "--suite=second").status == 0
+    assert (workspace.root / "marker").read_text() == "second\n"
+    run = workspace.run("commit", "--checks=", "--suite=missing")
+    assert run.status == 1
+    (failure,) = outcome(run, "suites")
+    assert failure.startswith("FAIL no suite missing at commit; fix: ")
+
+
 def test_a_unit_needs_its_declared_tool_only_to_run(
     workspace: Workspace,
 ) -> None:
@@ -523,6 +583,7 @@ def packages(workspace: Workspace) -> Workspace:
     for name in ("core", "app"):
         (workspace.project / "crates" / name).mkdir(parents=True)
         _ = (workspace.project / "crates" / name / "lib.rs").write_text("")
+    _ = (workspace.project / "checks.toml").unlink()
     return workspace
 
 
@@ -544,6 +605,25 @@ def test_affected_lists_the_changed_packages_and_their_dependents(
     _ = (packages.project / "crates/app/lib.rs").write_text("changed")
     assert affected(packages) == ("app",)
     assert packages.runs() == 2
+
+
+def test_affected_lists_the_suites_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert affected(workspace) == ("first", "second")
+    assert (
+        workspace.run("commit", "--suite=first", only_present=True).status == 0
+    )
+    assert affected(workspace) == ("second",)
+
+
+def test_a_package_check_outside_the_selection_runs_nothing(
+    packages: Workspace,
+) -> None:
+    assert packages.run("commit", "--checks=").status == 0
+    assert packages.runs() == 0
+    assert affected(packages) == ("core", "app")
 
 
 def test_affected_and_verify_are_not_run_together(workspace: Workspace) -> None:
@@ -607,6 +687,7 @@ def python_run(
     files: Mapping[str, str],
     untracked: Mapping[str, str],
     checkout: str = "project",
+    arguments: Sequence[str] = ("commit", "--no-cache"),
 ) -> Run:
     project = tmp_path / checkout
     write(project, files)
@@ -618,7 +699,7 @@ def python_run(
     _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
     uvx.chmod(0o755)
     done = subprocess.run(
-        ("bash", str(STANDARDS / "python/check.sh"), "commit", "--no-cache"),
+        ("bash", str(STANDARDS / "python/check.sh"), *arguments),
         cwd=project,
         capture_output=True,
         text=True,
@@ -638,6 +719,15 @@ def python_check(
     untracked: Mapping[str, str] | None = None,
 ) -> FrozenList[str]:
     return outcome(python_run(tmp_path, files, untracked or {}), "unused")
+
+
+def test_a_unit_outside_the_selection_prints_no_line(tmp_path: Path) -> None:
+    files = {"app/__init__.py": "", "app/library.py": LIBRARY}
+    run = python_run(
+        tmp_path, files, {}, arguments=("commit", "--checks=unused")
+    )
+    assert outcome(run, "types") == ()
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
 
 
 def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
