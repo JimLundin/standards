@@ -546,7 +546,7 @@ suites() {
 # jscpd to the duplication unit's.
 release_versions() {
 	full || return 0
-	pinned SCC scc "go install github.com/boyter/scc/v3@v{}" scc --version
+	pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
 	versions+=("--tool=duplication=${pins[JSCPD]}" "--tool=volume=${pins[SCC]}")
 }
 
