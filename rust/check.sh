@@ -208,12 +208,14 @@ exceptions_unit
 unit format "count '^Diff in' differences" "${cargo[@]}" fmt --check "${format[@]}"
 batch lint "last '[0-9]+ previous errors?|Finished'" lint "${members[@]}"
 if ((listed != 0)); then
-	line core FAIL "${layering:-cargo metadata failed}"
-	failed+=(core)
-	skipped api "no libraries, as cargo metadata failed" "make cargo metadata pass"
+	if chosen core; then
+		line core FAIL "${layering:-cargo metadata failed}"
+		failed+=(core)
+	fi
+	! chosen api || skipped api "no libraries, as cargo metadata failed" "make cargo metadata pass"
 elif ((${#libraries[@]} == 0)); then
-	line core ok "no libraries"
-	line api ok "no libraries"
+	! chosen core || line core ok "no libraries"
+	! chosen api || line api ok "no libraries"
 else
 	batch core ending core "${libraries[@]}"
 	batch api issues api "${libraries[@]}"

@@ -5,6 +5,8 @@ project=.
 lookup=1
 verify=
 affected=
+choosing=
+only_suite=
 outcome=
 suffix=
 keyed=
@@ -16,7 +18,7 @@ selected=()
 tracked=()
 suite_names=()
 suite_commands=()
-declare -A keys=() recorded=() affected_packages=()
+declare -A keys=() recorded=() affected_packages=() chosen_checks=()
 # The tool a unit needs to run, where its command is a function of the
 # script; any other unit needs its command.
 declare -A tools_of=()
@@ -143,14 +145,23 @@ existing() {
 }
 
 arguments() {
+	local name names
 	while (($# > 0)); do
 		case $1 in
 		commit | step | release) tier=$1 ;;
 		--no-cache) lookup= ;;
 		--verify) verify=1 ;;
 		--affected) affected=1 ;;
+		--checks=*)
+			choosing=1
+			IFS=, read -r -a names <<<"${1#--checks=}"
+			for name in "${names[@]}"; do
+				chosen_checks[$name]=1
+			done
+			;;
+		--suite=*) only_suite=${1#--suite=} ;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -169,6 +180,12 @@ arguments() {
 		echo "$tier runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows" >&2
 		exit 2
 	fi
+}
+
+# Whether the check named first is in the run: every check of the tier, or
+# those `--checks=` names.
+chosen() {
+	[ -z "$choosing" ] || [ -n "${chosen_checks[$1]:-}" ]
 }
 
 at_least() {
@@ -430,7 +447,7 @@ remember() {
 
 # A check of the whole project.
 unit() {
-	[ -z "$affected" ] || return 0
+	[ -z "$affected" ] && chosen "$1" || return 0
 	if known "$1" .; then
 		line "$1" ok "passed (recorded)"
 		return
@@ -452,6 +469,7 @@ batch() {
 	local -a passing
 	shift 3
 	selected=()
+	chosen "$check" || return 0
 	for scope; do
 		known "$check" "$scope" || selected+=("$scope")
 	done
@@ -482,15 +500,23 @@ batch() {
 
 # A suite runs with the pinned Python first on PATH, so its python3 is the
 # one its key names.
+# Listing the affected packages, each suite without a recorded pass is
+# printed after them. `--suite=` runs only the suite it names.
 suites() {
-	local index name program words python
+	local index name program words python found=
 	if python=$(readlink -f "$(uv python find --no-project "$UV_PYTHON" 2>/dev/null)") && [ -n "$python" ]; then
 		local -x PATH="${python%/*}:$PATH"
 	fi
 	for index in "${!suite_names[@]}"; do
 		name=${suite_names[index]}
+		[ -z "$only_suite" ] || [ "$name" = "$only_suite" ] || continue
+		found=1
 		if known suite "$name"; then
 			line "$name" ok "passed (recorded)"
+			continue
+		fi
+		if [ -n "$affected" ]; then
+			echo "$name"
 			continue
 		fi
 		unproven suite "$name" "$name" && continue
@@ -504,6 +530,10 @@ suites() {
 		ok | flaky) remember suite "$name" ;;
 		esac
 	done
+	if [ -n "$only_suite" ] && [ -z "$found" ]; then
+		line suites FAIL "no suite $only_suite at $tier; fix: name a suite of checks.toml that $tier runs"
+		failed+=(suites)
+	fi
 }
 
 # A release adds a version of scc to the keys of the volume unit and of
@@ -546,18 +576,14 @@ list_affected() {
 	for member in "${members[@]}"; do
 		[ -z "${affected_packages[$member]:-}" ] || echo "$member"
 	done
-	((${#failed[@]} == 0))
 }
 
 finish() {
-	if [ -n "$affected" ]; then
-		list_affected
-		return
-	fi
+	[ -z "$affected" ] || list_affected
 	suites
 	if [ -n "$wrote" ] && ! checks notes push; then
 		line notes - "passes not pushed to origin"
 	fi
-	echo "tier: $tier, logs: $(native "$logs")"
+	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
 	((${#failed[@]} == 0))
 }
