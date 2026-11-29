@@ -48,6 +48,7 @@ def test_tools_dispatch_to_each_tool() -> None:
         "rust-shell-share",
         "sides",
         "units",
+        "workflows",
         "ruff-config",
         "globs",
         "oxlint-config",

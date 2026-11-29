@@ -86,6 +86,12 @@ def any_match(file: str, globs: Sequence[str]) -> bool:
     return any(matches(file, glob) for glob in globs)
 
 
+def read_by_globs(files: Sequence[File], globs: Sequence[str]) -> str:
+    return fingerprint(
+        FrozenList(file for file in files if any_match(file.path, globs))
+    )
+
+
 def package_inputs(
     files: Sequence[File], packages: Sequence[Package]
 ) -> FrozenOrderedDict[str, str]:
@@ -137,9 +143,7 @@ def suite_inputs(
         name for trigger in triggers for name in trigger.packages
     )
     return digest((
-        fingerprint(
-            FrozenList(file for file in files if any_match(file.path, globs))
-        ),
+        read_by_globs(files, globs),
         *(packages[name] for name in named),
         *tools,
     ))
@@ -156,6 +160,17 @@ def project_inputs(
             if excluded is None
             or side_of(file.path) != excluded
             or any_match(file.path, shared)
+        )
+    )
+
+
+def paths_of(
+    arguments: Sequence[str],
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    return FrozenOrderedDict(
+        (check, FrozenList(globs.split(",")))
+        for check, _, globs in (
+            value.partition("=") for value in options(arguments, "--paths=")
         )
     )
 
@@ -248,6 +263,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     files = listing(text(inputs.texts, listed))
     packages = described(arguments, inputs)
     sides = sides_of(arguments)
+    paths = paths_of(arguments)
     shared = FrozenList(
         entry.path for entry in named(exceptions_in(inputs).entries)
     )
@@ -270,7 +286,9 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                     context,
                     check,
                     PROJECT,
-                    project_inputs(files, sides.sides.get(check), shared),
+                    read_by_globs(files, paths[check])
+                    if check in paths
+                    else project_inputs(files, sides.sides.get(check), shared),
                 )
                 for check in checks_of(arguments, "--project=")
             ),

@@ -536,12 +536,13 @@ finish
 """
 
 
-UNITLESS = """\
+FAILING_UNITS_CHECK = """\
 set -uo pipefail
 source "$STANDARDS/lib.sh"
 arguments "$@"
 cd "$project" || exit 2
 begin python
+checks() { return 1; }
 units --toolchain=fixture
 finish
 """
@@ -549,7 +550,9 @@ finish
 
 def test_a_failed_units_check_names_its_log(workspace: Workspace) -> None:
     _ = (workspace.project / "checks.toml").unlink()
-    _ = (workspace.root / "driver.sh").write_text(UNITLESS, newline="\n")
+    _ = (workspace.root / "driver.sh").write_text(
+        FAILING_UNITS_CHECK, newline="\n"
+    )
     run = workspace.run("commit")
     assert run.status == 1
     (failure,) = outcome(run, "units")
@@ -695,7 +698,7 @@ def python_run(
     _ = git(project, "add", "-A")
     write(project, untracked)
     uvx = tmp_path / "bin/uvx"
-    uvx.parent.mkdir()
+    uvx.parent.mkdir(exist_ok=True)
     _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
     uvx.chmod(0o755)
     done = subprocess.run(
@@ -764,6 +767,55 @@ def test_a_project_s_vulture_config_does_not_relax_unused(
         "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
     }
     assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+RUNNER_IN_JOB_ENV = """\
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SCRATCH: ${{ runner.temp }}/scratch
+    steps:
+      - run: echo "$SCRATCH"
+"""
+RUNNER_IN_STEP_ENV = """\
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$SCRATCH"
+        env:
+          SCRATCH: ${{ runner.temp }}/scratch
+"""
+
+
+def test_the_runner_context_fails_workflows_in_a_job_env_only(
+    tmp_path: Path,
+) -> None:
+    runs = {
+        checkout: python_run(
+            tmp_path,
+            {".github/workflows/ci.yml": workflow},
+            {},
+            checkout,
+            ("commit", "--no-cache", "--checks=workflows"),
+        )
+        for checkout, workflow in (
+            ("job", RUNNER_IN_JOB_ENV),
+            ("step", RUNNER_IN_STEP_ENV),
+        )
+    }
+    assert outcome(runs["job"], "workflows") == ("FAIL Found 1 issues",)
+    assert outcome(runs["step"], "workflows") == ("ok All checks passed",)
+
+
+def test_a_project_without_workflows_skips_workflows(tmp_path: Path) -> None:
+    run = python_run(tmp_path, {"README.md": "x\n"}, {})
+    assert outcome(run, "workflows") == (
+        "skip no workflows in .github/workflows",
+    )
 
 
 EXTRA = "def never_called():\n    return 1\n"

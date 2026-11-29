@@ -255,6 +255,7 @@ listed() {
 	done <"$logs/listing"
 }
 
+workflow_files=()
 declare -A pins=()
 while IFS='=' read -r name value; do
 	[[ $name =~ ^[A-Z_]+$ ]] && pins[$name]=$value
@@ -355,8 +356,9 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local kind first second argument name names=() known=,
-	unit_arguments=("$@")
-	for argument; do
+	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/workflows/**,exceptions.toml"
+		"--tool=workflows=${pins[ACTIONLINT]}")
+	for argument in "${unit_arguments[@]}"; do
 		case $argument in
 		--project=* | --package=*) known+="${argument#*=}," ;;
 		esac
@@ -562,6 +564,51 @@ policy() {
 # which runs policy with the options it needs.
 exceptions_unit() {
 	unit exceptions "last 'Found [0-9]+ issues|All checks passed'" "${1:-policy}"
+}
+
+# actionlint at its pin, from its GitHub release, checked against the
+# release's checksums.
+actionlint_install() {
+	local version=${pins[ACTIONLINT]} arch fresh name url
+	actionlint="$(cache_root)/actionlint/$version/actionlint"
+	[ ! -x "$actionlint" ] || return 0
+	case $(uname -m) in
+	x86_64) arch=amd64 ;;
+	aarch64) arch=arm64 ;;
+	*) arch=$(uname -m) ;;
+	esac
+	name="actionlint_${version}_$(uname -s | tr '[:upper:]' '[:lower:]')_$arch.tar.gz"
+	url=https://github.com/rhysd/actionlint/releases/download/v$version
+	fresh=$(mktemp -d "$logs/actionlint.XXXXXX")
+	curl -fsSL -o "$fresh/$name" "$url/$name" &&
+		curl -fsSL -o "$fresh/checksums.txt" "$url/actionlint_${version}_checksums.txt" &&
+		grep " $name\$" "$fresh/checksums.txt" | (cd "$fresh" && sha256sum -c --strict --quiet) &&
+		tar -xzf "$fresh/$name" -C "$fresh" actionlint &&
+		mkdir -p "${actionlint%/*}" &&
+		mv "$fresh/actionlint" "$actionlint"
+}
+
+# actionlint reads the empty config, not the project's, so only
+# exceptions.toml relaxes it.
+actionlint_run() {
+	local status=0
+	actionlint_install || return
+	: >"$logs/actionlint.yaml"
+	"$actionlint" -config-file "$(native "$logs/actionlint.yaml")" \
+		-format '{{range $err := .}}{{json $err}}\n{{end}}' \
+		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
+	((status <= 1)) || return "$status"
+	checks workflows <"$logs/actionlint.jsonl"
+}
+
+workflows_unit() {
+	mapfile -t workflow_files < <(listed '.github/workflows/*.yml' '.github/workflows/*.yaml')
+	if ((${#workflow_files[@]} == 0)); then
+		reported line workflows skip "no workflows in .github/workflows"
+		return
+	fi
+	tools_of[workflows]=curl
+	unit workflows "last 'Found [0-9]+ issues|All checks passed'" actionlint_run
 }
 
 # The duplication and volume units of a release, over jscpd's formats and
