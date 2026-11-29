@@ -117,14 +117,7 @@ step() {
 	fi
 	log="$logs/$name.log"
 	outcome=ok
-	(
-		export STANDARDS_LOCK_ROOT=${lock_root:-}
-		export STANDARDS_LOCK_OWNER=${lock_owner:-}
-		export STANDARDS_LOCK_SCOPE=$BASHPID
-		"$@"
-		# Keep this scope alive until the command returns, even if bash could exec it.
-		exit "$?"
-	) >"$log" 2>&1 {run_lock}>&- || {
+	("$@") >"$log" 2>&1 || {
 		outcome=FAIL
 		failed+=("$name")
 	}
@@ -279,99 +272,9 @@ pinned() {
 	exit 2
 }
 
-# A unit closes the lock fd so a daemon cannot retain it. Nested checkers
-# instead lock their active unit's own file: the parent still holds its
-# lock, and sibling checkers serialize on the child lock. Ancestry ties the
-# exported context to the active unit, so a surviving daemon cannot reuse it.
-exec {run_lock}>/dev/null
-lock_root=
-lock_owner=
-
-nested_lock() {
-	local pid=$BASHPID scope=${STANDARDS_LOCK_SCOPE:-} owner=${STANDARDS_LOCK_OWNER:-} seen=
-	[ "${STANDARDS_LOCK_ROOT:-}" = "$lock_root" ] || return 1
-	[[ $scope =~ ^[0-9]+$ && $owner =~ ^[0-9]+$ ]] || return 1
-	while ((pid > 1)); do
-		[ "$pid" != "$scope" ] || seen=1
-		if [ -n "$seen" ] && [ "$pid" = "$owner" ]; then
-			echo "$lock_root/nested/$scope.lock"
-			return 0
-		fi
-		read -r pid < <(ps -o ppid= -p "$pid" 2>/dev/null) || return 1
-	done
-	return 1
-}
-
-# STANDARDS_RUN_SLOTS lets that many runs run at once, each on its own slot
-# file: run.lock, then run.1.lock and on. A run takes the first free slot.
-# When every slot is held it waits on each in turn for a second, so it takes
-# whichever slot frees first; with one slot that is a plain wait.
-slots() {
-	local count=${STANDARDS_RUN_SLOTS:-1} slot
-	if ! [[ $count =~ ^[1-9][0-9]*$ ]]; then
-		echo "STANDARDS_RUN_SLOTS=$count is not a positive whole number; fix: set it to how many runs may run at once, or unset it for one" >&2
-		exit 2
-	fi
-	files=("$lock_root/run.lock")
-	for ((slot = 1; slot < count; slot++)); do
-		files+=("$lock_root/run.$slot.lock")
-	done
-}
-
-lock() {
-	local file nested='' files held=''
-	dry && return 0
-	if ! command -v flock >/dev/null; then
-		echo "flock not installed, so this run doesn't wait for another; fix: install util-linux" >&2
-		return 0
-	fi
-	lock_root=$(cache_root)
-	mkdir -p "$lock_root"
-	lock_root=$(cd "$lock_root" && pwd -P)
-	if file=$(nested_lock); then
-		nested=1
-		files=("$file")
-	else
-		slots
-	fi
-	mkdir -p "${files[0]%/*}"
-	for file in "${files[@]}"; do
-		exec {run_lock}>&- {run_lock}>>"$file"
-		flock -n "$run_lock" && break
-		held+="$(holder "$file") holds $(native "$file"); "
-		file=
-	done
-	if [ -z "$file" ]; then
-		echo "${held}waiting for one to exit (fix: stop that run or let it finish)" >&2
-		while [ -z "$file" ]; do
-			for file in "${files[@]}"; do
-				exec {run_lock}>&- {run_lock}>>"$file"
-				flock -w 1 "$run_lock" && break
-				file=
-			done
-		done
-	fi
-	# A waiting nested checker may outlive the unit that admitted it.
-	if [ -n "$nested" ] && ! nested_lock >/dev/null; then
-		exec {run_lock}>&- {run_lock}>/dev/null
-		lock
-		return
-	fi
-	lock_owner=$BASHPID
-	echo "run of pid $$, project $(native "$PWD")," >"$file"
-}
-
-# The run the lock file names, which is unknown until its holder writes it.
-holder() {
-	local text
-	text=$(cat "$1" 2>/dev/null)
-	echo "${text:-an unknown run}"
-}
-
 begin() {
 	language=$1
 	logs=$(mktemp -d)
-	lock
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
 	checks notes fetch
