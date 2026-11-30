@@ -151,7 +151,7 @@ def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
     data = load_package_json(texts.get(path), path=path)
     standards = data.get("standards") or {}
     value = standards.get("layer")
-    layer = UNDECLARED if value is None else named_layer(value)
+    layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Unknown(folder, json.dumps(value))
     return Package(folder, data.get("name") or "", layer)

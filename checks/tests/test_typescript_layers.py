@@ -15,7 +15,7 @@ USE = 'use "core", "shell" or "ui"'
 
 
 def manifest(layer: object = None) -> str:
-    declared = {} if layer is None else {"standards": {"layer": layer}}
+    declared = {"standards": {"layer": layer}} if layer is not None else {}
     return json.dumps({"name": "p", **declared})
 
 
@@ -111,7 +111,7 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
 
 
 def named(name: str, layer: object = None) -> str:
-    declared = {} if layer is None else {"standards": {"layer": layer}}
+    declared = {"standards": {"layer": layer}} if layer is not None else {}
     return json.dumps({"name": name, **declared})
 
 
@@ -167,7 +167,8 @@ def overrides(
 
 
 def restriction(override: ImportOverride) -> Restriction:
-    level, options = override.get("rules").get("no-restricted-imports")
+    rules = override.get("rules")
+    level, options = rules.get("no-restricted-imports")
     assert level == "error"
     return options
 
