@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedSet
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterator, Mapping, Sequence
 
 type Bindings = Mapping[str, str]
 
@@ -48,7 +48,7 @@ def reference(node: ast.expr, bindings: Bindings) -> str:
 
 
 def is_type_reference(name: str) -> bool:
-    parent, _, _member = name.rpartition(".")
+    parent, _, _ = name.rpartition(".")
     return name == "class" or parent in TYPE_MODULES or name == "re.Match"
 
 
@@ -94,7 +94,7 @@ def bound_targets(node: ast.expr, value: str) -> Iterator[tuple[str, str]]:
 def imported(node: ast.Import | ast.ImportFrom) -> Iterator[tuple[str, str]]:
     for alias in node.names:
         if isinstance(node, ast.Import):
-            local, _, _rest = alias.name.partition(".")
+            local, _, _ = alias.name.partition(".")
             yield alias.asname or local, alias.name if alias.asname else local
         else:
             yield alias.asname or alias.name, f"{node.module}.{alias.name}"
@@ -253,6 +253,6 @@ def runtime_nodes(
 
 
 def subscriptions(
-    tree: ast.Module, annotations: Iterator[ast.expr]
+    tree: ast.Module, annotations: Sequence[ast.expr]
 ) -> Iterator[ast.Subscript]:
     return runtime_nodes(tree, {}, FrozenOrderedSet(map(id, annotations)))
