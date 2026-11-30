@@ -6,7 +6,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import notes, unused
 from checks.core.decoding import DecodeError
-from checks.core.shell_data import fields
+from checks.core.shell_data import paths, projections, scalar_stream
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Outcome
 
@@ -64,17 +64,38 @@ def dispatch(arguments: FrozenList[str]) -> Outcome:
     return run(arguments, gather(arguments))
 
 
+def project_shell(kind: str, path: str, target: str) -> int:
+    try:
+        columns = projections(kind, Path(path).read_text(encoding="utf-8"))
+        directory = Path(target)
+        directory.mkdir(exist_ok=True)
+        for name, payload in columns.items():
+            _ = (directory / name).write_bytes(payload)
+    except (OSError, ValueError) as error:
+        _ = sys.stderr.write(f"{path}: invalid {kind} data {error}\n")
+        return 1
+    return 0
+
+
+def shell_paths(path: str) -> int:
+    try:
+        payload = scalar_stream(paths(Path(path).read_text(encoding="utf-8")))
+    except (OSError, ValueError) as error:
+        _ = sys.stderr.write(f"{path}: invalid paths data {error}\n")
+        return 1
+    _ = sys.stdout.buffer.write(payload)
+    return 0
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
-    if arguments[:1] == ("shell-fields",):
-        _, kind, path = arguments
-        try:
-            payload = fields(kind, Path(path).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
-            _ = sys.stderr.write(f"{path}: invalid {kind} data {error}\n")
-            return 1
-        _ = sys.stdout.buffer.write(payload)
-        return 0
+    match tuple(arguments):
+        case ("shell-project", kind, path, target):
+            return project_shell(kind, path, target)
+        case ("shell-fields", "paths", path):
+            return shell_paths(path)
+        case _:
+            pass
     try:
         outcome = dispatch(arguments)
     except DecodeError as error:

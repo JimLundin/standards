@@ -35,14 +35,10 @@ sources=()
 source_files=()
 test_files=()
 if checks sides "$(native "$logs/listing")" python >"$logs/sides.json" &&
-	checks shell-fields sides "$(native "$logs/sides.json")" >"$logs/sides.fields"; then
-	while IFS= read -r -d '' side && IFS= read -r -d '' file; do
-		sources+=("$file")
-		case $side in
-		sources) source_files+=("$file") ;;
-		tests) test_files+=("$file") ;;
-		esac
-	done <"$logs/sides.fields"
+	checks shell-project sides "$(native "$logs/sides.json")" "$(native "$logs/sides")"; then
+	mapfile -d '' -t sources <"$logs/sides/files"
+	mapfile -d '' -t source_files <"$logs/sides/sources"
+	mapfile -d '' -t test_files <"$logs/sides/tests"
 else
 	failing sides "the sides check failed"
 	finish

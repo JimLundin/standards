@@ -1,4 +1,4 @@
-from checks.core.shell_data import fields, side_records
+from checks.core.shell_data import side_records
 from checks.core.sides import run, side_of
 from tests.helpers import inputs
 
@@ -58,7 +58,4 @@ def test_sides_names_the_side_of_each_python_file_it_reads() -> None:
     assert side_records(payload) == (
         ("sources", "pkg/core \t\n.py"),
         ("tests", "tests/test_core.py"),
-    )
-    assert fields("sides", payload) == (
-        b"sources\0pkg/core \t\n.py\0tests\0tests/test_core.py\0"
     )

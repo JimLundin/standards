@@ -186,7 +186,7 @@ def test_main_writes_what_the_core_returns(
     ) == '["src/main.rs"]'
 
 
-def test_shell_fields_refuses_a_malformed_units_record(
+def test_shell_projection_refuses_a_malformed_units_record(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsysbinary: pytest.CaptureFixture[bytes],
@@ -195,8 +195,56 @@ def test_shell_fields_refuses_a_malformed_units_record(
         '[["package", "app"], ["unit", "lint", "."]]', encoding="utf-8"
     )
     assert invoke(
-        monkeypatch, capsysbinary, "shell-fields", "units", "units.json"
+        monkeypatch, capsysbinary, "shell-project", "units", "units.json", "."
     ) == (1, "")
+    assert tuple(project.iterdir()) == (project / "units.json",)
+
+
+def test_shell_projects_units_without_joining_fields(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    scope = "src/a b\t[quoted]\n"
+    command = "printf '%s\\n' 'a b'\n"
+    _ = (project / "units.json").write_text(
+        json.dumps([
+            ("unit", "lint", scope, "abc"),
+            ("package", scope),
+            ("unit", "suite", "demo", "xyz"),
+            ("suite", "demo", command),
+            ("problem", "first line\nsecond line"),
+        ]),
+        encoding="utf-8",
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-project", "units", "units.json", "."
+    ) == (0, "")
+    assert (project / "checks").read_bytes() == b"lint\0suite\0"
+    assert (project / "scopes").read_bytes() == f"{scope}\0demo\0".encode()
+    assert (project / "keys").read_bytes() == b"abc\0xyz\0"
+    assert (project / "packages").read_bytes() == f"{scope}\0".encode()
+    assert (project / "suite-names").read_bytes() == b"demo\0"
+    assert (project / "suite-commands").read_bytes() == f"{command}\0".encode()
+    assert (project / "problems").read_bytes() == b"first line\nsecond line\0"
+
+
+def test_shell_projects_sides_in_listing_order(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    source = "src/name with space\t.py"
+    test = "tests/test_'quoted'\n.py"
+    _ = (project / "sides.json").write_text(
+        json.dumps([("tests", test), ("sources", source)]), encoding="utf-8"
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-project", "sides", "sides.json", "."
+    ) == (0, "")
+    assert (project / "files").read_bytes() == f"{test}\0{source}\0".encode()
+    assert (project / "sources").read_bytes() == f"{source}\0".encode()
+    assert (project / "tests").read_bytes() == f"{test}\0".encode()
 
 
 def test_main_writes_utf8(

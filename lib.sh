@@ -311,7 +311,8 @@ units() {
 
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
-	local kind first second key status=0 initial=${1:-}
+	local index problem status=0 initial=${1:-}
+	local -a check_names=() scopes=() unit_keys=() problems=()
 	keyed=1
 	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
@@ -321,30 +322,28 @@ rekey() {
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
 		"${unit_arguments[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
-	if ((status > 1)) || ! checks shell-fields units "$(native "$logs/units.json")" \
-		>"$logs/units.fields" 2>>"$logs/units.log"; then
+	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
+		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
 		keyed=
 		return 1
 	fi
-	while IFS= read -r -d '' kind && IFS= read -r -d '' first; do
-		case $kind in
-		unit)
-			IFS= read -r -d '' second
-			IFS= read -r -d '' key
-			keys["$first $second"]=$key
-			;;
-		package) if [ -n "$initial" ]; then members+=("$first"); fi ;;
-		suite)
-			IFS= read -r -d '' second
-			if [ -n "$initial" ]; then
-				suite_names+=("$first")
-				suite_commands+=("$second")
-			fi
-			;;
-		problem) if [ -n "$initial" ]; then failing suites "$first"; fi ;;
-		esac
-	done <"$logs/units.fields"
+	# Each file holds one scalar column from the validated units.
+	mapfile -d '' -t check_names <"$logs/units/checks"
+	mapfile -d '' -t scopes <"$logs/units/scopes"
+	mapfile -d '' -t unit_keys <"$logs/units/keys"
+	for index in "${!check_names[@]}"; do
+		keys["${check_names[index]} ${scopes[index]}"]=${unit_keys[index]}
+	done
+	if [ -n "$initial" ]; then
+		mapfile -d '' -t members <"$logs/units/packages"
+		mapfile -d '' -t suite_names <"$logs/units/suite-names"
+		mapfile -d '' -t suite_commands <"$logs/units/suite-commands"
+		mapfile -d '' -t problems <"$logs/units/problems"
+		for problem in "${problems[@]}"; do
+			failing suites "$problem"
+		done
+	fi
 }
 
 known() {
