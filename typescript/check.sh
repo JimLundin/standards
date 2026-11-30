@@ -6,31 +6,33 @@ source "$standards/../lib.sh"
 arguments "$@"
 cd "$project" || exit 2
 begin typescript
-# The standard's own part holds the fixture trees of its S1 harness, which
-# test_typescript_fixtures.py checks as projects of their own and whose breaking
-# trees break rules on purpose, and the oxlint-plugins package, a part of its
-# own, so its checks leave them out.
+
 foreign=()
 own=
 if [ "$(pwd -P)" = "$(cd "$standards" && pwd -P)" ]; then
 	own=1
-	foreign=(':!fixtures/' ':!oxlint-plugins/')
+	foreign=(':!fixtures/' ':!oxlint-plugins/' ':!measure/')
 	mapfile -t tracked < <(git ls-files -- . "${foreign[@]}")
 fi
 pinned NODE node "nvm install {}, or another way to put Node {} on PATH" node --version
-# A check's key holds the pinned version of the tool it runs.
+pinned TS_MEASURE typescript-measure \
+	"npm ci --prefix $(native "$standards/measure") && npm install -g $(native "$standards/measure")" \
+	typescript-measure --version
+
 versions=(
 	"--tool=format=${pins[OXFMT]}"
 	"--tool=lint=${pins[OXLINT]},${pins[OXLINT_TSGOLINT]},${pins[CLOUDFLARE_OXLINT_CONFIG]}"
-	"--tool=types=${pins[TYPESCRIPT]}"
+	"--tool=types=${pins[TYPESCRIPT]},${pins[EFFECT_TSGO]}"
 	"--tool=unused=${pins[KNIP]}"
 	"--tool=unused-tests=${pins[KNIP]}"
+	"--tool=api=${pins[TS_MEASURE]}"
+	"--tool=shell=${pins[TS_MEASURE]}"
+	"--tool=shell-share=${pins[TS_MEASURE]}"
+	"--tool=entry=${pins[TS_MEASURE]}"
 	"--tool=test=${pins[VITEST]},${pins[EFFECT]}"
 	"--tool=test-release=${pins[VITEST]},${pins[EFFECT]}"
 )
-# The project's own vitest, @effect/vitest and Stryker run its tests, so
-# each that it installs must be at its pin, and so must the Effect beside
-# @effect/vitest. An Effect without it is the project's own dependency.
+
 installed() {
 	local name=$1 package=$2 install=$3
 	[ -e "node_modules/$package/package.json" ] || return 0
@@ -52,11 +54,10 @@ if full; then
 fi
 release_versions
 units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
-	--project=exceptions,format,lint,types,unused,unused-tests,test,test-release,mutation,duplication,volume
+	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume
 
 project=$(pwd)
-# oxfmt finds a project's own config itself, and is given the standard's
-# otherwise. It skips a file of a type it doesn't support.
+
 oxfmt_config=()
 if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
 	oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
@@ -64,12 +65,8 @@ fi
 mapfile -t formatted < <(git ls-files -- . "${foreign[@]}" |
 	grep -vE '(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$')
 
-mapfile -t scripts < <(git ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx' "${foreign[@]}")
+mapfile -d '' -t scripts < <(git ls-files -z -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx' "${foreign[@]}")
 
-# Oxlint, its type-aware backend and cloudflare's config are installed at
-# their pins once, into the cache, and run by oxlint. Their own dependencies
-# are pinned by oxlint-install/package-lock.json, whose hash names the install,
-# and which npm ci refuses if it doesn't match the pins.
 oxlint_install() {
 	local fresh lock=$standards/oxlint-install/package-lock.json
 	install="$(cache_root)/oxlint/${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}-$(sha256sum <"$lock" | cut -c1-16)"
@@ -87,13 +84,6 @@ oxlint() {
 	node "$(native "$install/node_modules/oxlint/bin/oxlint")" "$@"
 }
 
-# The standard's config imports cloudflare's, so it runs from a copy in a run
-# folder beside the install, outside node_modules, where Node won't strip
-# types, with the standards plugin it loads from beside it. A project's own
-# oxlint.config.ts runs from a copy in the run folder's project/, where it
-# imports the standard's copy as `#standards/oxlint`, which the run folder's
-# package.json maps, and extends it. Sets `run`, the run folder, and
-# `oxlint_config`, the config that applies: the project's, or the standard's.
 oxlint_run() {
 	oxlint_install || return 1
 	run=$(mktemp -d "$install/run.XXXXXX")
@@ -111,31 +101,38 @@ oxlint_run() {
 }
 
 oxlint_lint() {
-	local install run oxlint_config tsgolint untyped=() status
+	local install run oxlint_config generated configs=() tsgolint untyped=() status import_status=0
 	((${#scripts[@]} > 0)) || return 0
 	oxlint_run || return 1
 	tsgolint=$(cd "$install" && node -p \
 		'require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}/tsgolint${process.platform === "win32" ? ".exe" : ""}`)') ||
 		return 1
-	# The exceptions turn their rules off for their paths, as overrides of a
-	# config that extends this one. Without a tsconfig.json there are no types
-	# to check, as for the types unit, so the type-aware rules are off.
+
 	if [ ! -f tsconfig.json ]; then
 		untyped=(--untyped)
 	fi
 	mkdir -p node_modules/.cache/standards
-	oxlint_config=$(checks oxlint-config "${untyped[@]}" "$(native "$oxlint_config")") || return 1
-	# Oxlint picks its output format by where it runs, so the unix one,
-	# a line per finding, is named for the summary to count.
-	OXLINT_TSGOLINT_PATH=$tsgolint oxlint --format=unix --config="$(native "$oxlint_config")" \
+	if ! generated=$(checks oxlint-config "${untyped[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
+		printf '%s\n' "$generated"
+		rm -rf "$run"
+		return 1
+	fi
+
+	mapfile -t configs <<<"$generated"
+	OXLINT_TSGOLINT_PATH=$tsgolint oxlint --format=unix --config="$(native "${configs[0]}")" \
 		"${scripts[@]}"
 	status=$?
+	if [ -n "${configs[1]:-}" ]; then
+		oxlint --format=unix --no-error-on-unmatched-pattern --config="$(native "${configs[1]}")" \
+			"${scripts[@]}" || import_status=$?
+	fi
+	if ((status == 0)); then
+		status=$import_status
+	fi
 	rm -rf "$run"
 	return "$status"
 }
 
-# Drift compares a project's own oxlint.config.ts with the standard's, each
-# as Oxlint resolves it, with extends flattened, into the logs.
 oxlint_policy() {
 	local install run oxlint_config status
 	local standard=$logs/oxlint.standard.json own_config=$logs/oxlint.project.json
@@ -159,6 +156,38 @@ oxfmt_format() {
 		"${oxfmt_config[@]}" "${formatted[@]}"
 }
 
+layer_map() {
+	checks typescript-layers --code "${scripts[@]}" >"$logs/layers.json" || {
+		cat "$logs/layers.json"
+		return 1
+	}
+}
+
+measured() {
+	layer_map || return
+	typescript-measure . "$(native "$logs/layers.json")" >"$1"
+}
+
+api() {
+	measured "$logs/api.jsonl" || return
+	checks typescript-api "$(native "$logs/api.jsonl")"
+}
+
+shell() {
+	measured "$logs/decisions.jsonl" || return
+	checks typescript-shell "$(native "$logs/decisions.jsonl")"
+}
+
+shell_share() {
+	measured "$logs/share.jsonl" || return
+	checks typescript-shell-share "$(native "$logs/share.jsonl")"
+}
+
+entry() {
+	measured "$logs/entry.jsonl" || return
+	checks typescript-entry "$(native "$logs/entry.jsonl")"
+}
+
 exceptions_unit oxlint_policy
 workflows_unit
 unit format "last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'" \
@@ -166,17 +195,16 @@ unit format "last 'Format issues found in above [0-9]+ files?|All matched files 
 unit lint "count '\[(Error|Warning)/' problems" \
 	oxlint_lint
 if [ -f tsconfig.json ]; then
+
 	printf '{"extends": ["%s", "%s"], "compilerOptions": {"typeRoots": ["%s"]}}\n' \
 		"$(native "$project/tsconfig.json")" \
 		"$(native "$standards/tsconfig.base.json")" \
 		"$(native "$project/node_modules/@types")" >"$logs/tsconfig.json"
 	unit types "count 'error TS' errors" \
-		npx -y -p "typescript@${pins[TYPESCRIPT]}" tsc -p "$(native "$logs/tsconfig.json")"
+		npx -y -p "@effect/tsgo@${pins[EFFECT_TSGO]}" \
+		effect-tsgo "tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
 fi
-# Each knip run reads a config that `checks knip-config` writes from the
-# project's: `production` adds each `unused` exception's path as an ignore,
-# the standard's test files as ignored files and each workspace's declared
-# entries in place of knip's defaults, and `tests` adds only the ignores. Production mode runs on the first, the default mode on the second.
+
 knip_written() {
 	local config
 	mkdir -p node_modules/.cache/standards
@@ -186,10 +214,6 @@ knip_written() {
 		"$@" --config "$(native "$config")"
 }
 
-# Only the default run prints knip's configuration hints, where knip names
-# each `ignoreBinaries` and `ignoreDependencies` entry that matched nothing.
-# `checks knip-stale` reads them and fails each name an `unused` exception
-# gives a `package.json` that knip used in neither list.
 knip_tests() {
 	local findings status stale
 	findings=$(knip_written tests 2>&1)
@@ -210,12 +234,15 @@ if [ -f package.json ]; then
 		unit unused-tests "$knip_findings" knip_tests
 	fi
 fi
-# vitest runs on the project's own config, a vitest.config.* or the
-# vite.config.* vitest reads without one, or else on the standard's, copied
-# with the setup file it loads from beside itself into
-# node_modules/.cache/standards/, where vitest and Effect resolve from the
-# project's install. It finds the tests from the project's root, the working
-# folder. Sets `vitest_config`, the copy, or empty for the project's own.
+tools_of[api]=typescript-measure
+tools_of[shell]=typescript-measure
+tools_of[shell-share]=typescript-measure
+tools_of[entry]=typescript-measure
+unit api "last 'Found [0-9]+ issues|All checks passed'" api
+unit shell "last 'Found [0-9]+ issues|shell makes .*|no shell'" shell
+unit shell-share "last 'Found [0-9]+ issues|shell makes .*|no shell'" shell_share
+unit entry "last 'Found [0-9]+ issues|[0-9]+ runMain, [0-9]+ createRoot'" entry
+
 standard_vitest() {
 	vitest_config=
 	! compgen -G 'vitest.config.*' >/dev/null && ! compgen -G 'vite.config.*' >/dev/null ||
@@ -231,8 +258,6 @@ vitest_run() {
 	npx --no-install vitest run ${vitest_config:+--config="$vitest_config"} "$@"
 }
 
-# Vitest runs in the mode of vitest.config.ts that the tier names: fast at
-# step, full, with coverage and the slow tests, at release.
 if [ -f package.json ] && at_least step; then
 	test_check=test
 	mode=fast
@@ -247,35 +272,30 @@ if [ -f package.json ] && at_least step; then
 		reported skipped "$test_check" "vitest not installed" "install it with npm install -D vitest"
 	fi
 fi
-# Stryker's vitest runner is given the standard's vitest config, when that
-# applies, through a copy of the JSON Stryker config beside the vitest
-# config's copy.
-stryker_run() {
-	local vitest_config given=$stryker_given
-	standard_vitest || return 1
-	if [ -n "$vitest_config" ] && [[ $stryker_config == *.json ]]; then
-		given=$(checks stryker-config "$(native "$stryker_config")" "$vitest_config") || return 1
+
+mutation_run() {
+	local vitest_config given
+	layer_map || return
+	standard_vitest || return
+	mkdir -p node_modules/.cache/standards
+	if ! given=$(checks stryker-config "$(native "$stryker_config")" "$vitest_config" "$(native "$logs/layers.json")"); then
+		printf '%s\n' "$given"
+		return 1
 	fi
-	npx --no-install stryker run ${given:+"$(native "$given")"} "$@"
+	given=${given:-$stryker_given}
+	npx --no-install stryker run ${given:+"$(native "$given")"}
 }
 
 if full; then
-	mutation=()
-	# Stryker finds a project's own config itself, and is given the
-	# standard's otherwise.
-	stryker_config=$(compgen -G 'stryker.conf*' | head -1)
+
+	stryker_config=$(existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs})
 	stryker_given=
 	if [ -z "$stryker_config" ]; then
 		stryker_config=$standards/stryker.config.json
 		stryker_given=$stryker_config
 	fi
-	mutate=$(checks stryker-mutate "$(native "$stryker_config")")
-	if [ -n "$mutate" ]; then
-		mutation+=(--mutate "$mutate")
-	fi
 	if dry || [ -e node_modules/@stryker-mutator/core ]; then
-		unit mutation "last 'mutation score (of )?[0-9.]+'" \
-			stryker_run "${mutation[@]}"
+		unit mutation "last 'mutation score (of )?[0-9.]+'" mutation_run
 	else
 		reported skipped mutation "@stryker-mutator/core not installed" "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner"
 	fi

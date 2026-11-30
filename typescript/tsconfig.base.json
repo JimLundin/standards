@@ -3,6 +3,7 @@
   "compilerOptions": {
     "target": "esnext",
     "module": "nodenext",
+    "jsx": "react-jsx",
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
@@ -16,6 +17,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "allowUnreachableCode": false,
-    "allowUnusedLabels": false
+    "allowUnusedLabels": false,
+    "plugins": [{ "name": "@effect/language-service", "ignoreEffectWarningsInTscExitCode": true }]
   }
 }

@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core import typescript_layers
 from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -94,6 +95,7 @@ def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+OXLINT_IMPORTS = "node_modules/.cache/standards/oxlint.imports.mjs"
 PYTEST_HOOKS = FrozenOrderedDict({
     "function": FrozenOrderedSet((
         "setup_module",
@@ -127,29 +129,55 @@ def file_url(path: str) -> str:
 
 
 def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    *flags, path = arguments
+    path, *files = operands(arguments)
     root = posix(inputs.cwd)
     config = json.dumps(file_url(absolute(path, inputs.cwd)))
+    standard = json.dumps(
+        file_url(absolute(option(arguments, "--standard=") or path, inputs.cwd))
+    )
     options = (
         "\toptions: { ...config.options, typeAware: false },\n"
-        if "--untyped" in flags
+        if "--untyped" in arguments
         else ""
     )
-    overrides = "".join(
-        oxlint_override(root, entry) for entry in exceptions_in(inputs).entries
-    )
+    exceptions = exceptions_in(inputs)
+    placed = typescript_layers.placed(files, inputs.texts)
+    if issues := typescript_layers.layer_issues(placed.unknown):
+        return Outcome(issues, 1)
+    overrides = typescript_layers.ui_overrides(
+        root, placed.placements
+    ) + "".join(oxlint_override(root, entry) for entry in exceptions.entries)
     text = (
-        f"import config from {config};\n\n"
+        f"import config from {config};\n"
+        f"import standard from {standard};\n\n"
+        "const restricted = (rule) =>\n"
+        "\t(config.rules?.[rule] ?? standard.rules[rule]).slice(1);\n\n"
         "export default {\n"
         "\textends: [config],\n"
         f"{options}"
         f"\toverrides: [\n{overrides}\t],\n"
         "};\n"
     )
-    return Outcome(
-        FrozenList((OXLINT_CONFIG,)),
-        writes=FrozenOrderedDict({OXLINT_CONFIG: text}),
+    configs = FrozenOrderedDict({OXLINT_CONFIG: text})
+    imports = typescript_layers.import_overrides(
+        root, placed.placements, exceptions, inputs.texts
     )
+    if imports:
+        excepted = "".join(
+            oxlint_override(root, entry)
+            for entry in exceptions.entries
+            if oxlint_rule(entry.rule)
+            == f"eslint/{typescript_layers.IMPORT_RULE}"
+        )
+        configs |= {
+            OXLINT_IMPORTS: (
+                "export default {\n"
+                '\tcategories: { correctness: "off" },\n'
+                f"\toverrides: [\n{imports}{excepted}\t],\n"
+                "};\n"
+            )
+        }
+    return Outcome(FrozenList(configs), writes=configs)
 
 
 def module_files(module: str) -> FrozenList[str]:
@@ -412,22 +440,70 @@ def stryker_config_of(
     )
 
 
+def mutation_exclusions(
+    inputs: Inputs, layer_map: str | None
+) -> FrozenList[str]:
+    outer_files = (
+        typescript_layers.outer_files(text(inputs.texts, layer_map), layer_map)
+        if layer_map is not None
+        else ()
+    )
+    return FrozenList(
+        f"!{glob}"
+        for glob in (*exceptions_in(inputs).paths(MUTATION), *outer_files)
+    )
+
+
 def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    excepted = exceptions_in(inputs).paths(MUTATION)
+    path, *maps = arguments
+    excepted = mutation_exclusions(inputs, next(iter(maps), None))
     if not excepted:
         return Outcome()
-    path, *_ = arguments
     config = stryker_config_of(inputs.texts.get(path), path=path)
-    return listing((
-        ",".join((*config.mutate, *(f"!{glob}" for glob in excepted))),
-    ))
+    return listing((",".join((*config.mutate, *excepted)),))
 
 
 STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
 
+STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
+
+
+def stryker_wrapper(
+    path: str, excluded: Sequence[str], vitest_config: str, cwd: str
+) -> Outcome:
+    json_config = path.endswith(".json")
+    config = json.dumps(file_url(absolute(path, cwd)))
+    import_attributes = ' with { type: "json" }' if json_config else ""
+    vitest = (
+        f", vitest: {{ ...config?.vitest, configFile: {json.dumps(vitest_config)} }}"
+        if json_config and vitest_config
+        else ""
+    )
+    source = (
+        f"import config from {config}{import_attributes};\n"
+        'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
+        ' with { type: "json" };\n'
+        "const configured = config?.mutate;\n"
+        "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
+        'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
+        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest} }}\n"
+        "  : config;\n"
+    )
+    return Outcome(
+        FrozenList((STRYKER_JS_CONFIG,)),
+        writes=FrozenOrderedDict({STRYKER_JS_CONFIG: source}),
+    )
+
 
 def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, vitest_config = arguments
+    path, vitest_config, *maps = arguments
+    layer_map = next(iter(maps), None)
+    if layer_map is not None and (
+        excluded := mutation_exclusions(inputs, layer_map)
+    ):
+        return stryker_wrapper(path, excluded, vitest_config, inputs.cwd)
+    if not vitest_config or not path.endswith(".json"):
+        return Outcome()
     config = stryker_config_of(inputs.texts.get(path), path=path)
     copy = {
         **config.fields,
@@ -457,9 +533,20 @@ def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS,)))
 
 
+def oxlint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    files = operands(arguments)
+    _, *sources = files or ("",)
+    return Request(
+        FrozenList((
+            EXCEPTIONS,
+            *typescript_layers.manifests(sources),
+            *sources,
+        ))
+    )
+
+
 def with_named(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    path, *_ = arguments
-    return Request(FrozenList((EXCEPTIONS, path)))
+    return Request(FrozenList((EXCEPTIONS, *operands(arguments))))
 
 
 def with_stdin(_: Sequence[str], _inputs: Inputs) -> Request:
@@ -474,7 +561,7 @@ COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
         "basedpyright-config": (named_config, basedpyright_config),
         "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
-        "oxlint-config": (exceptions_only, oxlint_config),
+        "oxlint-config": (oxlint_request, oxlint_config),
         "filter-mutmut": (with_stdin, filter_mutmut),
         "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),

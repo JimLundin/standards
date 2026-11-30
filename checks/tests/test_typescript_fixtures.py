@@ -19,6 +19,7 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.decoding import JsonValue, decode_json
+from checks.core.knip import KnipFields
 from checks.core.values import required
 from tests.helpers import STANDARDS
 from tests.test_lib import git
@@ -84,10 +85,10 @@ class Fixtures:
         return checked(done.returncode, done.stdout)
 
     def done(
-        self, tier: str, project: Path
+        self, tier: str, project: Path, *flags: str
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project)),
+            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project), *flags),
             capture_output=True,
             text=True,
             check=False,
@@ -103,8 +104,14 @@ class Fixtures:
         if tree != COMPLIANT:
             lay(FIXTURES / tree, project)
         for path, text in files.items():
-            (project / path).parent.mkdir(parents=True, exist_ok=True)
-            _ = (project / path).write_text(text, newline="\n")
+            target = project / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            baseline = (
+                target.read_text() + "\n"
+                if path == "exceptions.toml" and target.is_file()
+                else ""
+            )
+            _ = target.write_text(baseline + text, newline="\n")
         _ = shutil.copytree(
             self.installed / "node_modules",
             project / "node_modules",
@@ -173,12 +180,22 @@ COMMIT_UNITS = FrozenList((
     "lint",
     "types",
     "unused",
+    "api",
+    "shell",
+    "shell-share",
+    "entry",
 ))
-STEP_UNITS = FrozenList((*COMMIT_UNITS, "unused-tests", "test"))
+
+STEP_UNITS = FrozenList((
+    *COMMIT_UNITS[:6],
+    "unused-tests",
+    *COMMIT_UNITS[6:],
+    "test",
+))
 
 
 def assert_workflows_only_skipped(run: Checked) -> None:
-    assert run.status == 0
+    assert run.status == 0, run.failing()
     assert run.failing() == {
         "workflows": Verdict("skip", "no workflows in .github/workflows", "")
     }
@@ -214,25 +231,23 @@ describe(lower, () => {
 """
 
 
-MAIN = (FIXTURES / COMPLIANT / "packages/core/src/main.tsx").read_text()
-
-
 def casing(imported: str, name: str) -> FrozenOrderedDict[str, str]:
-    welcome = 'import { Welcome } from "./welcome.tsx";'
-    assert welcome in MAIN
     return FrozenOrderedDict({
         "packages/core/src/casing.ts": CASING,
         "packages/core/src/casing.test.ts": CASED,
-        "packages/core/src/main.tsx": MAIN.replace(
-            welcome, f'import {{ {imported} }} from "./casing.ts";\n{welcome}'
-        ).replace('name="Ada"', f"name={{{name}}}"),
+        "packages/core/src/index.ts": (
+            f'import {{ {imported} }} from "./casing.ts";\n'
+            + INDEX.replace("${greeting.name}", f"${{{name}}}")
+        ),
     })
 
 
 def test_an_export_only_a_test_imports_fails_unused_naming_it(
     fixtures: Fixtures,
 ) -> None:
-    run = fixtures.check("commit", files=casing("upper", 'upper("Ada")'))
+    run = fixtures.check(
+        "commit", files=casing("upper", "upper(greeting.name)")
+    )
     unused = required(run.units, "unused")
     assert unused.outcome == "FAIL"
     assert re.search(
@@ -243,7 +258,7 @@ def test_an_export_only_a_test_imports_fails_unused_naming_it(
 def test_an_export_an_entry_also_imports_passes_unused(
     fixtures: Fixtures,
 ) -> None:
-    files = casing("lower, upper", 'lower(upper("Ada"))')
+    files = casing("lower, upper", "lower(upper(greeting.name))")
     run = fixtures.check("commit", files=files)
     unused = required(run.units, "unused")
     assert unused.outcome == "ok", unused.findings
@@ -449,7 +464,7 @@ def test_a_drift_exception_no_longer_allows_a_knip_ignore(
 ) -> None:
     path = "packages/core/src/casing.ts"
     files = {
-        **casing("upper", 'upper("Ada")'),
+        **casing("upper", "upper(greeting.name)"),
         "knip.json": f'{{ "ignore": ["{path}"] }}\n',
         "exceptions.toml": (
             "[[exception]]\n"
@@ -541,9 +556,11 @@ def test_a_default_entry_nothing_declares_fails_unused(
 def test_a_declared_entry_keeps_its_file_and_imports(
     fixtures: Fixtures,
 ) -> None:
-    declared = KNIP.replace("{", '{\n  "entry": ["src/cli.ts!"],', 1)
-    assert declared != KNIP
-    run = fixtures.check("commit", files={**CLI, "knip.json": declared})
+    config = decode_json(KNIP, KnipFields)
+    declared: KnipFields = {**config, "entry": ["src/cli.ts!"]}
+    run = fixtures.check(
+        "commit", files={**CLI, "knip.json": json.dumps(declared)}
+    )
     exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "ok", exceptions.findings
     unused = required(run.units, "unused")
@@ -552,10 +569,12 @@ def test_a_declared_entry_keeps_its_file_and_imports(
 
 def exporting_every_source() -> str:
     path = FIXTURES / COMPLIANT / "packages/core/package.json"
-    export = '"./welcome": "./src/welcome.tsx"'
+    export = '"exports": "./src/index.ts"'
     text = path.read_text()
     assert export in text
-    return text.replace(export, f'{export},\n    "./*": "./src/*.ts"')
+    return text.replace(
+        export, '"exports": {".": "./src/index.ts", "./*": "./src/*.ts"}'
+    )
 
 
 def test_an_exports_pattern_leaves_an_unimported_file_s_exports_in_unused(
@@ -581,7 +600,7 @@ def test_a_knip_tag_fails_exceptions_under_a_comment_exception(
     fixtures: Fixtures,
 ) -> None:
     files = {
-        **casing("upper", 'upper("Ada")'),
+        **casing("upper", "upper(greeting.name)"),
         "packages/core/src/casing.ts": CASING.replace(
             "export const lower", "/** @public */\nexport const lower"
         ),
@@ -602,7 +621,7 @@ def test_a_knip_tag_fails_exceptions_under_a_comment_exception(
 
 
 def depending_on_vue() -> str:
-    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    path = FIXTURES / COMPLIANT / "packages/ui/package.json"
     used = '"react": "19.3.1"'
     text = path.read_text()
     assert used in text
@@ -611,13 +630,13 @@ def depending_on_vue() -> str:
 
 def test_an_unimported_vue_file_fails_unused(fixtures: Fixtures) -> None:
     files = {
-        "packages/core/package.json": depending_on_vue(),
-        "packages/core/src/Dead.vue": "<template><p>dead</p></template>\n",
+        "packages/ui/package.json": depending_on_vue(),
+        "packages/ui/src/Dead.vue": "<template><p>dead</p></template>\n",
     }
     run = fixtures.check("commit", files=files)
     unused = required(run.units, "unused")
     assert unused.outcome == "FAIL"
-    assert "packages/core/src/Dead.vue" in unused.findings
+    assert "packages/ui/src/Dead.vue" in unused.findings
 
 
 GENERATED = FrozenOrderedDict({
@@ -656,7 +675,7 @@ def test_an_unused_exception_drops_findings_only_in_its_path(
 
 
 def with_unused_dev_dependency() -> str:
-    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    path = FIXTURES / COMPLIANT / "packages/ui/package.json"
     used = '"@types/react": "19.3.0"'
     text = path.read_text()
     assert used in text
@@ -666,7 +685,7 @@ def with_unused_dev_dependency() -> str:
 def test_an_unused_dev_dependency_fails_only_unused_tests(
     fixtures: Fixtures,
 ) -> None:
-    files = {"packages/core/package.json": with_unused_dev_dependency()}
+    files = {"packages/ui/package.json": with_unused_dev_dependency()}
     step = fixtures.check("step", files=files)
     assert required(step.units, "unused-tests").outcome == "FAIL"
     assert "left-pad" in required(step.units, "unused-tests").findings
@@ -731,12 +750,8 @@ DEFERRED = """export const defer = (task: () => void): void => {
 	queueMicrotask(task);
 };
 """
-STARTED = """const work = async (): Promise<void> => {
-	await Promise.resolve();
-};
-
-export const start = (): void => {
-	work();
+STARTED = """export const start = (load: () => Promise<void>): void => {
+	load();
 };
 """
 MASKED = """export const masked = (left: number, right: number): number => left & right;
@@ -814,6 +829,45 @@ def test_a_break_of_each_standards_rule_fails_lint_naming_the_rule(
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
+
+
+PLAIN_CLASS = """export class Greeter {}
+"""
+# Max-classes-per-file holds each to its own file.
+EFFECT_CLASSES = FrozenOrderedDict({
+    "packages/shell/src/person.ts": (
+        'import { Schema } from "effect";\n\n'
+        'export class Person extends Schema.Class<Person>("Person")({\n'
+        "\tname: Schema.String,\n"
+        "}) {}\n"
+    ),
+    "packages/shell/src/missing.ts": (
+        'import { Data } from "effect";\n\n'
+        'export class Missing extends Data.TaggedError("Missing")<{\n'
+        "\treadonly path: string;\n"
+        "}> {}\n"
+    ),
+    "packages/shell/src/clock.ts": (
+        'import { Context } from "effect";\n\n'
+        "export class Clock extends Context.Service<\n"
+        "\tClock,\n"
+        "\t{ readonly now: number }\n"
+        '>()("Clock") {}\n'
+    ),
+})
+
+
+def test_a_plain_class_fails_lint_and_an_effect_class_passes(
+    fixtures: Fixtures,
+) -> None:
+    plain = "packages/shell/src/greeter.ts"
+    run = fixtures.check("commit", files={plain: PLAIN_CLASS, **EFFECT_CLASSES})
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "lint").outcome == "FAIL"
+    assert findings.count("standards(no-plain-class)") == 1
+    assert plain in findings
+    for path in EFFECT_CLASSES:
+        assert path not in findings, findings
 
 
 NEGATED = """export const negated = (value: boolean): boolean => !value;
@@ -1017,6 +1071,34 @@ def test_a_break_of_each_react_and_jsx_plugin_fails_lint_naming_the_rule(
         assert path in findings, path
 
 
+FLOATING = """import { Console } from "effect";
+
+export const start = (): void => {
+  Console.log("started");
+};
+"""
+MISTYPED = """export const count: number = "one";
+"""
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "diagnostic"),
+    [
+        ("packages/shell/src/floating.ts", FLOATING, "error TS377001"),
+        ("packages/core/src/mistyped.ts", MISTYPED, "error TS2322"),
+    ],
+    ids=["floating-effect", "plain-type-error"],
+)
+def test_a_floating_effect_or_a_type_error_fails_types(
+    fixtures: Fixtures, path: str, text: str, diagnostic: str
+) -> None:
+    run = fixtures.check("commit", files={path: text})
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert f"{path}(" in types.findings
+    assert diagnostic in types.findings
+
+
 # Typescript/require-await accepts an async function that returns a promise
 # without awaiting it. Eslint's require-await, which doesn't, is off.
 RETURNED = """export const returned = async (
@@ -1025,22 +1107,26 @@ RETURNED = """export const returned = async (
 """
 
 
-def test_an_async_function_returning_a_promise_unawaited_passes_lint(
+def test_an_async_function_returning_a_promise_unawaited_only_reports_the_async_ban(
     fixtures: Fixtures,
 ) -> None:
     returned = "packages/core/src/returned.ts"
     run = fixtures.check("commit", files={returned: RETURNED})
     lint = required(run.units, "lint")
-    assert lint.outcome == "ok", lint.findings
-    assert returned not in lint.findings
+    assert lint.outcome == "FAIL"
+    assert returned in lint.findings
+    assert "oxc(no-async-await)" in lint.findings
+    assert "require-await" not in lint.findings
 
 
 # A scoped plugin's rule, such as @nkzw's, is printed as `@nkzw(rule)`.
-OWNED = """class Owned {
-	public readonly name = "owned";
-}
+OWNED = """import { Data } from "effect";
 
-export const owned = (value: unknown): boolean => value instanceof Owned;
+class Missing extends Data.TaggedError("Missing")<{
+	readonly path: string;
+}> {}
+
+export const owned = (value: unknown): boolean => value instanceof Missing;
 """
 
 
@@ -1178,6 +1264,49 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     assert "vitest test runner" in mutation.findings
 
 
+JS_MUTATION_CONFIG = """import base from "./mutation-options.json" with { type: "json" };
+
+export default {
+	...base,
+	mutate: ["packages/core/src/index.ts", "packages/shell/src/greeting.ts"],
+};
+"""
+
+
+@pytest.mark.parametrize("extension", ["mjs", "json"])
+def test_mutation_preserves_configured_globs_and_excludes_the_shell(
+    fixtures: Fixtures, extension: str
+) -> None:
+    base = (TYPESCRIPT / "stryker.config.json").read_text()
+    options = decode_json(base, dict[str, JsonValue])
+    json_config = json.dumps({
+        **options,
+        "mutate": [
+            "{packages/core/src/index.ts,packages/shell/src/greeting.ts}"
+        ],
+    })
+    config = JS_MUTATION_CONFIG if extension == "mjs" else json_config
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            f"stryker.conf.{extension}": config,
+            "mutation-options.json": base,
+            "packages/core/src/unselected.ts": (
+                "export const unselected = (text: string): string => text.trim();\n"
+            ),
+            "vitest.config.ts": (TYPESCRIPT / "vitest.config.ts").read_text(),
+            "vitest.setup.ts": (TYPESCRIPT / "vitest.setup.ts").read_text(),
+        },
+    )
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    done = fixtures.done("release", project, "--checks=mutation")
+    mutation = required(checked(done.returncode, done.stdout).units, "mutation")
+    assert mutation.outcome == "ok", mutation.findings
+    assert re.search(
+        r"Found 1 of \d+ file\(s\) to be mutated", mutation.findings
+    )
+
+
 TESTED = """import { greet } from "./index.ts";
 import { expect, {name} } from "{module}";
 
@@ -1291,6 +1420,109 @@ def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
     )
 
 
+LAYERS = FrozenList(("core", "shell", "ui"))
+# ADR 0004's bans, each a file with its one break and the rule that reports it.
+AWAITED = """export const awaited = async (load: () => Promise<string>): Promise<string> => {
+	const loaded = await load();
+	return loaded;
+};
+"""
+PROMISED = """export const promised = (value: string): Promise<string> =>
+	new Promise((resolve) => {
+		resolve(value);
+	});
+"""
+CHAINED = """export const chained = (load: () => Promise<string>): Promise<string> =>
+	load().then((loaded) => loaded.trim());
+"""
+THROWN = """export const thrown = (reason: string): never => {
+	throw new Error(reason);
+};
+"""
+TRIED = """export const tried = (run: () => string, fallback: string): string => {
+	try {
+		return run();
+	} catch {
+		return fallback;
+	}
+};
+"""
+PARSED = """export const parsed = (text: string): boolean =>
+	typeof JSON.parse(text) === "string";
+"""
+LOGGED = """export const logged = (text: string): void => {
+	console.log(text);
+};
+"""
+BANS = FrozenOrderedDict({
+    "awaited": ("oxc(no-async-await)", AWAITED),
+    "promised": ("promise(avoid-new)", PROMISED),
+    "chained": ("eslint(no-restricted-properties)", CHAINED),
+    "thrown": ("standards(no-throw)", THROWN),
+    "tried": ("standards(no-try)", TRIED),
+    "parsed": ("standards(no-untyped-json)", PARSED),
+    "dated": ("eslint(no-restricted-globals)", TIMED),
+    "rolled": (
+        "eslint(no-restricted-properties)",
+        "export const rolled = (): number => Math.random();\n",
+    ),
+    "identified": (
+        "eslint(no-restricted-globals)",
+        "export const identified = (): string => crypto.randomUUID();\n",
+    ),
+    "timed": (
+        "eslint(no-restricted-globals)",
+        "export const timed = (): number => performance.now();\n",
+    ),
+    "logged": ("eslint(no-console)", LOGGED),
+})
+# Effect's own bridge, clock and randomness.
+EFFECTFUL = """import { Clock, Effect, Random } from "effect";
+
+const loaded = (load: () => Promise<string>): Effect.Effect<string, string> =>
+	Effect.tryPromise({ catch: () => "unloaded", try: load });
+const stamped: Effect.Effect<number> = Clock.currentTimeMillis;
+const rolled: Effect.Effect<number> = Random.next;
+
+export { loaded, rolled, stamped };
+"""
+
+
+def test_each_ban_fails_lint_in_every_layer_with_one_finding(
+    fixtures: Fixtures,
+) -> None:
+    banned = FrozenOrderedDict(
+        (f"packages/{layer}/src/{name}.ts", (rule, text))
+        for layer in LAYERS
+        for name, (rule, text) in BANS.items()
+    )
+    run = fixtures.check(
+        "commit", files={path: text for path, (_, text) in banned.items()}
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    for path, (rule, _) in banned.items():
+        found = FrozenList(
+            line for line in lint.findings.splitlines() if f"{path}:" in line
+        )
+        assert len(found) == 1, (path, found)
+        assert rule in lint.findings, rule
+
+
+def test_effect_try_promise_clock_and_random_pass_lint(
+    fixtures: Fixtures,
+) -> None:
+    # The core imports no Effect module, by its layer's import override.
+    effectful = FrozenList(
+        f"packages/{layer}/src/effectful.ts" for layer in ("shell", "ui")
+    )
+    run = fixtures.check("commit", files=dict.fromkeys(effectful, EFFECTFUL))
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    for path in effectful:
+        assert path not in lint.findings, path
+
+
 NODE_IMPORTS = FrozenOrderedDict({
     "packages/core/src/read.ts": (
         'import { readFileSync } from "node:fs";\n\n'
@@ -1317,6 +1549,669 @@ def test_a_node_import_fails_lint_in_source_config_and_test_files(
     assert findings.count("import(no-nodejs-modules)") == len(NODE_IMPORTS)
     for path in NODE_IMPORTS:
         assert path in findings, path
+
+
+def importing(module: str) -> str:
+    return f'import {{ greet }} from "{module}";\n\nexport const greeting = greet;\n'
+
+
+CROSSINGS = FrozenOrderedDict({
+    "packages/core/src/crossing.ts": "@fixture/shell",
+    "packages/ui/src/crossing.ts": "@fixture/shell",
+    "packages/shell/src/crossing.ts": "@fixture/ui",
+})
+
+
+def test_a_layer_crossing_fails_lint_naming_the_import(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        files={path: importing(module) for path, module in CROSSINGS.items()},
+    )
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "lint").outcome == "FAIL"
+    assert findings.count("'@fixture/shell' import is restricted") == 2
+    assert findings.count("'@fixture/ui' import is restricted") == 1
+    for path in CROSSINGS:
+        assert path in findings, path
+
+
+def test_a_local_import_respects_the_targets_nearest_package(
+    fixtures: Fixtures,
+) -> None:
+    runs = fixtures.check(
+        "commit",
+        files={
+            "crossing.ts": (
+                'import { shellValue } from "./packages/shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
+            "redundant.ts": (
+                'import { shellValue } from "././packages/shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
+            "parent.ts": (
+                'import { shellValue } from "./packages/core/../shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
+            "allowed.ts": (
+                'import { contract } from "./packages/shell/contract/src/index.ts";\n'
+                "\nexport const value = contract + contract;\n"
+            ),
+            "packages/shell/src/boundary.ts": 'export const shellValue = "shell";\n',
+            "packages/shell/contract/package.json": (
+                '{"name":"@fixture/contract","type":"module","standards":{"layer":"core"}}\n'
+            ),
+            "packages/shell/contract/src/index.ts": 'export const contract = "core";\n',
+        },
+    )
+    lint = required(runs.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "allowed.ts:" not in lint.findings
+    restrictions = FrozenList(
+        sorted(
+            line
+            for line in lint.findings.splitlines()
+            if "eslint(no-restricted-imports)" in line
+        )
+    )
+    assert restrictions == (
+        "crossing.ts:1:1: './packages/shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        "parent.ts:1:1: './packages/core/../shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        "redundant.ts:1:1: '././packages/shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+    )
+
+
+PROJECT_IMPORTS = """import standard from "#standards/oxlint";
+
+export default {
+	extends: [standard],
+	overrides: [
+		{
+			files: ["**/packages/core/src/per-file.ts"],
+			rules: {
+				"no-restricted-imports": [
+					"warn",
+					{ paths: ["./index.ts"] },
+				],
+			},
+		},
+	],
+	rules: {
+		"no-restricted-imports": [
+			"error",
+			{
+				paths: ["./index.ts"],
+				patterns: [{ group: ["./private-*"] }],
+			},
+		],
+	},
+} as const;
+"""
+
+
+def test_layer_import_rules_keep_the_consumers_import_restrictions(
+    fixtures: Fixtures,
+) -> None:
+    folder = "packages/core/src"
+    excepted = f"{folder}/allowed.ts"
+    run = fixtures.check(
+        "commit",
+        files={
+            "oxlint.config.ts": PROJECT_IMPORTS,
+            f"{folder}/path.ts": importing("./index.ts"),
+            f"{folder}/pattern.ts": importing("./private-greeting.ts"),
+            f"{folder}/private-greeting.ts": importing("./index.ts"),
+            f"{folder}/per-file.ts": importing("./index.ts"),
+            f"{folder}/crossing.ts": importing("@fixture/shell"),
+            excepted: importing("./index.ts") + 'import "@fixture/shell";\n',
+            "exceptions.toml": (
+                "[[exception]]\n"
+                f'path = "{excepted}"\n'
+                'rule = "lint/eslint/no-restricted-imports"\n'
+                'reason = "a fixture"\n'
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    restrictions = FrozenOrderedSet(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-imports)" in line
+    )
+    assert restrictions == FrozenOrderedSet((
+        f"{folder}/index.test.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/path.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/private-greeting.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/pattern.ts:1:1: './private-greeting.ts' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/per-file.ts:1:1: './index.ts' import is restricted from being used. [Warning/eslint(no-restricted-imports)]",
+        f"{folder}/crossing.ts:1:1: '@fixture/shell' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+    ))
+
+
+EFFECT_MODULE = """import { succeed } from "effect/Effect";
+
+export const one = succeed(1);
+"""
+HASHED = """import { empty } from "effect/HashMap";
+
+export const none = empty<string, number>();
+"""
+REACTED = """import { version } from "react";
+
+export const reactVersion: string = version;
+"""
+
+
+def test_a_core_import_beyond_its_allowlist_fails_lint_unless_excepted(
+    fixtures: Fixtures,
+) -> None:
+    excepted = "packages/core/src/excepted.ts"
+    unexcepted = "packages/core/src/unexcepted.ts"
+    run = fixtures.check(
+        "commit",
+        files={
+            "exceptions.toml": (
+                "[[exception]]\n"
+                f'path = "{excepted}"\n'
+                'rule = "purity:react"\n'
+                'reason = "a fixture"\n'
+            ),
+            "packages/core/src/effectful.ts": EFFECT_MODULE,
+            "packages/core/src/hashed.ts": HASHED,
+            excepted: REACTED,
+            unexcepted: REACTED,
+        },
+    )
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "exceptions").outcome == "ok", required(
+        run.units, "exceptions"
+    )
+    assert required(run.units, "lint").outcome == "FAIL"
+    assert findings.count("'effect/Effect' import is restricted") == 1
+    assert findings.count("'effect/HashMap' import is restricted") == 1
+    assert findings.count("'react' import is restricted") == 1
+    assert unexcepted in findings
+    assert excepted not in findings
+
+
+SUBPATH = """import { greet } from "{module}";
+
+export const {name} = (name: string): string => greet(name);
+"""
+
+
+EXPORTED = '"exports": "./src/index.ts",\n'
+IMPORTS = """  "imports": {
+    "#greet": "./src/internal/greet.ts",
+    "#internal/*": "./src/internal/*"
+  },
+"""
+
+
+def test_a_core_file_may_import_its_packages_own_subpaths(
+    fixtures: Fixtures,
+) -> None:
+    manifest = FIXTURES / COMPLIANT / "packages/core/package.json"
+    imported = manifest.read_text().replace(EXPORTED, EXPORTED + IMPORTS)
+    run = fixtures.check(
+        "commit",
+        files={
+            "packages/core/package.json": imported,
+            "packages/core/src/internal/greet.ts": (
+                "export const greet = (name: string): string => `Hi, ${name}`;\n"
+            ),
+            "packages/core/src/named.ts": SUBPATH.replace(
+                "{module}", "#greet"
+            ).replace("{name}", "named"),
+            "packages/core/src/subpath.ts": SUBPATH.replace(
+                "{module}", "#internal/greet.ts"
+            ).replace("{name}", "subpath"),
+        },
+    )
+    assert required(run.units, "lint").outcome == "ok", required(
+        run.units, "lint"
+    )
+
+
+def component(name: str, imports: str, body: str) -> str:
+    return (
+        'import type { ReactElement } from "react";\n'
+        f"{imports}\n"
+        f"export const {name} = (): ReactElement => {body};\n"
+    )
+
+
+EFFECTED = """import type { ReactElement } from "react";
+import { {hook} } from "react";
+
+interface Shown {
+	readonly onShow: () => void;
+}
+
+export const {name} = ({ onShow }: Shown): ReactElement => {
+	{hook}(() => {
+		onShow();
+	}, [onShow]);
+	return <p />;
+};
+"""
+# Each break of the UI's bans, with the rule that reports it.
+UI_BANS = FrozenOrderedDict({
+    "packages/ui/src/effected.tsx": (
+        "eslint(no-restricted-imports)",
+        EFFECTED.replace("{hook}", "useEffect").replace("{name}", "Effected"),
+    ),
+    "packages/ui/src/laid.tsx": (
+        "eslint(no-restricted-imports)",
+        EFFECTED.replace("{hook}", "useLayoutEffect").replace("{name}", "Laid"),
+    ),
+    "packages/ui/src/windowed.tsx": (
+        "eslint(no-restricted-globals)",
+        component("Windowed", "", "<p>{window.name}</p>"),
+    ),
+    "packages/ui/src/documented.tsx": (
+        "eslint(no-restricted-globals)",
+        component("Documented", "", "<p>{document.title}</p>"),
+    ),
+    "packages/ui/src/stored.tsx": (
+        "eslint(no-restricted-globals)",
+        component("Stored", "", '<p>{localStorage.getItem("name")}</p>'),
+    ),
+    "packages/ui/src/reached.tsx": (
+        "eslint(no-restricted-properties)",
+        component("Reached", "", "<p>{globalThis.document.title}</p>"),
+    ),
+})
+TOGGLED = """import { useCallback, useState } from "react";
+import { AsyncResult } from "effect/reactivity";
+import type { ReactElement } from "react";
+import { greeting } from "./greeting.ts";
+import { useAtomValue } from "@effect/atom-react";
+
+export const Toggled = (): ReactElement => {
+	const [hidden, setHidden] = useState(false);
+	const hide = useCallback(() => {
+		setHidden(true);
+	}, []);
+	return (
+		<button hidden={hidden} onClick={hide} type="button">
+			{AsyncResult.getOrElse(useAtomValue(greeting), () => "")}
+		</button>
+	);
+};
+"""
+
+
+def test_a_component_with_an_effect_hook_or_a_browser_global_fails_lint(
+    fixtures: Fixtures,
+) -> None:
+    toggled = "packages/ui/src/toggled.tsx"
+    run = fixtures.check(
+        "commit",
+        files={
+            toggled: TOGGLED,
+            **{path: text for path, (_, text) in UI_BANS.items()},
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    for path, (rule, _) in UI_BANS.items():
+        found = FrozenList(
+            line for line in lint.findings.splitlines() if f"{path}:" in line
+        )
+        assert len(found) == 1, (path, found)
+        (finding,) = found
+        assert rule in finding, (rule, finding)
+    assert toggled not in lint.findings, lint.findings
+
+
+SPELLED = """{imported}
+import type { ReactElement } from "react";
+
+interface Shown {
+	readonly onShow: () => void;
+}
+
+export const {name} = ({ onShow }: Shown): ReactElement => {
+	React.{hook}(() => {
+		onShow();
+	}, [onShow]);
+	return <p />;
+};
+"""
+# An effect hook read off React's default or namespace import.
+SPELLED_HOOKS = FrozenOrderedDict({
+    "packages/ui/src/defaulted.tsx": SPELLED
+    .replace("{imported}", 'import React from "react";')
+    .replace("{name}", "Defaulted")
+    .replace("{hook}", "useEffect"),
+    "packages/ui/src/spaced.tsx": SPELLED
+    .replace("{imported}", 'import * as React from "react";')
+    .replace("{name}", "Spaced")
+    .replace("{hook}", "useLayoutEffect"),
+    "packages/ui/src/renamed.tsx": SPELLED
+    .replace("{imported}", 'import ReactAlias from "react";')
+    .replace("React.{hook}", "ReactAlias.useEffect")
+    .replace("{name}", "Renamed"),
+    "packages/ui/src/namespaced.tsx": SPELLED
+    .replace("{imported}", 'import * as ReactAlias from "react";')
+    .replace("React.{hook}", 'ReactAlias["useLayoutEffect"]')
+    .replace("{name}", "Namespaced"),
+})
+
+
+def test_an_effect_hook_read_off_the_react_import_fails_lint(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=SPELLED_HOOKS)
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    for path in SPELLED_HOOKS:
+        found = FrozenList(
+            line
+            for line in lint.findings.splitlines()
+            if f"{path}:" in line and "standards(no-react-effect-hook)" in line
+        )
+        assert len(found) == 1, (path, lint.findings)
+
+
+ALLOWED_REACT = """import ReactAlias from "react";
+
+export const fragment = ReactAlias.Fragment;
+"""
+
+SHADOWED_REACT = """import React from "react";
+
+interface Local {
+  readonly useEffect: string;
+}
+
+export const fragment = React.Fragment;
+export const label = (React: Local): string => React.useEffect;
+"""
+
+
+def test_an_allowed_react_member_or_a_shadow_is_not_an_effect_hook(
+    fixtures: Fixtures,
+) -> None:
+    allowed = "packages/ui/src/allowed.ts"
+    shadowed = "packages/ui/src/shadowed.ts"
+    outside_ui = "packages/shell/src/member.tsx"
+    run = fixtures.check(
+        "commit",
+        files={
+            allowed: ALLOWED_REACT,
+            shadowed: SHADOWED_REACT,
+            outside_ui: required(
+                SPELLED_HOOKS, "packages/ui/src/defaulted.tsx"
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert "standards(no-react-effect-hook)" not in lint.findings
+    assert allowed not in lint.findings
+
+
+# The bans of every layer that the UI's own restricted globals and
+# properties must keep.
+EVERYWHERE = FrozenOrderedDict({
+    "fetched.ts": (
+        "eslint(no-restricted-globals)",
+        'export const fetched = (): Promise<Response> => fetch("/");\n',
+    ),
+    "waited.ts": (
+        "eslint(no-restricted-globals)",
+        "export const waited: string = typeof setTimeout;\n",
+    ),
+    "argued.ts": (
+        "eslint(no-restricted-globals)",
+        "export const argued = (): string => process.title;\n",
+    ),
+    "reached.ts": (
+        "eslint(no-restricted-properties)",
+        'export const reached = (): Promise<Response> =>\n\tglobalThis.fetch("/");\n',
+    ),
+    "stamped.ts": (
+        "eslint(no-restricted-properties)",
+        "export const stamped = (): number => globalThis.Date.now();\n",
+    ),
+})
+
+
+def test_the_bans_of_every_layer_still_fail_lint_in_the_ui(
+    fixtures: Fixtures,
+) -> None:
+    banned = FrozenOrderedDict(
+        (f"packages/{layer}/src/{name}", found)
+        for layer in ("core", "ui")
+        for name, found in EVERYWHERE.items()
+    )
+    run = fixtures.check(
+        "commit", files={path: text for path, (_, text) in banned.items()}
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    for path, (rule, _) in banned.items():
+        found = FrozenList(
+            line for line in lint.findings.splitlines() if f"{path}:" in line
+        )
+        assert len(found) == 1, (path, found)
+        (finding,) = found
+        assert rule in finding, (rule, finding)
+
+
+TITLED = """export const titled = (): string =>
+	`${document.title} ${window.name} ${localStorage.length}`;
+"""
+
+
+def test_a_core_or_shell_file_is_not_held_to_the_ui_bans(
+    fixtures: Fixtures,
+) -> None:
+    titled = FrozenList(
+        f"packages/{layer}/src/titled.ts" for layer in ("core", "shell")
+    )
+    hooked = "packages/shell/src/hooked.ts"
+    run = fixtures.check(
+        "commit",
+        files={
+            **dict.fromkeys(titled, TITLED),
+            hooked: 'export { useEffect } from "react";\n',
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+
+
+# An if, a run of && and a ternary: 3 decisions.
+ROUTED = """export const route = (path: string, verbose: boolean): string => {
+	if (path === "") {
+		return "root";
+	}
+	return verbose && path.length > 1 ? path : "short";
+};
+"""
+# A JSX ternary, an && render and an Option.match: 3 decisions.
+BADGED = """import { Option } from "effect";
+import type { ReactElement } from "react";
+
+interface Counted {
+	readonly count: number;
+	readonly label: Option.Option<string>;
+}
+
+export const Badge = (props: Counted): ReactElement => (
+	<p>
+		{props.count > 0 ? <b>{props.count}</b> : <i>none</i>}
+		{props.count > 9 && <span>many</span>}
+		{Option.match(props.label, { onNone: () => "", onSome: (label) => label })}
+	</p>
+);
+"""
+THICK = FrozenOrderedDict({
+    "packages/shell/src/route.ts": ROUTED,
+    "packages/ui/src/badge.tsx": BADGED,
+})
+
+
+def shell_exceptions(*paths: str) -> str:
+    return "".join(
+        f'[[exception]]\npath = "{path}"\nrule = "shell"\nreason = "a fixture"\n'
+        for path in paths
+    )
+
+
+def test_a_thick_shell_function_or_component_fails_shell_unless_excepted(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=THICK)
+    shell = required(run.units, "shell")
+    assert shell.outcome == "FAIL"
+    assert "Found 2 issues" in shell.summary
+    for path in THICK:
+        assert path in shell.findings, path
+    assert "`route` makes 3 decisions (limit 2)" in shell.findings
+    assert "`Badge` makes 3 decisions (limit 2)" in shell.findings
+    excepted = fixtures.check(
+        "commit", files={**THICK, "exceptions.toml": shell_exceptions(*THICK)}
+    )
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "shell").outcome == "ok"
+
+
+def branching(name: str, count: int) -> str:
+    """`count` functions of 2 decisions each."""
+    return "".join(
+        f"export const {name}{index} = (value: number): number =>\n\tvalue > {index} ? (value > {index + 1} ? 1 : 2) : 3;\n"
+        for index in range(count)
+    )
+
+
+# 6 of 20 decisions in the shell and the UI, each function within the limit.
+SHARED = FrozenOrderedDict({
+    "packages/core/src/branches.ts": branching("core", 7),
+    "packages/shell/src/branches.ts": branching("shell", 2),
+    "packages/ui/src/branches.ts": branching("ui", 1),
+})
+
+
+def test_a_shell_and_ui_over_a_quarter_of_the_decisions_fail_shell_share(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=SHARED)
+    assert required(run.units, "shell").outcome == "ok"
+    share = required(run.units, "shell-share")
+    assert share.outcome == "FAIL"
+    assert "package.json: the shell makes 6 of 20 decisions" in share.findings
+    excepted = fixtures.check(
+        "commit",
+        files={**SHARED, "exceptions.toml": shell_exceptions("package.json")},
+    )
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "shell-share").outcome == "ok"
+    assert (
+        "shell makes 6 of 20 decisions"
+        in required(excepted.units, "shell-share").summary
+    )
+
+
+RUN_AGAIN = """import { Effect } from "effect";
+import { NodeRuntime } from "@effect/platform-node";
+
+NodeRuntime.runMain(Effect.void);
+"""
+MOUNT_AGAIN = """import { RegistryProvider } from "@effect/atom-react";
+import { Welcome } from "./welcome.tsx";
+import { createRoot } from "react-dom/client";
+
+createRoot(document.body).render(
+\t<RegistryProvider>
+\t\t<Welcome />
+\t</RegistryProvider>,
+);
+"""
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "first"),
+    [
+        (
+            "packages/shell/again.ts",
+            RUN_AGAIN,
+            "packages/shell/main.ts:5: the project calls NodeRuntime.runMain 2 times",
+        ),
+        (
+            "packages/ui/src/again.tsx",
+            MOUNT_AGAIN,
+            "packages/ui/src/main.tsx:5: packages/ui calls createRoot 2 times",
+        ),
+    ],
+    ids=["run-main", "create-root"],
+)
+def test_a_second_entry_point_fails_entry_naming_each(
+    fixtures: Fixtures, path: str, text: str, first: str
+) -> None:
+    run = fixtures.check("commit", files={path: text})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert first in entry.findings
+    assert f"{path}:" in entry.findings
+
+
+# Each kind of export the core's API may not have, the class's through an alias.
+UNDATA = FrozenOrderedDict({
+    "packages/core/src/callback.ts": (
+        "export const applied = (f: (n: number) => number): number => f(1);\n"
+    ),
+    "packages/core/src/promised.ts": (
+        "export const promised = (): Promise<number> => Promise.resolve(1);\n"
+    ),
+    "packages/core/src/effect.ts": (
+        'import { Effect } from "effect";\n\n'
+        "export const one = (): Effect.Effect<number> => Effect.succeed(1);\n"
+    ),
+    "packages/core/src/iterated.ts": (
+        "export const counted = (values: Iterable<number>): number =>\n"
+        "\t[...values].length;\n"
+    ),
+    "packages/core/src/runner.ts": (
+        "class Runner {\n"
+        "\trun(): number {\n"
+        "\t\treturn 1;\n"
+        "\t}\n"
+        "}\n\n"
+        "type Ran = Runner;\n\n"
+        "export const runner = (ran: Ran): Ran => ran;\n"
+    ),
+})
+
+
+def api_exceptions(*paths: str) -> str:
+    return "".join(
+        f'[[exception]]\npath = "{path}"\nrule = "api"\nreason = "a fixture"\n'
+        for path in paths
+    )
+
+
+def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=UNDATA)
+    api = required(run.units, "api")
+    assert api.outcome == "FAIL"
+    assert "Found 5 issues" in api.summary
+    for path in UNDATA:
+        assert path in api.findings, path
+    assert "`promised` reaches `Promise`" in api.findings
+    assert "`one` reaches `Effect.Effect`" in api.findings
+    excepted = fixtures.check(
+        "commit", files={**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)}
+    )
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "api").outcome == "ok"
 
 
 def repin(project: Path, package: str, version: str) -> None:

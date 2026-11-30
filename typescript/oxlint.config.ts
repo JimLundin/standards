@@ -5,6 +5,7 @@ import standards from "./oxlint-plugins/index.ts";
 const ambient = "ambient input and side effects: pass values in from the boundary";
 const boundary = "side effect: keep I/O at the boundary";
 const nondeterministic = "nondeterministic: pass the value in from the boundary";
+const promise = "a Promise: bridge a Promise library with Effect.tryPromise";
 const tests = ["**/*.test.{ts,tsx}", "**/test/**"] as const;
 const olderEngines = "It forbids syntax for older engines than the standard's target, esnext.";
 
@@ -19,16 +20,18 @@ const off = {
   "no-ternary": "Contradicts unicorn/prefer-ternary.",
   "no-undefined":
     "With unicorn/no-typeof-undefined and eqeqeq, it leaves no way to test for undefined.",
-  "oxc/no-async-await": olderEngines,
   "oxc/no-optional-chaining": olderEngines,
   "oxc/no-rest-spread-properties": olderEngines,
+  "promise/prefer-await-to-then":
+    "It suggests await where oxc/no-async-await forbids it and reports Effect.catch.",
   "react/react-in-jsx-scope":
     "The automatic JSX runtime imports what JSX compiles to, so React needn't be in scope.",
   "require-await":
     "Typescript/require-await, which knows a returned promise, checks async functions in its place.",
+  "standards/no-react-effect-hook": "The UI layer enables it in its packages.",
   "typescript/non-nullable-type-assertion-style": "Contradicts typescript/no-non-null-assertion.",
   "typescript/promise-function-async":
-    "Promise-library adapters, including Effect.tryPromise callbacks, can return a Promise directly.",
+    "It requires async where oxc/no-async-await forbids it, including in Effect.tryPromise adapters.",
   "unicorn/no-array-method-this-argument":
     "Effect's data-first combinators, such as Effect.map(self, f), look to it like a callback with a thisArg.",
   "vitest/no-hooks": "Contradicts vitest/require-hook.",
@@ -96,6 +99,17 @@ const tuned = {
     reason: "Vitest/prefer-describe-function-title names a describe by its function, not a string.",
   },
 } as const satisfies Record<string, { readonly options: unknown; readonly reason: string }>;
+const restrictedGlobals = [
+  { message: ambient, name: "process" },
+  { message: boundary, name: "fetch" },
+  { message: boundary, name: "setTimeout" },
+  { message: boundary, name: "setInterval" },
+  { message: boundary, name: "setImmediate" },
+  { message: boundary, name: "queueMicrotask" },
+  { message: nondeterministic, name: "Date" },
+  { message: nondeterministic, name: "performance" },
+  { message: nondeterministic, name: "crypto" },
+] as const;
 
 export default defineConfig({
   categories: {
@@ -144,21 +158,16 @@ export default defineConfig({
     ...Object.fromEntries(
       Object.entries(tuned).map(([rule, { options }]) => [rule, ["error", options] as const]),
     ),
-    "no-restricted-globals": [
-      "error",
-      { message: ambient, name: "process" },
-      { message: boundary, name: "fetch" },
-      { message: boundary, name: "setTimeout" },
-      { message: boundary, name: "setInterval" },
-      { message: boundary, name: "setImmediate" },
-      { message: boundary, name: "queueMicrotask" },
-      { message: nondeterministic, name: "Date" },
-      { message: nondeterministic, name: "performance" },
-      { message: nondeterministic, name: "crypto" },
-    ],
+    "no-restricted-globals": ["error", ...restrictedGlobals],
     "no-restricted-properties": [
       "error",
       { message: nondeterministic, object: "Math", property: "random" },
+      { message: promise, property: "then" },
+      ...restrictedGlobals.map(({ message, name }) => ({
+        message,
+        object: "globalThis",
+        property: name,
+      })),
     ],
     "vitest/consistent-test-it": ["error", { fn: "it", withinDescribe: "it" }],
   },

@@ -29,6 +29,7 @@ RECORD_FORMAT = "record-format"
 EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT, RECORD_FORMAT))
 UNUSED = "unused"
 RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
+TYPESCRIPT_RULES = FrozenOrderedSet((API, SHELL))
 UNPATHED = FrozenOrderedSet(("drift", FLAKY))
 IMMUTABILITY = re.compile(r"IMM\d{3}")
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
@@ -37,6 +38,7 @@ OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
 OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
 WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
+TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
 
 
 def rule_covers(excepted: str, found: str) -> bool:
@@ -218,8 +220,12 @@ def kind(language: str, rule: str) -> str:
 
 
 def typescript_kind(rule: str) -> str:
+    if rule in TYPESCRIPT_RULES:
+        return rule
     if oxlint_rule(rule):
         return "oxlint"
+    if TYPESCRIPT_PURITY.fullmatch(rule):
+        return "purity"
     return UNUSED if rule == UNUSED else ""
 
 

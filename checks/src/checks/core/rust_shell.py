@@ -1,9 +1,11 @@
 import json
 from dataclasses import dataclass, replace
+from enum import StrEnum
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core import typescript_measure
 from checks.core.cargo import (
     CargoMetadata,
     CargoPackage,
@@ -13,6 +15,7 @@ from checks.core.cargo import (
 )
 from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
+from checks.core.typescript_layers import OUTER_LAYERS, Layer
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -34,7 +37,8 @@ MEASURED_KINDS = FrozenOrderedSet((
     "staticlib",
     "proc-macro",
 ))
-COMPLEX = "the shell function"
+CARGO = "Cargo.toml"
+PACKAGE = "package.json"
 SHARED = "the shell makes"
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -42,10 +46,14 @@ MOVE = (
     " reason"
 )
 UNMEASURED = "cannot be measured"
-MEASURE = (
-    "fix: make the file parse as Rust so rust-decisions measures it, or, if it"
-    " can't apply, a `shell` exception with its reason"
-)
+RUST_MEASURE = "make the file parse as Rust so rust-decisions measures it"
+TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
+MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
+
+
+class Role(StrEnum):
+    SHELL_FUNCTION = "the shell function"
+    COMPONENT = "the component"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,12 +63,14 @@ class Function:
     name: str
     decisions: int
     in_shell: bool
+    role: Role
 
 
 @dataclass(frozen=True, slots=True)
 class Failure:
     path: str
     error: str
+    fix: str = RUST_MEASURE
 
 
 def package_targets(package: CargoPackage) -> FrozenList[tuple[str, bool]]:
@@ -115,6 +125,7 @@ def measured(
         record.function,
         record.decisions,
         roots.get(record.root, False),
+        Role.SHELL_FUNCTION,
     )
 
 
@@ -129,6 +140,35 @@ def records(
         if line.strip() and not line.startswith("warning: ")
     )
     return FrozenList(dict.fromkeys(found))
+
+
+def typescript_item(
+    record: typescript_measure.Function | typescript_measure.Failure,
+) -> Function | Failure:
+    match record:
+        case typescript_measure.Function():
+            return Function(
+                record.path,
+                record.line,
+                record.function,
+                record.decisions,
+                record.layer in OUTER_LAYERS,
+                Role.COMPONENT
+                if record.layer == Layer.UI
+                else Role.SHELL_FUNCTION,
+            )
+        case typescript_measure.Failure():
+            return Failure(record.path, record.error, TYPESCRIPT_MEASURE)
+
+
+def typescript_records(text: str) -> FrozenList[Function | Failure]:
+    return FrozenList(
+        typescript_item(record)
+        for record in typescript_measure.records(text)
+        if isinstance(
+            record, (typescript_measure.Function, typescript_measure.Failure)
+        )
+    )
 
 
 def functions(items: Sequence[Function | Failure]) -> FrozenList[Function]:
@@ -151,12 +191,12 @@ def findings(
     items: Sequence[Function | Failure], exceptions: Exceptions
 ) -> FrozenList[str]:
     unmeasured = FrozenList(
-        f"{item.path}: {UNMEASURED}: {item.error}; {MEASURE}"
+        f"{item.path}: {UNMEASURED}: {item.error}; fix: {item.fix}, {MEASURE_EXCEPTION}"
         for item in failures(items)
         if not exceptions.covers(SHELL, item.path)
     )
     complex_functions = FrozenList(
-        f"{item.path}:{item.line}: {COMPLEX} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}"
+        f"{item.path}:{item.line}: {item.role} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}"
         for item in shell_functions(functions(items))
         if item.decisions > LIMIT and not exceptions.covers(SHELL, item.path)
     )
@@ -164,17 +204,17 @@ def findings(
 
 
 def share_findings(
-    items: Sequence[Function], exceptions: Exceptions
+    items: Sequence[Function], exceptions: Exceptions, manifest: str
 ) -> FrozenList[str]:
     total = decisions(items)
     shell = decisions(shell_functions(items))
     return FrozenList(
         (
-            f"Cargo.toml: {SHARED} {shell} of {total} decisions (limit {SHARE:.0%}){MOVE}",
+            f"{manifest}: {SHARED} {shell} of {total} decisions (limit {SHARE:.0%}){MOVE}",
         )
         if total >= FLOOR
         and shell > SHARE * total
-        and not exceptions.covers(SHELL, "Cargo.toml")
+        and not exceptions.covers(SHELL, manifest)
         else ()
     )
 
@@ -209,7 +249,8 @@ def roots(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, *arguments[:2])))
+    metadata, measures, *_ = arguments
+    return Request(FrozenList((EXCEPTIONS, metadata, measures)))
 
 
 def measures_of(
@@ -222,22 +263,49 @@ def measures_of(
     )
 
 
-def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    measured_functions = functions(measures_of(arguments, inputs))
+def shared_verdict(
+    items: Sequence[Function | Failure], inputs: Inputs, manifest: str
+) -> Outcome:
+    measured_functions = functions(items)
     return summarized(
-        share_findings(measured_functions, exceptions_in(inputs)),
+        share_findings(measured_functions, exceptions_in(inputs), manifest),
         passing(measured_functions),
     )
+
+
+def verdict(items: Sequence[Function | Failure], inputs: Inputs) -> Outcome:
+    return summarized(
+        findings(items, exceptions_in(inputs)), passing(functions(items))
+    )
+
+
+def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    return shared_verdict(measures_of(arguments, inputs), inputs, CARGO)
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     _, _, files = arguments
     items = measures_of(arguments, inputs)
-    issues = findings(items, exceptions_in(inputs))
-    measured_functions = functions(items)
     return replace(
-        summarized(issues, passing(measured_functions)),
+        verdict(items, inputs),
         writes=FrozenOrderedDict({
-            files: json.dumps(FrozenList(shell_files(measured_functions)))
+            files: json.dumps(shell_files(functions(items)))
         }),
     )
+
+
+def typescript_measures(
+    arguments: Sequence[str], inputs: Inputs
+) -> FrozenList[Function | Failure]:
+    (measures,) = operands(arguments)
+    return typescript_records(text(inputs.texts, measures))
+
+
+def typescript_share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    return shared_verdict(
+        typescript_measures(arguments, inputs), inputs, PACKAGE
+    )
+
+
+def typescript_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    return verdict(typescript_measures(arguments, inputs), inputs)

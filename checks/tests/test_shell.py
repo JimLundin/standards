@@ -47,6 +47,11 @@ def test_tools_dispatch_to_each_tool() -> None:
         "rust-shell",
         "rust-shell-share",
         "sides",
+        "typescript-api",
+        "typescript-entry",
+        "typescript-layers",
+        "typescript-shell",
+        "typescript-shell-share",
         "units",
         "workflows",
         "ruff-config",
@@ -288,8 +293,16 @@ def test_main_resolves_paths_against_the_working_directory(
         '[[exception]]\npath = "src/a.ts"\nrule = "mutation"\nreason = "r"\n',
         encoding="utf-8",
     )
+    _ = (project / "conf" / "layers.json").write_text(
+        '[{"layer": "core", "folder": ".", "path": "src/a.ts"}]',
+        encoding="utf-8",
+    )
     status, out = invoke(
-        monkeypatch, capsysbinary, "stryker-mutate", "conf/stryker.json"
+        monkeypatch,
+        capsysbinary,
+        "stryker-mutate",
+        "conf/stryker.json",
+        "conf/layers.json",
     )
     assert (status, out) == (0, "src/**,!src/a.ts\n")
 

@@ -25,7 +25,7 @@ def test_each_subcommand_requests_exceptions_and_what_it_names() -> None:
     )
     for command in ("stryker-mutate", "stryker-config"):
         assert request((command, "x.json", "v.ts"), Inputs()) == Request(
-            FrozenList(("exceptions.toml", "x.json"))
+            FrozenList(("exceptions.toml", "x.json", "v.ts"))
         )
     for command in ("filter-mutmut", "filter-vulture"):
         assert request((command,), Inputs()) == Request(
@@ -124,8 +124,16 @@ def test_globs() -> None:
     assert lines(run(("globs", "api"), inputs(texts))) == ("[]",)
 
 
-OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
+RESTRICTED = """const restricted = (rule) =>
+	(config.rules?.[rule] ?? standard.rules[rule]).slice(1);
+"""
+OXLINT_CONFIG = (
+    """import config from "file:///std/oxlint.config.ts";
+import standard from "file:///std/oxlint.config.ts";
 
+"""
+    + RESTRICTED
+    + """
 export default {
 	extends: [config],
 	overrides: [
@@ -134,6 +142,7 @@ export default {
 	],
 };
 """
+)
 
 
 def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
@@ -197,6 +206,23 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
     )
 
 
+def test_oxlint_config_reads_restrictions_from_the_standard_named() -> None:
+    outcome = run(
+        (
+            "oxlint-config",
+            "--standard=/run/oxlint.config.ts",
+            "/run/p/oxlint.config.ts",
+        ),
+        inputs({}, cwd="/work"),
+    )
+    (config,) = outcome.writes.values()
+    imports = (
+        'import config from "file:///run/p/oxlint.config.ts";\n'
+        'import standard from "file:///run/oxlint.config.ts";\n'
+    )
+    assert config.startswith(imports)
+
+
 def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     outcome = run(
         ("oxlint-config", "--untyped", "/std/oxlint.config.ts"),
@@ -204,7 +230,9 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     )
     (config,) = outcome.writes.values()
     assert config == (
-        'import config from "file:///std/oxlint.config.ts";\n\n'
+        'import config from "file:///std/oxlint.config.ts";\n'
+        'import standard from "file:///std/oxlint.config.ts";\n\n'
+        f"{RESTRICTED}\n"
         "export default {\n"
         "\textends: [config],\n"
         "\toptions: { ...config.options, typeAware: false },\n"
@@ -584,3 +612,63 @@ def test_globs_lists_the_paths_an_exception_of_the_rule_covers() -> None:
     assert lines(run(("globs", "PUR001:attrs.x"), inputs(texts))) == (
         '["src/a.py"]',
     )
+
+
+def test_stryker_mutate_skips_the_shell_and_ui_files_of_the_layer_map() -> None:
+    texts = {
+        "exceptions.toml": entry("src/skip.ts", "mutation"),
+        "stryker.json": json.dumps({"mutate": ["src/**"]}),
+        "layers.json": json.dumps([
+            {
+                "layer": "shell",
+                "folder": "packages/shell",
+                "path": "packages/shell/main.ts",
+            },
+            {
+                "layer": "core",
+                "folder": "packages/core",
+                "path": "packages/core/src/index.ts",
+            },
+            {
+                "layer": "ui",
+                "folder": "packages/ui",
+                "path": "packages/ui/src/view.tsx",
+            },
+            {
+                "layer": "ui",
+                "folder": "packages/ui",
+                "path": "packages/ui/src/my view.tsx",
+            },
+        ]),
+    }
+    assert request(
+        ("stryker-mutate", "stryker.json", "layers.json"), Inputs()
+    ) == Request(FrozenList(("exceptions.toml", "stryker.json", "layers.json")))
+    assert lines(
+        run(("stryker-mutate", "stryker.json", "layers.json"), inputs(texts))
+    ) == (
+        (
+            "src/**,!src/skip.ts,!packages/shell/main.ts,"
+            "!packages/ui/src/view.tsx,!packages/ui/src/my view.tsx"
+        ),
+    )
+    _ = texts.pop("exceptions.toml")
+    assert lines(
+        run(("stryker-mutate", "stryker.json", "layers.json"), inputs(texts))
+    ) == (
+        (
+            "src/**,!packages/shell/main.ts,!packages/ui/src/view.tsx,"
+            "!packages/ui/src/my view.tsx"
+        ),
+    )
+
+
+def test_stryker_mutate_rejects_an_invalid_layer_map() -> None:
+    texts = {
+        "stryker.json": json.dumps({"mutate": ["src/**"]}),
+        "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]',
+    }
+    with pytest.raises(DecodeError, match=r"^layers\.json:"):
+        _ = run(
+            ("stryker-mutate", "stryker.json", "layers.json"), inputs(texts)
+        )

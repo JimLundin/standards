@@ -2,6 +2,7 @@ from importlib.metadata import version
 from typing import TypedDict
 
 from checks.core.decoding import decode_toml
+from checks.core.package_json import load_package_json
 from checks.core.units import pins_of
 from checks.core.values import required
 from tests.helpers import STANDARDS
@@ -23,6 +24,16 @@ def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
     )
     package = manifest.get("package")
     assert required(pins, "RUST_DECISIONS") == package.get("version")
+
+
+def test_ts_measure_is_pinned_at_the_version_of_typescript_measure() -> None:
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    manifest = load_package_json(
+        (STANDARDS / "typescript/measure/package.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert required(pins, "TS_MEASURE") == manifest.get("version")
 
 
 def test_pins_are_the_name_and_version_lines() -> None:

@@ -160,3 +160,14 @@ names = [
     "NextestConfig.retries",
 ]
 reason = "the TOML decoder reads these schema fields by name and Vulture cannot see that access"
+
+[[exception]]
+path = "tests/test_typescript_layers.py"
+rule = "unused"
+names = [
+    "ImportPath.allowImportNames",
+    "ImportPath.importNames",
+    "ImportPattern.caseSensitive",
+    "Scope.excludeFiles",
+]
+reason = "the test decoder reads these fields by name when validating Oxlint overrides"

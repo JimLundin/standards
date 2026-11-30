@@ -5,9 +5,19 @@ from functools import cache
 from typing import Annotated, TypeIs
 lazy from collections.abc import Mapping, Sequence
 
-from pydantic import BeforeValidator, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    RootModel,
+    TypeAdapter,
+    ValidationError,
+    with_config,
+)
 
 from checks.core.jsonc import STRING, json_source
+
+closed_record = with_config(ConfigDict(extra="forbid"))
 
 NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
 
@@ -42,6 +52,10 @@ type Recoverable[T] = Annotated[
     T | Annotated[None, BeforeValidator(invalid_toml_value)],
     Field(union_mode="left_to_right"),
 ]
+
+
+class JsonRoot[T](RootModel[T]):
+    pass
 
 
 class DecodeError(ValueError):

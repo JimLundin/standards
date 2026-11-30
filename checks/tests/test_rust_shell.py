@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
@@ -7,8 +7,11 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.cargo import read_metadata
 from checks.core.decoding import DecodeError
 from checks.core.rust_shell import (
+    TYPESCRIPT_MEASURE,
     Failure,
     Function,
+    Role,
+    functions,
     measured,
     records,
     request,
@@ -17,8 +20,11 @@ from checks.core.rust_shell import (
     run,
     share_run,
     targets,
+    typescript_records,
 )
 from checks.core.shell_data import paths
+from checks.core.tools import request as tool_request
+from checks.core.tools import run as tool_run
 from checks.core.values import Inputs, Request
 from tests.helpers import assert_findings_name_the_fix, entry
 
@@ -136,10 +142,10 @@ def test_binaries_libraries_and_shell_packages_are_measured() -> None:
 def test_measures_are_read_relative_to_the_workspace() -> None:
     roots_of = {f"{ROOT}\\src/main.rs": True}
     assert measured(shell("src/a.rs", 3, 2), roots_of, ROOT) == Function(
-        "src/a.rs", 3, "f3", 2, in_shell=True
+        "src/a.rs", 3, "f3", 2, in_shell=True, role=Role.SHELL_FUNCTION
     )
     assert measured(core("src/a.rs", 3, 2), roots_of, ROOT) == Function(
-        "src/a.rs", 3, "f3", 2, in_shell=False
+        "src/a.rs", 3, "f3", 2, in_shell=False, role=Role.SHELL_FUNCTION
     )
     assert measured(
         failure("C:/work/src/../x.rs", "line 1: expected `)`"), roots_of, ROOT
@@ -157,8 +163,12 @@ def test_records_skip_other_lines_and_duplicates() -> None:
         core("src/lib.rs", 1, 2),
     )
     assert records(lines, read_metadata(METADATA)) == (
-        Function("src/main.rs", 1, "f1", 1, in_shell=True),
-        Function("src/lib.rs", 1, "f1", 2, in_shell=False),
+        Function(
+            "src/main.rs", 1, "f1", 1, in_shell=True, role=Role.SHELL_FUNCTION
+        ),
+        Function(
+            "src/lib.rs", 1, "f1", 2, in_shell=False, role=Role.SHELL_FUNCTION
+        ),
     )
 
 
@@ -304,3 +314,246 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
 def test_malformed_measurement_fails_the_shell_check() -> None:
     with pytest.raises(DecodeError, match="DecisionRecord"):
         _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))
+
+
+def compact(record: Mapping[str, object]) -> str:
+    return json.dumps(record, separators=(",", ":"))
+
+
+def test_typescript_function_and_error_records_are_read() -> None:
+    lines = (
+        compact({
+            "entry": "runMain",
+            "layer": "shell",
+            "line": 5,
+            "path": "packages/shell/main.ts",
+            "root": "packages/shell",
+        }),
+        compact({
+            "decisions": 3,
+            "function": "View",
+            "layer": "ui",
+            "line": 2,
+            "path": "packages/ui/src/view.tsx",
+            "root": "packages/ui",
+        }),
+        compact({
+            "error": "not in the project",
+            "layer": "shell",
+            "path": "packages/shell/src/gone.ts",
+            "root": "packages/shell",
+        }),
+    )
+    assert typescript_records("\n".join(lines)) == (
+        Function(
+            "packages/ui/src/view.tsx",
+            2,
+            "View",
+            3,
+            in_shell=True,
+            role=Role.COMPONENT,
+        ),
+        Failure(
+            "packages/shell/src/gone.ts",
+            "not in the project",
+            TYPESCRIPT_MEASURE,
+        ),
+    )
+
+
+def test_a_typescript_api_record_is_not_a_function() -> None:
+    lines = (
+        compact({
+            "api": "reaches `Promise`",
+            "export": "promised",
+            "layer": "core",
+            "line": 3,
+            "path": "packages/core/src/a.ts",
+            "root": "packages/core",
+        }),
+        typescript("core", "packages/core/src/a.ts", 3, 0),
+    )
+    assert typescript_records("\n".join(lines)) == (
+        Function(
+            "packages/core/src/a.ts",
+            3,
+            "f3",
+            0,
+            in_shell=False,
+            role=Role.SHELL_FUNCTION,
+        ),
+    )
+
+
+def typescript(layer: str, path: str, line: int, decisions: int) -> str:
+    root, _, _ = path.partition("/src/")
+    return compact({
+        "decisions": decisions,
+        "function": f"f{line}",
+        "layer": layer,
+        "line": line,
+        "path": path,
+        "root": root,
+    })
+
+
+def typescript_outcome(
+    *lines: str, exceptions: str | None = None
+) -> tuple[FrozenList[str], int]:
+    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
+    if exceptions is not None:
+        texts |= {"exceptions.toml": exceptions}
+    result = tool_run(("typescript-shell", "d.jsonl"), Inputs(texts))
+    return result.lines, result.status
+
+
+def typescript_shared(
+    *lines: str, exceptions: str | None = None
+) -> tuple[FrozenList[str], int]:
+    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
+    if exceptions is not None:
+        texts |= {"exceptions.toml": exceptions}
+    result = tool_run(("typescript-shell-share", "d.jsonl"), Inputs(texts))
+    return result.lines, result.status
+
+
+def test_typescript_requests_read_the_exceptions_and_the_measures() -> None:
+    assert tool_request(("typescript-shell", "d.jsonl"), Inputs()) == Request(
+        FrozenList(("exceptions.toml", "d.jsonl"))
+    )
+    assert tool_request(
+        ("typescript-shell-share", "d.jsonl"), Inputs()
+    ) == Request(FrozenList(("exceptions.toml", "d.jsonl")))
+
+
+def test_typescript_shell_and_ui_records_are_the_shell() -> None:
+    lines = (
+        typescript("shell", "packages/io/src/main.ts", 1, 1),
+        typescript("ui", "packages/app/src/view.tsx", 2, 1),
+        typescript("core", "packages/model/src/index.ts", 3, 1),
+    )
+    assert [
+        item.in_shell
+        for item in functions(typescript_records("\n".join(lines)))
+    ] == [True, True, False]
+
+
+CASES = (
+    ((2, 0), (8,)),
+    ((3, 2, 3), (9,)),
+    ((2, 2, 2), (15,)),
+    ((1,) * 5, (15,)),
+    ((1,) * 6, (14,)),
+    ((1,) * 6, (13,)),
+    ((), (4,)),
+)
+
+
+@pytest.mark.parametrize(("shell_counts", "core_counts"), CASES)
+def test_typescript_records_get_the_verdicts_of_rust_records(
+    shell_counts: Sequence[int], core_counts: Sequence[int]
+) -> None:
+    rust_lines = (
+        *(
+            shell(f"src/s{line}.rs", line, n)
+            for line, n in enumerate(shell_counts)
+        ),
+        *(core("src/lib.rs", line, n) for line, n in enumerate(core_counts)),
+    )
+    typescript_lines = (
+        *(
+            typescript(
+                "ui" if line % 2 else "shell",
+                f"packages/{'ui' if line % 2 else 'shell'}/src/s{line}.rs",
+                line,
+                n,
+            )
+            for line, n in enumerate(shell_counts)
+        ),
+        *(
+            typescript("core", "packages/core/src/lib.rs", line, n)
+            for line, n in enumerate(core_counts)
+        ),
+    )
+
+    def renamed(found: FrozenList[str]) -> FrozenList[str]:
+        return FrozenList(
+            line.replace("src/s", "s").replace("Cargo.toml", "package.json")
+            for line in found
+        )
+
+    def rust_shaped(found: FrozenList[str]) -> FrozenList[str]:
+        return FrozenList(
+            line
+            .replace("packages/shell/src/s", "s")
+            .replace("packages/ui/src/s", "s")
+            .replace("the component", "the shell function")
+            for line in found
+        )
+
+    rust_lines_found, rust_status, _ = outcome(*rust_lines)
+    ts_lines_found, ts_status = typescript_outcome(*typescript_lines)
+    assert rust_shaped(ts_lines_found) == renamed(rust_lines_found)
+    assert ts_status == rust_status
+    rust_share, rust_share_status = shared(*rust_lines)
+    ts_share, ts_share_status = typescript_shared(*typescript_lines)
+    assert ts_share == renamed(rust_share)
+    assert ts_share_status == rust_share_status
+
+
+def test_a_typescript_shell_exception_lifts_the_function_limit_for_its_file() -> (
+    None
+):
+    lines, status = typescript_outcome(
+        typescript("ui", "packages/ui/src/view.tsx", 7, 3),
+        typescript("shell", "packages/shell/src/cli.ts", 9, 3),
+        typescript("core", "packages/core/src/index.ts", 1, 3),
+        exceptions=entry("packages/ui/src/view.tsx", "shell"),
+    )
+    assert lines == (
+        f"packages/shell/src/cli.ts:9: the shell function `f9` makes 3 decisions (limit 2){MOVE}",
+        "Found 1 issues",
+    )
+    assert status == 1
+
+
+def test_a_thick_component_is_named_a_component() -> None:
+    assert typescript_outcome(
+        typescript("ui", "packages/ui/src/view.tsx", 7, 3)
+    ) == (
+        (
+            f"packages/ui/src/view.tsx:7: the component `f7` makes 3 decisions (limit 2){MOVE}",
+            "Found 1 issues",
+        ),
+        1,
+    )
+
+
+def test_a_shell_exception_on_package_json_lifts_the_typescript_share() -> None:
+    lines = tuple(
+        typescript("ui", "packages/ui/src/view.tsx", line, 2)
+        for line in range(10)
+    )
+    _, status = typescript_shared(*lines)
+    _, cargo_status = typescript_shared(
+        *lines, exceptions=entry("Cargo.toml", "shell")
+    )
+    assert status == cargo_status == 1
+    assert typescript_shared(
+        *lines, exceptions=entry("package.json", "shell")
+    ) == (("shell makes 20 of 20 decisions",), 0)
+
+
+def test_an_unmeasured_typescript_file_names_the_typescript_fix() -> None:
+    unread = compact({
+        "layer": "shell",
+        "root": ".",
+        "path": "missing.ts",
+        "error": "not in the project",
+    })
+    lines, status = typescript_outcome(unread)
+    assert lines == (
+        "missing.ts: cannot be measured: not in the project; fix: make the file part of the TypeScript project so typescript-measure measures it, or, if it can't apply, a `shell` exception with its reason",
+        "Found 1 issues",
+    )
+    assert status == 1
