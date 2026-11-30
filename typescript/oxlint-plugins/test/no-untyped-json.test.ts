@@ -74,3 +74,61 @@ describe("request and response bodies", () => {
     ),
   );
 });
+
+describe("untyped parser libraries", () => {
+  it.effect("reports parser imports, namespace access, default access and require aliases", () =>
+    Effect.map(
+      findings(
+        rules,
+        [
+          'import { load as decode } from "js-yaml";',
+          'import * as yaml from "yaml";',
+          'import JSON5 from "json5";',
+          'import * as v8 from "node:v8";',
+          'import { parse as readCsv } from "csv-parse/sync";',
+          'import Papa from "papaparse";',
+          "export const { parse: yamlParse } = yaml;",
+          "export const json5Parse = JSON5.parse;",
+          'export const deserialize = v8["deserialize"];',
+          "export const papaParse = Papa.parse;",
+          "const load = require;",
+          'const csv = load("fast-csv");',
+          "export const parseStream = csv.parseStream;",
+          'export const decodeDynamic = async () => (await import("json5")).default.parse("{}");',
+          "export { decode, readCsv };",
+        ].join("\n"),
+      ),
+      (found) => {
+        expect(found).toStrictEqual(
+          [1, 5, 7, 8, 9, 10, 13, 14].map((line) => `${line} ${finding}`),
+        );
+      },
+    ),
+  );
+});
+
+describe("other library exports", () => {
+  it.effect("allows other exports and unrelated parser methods", () =>
+    Effect.map(
+      findings(
+        rules,
+        [
+          'import * as yaml from "yaml";',
+          'import * as jsYaml from "js-yaml";',
+          'import * as v8 from "node:v8";',
+          'import { stringify } from "json5";',
+          'import { parse } from "effect/Schema";',
+          "export const render = yaml.stringify;",
+          "export const dump = jsYaml.dump;",
+          "export const parseDocument = yaml.parseDocument;",
+          "export const serialize = v8.serialize;",
+          "export const local = (yaml: { parse(): string }) => yaml.parse();",
+          "export { parse, stringify };",
+        ].join("\n"),
+      ),
+      (found) => {
+        expect(found).toStrictEqual([]);
+      },
+    ),
+  );
+});

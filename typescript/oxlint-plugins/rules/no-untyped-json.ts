@@ -1,6 +1,30 @@
 import type { ESTree, Rule, SourceCode, Variable } from "@oxlint/plugins";
 
-type Source = "global" | "json" | "fetch" | "body-class" | "body" | "body-promise";
+type Source =
+  | "global"
+  | "json"
+  | "fetch"
+  | "require"
+  | "body-class"
+  | "body"
+  | "body-promise"
+  | `module:${string}`;
+
+const csvMethods = ["parse", "parseFile", "parseStream", "parseString"] as const;
+const v8Methods = ["DefaultDeserializer", "Deserializer", "deserialize"] as const;
+
+const parsers: ReadonlyMap<string, ReadonlyArray<string>> = new Map<string, ReadonlyArray<string>>([
+  ["module:@fast-csv/parse", csvMethods],
+  ["module:csv-parse", ["parse"]],
+  ["module:csv-parse/sync", ["parse"]],
+  ["module:fast-csv", csvMethods],
+  ["module:js-yaml", ["load", "loadAll", "safeLoad", "safeLoadAll"]],
+  ["module:json5", ["parse"]],
+  ["module:node:v8", v8Methods],
+  ["module:papaparse", ["parse"]],
+  ["module:v8", v8Methods],
+  ["module:yaml", ["parse"]],
+]);
 
 const globals: ReadonlyMap<string, Source> = new Map([
   ["globalThis", "global"],
@@ -9,6 +33,7 @@ const globals: ReadonlyMap<string, Source> = new Map([
   ["global", "global"],
   ["JSON", "json"],
   ["fetch", "fetch"],
+  ["require", "require"],
   ["Response", "body-class"],
   ["Request", "body-class"],
 ]);
@@ -20,8 +45,37 @@ const propertyName = (key: ESTree.Node, computed: boolean): string | undefined =
   return key.type === "Literal" && typeof key.value === "string" ? key.value : undefined;
 };
 
-const propertySource = (object: Source | undefined, name: string | undefined): Source | undefined =>
-  object === "global" && name !== undefined ? globals.get(name) : undefined;
+const moduleSource = (node: ESTree.Node | undefined): Source | undefined => {
+  const name = node === undefined ? undefined : propertyName(node, true);
+  const source = `module:${name}` as const;
+  return parsers.has(source) ? source : undefined;
+};
+
+const importedSource = (node: ESTree.Node): Source | undefined =>
+  node.parent?.type === "ImportDeclaration" && node.parent.importKind !== "type"
+    ? moduleSource(node.parent.source)
+    : undefined;
+
+const moduleBinding = (node: ESTree.Node): Source | undefined => {
+  if (
+    node.type === "ImportDefaultSpecifier" ||
+    node.type === "ImportNamespaceSpecifier" ||
+    (node.type === "ImportSpecifier" && propertyName(node.imported, false) === "default")
+  ) {
+    return importedSource(node);
+  }
+  return undefined;
+};
+
+const propertySource = (
+  object: Source | undefined,
+  name: string | undefined,
+): Source | undefined => {
+  if (object === "global" && name !== undefined) {
+    return globals.get(name);
+  }
+  return name === "default" && object?.startsWith("module:") === true ? object : undefined;
+};
 
 type Identifier = ESTree.Node & { readonly name: string };
 
@@ -100,18 +154,13 @@ const identifierSource = (
         definition.name,
         read(declaration.init, { code, seen: [...seen, variable] }),
       )
-    : undefined;
+    : moduleBinding(declaration);
 };
 
-const callSource = (read: ReadSource, callee: ESTree.Node, lookup: Lookup): Source | undefined => {
-  if (read(callee, lookup) === "fetch") {
-    return "body-promise";
-  }
-  if (callee.type !== "MemberExpression") {
-    return undefined;
-  }
-  const receiver = read(callee.object, lookup);
-  const name = propertyName(callee.property, callee.computed);
+const memberCallSource = (
+  receiver: Source | undefined,
+  name: string | undefined,
+): Source | undefined => {
   if (receiver === "body" && name === "clone") {
     return "body";
   }
@@ -119,6 +168,36 @@ const callSource = (read: ReadSource, callee: ESTree.Node, lookup: Lookup): Sour
     ["error", "json", "redirect"].some((method) => method === name)
     ? "body"
     : undefined;
+};
+
+const callSource = (
+  read: ReadSource,
+  node: ESTree.CallExpression,
+  lookup: Lookup,
+): Source | undefined => {
+  const { callee } = node;
+  const source = read(callee, lookup);
+  if (source === "require") {
+    const [requested] = node.arguments;
+    return moduleSource(requested);
+  }
+  if (source === "fetch") {
+    return "body-promise";
+  }
+  return callee.type === "MemberExpression"
+    ? memberCallSource(read(callee.object, lookup), propertyName(callee.property, callee.computed))
+    : undefined;
+};
+
+const invokedSource = (
+  read: ReadSource,
+  node: ESTree.CallExpression | ESTree.NewExpression,
+  lookup: Lookup,
+): Source | undefined => {
+  if (node.type === "CallExpression") {
+    return callSource(read, node, lookup);
+  }
+  return read(node.callee, lookup) === "body-class" ? "body" : undefined;
 };
 
 const sourceOf = (node: ESTree.Node | null, lookup: Lookup): Source | undefined => {
@@ -148,11 +227,12 @@ const sourceOf = (node: ESTree.Node | null, lookup: Lookup): Source | undefined 
       const source = sourceOf(node.argument, lookup);
       return source === "body-promise" ? "body" : source;
     }
-    case "NewExpression": {
-      return sourceOf(node.callee, lookup) === "body-class" ? "body" : undefined;
-    }
+    case "NewExpression":
     case "CallExpression": {
-      return callSource(sourceOf, node.callee, lookup);
+      return invokedSource(sourceOf, node, lookup);
+    }
+    case "ImportExpression": {
+      return moduleSource(node.source);
     }
     default: {
       return undefined;
@@ -161,6 +241,9 @@ const sourceOf = (node: ESTree.Node | null, lookup: Lookup): Source | undefined 
 };
 
 const message = (source: Source | undefined, name: string | undefined): string | undefined => {
+  if (source !== undefined && name !== undefined && parsers.get(source)?.includes(name) === true) {
+    return "Decode this payload with a declared schema at the boundary.";
+  }
   const decoder =
     "Decode JSON text with Effect Schema.fromJsonString and a declared payload schema.";
   if (source === "json" && name === "parse") {
@@ -200,6 +283,11 @@ export const noUntypedJson: Readonly<Rule> = {
     return {
       AssignmentExpression(node): void {
         pattern(node.left, read(node.right));
+      },
+      ImportSpecifier(node): void {
+        if (node.importKind !== "type") {
+          report(node, importedSource(node), propertyName(node.imported, false));
+        }
       },
       MemberExpression(node): void {
         report(node, read(node.object), propertyName(node.property, node.computed));
