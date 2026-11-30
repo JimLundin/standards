@@ -1,23 +1,17 @@
 import json
-import tomllib
 lazy from collections.abc import Mapping
-
-from ordered import FrozenList, FrozenOrderedDict
 
 from checks.core.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
-    PLAIN,
-    POINTERS,
     TESTS_ONLY,
     UNCONDITIONAL,
-    clippy_request,
-    clippy_run,
     request,
     run,
-    toml_value,
 )
 from checks.core.values import Inputs, Outcome, Request
+from ordered import FrozenList
+
 from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
 ROOT = "C:\\work"
@@ -177,58 +171,6 @@ def test_build_errors_are_reported() -> None:
     assert checked(lineless).lines[0] == (
         f"{CORE_ROOT}:0: can't find crate for `std`; fix: {BUILDS_NO_STD}"
     )
-
-
-def test_the_core_config_adds_the_pointers_to_the_base() -> None:
-    base = 'msrv = "1.90"\ndisallowed-types = ["core::cell::Cell", "alloc::boxed::Box", { path = "alloc::rc::Rc", reason = "mine" }]\n'
-    assert clippy_request(("c.toml", "out.toml"), Inputs()) == Request(
-        FrozenList(("c.toml",))
-    )
-    written = clippy_run(
-        ("c.toml", "out.toml"), inputs({"c.toml": base})
-    ).writes["out.toml"]
-    config = tomllib.loads(written)
-    assert config["msrv"] == "1.90"
-    assert config["disallowed-types"] == [
-        "core::cell::Cell",
-        "alloc::boxed::Box",
-        {"path": "alloc::rc::Rc", "reason": "mine"},
-        *(
-            {"path": pointer, "reason": PLAIN}
-            for pointer in POINTERS
-            if pointer not in {"alloc::rc::Rc", "alloc::boxed::Box"}
-        ),
-    ]
-    fresh = clippy_run(("c.toml", "out.toml"), Inputs()).writes
-    assert tomllib.loads(fresh["out.toml"])["disallowed-types"] == [
-        {"path": pointer, "reason": PLAIN} for pointer in POINTERS
-    ]
-
-
-def test_toml_values_round_trip() -> None:
-    value: FrozenOrderedDict[str, object] = FrozenOrderedDict({
-        "on": True,
-        "off": False,
-        "count": 3,
-        "ratio": 0.5,
-        "name": 'tab\t"quoted" ü',
-        "emoji": "😀",
-        "😀": "key",
-        "empty": FrozenOrderedDict[str, object](),
-        "nested": [FrozenOrderedDict[str, object]({"a": [1, 2]})],
-    })
-    document = f"value = {toml_value(value)}\n"
-    assert tomllib.loads(document)["value"] == {
-        "on": True,
-        "off": False,
-        "count": 3,
-        "ratio": 0.5,
-        "name": 'tab\t"quoted" ü',
-        "emoji": "😀",
-        "😀": "key",
-        "empty": {},
-        "nested": [{"a": [1, 2]}],
-    }
 
 
 def test_findings_sort_by_line() -> None:

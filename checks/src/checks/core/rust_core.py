@@ -1,10 +1,9 @@
-import json
 import re
-from collections.abc import Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
+lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from checks.core.cargo import (
     Library,
@@ -13,6 +12,7 @@ from checks.core.cargo import (
     packages_of,
     relative,
 )
+from checks.core.clippy import KEEP_PLAIN, POINTERS
 from checks.core.exceptions import BOX, EXCEPTIONS, Exceptions, exceptions_in
 from checks.core.rust_api import Finding
 from checks.core.values import (
@@ -20,10 +20,8 @@ from checks.core.values import (
     Outcome,
     Request,
     entries,
-    is_table,
     normalized,
     parse_json,
-    parse_toml,
     summarized,
     table,
     text,
@@ -32,17 +30,6 @@ from checks.core.values import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-POINTERS = FrozenList((
-    "alloc::boxed::Box",
-    "alloc::rc::Rc",
-    "alloc::rc::Weak",
-    "alloc::sync::Arc",
-    "alloc::sync::Weak",
-))
-KEEP_PLAIN = (
-    "keep a recursive type's parts in a `Vec` and refer to them by index"
-)
-PLAIN = f"the core holds plain values; fix: {KEEP_PLAIN}"
 NO_POINTER = (
     f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"
 )
@@ -60,55 +47,6 @@ TESTS_ONLY = (
     f"`extern crate std` outside `{TEST_ONLY}`; fix: put `{TEST_ONLY}` on"
     " the line before it, and move the I/O into the shell"
 )
-UNESCAPED_TOML_BASIC_STRING = json.JSONEncoder(ensure_ascii=False)
-
-
-def toml_value(value: object) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float):
-        return repr(value)
-    if is_table(value):
-        pairs = ", ".join(
-            f"{UNESCAPED_TOML_BASIC_STRING.encode(key)} = {toml_value(item)}"
-            for key, item in value.items()
-        )
-        return f"{{ {pairs} }}"
-    if isinstance(value, Sequence) and not isinstance(value, str):
-        return f"[{', '.join(toml_value(item) for item in value)}]"
-    return UNESCAPED_TOML_BASIC_STRING.encode(str(value))
-
-
-def disallowed_path(item: object) -> str:
-    return item if isinstance(item, str) else str(table(item).get("path"))
-
-
-def core_config(base: Mapping[str, object]) -> str:
-    listed = entries(base.get("disallowed-types"))
-    known = FrozenList(disallowed_path(item) for item in listed)
-    added = FrozenList(
-        {"path": pointer, "reason": PLAIN}
-        for pointer in POINTERS
-        if pointer not in known
-    )
-    merged = FrozenOrderedDict({
-        **base,
-        "disallowed-types": FrozenList((*listed, *added)),
-    })
-    return "".join(
-        f"{json.dumps(key)} = {toml_value(value)}\n"
-        for key, value in merged.items()
-    )
-
-
-def clippy_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList(arguments[:1]))
-
-
-def clippy_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    base, written = arguments
-    config = core_config(parse_toml(inputs.texts.get(base)))
-    return Outcome(writes=FrozenOrderedDict({written: config}))
 
 
 def libraries(metadata: Mapping[str, object]) -> FrozenList[Library]:

@@ -18,6 +18,9 @@ fn main() -> ExitCode {
     env::args_os()
         .skip(1)
         .flat_map(|root| modules::measure(Path::new(&root)))
-        .try_for_each(|record| writeln!(out, "{record}"))
+        .try_for_each(|record| {
+            serde_json::to_writer(&mut out, &record)?;
+            writeln!(out).map_err(serde_json::Error::io)
+        })
         .map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
 }

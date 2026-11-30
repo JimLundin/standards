@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde::Serialize;
 use syn::ext::IdentExt as _;
 use syn::{Attribute, Expr, ExprLit, Item, ItemMod, Lit, Meta};
 
@@ -12,7 +12,24 @@ struct Module {
     dir: PathBuf,
 }
 
-pub fn measure(root: &Path) -> Vec<Value> {
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Measurement {
+    Function {
+        decisions: usize,
+        function: String,
+        line: usize,
+        path: String,
+        root: String,
+    },
+    Error {
+        error: String,
+        path: String,
+        root: String,
+    },
+}
+
+pub fn measure(root: &Path) -> Vec<Measurement> {
     file(root, root, &parent(root))
 }
 
@@ -24,10 +41,10 @@ fn shown(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn file(root: &Path, path: &Path, dir: &Path) -> Vec<Value> {
+fn file(root: &Path, path: &Path, dir: &Path) -> Vec<Measurement> {
     match parsed(path) {
         Ok(syntax) => decisions::functions(&syntax)
-            .iter()
+            .into_iter()
             .map(|function| record(root, path, function))
             .chain(
                 modules(&syntax.items, dir, &parent(path))
@@ -35,22 +52,22 @@ fn file(root: &Path, path: &Path, dir: &Path) -> Vec<Value> {
                     .flat_map(|module| file(root, &module.path, &module.dir)),
             )
             .collect(),
-        Err(error) => vec![json!({
-            "root": shown(root),
-            "path": shown(path),
-            "error": error,
-        })],
+        Err(error) => vec![Measurement::Error {
+            root: shown(root),
+            path: shown(path),
+            error,
+        }],
     }
 }
 
-fn record(root: &Path, path: &Path, function: &Function) -> Value {
-    json!({
-        "root": shown(root),
-        "path": shown(path),
-        "function": function.name,
-        "line": function.line,
-        "decisions": function.decisions,
-    })
+fn record(root: &Path, path: &Path, function: Function) -> Measurement {
+    Measurement::Function {
+        root: shown(root),
+        path: shown(path),
+        function: function.name,
+        line: function.line,
+        decisions: function.decisions,
+    }
 }
 
 fn parsed(path: &Path) -> Result<syn::File, String> {
