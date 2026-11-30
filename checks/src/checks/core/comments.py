@@ -264,7 +264,7 @@ def parse(file: str, text: str) -> Source:
         return rust_source(text)
     if is_source("python", file):
         tree = python_syntax(text)
-        docstrings = () if tree is None else python_docstrings(text, tree)
+        docstrings = python_docstrings(text, tree) if tree is not None else ()
         found = FrozenList(
             sorted(
                 (*python_comments(text), *docstrings),

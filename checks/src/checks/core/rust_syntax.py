@@ -18,7 +18,7 @@ def path_of(node: SyntaxNode) -> str:
     name = node.child_by_field_name("name")
     path = node.child_by_field_name("path")
     if node.type == "scoped_identifier" and name is not None:
-        prefix = "" if path is None else f"{path_of(path)}::"
+        prefix = f"{path_of(path)}::" if path is not None else ""
         return f"{prefix}{path_of(name)}"
     return node_text(node).removeprefix("r#")
 
@@ -38,9 +38,9 @@ def use_entries(
         case "use_wildcard":
             child = next(iter(node.named_children), None)
             imported = (
-                prefix.removesuffix("::")
-                if child is None
-                else f"{prefix}{path_of(child)}"
+                f"{prefix}{path_of(child)}"
+                if child is not None
+                else prefix.removesuffix("::")
             )
             yield "*", imported
         case _:
@@ -52,7 +52,7 @@ def use_entries(
                 else f"{prefix}{target}"
             )
             _, _, member = imported.rpartition("::")
-            name = member if alias is None else path_of(alias)
+            name = path_of(alias) if alias is not None else member
             yield name, imported
 
 
@@ -65,15 +65,18 @@ def rust_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
 def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
     for node in named_children(syntax):
         line = node.start_point.row + 1
-        if node.type == "use_declaration":
-            for _, imported in rust_imports(node):
-                yield line, imported
-                parent, _, _ = imported.rpartition("::")
-                yield line, parent
-        elif node.type == "scoped_identifier":
-            path = node.child_by_field_name("path")
-            if path is not None:
-                yield line, path_of(path)
+        match node.type:
+            case "use_declaration":
+                for _, imported in rust_imports(node):
+                    yield line, imported
+                    parent, _, _ = imported.rpartition("::")
+                    yield line, parent
+            case "scoped_identifier":
+                path = node.child_by_field_name("path")
+                if path is not None:
+                    yield line, path_of(path)
+            case _:
+                continue
 
 
 def explain_ban(ban: ClippyBan) -> str:

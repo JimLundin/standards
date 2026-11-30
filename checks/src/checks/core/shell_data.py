@@ -2,7 +2,7 @@ from typing import Literal
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import decode_json
+from checks.core.decoding import DecodeError, decode_json
 
 type UnitRecord = (
     tuple[Literal["unit"], str, str, str]
@@ -11,10 +11,6 @@ type UnitRecord = (
     | tuple[Literal["problem"], str]
 )
 type SideRecord = tuple[Literal["sources", "tests"], str]
-
-
-class InvalidShellDataError(ValueError):
-    pass
 
 
 def unit_records(text: str) -> FrozenList[UnitRecord]:
@@ -32,7 +28,7 @@ def paths(text: str) -> FrozenList[str]:
 def scalar_stream(values: FrozenList[str]) -> bytes:
     if any("\0" in value for value in values):
         message = "shell values cannot contain NUL"
-        raise InvalidShellDataError(message)
+        raise DecodeError(message)
     return "".join(f"{value}\0" for value in values).encode()
 
 
@@ -86,7 +82,7 @@ def projections(kind: str, text: str) -> FrozenOrderedDict[str, bytes]:
         case "sides":
             columns = side_columns(text)
         case _:
-            raise InvalidShellDataError(kind)
+            raise DecodeError(kind)
     return FrozenOrderedDict(
         (name, scalar_stream(values)) for name, values in columns.items()
     )

@@ -57,11 +57,13 @@ def vulture(arguments: FrozenList[str]) -> Outcome:
 
 def dispatch(arguments: FrozenList[str]) -> Outcome:
     command = next(iter(arguments), "")
-    if command == "notes":
-        return notes.run(arguments[1:], ".")
-    if command == "vulture":
-        return vulture(arguments[1:])
-    return run(arguments, gather(arguments))
+    match command:
+        case "notes":
+            return notes.run(arguments[1:], ".")
+        case "vulture":
+            return vulture(arguments[1:])
+        case _:
+            return run(arguments, gather(arguments))
 
 
 def project_shell(kind: str, path: str, target: str) -> int:

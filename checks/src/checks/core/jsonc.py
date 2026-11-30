@@ -16,7 +16,7 @@ def blank_comment(match: re.Match[str]) -> str:
 
 def drop_comma(match: re.Match[str]) -> str:
     value = match.group("value")
-    return match.group() if value is None else value + match.group("space")
+    return value + match.group("space") if value is not None else match.group()
 
 
 def json_source(source: str) -> str:
