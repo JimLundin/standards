@@ -4,7 +4,9 @@ valid:
     LABELS = FrozenOrderedDict({1: "one", 2: "two", 3: "three"})
 
     def f(codes):
-        return FrozenList(LABELS[code] for code in codes)
+        return FrozenList(
+            label for code in codes if (label := LABELS.get(code)) is not None
+        )
 invalid:
   - |
     def f(codes):

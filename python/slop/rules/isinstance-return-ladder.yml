@@ -1,7 +1,7 @@
 id: isinstance-return-ladder
 language: python
 severity: warning
-message: "`isinstance` ladder returning literals - use dispatch dict `{Type: value}[type(x)]` or polymorphism"
+message: "`isinstance` ladder returning literals - use class patterns in `match` or polymorphism"
 metadata:
   category: slop
 rule:

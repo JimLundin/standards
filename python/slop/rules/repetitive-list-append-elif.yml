@@ -1,7 +1,7 @@
 id: repetitive-list-append-elif
 language: python
 severity: warning
-message: "`.append()` in each elif branch - map each item to its value in one expression, such as `FrozenList(LABELS[x] for x in xs)` over a `FrozenOrderedDict`"
+message: "`.append()` in each elif branch - map each item to its value in one expression, such as `FrozenList(label for x in xs if (label := LABELS.get(x)) is not None)` over a `FrozenOrderedDict`"
 metadata:
   category: slop
 rule:

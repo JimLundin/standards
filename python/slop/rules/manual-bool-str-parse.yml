@@ -1,7 +1,7 @@
 id: manual-bool-str-parse
 language: python
 severity: warning
-message: "`if s == 'true': ... elif s == 'false': ...` - use `{'true': True, 'false': False}[s]`"
+message: "`if s == 'true': ... elif s == 'false': ...` - use `{'true': True, 'false': False}.get(s)`"
 metadata:
   category: slop
 rule:

@@ -24,3 +24,12 @@ json-dumps-then-loads. The former also recommended the banned json.load
 API. Both rules were dropped. The messages for manual-bool-str-parse,
 manual-float-dot-check and manual-quote-strip omit recommendations to
 call json.loads or ast.literal_eval, which Ruff also bans.
+
+IMM007 covers the sequence indexing in manual-index-unpack and
+split-magic-index. The former could also flag regular expression match
+groups, which cannot be unpacked as a tuple. Both rules were dropped.
+IMM007 also covers the raw indices in sorted-items-default-key. That
+rule was dropped because a partial tuple key can order items differently
+from the whole tuple. The messages for manual-bool-str-parse,
+repetitive-list-append-elif and isinstance-return-ladder give examples
+without raw indexing.
