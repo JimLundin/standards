@@ -1587,6 +1587,14 @@ def test_a_local_import_respects_the_targets_nearest_package(
                 'import { shellValue } from "./packages/shell/src/boundary.ts";\n'
                 "\nexport const value = shellValue + shellValue;\n"
             ),
+            "redundant.ts": (
+                'import { shellValue } from "././packages/shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
+            "parent.ts": (
+                'import { shellValue } from "./packages/core/../shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
             "allowed.ts": (
                 'import { contract } from "./packages/shell/contract/src/index.ts";\n'
                 "\nexport const value = contract + contract;\n"
@@ -1602,12 +1610,16 @@ def test_a_local_import_respects_the_targets_nearest_package(
     assert lint.outcome == "FAIL"
     assert "allowed.ts:" not in lint.findings
     restrictions = FrozenList(
-        line
-        for line in lint.findings.splitlines()
-        if "eslint(no-restricted-imports)" in line
+        sorted(
+            line
+            for line in lint.findings.splitlines()
+            if "eslint(no-restricted-imports)" in line
+        )
     )
     assert restrictions == (
-        "crossing.ts:1:1: './packages/shell/src/boundary.ts' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+        "crossing.ts:1:1: './packages/shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        "parent.ts:1:1: './packages/core/../shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        "redundant.ts:1:1: '././packages/shell/src/boundary.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
     )
 
 

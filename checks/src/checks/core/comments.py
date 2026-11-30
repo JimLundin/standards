@@ -259,6 +259,11 @@ def typescript_comments(root: Node) -> Iterator[Comment]:
             yield Comment(node.start_point.row + 1, typescript_kind(body), body)
 
 
+def typescript_syntax(file: str, text: str) -> SyntaxNode:
+    grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
+    return Parser(grammar).parse(text.encode()).root_node
+
+
 def parse(file: str, text: str) -> Source:
     if is_source("rust", file):
         return rust_source(text)
@@ -273,8 +278,7 @@ def parse(file: str, text: str) -> Source:
         )
         return Source(text, found, FrozenList(), syntax=tree)
     if is_source("typescript", file):
-        grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
-        root = Parser(grammar).parse(text.encode()).root_node
+        root = typescript_syntax(file, text)
         return Source(
             text,
             FrozenList(typescript_comments(root)),
