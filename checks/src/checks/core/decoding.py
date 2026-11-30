@@ -36,14 +36,20 @@ def is_schema_sequence(value: object) -> TypeIs[Sequence[object]]:
 
 def contains_untyped(value: object) -> bool:
     if is_mapping(value):
-        return value.get("type") == "any" or any(
-            map(contains_untyped, value.values())
+        added_fields_are_untyped = (
+            value.get("extra_behavior") == "allow"
+            and value.get("extras_schema") is None
+        )
+        return (
+            value.get("type") == "any"
+            or added_fields_are_untyped
+            or any(map(contains_untyped, value.values()))
         )
     return is_schema_sequence(value) and any(map(contains_untyped, value))
 
 
 @cache
-def adapter[T](schema: type[T]) -> TypeAdapter[T]:
+def _adapter[T](schema: type[T]) -> TypeAdapter[T]:
     compiled = TypeAdapter(schema)
     if contains_untyped(compiled.core_schema):
         message = f"The schema for {schema.__name__} allows untyped values"
@@ -51,23 +57,39 @@ def adapter[T](schema: type[T]) -> TypeAdapter[T]:
     return compiled
 
 
+def _validation_message[T](
+    origin: str, schema: type[T], error: ValidationError
+) -> str:
+    fields: object = getattr(schema, "__annotations__", None)
+    count = error.error_count()
+    details = error.errors(
+        include_context=False, include_input=False, include_url=False
+    )
+    named_fields = dict.fromkeys(
+        field
+        for detail in details
+        if isinstance(field := next(iter(detail["loc"]), None), str)
+        and is_mapping(fields)
+        and field in fields
+    )
+    location = f" in {', '.join(named_fields)}" if named_fields else ""
+    noun = "error" if count == 1 else "errors"
+    return f"Invalid {origin} for {schema.__name__}{location} ({count} validation {noun})"
+
+
 def decode_json[T](text: str, schema: type[T]) -> T:
     try:
-        return adapter(schema).validate_json(text, strict=True)
+        return _adapter(schema).validate_json(text, strict=True)
     except ValidationError as error:
-        message = (
-            f"Invalid JSON for {schema.__name__} ({error.error_count()} errors)"
-        )
+        message = _validation_message("JSON", schema, error)
         raise DecodeError(message) from None
 
 
 def validate[T](value: object, schema: type[T]) -> T:
     try:
-        return adapter(schema).validate_python(value, strict=True)
+        return _adapter(schema).validate_python(value, strict=True)
     except ValidationError as error:
-        message = (
-            f"Invalid data for {schema.__name__} ({error.error_count()} errors)"
-        )
+        message = _validation_message("data", schema, error)
         raise DecodeError(message) from None
 
 

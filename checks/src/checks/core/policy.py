@@ -14,6 +14,7 @@ from checks.core.exceptions import (
     validate,
 )
 from checks.core.suppressions import suppressions, used_attributes
+from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -147,6 +148,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
         *test_module_issues(parsed),
+        *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
         *drifted,
         *ignored(arguments),
     )
