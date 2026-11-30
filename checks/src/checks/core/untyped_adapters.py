@@ -7,7 +7,7 @@ from checks.core.exceptions import RECORD_FORMAT, Exceptions, Issue
 lazy from checks.core.comments import Source
 
 ADVICE = (
-    "untyped Pydantic adapter; fix: supply a schema that "
+    "untyped decoder; fix: supply a schema that "
     "declares the payload and its field types"
 )
 ANNOTATED = FrozenOrderedSet((
@@ -18,6 +18,11 @@ TYPE_ADAPTERS = FrozenOrderedSet((
     "pydantic.TypeAdapter",
     "pydantic.type_adapter.TypeAdapter",
 ))
+MSGSPEC = FrozenOrderedSet(
+    f"msgspec.{codec}.{name}"
+    for codec in ("json", "msgpack", "yaml", "toml")
+    for name in ("decode", "Decoder")
+)
 BARE_TYPES = FrozenOrderedSet((
     "collections.abc.Mapping",
     "collections.abc.Sequence",
@@ -81,10 +86,11 @@ def untyped(node: ast.expr, names: Mapping[str, str]) -> bool:
             return qualified(node, names) in BARE_TYPES
 
 
-def schema_of(call: ast.Call) -> ast.expr | None:
-    first = next(iter(call.args), None)
-    if first is not None:
-        return first
+def schema_of(call: ast.Call, name: str) -> ast.expr | None:
+    if name in TYPE_ADAPTERS or name.endswith(".Decoder"):
+        first = next(iter(call.args), None)
+        if first is not None:
+            return first
     return next(
         (keyword.value for keyword in call.keywords if keyword.arg == "type"),
         None,
@@ -94,12 +100,13 @@ def schema_of(call: ast.Call) -> ast.expr | None:
 def untyped_calls(tree: ast.Module) -> Iterator[ast.Call]:
     names = imported_names(tree)
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and qualified(node.func, names) in TYPE_ADAPTERS
-            and ((schema := schema_of(node)) is None or untyped(schema, names))
-        ):
-            yield node
+        if not isinstance(node, ast.Call):
+            continue
+        name = qualified(node.func, names)
+        if name in TYPE_ADAPTERS or name in MSGSPEC:
+            schema = schema_of(node, name)
+            if schema is None or untyped(schema, names):
+                yield node
 
 
 def issues(
@@ -114,6 +121,6 @@ def issues(
         for path, source in sources.items()
         if isinstance(source.syntax, ast.Module)
         and not exceptions.covers(RECORD_FORMAT, path)
-        and "TypeAdapter" in source.text
+        and ("TypeAdapter" in source.text or "msgspec" in source.text)
         for call in untyped_calls(source.syntax)
     )

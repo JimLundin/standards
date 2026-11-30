@@ -34,3 +34,22 @@ adapter = pd.TypeAdapter(Settings)
 """
     outcome = run(("python", "standards", path), inputs({path: source}))
     assert outcome.status == 0
+
+
+def test_msgspec_requires_the_payload_type_on_functions_and_decoders() -> None:
+    path = "src/codec.py"
+    source = """from msgspec import json as codec
+from msgspec.msgpack import Decoder as Reader
+
+raw = codec.decode(data)
+bare = Reader()
+typed = codec.decode(data, type=Settings)
+reader = Reader(Settings)
+"""
+    outcome = run(("python", "standards", path), inputs({path: source}))
+    assert tuple(
+        location
+        for location, _, _ in (
+            line.partition(": [") for line in outcome.lines[:-1]
+        )
+    ) == ("src/codec.py:4", "src/codec.py:5")

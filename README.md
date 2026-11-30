@@ -10,7 +10,7 @@ Every language uses a declared type for data it stores or exchanges. JSON is the
 
 For example, send `{"path":"logs/a:b","line":12}` as a record with a string path and an integer line. Joining those fields with a colon loses the boundary when the path contains a colon. A reader of a format another tool specifies validates the fields it consumes against that tool's contract.
 
-At commit, the Python lint rejects raw decoders such as `json.loads`. Use a schema decoder such as Pydantic with strict field types. In Rust, serialize and deserialize a declared Serde type. The Rust gate rejects `serde_json::Value` and `json!`. In TypeScript and JavaScript, `standards/no-untyped-json` reports raw JSON parsing and known Fetch body readers. Read the response as text and decode it with Effect Schema's `Schema.fromJsonString`.
+At commit, the Python lint rejects raw decoders such as `json.loads`. Use a schema decoder such as Pydantic with strict field types. In Rust, serialize and deserialize a declared Serde type. The Rust gate rejects `serde_json::Value` and `json!`. In TypeScript and JavaScript, `standards/no-untyped-json` reports raw JSON parsing, known Fetch body readers, and common untyped YAML, JSON5, V8 and CSV decoders. Read the response as text and decode it with Effect Schema's `Schema.fromJsonString`.
 
 The `record-format` check flags direct file reads and writes that split or join fields with literal delimiters. A boundary that must read an external tool's delimiter-separated format can name that contract in a file-scoped `record-format` exception.
 
