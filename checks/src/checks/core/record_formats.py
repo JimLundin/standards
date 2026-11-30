@@ -5,6 +5,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.comments import named_children, node_text
 from checks.core.exceptions import RECORD_FORMAT, Issue
+from checks.core.rust_syntax import rust_imports
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -187,27 +188,6 @@ def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str:
     return f"{resolved}{delimiter}{suffix}" if resolved else ""
 
 
-def rust_imports(
-    node: SyntaxNode, prefix: str = ""
-) -> Iterator[tuple[str, str]]:
-    path = node.child_by_field_name("path")
-    if node.type == "scoped_use_list" and path is not None:
-        entries = node.child_by_field_name("list")
-        if entries is not None:
-            for entry in entries.named_children:
-                yield from rust_imports(entry, f"{prefix}{node_text(path)}::")
-        return
-    alias = node.child_by_field_name("alias")
-    target = node_text(node if path is None or alias is None else path)
-    if target == "self":
-        base = prefix.removesuffix("::")
-    else:
-        base = f"{prefix}{target}"
-    if base in {"std::fs", *READS, *WRITES}:
-        _, _, name = base.rpartition("::")
-        yield name if alias is None else node_text(alias), base
-
-
 def node_module(text: str) -> str:
     match text.removeprefix("node:"):
         case "fs":
@@ -248,9 +228,11 @@ def typescript_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
 def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
     match node.type:
         case "use_declaration":
-            argument = node.child_by_field_name("argument")
-            if argument is not None:
-                yield from rust_imports(argument)
+            yield from (
+                (name, path)
+                for name, path in rust_imports(node)
+                if path in {"std::fs", *READS, *WRITES}
+            )
         case "import_statement":
             yield from typescript_imports(node)
         case _:

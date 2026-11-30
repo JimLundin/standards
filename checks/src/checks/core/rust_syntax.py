@@ -1,0 +1,96 @@
+from typing import TYPE_CHECKING
+
+from ordered import FrozenOrderedDict, FrozenOrderedSet
+from tree_sitter import Node
+
+from checks.core.comments import named_children, node_text
+from checks.core.exceptions import Issue
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.clippy import ClippyBan
+    from checks.core.comments import Source
+
+
+def path_of(node: Node) -> str:
+    name = node.child_by_field_name("name")
+    path = node.child_by_field_name("path")
+    if node.type == "scoped_identifier" and name is not None:
+        prefix = "" if path is None else f"{path_of(path)}::"
+        return f"{prefix}{path_of(name)}"
+    return node_text(node).removeprefix("r#")
+
+
+def use_entries(node: Node, prefix: str = "") -> Iterator[tuple[str, str]]:
+    path = node.child_by_field_name("path")
+    match node.type:
+        case "use_list":
+            for child in node.named_children:
+                yield from use_entries(child, prefix)
+        case "scoped_use_list":
+            group = node.child_by_field_name("list")
+            if path is not None and group is not None:
+                yield from use_entries(group, f"{prefix}{path_of(path)}::")
+        case "use_wildcard":
+            child = next(iter(node.named_children), None)
+            imported = (
+                prefix.removesuffix("::")
+                if child is None
+                else f"{prefix}{path_of(child)}"
+            )
+            yield "*", imported
+        case _:
+            alias = node.child_by_field_name("alias")
+            target = path_of(node if alias is None or path is None else path)
+            imported = (
+                prefix.removesuffix("::")
+                if target == "self"
+                else f"{prefix}{target}"
+            )
+            name = (
+                imported.rpartition("::")[2]
+                if alias is None
+                else path_of(alias)
+            )
+            yield name, imported
+
+
+def rust_imports(node: Node) -> Iterator[tuple[str, str]]:
+    argument = node.child_by_field_name("argument")
+    if node.type == "use_declaration" and argument is not None:
+        yield from use_entries(argument)
+
+
+def type_references(syntax: Node) -> Iterator[tuple[int, str]]:
+    for node in named_children(syntax):
+        line = node.start_point.row + 1
+        if node.type == "use_declaration":
+            for _, imported in rust_imports(node):
+                yield line, imported
+                yield line, imported.rpartition("::")[0]
+        elif node.type == "scoped_identifier":
+            path = node.child_by_field_name("path")
+            if path is not None:
+                yield line, path_of(path)
+
+
+def explain_ban(ban: ClippyBan) -> str:
+    reason = ban.options.get("reason")
+    fix = reason if isinstance(reason, str) else "fix: choose an allowed type"
+    return f"uses a disallowed type `{ban.path}`; {fix}"
+
+
+def type_issues(
+    sources: Mapping[str, Source], bans: Sequence[ClippyBan]
+) -> Iterator[Issue]:
+    messages = FrozenOrderedDict((ban.path, explain_ban(ban)) for ban in bans)
+    for file, source in sources.items():
+        if isinstance(source.syntax, Node) and file.endswith(".rs"):
+            yield from (
+                Issue(f"{file}:{line}", messages[path])
+                for line, path in FrozenOrderedSet(
+                    type_references(source.syntax)
+                )
+                if path in messages
+            )

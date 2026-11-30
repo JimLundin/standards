@@ -1,6 +1,8 @@
 import json
 lazy from collections.abc import Mapping
 
+from ordered import FrozenList
+
 from checks.core.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
@@ -10,8 +12,6 @@ from checks.core.rust_core import (
     run,
 )
 from checks.core.values import Inputs, Outcome, Request
-from ordered import FrozenList
-
 from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
 ROOT = "C:\\work"

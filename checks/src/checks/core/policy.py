@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.clippy import clippy_config
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
 from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
@@ -14,6 +15,7 @@ from checks.core.exceptions import (
     validate,
 )
 from checks.core.record_formats import record_format_issues
+from checks.core.rust_syntax import type_issues
 from checks.core.suppressions import suppressions, used_attributes
 from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
@@ -146,12 +148,16 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
+    banned_types = clippy_config(
+        snapshot.standards.get("rust/clippy.toml", "")
+    ).disallowed_types
     issues = (
         *validate(language, exceptions, snapshot.files, attributes),
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
         *record_format_issues(parsed, exceptions),
+        *type_issues(parsed, banned_types),
         *test_module_issues(parsed),
         *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
         *drifted,
