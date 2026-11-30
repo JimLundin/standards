@@ -148,16 +148,20 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
-    banned_types = clippy_config(
-        snapshot.standards.get("rust/clippy.toml", "")
-    ).disallowed_types
+    banned_types = (
+        clippy_config(
+            snapshot.standards.get("rust/clippy.toml", "")
+        ).disallowed_types
+        if language == "rust"
+        else ()
+    )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes),
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
         *record_format_issues(parsed, exceptions),
-        *type_issues(parsed, banned_types),
+        *type_issues(parsed, banned_types, exceptions),
         *test_module_issues(parsed),
         *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
         *drifted,

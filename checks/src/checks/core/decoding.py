@@ -70,7 +70,8 @@ def _validation_message[T](
     named_fields = dict.fromkeys(
         field
         for detail in details
-        if isinstance(field := next(iter(detail.get("loc", ())), None), str)
+        if is_schema_sequence(location := detail.get("loc"))
+        and isinstance(field := next(iter(location), None), str)
         and is_mapping(fields)
         and field in fields
     )

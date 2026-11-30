@@ -155,9 +155,10 @@ def test_main_writes_what_the_core_returns(
             "workspace_root": root,
             "packages": [
                 {
+                    "name": "demo",
                     "targets": [
                         {"kind": ["bin"], "src_path": f"{root}/src/main.rs"}
-                    ]
+                    ],
                 }
             ],
         }),

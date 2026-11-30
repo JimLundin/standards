@@ -1,11 +1,11 @@
 from datetime import date
 
 import pytest
+from ordered import FrozenList
+
 from checks.core.clippy import PLAIN, POINTERS, clippy_config, request, run
 from checks.core.decoding import DecodeError
 from checks.core.values import Inputs, Request
-from ordered import FrozenList
-
 from tests.helpers import inputs
 
 

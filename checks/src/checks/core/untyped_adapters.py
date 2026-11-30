@@ -3,10 +3,9 @@ lazy from collections.abc import Iterator, Mapping
 
 from ordered import FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import Exceptions, Issue
+from checks.core.exceptions import RECORD_FORMAT, Exceptions, Issue
 lazy from checks.core.comments import Source
 
-RULE = "record-format"
 ADVICE = (
     "untyped Pydantic adapter; fix: supply a schema that "
     "declares the payload and its field types"
@@ -92,13 +91,7 @@ def schema_of(call: ast.Call) -> ast.expr | None:
     )
 
 
-def untyped_calls(text: str) -> Iterator[ast.Call]:
-    if "TypeAdapter" not in text:
-        return
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return
+def untyped_calls(tree: ast.Module) -> Iterator[ast.Call]:
     names = imported_names(tree)
     for node in ast.walk(tree):
         if (
@@ -113,8 +106,14 @@ def issues(
     sources: Mapping[str, Source], exceptions: Exceptions
 ) -> Iterator[Issue]:
     yield from (
-        Issue(f"{path}:{call.lineno}", f"[{RULE}] {ADVICE}", RULE)
+        Issue(
+            f"{path}:{call.lineno}",
+            f"[{RECORD_FORMAT}] {ADVICE}",
+            RECORD_FORMAT,
+        )
         for path, source in sources.items()
-        if not exceptions.covers(RULE, path)
-        for call in untyped_calls(source.text)
+        if isinstance(source.syntax, ast.Module)
+        and not exceptions.covers(RECORD_FORMAT, path)
+        and "TypeAdapter" in source.text
+        for call in untyped_calls(source.syntax)
     )

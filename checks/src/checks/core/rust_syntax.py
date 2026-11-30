@@ -1,19 +1,20 @@
+import ast
 from typing import TYPE_CHECKING
 
 from ordered import FrozenOrderedDict, FrozenOrderedSet
-from tree_sitter import Node
 
 from checks.core.comments import named_children, node_text
-from checks.core.exceptions import Issue
+from checks.core.exceptions import RECORD_FORMAT, Issue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.core.clippy import ClippyBan
-    from checks.core.comments import Source
+    from checks.core.comments import Source, SyntaxNode
+    from checks.core.exceptions import Exceptions
 
 
-def path_of(node: Node) -> str:
+def path_of(node: SyntaxNode) -> str:
     name = node.child_by_field_name("name")
     path = node.child_by_field_name("path")
     if node.type == "scoped_identifier" and name is not None:
@@ -22,7 +23,9 @@ def path_of(node: Node) -> str:
     return node_text(node).removeprefix("r#")
 
 
-def use_entries(node: Node, prefix: str = "") -> Iterator[tuple[str, str]]:
+def use_entries(
+    node: SyntaxNode, prefix: str = ""
+) -> Iterator[tuple[str, str]]:
     path = node.child_by_field_name("path")
     match node.type:
         case "use_list":
@@ -48,27 +51,25 @@ def use_entries(node: Node, prefix: str = "") -> Iterator[tuple[str, str]]:
                 if target == "self"
                 else f"{prefix}{target}"
             )
-            name = (
-                imported.rpartition("::")[2]
-                if alias is None
-                else path_of(alias)
-            )
+            _, _, member = imported.rpartition("::")
+            name = member if alias is None else path_of(alias)
             yield name, imported
 
 
-def rust_imports(node: Node) -> Iterator[tuple[str, str]]:
+def rust_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
     argument = node.child_by_field_name("argument")
     if node.type == "use_declaration" and argument is not None:
         yield from use_entries(argument)
 
 
-def type_references(syntax: Node) -> Iterator[tuple[int, str]]:
+def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
     for node in named_children(syntax):
         line = node.start_point.row + 1
         if node.type == "use_declaration":
             for _, imported in rust_imports(node):
                 yield line, imported
-                yield line, imported.rpartition("::")[0]
+                parent, _, _ = imported.rpartition("::")
+                yield line, parent
         elif node.type == "scoped_identifier":
             path = node.child_by_field_name("path")
             if path is not None:
@@ -82,15 +83,30 @@ def explain_ban(ban: ClippyBan) -> str:
 
 
 def type_issues(
-    sources: Mapping[str, Source], bans: Sequence[ClippyBan]
+    sources: Mapping[str, Source],
+    bans: Sequence[ClippyBan],
+    exceptions: Exceptions,
 ) -> Iterator[Issue]:
-    messages = FrozenOrderedDict((ban.path, explain_ban(ban)) for ban in bans)
+    messages = FrozenOrderedDict(
+        (ban.path, explain_ban(ban))
+        for ban in bans
+        if ban.path.startswith(("serde_", "toml::", "ciborium::", "rmpv::"))
+    )
     for file, source in sources.items():
-        if isinstance(source.syntax, Node) and file.endswith(".rs"):
+        if (
+            file.endswith(".rs")
+            and source.syntax is not None
+            and not isinstance(source.syntax, ast.Module)
+            and not exceptions.covers(RECORD_FORMAT, file)
+        ):
             yield from (
-                Issue(f"{file}:{line}", messages[path])
+                Issue(
+                    f"{file}:{line}",
+                    f"[{RECORD_FORMAT}] {message}",
+                    RECORD_FORMAT,
+                )
                 for line, path in FrozenOrderedSet(
                     type_references(source.syntax)
                 )
-                if path in messages
+                if (message := messages.get(path)) is not None
             )

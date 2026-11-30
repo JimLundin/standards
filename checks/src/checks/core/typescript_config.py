@@ -16,18 +16,26 @@ class JsPlugin:
 @dataclass(frozen=True, slots=True)
 class OxlintOverride:
     files: Sequence[str] = ()
-    rules: Mapping[str, RuleSetting] = field(default_factory=FrozenOrderedDict)
+    rules: Mapping[str, RuleSetting] = field(
+        default_factory=FrozenOrderedDict[str, RuleSetting]
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class OxlintConfig:
-    categories: Mapping[str, str] = field(default_factory=FrozenOrderedDict)
-    rules: Mapping[str, RuleSetting] = field(default_factory=FrozenOrderedDict)
+    categories: Mapping[str, str] = field(
+        default_factory=FrozenOrderedDict[str, str]
+    )
+    rules: Mapping[str, RuleSetting] = field(
+        default_factory=FrozenOrderedDict[str, RuleSetting]
+    )
     js_plugins: Sequence[str | JsPlugin] = field(
         default=(), metadata={"alias": "jsPlugins"}
     )
     overrides: Sequence[OxlintOverride] = ()
-    options: Mapping[str, JsonValue] = field(default_factory=FrozenOrderedDict)
+    options: Mapping[str, JsonValue] = field(
+        default_factory=FrozenOrderedDict[str, JsonValue]
+    )
     ignore_patterns: Sequence[str] = field(
         default=(), metadata={"alias": "ignorePatterns"}
     )
@@ -36,5 +44,6 @@ class OxlintConfig:
 @dataclass(frozen=True, slots=True)
 class TsConfig:
     compiler_options: Mapping[str, JsonValue] = field(
-        default_factory=FrozenOrderedDict, metadata={"alias": "compilerOptions"}
+        default_factory=FrozenOrderedDict[str, JsonValue],
+        metadata={"alias": "compilerOptions"},
     )
