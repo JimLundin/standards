@@ -328,7 +328,6 @@ rekey() {
 		keyed=
 		return 1
 	fi
-	# Each file holds one scalar column from the validated units.
 	mapfile -d '' -t check_names <"$logs/units/checks"
 	mapfile -d '' -t scopes <"$logs/units/scopes"
 	mapfile -d '' -t unit_keys <"$logs/units/keys"
