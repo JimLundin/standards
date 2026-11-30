@@ -1,5 +1,5 @@
 import ast
-from itertools import islice
+from itertools import chain, islice
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -150,8 +150,9 @@ def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
             yield from bound_targets(target, "class")
         case ast.Assign(targets=targets, value=expression):
             value = assigned_value(expression, bindings)
-            for target in targets:
-                yield from bound_targets(target, value)
+            yield from chain.from_iterable(
+                bound_targets(target, value) for target in targets
+            )
         case ast.NamedExpr(target=target, value=expression):
             yield from bound_targets(
                 target, assigned_value(expression, bindings)
