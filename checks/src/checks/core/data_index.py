@@ -41,7 +41,7 @@ TYPE_REFERENCES = FrozenOrderedSet((
     "concurrent.futures.Future",
     "re.Match",
 ))
-REGEX_RESULTS = FrozenOrderedDict((
+REGEX_RESULTS = FrozenOrderedDict[str, str]((
     ("re.compile", "pattern"),
     ("re.finditer", "matches"),
     ("pattern.finditer", "matches"),
