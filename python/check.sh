@@ -31,16 +31,18 @@ ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
 	ruff_config=()
 fi
-mapfile -t sources < <(listed '*.py' '*.pyw')
+sources=()
 source_files=()
 test_files=()
-if ((${#sources[@]} > 0)); then
-	while IFS=$'\t' read -r side file; do
-		case $side in
-		sources) source_files+=("$file") ;;
-		tests) test_files+=("$file") ;;
-		esac
-	done < <(printf '%s\n' "${sources[@]}" | checks sides)
+if checks sides "$(native "$logs/listing")" python >"$logs/sides.json" &&
+	checks shell-project sides "$(native "$logs/sides.json")" "$(native "$logs/sides")"; then
+	mapfile -d '' -t sources <"$logs/sides/files"
+	mapfile -d '' -t source_files <"$logs/sides/sources"
+	mapfile -d '' -t test_files <"$logs/sides/tests"
+else
+	failing sides "the sides check failed"
+	finish
+	exit 1
 fi
 ruff_exceptions=$(checks ruff-config)
 if [ -n "$ruff_exceptions" ]; then
@@ -87,12 +89,9 @@ if [ -f uv.lock ]; then
 	if ! grep -qs '^\[tool\.basedpyright\]' pyproject.toml; then
 		# extraPaths makes the project's own package resolve as local code.
 		types_config=$(native "$logs")
-		uv run --no-project -q python -c 'import json, sys, tomllib
-with open(sys.argv[1], "rb") as file:
-    config = tomllib.load(file)["tool"]["basedpyright"]
-print(json.dumps({**config, "extraPaths": sys.argv[2:]}))' \
+		checks basedpyright-config \
 			"$(native "$config")" "$(native "$PWD/src")" "$(native "$PWD")" \
-			>"$logs/pyrightconfig.json"
+			>"$logs/pyrightconfig.json" || exit 2
 	fi
 	unit types "last '[0-9]+ errors?, [0-9]+ warnings?'" \
 		uvx -q "basedpyright@${pins[BASEDPYRIGHT]}" --project "$types_config" \

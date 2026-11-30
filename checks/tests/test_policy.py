@@ -146,7 +146,8 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
     python = run(
         ("python", STD), inputs({"exceptions.toml": entry("test_x", "flaky")})
     )
-    assert lines(python)[0] == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
+    first_line, *_ = lines(python)
+    assert first_line == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
 
 
 def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
@@ -187,7 +188,8 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
         "/logs/standard.json": '{"rules": {"no-bitwise": "deny"}}',
     }
     outcome = run(("typescript", STD, *RESOLVED), inputs(texts))
-    assert lines(outcome)[0] == (
+    first_line, *_ = lines(outcome)
+    assert first_line == (
         "oxlint.config.ts: rules.eslint/no-bitwise is `warn`, weaker than"
         " `deny`; fix: set it to `deny`, or, if it can't apply, a"
         " `drift:rules.eslint/no-bitwise` exception with its reason"
@@ -197,7 +199,8 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
 def test_a_resolved_config_s_file_may_hold_an_equals_sign() -> None:
     resolved = ("--resolved=oxlint.config.ts=/logs/a=b.json",)
     paths = request(("typescript", STD, *resolved), Inputs()).paths
-    assert paths[-1] == "/logs/a=b.json"
+    *_, last_path = paths
+    assert last_path == "/logs/a=b.json"
 
 
 def test_policy_ignores_attributes_outside_rust() -> None:
@@ -222,11 +225,11 @@ def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
         "ignore": ["!src/**"],
         "workspaces": {"packages/core": {"ignoreFiles": ["!test/**"]}},
     })
-    assert found[0].startswith("knip.json: ignore negates `!src/**`")
-    assert found[1].startswith(
+    first, second, _ = found
+    assert first.startswith("knip.json: ignore negates `!src/**`")
+    assert second.startswith(
         "knip.json: workspaces.packages/core.ignoreFiles negates `!test/**`"
     )
-    assert len(found) == 3
     assert_lines_name_the_fix(found[1:2])
 
 
@@ -235,11 +238,11 @@ def test_a_knip_project_fails_exceptions_naming_its_pattern() -> None:
         "project": ["src/index.ts!"],
         "workspaces": {"packages/core": {"project": "lib/**!"}},
     })
-    assert found[0].startswith("knip.json: project sets `src/index.ts!`")
-    assert found[1].startswith(
+    first, second, _ = found
+    assert first.startswith("knip.json: project sets `src/index.ts!`")
+    assert second.startswith(
         "knip.json: workspaces.packages/core.project sets `lib/**!`"
     )
-    assert len(found) == 3
 
 
 def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
@@ -247,14 +250,12 @@ def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
         "entry": ["src/**/*.ts!", "src/cli.ts!"],
         "workspaces": {"packages/core": {"entry": ["src/main.{ts,tsx}"]}},
     })
-    assert found[0].startswith(
-        "knip.json: entry has the wildcard `src/**/*.ts!`"
-    )
+    first, second, _ = found
+    assert first.startswith("knip.json: entry has the wildcard `src/**/*.ts!`")
     workspace = "knip.json: workspaces.packages/core.entry"
-    assert found[1].startswith(
+    assert second.startswith(
         f"{workspace} has the wildcard `src/main.{{ts,tsx}}`"
     )
-    assert len(found) == 3
 
 
 DEAD_ENTRY = (
@@ -268,11 +269,11 @@ def test_a_knip_entry_without_a_production_suffix_fails_exceptions() -> None:
         "entry": ["src/dead.ts", "src/cli.ts!"],
         "workspaces": {"packages/core": {"entry": "src/main.ts"}},
     })
-    assert found[0].startswith(DEAD_ENTRY)
-    assert found[1].startswith(
+    first, second, _ = found
+    assert first.startswith(DEAD_ENTRY)
+    assert second.startswith(
         "knip.json: workspaces.packages/core.entry lacks `!` on `src/main.ts`"
     )
-    assert len(found) == 3
 
 
 def test_a_knip_production_entry_naming_one_file_passes_exceptions() -> None:
@@ -290,43 +291,44 @@ def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
         "entry": ["src/hidden.ts!"],
         "workspaces": {"packages/core": {"entry": "src/cli.ts!"}},
     })
-    assert found[0].startswith(
+    first, second, _ = found
+    assert first.startswith(
         "knip.json: entry names the unlisted file `src/hidden.ts!`"
     )
     workspace = "knip.json: workspaces.packages/core.entry"
-    assert found[1].startswith(
+    assert second.startswith(
         f"{workspace} names the unlisted file `src/cli.ts!`"
     )
-    assert len(found) == 3
 
 
 def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
     texts = {"knip.json": "{}", "exceptions.toml": ""}
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
     found = lines(run(("typescript", STD, *files), inputs(texts)))
-    assert found[0].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
-    assert len(found) == 2
+    first, _ = found
+    assert first.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
 
 
 def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
     found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
-    assert found[0].startswith("knip.json: project negates `!src/**!`")
+    first, *_ = found
+    assert first.startswith("knip.json: project negates `!src/**!`")
 
 
 def test_a_workspace_knip_ignore_fails_exceptions_naming_it() -> None:
     found = knip_findings({
         "workspaces": {"packages/core": {"ignore": ["src/generated/**"]}}
     })
-    assert found[0].startswith(
+    first, _ = found
+    assert first.startswith(
         "knip.json: workspaces.packages/core.ignore sets `src/generated/**`"
     )
-    assert len(found) == 2
 
 
 def test_a_knip_rule_turning_an_issue_type_off_fails_exceptions() -> None:
     found = knip_findings({"rules": {"exports": "off"}})
-    assert found[0].startswith('knip.json: rules sets `{"exports": "off"}`')
-    assert len(found) == 2
+    first, _ = found
+    assert first.startswith('knip.json: rules sets `{"exports": "off"}`')
 
 
 def test_every_knip_key_but_entry_fails_exceptions() -> None:
@@ -337,7 +339,10 @@ def test_every_knip_key_but_entry_fails_exceptions() -> None:
         "vitest": False,
         "workspaces": {"packages/core": {"entry": "src/main.ts!", "paths": {}}},
     })
-    assert [line.split(" sets ")[0] for line in found[:-1]] == [
+    assert [
+        prefix
+        for prefix, _, _ in (line.partition(" sets ") for line in found[:-1])
+    ] == [
         "knip.json: ignoreDependencies",
         "knip.json: ignoreExportsUsedInFile",
         "knip.json: vitest",
@@ -350,8 +355,9 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
 ):
     texts = {"exceptions.toml": entry("src/*", "unused") + 'names = ["kept"]\n'}
     found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
-    assert found[0].startswith("exceptions.toml (src/*, unused): names items")
-    assert "src/a.ts" in found[0]
+    first, *_ = found
+    assert first.startswith("exceptions.toml (src/*, unused): names items")
+    assert "src/a.ts" in first
 
 
 MANIFESTS = ("package.json", "packages/web/package.json")
@@ -371,7 +377,8 @@ def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
 
 def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
     found = named_findings("**/package.json", '["wasm-pack"]')
-    assert found[0] == (
+    first, *_ = found
+    assert first == (
         "exceptions.toml (**/package.json, unused): names a package.json's"
         " binaries and dependencies, which knip ignores in one workspace,"
         " and its path covers `package.json`, `packages/web/package.json`;"
@@ -381,7 +388,8 @@ def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
 
 def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
     found = named_findings("package.json", '["wasm-*"]')
-    assert found[0] == (
+    first, *_ = found
+    assert first == (
         "exceptions.toml (package.json, unused): names `wasm-*`, which knip"
         " reads as a pattern; fix: name the binary or dependency exactly"
     )
@@ -430,9 +438,9 @@ def test_a_drift_exception_no_longer_allows_an_import_alias() -> None:
         "drift:import-alias",
         {"src/extra.py": "import json as json\n"},
     )
-    assert found[0] == f"exceptions.toml (**, drift:import-alias): {STALE}"
-    assert found[1].startswith("src/extra.py: `json as json` would keep")
-    assert len(found) == 3
+    first, second, _ = found
+    assert first == f"exceptions.toml (**, drift:import-alias): {STALE}"
+    assert second.startswith("src/extra.py: `json as json` would keep")
 
 
 def test_a_drift_exception_no_longer_allows_a_vulture_config() -> None:
@@ -475,11 +483,11 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
     }
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
     found = lines(run(("typescript", STD, *files), inputs(texts)))
-    assert found[0] == (
+    first, second, _ = found
+    assert first == (
         f"exceptions.toml (**, drift:pnpm-workspace.yaml): {STALE}"
     )
-    assert found[1].startswith("pnpm-workspace.yaml: declares pnpm workspaces")
-    assert len(found) == 3
+    assert second.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
 
 
 def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
@@ -505,8 +513,7 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
     outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
     assert lines(outcome) == (
         (
-            "exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a):"
-            f" {STALE}"
+            f"exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a): {STALE}"
         ),
         "Found 1 issues",
     )

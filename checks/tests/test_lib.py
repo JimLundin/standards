@@ -9,6 +9,7 @@ import pytest
 from ordered import FrozenList
 
 from checks.core.units import pins_of
+from checks.core.values import required
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 
 MISSING = "no-such-tool-of-the-standards"
@@ -206,7 +207,8 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     assert outcome(run, "present") == ("ok passed (recorded)",)
     (absent,) = outcome(run, "absent")
     assert absent.startswith("FAIL no recorded pass of . under ")
-    assert len(absent.split()[-1]) == 40
+    *_, commit = absent.split()
+    assert len(commit) == 40
     (suite,) = outcome(run, "absent-suite")
     assert suite.startswith("FAIL no recorded pass of absent-suite under ")
     assert workspace.runs() == 1
@@ -341,7 +343,8 @@ def test_with_no_tier_only_the_commit_units_run(stepped: Workspace) -> None:
     assert run.status == 0
     assert outcome(run, "present") == ("ok",)
     assert outcome(run, "step-suite") == ()
-    assert run.lines[-1].startswith("tier: commit,")
+    *_, summary = run.lines
+    assert summary.startswith("tier: commit,")
 
 
 @pytest.mark.parametrize("tier", ["step", "release"])
@@ -408,7 +411,7 @@ def test_a_suite_runs_the_pinned_python(workspace: Workspace) -> None:
     other.chmod(0o755)
     _ = (workspace.project / "checks.toml").write_text(PYTHON_SUITE)
     run = workspace.run("commit", only_present=True)
-    assert outcome(run, "python") == (f"ok Python {pins['PYTHON']}",)
+    assert outcome(run, "python") == (f"ok Python {required(pins, 'PYTHON')}",)
 
 
 def test_a_pass_whose_project_changed_while_it_ran_is_not_recorded(
@@ -611,7 +614,7 @@ def python_run(
         check=False,
         env={
             **os.environ,
-            "PATH": f"{uvx.parent}:{os.environ['PATH']}",
+            "PATH": f"{uvx.parent}:{required(os.environ, 'PATH')}",
             "STANDARDS_CACHE": str(tmp_path / "cache"),
         },
     )
@@ -674,9 +677,10 @@ def test_a_project_s_vulture_config_does_not_relax_unused(
 def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
     tmp_path: Path,
 ) -> None:
-    pin = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))[
-        "ACTIONLINT"
-    ]
+    pin = required(
+        pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8")),
+        "ACTIONLINT",
+    )
     write(tmp_path, {"bin/uvx": "#!/bin/sh\nexit 2\n"})
     (tmp_path / "bin/uvx").chmod(0o755)
     run = python_run(
@@ -707,8 +711,11 @@ def test_a_python_file_s_all_fails_exceptions(tmp_path: Path) -> None:
         "src/ordered/extra.py": EXTRA + '\n\n__all__ = ("never_called",)\n',
     }
     run = python_run(tmp_path, files, {})
-    logs = Path(run.lines[-1].rpartition("logs: ")[2])
-    assert outcome(run, "exceptions")[0].startswith("FAIL")
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    logs = Path(directory)
+    first_line, *_ = outcome(run, "exceptions")
+    assert first_line.startswith("FAIL")
     assert (
         "src/ordered/extra.py: __all__ "
         in (logs / "exceptions.log").read_text()

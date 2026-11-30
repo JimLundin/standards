@@ -180,7 +180,9 @@ def test_assigning_a_builtin_name_is_not_a_use() -> None:
     ],
 )
 def test_functions_take_only_data(code: str, taken: str) -> None:
-    name = code.split("(", 1)[0].split()[1].split("[", 1)[0]
+    declaration, _, _ = code.partition("(")
+    _, signature, *_ = declaration.split()
+    name, _, _ = signature.partition("[")
     assert findings(code) == (
         f"1:1: PUR003 `{name}` takes `{taken}`; {ONLY_DATA}",
     )
@@ -247,10 +249,10 @@ def test_async_anywhere_in_the_core() -> None:
 
 def test_findings_sort_by_position() -> None:
     code = "x = open\nimport os\n"
-    assert tuple(finding.split(" ")[1] for finding in findings(code)) == (
-        "PUR002",
-        "PUR001",
-    )
+    assert tuple(
+        code
+        for _, code, _ in (line.split(maxsplit=2) for line in findings(code))
+    ) == ("PUR002", "PUR001")
 
 
 IMPURE = "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
@@ -259,13 +261,18 @@ API = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 
 def codes(code: str, exceptions: str | None) -> FrozenList[str]:
     found = findings(code, "src/app/core/m.py", exceptions)
-    return FrozenList(finding.split(" ")[1] for finding in found)
+    return FrozenList(
+        code for _, code, _ in (line.split(maxsplit=2) for line in found)
+    )
 
 
 def imported_modules(exceptions: str | None) -> FrozenList[str]:
     found = findings(IMPURE, "src/app/core/m.py", exceptions)
     return FrozenList(
-        finding.split("`")[1] for finding in found if " PUR001 " in finding
+        module
+        for _, module, _ in (
+            line.split("`", maxsplit=2) for line in found if " PUR001 " in line
+        )
     )
 
 
@@ -319,7 +326,8 @@ def test_summary() -> None:
         "src/app/core/m.py": "import os\n",
     })
     outcome = run(("src/app/core/m.py",), Inputs(texts))
-    assert outcome.lines[-1] == "Found 1 issues"
+    *_, summary = outcome.lines
+    assert summary == "Found 1 issues"
     assert outcome.status == 1
     clean = run(
         ("src/app/core/m.py",), Inputs(texts | {"src/app/core/m.py": ""})

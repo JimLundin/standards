@@ -1,17 +1,23 @@
+import json
 from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import is_shell, kinds, packages_of, relative, targets_of
+from checks.core.cargo import (
+    CargoMetadata,
+    CargoPackage,
+    read_metadata,
+    relative,
+    source_of,
+)
+from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
-    listing,
     operands,
-    parse_json,
     summarized,
     text,
 )
@@ -57,50 +63,70 @@ class Failure:
     error: str
 
 
-def package_targets(
-    package: Mapping[str, object],
-) -> FrozenList[tuple[str, bool]]:
+def package_targets(package: CargoPackage) -> FrozenList[tuple[str, bool]]:
     return FrozenList(
-        (
-            str(target.get("src_path")),
-            "bin" in kinds(target) or is_shell(package),
-        )
-        for target in targets_of(package)
-        if any(kind in MEASURED_KINDS for kind in kinds(target))
+        (source_of(package, target), "bin" in target.kinds or package.shell)
+        for target in package.targets
+        if any(kind in MEASURED_KINDS for kind in target.kinds)
     )
 
 
-def targets(metadata: Mapping[str, object]) -> FrozenOrderedDict[str, bool]:
+def targets(metadata: CargoMetadata) -> FrozenOrderedDict[str, bool]:
     return FrozenOrderedDict(
         target
-        for package in packages_of(metadata)
+        for package in metadata.packages
         for target in package_targets(package)
     )
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionRecord:
+    path: str
+    root: str
+    error: str | None = None
+    line: int | None = None
+    function: str | None = None
+    decisions: int | None = None
+
+
+class MissingMeasurementsError(DecodeError):
+    def __init__(self, path: str) -> None:
+        super().__init__(
+            f"rust-decisions record for {path} lacks function measurements"
+        )
 
 
 def measured(
     line: str, roots: Mapping[str, bool], root: str
 ) -> Function | Failure:
-    record = parse_json(line)
-    path = relative(str(record.get("path")), root)
-    if "error" in record:
-        return Failure(path, str(record.get("error")))
+    record = decode_json(line, DecisionRecord)
+    path = relative(record.path, root)
+    if record.error is not None:
+        return Failure(path, record.error)
+    if (
+        record.line is None
+        or record.function is None
+        or record.decisions is None
+    ):
+        raise MissingMeasurementsError(path)
     return Function(
         path,
-        int(str(record.get("line"))),
-        str(record.get("function")),
-        int(str(record.get("decisions"))),
-        roots.get(str(record.get("root")), False),
+        record.line,
+        record.function,
+        record.decisions,
+        roots.get(record.root, False),
     )
 
 
 def records(
-    lines: Sequence[str], metadata: Mapping[str, object]
+    lines: Sequence[str], metadata: CargoMetadata
 ) -> FrozenList[Function | Failure]:
     roots = targets(metadata)
-    root = str(metadata.get("workspace_root"))
+    root = metadata.root
     found = (
-        measured(line, roots, root) for line in lines if line.startswith("{")
+        measured(line, roots, root)
+        for line in lines
+        if line.strip() and not line.startswith("warning: ")
     )
     return FrozenList(dict.fromkeys(found))
 
@@ -177,8 +203,9 @@ def roots_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
 
 
 def roots(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    metadata = parse_json(inputs.texts.get(operands(arguments)[0]))
-    return listing(FrozenList(targets(metadata)))
+    (path,) = operands(arguments)
+    metadata = read_metadata(inputs.texts.get(path))
+    return Outcome(FrozenList((json.dumps(FrozenList(targets(metadata))),)))
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
@@ -191,7 +218,7 @@ def measures_of(
     metadata, measures, *_ = arguments
     return records(
         FrozenList(text(inputs.texts, measures).splitlines()),
-        parse_json(inputs.texts.get(metadata)),
+        read_metadata(inputs.texts.get(metadata)),
     )
 
 
@@ -204,15 +231,13 @@ def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    files = arguments[2]
+    _, _, files = arguments
     items = measures_of(arguments, inputs)
     issues = findings(items, exceptions_in(inputs))
     measured_functions = functions(items)
     return replace(
         summarized(issues, passing(measured_functions)),
         writes=FrozenOrderedDict({
-            files: "".join(
-                f"{path}\n" for path in shell_files(measured_functions)
-            )
+            files: json.dumps(FrozenList(shell_files(measured_functions)))
         }),
     )

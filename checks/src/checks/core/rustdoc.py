@@ -1,0 +1,251 @@
+from dataclasses import dataclass
+from typing import TypedDict
+lazy from collections.abc import Iterator, Mapping, Sequence
+
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from checks.core.decoding import JsonValue, decode_json, validate
+
+FORMATS = FrozenOrderedSet((61,))
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocEnvelope:
+    format_version: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocSpan:
+    filename: str = "?"
+    begin: Sequence[JsonValue] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocPath:
+    path: Sequence[JsonValue] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class TypeOwner:
+    generics: JsonValue = None
+
+
+@dataclass(frozen=True, slots=True)
+class TypeAlias(TypeOwner):
+    type: JsonValue = None
+
+
+class TraitReference(TypedDict, total=False):
+    id: int | str
+    path: str
+    args: JsonValue
+
+
+class BoundPayload(TypedDict):
+    trait: TraitReference
+
+
+class ObjectPayload(TypedDict):
+    traits: Sequence[BoundPayload]
+
+
+@dataclass(frozen=True, slots=True)
+class Implementation(TypeOwner):
+    trait: TraitReference | None = None
+    items: Sequence[int | str] = ()
+    is_synthetic: bool = False
+    blanket_impl: JsonValue = None
+
+
+@dataclass(frozen=True, slots=True)
+class Signature:
+    inputs: JsonValue = None
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionHeader:
+    is_async: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Function(TypeOwner):
+    sig: Signature = Signature()
+    header: FunctionHeader = FunctionHeader()
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocInner:
+    function: Function = Function()
+    struct_field: JsonValue = None
+    struct: TypeOwner = TypeOwner()
+    enum: TypeOwner = TypeOwner()
+    union: TypeOwner = TypeOwner()
+    trait: TypeOwner = TypeOwner()
+    type_alias: TypeAlias = TypeAlias()
+    impl: Implementation = Implementation()
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocItem:
+    crate_id: int
+    inner: RustdocInner
+    name: str | None = None
+    span: RustdocSpan | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RustdocPayload:
+    index: Mapping[str, RustdocItem]
+    paths: Mapping[str, RustdocPath]
+
+
+@dataclass(frozen=True, slots=True)
+class Reference:
+    id: str
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
+class TraitObject:
+    traits: FrozenList[Reference]
+
+
+@dataclass(frozen=True, slots=True)
+class TraitBound:
+    trait: Reference
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionPointer:
+    pass
+
+
+type Effect = TraitObject | TraitBound | FunctionPointer
+
+
+def reference(trait: TraitReference) -> Reference:
+    return Reference(str(trait.get("id")), trait.get("path", "None"))
+
+
+def effects(node: JsonValue) -> Iterator[Effect]:
+    if isinstance(node, list):
+        for value in node:
+            yield from effects(value)
+    if not isinstance(node, dict):
+        return
+    if "dyn_trait" in node:
+        traits = validate(node.get("dyn_trait"), ObjectPayload).get("traits")
+        yield TraitObject(
+            FrozenList(reference(bound.get("trait")) for bound in traits)
+        )
+        return
+    if "function_pointer" in node:
+        yield FunctionPointer()
+        return
+    if "trait_bound" in node:
+        bound = validate(node.get("trait_bound"), BoundPayload)
+        yield TraitBound(reference(bound.get("trait")))
+    for value in node.values():
+        yield from effects(value)
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    name: str
+    path: str
+    line: int
+    async_function: bool
+    effects: FrozenList[Effect]
+
+
+def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
+    yield inner.function.sig.inputs
+    yield inner.function.generics
+    yield inner.struct_field
+    for owner in (inner.struct, inner.enum, inner.union, inner.trait):
+        yield owner.generics
+    yield inner.type_alias.generics
+    yield inner.type_alias.type
+    yield inner.impl.generics
+    if inner.impl.trait is not None:
+        yield inner.impl.trait.get("args")
+
+
+def api_item(item: RustdocItem) -> Item:
+    span = item.span or RustdocSpan()
+    line = next(iter(span.begin), None)
+    return Item(
+        item.name or "impl",
+        span.filename,
+        line if isinstance(line, int) and not isinstance(line, bool) else 0,
+        item.inner.function.header.is_async,
+        FrozenList(
+            effect
+            for part in item_parts(item.inner)
+            for effect in effects(part)
+        ),
+    )
+
+
+def skipped_impl(implementation: Implementation) -> bool:
+    return (
+        implementation.is_synthetic or implementation.blanket_impl is not None
+    )
+
+
+def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
+    local = FrozenOrderedSet(
+        identifier for identifier, item in index.items() if item.crate_id == 0
+    )
+    return FrozenOrderedSet(
+        str(member)
+        for identifier, item in index.items()
+        if identifier in local
+        for implementation in (item.inner.impl,)
+        if skipped_impl(implementation)
+        or (
+            (trait := implementation.trait) is not None
+            and str(trait.get("id")) not in local
+        )
+        for member in implementation.items
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Crate:
+    items: FrozenList[Item]
+    paths: FrozenOrderedDict[str, str]
+
+    def trait_name(self, trait: Reference) -> str:
+        return self.paths.get(trait.id) or trait.path
+
+
+@dataclass(frozen=True, slots=True)
+class UnsupportedFormat:
+    version: int | None
+
+
+def read_crate(source: str | None) -> Crate | UnsupportedFormat:
+    if source is None:
+        return UnsupportedFormat(None)
+    version = decode_json(source, RustdocEnvelope).format_version
+    if version not in FORMATS:
+        return UnsupportedFormat(version)
+    document = decode_json(source, RustdocPayload)
+    excluded = foreign_methods(document.index)
+    return Crate(
+        FrozenList(
+            api_item(item)
+            for identifier, item in document.index.items()
+            if item.crate_id == 0
+            and identifier not in excluded
+            and not skipped_impl(item.inner.impl)
+        ),
+        FrozenOrderedDict(
+            (
+                identifier,
+                "::".join(part for part in entry.path if isinstance(part, str)),
+            )
+            for identifier, entry in document.paths.items()
+        ),
+    )

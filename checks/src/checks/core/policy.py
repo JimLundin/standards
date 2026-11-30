@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.clippy import clippy_config
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
 from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
@@ -13,7 +14,10 @@ from checks.core.exceptions import (
     kind,
     validate,
 )
+from checks.core.record_formats import record_format_issues
+from checks.core.rust_syntax import type_issues
 from checks.core.suppressions import suppressions, used_attributes
+from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -21,6 +25,7 @@ from checks.core.values import (
     matches,
     operands,
     options,
+    required,
     summarized,
 )
 
@@ -45,7 +50,7 @@ def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         dict.fromkeys((
             EXCEPTIONS,
-            *PROJECT_FILES[language],
+            *required(PROJECT_FILES, language),
             *(file for file in files if is_source(language, file)),
         ))
     )
@@ -68,7 +73,7 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
     )
     shared = FrozenOrderedDict(
         (path, text)
-        for path in STANDARD_FILES[language]
+        for path in required(STANDARD_FILES, language)
         if (text := inputs.texts.get(f"{standards}/{path}")) is not None
     )
     resolved = FrozenOrderedDict(
@@ -81,7 +86,9 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     language, standards, *files = operands(arguments)
-    shared = (f"{standards}/{path}" for path in STANDARD_FILES[language])
+    shared = (
+        f"{standards}/{path}" for path in required(STANDARD_FILES, language)
+    )
     return Request(
         FrozenList((
             *project_paths(language, files),
@@ -130,23 +137,33 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    language = operands(arguments)[0]
+    language, *_ = operands(arguments)
     snapshot = snapshot_of(arguments, inputs)
     exceptions = exceptions_in(inputs)
     parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
-    found = FrozenList(DRIFT[language](snapshot))
+    found = FrozenList(required(DRIFT, language)(snapshot))
     drifted = FrozenList(
         issue
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
+    )
+    banned_types = (
+        clippy_config(
+            snapshot.standards.get("rust/clippy.toml", "")
+        ).disallowed_types
+        if language == "rust"
+        else ()
     )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes),
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
+        *record_format_issues(parsed, exceptions),
+        *type_issues(parsed, banned_types, exceptions),
         *test_module_issues(parsed),
+        *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
         *drifted,
         *ignored(arguments),
     )

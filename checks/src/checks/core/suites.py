@@ -1,11 +1,16 @@
 import re
-import tomllib
 from dataclasses import dataclass, field
+from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.values import entries, is_list, parse_toml, table
+from checks.core.decoding import (
+    DecodeError,
+    Recoverable,
+    TomlValue,
+    decode_toml,
+)
 
 SUITES = "checks.toml"
 TIERS = FrozenList(("commit", "step", "release"))
@@ -52,22 +57,12 @@ def unknown_problem(where: str, unknown: str, known: str) -> str:
     return f"{where} has unknown keys: {unknown}; fix: remove them, keeping {known}"
 
 
-def texts(value: object) -> FrozenList[str] | None:
-    if value is None:
-        return FrozenList()
-    items = entries(value)
-    if not is_list(value) or not all(
-        isinstance(item, str) and item for item in items
-    ):
-        return None
-    return FrozenList(str(item) for item in items)
+def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
+    return FrozenList(value) if value is not None and all(value) else None
 
 
 def trigger_problems(
-    where: str,
-    fields: Mapping[str, object],
-    language: str,
-    packages: Sequence[str],
+    where: str, fields: TriggerFields, language: str, packages: Sequence[str]
 ) -> Iterator[str]:
     unknown = unknown_keys(fields, WHEN_KEYS)
     if unknown:
@@ -75,8 +70,11 @@ def trigger_problems(
         return
     if fields.get("tier") not in TIERS:
         yield f"{where} has no valid tier; fix: set `tier` to {TIER_NAMES}"
-    for key in ("paths", "packages"):
-        if texts(fields.get(key)) is None:
+    for key, value in (
+        ("paths", fields.get("paths", ())),
+        ("packages", fields.get("packages", ())),
+    ):
+        if texts(value) is None:
             yield f'{where} {key} {STRINGS}, such as `{key} = ["x"]`'
     named = texts(fields.get("packages")) or FrozenList()
     if named and language != "rust":
@@ -95,7 +93,7 @@ def trigger_problems(
         )
 
 
-def parse_trigger(fields: Mapping[str, object]) -> Trigger:
+def parse_trigger(fields: TriggerFields) -> Trigger:
     return Trigger(
         str(fields.get("tier")),
         texts(fields.get("paths")) or FrozenList(),
@@ -104,7 +102,7 @@ def parse_trigger(fields: Mapping[str, object]) -> Trigger:
 
 
 def tool_problems(
-    where: str, value: object, pinned: Sequence[str]
+    where: str, value: Sequence[str] | None, pinned: Sequence[str]
 ) -> Iterator[str]:
     tools = texts(value)
     if tools is None:
@@ -122,7 +120,7 @@ def tool_problems(
 
 def suite_problems(
     where: str,
-    fields: Mapping[str, object],
+    fields: SuiteFields,
     language: str,
     packages: Sequence[str],
     pinned: Sequence[str],
@@ -132,12 +130,12 @@ def suite_problems(
         yield unknown_problem(where, unknown, SUITE_KEY_NAMES)
         return
     name, command = fields.get("name"), fields.get("command")
-    if not isinstance(name, str) or not NAME.fullmatch(name):
+    if name is None or not NAME.fullmatch(name):
         yield (
             f"{where} has no name of lowercase letters, digits and -; fix: set"
             ' `name`, such as `name = "ip-scrub"`'
         )
-    if not isinstance(command, str) or not command.strip():
+    if command is None or not command.strip():
         yield (
             f"{where} has no command; fix: set `command` to the line that"
             " runs the suite"
@@ -147,8 +145,8 @@ def suite_problems(
             f"{where} command spans lines or holds tabs; fix: write it on one"
             " line without tabs, or move it into a script"
         )
-    yield from tool_problems(where, fields.get("tools"), pinned)
-    whens = entries(fields.get("when"))
+    yield from tool_problems(where, fields.get("tools", ()), pinned)
+    whens = fields.get("when") or ()
     if not whens:
         yield (
             f"{where} has no [[suite.when]]; fix: add a [[suite.when]] with"
@@ -156,19 +154,38 @@ def suite_problems(
         )
     for index, when in enumerate(whens, start=1):
         yield from trigger_problems(
-            f"{where} when {index}", table(when), language, packages
+            f"{where} when {index}", when or TriggerFields(), language, packages
         )
 
 
-def parse_suite(fields: Mapping[str, object]) -> Suite:
+def parse_suite(fields: SuiteFields) -> Suite:
     return Suite(
         str(fields.get("name")),
         str(fields.get("command")).strip(),
         FrozenList(
-            parse_trigger(table(when)) for when in entries(fields.get("when"))
+            parse_trigger(when)
+            for when in fields.get("when") or ()
+            if when is not None
         ),
         texts(fields.get("tools")) or FrozenList(),
     )
+
+
+class TriggerFields(TypedDict, total=False, extra_items=TomlValue):
+    tier: Recoverable[str]
+    paths: Recoverable[Sequence[str]]
+    packages: Recoverable[Sequence[str]]
+
+
+class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
+    name: Recoverable[str]
+    command: Recoverable[str]
+    when: Recoverable[Sequence[Recoverable[TriggerFields]]]
+    tools: Recoverable[Sequence[str]]
+
+
+class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
+    suite: Sequence[Recoverable[SuiteFields]]
 
 
 def load(
@@ -178,8 +195,12 @@ def load(
     pinned: Sequence[str] = (),
 ) -> Suites:
     try:
-        data = parse_toml(text)
-    except tomllib.TOMLDecodeError as error:
+        data = (
+            SuiteDocument()
+            if text is None
+            else decode_toml(text, SuiteDocument)
+        )
+    except DecodeError as error:
         problem = f"{SUITES}: {error}; fix: correct the TOML there"
         return Suites(FrozenList(), FrozenList((problem,)))
     problems = FrozenList(
@@ -189,8 +210,8 @@ def load(
     )
     names: FrozenList[str] = FrozenList()
     suites: FrozenList[Suite] = FrozenList()
-    for index, entry in enumerate(entries(data.get("suite"))):
-        fields = table(entry)
+    for index, entry in enumerate(data.get("suite", ())):
+        fields = entry or SuiteFields()
         where = f"{SUITES}: suite {index + 1}"
         found = FrozenList(
             suite_problems(where, fields, language, packages, pinned)

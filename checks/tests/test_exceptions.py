@@ -1,15 +1,18 @@
 import pytest
 from ordered import FrozenList, FrozenOrderedSet
 
+from checks.core.decoding import TomlValue
+from checks.core.decoding import validate as validate_payload
 from checks.core.exceptions import (
+    ExceptionDocument,
     ExceptionEntry,
     Exceptions,
     Issue,
     kind,
     load,
-    parse_entry,
     validate,
 )
+from checks.core.exceptions import parse_entry as parse_fields
 from tests.helpers import assert_each_names_the_fix, assert_names_the_fix, entry
 
 NEEDS = (
@@ -60,13 +63,24 @@ def test_an_exception_leaves_other_rules_and_paths(
     assert not exceptions_for(excepted).covers(rule, path)
 
 
+def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
+    document = validate_payload({"exception": [fields]}, ExceptionDocument)
+    return parse_fields(index, next(iter(document.get("exception", ())), None))
+
+
 def test_parse_entry_strips_fields() -> None:
-    fields = {"path": " src/** ", "rule": " E501", "reason": "long "}
+    fields: TomlValue = {"path": " src/** ", "rule": " E501", "reason": "long "}
     assert parse_entry(0, fields) == ExceptionEntry("src/**", "E501", "long")
 
 
 def test_parse_entry_rejects_unknown_keys_in_order() -> None:
-    fields = {"path": "a", "rule": "b", "reason": "c", "zeta": 1, "alpha": 2}
+    fields: TomlValue = {
+        "path": "a",
+        "rule": "b",
+        "reason": "c",
+        "zeta": 1,
+        "alpha": 2,
+    }
     issue = parse_entry(2, fields)
     assert isinstance(issue, Issue)
     assert issue == Issue(
@@ -80,7 +94,7 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
 
 
 def test_an_unused_exception_keeps_the_names_it_covers() -> None:
-    fields = {
+    fields: TomlValue = {
         "path": "a.py",
         "rule": "unused",
         "reason": "r",
@@ -94,8 +108,13 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
 @pytest.mark.parametrize(
     "names", [[], ["Mapping.keys", " "], ["Mapping.keys", 1], "Mapping.keys"]
 )
-def test_names_must_be_a_list_of_item_names(names: object) -> None:
-    fields = {"path": "a.py", "rule": "unused", "reason": "r", "names": names}
+def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
+    fields: TomlValue = {
+        "path": "a.py",
+        "rule": "unused",
+        "reason": "r",
+        "names": names,
+    }
     issue = parse_entry(1, fields)
     assert issue == Issue(
         "exceptions.toml",
@@ -110,7 +129,12 @@ def test_names_must_be_a_list_of_item_names(names: object) -> None:
 
 
 def test_only_an_unused_exception_takes_names() -> None:
-    fields = {"path": "a.py", "rule": "E501", "reason": "r", "names": ["f"]}
+    fields: TomlValue = {
+        "path": "a.py",
+        "rule": "E501",
+        "reason": "r",
+        "names": ["f"],
+    }
     issue = parse_entry(0, fields)
     assert issue == Issue(
         "exceptions.toml",
@@ -132,7 +156,7 @@ def test_only_an_unused_exception_takes_names() -> None:
         "not a table",
     ],
 )
-def test_parse_entry_needs_all_fields(fields: object) -> None:
+def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
     issue = parse_entry(0, fields)
     assert isinstance(issue, Issue)
     assert issue == Issue("exceptions.toml", f"exception 1 {NEEDS}")

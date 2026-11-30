@@ -1,5 +1,5 @@
 import re
-from itertools import takewhile
+from itertools import pairwise, takewhile
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -7,6 +7,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.core.comments import UNSAFE
 from checks.core.exceptions import COMMENT, Exceptions, Issue
 from checks.core.suppressions import is_suppression
+from checks.core.values import required
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -27,27 +28,27 @@ KNIP_TAG = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
 
 def blocks(found: FrozenList[Comment]) -> Iterator[FrozenList[Comment]]:
     start = 0
-    for index in range(1, len(found) + 1):
-        if (
-            index == len(found)
-            or found[index].line != found[index - 1].line + 1
-        ):
+    for index, (previous, current) in enumerate(pairwise(found), 1):
+        if current.line != previous.line + 1:
             yield found[start:index]
             start = index
+    if found:
+        yield found[start:]
 
 
 def opens_file(lines: FrozenList[str], block: FrozenList[Comment]) -> bool:
+    first = next(iter(block))
     return all(
         not line.strip() or (number == 0 and line.startswith("#!"))
-        for number, line in enumerate(lines[: block[0].line - 1])
+        for number, line in enumerate(lines[: first.line - 1])
     )
 
 
-def is_whole_line(lines: FrozenList[str], comment: Comment) -> bool:
-    first = comment.text.splitlines()[0].strip()
-    return (
-        comment.kind != "docstring" and lines[comment.line - 1].strip() == first
-    )
+def is_whole_line(comment: Comment, line: str) -> bool:
+    if comment.kind == "docstring":
+        return False
+    first = next(iter(comment.text.splitlines())).strip()
+    return line.strip() == first
 
 
 def licence(text: str, found: FrozenList[Comment]) -> FrozenList[Comment]:
@@ -55,15 +56,22 @@ def licence(text: str, found: FrozenList[Comment]) -> FrozenList[Comment]:
     first = next(blocks(found), FrozenList())
     if not first or not opens_file(lines, first):
         return FrozenList()
+    start = next(iter(first)).line - 1
     header = FrozenList(
-        takewhile(lambda comment: is_whole_line(lines, comment), first)
+        comment
+        for comment, _ in takewhile(
+            lambda pair: is_whole_line(*pair),
+            zip(first, lines[start : start + len(first)], strict=True),
+        )
     )
     named = any(LICENCE.search(comment.text) for comment in header)
     return header if named else FrozenList()
 
 
 def is_safety(block: FrozenList[Comment]) -> bool:
-    return bool(SAFETY.match(block[0].text)) and block[-1].precedes == UNSAFE
+    first = next(iter(block))
+    last = next(reversed(block))
+    return bool(SAFETY.match(first.text)) and last.precedes == UNSAFE
 
 
 def kept(
@@ -95,7 +103,7 @@ def failure(language: str, comment: Comment) -> str:
             " `compilerOptions.types` in tsconfig.json"
         )
     if comment.kind in {"doc", "docstring"}:
-        return f"{DOC_COMMENTS[language]}; {RESHAPE}"
+        return f"{required(DOC_COMMENTS, language)}; {RESHAPE}"
     return f"comment; {RESHAPE}"
 
 

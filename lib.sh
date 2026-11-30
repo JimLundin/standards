@@ -291,7 +291,7 @@ begin() {
 # as the toolchain, and lists the workspace's packages and the tier's
 # suites. Out of git, every unit runs and none is recorded.
 units() {
-	local kind first second argument name names=() known=,
+	local argument name names=() known=,
 	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/**,exceptions.toml"
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
@@ -306,41 +306,43 @@ units() {
 			exit 2
 		fi
 	done
-	rekey || return
-	while IFS=$'\t' read -r kind first second; do
-		case $kind in
-		package) members+=("$first") ;;
-		suite)
-			suite_names+=("$first")
-			suite_commands+=("$second")
-			;;
-		problem)
-			failing suites "$first"
-			;;
-		esac
-	done <"$logs/units.txt"
+	rekey initial
 }
 
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
-	local kind first second key
+	local index problem status=0 initial=${1:-}
+	local -a check_names=() scopes=() unit_keys=() problems=()
 	keyed=1
+	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
 		keyed=
 		: >"$logs/listing"
 	}
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
-		"${unit_arguments[@]}" >"$logs/units.txt" 2>"$logs/units.log"
-	if [ ! -s "$logs/units.txt" ]; then
+		"${unit_arguments[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
+		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
 		keyed=
 		return 1
 	fi
-	keys=()
-	while IFS=$'\t' read -r kind first second key; do
-		[ "$kind" != unit ] || keys["$first $second"]=$key
-	done <"$logs/units.txt"
+	mapfile -d '' -t check_names <"$logs/units/checks"
+	mapfile -d '' -t scopes <"$logs/units/scopes"
+	mapfile -d '' -t unit_keys <"$logs/units/keys"
+	for index in "${!check_names[@]}"; do
+		keys["${check_names[index]} ${scopes[index]}"]=${unit_keys[index]}
+	done
+	if [ -n "$initial" ]; then
+		mapfile -d '' -t members <"$logs/units/packages"
+		mapfile -d '' -t suite_names <"$logs/units/suite-names"
+		mapfile -d '' -t suite_commands <"$logs/units/suite-commands"
+		mapfile -d '' -t problems <"$logs/units/problems"
+		for problem in "${problems[@]}"; do
+			failing suites "$problem"
+		done
+	fi
 }
 
 known() {

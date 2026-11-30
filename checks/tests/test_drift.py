@@ -5,19 +5,18 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.decoding import DecodeError
 from checks.core.drift import (
     Snapshot,
     hypothesis_profiles,
-    level,
     printed,
-    proptest_cases,
     python_drift,
     rust_drift,
     typescript_drift,
     vitest_runs,
 )
 from checks.core.exceptions import Issue
-from checks.core.values import entries, parse_toml, strings, table
+from checks.core.rust_config import proptest_cases
 from tests.helpers import assert_each_names_the_fix
 
 
@@ -420,7 +419,7 @@ all = { level = "deny", priority = -1 }
 """
 STANDARD_CLIPPY = """
 disallowed-types = [{ path = "core::cell::Cell", reason = "x" }, { path = "a::B" }]
-disallowed-methods = [{ path = "a::f" }, { reason = "no path" }]
+disallowed-methods = [{ path = "a::f" }]
 """
 RUST_STANDARDS = FrozenOrderedDict({
     "rust/Cargo.fragment.toml": STANDARD_CARGO,
@@ -566,26 +565,17 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
         ('[env]\nPROPTEST_CASES = "8"\n', 8),
         ("[env]\nPROPTEST_CASES = 8\n", 8),
         ('[env]\nPROPTEST_CASES = { value = "9" }\n', 9),
-        ('[env]\nPROPTEST_CASES = "many"\n', None),
-        ("[env]\nPROPTEST_CASES = -1\n", None),
         ("", None),
     ],
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(parse_toml(config)) == expected
+    assert proptest_cases(config) == expected
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("deny", "deny"),
-        ({"level": "warn"}, "warn"),
-        ({"level": 1}, ""),
-        (3, ""),
-    ],
-)
-def test_level(value: object, expected: str) -> None:
-    assert level(value) == expected
+@pytest.mark.parametrize("value", ['"many"', "-1", "true"])
+def test_invalid_proptest_cases(value: str) -> None:
+    with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
+        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
@@ -600,42 +590,44 @@ export default defineConfig({
 	rules: { "react/jsx-max-depth": "error" },
 });
 """
-STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
-    "plugins": ["typescript", "react", "jsx-a11y"],
-    "jsPlugins": [
-        {
-            "name": "standards",
-            "specifier": "file:///run/oxlint-plugins/index.ts",
-        },
-        {"name": "quality", "specifier": "file:///install/quality/index.js"},
+OX_PLUGINS = ("typescript", "react", "jsx-a11y")
+OX_JS_PLUGINS = FrozenList((
+    {"name": "standards", "specifier": "file:///run/oxlint-plugins/index.ts"},
+    {"name": "quality", "specifier": "file:///install/quality/index.js"},
+))
+OX_RESTRICTED_GLOBALS = FrozenList((
+    "deny",
+    {"name": "process", "message": "ambient"},
+    {"name": "fetch", "message": "boundary"},
+))
+OX_RULES = FrozenOrderedDict({
+    "no-bitwise": "deny",
+    "no-console": "warn",
+    "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
+    "react/rules-of-hooks": "deny",
+    "jsx_a11y/alt-text": "deny",
+    "no-magic-numbers": "deny",
+    "no-restricted-globals": OX_RESTRICTED_GLOBALS,
+    "no-restricted-imports": [
+        "deny",
+        {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
     ],
-    "categories": {"correctness": "deny", "style": "deny"},
-    "rules": {
-        "no-bitwise": "deny",
-        "no-console": "warn",
-        "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
-        "react/rules-of-hooks": "deny",
-        "jsx_a11y/alt-text": "deny",
-        "no-magic-numbers": "deny",
-        "no-restricted-globals": [
-            "deny",
-            {"name": "process", "message": "ambient"},
-            {"name": "fetch", "message": "boundary"},
-        ],
-        "no-restricted-imports": [
-            "deny",
-            {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
-        ],
+})
+OX_OVERRIDES = FrozenList((
+    {
+        "files": ["**/*.test.ts"],
+        "env": None,
+        "globals": None,
+        "plugins": None,
+        "rules": {"no-magic-numbers": "allow"},
     },
-    "overrides": [
-        {
-            "files": ["**/*.test.ts"],
-            "env": None,
-            "globals": None,
-            "plugins": None,
-            "rules": {"no-magic-numbers": "allow"},
-        }
-    ],
+))
+STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
+    "plugins": OX_PLUGINS,
+    "jsPlugins": OX_JS_PLUGINS,
+    "categories": {"correctness": "deny", "style": "deny"},
+    "rules": dict(OX_RULES),
+    "overrides": OX_OVERRIDES,
     "options": {"typeAware": True, "respectEslintDisableDirectives": False},
     "ignorePatterns": [],
 })
@@ -707,26 +699,25 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    standard_rules = table(STANDARD_OXLINT["rules"])
     raised = dict(STANDARD_OXLINT) | {
-        "plugins": [*strings(STANDARD_OXLINT["plugins"]), "promise"],
+        "plugins": [*OX_PLUGINS, "promise"],
         "jsPlugins": [
-            *entries(STANDARD_OXLINT["jsPlugins"]),
+            *OX_JS_PLUGINS,
             {"name": "local", "specifier": "file:///project/local.ts"},
         ],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
-        "rules": dict(standard_rules)
+        "rules": dict(OX_RULES)
         | {
             "no-console": "deny",
             "react/jsx-max-depth": ["deny", {"max": 3}],
             "nursery-rule": "allow",
             "no-restricted-globals": [
-                *entries(standard_rules["no-restricted-globals"]),
+                *OX_RESTRICTED_GLOBALS,
                 {"name": "window", "message": "x"},
             ],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *OX_OVERRIDES,
             {
                 "files": ["src/**"],
                 "rules": {"no-console": "deny", "nursery-rule": "allow"},
@@ -752,7 +743,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
             "no-restricted-imports": ["deny", {"paths": ["fs"]}],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *OX_OVERRIDES,
             {"files": ["src/**", "lib/**"], "rules": {"no-bitwise": "allow"}},
             {"files": ["x/**"], "rules": {"no-bitwise": "deny"}},
         ],
@@ -1034,22 +1025,39 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
     ))
 
 
-def test_stryker_threshold_missing_or_not_a_number() -> None:
-    standards = dict(TYPESCRIPT_STANDARDS) | {"typescript/vitest.config.ts": ""}
-    for thresholds in ('{"mutate": []}', '{"thresholds": {"break": "100"}}'):
-        project = {"stryker.config.json": thresholds}
-        assert tuple(typescript_drift(snapshot(project, standards))) == issues((
-            "stryker.config.json",
-            "thresholds.break",
-            "thresholds.break is below 100; fix: set it to at least 100",
-        ))
-    standards |= {
-        "typescript/stryker.config.json": json.dumps({
-            "thresholds": {"break": "x"}
-        })
+def test_missing_stryker_threshold_reports_drift() -> None:
+    project = {"stryker.config.json": '{"mutate": []}'}
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "stryker.config.json",
+        "thresholds.break",
+        "thresholds.break is below 100; fix: set it to at least 100",
+    ))
+
+
+@pytest.mark.parametrize("side", ["project", "standard"])
+def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
+    malformed = '{"thresholds": {"break": "100"}}'
+    standard = dict(TYPESCRIPT_STANDARDS)
+    project = {"stryker.config.json": STANDARD_STRYKER}
+    if side == "project":
+        project.update({"stryker.config.json": malformed})
+    else:
+        standard.update({"typescript/stryker.config.json": malformed})
+    with pytest.raises(DecodeError, match=r".+"):
+        _ = tuple(typescript_drift(snapshot(project, standard)))
+
+
+def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
+    project = {
+        "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     }
-    project = {"stryker.config.json": json.dumps({"mutate": ["src/**"]})}
-    assert tuple(typescript_drift(snapshot(project, standards))) == ()
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "tsconfig.json",
+        "compilerOptions.strict",
+        "compilerOptions.strict is false; fix: set it to true",
+    ))
 
 
 @pytest.mark.parametrize(
@@ -1070,9 +1078,9 @@ def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
 
 def test_rust_lint_missing_from_the_project() -> None:
     standards = RUST_STANDARDS | {
-        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\nodd = "sometimes"\n'
+        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\n'
     }
-    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "maybe"\n'}
+    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
     assert tuple(rust_drift(snapshot(project, standards))) == issues(
         (
             "Cargo.toml",

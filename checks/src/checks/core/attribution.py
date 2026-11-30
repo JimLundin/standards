@@ -1,10 +1,20 @@
 import re
 from dataclasses import dataclass
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import Package, dependents, owner, relative, workspace
+from checks.core.cargo import (
+    Artifact,
+    CargoMetadata,
+    Package,
+    cargo_records,
+    dependents,
+    owner,
+    read_metadata,
+    relative,
+    workspace,
+)
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -13,7 +23,6 @@ from checks.core.values import (
     operands,
     option,
     options,
-    parse_json,
     text,
 )
 
@@ -107,13 +116,12 @@ def built_packages(
         (f"{package.path}/Cargo.toml".removeprefix("/"), package.name)
         for package in packages
     )
-    records = (parse_json(line) for line in artifacts.splitlines())
     return FrozenOrderedSet(
-        manifests[manifest]
-        for record in records
-        if record.get("reason") == "compiler-artifact"
-        and (manifest := relative(str(record.get("manifest_path")), root))
-        in manifests
+        name
+        for artifact in cargo_records(artifacts.splitlines())
+        if isinstance(artifact, Artifact)
+        if (name := manifests.get(relative(artifact.manifest_path, root)))
+        is not None
     )
 
 
@@ -130,7 +138,7 @@ def tests_failed(
 
 
 def failed_or_unreached(
-    check: str, plain: str, artifacts: str, metadata: Mapping[str, object]
+    check: str, plain: str, artifacts: str, metadata: CargoMetadata
 ) -> FrozenOrderedSet[str] | None:
     packages = workspace(metadata)
     if check in TESTS:
@@ -140,7 +148,7 @@ def failed_or_unreached(
         return None
     if finished is not None and not finished.search(plain):
         return None
-    root = normalized(str(metadata.get("workspace_root")))
+    root = normalized(metadata.root)
     failing = failed_or_unowned(plain, packages, root)
     if failing is None or check not in REACHED_ONLY_WHERE_BUILT:
         return failing
@@ -156,7 +164,7 @@ def passed(
     status: str,
     evidence: Evidence,
     selected: Sequence[str],
-    metadata: Mapping[str, object],
+    metadata: CargoMetadata,
 ) -> FrozenList[str]:
     if status == "0":
         return FrozenList(selected)
@@ -170,11 +178,9 @@ def passed(
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    _, _, log, metadata, *_ = operands(arguments)
     return Request(
-        FrozenList((
-            *operands(arguments)[2:4],
-            *options(arguments, "--artifacts="),
-        ))
+        FrozenList((log, metadata, *options(arguments, "--artifacts=")))
     )
 
 
@@ -189,6 +195,6 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 text(inputs.texts, option(arguments, "--artifacts=")),
             ),
             selected,
-            parse_json(inputs.texts.get(metadata)),
+            read_metadata(inputs.texts.get(metadata)),
         )
     )

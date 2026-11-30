@@ -1,16 +1,28 @@
-import tomllib
 from importlib.metadata import version
+from typing import TypedDict
 
+from checks.core.decoding import decode_toml
 from checks.core.units import pins_of
+from checks.core.values import required
 from tests.helpers import STANDARDS
+
+
+class PackageVersion(TypedDict):
+    version: str
+
+
+class ManifestVersion(TypedDict):
+    package: PackageVersion
 
 
 def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = tomllib.loads(
-        (STANDARDS / "rust/measure/Cargo.toml").read_text(encoding="utf-8")
+    manifest = decode_toml(
+        (STANDARDS / "rust/measure/Cargo.toml").read_text(encoding="utf-8"),
+        ManifestVersion,
     )
-    assert pins["RUST_DECISIONS"] == manifest["package"]["version"]
+    package = manifest.get("package")
+    assert required(pins, "RUST_DECISIONS") == package.get("version")
 
 
 def test_pins_are_the_name_and_version_lines() -> None:
@@ -20,4 +32,4 @@ def test_pins_are_the_name_and_version_lines() -> None:
 
 def test_the_checks_run_vulture_at_its_pin() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    assert version("vulture") == pins["VULTURE"]
+    assert version("vulture") == required(pins, "VULTURE")

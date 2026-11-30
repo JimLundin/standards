@@ -35,7 +35,7 @@ installed() {
 	local name=$1 package=$2 install=$3
 	[ -e "node_modules/$package/package.json" ] || return 0
 	pinned "$name" node "$install" \
-		node -p "require('./node_modules/$package/package.json').version"
+		checks installed-version "node_modules/$package/package.json"
 }
 if at_least step; then
 	installed VITEST vitest "npm install -D vitest@{} @vitest/coverage-v8@{}"
@@ -64,7 +64,7 @@ fi
 mapfile -t formatted < <(git ls-files -- . "${foreign[@]}" |
 	grep -vE '(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$')
 
-mapfile -t scripts < <(git ls-files -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.jsx' "${foreign[@]}")
+mapfile -t scripts < <(git ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx' "${foreign[@]}")
 
 # Oxlint, its type-aware backend and cloudflare's config are installed at
 # their pins once, into the cache, and run by oxlint. Their own dependencies

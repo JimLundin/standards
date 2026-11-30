@@ -1,21 +1,20 @@
 import re
-import tomllib
 from dataclasses import dataclass, field
-from itertools import starmap
 from pathlib import PurePosixPath
+from typing import TypedDict
 lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.sides import language_of
-from checks.core.values import (
-    Inputs,
-    entries,
-    matches,
-    parse_toml,
-    table,
-    within,
+from checks.core.decoding import (
+    DecodeError,
+    Recoverable,
+    TomlValue,
+    decode_toml,
 )
+from checks.core.package_json import MANIFEST
+from checks.core.sides import language_of
+from checks.core.values import Inputs, matches, within
 
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
@@ -26,7 +25,8 @@ FLAKY = "flaky"
 BOX = "box"
 MUTATION = "mutation"
 COMMENT = "comment"
-EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT))
+RECORD_FORMAT = "record-format"
+EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT, RECORD_FORMAT))
 UNUSED = "unused"
 RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
 UNPATHED = FrozenOrderedSet(("drift", FLAKY))
@@ -35,7 +35,6 @@ PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
 OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
 OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
-MANIFEST = "package.json"
 WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
 
@@ -83,10 +82,8 @@ class Exceptions:
 
 
 def parse_names(
-    where: str, rule: str, names: object
+    where: str, rule: str, names: Sequence[str] | None
 ) -> FrozenList[str] | Issue:
-    if names is None:
-        return FrozenList()
     if rule != UNUSED:
         return Issue(
             EXCEPTIONS,
@@ -95,9 +92,8 @@ def parse_names(
                 " remove `names`"
             ),
         )
-    given = entries(names)
-    texts = FrozenList(item.strip() for item in given if isinstance(item, str))
-    if texts and len(texts) == len(given) and all(texts):
+    texts = FrozenList(item.strip() for item in names or ())
+    if texts and all(texts):
         return texts
     return Issue(
         EXCEPTIONS,
@@ -109,8 +105,10 @@ def parse_names(
     )
 
 
-def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
-    fields = table(entry)
+def parse_entry(
+    index: int, entry: ExceptionFields | None
+) -> ExceptionEntry | Issue:
+    fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
     unknown = sorted(
         key for key in fields if key not in FIELDS and key != NAMES
@@ -124,13 +122,15 @@ def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
                 " only path, rule, reason and names"
             ),
         )
-    values = FrozenList(fields.get(key) for key in FIELDS)
-    texts = FrozenList(
-        value.strip() for value in values if isinstance(value, str)
-    )
-    if len(texts) == len(values) and all(texts):
-        path, rule, reason = texts
-        names = parse_names(where, rule, fields.get(NAMES))
+    path = (fields.get("path") or "").strip()
+    rule = (fields.get("rule") or "").strip()
+    reason = (fields.get("reason") or "").strip()
+    if path and rule and reason:
+        names = (
+            parse_names(where, rule, fields.get("names"))
+            if NAMES in fields
+            else FrozenList()
+        )
         if isinstance(names, Issue):
             return names
         return ExceptionEntry(path, rule, reason, names)
@@ -143,28 +143,44 @@ def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
     )
 
 
+class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+    rule: Recoverable[str]
+    reason: Recoverable[str]
+    names: Recoverable[Sequence[str]]
+
+
+class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
+    exception: Sequence[Recoverable[ExceptionFields]]
+
+
 def load(text: str | None) -> Exceptions:
     try:
-        data = parse_toml(text)
-    except tomllib.TOMLDecodeError as error:
+        data = (
+            ExceptionDocument()
+            if text is None
+            else decode_toml(text, ExceptionDocument)
+        )
+    except DecodeError as error:
         problem = Issue(
             EXCEPTIONS,
             f"invalid TOML: {error}; fix: correct the TOML where the error points",
         )
         return Exceptions(FrozenList(), FrozenList((problem,)))
-    parsed = FrozenList(
-        starmap(parse_entry, enumerate(entries(data.get("exception"))))
-    )
+    entries: FrozenList[ExceptionEntry] = FrozenList()
+    problems: FrozenList[Issue] = FrozenList()
+    for index, exception in enumerate(data.get("exception", ())):
+        result = parse_entry(index, exception)
+        if isinstance(result, Issue):
+            problems += (result,)
+        else:
+            entries += (result,)
     unknown = FrozenList(
         Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
         for key in data
         if key != "exception"
     )
-    return Exceptions(
-        FrozenList(item for item in parsed if isinstance(item, ExceptionEntry)),
-        FrozenList(item for item in parsed if isinstance(item, Issue))
-        + unknown,
-    )
+    return Exceptions(entries, problems + unknown)
 
 
 def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
@@ -179,7 +195,7 @@ def exceptions_in(inputs: Inputs) -> Exceptions:
 
 def oxlint_rule(rule: str) -> str:
     found = OXLINT.fullmatch(rule)
-    return found[1] if found else ""
+    return found.group(1) if found else ""
 
 
 def kind(language: str, rule: str) -> str:
@@ -188,7 +204,8 @@ def kind(language: str, rule: str) -> str:
         or (language == "rust" and rule in RUST_RULES)
         or WORKFLOWS.fullmatch(rule)
     ):
-        return rule.partition("/")[0]
+        section, _, _ = rule.partition("/")
+        return section
     if rule.startswith("drift:"):
         return "drift"
     if language == "python":

@@ -4,6 +4,8 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.cargo import read_metadata
+from checks.core.decoding import DecodeError
 from checks.core.rust_shell import (
     Failure,
     Function,
@@ -16,7 +18,8 @@ from checks.core.rust_shell import (
     share_run,
     targets,
 )
-from checks.core.values import Inputs, Request, parse_json
+from checks.core.shell_data import paths
+from checks.core.values import Inputs, Request
 from tests.helpers import assert_findings_name_the_fix, entry
 
 MOVE = (
@@ -80,13 +83,17 @@ def failure(path: str, error: str) -> str:
 
 def outcome(
     *lines: str, exceptions: str | None = None
-) -> tuple[FrozenList[str], int, str]:
+) -> tuple[FrozenList[str], int, FrozenList[str]]:
     texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    result = run(("m.json", "d.jsonl", "files.txt"), Inputs(texts))
+    result = run(("m.json", "d.jsonl", "files.json"), Inputs(texts))
     assert_findings_name_the_fix(result)
-    return result.lines, result.status, result.writes["files.txt"]
+    return (
+        result.lines,
+        result.status,
+        paths(result.writes.get("files.json", "")),
+    )
 
 
 def shared(
@@ -104,25 +111,26 @@ def test_requests_read_the_metadata_and_the_measures() -> None:
     assert roots_request(("m.json",), Inputs()) == Request(
         FrozenList(("m.json",))
     )
-    assert request(("m.json", "d.jsonl", "files.txt"), Inputs()) == Request(
+    assert request(("m.json", "d.jsonl", "files.json"), Inputs()) == Request(
         FrozenList(("exceptions.toml", "m.json", "d.jsonl"))
     )
 
 
 def test_binaries_libraries_and_shell_packages_are_measured() -> None:
-    assert targets(parse_json(METADATA)) == {
+    assert targets(read_metadata(METADATA)) == {
         f"{ROOT}\\src/main.rs": True,
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
     }
-    assert roots(
+    (payload,) = roots(
         ("m.json",), Inputs(FrozenOrderedDict({"m.json": METADATA}))
-    ).lines == (
+    ).lines
+    assert paths(payload) == (
         f"{ROOT}\\src/main.rs",
         f"{ROOT}\\src/lib.rs",
         f"{ROOT}\\io/src/lib.rs",
     )
-    assert roots(("m.json",), Inputs()).lines == ()
+    assert roots(("m.json",), Inputs()).lines == ("[]",)
 
 
 def test_measures_are_read_relative_to_the_workspace() -> None:
@@ -148,7 +156,7 @@ def test_records_skip_other_lines_and_duplicates() -> None:
         shell("src/main.rs", 1, 1),
         core("src/lib.rs", 1, 2),
     )
-    assert records(lines, parse_json(METADATA)) == (
+    assert records(lines, read_metadata(METADATA)) == (
         Function("src/main.rs", 1, "f1", 1, in_shell=True),
         Function("src/lib.rs", 1, "f1", 2, in_shell=False),
     )
@@ -164,7 +172,7 @@ def test_a_thin_shell_passes() -> None:
     )
     assert lines == ("shell makes 2 of 10 decisions",)
     assert status == 0
-    assert files == "src/main.rs\nsrc/io.rs\n"
+    assert files == ("src/main.rs", "src/io.rs")
 
 
 def test_shell_files_include_shell_libraries() -> None:
@@ -176,12 +184,12 @@ def test_shell_files_include_shell_libraries() -> None:
     )
     assert lines == ("shell makes 1 of 10 decisions",)
     assert status == 0
-    assert files == "io/src/lib.rs\n"
+    assert files == ("io/src/lib.rs",)
 
 
 def test_no_shell() -> None:
-    assert outcome(core("src/lib.rs", 1, 2)) == (("no shell",), 0, "")
-    assert outcome() == (("no shell",), 0, "")
+    assert outcome(core("src/lib.rs", 1, 2)) == (("no shell",), 0, ())
+    assert outcome() == (("no shell",), 0, ())
 
 
 def test_complex_shell_functions_fail() -> None:
@@ -222,7 +230,7 @@ def test_other_exceptions_leave_the_function_limit(
     lines, status, _ = outcome(
         shell("src/main.rs", 7, 3), exceptions=exceptions
     )
-    assert lines[-1] == "Found 1 issues"
+    assert next(reversed(lines)) == "Found 1 issues"
     assert status == 1
 
 
@@ -259,7 +267,8 @@ def test_the_shell_share_boundaries() -> None:
         shell_lines = tuple(
             shell("src/main.rs", line, 1) for line in range(functions)
         )
-        return shared(*shell_lines, core("src/lib.rs", 1, core_decisions))[0]
+        lines, _ = shared(*shell_lines, core("src/lib.rs", 1, core_decisions))
+        return lines
 
     assert share(5, 15) == ("shell makes 5 of 20 decisions",)
     assert share(6, 14) == (
@@ -281,7 +290,7 @@ def test_a_shell_exception_on_cargo_toml_lifts_the_share_limit() -> None:
 def test_an_api_exception_on_cargo_toml_leaves_the_share_limit() -> None:
     shell_lines = (shell("src/main.rs", line, 2) for line in range(10))
     lines, status = shared(*shell_lines, exceptions=entry("Cargo.toml", "api"))
-    assert lines[0].startswith("Cargo.toml: the shell makes 20 of 20")
+    assert next(iter(lines)).startswith("Cargo.toml: the shell makes 20 of 20")
     assert status == 1
 
 
@@ -290,3 +299,8 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
     lines, status, _ = outcome(*shell_lines)
     assert lines == ("shell makes 20 of 20 decisions",)
     assert status == 0
+
+
+def test_malformed_measurement_fails_the_shell_check() -> None:
+    with pytest.raises(DecodeError, match="DecisionRecord"):
+        _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))
