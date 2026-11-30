@@ -1,14 +1,13 @@
 import re
 from dataclasses import dataclass, field
-from itertools import starmap
 from pathlib import PurePosixPath
 from typing import TypedDict
 lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.config_data import toml_config, toml_entries, toml_table
-from checks.core.decoding import DecodeError, TomlValue
+from checks.core.config_data import toml_entries, toml_table
+from checks.core.decoding import DecodeError, TomlValue, decode_toml
 from checks.core.package_json import MANIFEST
 from checks.core.sides import language_of
 from checks.core.values import Inputs, matches, within
@@ -145,26 +144,31 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
 
 def load(text: str | None) -> Exceptions:
     try:
-        data = toml_config(text, ExceptionDocument, ExceptionDocument())
+        data = (
+            ExceptionDocument()
+            if text is None
+            else decode_toml(text, ExceptionDocument)
+        )
     except DecodeError as error:
         problem = Issue(
             EXCEPTIONS,
             f"invalid TOML: {error}; fix: correct the TOML where the error points",
         )
         return Exceptions(FrozenList(), FrozenList((problem,)))
-    parsed = FrozenList(
-        starmap(parse_entry, enumerate(data.get("exception", ())))
-    )
+    entries: FrozenList[ExceptionEntry] = FrozenList()
+    problems: FrozenList[Issue] = FrozenList()
+    for index, exception in enumerate(data.get("exception", ())):
+        result = parse_entry(index, exception)
+        if isinstance(result, Issue):
+            problems += (result,)
+        else:
+            entries += (result,)
     unknown = FrozenList(
         Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
         for key in data
         if key != "exception"
     )
-    return Exceptions(
-        FrozenList(item for item in parsed if isinstance(item, ExceptionEntry)),
-        FrozenList(item for item in parsed if isinstance(item, Issue))
-        + unknown,
-    )
+    return Exceptions(entries, problems + unknown)
 
 
 def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:

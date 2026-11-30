@@ -5,8 +5,8 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.config_data import toml_config, toml_entries, toml_table
-from checks.core.decoding import DecodeError, TomlValue
+from checks.core.config_data import toml_entries, toml_table
+from checks.core.decoding import DecodeError, TomlValue, decode_toml
 
 SUITES = "checks.toml"
 TIERS = FrozenList(("commit", "step", "release"))
@@ -184,7 +184,11 @@ def load(
     pinned: Sequence[str] = (),
 ) -> Suites:
     try:
-        data = toml_config(text, SuiteDocument, SuiteDocument())
+        data = (
+            SuiteDocument()
+            if text is None
+            else decode_toml(text, SuiteDocument)
+        )
     except DecodeError as error:
         problem = f"{SUITES}: {error}; fix: correct the TOML there"
         return Suites(FrozenList(), FrozenList((problem,)))

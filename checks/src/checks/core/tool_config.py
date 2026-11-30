@@ -403,11 +403,12 @@ def stryker_config_of(
     except DecodeError as error:
         detail = f"{path}: {error}"
         raise DecodeError(detail) from None
+    thresholds = fields.get("thresholds", {})
     return StrykerConfig(
         fields,
         FrozenList(fields.get("mutate", ())),
         fields.get("vitest", {}),
-        fields.get("thresholds", {}).get("break"),
+        thresholds.get("break"),
     )
 
 
