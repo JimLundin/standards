@@ -88,11 +88,13 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
 
 
 def python_finding_key(code: str, scope: str) -> ExceptionKey:
-    if code == SLOP:
-        return SlopKey(scope)
-    if code in STRUCTURE_CODES:
-        return StructureKey(code, scope)
-    return qualified_key(code, scope)
+    match code:
+        case _ if code == SLOP:
+            return SlopKey(scope)
+        case _ if code in STRUCTURE_CODES:
+            return StructureKey(code, scope)
+        case _:
+            return qualified_key(code, scope)
 
 
 def python_finding_label(code: str, scope: str) -> str:
@@ -235,9 +237,9 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
 def load(text: str | None) -> Exceptions:
     try:
         data = (
-            ExceptionDocument()
-            if text is None
-            else decode_toml(text, ExceptionDocument)
+            decode_toml(text, ExceptionDocument)
+            if text is not None
+            else ExceptionDocument()
         )
     except DecodeError as error:
         problem = Issue(

@@ -77,11 +77,13 @@ def test_tools_dispatch_to_each_tool() -> None:
 
 
 def test_slop_reads_stdin_and_accepts_an_empty_stream(
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
     assert request(("slop",), Inputs()).stdin
-    assert invoke(monkeypatch, capsysbinary, "slop") == (0, "All checks passed\n")
+    assert invoke(monkeypatch, capsysbinary, "slop") == (
+        0,
+        "All checks passed\n",
+    )
 
 
 def test_read_skips_missing_paths_and_directories(project: Path) -> None:

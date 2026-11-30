@@ -145,12 +145,17 @@ rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
 
 [[exception]]
+path = "src/checks/core/slop.py"
+rule = "unused"
+names = ["AstGrepRecord.ruleId"]
+reason = "ast-grep supplies ruleId in JSON, and the typed decoder reads it by its wire name"
+
+[[exception]]
 path = "src/checks/core/rust_config.py"
 rule = "unused"
 names = [
     "CargoLints.rust",
     "CargoEnvValue.force",
-    "CargoConfig.env",
     "MutantsConfig.exclude_globs",
     "MutantsConfig.exclude_re",
     "MutantsConfig.examine_globs",
