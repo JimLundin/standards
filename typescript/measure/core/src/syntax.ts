@@ -26,12 +26,22 @@ type Kind =
   | "switch"
   | "variable";
 
-interface Syntax {
-  readonly kind: Kind;
+interface Location {
   readonly name: string;
   readonly line: number;
-  readonly children: ReadonlyArray<Syntax>;
   readonly imported: boolean;
 }
+
+interface Property extends Location {
+  readonly kind: "property";
+  readonly children: readonly [receiver: Syntax, member: Syntax];
+}
+
+interface Other extends Location {
+  readonly kind: Exclude<Kind, "property">;
+  readonly children: ReadonlyArray<Syntax>;
+}
+
+type Syntax = Property | Other;
 
 export type { Kind, Syntax };

@@ -1,6 +1,8 @@
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
+import { plan } from "@standards/measure-core";
+import { TypeFlags } from "typescript/unstable/sync";
 import { measure } from "./measure.ts";
 
 interface Written {
@@ -290,5 +292,58 @@ describe("what a core export may reach", () => {
 
   it.effect("judges only the core's files", () =>
     reports({ ...effectful, layer: "shell", path: "packages/shell/src/effectful.ts" }, []),
+  );
+});
+
+const pureEffectDeclarations = [
+  "Data",
+  "Option",
+  "Result",
+  "Schema",
+  "http-api/HttpApi",
+  "http-api/HttpApiEndpoint",
+  "http-api/HttpApiError",
+  "http-api/HttpApiGroup",
+  "http-api/HttpApiMiddleware",
+  "http-api/HttpApiSchema",
+  "http-api/HttpApiSecurity",
+  "rpc/Rpc",
+  "rpc/RpcGroup",
+  "rpc/RpcMiddleware",
+  "rpc/RpcSchema",
+] as const;
+
+const readDeclaration = (declaration: string, name: string) =>
+  plan(
+    {
+      calls: 0,
+      constructs: 0,
+      flags: TypeFlags.Object,
+      id: 1,
+      origins: [{ name, path: `/project/node_modules/effect/dist/${declaration}.d.ts` }],
+      symbolFlags: 0,
+      tuple: false,
+    },
+    [],
+    false,
+  );
+
+describe("how the API reads Effect data and contracts", () => {
+  it.effect("reads only the type arguments of data and definition-only modules", () =>
+    Effect.sync(() => {
+      expect(
+        pureEffectDeclarations.map((declaration) => [
+          declaration,
+          readDeclaration(declaration, "Contract"),
+        ]),
+      ).toStrictEqual(pureEffectDeclarations.map((declaration) => [declaration, "arguments"]));
+    }),
+  );
+
+  it.effect("still reads members of client types", () =>
+    Effect.sync(() => {
+      expect(readDeclaration("http-api/HttpApiClient", "Client")).toBe("members");
+      expect(readDeclaration("rpc/RpcClient", "Client")).toBe("members");
+    }),
   );
 });

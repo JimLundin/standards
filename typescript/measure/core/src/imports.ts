@@ -11,7 +11,6 @@ interface Binding {
   readonly names: ReadonlyArray<string>;
 }
 
-const NONE = 0;
 const FIRST = 0;
 const NEXT = 1;
 const LAST = -1;
@@ -43,30 +42,19 @@ const imported = (declaration: Syntax): ReadonlyArray<Binding> =>
     .filter((child) => child.kind === "string")
     .flatMap((module) => declaration.children.flatMap((clause) => bound(clause, module.name)));
 
-const spelled = (node: Syntax): ReadonlyArray<string> => {
-  if (node.kind === "identifier") {
-    return node.imported ? [node.name] : [];
-  }
-  if (node.kind !== "property") {
-    return [];
-  }
-  const head = node.children.slice(FIRST, NEXT).flatMap((target) => spelled(target));
-  return head.length === NONE
-    ? []
-    : [...head, ...node.children.slice(LAST).map((name) => name.name)];
-};
-
 const bindings = (file: Syntax): ReadonlyArray<Binding> =>
-  file.children
-    .filter((child) => child.kind === "import")
-    .flatMap((declaration) => imported(declaration));
+  file.children.flatMap((declaration) => imported(declaration));
 
 const resolved = (known: ReadonlyArray<Binding>, node: Syntax): Reference | undefined => {
-  const [local, ...rest] = spelled(node);
-  const binding = known.find((each) => each.local === local);
-  return binding === undefined
-    ? undefined
-    : { module: binding.module, path: [...binding.names, ...rest] };
+  if (node.kind === "property") {
+    const [receiver, member] = node.children;
+    const reference = resolved(known, receiver);
+    return reference === undefined
+      ? undefined
+      : { module: reference.module, path: [...reference.path, member.name] };
+  }
+  const binding = node.imported ? known.find((each) => each.local === node.name) : undefined;
+  return binding === undefined ? undefined : { module: binding.module, path: binding.names };
 };
 
 const refersTo = (reference: Reference, { module, path }: Reference): boolean =>
