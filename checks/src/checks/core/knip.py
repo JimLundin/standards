@@ -99,12 +99,10 @@ def validated_fields(source: Mapping[str, JsonValue]) -> KnipFields:
 
 
 def config_of(texts: Mapping[str, str]) -> Config:
-    path = next(
-        (path for path in CONFIGS if path in texts), next(iter(CONFIGS))
-    )
-    source = texts.get(path)
-    if source is None:
-        return Config(path, KnipFields())
+    path = next((path for path in CONFIGS if path in texts), None)
+    if path is None:
+        return Config(next(iter(CONFIGS)), KnipFields())
+    source = required(texts, path)
     decode = decode_jsonc if path.endswith(".jsonc") else decode_json
     try:
         raw = decode(source, dict[str, JsonValue])
@@ -120,14 +118,16 @@ def patterns(value: str | Sequence[str]) -> FrozenList[str]:
 
 
 def shown(value: JsonValue) -> FrozenList[str]:
-    if isinstance(value, str):
-        return FrozenList((value,))
-    if isinstance(value, list):
-        return FrozenList(
-            item if isinstance(item, str) else json.dumps(item)
-            for item in value
-        )
-    return FrozenList((json.dumps(value),))
+    match value:
+        case str():
+            return FrozenList((value,))
+        case list():
+            return FrozenList(
+                item if isinstance(item, str) else json.dumps(item)
+                for item in value
+            )
+        case _:
+            return FrozenList((json.dumps(value),))
 
 
 def problem(
@@ -147,6 +147,15 @@ def problem(
     return None
 
 
+def workspace_refusals(
+    where: str, workspaces: JsonValue, files: Sequence[str]
+) -> Iterator[Refusal]:
+    for name, workspace in json_table(workspaces).items():
+        yield from scope_refusals(
+            f"{where}.{name}.", json_table(workspace), (ENTRY,), name, files
+        )
+
+
 def scope_refusals(
     where: str,
     scope: Mapping[str, JsonValue],
@@ -156,14 +165,7 @@ def scope_refusals(
 ) -> Iterator[Refusal]:
     for key, value in scope.items():
         if key == WORKSPACES and key in declared:
-            for name, workspace in json_table(value).items():
-                yield from scope_refusals(
-                    f"{where}{key}.{name}.",
-                    json_table(workspace),
-                    (ENTRY,),
-                    name,
-                    files,
-                )
+            yield from workspace_refusals(f"{where}{key}", value, files)
         elif key not in declared or key == ENTRY:
             yield from (
                 Refusal(f"{where}{key}", pattern, *found)
@@ -290,6 +292,7 @@ def declared_entries(
     config: KnipFields, manifest: PackageManifest
 ) -> dict[str, JsonValue]:
     workspaces = config.get("workspaces", {})
+    root = workspaces.get(ROOT, {})
     return {
         **{pattern: {ENTRY: []} for pattern in listed(manifest)},
         **{
@@ -299,7 +302,7 @@ def declared_entries(
         ROOT: {
             ENTRY: [
                 *patterns(config.get("entry", ())),
-                *patterns(workspaces.get(ROOT, {}).get("entry", ())),
+                *patterns(root.get("entry", ())),
             ]
         },
     }

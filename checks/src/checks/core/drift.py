@@ -193,11 +193,13 @@ def ruff_drift(standard: Ruff, project: Ruff) -> Iterator[Issue]:
             standard_files.get(glob, []),
         )
     banned = "flake8-tidy-imports"
+    standard_tidy = standard_lint.get(banned, {})
+    project_tidy = project_lint.get(banned, {})
     yield from missing(
         path,
         f"{key}.{banned}.banned-api",
-        FrozenList(standard_lint.get(banned, {}).get("banned-api", {})),
-        FrozenList(project_lint.get(banned, {}).get("banned-api", {})),
+        FrozenList(standard_tidy.get("banned-api", {})),
+        FrozenList(project_tidy.get("banned-api", {})),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
     yield from present(path, project_lint, hidden, key)
@@ -420,6 +422,29 @@ def overridden(lints: Mapping[str, Lint], value: Lint) -> bool:
     )
 
 
+def rust_lint_problem(
+    key: str, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
+) -> Iterator[Issue]:
+    needed = RANKS.get(level(value), ALLOW_RANK)
+    current = RANKS.get(level(setting)) if setting is not None else None
+    if needed == ALLOW_RANK and (
+        setting is None or current != needed or overridden(actual, setting)
+    ):
+        yield drift(
+            "Cargo.toml",
+            key,
+            f"{key} is stricter than the standard's `allow`",
+            "set it to `allow`, at a priority no lower than any stricter entry",
+        )
+    elif current is None or current < needed:
+        yield drift(
+            "Cargo.toml",
+            key,
+            f"{key} is weaker than `{level(value)}`",
+            f"set it to `{level(value)}`",
+        )
+
+
 def rust_lint_drift(
     standard: CargoLints, project: CargoLints
 ) -> Iterator[Issue]:
@@ -429,27 +454,9 @@ def rust_lint_drift(
     ):
         key = f"lints.{group}"
         for name, value in wanted.items():
-            needed = RANKS.get(level(value), ALLOW_RANK)
-            setting = actual.get(name)
-            current = None if setting is None else RANKS.get(level(setting))
-            if needed == ALLOW_RANK and (
-                setting is None
-                or current != needed
-                or overridden(actual, setting)
-            ):
-                yield drift(
-                    "Cargo.toml",
-                    f"{key}.{name}",
-                    f"{key}.{name} is stricter than the standard's `allow`",
-                    "set it to `allow`, at a priority no lower than any stricter entry",
-                )
-            elif current is None or current < needed:
-                yield drift(
-                    "Cargo.toml",
-                    f"{key}.{name}",
-                    f"{key}.{name} is weaker than `{level(value)}`",
-                    f"set it to `{level(value)}`",
-                )
+            yield from rust_lint_problem(
+                f"{key}.{name}", value, actual.get(name), actual
+            )
         yield from (
             drift(
                 "Cargo.toml",
@@ -599,23 +606,25 @@ def js_plugins(config: OxlintConfig) -> FrozenList[str]:
 
 
 def option_names(option: JsonValue) -> Iterator[str]:
-    if isinstance(option, str):
-        yield option
-    elif isinstance(option, dict):
-        name = option.get("name")
-        if isinstance(name, str):
-            yield name
-        paths = option.get("paths")
-        if isinstance(paths, list):
-            for path in paths:
-                yield from option_names(path)
+    match option:
+        case str():
+            yield option
+        case dict():
+            if isinstance(name := option.get("name"), str):
+                yield name
+            if isinstance(paths := option.get("paths"), list):
+                yield from (
+                    name for path in paths for name in option_names(path)
+                )
+
+        case _:
+            return
 
 
 def restricted(value: RuleSetting | None) -> FrozenList[str]:
-    if not isinstance(value, list):
-        return FrozenList()
+    options = value[1:] if isinstance(value, list) else []
     return FrozenList(
-        name for option in value[1:] for name in option_names(option)
+        name for option in options for name in option_names(option)
     )
 
 

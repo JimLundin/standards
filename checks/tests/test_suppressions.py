@@ -52,6 +52,8 @@ def found(
         "# fmt: skip",
         "# isort: skip",
         "# NOQA",
+        "# scbc ignore[for-range-len]",
+        "# scbc boundary",
     ],
 )
 def test_python_markers_find_suppressions(comment: str) -> None:
@@ -63,6 +65,8 @@ def test_python_markers_find_suppressions(comment: str) -> None:
     "text",
     [
         'x = "# noqa"\n',
+        'x = "# scbc boundary"\n',
+        "scbc = 1\n",
         "# noqanot\n",
         "# a plain comment\n",
         "# pragma: no branch\n",
@@ -245,6 +249,8 @@ def test_rust_attribute_lines_count_from_the_start() -> None:
         ("a.py", "# pragma: no mutate", "mutmut"),
         ("a.py", "# fmt: skip", "ruff format"),
         ("a.py", "# isort: skip", "ruff"),
+        ("a.py", "# scbc ignore[for-range-len]", "scb-check"),
+        ("a.py", "# scbc boundary", "scb-check"),
         ("a.ts", "// @ts-expect-error", "tsc"),
         ("a.ts", "// Stryker disable all", "Stryker"),
         ("a.ts", "/* c8 ignore next */", "coverage"),

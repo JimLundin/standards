@@ -8,8 +8,12 @@ from checks.core.exceptions import (
     ExceptionEntry,
     Exceptions,
     Issue,
+    PythonExceptionKey,
+    SlopKey,
+    StructureKey,
     kind,
     load,
+    read_python_key,
     validate,
 )
 from checks.core.exceptions import parse_entry as parse_fields
@@ -35,6 +39,9 @@ def exceptions_for(excepted: str) -> Exceptions:
         ("PUR001:attrs", "PUR001:attrs.x", "src/a.py"),
         ("api", "api", "src/lib.rs"),
         ("shell", "shell", "src/main.rs"),
+        ("STR002", "STR002:Class.method", "src/a.py"),
+        ("STR002:Class.method", "STR002:Class.method", "src/a.py"),
+        ("slop:for-range-len", "slop:for-range-len", "src/a.py"),
     ],
 )
 def test_an_exception_covers_its_rule_in_matching_paths(
@@ -55,6 +62,10 @@ def test_an_exception_covers_its_rule_in_matching_paths(
         ("PUR001:attrs", "PUR001:attrs", "tests/a.py"),
         ("shell", "api", "src/lib.rs"),
         ("api", "shell", "src/lib.rs"),
+        ("STR002:f", "STR002:g", "src/a.py"),
+        ("STR002:f", "STR002:f.inner", "src/a.py"),
+        ("STR002:f", "STR001:f", "src/a.py"),
+        ("STR002:f", "STR002", "src/a.py"),
     ],
 )
 def test_an_exception_leaves_other_rules_and_paths(
@@ -264,6 +275,18 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("python", "PUR001:", "ruff"),
         ("python", "unused", "unused"),
         ("typescript", "unused", "unused"),
+        ("python", "slop:for-range-len", "slop"),
+        ("python", "STR001", "structure"),
+        ("python", "STR002", "structure"),
+        ("python", "STR002:Class.method", "structure"),
+        ("python", "STR002:", ""),
+        ("python", "STR01", ""),
+        ("python", "slop:", ""),
+        ("python", "slop:bogus.rule", ""),
+        ("python", "slop", ""),
+        ("python", "STR002:C..method", ""),
+        ("python", "simplify-boolean-expression", "ruff"),
+        ("rust", "slop:for-range-len", ""),
         ("python", "E501", "ruff"),
         ("rust", "clippy::shadow_reuse", "attribute"),
         ("rust", "dead_code", "attribute"),
@@ -290,3 +313,67 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
     assert kind(language, rule) == expected
+
+
+def test_python_rules_validate_against_their_definitions() -> None:
+    rules = (
+        "slop:for-range-len",
+        "slop:no-such-rule",
+        "STR001",
+        "STR002:Class.method",
+        "STR009",
+    )
+    exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
+    defined = (SlopKey("for-range-len"),)
+    issues = validate("python", exceptions, ("src/a.py",), (), defined)
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/a.py, slop:no-such-rule)",
+            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
+        ),
+        Issue(
+            "exceptions.toml (src/a.py, STR009)",
+            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("STR001", StructureKey("STR001")),
+        ("STR001:A.method", StructureKey("STR001", "A.method")),
+        ("STR002", StructureKey("STR002")),
+        ("STR002:A.method", StructureKey("STR002", "A.method")),
+        ("slop:for-range-len", SlopKey("for-range-len")),
+    ],
+)
+def test_python_exception_keys_round_trip(
+    text: str, key: PythonExceptionKey
+) -> None:
+    assert read_python_key(text) == key
+    assert key.written() == text
+
+
+def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
+    loaded = load(
+        entry("src/qualified.py", "STR001:C.method")
+        + entry("src/file_wide.py", "STR002")
+        + entry("src/matcher.py", "slop:for-range-len")
+    )
+    assert loaded.covers(StructureKey("STR001", "C.method"), "src/qualified.py")
+    assert not loaded.covers(
+        StructureKey("STR001", "C.method.inner"), "src/qualified.py"
+    )
+    assert not loaded.covers(
+        StructureKey("STR002", "C.method"), "src/qualified.py"
+    )
+    assert loaded.covers(StructureKey("STR002", "f"), "src/file_wide.py")
+    assert loaded.covers(StructureKey("STR002", "f.inner"), "src/file_wide.py")
+    assert not loaded.covers(StructureKey("STR002", "f"), "src/other.py")
+    assert loaded.covers(SlopKey("for-range-len"), "src/matcher.py")
+    assert not loaded.covers(SlopKey("other-rule"), "src/matcher.py")
+
+
+def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
+    assert not exceptions_for("STR001").covers("STR001:", "src/a.py")

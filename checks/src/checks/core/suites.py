@@ -118,6 +118,19 @@ def tool_problems(
     )
 
 
+def command_problems(where: str, command: str | None) -> Iterator[str]:
+    if command is None or not command.strip():
+        yield (
+            f"{where} has no command; fix: set `command` to the line that"
+            " runs the suite"
+        )
+    elif "\n" in command or "\t" in command:
+        yield (
+            f"{where} command spans lines or holds tabs; fix: write it on one"
+            " line without tabs, or move it into a script"
+        )
+
+
 def suite_problems(
     where: str,
     fields: SuiteFields,
@@ -135,16 +148,7 @@ def suite_problems(
             f"{where} has no name of lowercase letters, digits and -; fix: set"
             ' `name`, such as `name = "ip-scrub"`'
         )
-    if command is None or not command.strip():
-        yield (
-            f"{where} has no command; fix: set `command` to the line that"
-            " runs the suite"
-        )
-    elif "\n" in command or "\t" in command:
-        yield (
-            f"{where} command spans lines or holds tabs; fix: write it on one"
-            " line without tabs, or move it into a script"
-        )
+    yield from command_problems(where, command)
     yield from tool_problems(where, fields.get("tools", ()), pinned)
     whens = fields.get("when") or ()
     if not whens:
@@ -196,9 +200,9 @@ def load(
 ) -> Suites:
     try:
         data = (
-            SuiteDocument()
-            if text is None
-            else decode_toml(text, SuiteDocument)
+            decode_toml(text, SuiteDocument)
+            if text is not None
+            else SuiteDocument()
         )
     except DecodeError as error:
         problem = f"{SUITES}: {error}; fix: correct the TOML there"

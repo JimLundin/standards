@@ -1,6 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered import FrozenList
 
 from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
@@ -18,6 +19,7 @@ UNTRACKED = (
 )
 STALE = "matches no drift; fix: remove the entry"
 UNKNOWN = "unknown rule for rust; fix: name a rule the rust checks print, or remove the entry"
+UNKNOWN_PYTHON = "unknown rule for python; fix: name a rule the python checks print, or remove the entry"
 
 
 def test_request_lists_project_then_standard_files() -> None:
@@ -201,6 +203,60 @@ def test_a_resolved_config_s_file_may_hold_an_equals_sign() -> None:
     paths = request(("typescript", STD, *resolved), Inputs()).paths
     *_, last_path = paths
     assert last_path == "/logs/a=b.json"
+
+
+def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
+        + entry("src/a.py", "STR001")
+        + entry("src/a.py", "slop:no-such-rule")
+        + entry("src/b.py", "slop:for-range-len")
+    }
+    paths = request(("python", STD, "src/a.py"), inputs(texts)).paths
+    assert paths[-2:] == (
+        f"{STD}/python/slop/rules/for-range-len.yml",
+        f"{STD}/python/slop/rules/no-such-rule.yml",
+    )
+
+
+@pytest.mark.parametrize(
+    "rule_id", ["for-range-len", "'for-range-len'", '"for-range-len"']
+)
+def test_policy_validates_slop_and_structure_rules_against_their_definitions(
+    rule_id: str,
+) -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
+        + entry("src/a.py", "slop:no-such-rule")
+        + entry("src/a.py", "STR001")
+        + entry("src/a.py", "STR002:Class.method")
+        + entry("src/a.py", "STR009"),
+        "src/a.py": "x = 1\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
+    }
+    outcome = run(("python", STD, "src/a.py"), inputs(texts))
+    assert lines(outcome) == (
+        f"exceptions.toml (src/a.py, slop:no-such-rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, STR009): {UNKNOWN_PYTHON}",
+        "Found 2 issues",
+    )
+
+
+def test_policy_validates_slop_and_structure_paths() -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
+        + entry("src/a.py", "STR001")
+        + entry("gone.py", "slop:for-range-len")
+        + entry("gone.py", "STR002"),
+        "src/a.py": "x = 1\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": "id: for-range-len\n",
+    }
+    outcome = run(("python", STD, "src/a.py"), inputs(texts))
+    assert lines(outcome) == (
+        f"exceptions.toml (gone.py, slop:for-range-len): {UNTRACKED}",
+        f"exceptions.toml (gone.py, STR002): {UNTRACKED}",
+        "Found 2 issues",
+    )
 
 
 def test_policy_ignores_attributes_outside_rust() -> None:
@@ -516,4 +572,42 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
             f"exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a): {STALE}"
         ),
         "Found 1 issues",
+    )
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "id: another-rule\n",
+        'id: "another-rule"\n',
+        "id: [for-range-len\n",
+        "id: 1\n",
+    ],
+)
+def test_policy_rejects_a_slop_definition_without_the_excepted_id(
+    definition: str,
+) -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.py", "slop:for-range-len"),
+        "src/a.py": "x = 1\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": definition,
+    }
+    assert lines(run(("python", STD, "src/a.py"), inputs(texts))) == (
+        f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
+        "Found 1 issues",
+    )
+
+
+def test_policy_rejects_malformed_reserved_python_keys() -> None:
+    notes = {
+        "exceptions.toml": entry("src/a.py", "STR001:")
+        + entry("src/a.py", "slop:bogus.rule")
+        + entry("src/a.py", "E501")
+        + entry("src/a.py", "simplify-boolean-expression"),
+        "src/a.py": "x = 1\n",
+    }
+    assert lines(run(("python", STD, "src/a.py"), inputs(notes))) == (
+        f"exceptions.toml (src/a.py, STR001:): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, slop:bogus.rule): {UNKNOWN_PYTHON}",
+        "Found 2 issues",
     )

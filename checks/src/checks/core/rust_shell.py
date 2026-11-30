@@ -111,22 +111,24 @@ def measured(
 ) -> Function | Failure:
     record = decode_json(line, DecisionRecord)
     path = relative(record.path, root)
-    if record.error is not None:
-        return Failure(path, record.error)
-    if (
-        record.line is None
-        or record.function is None
-        or record.decisions is None
-    ):
-        raise MissingMeasurementsError(path)
-    return Function(
-        path,
-        record.line,
-        record.function,
-        record.decisions,
-        roots.get(record.root, False),
-        Role.SHELL_FUNCTION,
-    )
+    match record:
+        case DecisionRecord(error=str() as error):
+            return Failure(path, error)
+        case DecisionRecord(
+            line=int() as number,
+            function=str() as name,
+            decisions=int() as count,
+        ):
+            return Function(
+                path,
+                number,
+                name,
+                count,
+                roots.get(record.root, False),
+                Role.SHELL_FUNCTION,
+            )
+        case _:
+            raise MissingMeasurementsError(path)
 
 
 def records(

@@ -6,6 +6,7 @@ requires-python = ">=3.15"
 dependencies = [
     "ordered",
     "pydantic>=2.13",
+    "pyyaml>=6.0.3",
     "tomli-w>=1.2",
     "tree-sitter>=0.27.0",
     "tree-sitter-rust>=0.24.2",
@@ -20,7 +21,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ruff", "basedpyright", "vulture", "import-linter",
-    "pytest", "coverage", "hypothesis",
+    "pytest", "coverage", "hypothesis", "types-pyyaml",
     "mutmut; sys_platform != 'win32'",  # mutmut needs WSL on Windows
 ]
 

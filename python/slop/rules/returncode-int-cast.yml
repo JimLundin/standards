@@ -1,0 +1,8 @@
+id: returncode-int-cast
+language: python
+severity: warning
+message: int(proc.returncode) - returncode is already int
+metadata:
+  category: slop
+rule:
+  pattern: int($X.returncode)

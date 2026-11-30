@@ -1,13 +1,21 @@
 import ast
 import re
-from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
 from checks.core.pyproject import load_pyproject
+from checks.core.python_source import (
+    Finding,
+    Source,
+    name_of,
+    parameters,
+    reported,
+    resolve,
+    source,
+    unquoted,
+)
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -116,25 +124,6 @@ ONLY_DATA = (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class Source:
-    module: str
-    package: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Finding:
-    line: int
-    column: int
-    rule: str
-    message: str
-
-    @property
-    def code(self) -> str:
-        code, _, _ = self.rule.partition(":")
-        return code
-
-
 def core_modules(pyproject: str | None) -> FrozenList[str]:
     contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
@@ -144,25 +133,6 @@ def core_modules(pyproject: str | None) -> FrozenList[str]:
         for container in contract.containers
         for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
-
-
-def source(path: str) -> Source:
-    parts = PurePosixPath(path).with_suffix("").parts
-    first, *rest = parts or ("",)
-    relative = rest if first == "src" else parts
-    *parents, last = relative or ("",)
-    package = last == "__init__"
-    return Source(".".join(parents if package else relative), package=package)
-
-
-def resolve(node: ast.ImportFrom, origin: Source) -> str:
-    if node.level == 0:
-        return str(node.module)
-    parent, _, _ = origin.module.rpartition(".")
-    base = origin.module if origin.package else parent
-    for _ in range(node.level - 1):
-        base, _, _ = base.rpartition(".")
-    return ".".join(part for part in (base, node.module) if part)
 
 
 def imported(
@@ -188,12 +158,13 @@ def import_findings(
         Finding(
             node.lineno,
             node.col_offset,
-            f"PUR001:{name}",
+            "PUR001",
             (
                 f"the core imports `{name}`; fix: import it in the shell and"
                 f" pass its results into the core, or, if `{name}` is pure, a"
                 f" `PUR001:{name}` exception with its reason"
             ),
+            scope=name,
         )
         for node, name, members in imported(tree, origin)
         if not within(name, (*PURE_MODULES, *cores))
@@ -216,22 +187,21 @@ def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
     )
 
 
-def base_name(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Attribute):
-        return node.attr
-    return node.id if isinstance(node, ast.Name) else None
-
-
 def ports(tree: ast.Module) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         node.name
         for node in ast.walk(tree)
         if isinstance(node, ast.ClassDef)
         and (
-            any(base_name(base) in PORT_BASES for base in node.bases)
+            any(
+                isinstance(base, ast.Name | ast.Attribute)
+                and name_of(base) in PORT_BASES
+                for base in node.bases
+            )
             or any(
                 keyword.arg == "metaclass"
-                and base_name(keyword.value) == "ABCMeta"
+                and isinstance(keyword.value, ast.Name | ast.Attribute)
+                and name_of(keyword.value) == "ABCMeta"
                 for keyword in node.keywords
             )
         )
@@ -242,14 +212,14 @@ def names(annotation: ast.expr | None) -> Iterator[str]:
     if annotation is None:
         return
     for node in ast.walk(annotation):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            try:
-                yield from names(ast.parse(node.value, mode="eval").body)
-            except SyntaxError:
-                continue
-        name = base_name(node)
-        if name:
-            yield name
+        match node:
+            case ast.Constant(value=str() as text):
+                for parsed in unquoted(text):
+                    yield from names(parsed)
+            case ast.Name(id=name) | ast.Attribute(attr=name):
+                yield name
+            case _:
+                pass
 
 
 def is_public(name: str) -> bool:
@@ -258,13 +228,8 @@ def is_public(name: str) -> bool:
     )
 
 
-def parameters(node: ast.FunctionDef) -> Iterator[ast.expr | None]:
-    arguments = node.args
-    every = (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)
-    yield from (argument.annotation for argument in every)
-    for extra in (arguments.vararg, arguments.kwarg):
-        if extra is not None:
-            yield extra.annotation
+def parameter_annotations(node: ast.FunctionDef) -> Iterator[ast.expr | None]:
+    yield from (argument.annotation for argument in parameters(node.args))
 
 
 def bounds(node: ast.FunctionDef | ast.ClassDef) -> Iterator[ast.expr | None]:
@@ -273,22 +238,33 @@ def bounds(node: ast.FunctionDef | ast.ClassDef) -> Iterator[ast.expr | None]:
             yield parameter.bound
 
 
+type ApiInput = tuple[str, ast.stmt, Iterator[ast.expr | None]]
+
+
 def api_inputs(
     body: Sequence[ast.stmt], *, in_class: bool = False
-) -> Iterator[tuple[str, ast.stmt, Iterator[ast.expr | None]]]:
+) -> Iterator[ApiInput]:
     for node in body:
-        if isinstance(node, ast.FunctionDef) and is_public(node.name):
-            yield node.name, node, iter((*parameters(node), *bounds(node)))
-        elif isinstance(node, ast.ClassDef) and is_public(node.name):
-            yield node.name, node, bounds(node)
-            yield from api_inputs(node.body, in_class=True)
-        elif (
-            in_class
-            and isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and is_public(node.target.id)
-        ):
-            yield node.target.id, node, iter((node.annotation,))
+        yield from api_input(node, in_class=in_class)
+
+
+def api_input(node: ast.stmt, *, in_class: bool) -> Iterator[ApiInput]:
+    if isinstance(node, ast.FunctionDef) and is_public(node.name):
+        yield (
+            node.name,
+            node,
+            iter((*parameter_annotations(node), *bounds(node))),
+        )
+    elif isinstance(node, ast.ClassDef) and is_public(node.name):
+        yield node.name, node, bounds(node)
+        yield from api_inputs(node.body, in_class=True)
+    elif (
+        in_class
+        and isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and is_public(node.target.id)
+    ):
+        yield node.target.id, node, iter((node.annotation,))
 
 
 def api_findings(
@@ -337,11 +313,7 @@ def check(
             *builtin_findings(tree),
             *api_findings(tree, local_ports),
         )
-        yield from (
-            f"{path}:{finding.line}:{finding.column + 1}: {finding.code} {finding.message}"
-            for finding in sorted(findings, key=lambda f: (f.line, f.column))
-            if not exceptions.covers(finding.rule, path)
-        )
+        yield from reported(path, findings, exceptions)
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:

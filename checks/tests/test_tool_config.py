@@ -10,6 +10,7 @@ from checks.core.decoding import (
     decode_json,
     decode_toml,
 )
+from checks.core.pyproject import Ruff
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Outcome, Request, matches, required
 from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
@@ -83,8 +84,9 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
 
 def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     (line,) = lines(run(("ruff-config",), inputs(texts)))
-    config = decode_toml(line, dict[str, dict[str, dict[str, list[str]]]])
-    ignores = required(required(config, "lint"), "extend-per-file-ignores")
+    config = decode_toml(line, Ruff)
+    lint = config.get("lint", {})
+    ignores = lint.get("extend-per-file-ignores", {})
     return {glob: FrozenList(rules) for glob, rules in ignores.items()}
 
 
@@ -95,6 +97,8 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", "T201")
         + entry("a.py", "IMM001")
         + entry("a.py", "unused")
+        + entry("a.py", "slop:for-range-len")
+        + entry("a.py", "STR001")
     }
     ignores = ruff_ignores(texts)
     assert required(ignores, "a.py") == ("E501", "T201")

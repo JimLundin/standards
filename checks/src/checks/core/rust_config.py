@@ -75,7 +75,8 @@ def cargo_lints(source: str | None) -> CargoLints:
 
 def proptest_cases(source: str | None) -> int | None:
     config = decode_toml(source or "", CargoConfig)
-    setting = config.get("env", CargoEnv()).get("PROPTEST_CASES")
+    env = config.get("env", CargoEnv())
+    setting = env.get("PROPTEST_CASES")
     value = setting.get("value") if isinstance(setting, dict) else setting
     if value is None:
         return None

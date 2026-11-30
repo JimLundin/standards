@@ -129,9 +129,9 @@ def package_of(payload: PackagePayload) -> CargoPackage:
 
 def read_metadata(source: str | None) -> CargoMetadata:
     payload = (
-        MetadataPayload()
-        if source is None
-        else decode_json(source, MetadataPayload)
+        decode_json(source, MetadataPayload)
+        if source is not None
+        else MetadataPayload()
     )
     return CargoMetadata(
         payload.workspace_root,
@@ -249,10 +249,13 @@ def cargo_records(lines: Sequence[str]) -> Iterator[Artifact | CompilerMessage]:
             reason = decode_json(line, CargoRecord).reason
         except DecodeError:
             continue
-        if reason == "compiler-artifact":
-            yield decode_json(line, Artifact)
-        elif reason == "compiler-message":
-            yield decode_json(line, CompilerMessage)
+        match reason:
+            case "compiler-artifact":
+                yield decode_json(line, Artifact)
+            case "compiler-message":
+                yield decode_json(line, CompilerMessage)
+            case _:
+                pass
 
 
 def owner(file: str, packages: Sequence[Package]) -> Package | None:

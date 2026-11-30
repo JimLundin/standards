@@ -81,11 +81,12 @@ def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     (path,) = arguments
     manifest = load_package_json(required(inputs.texts, path))
-    version = manifest.get("version")
-    if version is None:
-        message = f"{path}: missing version"
-        return Outcome(FrozenList((message,)), status=1)
-    return listing((version,))
+    match manifest:
+        case {"version": version}:
+            return listing((version,))
+        case _:
+            message = f"{path}: missing version"
+            return Outcome(FrozenList((message,)), status=1)
 
 
 def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -424,9 +425,9 @@ def stryker_config_of(
 ) -> StrykerConfig:
     try:
         fields = (
-            StrykerFields()
-            if text is None
-            else decode_json(text, StrykerFields)
+            decode_json(text, StrykerFields)
+            if text is not None
+            else StrykerFields()
         )
     except DecodeError as error:
         detail = f"{path}: {error}"

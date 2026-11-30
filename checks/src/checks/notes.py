@@ -35,22 +35,25 @@ def record(directory: str, passes: Sequence[str]) -> FrozenList[str]:
 
 
 def fetch(directory: str) -> bool:
-    if not has_origin(directory):
-        return True
-    if git(directory, "fetch", "origin", f"+{REF}:{FETCHED}").returncode:
-        return False
+    refspec = f"+{REF}:{FETCHED}"
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    return git(directory, *merge).returncode == 0
+    return not has_origin(directory) or (
+        git(directory, "fetch", "origin", refspec).returncode == 0
+        and git(directory, *merge).returncode == 0
+    )
+
+
+def pushed(directory: str) -> bool:
+    landed = git(directory, "push", "origin", REF).returncode == 0
+    if not landed:
+        _ = fetch(directory)
+    return landed
 
 
 def push(directory: str) -> bool:
-    if not has_origin(directory):
-        return True
-    for _ in range(PUSH_ATTEMPTS):
-        if git(directory, "push", "origin", REF).returncode == 0:
-            return True
-        _ = fetch(directory)
-    return False
+    return not has_origin(directory) or any(
+        pushed(directory) for _ in range(PUSH_ATTEMPTS)
+    )
 
 
 def run(arguments: Sequence[str], directory: str) -> Outcome:

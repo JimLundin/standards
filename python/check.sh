@@ -16,6 +16,7 @@ versions=(
 	"--tool=unused=${pins[VULTURE]}"
 	"--tool=unused-tests=${pins[VULTURE]}"
 	"--tool=imports=${pins[IMPORT_LINTER]}"
+	"--tool=slop=${pins[AST_GREP]}"
 )
 release_versions
 # The Python uv resolves for the project, at the pin, as every check runs it.
@@ -24,7 +25,7 @@ if [ -f uv.lock ]; then
 	python=$(uv run --frozen -q python -V 2>&1)
 fi
 units "--toolchain=$(uv --version 2>&1) $python" "${versions[@]}" \
-	--project=exceptions,format,lint,types,test,test-release,immutability,purity,unused,unused-tests,imports,mutation,duplication,volume \
+	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,mutation,duplication,volume \
 	--side=unused=sources --side=unused-tests=tests
 
 ruff_config=(--config "$config")
@@ -73,6 +74,16 @@ measured() {
 		uv run --frozen -q python -m coverage report
 }
 
+slop_findings() {
+	if ((${#sources[@]} == 0)); then
+		checks slop </dev/null
+		return
+	fi
+	uvx -q --from "ast-grep-cli==${pins[AST_GREP]}" ast-grep scan \
+		--config "$(native "$standards/slop/sgconfig.yml")" \
+		--json=stream --include-metadata -- "${sources[@]}" | checks slop
+}
+
 covered() {
 	echo "$(summed 'passed|failed|errors?' "$1"); coverage $(last '[0-9]+%' "$1")"
 }
@@ -117,6 +128,10 @@ unit immutability "last 'Found [0-9]+ issues|All checks passed'" \
 	checks immutability "${sources[@]}"
 unit purity "last 'Found [0-9]+ issues|All checks passed'" \
 	checks purity "${sources[@]}"
+tools_of[slop]=uvx
+unit slop "last 'Found [0-9]+ issues|All checks passed'" slop_findings
+unit structure "last 'Found [0-9]+ issues|All checks passed'" \
+	checks structure "${sources[@]}"
 if ((${#source_files[@]} > 0)); then
 	unit unused "count ': unused ' findings" \
 		checks vulture --side=sources "${sources[@]}"

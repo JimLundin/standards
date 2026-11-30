@@ -12,6 +12,8 @@ from checks.core.exceptions import (
     Issue,
     exceptions_in,
     kind,
+    slop_definitions,
+    slop_rule_files,
     validate,
 )
 from checks.core.record_formats import record_format_issues
@@ -84,16 +86,22 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
     return Snapshot(FrozenList(files), project, shared, resolved)
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     language, standards, *files = operands(arguments)
     shared = (
         f"{standards}/{path}" for path in required(STANDARD_FILES, language)
+    )
+    definitions = (
+        slop_rule_files(standards, exceptions_in(inputs)).values()
+        if language == "python"
+        else ()
     )
     return Request(
         FrozenList((
             *project_paths(language, files),
             *shared,
             *resolved_files(arguments).values(),
+            *definitions,
         ))
     )
 
@@ -137,7 +145,7 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    language, *_ = operands(arguments)
+    language, standards, *_ = operands(arguments)
     snapshot = snapshot_of(arguments, inputs)
     exceptions = exceptions_in(inputs)
     parsed = sources(language, snapshot.project)
@@ -155,8 +163,13 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if language == "rust"
         else ()
     )
+    slop = (
+        slop_definitions(slop_rule_files(standards, exceptions), inputs.texts)
+        if language == "python"
+        else ()
+    )
     issues = (
-        *validate(language, exceptions, snapshot.files, attributes),
+        *validate(language, exceptions, snapshot.files, attributes, slop),
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),

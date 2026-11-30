@@ -20,6 +20,11 @@ reason = "the type adapter decodes and validates in-memory data at the input bou
 
 [[exception]]
 path = "src/checks/core/decoding.py"
+rule = "PUR001:yaml"
+reason = "the YAML parser reads an in-memory ast-grep definition before its schema is validated"
+
+[[exception]]
+path = "src/checks/core/decoding.py"
 rule = "PUR003"
 reason = "the decoding boundary takes a declared Python type to validate incoming records"
 
@@ -145,12 +150,17 @@ rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
 
 [[exception]]
+path = "src/checks/core/slop.py"
+rule = "unused"
+names = ["AstGrepRecord.ruleId"]
+reason = "ast-grep supplies ruleId in JSON, and the typed decoder reads it by its wire name"
+
+[[exception]]
 path = "src/checks/core/rust_config.py"
 rule = "unused"
 names = [
     "CargoLints.rust",
     "CargoEnvValue.force",
-    "CargoConfig.env",
     "MutantsConfig.exclude_globs",
     "MutantsConfig.exclude_re",
     "MutantsConfig.examine_globs",
@@ -171,3 +181,23 @@ names = [
     "Scope.excludeFiles",
 ]
 reason = "the test decoder reads these fields by name when validating Oxlint overrides"
+
+[[exception]]
+path = "src/checks/core/attribution.py"
+rule = "slop:long-tuple-unpacking"
+reason = "the command's positional operands, named once where its argv is read; a record type for them would only rename the same five values"
+
+[[exception]]
+path = "src/checks/core/cargo.py"
+rule = "slop:dataclass-count-explosion"
+reason = "Cargo metadata and diagnostic messages have distinct wire contracts. Each declared record validates the fields used by its consumer."
+
+[[exception]]
+path = "src/checks/core/rustdoc.py"
+rule = "slop:dataclass-count-explosion"
+reason = "Rustdoc has separate record types for item kinds, trait bounds, functions and implementations. The reader validates each before returning a crate."
+
+[[exception]]
+path = "src/checks/core/decoding.py"
+rule = "slop:empty-exception-subclass"
+reason = "Callers catch DecodeError separately from other ValueErrors to report a malformed payload without exposing its contents."

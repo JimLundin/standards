@@ -106,9 +106,11 @@ def source_findings(
 
 def primary(message: Diagnostic, root: str) -> Finding | None:
     span = next((span for span in message.spans if span.is_primary), None)
-    if span is None:
-        return None
-    return Finding(relative(span.file_name, root), span.line_start or 0)
+    return (
+        Finding(relative(span.file_name, root), span.line_start or 0)
+        if span is not None
+        else None
+    )
 
 
 def pointer_of(message: Diagnostic) -> str:

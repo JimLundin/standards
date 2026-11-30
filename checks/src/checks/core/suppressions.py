@@ -19,6 +19,7 @@ PYTHON_MARKERS = FrozenOrderedDict({
     r"pragma\s*:\s*no\s+cover": "coverage",
     r"fmt\s*:\s*(?:off|skip)": "ruff format",
     r"isort\s*:\s*skip": "ruff",
+    r"scbc\s+(?:ignore|boundary)\b": "scb-check",
 })
 TYPESCRIPT_MARKERS = FrozenOrderedDict({
     r"@ts-(?:ignore|expect-error|nocheck)": "tsc",

@@ -47,6 +47,8 @@ def test_tools_dispatch_to_each_tool() -> None:
         "rust-shell",
         "rust-shell-share",
         "sides",
+        "slop",
+        "structure",
         "typescript-api",
         "typescript-entry",
         "typescript-layers",
@@ -71,6 +73,16 @@ def test_tools_dispatch_to_each_tool() -> None:
     texts = FrozenOrderedDict({"a.py": "x = 1\n"})
     assert tuple(run(("immutability", "a.py"), Inputs(texts)).lines) == (
         "All checks passed",
+    )
+
+
+def test_slop_reads_stdin_and_accepts_an_empty_stream(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    assert request(("slop",), Inputs()).stdin
+    assert invoke(monkeypatch, capsysbinary, "slop") == (
+        0,
+        "All checks passed\n",
     )
 
 

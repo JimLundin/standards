@@ -1,0 +1,11 @@
+id: suffix-slice-removesuffix
+language: python
+severity: warning
+message: "`s[:-len('literal')]` - use `s.removesuffix('literal')`"
+metadata:
+  category: slop
+rule:
+  kind: subscript
+  has:
+    kind: slice
+    regex: "^:\\s*-\\s*len\\(\\s*['\"].*['\"]\\s*\\)\\s*$"

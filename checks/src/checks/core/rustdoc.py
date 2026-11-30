@@ -133,20 +133,20 @@ def effects(node: JsonValue) -> Iterator[Effect]:
             yield from effects(value)
     if not isinstance(node, dict):
         return
-    if "dyn_trait" in node:
-        traits = validate(node.get("dyn_trait"), ObjectPayload).get("traits")
-        yield TraitObject(
-            FrozenList(reference(bound.get("trait")) for bound in traits)
-        )
-        return
-    if "function_pointer" in node:
-        yield FunctionPointer()
-        return
-    if "trait_bound" in node:
-        bound = validate(node.get("trait_bound"), BoundPayload)
-        yield TraitBound(reference(bound.get("trait")))
-    for value in node.values():
-        yield from effects(value)
+    match node:
+        case {"dyn_trait": payload}:
+            traits = validate(payload, ObjectPayload).get("traits")
+            yield TraitObject(
+                FrozenList(reference(bound.get("trait")) for bound in traits)
+            )
+        case {"function_pointer": _}:
+            yield FunctionPointer()
+        case fields:
+            if "trait_bound" in fields:
+                bound = validate(fields.get("trait_bound"), BoundPayload)
+                yield TraitBound(reference(bound.get("trait")))
+            for value in fields.values():
+                yield from effects(value)
 
 
 @dataclass(frozen=True, slots=True)

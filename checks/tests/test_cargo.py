@@ -58,7 +58,7 @@ def test_workspace_reads_members_and_their_path_dependencies() -> None:
         Package("proto", "crates/proto"),
         Package("client", "crates/client", FrozenList(("proto",))),
     )
-    _, _, _, daemon, *_ = PACKAGES
+    daemon = next(package for package in PACKAGES if package.name == "daemon")
     assert daemon.dependencies == ("home", "client")
 
 

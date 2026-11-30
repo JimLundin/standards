@@ -16,6 +16,9 @@
 # workflows/<kind> (an actionlint finding in a workflow, such as
 # workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
 # code), or a drift:… rule printed by the check.
+# Python also accepts slop:<rule-id> for an ast-grep rule, and STR001 or
+# STR002 for a structure rule. Add :Class.method to either structure rule
+# to except one function.
 #
 # [[exception]]
 # path = "src/app/main.py"
