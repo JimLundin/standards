@@ -4,6 +4,11 @@ rule = "banned-api"
 reason = "the shell reads argv and stdin and writes stdout for the core"
 
 [[exception]]
+path = "src/checks/core/clippy.py"
+rule = "PUR001:tomli_w"
+reason = "the Clippy codec serializes in-memory settings without file I/O"
+
+[[exception]]
 path = "src/checks/core/decoding.py"
 rule = "banned-api"
 reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"

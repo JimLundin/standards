@@ -1,17 +1,12 @@
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import NotRequired, TypedDict
 
+import tomli_w
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import (
-    Inputs,
-    Outcome,
-    Request,
-    entries,
-    is_table,
-    parse_toml,
-)
+from checks.core.decoding import TomlValue, decode_toml
+from checks.core.values import Inputs, Outcome, Request
 
 POINTERS = FrozenList((
     "alloc::boxed::Box",
@@ -24,19 +19,47 @@ KEEP_PLAIN = (
     "keep a recursive type's parts in a `Vec` and refer to them by index"
 )
 PLAIN = f"the core holds plain values; fix: {KEEP_PLAIN}"
-UNESCAPED_TOML_BASIC_STRING = json.JSONEncoder(ensure_ascii=False)
+BAN_KEYS = FrozenList((
+    "disallowed-types",
+    "disallowed-methods",
+    "disallowed-macros",
+))
+
+
+BanOptions = TypedDict(
+    "BanOptions",
+    {
+        "path": str,
+        "reason": NotRequired[str],
+        "replacement": NotRequired[str],
+        "allow-invalid": NotRequired[bool],
+    },
+    extra_items=TomlValue,
+)
+
+
+type BanSetting = str | BanOptions
+
+ClippyPayload = TypedDict(
+    "ClippyPayload",
+    {
+        "disallowed-types": Sequence[BanSetting],
+        "disallowed-methods": Sequence[BanSetting],
+        "disallowed-macros": Sequence[BanSetting],
+    },
+    total=False,
+    extra_items=TomlValue,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class ClippyBan:
     path: str
-    options: FrozenOrderedDict[str, object]
+    options: FrozenOrderedDict[str, TomlValue]
 
-    def setting(self) -> str | FrozenOrderedDict[str, object]:
+    def setting(self) -> TomlValue:
         return (
-            FrozenOrderedDict({"path": self.path, **self.options})
-            if self.options
-            else self.path
+            {"path": self.path, **self.options} if self.options else self.path
         )
 
 
@@ -45,56 +68,30 @@ class ClippyConfig:
     disallowed_types: FrozenList[ClippyBan]
     disallowed_methods: FrozenList[ClippyBan]
     disallowed_macros: FrozenList[ClippyBan]
-    settings: FrozenOrderedDict[str, object]
+    settings: FrozenOrderedDict[str, TomlValue | Sequence[BanSetting]]
 
 
-def ban(value: object) -> ClippyBan:
+def ban(value: BanSetting) -> ClippyBan:
     if isinstance(value, str):
         return ClippyBan(value, FrozenOrderedDict())
-    if is_table(value) and isinstance(path := value.get("path"), str):
-        return ClippyBan(
-            path,
-            FrozenOrderedDict(
-                (key, item) for key, item in value.items() if key != "path"
-            ),
-        )
-    message = "Clippy bans require a path"
-    raise ValueError(message)
-
-
-def clippy_config(source: str) -> ClippyConfig:
-    raw = parse_toml(source)
-    return ClippyConfig(
-        FrozenList(map(ban, entries(raw.get("disallowed-types")))),
-        FrozenList(map(ban, entries(raw.get("disallowed-methods")))),
-        FrozenList(map(ban, entries(raw.get("disallowed-macros")))),
+    return ClippyBan(
+        value.get("path"),
         FrozenOrderedDict(
-            (key, value)
-            for key, value in raw.items()
-            if key
-            not in {
-                "disallowed-types",
-                "disallowed-methods",
-                "disallowed-macros",
-            }
+            (key, option) for key, option in value.items() if key != "path"
         ),
     )
 
 
-def toml_value(value: object) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float):
-        return repr(value)
-    if is_table(value):
-        pairs = ", ".join(
-            f"{UNESCAPED_TOML_BASIC_STRING.encode(key)} = {toml_value(item)}"
-            for key, item in value.items()
-        )
-        return f"{{ {pairs} }}"
-    if isinstance(value, Sequence) and not isinstance(value, str):
-        return f"[{', '.join(toml_value(item) for item in value)}]"
-    return UNESCAPED_TOML_BASIC_STRING.encode(str(value))
+def clippy_config(source: str) -> ClippyConfig:
+    raw = decode_toml(source, ClippyPayload)
+    return ClippyConfig(
+        FrozenList(map(ban, raw.get("disallowed-types", ()))),
+        FrozenList(map(ban, raw.get("disallowed-methods", ()))),
+        FrozenList(map(ban, raw.get("disallowed-macros", ()))),
+        FrozenOrderedDict(
+            (key, value) for key, value in raw.items() if key not in BAN_KEYS
+        ),
+    )
 
 
 def merged_bans(
@@ -107,10 +104,8 @@ def merged_bans(
     ))
 
 
-def ban_settings(
-    bans: Sequence[ClippyBan],
-) -> FrozenList[str | FrozenOrderedDict[str, object]]:
-    return FrozenList(item.setting() for item in bans)
+def ban_settings(bans: Sequence[ClippyBan]) -> list[TomlValue]:
+    return [item.setting() for item in bans]
 
 
 def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
@@ -131,14 +126,12 @@ def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
             merged_bans(base.disallowed_macros, standard.disallowed_macros)
         ),
     })
-    return "".join(
-        f"{json.dumps(key)} = {toml_value(value)}\n"
-        for key, value in merged.items()
-    )
+    return tomli_w.dumps(merged)
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList(dict.fromkeys(arguments[:2])))
+    base, standard, _, _ = arguments
+    return Request(FrozenList(dict.fromkeys((base, standard))))
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
