@@ -62,7 +62,7 @@ def test_unfrozen_dataclasses(source: str, expected: str) -> None:
         "@dataclass(slots=True, frozen=True)\nclass A:\n    pass\n",
         "@other\nclass A:\n    pass\n",
         "@obj.method\nclass A:\n    pass\n",
-        "@registry[0]\nclass A:\n    pass\n",
+        "@factory().method\nclass A:\n    pass\n",
     ],
 )
 def test_frozen_or_other_decorators(source: str) -> None:
@@ -313,3 +313,69 @@ def test_exception_globs_may_contain_colons() -> None:
     })
     outcome = run(("c:x/m.py",), Inputs(texts))
     assert tuple(outcome.lines) == ("All checks passed",)
+
+
+@pytest.mark.parametrize(
+    ("source", "count"),
+    [
+        ("return {'foo': 1}['foo']", 1),
+        ("return (1, 2)[-1]", 1),
+        ("return [1, 2][position]", 1),
+        ("return Config[key][position]", 2),
+        ("data[key] = 1", 1),
+        ("del data[key]", 1),
+        ("data[key] += 1", 1),
+    ],
+)
+def test_runtime_element_access(source: str, count: int) -> None:
+    code = f"def read(data, position, key, Config):\n    {source}\n"
+    assert sum("IMM007" in line for line in findings(code)) == count
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def read(items: Sequence[int]) -> Sequence[int]:\n    return items[1:]\n",
+        "from typing import cast as convert\nvalue = convert(list[int], data)\n",
+        "from pkg import Box\nvalue = Box[int | tuple[str, int]]()\n",
+        "from pkg import Box\nclass Specialized(Box[int]): ...\n",
+        "from pkg import Box\nfrom typing import cast as as_type\nvalue = as_type(Box[int], element)\n",
+        "from typing import Sequence as Items\nalias = Items[int]\n",
+        "class GenericValue[T]: ...\nvalue = GenericValue[int]()\n",
+        "from enum import Enum\nclass Color(Enum):\n    RED = 1\nvalue = Color['RED']\n",
+        "from re import search as find\nif match := find('a', text):\n    word = match[0]\n",
+        "import re as regex\nfor match in regex.finditer('a', text):\n    word = match[0]\n",
+    ],
+)
+def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
+    assert findings(source) == ()
+
+
+@pytest.mark.parametrize(
+    ("source", "where"),
+    [
+        (
+            "from typing import TypedDict\nclass Row(TypedDict):\n    value: str\ndef read(row: Row):\n    return row['value']\n",
+            "5:12",
+        ),
+        (
+            "from array import array\ndef read(items: array, key: int):\n    return items[key]\n",
+            "3:12",
+        ),
+        (
+            "from typing import Sequence\ndef read(items: Sequence[str]):\n    return items[-1]\n",
+            "3:12",
+        ),
+        (
+            "from typing import cast\ndef read(data, key):\n    return cast(str, data[key])\n",
+            "3:22",
+        ),
+        ("def read(list, key):\n    return list[key]\n", "2:12"),
+    ],
+)
+def test_element_access_for_typed_and_shadowed_receivers(
+    source: str, where: str
+) -> None:
+    assert findings(source) == (
+        f"{where}: IMM007 raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
+    )

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.data_index import subscriptions
 from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
 from checks.core.values import Inputs, Outcome, Request, summarized
 
@@ -36,6 +37,10 @@ UNORDERED_ANNOTATION = Rule(
     "promises no order; fix: use OrderedSet or OrderedCollection from ordered, or Container for membership only",
 )
 UNNAMED_COLLECTION = Rule("IMM006", "has a name in ordered")
+RAW_ELEMENT_ACCESS = Rule(
+    "IMM007",
+    "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
+)
 UNORDERED_TYPES = FrozenOrderedSet((
     "AbstractSet",
     "Collection",
@@ -298,6 +303,15 @@ def check(path: str, text: str, exceptions: Exceptions) -> FrozenList[Finding]:
         *mutable_globals(tree),
         *hash_ordered_sets(tree),
         *unordered_annotations(tree),
+        *(
+            Finding(
+                node.lineno,
+                node.col_offset,
+                RAW_ELEMENT_ACCESS,
+                RAW_ELEMENT_ACCESS.advice,
+            )
+            for node in subscriptions(tree, every_annotation(tree))
+        ),
     )
     return FrozenList(
         finding
