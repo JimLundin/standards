@@ -148,7 +148,7 @@ class ExceptionEntry:
 
     def rule_text(self) -> str:
         key = read_python_key(self.rule)
-        return self.rule if key is None else key.written()
+        return key.written() if key is not None else self.rule
 
 
 @dataclass(frozen=True, slots=True)
