@@ -147,7 +147,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
-        *record_format_issues(language, parsed, exceptions),
+        *record_format_issues(parsed, exceptions),
         *test_module_issues(parsed),
         *drifted,
         *ignored(arguments),

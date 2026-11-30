@@ -1,51 +1,64 @@
 import pytest
+from ordered import FrozenList
 
+from checks.core.comments import parse
 from checks.core.policy import run
 from checks.core.record_formats import lines
 from tests.helpers import entry, inputs
 
 
 @pytest.mark.parametrize(
-    ("language", "file", "text"),
+    ("file", "text", "expected"),
     [
         (
-            "python",
             "data.py",
             """
 path.write_text('|'.join(fields))
-path.read_text().strip().split('|')
+path.read_text().strip().split(sep='|')
 print('|'.join(fields))
 result.stdout.split('|')
 """,
+            FrozenList((2, 3)),
         ),
         (
-            "rust",
             "data.rs",
             """
+use std::fs::{read_to_string as read, write, self as disk};
+
 fn data() {
     std::fs::write(path, fields.join("|"))?;
+    read(path)?.trim().split_once('|');
+    write(path, fields.join("|"))?;
+    disk::write(path, fields.join("|"))?;
     fs::read_to_string(path)?.trim().split_once('|');
     println!("{}", fields.join("|"));
     stdout.split('|');
 }
-""".strip(),
+""",
+            FrozenList((5, 6, 7, 8)),
         ),
         (
-            "typescript",
             "data.ts",
             """
-await fs.writeFile(path, fields.join("|"));
-(await fs.readFile(path, "utf8")).trim().split("|");
+import * as disk from "node:fs";
+import {readFile as read, writeFile, type readFileSync} from "node:fs/promises";
+const fs = fake;
+await disk.promises.writeFile(path, fields.join("|"));
+(await read(path, "utf8")).trim().split("|");
+await writeFile(path, fields.join("|"));
+fs.writeFile(path, fields.join("|"));
+readFileSync(path).split("|");
 console.log(fields.join("|"));
 result.stdout.split("|");
 """,
+            FrozenList((5, 6, 7)),
         ),
     ],
 )
 def test_only_flags_delimiters_at_file_io(
-    language: str, file: str, text: str
+    file: str, text: str, expected: FrozenList[int]
 ) -> None:
-    assert tuple(lines(language, file, text)) == (2, 3)
+    assert FrozenList(lines(parse(file, text))) == expected
 
 
 def test_policy_honors_path_scoped_format_exception() -> None:
