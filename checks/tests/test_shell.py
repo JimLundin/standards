@@ -50,6 +50,8 @@ def test_tools_dispatch_to_each_tool() -> None:
         "units",
         "workflows",
         "ruff-config",
+        "basedpyright-config",
+        "installed-version",
         "globs",
         "oxlint-config",
         "filter-mutmut",

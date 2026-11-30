@@ -35,7 +35,7 @@ installed() {
 	local name=$1 package=$2 install=$3
 	[ -e "node_modules/$package/package.json" ] || return 0
 	pinned "$name" node "$install" \
-		node -p "require('./node_modules/$package/package.json').version"
+		checks installed-version "node_modules/$package/package.json"
 }
 if at_least step; then
 	installed VITEST vitest "npm install -D vitest@{} @vitest/coverage-v8@{}"
