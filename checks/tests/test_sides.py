@@ -1,6 +1,6 @@
-from checks.core.sides import side_of
-from checks.core.tools import run
-from tests.helpers import inputs, lines
+from checks.core.shell_data import fields, side_records
+from checks.core.sides import run, side_of
+from tests.helpers import inputs
 
 
 def test_files_under_tests_named_test_or_conftest_are_tests() -> None:
@@ -48,8 +48,17 @@ def test_a_file_that_is_not_python_has_no_side() -> None:
 
 
 def test_sides_names_the_side_of_each_python_file_it_reads() -> None:
-    listed = "pkg/core.py\ntests/test_core.py\nREADME.md\n"
-    assert lines(run(("sides",), inputs({}, listed))) == (
-        "sources\tpkg/core.py",
-        "tests\ttests/test_core.py",
+    listed = (
+        "100644 abc 0\tpkg/core \t\n.py\0"
+        "100644 def 0\ttests/test_core.py\0"
+        "100644 fed 0\tREADME.md\0"
+        "100644 cba 0\tsrc/lib.rs\0"
+    )
+    (payload,) = run(("listing", "python"), inputs({"listing": listed})).lines
+    assert side_records(payload) == (
+        ("sources", "pkg/core \t\n.py"),
+        ("tests", "tests/test_core.py"),
+    )
+    assert fields("sides", payload) == (
+        b"sources\0pkg/core \t\n.py\0tests\0tests/test_core.py\0"
     )

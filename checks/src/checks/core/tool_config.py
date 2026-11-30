@@ -89,7 +89,9 @@ def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return listing(exceptions_in(inputs).paths(arguments[0]))
+    (rule,) = arguments
+    paths = exceptions_in(inputs).paths(rule)
+    return Outcome(FrozenList((json.dumps(paths),)))
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"

@@ -31,16 +31,22 @@ ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
 	ruff_config=()
 fi
-mapfile -t sources < <(listed '*.py' '*.pyw')
+sources=()
 source_files=()
 test_files=()
-if ((${#sources[@]} > 0)); then
-	while IFS=$'\t' read -r side file; do
+if checks sides "$(native "$logs/listing")" python >"$logs/sides.json" &&
+	checks shell-fields sides "$(native "$logs/sides.json")" >"$logs/sides.fields"; then
+	while IFS= read -r -d '' side && IFS= read -r -d '' file; do
+		sources+=("$file")
 		case $side in
 		sources) source_files+=("$file") ;;
 		tests) test_files+=("$file") ;;
 		esac
-	done < <(printf '%s\n' "${sources[@]}" | checks sides)
+	done <"$logs/sides.fields"
+else
+	failing sides "the sides check failed"
+	finish
+	exit 1
 fi
 ruff_exceptions=$(checks ruff-config)
 if [ -n "$ruff_exceptions" ]; then

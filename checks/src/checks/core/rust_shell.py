@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
@@ -9,7 +10,6 @@ from checks.core.values import (
     Inputs,
     Outcome,
     Request,
-    listing,
     operands,
     parse_json,
     summarized,
@@ -177,8 +177,9 @@ def roots_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
 
 
 def roots(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    metadata = parse_json(inputs.texts.get(operands(arguments)[0]))
-    return listing(FrozenList(targets(metadata)))
+    (path,) = operands(arguments)
+    metadata = parse_json(inputs.texts.get(path))
+    return Outcome(FrozenList((json.dumps(FrozenList(targets(metadata))),)))
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
@@ -204,15 +205,13 @@ def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    files = arguments[2]
+    _, _, files = arguments
     items = measures_of(arguments, inputs)
     issues = findings(items, exceptions_in(inputs))
     measured_functions = functions(items)
     return replace(
         summarized(issues, passing(measured_functions)),
         writes=FrozenOrderedDict({
-            files: "".join(
-                f"{path}\n" for path in shell_files(measured_functions)
-            )
+            files: json.dumps(FrozenList(shell_files(measured_functions)))
         }),
     )

@@ -114,8 +114,8 @@ def test_globs() -> None:
     texts = {
         "exceptions.toml": entry("a/**", "unused") + entry("b.py", "mutation")
     }
-    assert lines(run(("globs", "mutation"), inputs(texts))) == ("b.py",)
-    assert lines(run(("globs", "api"), inputs(texts))) == ()
+    assert lines(run(("globs", "mutation"), inputs(texts))) == ('["b.py"]',)
+    assert lines(run(("globs", "api"), inputs(texts))) == ("[]",)
 
 
 OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
@@ -567,5 +567,5 @@ def test_globs_lists_the_paths_an_exception_of_the_rule_covers() -> None:
         + entry("src/b.py", "PUR001:other")
     }
     assert lines(run(("globs", "PUR001:attrs.x"), inputs(texts))) == (
-        "src/a.py",
+        '["src/a.py"]',
     )
