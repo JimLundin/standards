@@ -3,20 +3,21 @@ import re
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import TYPESCRIPT_PURITY, Exceptions
+from checks.core.package_json import MANIFEST, load_package_json
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
     listing,
-    lookup,
     matches,
     operands,
-    parse_json,
+    required,
 )
 
 if TYPE_CHECKING:
@@ -32,8 +33,6 @@ class Layer(StrEnum):
 UNDECLARED = Layer.CORE
 LAYER = "standards.layer"
 USE = f'use "{Layer.CORE}", "{Layer.SHELL}" or "{Layer.UI}"'
-# The layers outside the core, whose files the thin-shell rules measure and
-# mutation testing skips.
 OUTER_LAYERS = FrozenOrderedSet((Layer.SHELL, Layer.UI))
 
 PURE = FrozenList((
@@ -53,8 +52,6 @@ PURE = FrozenList((
 ))
 FUNCTIONS = FrozenList(("flow", "pipe"))
 HASHED = FrozenList(("HashMap", "HashSet"))
-# The definitions of an HTTP API or RPC group, without their clients and
-# servers.
 CONTRACTS = FrozenOrderedDict({
     "effect/http-api": FrozenList((
         "HttpApi",
@@ -67,8 +64,6 @@ CONTRACTS = FrozenOrderedDict({
     )),
     "effect/rpc": FrozenList(("Rpc", "RpcGroup", "RpcMiddleware", "RpcSchema")),
 })
-# Tests and tool configs run beside a layer's code, not in it, as the
-# standard's oxlint.config.ts names them.
 TOOLING = FrozenList((
     "**/*.test.{ts,tsx}",
     "**/test/**",
@@ -99,17 +94,12 @@ APART = FrozenOrderedDict({
 
 @dataclass(frozen=True, slots=True)
 class Unknown:
-    """A package whose package.json declares a layer that names none, as
-    that layer's JSON."""
-
     folder: str
     written: str
 
 
 @dataclass(frozen=True, slots=True)
 class Package:
-    """A package of the workspace, whose folder is "" at the root."""
-
     folder: str
     name: str
     layer: Layer
@@ -123,17 +113,13 @@ class Placement:
 
 @dataclass(frozen=True, slots=True)
 class Placed:
-    """Files in their packages, and the packages whose layer is unknown."""
-
     placements: FrozenList[Placement]
     unknown: FrozenOrderedSet[Unknown]
 
 
-@dataclass(frozen=True, slots=True)
-class Mapped:
-    """A line of the layer map, without its package's folder."""
-
+class Mapped(TypedDict):
     layer: Layer
+    folder: str
     path: str
 
 
@@ -149,7 +135,7 @@ def folders(file: str) -> FrozenList[str]:
 
 
 def manifest(folder: str) -> str:
-    return f"{folder}/package.json" if folder else "package.json"
+    return f"{folder}/{MANIFEST}" if folder else MANIFEST
 
 
 def manifests(files: Sequence[str]) -> FrozenList[str]:
@@ -161,13 +147,14 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
 
 
 def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
-    data = parse_json(texts.get(manifest(folder)))
-    value = lookup(data, LAYER)
+    path = manifest(folder)
+    data = load_package_json(texts.get(path), path=path)
+    standards = data.get("standards") or {}
+    value = standards.get("layer")
     layer = UNDECLARED if value is None else named_layer(value)
     if layer is None:
         return Unknown(folder, json.dumps(value))
-    name = data.get("name")
-    return Package(folder, name if isinstance(name, str) else "", layer)
+    return Package(folder, data.get("name") or "", layer)
 
 
 def nearest(file: str, texts: Mapping[str, str]) -> str:
@@ -210,13 +197,12 @@ BRACES = re.compile(r"\{([^{}]*)\}")
 
 
 def alternatives(glob: str) -> FrozenList[str]:
-    """The globs a glob's `{a,b}` groups stand for."""
     found = BRACES.search(glob)
     if found is None:
         return FrozenList((glob,))
     return FrozenList(
         alternative
-        for choice in found[1].split(",")
+        for choice in found.group(1).split(",")
         for alternative in alternatives(
             f"{glob[: found.start()]}{choice}{glob[found.end() :]}"
         )
@@ -231,8 +217,6 @@ def tooling(file: str) -> bool:
     )
 
 
-# With --code, the map holds only the layers' code, without the tests and
-# tool configs that run beside it.
 def mapped(arguments: Sequence[str]) -> FrozenList[str]:
     files = operands(arguments)
     if "--code" not in arguments:
@@ -248,36 +232,25 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = placed(mapped(arguments), inputs.texts)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
-    return listing(
-        FrozenList(
-            "\t".join((
-                placement.package.layer,
-                placement.package.folder or ".",
-                placement.file,
-            ))
-            for placement in found.placements
+    items = [
+        Mapped(
+            layer=placement.package.layer,
+            folder=placement.package.folder or ".",
+            path=placement.file,
         )
-    )
+        for placement in found.placements
+    ]
+    return listing((json.dumps(items),))
 
 
-def mapped_line(line: str) -> FrozenList[Mapped]:
-    """The line's item, or none for a line that isn't one."""
-    match line.split("\t"):
-        case [name, _, path] if (layer := named_layer(name)) is not None:
-            return FrozenList((Mapped(layer, path),))
-        case _:
-            return FrozenList()
-
-
-def layer_map(text: str) -> FrozenList[Mapped]:
+def outer_files(source: str, path: str) -> FrozenList[str]:
+    try:
+        items = decode_json(source, list[Mapped])
+    except DecodeError as error:
+        detail = f"{path}: {error}"
+        raise DecodeError(detail) from None
     return FrozenList(
-        item for line in text.splitlines() for item in mapped_line(line)
-    )
-
-
-def outer_files(text: str) -> FrozenList[str]:
-    return FrozenList(
-        item.path for item in layer_map(text) if item.layer in OUTER_LAYERS
+        item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
     )
 
 
@@ -285,8 +258,6 @@ def within(module: str, root: str) -> bool:
     return module == root or module.startswith(f"{root}/")
 
 
-# A group's glob without a slash matches the last segment of any import, so
-# each such module allowed is restricted again as the end of a longer one.
 def anchored(name: str) -> FrozenList[str]:
     return FrozenList(() if "/" in name else (f"**/*/{name}",))
 
@@ -314,7 +285,6 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
         for name, names in named.items()
         if not any(within(name, module) for module in allowed)
     )
-    # With the barrel allowed, its hash collections stay banned.
     barrel = FrozenList(
         ()
         if "effect" in kept
@@ -377,23 +347,21 @@ def scoped(
     )
 
 
+IMPORT_RULE = "no-restricted-imports"
+
+
 def imports(rule: object) -> str:
-    return json.dumps({"no-restricted-imports": ["error", rule]})
+    return json.dumps({IMPORT_RULE: ["error", rule]})
 
 
-# An override replaces a rule's options, so the UI's restrictions extend the
-# config's own, which `restricted` of the written config reads.
 def extended(rule: str, added: Sequence[object]) -> str:
     name = json.dumps(rule)
     listed = ", ".join(map(json.dumps, added))
     return f'{name}: ["error", ...restricted({name}), {listed}]'
 
 
-# The UI's bans beyond its imports: browser globals, and React's effect
-# hooks read off its default or namespace import.
 def ui_bans() -> str:
     globals_ = [{"message": IN_BROWSER, "name": name} for name in BROWSER]
-    # Unicorn/prefer-global-this reports a read off window or self.
     properties = [
         *(
             {"message": IN_BROWSER, "object": "globalThis", "property": name}
@@ -436,7 +404,7 @@ def names_in(packages: Sequence[Package], layer: Layer) -> FrozenList[str]:
 def layer_rule(package: Package, packages: Sequence[Package]) -> object:
     if package.layer == Layer.CORE:
         return core_rule(names_in(packages, Layer.CORE), ())
-    other, message = APART[package.layer]
+    other, message = required(APART, package.layer)
     group = tuple(
         glob
         for name in names_in(packages, other)
@@ -469,7 +437,6 @@ def layer_rule(package: Package, packages: Sequence[Package]) -> object:
 def allowances(
     placed: Sequence[Placement], exceptions: Exceptions
 ) -> FrozenOrderedDict[FrozenList[str], FrozenList[str]]:
-    """The core files of each set of modules that exceptions allow them."""
     grouped: FrozenOrderedDict[FrozenList[str], FrozenList[str]] = (
         FrozenOrderedDict()
     )
@@ -477,7 +444,7 @@ def allowances(
         if placement.package.layer != Layer.CORE:
             continue
         allowed = FrozenList(
-            found[1]
+            found.group(1)
             for entry in exceptions.entries
             if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
             and matches(placement.file, entry.path)
@@ -491,9 +458,6 @@ def allowances(
 def import_overrides(
     root: str, placed: Sequence[Placement], exceptions: Exceptions
 ) -> str:
-    """An override per package restricting its imports to its layer's, one
-    per UI package with its bans beyond imports, then one per set of modules
-    that purity exceptions allow core files."""
     packages = packages_of(placed)
     core = names_in(packages, Layer.CORE)
     layers = "".join(
@@ -506,7 +470,16 @@ def import_overrides(
         for package in packages
         if (rule := layer_rule(package, packages)) is not None
     )
-    bans = "".join(
+    excepted = "".join(
+        scoped(root, files, (), imports(core_rule(core, allowed)))
+        for allowed, files in allowances(placed, exceptions).items()
+    )
+    return layers + excepted
+
+
+def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
+    packages = packages_of(placed)
+    return "".join(
         scoped(
             root,
             (folder_glob(package.folder),),
@@ -516,8 +489,3 @@ def import_overrides(
         for package in packages
         if package.layer == Layer.UI
     )
-    excepted = "".join(
-        scoped(root, files, (), imports(core_rule(core, allowed)))
-        for allowed, files in allowances(placed, exceptions).items()
-    )
-    return layers + bans + excepted

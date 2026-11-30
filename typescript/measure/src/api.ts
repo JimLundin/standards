@@ -19,7 +19,6 @@ const FIRST = 0;
 const NO_FLAGS = 0;
 const DATA: Readonly<Shape> = { kind: "data" };
 
-// Where the checker reads types: the types it's reading inside, so that a recursive type ends, and whether it's at an export's own type.
 interface Reader {
   readonly project: Project;
   readonly checker: Checker;
@@ -27,7 +26,6 @@ interface Reader {
   readonly top: boolean;
 }
 
-// A type, with what was first read of it.
 interface Looked {
   readonly type: Type;
   readonly look: Look;
@@ -40,7 +38,6 @@ type ReadOf = (reader: Reader, looked: Looked, recurse: Recurse) => Shape;
 const defined = <Value>(values: ReadonlyArray<Value | undefined>): ReadonlyArray<Value> =>
   values.filter((value) => value !== undefined);
 
-// A symbol, with the path of its first declaration.
 const originOf = (symbol: Named): Origin => ({
   name: symbol.name,
   path: symbol.declarations
@@ -73,7 +70,6 @@ const argumentsOf = (checker: Checker, type: Type): ReadonlyArray<Type> => [
   ...(type.isTypeReference() ? checker.getTypeArguments(type) : []),
 ];
 
-// A union's or an intersection's constituents, or an object's properties' and index signatures' types.
 const membersOf = (checker: Checker, type: Type): ReadonlyArray<Type> =>
   type.isUnionType() || type.isIntersectionType()
     ? type.getTypes()
@@ -82,7 +78,6 @@ const membersOf = (checker: Checker, type: Type): ReadonlyArray<Type> =>
         ...checker.getIndexInfosOfType(type).map((info) => info.valueType),
       ];
 
-// The types of the parameters and returns of each call and construct signature.
 const signaturePartsOf = (checker: Checker, type: Type): ReadonlyArray<Type> =>
   [SignatureKind.Call, SignatureKind.Construct]
     .flatMap((kind) => checker.getSignaturesOfType(type, kind))
@@ -93,7 +88,6 @@ const signaturePartsOf = (checker: Checker, type: Type): ReadonlyArray<Type> =>
       ]),
     );
 
-// The expression a class declaration extends.
 const heritageOf = (project: Project, symbol: Named): ReadonlyArray<Node> =>
   defined([symbol.valueDeclaration?.resolve(project)])
     .filter((node) => isClassDeclaration(node))
@@ -102,7 +96,6 @@ const heritageOf = (project: Project, symbol: Named): ReadonlyArray<Node> =>
       clause.token === SyntaxKind.ExtendsKeyword ? clause.types.map((type) => type.expression) : [],
     );
 
-// A class, by the origins of the class it extends, its methods and its other properties' types.
 const classOf = (reader: Reader, symbol: Named, recurse: Recurse): Shape => {
   const { checker } = reader;
   const bases = defined(
@@ -154,7 +147,6 @@ const READERS: Readonly<Record<Plan, ReadOf>> = {
   }),
 };
 
-// A type as the core judges it, read as far as the core plans.
 const shapeOf = (reader: Reader, type: Type): Shape => {
   const look = lookOf(reader.checker, type);
   return READERS[plan(look, reader.inside, reader.top)](reader, { look, type }, shapeOf);
@@ -175,7 +167,6 @@ const lineOf = (project: Project, file: SourceFile, symbol: Named): number =>
 const targetOf = (checker: Checker, symbol: Named): Named =>
   isAlias(symbol.flags) ? checker.getAliasedSymbol(symbol) : symbol;
 
-// The exports declared in a source file, or re-exported from a dependency; another of the project's files is judged on its own.
 const exportsOf = (project: Project, file: SourceFile): ReadonlyArray<Export> => {
   const { checker } = project;
   const reader = { checker, inside: [], project, top: true };
@@ -195,7 +186,6 @@ const exportsOf = (project: Project, file: SourceFile): ReadonlyArray<Export> =>
     });
 };
 
-// The api records of a core file's exports.
 const api = (project: Project, file: SourceFile, placement: Placement): ReadonlyArray<string> =>
   placement.layer === "core"
     ? exportsOf(project, file).flatMap((found) => apiRecords(placement, found))

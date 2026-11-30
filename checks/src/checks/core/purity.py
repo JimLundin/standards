@@ -7,14 +7,13 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
+from checks.core.pyproject import load_pyproject
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
-    entries,
-    parse_toml,
+    required,
     summarized,
-    table,
     within,
 )
 
@@ -109,8 +108,12 @@ EFFECT_TYPES = FrozenOrderedSet((
 ))
 PORT_BASES = FrozenOrderedSet(("ABC", "Protocol"))
 LAYER = re.compile(r"[\w.]+")
-IMPORTS = "it may import itself, pure standard modules and a PUR001:<module> exception"
-ONLY_DATA = "the core's public API takes only data"
+AWAIT_IN_THE_SHELL = "make it a plain `def` and await in the shell"
+SHELL_EFFECT = "call it in the shell and pass its result into the core"
+ONLY_DATA = (
+    "fix: take the plain values it would give, and keep it in the shell, or,"
+    " if it can't apply, a `PUR003` exception with its reason"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,38 +129,39 @@ class Finding:
     rule: str
     message: str
 
+    @property
+    def code(self) -> str:
+        code, _, _ = self.rule.partition(":")
+        return code
+
 
 def core_modules(pyproject: str | None) -> FrozenList[str]:
-    data = parse_toml(pyproject)
-    contracts = entries(
-        table(table(data.get("tool")).get("importlinter")).get("contracts")
-    )
+    contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
-        f"{container}.{name}"
+        f"{container}.{found.group()}"
         for contract in contracts
-        if table(contract).get("type") == "layers"
-        for layers in (entries(table(contract).get("layers")),)
-        if layers
-        for container in entries(table(contract).get("containers"))
-        for found in LAYER.finditer(str(layers[-1]))
-        for name in (found[0],)
+        if contract.type == "layers"
+        for container in contract.containers
+        for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
 
 
 def source(path: str) -> Source:
     parts = PurePosixPath(path).with_suffix("").parts
-    if parts and parts[0] == "src":
-        parts = parts[1:]
-    package = bool(parts) and parts[-1] == "__init__"
-    return Source(".".join(parts[:-1] if package else parts), package=package)
+    first, *rest = parts or ("",)
+    relative = rest if first == "src" else parts
+    *parents, last = relative or ("",)
+    package = last == "__init__"
+    return Source(".".join(parents if package else relative), package=package)
 
 
 def resolve(node: ast.ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
-    base = origin.module if origin.package else origin.module.rpartition(".")[0]
+    parent, _, _ = origin.module.rpartition(".")
+    base = origin.module if origin.package else parent
     for _ in range(node.level - 1):
-        base = base.rpartition(".")[0]
+        base, _, _ = base.rpartition(".")
     return ".".join(part for part in (base, node.module) if part)
 
 
@@ -185,7 +189,11 @@ def import_findings(
             node.lineno,
             node.col_offset,
             f"PUR001:{name}",
-            f"the core imports `{name}`; {IMPORTS}",
+            (
+                f"the core imports `{name}`; fix: import it in the shell and"
+                f" pass its results into the core, or, if `{name}` is pure, a"
+                f" `PUR001:{name}` exception with its reason"
+            ),
         )
         for node, name, members in imported(tree, origin)
         if not within(name, (*PURE_MODULES, *cores))
@@ -199,7 +207,7 @@ def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
             node.lineno,
             node.col_offset,
             "PUR002",
-            f"the core uses the builtin `{node.id}`; keep I/O at the boundary",
+            f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
         )
         for node in ast.walk(tree)
         if isinstance(node, ast.Name)
@@ -305,7 +313,10 @@ def api_findings(
         )
     yield from (
         Finding(
-            node.lineno, node.col_offset, "PUR003", f"`{node.name}` is async"
+            node.lineno,
+            node.col_offset,
+            "PUR003",
+            f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
         )
         for node in ast.walk(tree)
         if isinstance(node, ast.AsyncFunctionDef)
@@ -327,7 +338,7 @@ def check(
             *api_findings(tree, local_ports),
         )
         yield from (
-            f"{path}:{finding.line}:{finding.column + 1}: {finding.rule.partition(':')[0]} {finding.message}"
+            f"{path}:{finding.line}:{finding.column + 1}: {finding.code} {finding.message}"
             for finding in sorted(findings, key=lambda f: (f.line, f.column))
             if not exceptions.covers(finding.rule, path)
         )
@@ -340,7 +351,7 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     cores = core_modules(inputs.texts.get("pyproject.toml"))
     trees = FrozenOrderedDict(
-        (path, ast.parse(inputs.texts[path], filename=path))
+        (path, ast.parse(required(inputs.texts, path), filename=path))
         for path in arguments
         if within(source(path).module, cores)
     )

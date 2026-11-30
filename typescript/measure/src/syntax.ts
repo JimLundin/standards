@@ -1,9 +1,15 @@
+import type { Checker, Project } from "typescript/unstable/sync";
 import type { Kind, Syntax } from "@standards/measure-core";
 import type { Node, SourceFile } from "typescript/unstable/ast";
 import { isIdentifier, isPrivateIdentifier, isStringLiteral } from "typescript/unstable/ast/is";
 import { SyntaxKind } from "typescript/unstable/ast";
 
 const LINE_BASE = 1;
+const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.ImportClause,
+  SyntaxKind.ImportSpecifier,
+  SyntaxKind.NamespaceImport,
+]);
 const KINDS: ReadonlyMap<SyntaxKind, Kind> = new Map([
   [SyntaxKind.AmpersandAmpersandToken, "and"],
   [SyntaxKind.ArrowFunction, "closure"],
@@ -54,14 +60,24 @@ const childrenOf = (node: Node): ReadonlyArray<Node> => {
 const nameOf = (node: Node): string =>
   isIdentifier(node) || isPrivateIdentifier(node) || isStringLiteral(node) ? node.text : "";
 
-const converted = (file: SourceFile, node: Node): Syntax => ({
-  children: childrenOf(node).map((child) => converted(file, child)),
+const imported = (checker: Checker, node: Node): boolean =>
+  [node]
+    .filter((candidate) => isIdentifier(candidate))
+    .some(
+      (identifier) =>
+        checker
+          .getSymbolAtLocation(identifier)
+          ?.declarations.some(({ kind }) => IMPORT_BINDINGS.has(kind)) === true,
+    );
+
+const converted = (checker: Checker, file: SourceFile, node: Node): Syntax => ({
+  children: childrenOf(node).map((child) => converted(checker, file, child)),
+  imported: imported(checker, node),
   kind: KINDS.get(node.kind) ?? "other",
   line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + LINE_BASE,
   name: nameOf(node),
 });
 
-// A source file's syntax tree, as the core reads it.
-const syntaxOf = (file: SourceFile): Syntax => converted(file, file);
+const syntaxOf = ({ checker }: Project, file: SourceFile): Syntax => converted(checker, file, file);
 
 export { syntaxOf };

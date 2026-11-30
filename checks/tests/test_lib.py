@@ -1,31 +1,23 @@
-"""lib.sh in fixture workspaces: a git project whose origin is a bare
-repository beside it, so recorded passes go nowhere else."""
-
-import fcntl
 import json
 import os
-import select
-import signal
 import subprocess
-import sys
-from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
-from typing import IO
-lazy from collections.abc import Generator, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
 from ordered import FrozenList
 
 from checks.core.units import pins_of
-from tests.helpers import STANDARDS, entry
+from checks.core.values import required
+from tests.helpers import STANDARDS, assert_names_the_fix, entry
 
 MISSING = "no-such-tool-of-the-standards"
-# A check script of two project units: one that runs and appends to the
-# marker, first reading a line from the fifo `HOLD` when set and leaving a
-# process running whose pid it writes to `LINGER` when set, and one whose
-# tool isn't installed; and the project's suites. With `BUILD` set, it
-# sources rust/build.sh after `begin`.
+SKIPPED = (
+    f"skip {MISSING} not installed; fix: install {MISSING}, or leave the unit"
+    " to CI, which runs every unit"
+)
+FAILED_IN_CI = f"FAIL {MISSING} not installed; fix: install {MISSING} in CI, which runs every unit"
 DRIVER = f"""\
 set -uo pipefail
 PATH="$ROOT/bin:$PATH"
@@ -87,10 +79,7 @@ class Workspace:
             done.returncode, FrozenList(done.stdout.splitlines()), done.stderr
         )
 
-    def start(self, *more: str) -> subprocess.Popen[str]:
-        """A commit run of the present unit, which ignores the recorded
-        passes, in its own process group, its stderr piped and its stdout
-        dropped."""
+    def start_commit_in_own_group(self, *more: str) -> subprocess.Popen[str]:
         return subprocess.Popen(
             self.command(
                 ("commit", "--no-cache"), only_present=True, more=more
@@ -133,9 +122,7 @@ class Workspace:
             str(self.project),
         ))
 
-    def held(self, name: str) -> tuple[Path, str]:
-        """A fifo that holds a started run inside its unit, and the setting
-        that points the run at it."""
+    def holding_fifo(self, name: str) -> tuple[Path, str]:
         fifo = self.root / name
         os.mkfifo(fifo)
         return fifo, f"HOLD={fifo}"
@@ -189,16 +176,17 @@ def test_a_unit_whose_tool_is_missing_is_skipped_outside_ci(
 ) -> None:
     run = workspace.run("commit")
     assert run.status == 0
-    assert outcome(run, "absent") == (f"skip {MISSING} not installed",)
-    assert outcome(run, "absent-suite") == (f"skip {MISSING} not installed",)
+    assert outcome(run, "absent") == (SKIPPED,)
+    assert outcome(run, "absent-suite") == (SKIPPED,)
+    assert_names_the_fix(SKIPPED.removeprefix("skip "))
 
 
 def test_in_ci_a_unit_whose_tool_is_missing_fails(workspace: Workspace) -> None:
     run = workspace.run("commit", ci=True)
     assert run.status == 1
-    failure = f"FAIL {MISSING} not installed; CI runs every unit"
-    assert outcome(run, "absent") == (failure,)
-    assert outcome(run, "absent-suite") == (failure,)
+    assert outcome(run, "absent") == (FAILED_IN_CI,)
+    assert outcome(run, "absent-suite") == (FAILED_IN_CI,)
+    assert_names_the_fix(FAILED_IN_CI.removeprefix("FAIL "))
     assert outcome(run, "present") == ("ok",)
 
 
@@ -219,10 +207,25 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     assert outcome(run, "present") == ("ok passed (recorded)",)
     (absent,) = outcome(run, "absent")
     assert absent.startswith("FAIL no recorded pass of . under ")
-    assert len(absent.split()[-1]) == 40
+    *_, commit = absent.split()
+    assert len(commit) == 40
     (suite,) = outcome(run, "absent-suite")
     assert suite.startswith("FAIL no recorded pass of absent-suite under ")
     assert workspace.runs() == 1
+
+
+def test_verify_prints_a_missing_line_for_each_unit_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = workspace.run("commit")
+    run = workspace.run("commit", "--verify")
+    missing = [line for line in run.lines if line.startswith("missing ")]
+    (absent,) = missing
+    word, scope, unit, key = absent.split(" ")
+    assert (word, scope, unit) == ("missing", ".", "absent")
+    assert len(key) == 40
+    assert f"{int(key, 16):040x}" == key
 
 
 def test_verify_passes_a_tree_whose_every_unit_passed(
@@ -242,6 +245,66 @@ def test_verify_needs_the_recorded_passes(workspace: Workspace) -> None:
     assert workspace.runs() == 0
 
 
+def test_a_selection_runs_its_checks_and_every_suite(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present")
+    assert run.status == 0
+    assert outcome(run, "present") == ("ok",)
+    assert outcome(run, "absent") == ()
+    alone = workspace.run("commit", "--checks=")
+    assert outcome(alone, "present") == ()
+    assert outcome(alone, "absent-suite") == (SKIPPED,)
+    assert workspace.runs() == 1
+
+
+def test_a_selection_naming_no_check_stops_before_any_unit(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present,prsent")
+    assert run.status == 2
+    assert "--checks names prsent" in run.errors
+    assert workspace.runs() == 0
+
+
+def test_verify_misses_only_the_selected_units_and_the_suites(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--verify", "--checks=present")
+    assert run.status == 1
+    assert [
+        line.split(" ")[1:3]
+        for line in run.lines
+        if line.startswith("missing ")
+    ] == [[".", "present"], ["absent-suite", "absent-suite"]]
+
+
+SUITE_PAIR = """\
+[[suite]]
+name = "first"
+command = "echo first >>$MARKER"
+[[suite.when]]
+tier = "commit"
+[[suite]]
+name = "second"
+command = "echo second >>$MARKER"
+[[suite.when]]
+tier = "commit"
+"""
+
+
+def test_a_named_suite_runs_alone_and_a_missing_one_fails(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert workspace.run("commit", "--checks=", "--suite=second").status == 0
+    assert (workspace.root / "marker").read_text() == "second\n"
+    run = workspace.run("commit", "--checks=", "--suite=missing")
+    assert run.status == 1
+    (failure,) = outcome(run, "suites")
+    assert failure.startswith("FAIL no suite missing at commit; fix: ")
+
+
 def test_a_unit_needs_its_declared_tool_only_to_run(
     workspace: Workspace,
 ) -> None:
@@ -250,9 +313,7 @@ def test_a_unit_needs_its_declared_tool_only_to_run(
         "commit", ci=True, only_present=True, present_tool=MISSING
     )
     assert missing.status == 1
-    assert outcome(missing, "present") == (
-        f"FAIL {MISSING} not installed; CI runs every unit",
-    )
+    assert outcome(missing, "present") == (FAILED_IN_CI,)
     assert workspace.run("commit", only_present=True).status == 0
     recorded = workspace.run(
         "commit", ci=True, only_present=True, present_tool=MISSING
@@ -282,7 +343,8 @@ def test_with_no_tier_only_the_commit_units_run(stepped: Workspace) -> None:
     assert run.status == 0
     assert outcome(run, "present") == ("ok",)
     assert outcome(run, "step-suite") == ()
-    assert run.lines[-1].startswith("tier: commit,")
+    *_, summary = run.lines
+    assert summary.startswith("tier: commit,")
 
 
 @pytest.mark.parametrize("tier", ["step", "release"])
@@ -318,112 +380,16 @@ def test_dry_runs_of_step_need_no_allowance(stepped: Workspace) -> None:
     assert stepped.runs() == 1
 
 
-def waiting(run: subprocess.Popen[str]) -> str:
-    """The line where the run says it waits for another, or what it wrote to
-    stderr when it ran without waiting."""
-    assert run.stderr is not None
-    stream: IO[str] = run.stderr
-    lines: list[str] = []
-    while line := stream.readline():
-        if "waiting" in line:
-            return line
-        lines.append(line)
-    return "".join(lines)
-
-
-def test_a_second_run_waits_for_the_holder_of_the_lock(
-    workspace: Workspace,
-) -> None:
-    fifo, hold = workspace.held("hold")
-    first = workspace.start(hold)
+def test_a_second_run_proceeds_while_another_runs(workspace: Workspace) -> None:
+    fifo, hold = workspace.holding_fifo("hold")
+    first = workspace.start_commit_in_own_group(hold)
     with fifo.open("w") as release:
-        second = workspace.start()
-        line = waiting(second)
-        assert f"pid {first.pid}" in line
-        assert f"project {workspace.project}" in line
-        assert workspace.runs() == 0
+        second = workspace.start_commit_in_own_group()
+        _, errors = second.communicate(timeout=60)
+        assert second.returncode == 0, errors
+        assert "waiting" not in errors
         _ = release.write("go\n")
-    assert first.wait() == 0
-    _, errors = second.communicate()
-    assert second.returncode == 0, errors
-    assert workspace.runs() == 2
-
-
-def test_a_holder_killed_with_sigkill_frees_the_lock(
-    workspace: Workspace,
-) -> None:
-    killed_fifo, killed_hold = workspace.held("killed")
-    killed = workspace.start(killed_hold)
-    with killed_fifo.open("w"):
-        os.killpg(killed.pid, signal.SIGKILL)
-        assert killed.wait() == -signal.SIGKILL
-    fifo, hold = workspace.held("hold")
-    after = workspace.start(hold)
-    with fifo.open("w") as release:
-        third = workspace.start()
-        assert f"pid {after.pid}" in waiting(third)
-        _ = release.write("go\n")
-    assert after.wait() == 0
-    assert third.wait() == 0
-    assert workspace.runs() == 2
-
-
-def test_a_process_a_unit_leaves_running_does_not_hold_the_lock(
-    workspace: Workspace,
-) -> None:
-    linger = workspace.root / "linger"
-    first = workspace.start(f"LINGER={linger}")
-    _, errors = first.communicate()
-    assert first.returncode == 0, errors
-    try:
-        second = workspace.start()
-        assert "holds" not in waiting(second)
-    finally:
-        os.kill(int(linger.read_text()), signal.SIGKILL)
-    assert second.wait() == 0
-    assert workspace.runs() == 2
-
-
-def test_a_run_waiting_on_an_empty_lock_file_names_an_unknown_run(
-    workspace: Workspace,
-) -> None:
-    file = workspace.root / "cache/run.lock"
-    file.parent.mkdir()
-    with file.open("w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        run = workspace.start()
-        line = waiting(run)
-        fcntl.flock(held, fcntl.LOCK_UN)
-    assert line.startswith("an unknown run holds ")
-    assert run.wait() == 0
-
-
-# A fake sccache whose server outlives it, as the real one's does, writing
-# the server's pid to `LINGER`.
-DAEMON_SCCACHE = """\
-#!/usr/bin/env bash
-sleep infinity &
-echo $! >"$LINGER"
-"""
-
-
-def test_a_server_build_sh_starts_after_the_lock_does_not_hold_it(
-    workspace: Workspace,
-) -> None:
-    fake = workspace.root / "bin/sccache"
-    fake.parent.mkdir()
-    _ = fake.write_text(DAEMON_SCCACHE, newline="\n")
-    fake.chmod(0o755)
-    linger = workspace.root / "linger"
-    first = workspace.start("BUILD=1", "RUSTC_WRAPPER=", f"LINGER={linger}")
-    _, errors = first.communicate()
-    assert first.returncode == 0, errors
-    try:
-        second = workspace.start()
-        assert "holds" not in waiting(second)
-    finally:
-        os.kill(int(linger.read_text()), signal.SIGKILL)
-    assert second.wait() == 0
+    assert first.wait(timeout=60) == 0
     assert workspace.runs() == 2
 
 
@@ -445,7 +411,7 @@ def test_a_suite_runs_the_pinned_python(workspace: Workspace) -> None:
     other.chmod(0o755)
     _ = (workspace.project / "checks.toml").write_text(PYTHON_SUITE)
     run = workspace.run("commit", only_present=True)
-    assert outcome(run, "python") == (f"ok Python {pins['PYTHON']}",)
+    assert outcome(run, "python") == (f"ok Python {required(pins, 'PYTHON')}",)
 
 
 def test_a_pass_whose_project_changed_while_it_ran_is_not_recorded(
@@ -460,8 +426,6 @@ def test_a_pass_whose_project_changed_while_it_ran_is_not_recorded(
     assert workspace.runs() == 2
 
 
-# A check script of one package check over a workspace of two packages,
-# where app depends on core.
 PACKAGES = """\
 set -uo pipefail
 source "$STANDARDS/lib.sh"
@@ -474,6 +438,32 @@ lint() { echo ran >>"$MARKER"; }
 batch lint ending lint "${members[@]}"
 finish
 """
+
+
+FAILING_UNITS_CHECK = """\
+set -uo pipefail
+source "$STANDARDS/lib.sh"
+arguments "$@"
+cd "$project" || exit 2
+begin python
+checks() { return 1; }
+units --toolchain=fixture
+finish
+"""
+
+
+def test_a_failed_units_check_names_its_log(workspace: Workspace) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = (workspace.root / "driver.sh").write_text(
+        FAILING_UNITS_CHECK, newline="\n"
+    )
+    run = workspace.run("commit")
+    assert run.status == 1
+    (failure,) = outcome(run, "units")
+    wrong, _, log = failure.partition("; fix: read ")
+    assert wrong == "FAIL the units check failed"
+    assert log.endswith("/units.log")
+    assert_names_the_fix(failure)
 
 
 @pytest.fixture
@@ -500,6 +490,7 @@ def packages(workspace: Workspace) -> Workspace:
     for name in ("core", "app"):
         (workspace.project / "crates" / name).mkdir(parents=True)
         _ = (workspace.project / "crates" / name / "lib.rs").write_text("")
+    _ = (workspace.project / "checks.toml").unlink()
     return workspace
 
 
@@ -521,6 +512,25 @@ def test_affected_lists_the_changed_packages_and_their_dependents(
     _ = (packages.project / "crates/app/lib.rs").write_text("changed")
     assert affected(packages) == ("app",)
     assert packages.runs() == 2
+
+
+def test_affected_lists_the_suites_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert affected(workspace) == ("first", "second")
+    assert (
+        workspace.run("commit", "--suite=first", only_present=True).status == 0
+    )
+    assert affected(workspace) == ("second",)
+
+
+def test_a_package_check_outside_the_selection_runs_nothing(
+    packages: Workspace,
+) -> None:
+    assert packages.run("commit", "--checks=").status == 0
+    assert packages.runs() == 0
+    assert affected(packages) == ("core", "app")
 
 
 def test_affected_and_verify_are_not_run_together(workspace: Workspace) -> None:
@@ -568,51 +578,64 @@ def test_a_wrapper_the_caller_set_starts_no_server(tmp_path: Path) -> None:
     assert not (tmp_path / "calls").exists()
 
 
-# A uvx that runs vulture from the tests' environment and passes every other
-# tool, so that only python/check.sh's unused unit decides its outcome.
-FAKE_UVX = """\
-#!/usr/bin/env bash
-while (($# > 0)); do
-	case $1 in
-	vulture==*)
-		shift
-		exec "$PYTHON" -m vulture "$@"
-		;;
-	esac
-	shift
-done
-"""
+UVX_RUNNING_NOTHING = "#!/bin/sh\n"
 LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
 USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
 
 
-def python_check(tmp_path: Path, files: Mapping[str, str]) -> FrozenList[str]:
-    project = tmp_path / "project"
+def write(project: Path, files: Mapping[str, str]) -> None:
     for path, text in files.items():
         (project / path).parent.mkdir(parents=True, exist_ok=True)
         _ = (project / path).write_text(text, newline="\n")
+
+
+def python_run(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str],
+    checkout: str = "project",
+    arguments: Sequence[str] = ("commit", "--no-cache"),
+) -> Run:
+    project = tmp_path / checkout
+    write(project, files)
     _ = git(project, "init", "-q")
     _ = git(project, "add", "-A")
+    write(project, untracked)
     uvx = tmp_path / "bin/uvx"
-    uvx.parent.mkdir()
-    _ = uvx.write_text(FAKE_UVX, newline="\n")
-    uvx.chmod(0o755)
+    uvx.parent.mkdir(exist_ok=True)
+    if not uvx.exists():
+        _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
+        uvx.chmod(0o755)
     done = subprocess.run(
-        ("bash", str(STANDARDS / "python/check.sh"), "commit", "--no-cache"),
+        ("bash", str(STANDARDS / "python/check.sh"), *arguments),
         cwd=project,
         capture_output=True,
         text=True,
         check=False,
         env={
             **os.environ,
-            "PATH": f"{uvx.parent}:{os.environ['PATH']}",
-            "PYTHON": sys.executable,
+            "PATH": f"{uvx.parent}:{required(os.environ, 'PATH')}",
             "STANDARDS_CACHE": str(tmp_path / "cache"),
         },
     )
-    return outcome(
-        Run(done.returncode, FrozenList(done.stdout.splitlines()), ""), "unused"
+    return Run(done.returncode, FrozenList(done.stdout.splitlines()), "")
+
+
+def python_check(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str] | None = None,
+) -> FrozenList[str]:
+    return outcome(python_run(tmp_path, files, untracked or {}), "unused")
+
+
+def test_a_unit_outside_the_selection_prints_no_line(tmp_path: Path) -> None:
+    files = {"app/__init__.py": "", "app/library.py": LIBRARY}
+    run = python_run(
+        tmp_path, files, {}, arguments=("commit", "--checks=unused")
     )
+    assert outcome(run, "types") == ()
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
 
 
 def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
@@ -639,6 +662,159 @@ def test_no_finding_left_after_the_excepted_files_passes(
     assert python_check(tmp_path, files) == ("ok 0 findings",)
 
 
+def test_a_project_s_vulture_config_does_not_relax_unused(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": "from app.library import helper\n\nhelper()\n",
+        "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
+    tmp_path: Path,
+) -> None:
+    pin = required(
+        pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8")),
+        "ACTIONLINT",
+    )
+    write(tmp_path, {"bin/uvx": "#!/bin/sh\nexit 2\n"})
+    (tmp_path / "bin/uvx").chmod(0o755)
+    run = python_run(
+        tmp_path,
+        {".github/workflows/ci.yml": "on: push\n"},
+        {},
+        arguments=("commit", "--no-cache", "--checks=workflows"),
+    )
+    url = f"https://pypi.org/project/actionlint-py/{pin}/"
+    assert outcome(run, "workflows") == (
+        f"FAIL actionlint {pin} not fetched from {url}",
+    )
+
+
+def test_a_project_without_workflows_skips_workflows(tmp_path: Path) -> None:
+    run = python_run(tmp_path, {"README.md": "x\n"}, {})
+    assert outcome(run, "workflows") == (
+        "skip no workflows in .github/workflows",
+    )
+
+
+EXTRA = "def never_called():\n    return 1\n"
+
+
+def test_a_python_file_s_all_fails_exceptions(tmp_path: Path) -> None:
+    files = {
+        "src/ordered/__init__.py": "",
+        "src/ordered/extra.py": EXTRA + '\n\n__all__ = ("never_called",)\n',
+    }
+    run = python_run(tmp_path, files, {})
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    logs = Path(directory)
+    first_line, *_ = outcome(run, "exceptions")
+    assert first_line.startswith("FAIL")
+    assert (
+        "src/ordered/extra.py: __all__ "
+        in (logs / "exceptions.log").read_text()
+    )
+
+
+def test_unused_reads_an_untracked_file(tmp_path: Path) -> None:
+    files = {"src/ordered/__init__.py": ""}
+    untracked = {"src/ordered/extra.py": EXTRA.replace("never", "_never")}
+    assert python_check(tmp_path, files, untracked) == ("FAIL 1 findings",)
+
+
+ABLE = """\
+def test_never_called():
+    return 1
+
+
+class NeverTested:
+    pass
+"""
+
+
+def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
+    tmp_path: Path,
+) -> None:
+    files = {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
+    run = python_run(tmp_path, files, {}, "test/project")
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
+
+
+def test_a_test_function_pytest_never_collects_fails_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "tests/__init__.py": "",
+        "tests/helpers.py": "def test_never_collected():\n    return 1\n",
+    }
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 1 findings",)
+
+
+NOQA_IN_STRINGS = """\
+MARKER = "# noqa"
+
+
+def quiet(marker: str = "# noqa") -> str:
+    return marker
+"""
+
+
+def test_a_noqa_inside_a_string_hides_nothing_from_unused(
+    tmp_path: Path,
+) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": NOQA_IN_STRINGS}
+    assert python_check(tmp_path, files) == ("FAIL 2 findings",)
+
+
+def test_a_dead_private_variable_fails_unused(tmp_path: Path) -> None:
+    files = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/extra.py": "_PRIVATE_DEAD = 1\n",
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+IGNORED_ARGUMENTS = """\
+def handle(_event: int, _: int) -> int:
+    return 1
+
+
+_ = handle(1, 2)
+"""
+
+
+def test_an_underscore_argument_passes_unused(tmp_path: Path) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": IGNORED_ARGUMENTS}
+    assert python_check(tmp_path, files) == ("ok 0 findings",)
+
+
+UNCOLLECTED_TESTS = """\
+class Helper:
+    def test_method(self):
+        pass
+
+
+def outer():
+    def test_inner():
+        pass
+"""
+
+
+def test_test_names_pytest_never_collects_fail_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {"tests/__init__.py": "", "tests/test_mod.py": UNCOLLECTED_TESTS}
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 4 findings",)
+
+
 def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
     files = {
         "app/__init__.py": "",
@@ -646,179 +822,3 @@ def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
         "exceptions.toml": entry("app/**", "unused"),
     }
     assert python_check(tmp_path, files) == ("FAIL 0 findings",)
-
-
-PRELUDE = """\
-set -uo pipefail
-source "$LIB"
-logs="$FIXTURE/logs"
-mkdir -p "$logs"
-lock
-"""
-
-
-@contextmanager
-def running(root: Path, script: str) -> Generator[subprocess.Popen[str]]:
-    run = subprocess.Popen(
-        (
-            "env",
-            f"LIB={STANDARDS / 'lib.sh'}",
-            f"STANDARDS_CACHE={root / 'cache'}",
-            f"FIXTURE={root}",
-            "bash",
-            "-c",
-            PRELUDE + script,
-        ),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    )
-    try:
-        yield run
-    finally:
-        with suppress(ProcessLookupError):
-            os.killpg(run.pid, signal.SIGKILL)
-        _ = run.communicate(timeout=5)
-
-
-def test_a_unit_can_run_a_nested_checker(tmp_path: Path) -> None:
-    _ = (tmp_path / "child.sh").write_text(PRELUDE + "echo acquired\n")
-    with running(
-        tmp_path,
-        'step nested ending bash "$FIXTURE/child.sh"\nexit "${#failed[@]}"\n',
-    ) as run:
-        assert run.wait(timeout=5) == 0
-    assert (tmp_path / "logs/nested.log").read_text() == "acquired\n"
-
-
-@contextmanager
-def channel(root: Path, name: str, mode: str) -> Generator[IO[str]]:
-    path = root / name
-    os.mkfifo(path)
-    with os.fdopen(os.open(path, os.O_RDWR), mode) as stream:
-        yield stream
-
-
-def received(stream: IO[str]) -> str:
-    ready, _, _ = select.select((stream,), (), (), 5)
-    assert ready, "checker did not reach the expected lock boundary"
-    return stream.readline().strip()
-
-
-def release(stream: IO[str]) -> None:
-    _ = stream.write("go\n")
-    stream.flush()
-
-
-def test_a_nested_checker_still_blocks_an_unrelated_run(tmp_path: Path) -> None:
-    _ = (tmp_path / "child.sh").write_text(
-        PRELUDE
-        + 'echo acquired >"$FIXTURE/events"\n'
-        + 'read -r _ <"$FIXTURE/release"\n'
-    )
-    with (
-        channel(tmp_path, "events", "r") as events,
-        channel(tmp_path, "release", "w") as gate,
-        running(
-            tmp_path, 'step nested ending bash "$FIXTURE/child.sh"\n'
-        ) as outer,
-    ):
-        assert received(events) == "acquired"
-        with running(tmp_path, "true\n") as unrelated:
-            assert unrelated.stderr is not None
-            assert f"pid {outer.pid}" in received(unrelated.stderr)
-            release(gate)
-            assert outer.wait(timeout=5) == 0
-            assert unrelated.wait(timeout=5) == 0
-
-
-def test_nested_siblings_wait_for_each_other(tmp_path: Path) -> None:
-    _ = (tmp_path / "first.sh").write_text(
-        PRELUDE
-        + 'echo first >"$FIXTURE/events"\n'
-        + 'read -r _ <"$FIXTURE/release"\n'
-    )
-    _ = (tmp_path / "second.sh").write_text(
-        PRELUDE + 'echo second >"$FIXTURE/events"\n'
-    )
-    _ = (tmp_path / "siblings.sh").write_text(
-        """\
-bash "$FIXTURE/first.sh" &
-read -r _ <"$FIXTURE/launch"
-bash "$FIXTURE/second.sh" 2>"$FIXTURE/events"
-wait
-"""
-    )
-    with (
-        channel(tmp_path, "events", "r") as events,
-        channel(tmp_path, "release", "w") as gate,
-        channel(tmp_path, "launch", "w") as launch,
-        running(
-            tmp_path, 'step siblings ending bash "$FIXTURE/siblings.sh"\n'
-        ) as outer,
-    ):
-        assert received(events) == "first"
-        release(launch)
-        blocked = received(events)
-        assert "/nested/" in blocked
-        assert "waiting" in blocked
-        release(gate)
-        assert received(events) == "second"
-        assert outer.wait(timeout=5) == 0
-
-
-@pytest.mark.parametrize("owner_alive", [True, False])
-def test_a_daemon_cannot_reuse_a_finished_units_context(
-    tmp_path: Path, *, owner_alive: bool
-) -> None:
-    _ = (tmp_path / "daemon.sh").write_text(
-        'read -r _ <"$FIXTURE/launch"\n'
-        + PRELUDE
-        + 'echo acquired >"$FIXTURE/events"\n'
-    )
-    _ = (tmp_path / "unit.sh").write_text(
-        'bash "$FIXTURE/daemon.sh" >/dev/null 2>"$FIXTURE/events" &\n'
-    )
-    held = 'echo held >"$FIXTURE/events"\nread -r _ <"$FIXTURE/release"\n'
-    with (
-        channel(tmp_path, "events", "r") as events,
-        channel(tmp_path, "release", "w") as gate,
-        channel(tmp_path, "launch", "w") as launch,
-        ExitStack() as stack,
-    ):
-        holder = stack.enter_context(
-            running(
-                tmp_path, 'step daemon ending bash "$FIXTURE/unit.sh"\n' + held
-            )
-        )
-        assert received(events) == "held"
-        if not owner_alive:
-            release(gate)
-            assert holder.wait(timeout=5) == 0
-            holder = stack.enter_context(running(tmp_path, held))
-            assert received(events) == "held"
-        release(launch)
-        blocked = received(events)
-        assert f"pid {holder.pid}" in blocked
-        assert "/run.lock" in blocked
-        release(gate)
-        assert received(events) == "acquired"
-        assert holder.wait(timeout=5) == 0
-
-
-def test_nested_checkers_can_nest_again(tmp_path: Path) -> None:
-    _ = (tmp_path / "child.sh").write_text(
-        PRELUDE
-        + "if (( $1 > 0 )); then\n"
-        + '    step "nested-$1" ending bash "$FIXTURE/child.sh" "$(($1 - 1))"\n'
-        + '    exit "${#failed[@]}"\n'
-        + "fi\n"
-        + "echo acquired\n"
-    )
-    with running(
-        tmp_path,
-        'step nested ending bash "$FIXTURE/child.sh" 2\nexit "${#failed[@]}"\n',
-    ) as run:
-        assert run.wait(timeout=5) == 0
-    assert (tmp_path / "logs/nested-1.log").read_text() == "acquired\n"

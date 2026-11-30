@@ -2,34 +2,60 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.clippy import clippy_config
+from checks.core.comment_rule import comment_issues
+from checks.core.comments import is_source, sources
 from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
-from checks.core.exceptions import EXCEPTIONS, exceptions_in, validate
-from checks.core.suppressions import is_source, suppressions, used_attributes
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    Exceptions,
+    Issue,
+    exceptions_in,
+    kind,
+    validate,
+)
+from checks.core.record_formats import record_format_issues
+from checks.core.rust_syntax import type_issues
+from checks.core.suppressions import suppressions, used_attributes
+from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
+    matches,
     operands,
     options,
+    required,
     summarized,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.comments import Source
+
+INLINE_TESTS = (
+    "inline test module; fix: move its tests to `tests/` to test the public"
+    " API, or to a file of their own, such as `tests.rs`, declared with"
+    " `#[cfg(test)] mod tests;`"
+)
+INTEGRATION_TESTS = "**/tests/**"
+WRAPPED_TESTS = (
+    "test-only module in a file under `tests/`, which cargo builds only for"
+    " tests; fix: drop its `#[cfg(test)]` and keep its tests"
+)
 
 
 def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         dict.fromkeys((
             EXCEPTIONS,
-            *PROJECT_FILES[language],
+            *required(PROJECT_FILES, language),
             *(file for file in files if is_source(language, file)),
         ))
     )
 
 
-# Each `--resolved=<config>=<file>` names a file holding a config, the
-# project's or a standard's, as its tool resolves it.
 def resolved_files(arguments: Sequence[str]) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (config, file)
@@ -47,7 +73,7 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
     )
     shared = FrozenOrderedDict(
         (path, text)
-        for path in STANDARD_FILES[language]
+        for path in required(STANDARD_FILES, language)
         if (text := inputs.texts.get(f"{standards}/{path}")) is not None
     )
     resolved = FrozenOrderedDict(
@@ -60,7 +86,9 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     language, standards, *files = operands(arguments)
-    shared = (f"{standards}/{path}" for path in STANDARD_FILES[language])
+    shared = (
+        f"{standards}/{path}" for path in required(STANDARD_FILES, language)
+    )
     return Request(
         FrozenList((
             *project_paths(language, files),
@@ -70,20 +98,74 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     )
 
 
+def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
+    return FrozenList(
+        Issue(
+            path,
+            (
+                "git ignores this tracked file, which hides it from the checks;"
+                " fix: stop ignoring it, or remove it from git"
+            ),
+        )
+        for path in options(arguments, "--ignored=")
+    )
+
+
+def stale_drift(
+    language: str, exceptions: Exceptions, found: Sequence[Issue]
+) -> FrozenList[Issue]:
+    return FrozenList(
+        Issue(
+            f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            "matches no drift; fix: remove the entry",
+        )
+        for entry in exceptions.entries
+        if kind(language, entry.rule) == "drift"
+        and not any(entry.covers(issue.rule, issue.path) for issue in found)
+    )
+
+
+def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{line}",
+            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+        )
+        for file, source in sources.items()
+        for line in source.test_modules
+    )
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    language = operands(arguments)[0]
+    language, *_ = operands(arguments)
     snapshot = snapshot_of(arguments, inputs)
     exceptions = exceptions_in(inputs)
-    attributes = used_attributes(snapshot.project)
+    parsed = sources(language, snapshot.project)
+    attributes = used_attributes(parsed)
+    found = FrozenList(required(DRIFT, language)(snapshot))
     drifted = FrozenList(
         issue
-        for issue in DRIFT[language](snapshot)
+        for issue in found
         if not exceptions.covers(issue.rule, issue.path)
+    )
+    banned_types = (
+        clippy_config(
+            snapshot.standards.get("rust/clippy.toml", "")
+        ).disallowed_types
+        if language == "rust"
+        else ()
     )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes),
-        *suppressions(language, snapshot.project, exceptions),
+        *stale_drift(language, exceptions, found),
+        *suppressions(language, parsed, exceptions),
+        *comment_issues(language, parsed, exceptions),
+        *record_format_issues(parsed, exceptions),
+        *type_issues(parsed, banned_types, exceptions),
+        *test_module_issues(parsed),
+        *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
         *drifted,
+        *ignored(arguments),
     )
     return summarized(
         FrozenList(f"{issue.path}: {issue.message}" for issue in issues)

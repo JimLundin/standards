@@ -5,7 +5,7 @@ from ordered import FrozenList
 from checks.core.exceptions import API, exceptions_in
 from checks.core.typescript_layers import Layer
 from checks.core.typescript_measure import Failure, Reached, records
-from checks.core.values import Inputs, Outcome, summarized, text
+from checks.core.values import Inputs, Outcome, operands, summarized, text
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -33,7 +33,8 @@ def judged(items: Sequence[Record]) -> FrozenList[Reached | Failure]:
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
-    items = judged(records(text(inputs.texts, arguments[0])))
+    (measures,) = operands(arguments)
+    items = judged(records(text(inputs.texts, measures)))
     return summarized(
         FrozenList(
             finding(item)

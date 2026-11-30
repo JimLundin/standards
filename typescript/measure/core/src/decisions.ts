@@ -2,7 +2,6 @@ import type { Binding, Reference } from "./imports.ts";
 import type { Kind, Syntax } from "./syntax.ts";
 import { bindings, refersTo, resolved } from "./imports.ts";
 
-// A function, or a module's own statements, with the decisions written in it and its closures.
 interface Measured {
   readonly name: string;
   readonly line: number;
@@ -26,7 +25,6 @@ const NAMES: Readonly<Partial<Record<Kind, string>>> = {
 };
 const WRITTEN: ReadonlySet<Kind> = new Set(["conditional", "if", "loop"]);
 const LOGICAL: ReadonlySet<Kind> = new Set(["and", "coalesce", "or"]);
-// Each combinator that branches, as the export of Effect's barrel that names it; its own module, as `effect/Effect`, exports it too.
 const BRANCHING: ReadonlyArray<readonly [string, string]> = [
   ["Effect", "catchTag"],
   ["Effect", "catchTags"],
@@ -41,23 +39,18 @@ const COMBINATORS: ReadonlyArray<Reference> = BRANCHING.flatMap(([module, name])
   { module: "effect", path: [module, name] },
   { module: `effect/${module}`, path: [name] },
 ]);
-// What a module declares at its top level is measured on its own, as a function is wherever it's declared and a class's member is.
 const DECLARED: ReadonlySet<Kind> = new Set(["class", "export", "variable"]);
 const MEMBERS: ReadonlySet<Kind> = new Set(["constructor", "member"]);
-// Closures and members belong to the function they're written in.
 const ENCLOSED: ReadonlySet<Kind> = new Set(["closure", "member"]);
 
-// The kinds of a node's logical operator tokens: one for a logical binary, and none for any other node.
 const logical = (node: Syntax): ReadonlyArray<Kind> =>
   node.children.filter((child) => LOGICAL.has(child.kind)).map((child) => child.kind);
 
-// A run of one logical operator is one decision, counted at its first operator: a binary of it whose operands aren't binaries of it.
 const begins = (node: Syntax): boolean =>
   logical(node).some(
     (operator) => !node.children.some((operand) => logical(operand).includes(operator)),
   );
 
-// Whether a call's callee names a combinator that branches, through the file's imports.
 const branches = (node: Syntax, known: ReadonlyArray<Binding>): boolean =>
   node.children
     .slice(NONE, NEXT)
@@ -69,7 +62,6 @@ const branches = (node: Syntax, known: ReadonlyArray<Binding>): boolean =>
     })
     .includes(true);
 
-// A switch's case and default clauses.
 const cases = (node: Syntax): number =>
   node.children.filter((child) => child.kind === "cases").flatMap((block) => block.children).length;
 
@@ -98,7 +90,6 @@ const summed = (tallies: ReadonlyArray<Tally>, decisions: number): Tally => ({
   functions: tallies.flatMap((tally) => tally.functions),
 });
 
-// The decisions a node leaves to the function it's in, and the functions it opens, outermost first, with the combinators its file imports.
 type Visit = (node: Syntax, parent: Kind, top: boolean) => Tally;
 
 const visitor = (known: ReadonlyArray<Binding>): Visit => {
@@ -117,7 +108,6 @@ const visitor = (known: ReadonlyArray<Binding>): Visit => {
   return visited;
 };
 
-// Each function of a source file with its decisions, after its module's own statements if they make any.
 const functions = (file: Syntax): ReadonlyArray<Measured> => {
   const { decisions, functions: found } = visitor(bindings(file))(file, file.kind, true);
   const module: ReadonlyArray<Measured> =

@@ -1,15 +1,24 @@
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedSet
 
+from checks.core.decoding import TomlValue
+from checks.core.decoding import validate as validate_payload
 from checks.core.exceptions import (
+    ExceptionDocument,
     ExceptionEntry,
     Exceptions,
     Issue,
     kind,
     load,
-    parse_entry,
+    validate,
 )
-from tests.helpers import entry
+from checks.core.exceptions import parse_entry as parse_fields
+from tests.helpers import assert_each_names_the_fix, assert_names_the_fix, entry
+
+NEEDS = (
+    "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
+    " `rule` and `reason`"
+)
 
 
 def exceptions_for(excepted: str) -> Exceptions:
@@ -54,16 +63,88 @@ def test_an_exception_leaves_other_rules_and_paths(
     assert not exceptions_for(excepted).covers(rule, path)
 
 
+def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
+    document = validate_payload({"exception": [fields]}, ExceptionDocument)
+    return parse_fields(index, next(iter(document.get("exception", ())), None))
+
+
 def test_parse_entry_strips_fields() -> None:
-    fields = {"path": " src/** ", "rule": " E501", "reason": "long "}
+    fields: TomlValue = {"path": " src/** ", "rule": " E501", "reason": "long "}
     assert parse_entry(0, fields) == ExceptionEntry("src/**", "E501", "long")
 
 
 def test_parse_entry_rejects_unknown_keys_in_order() -> None:
-    fields = {"path": "a", "rule": "b", "reason": "c", "zeta": 1, "alpha": 2}
-    assert parse_entry(2, fields) == Issue(
-        "exceptions.toml", "exception 3 has unknown keys: alpha, zeta"
+    fields: TomlValue = {
+        "path": "a",
+        "rule": "b",
+        "reason": "c",
+        "zeta": 1,
+        "alpha": 2,
+    }
+    issue = parse_entry(2, fields)
+    assert isinstance(issue, Issue)
+    assert issue == Issue(
+        "exceptions.toml",
+        (
+            "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
+            " leaving only path, rule, reason and names"
+        ),
     )
+    assert_names_the_fix(issue.message)
+
+
+def test_an_unused_exception_keeps_the_names_it_covers() -> None:
+    fields: TomlValue = {
+        "path": "a.py",
+        "rule": "unused",
+        "reason": "r",
+        "names": [" Mapping.keys", "Mapping.values"],
+    }
+    assert parse_entry(0, fields) == ExceptionEntry(
+        "a.py", "unused", "r", FrozenList(("Mapping.keys", "Mapping.values"))
+    )
+
+
+@pytest.mark.parametrize(
+    "names", [[], ["Mapping.keys", " "], ["Mapping.keys", 1], "Mapping.keys"]
+)
+def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
+    fields: TomlValue = {
+        "path": "a.py",
+        "rule": "unused",
+        "reason": "r",
+        "names": names,
+    }
+    issue = parse_entry(1, fields)
+    assert issue == Issue(
+        "exceptions.toml",
+        (
+            "exception 2 needs `names` as a list of item names such as"
+            " `Class.method`; fix: give each name as a non-empty string,"
+            " or remove `names`"
+        ),
+    )
+    assert isinstance(issue, Issue)
+    assert_names_the_fix(issue.message)
+
+
+def test_only_an_unused_exception_takes_names() -> None:
+    fields: TomlValue = {
+        "path": "a.py",
+        "rule": "E501",
+        "reason": "r",
+        "names": ["f"],
+    }
+    issue = parse_entry(0, fields)
+    assert issue == Issue(
+        "exceptions.toml",
+        (
+            "exception 1 names items, which only rule `unused` takes; fix:"
+            " remove `names`"
+        ),
+    )
+    assert isinstance(issue, Issue)
+    assert_names_the_fix(issue.message)
 
 
 @pytest.mark.parametrize(
@@ -75,10 +156,11 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
         "not a table",
     ],
 )
-def test_parse_entry_needs_all_fields(fields: object) -> None:
-    assert parse_entry(0, fields) == Issue(
-        "exceptions.toml", "exception 1 needs a path, a rule and a reason"
-    )
+def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
+    issue = parse_entry(0, fields)
+    assert isinstance(issue, Issue)
+    assert issue == Issue("exceptions.toml", f"exception 1 {NEEDS}")
+    assert_names_the_fix(issue.message)
 
 
 def test_load_without_a_file() -> None:
@@ -93,7 +175,10 @@ def test_load_reports_invalid_toml() -> None:
     (problem,) = exceptions.problems
     assert problem.path == "exceptions.toml"
     assert problem.message.startswith("invalid TOML: ")
-    assert len(problem.message) > len("invalid TOML: ")
+    assert problem.message.endswith(
+        "; fix: correct the TOML where the error points"
+    )
+    assert_names_the_fix(problem.message)
 
 
 def test_load_keeps_entries_and_reports_problems_in_order() -> None:
@@ -110,12 +195,49 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     )
     assert isinstance(exceptions.entries, FrozenList)
     assert exceptions.problems == (
-        Issue(
-            "exceptions.toml", "exception 2 needs a path, a rule and a reason"
-        ),
-        Issue("exceptions.toml", "unknown table `other`"),
-        Issue("exceptions.toml", "unknown table `more`"),
+        Issue("exceptions.toml", f"exception 2 {NEEDS}"),
+        Issue("exceptions.toml", "unknown table `other`; fix: remove it"),
+        Issue("exceptions.toml", "unknown table `more`; fix: remove it"),
     )
+    assert_each_names_the_fix(exceptions.problems)
+
+
+def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
+    None
+):
+    exceptions = load(
+        entry("src/lib.rs", "Bad-Rule")
+        + entry("gone/**", "dead_code")
+        + entry("src/lib.rs", "clippy::b")
+        + entry("src/lib.rs", "clippy::a")
+    )
+    issues = validate(
+        "rust",
+        exceptions,
+        ("src/lib.rs",),
+        FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
+    )
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/lib.rs, Bad-Rule)",
+            (
+                "unknown rule for rust; fix: name a rule the rust checks print,"
+                " or remove the entry"
+            ),
+        ),
+        Issue(
+            "exceptions.toml (gone/**, dead_code)",
+            (
+                "path matches no tracked file; fix: point the path at a tracked"
+                " file, or remove the entry"
+            ),
+        ),
+        Issue(
+            "exceptions.toml (src/lib.rs, clippy::b)",
+            "no matching #[expect] attribute; fix: remove the entry",
+        ),
+    )
+    assert_each_names_the_fix(issues)
 
 
 @pytest.mark.parametrize(
@@ -141,6 +263,7 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
         ("python", "PUR001:attrs.x", "purity"),
         ("python", "PUR001:", "ruff"),
         ("python", "unused", "unused"),
+        ("typescript", "unused", "unused"),
         ("python", "E501", "ruff"),
         ("rust", "clippy::shadow_reuse", "attribute"),
         ("rust", "dead_code", "attribute"),
@@ -158,6 +281,11 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
         ("typescript", "purity:", ""),
         ("python", "purity:lodash", "ruff"),
         ("go", "lint/eslint/no-bitwise", ""),
+        ("rust", "workflows/expression", "workflows"),
+        ("typescript", "workflows/shellcheck", "workflows"),
+        ("python", "workflows/shellcheck/SC2086", "workflows"),
+        ("rust", "workflows/shellcheck/2086", ""),
+        ("python", "workflows/Expression", "ruff"),
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:

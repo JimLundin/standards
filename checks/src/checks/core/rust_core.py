@@ -1,132 +1,60 @@
-import json
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
-from pathlib import PurePosixPath
+from dataclasses import replace
 from typing import TYPE_CHECKING
+lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from checks.core.cargo import (
+    CargoMetadata,
+    CompilerMessage,
+    Diagnostic,
+    Library,
+    cargo_records,
     core_packages,
-    is_library,
-    packages_of,
+    library_of,
+    read_metadata,
     relative,
-    targets_of,
 )
+from checks.core.clippy import KEEP_PLAIN, POINTERS
 from checks.core.exceptions import BOX, EXCEPTIONS, Exceptions, exceptions_in
 from checks.core.rust_api import Finding
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
-    entries,
-    is_table,
     normalized,
-    parse_json,
-    parse_toml,
     summarized,
-    table,
     text,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-POINTERS = FrozenList((
-    "alloc::boxed::Box",
-    "alloc::rc::Rc",
-    "alloc::rc::Weak",
-    "alloc::sync::Arc",
-    "alloc::sync::Weak",
-))
-PLAIN = "the core holds plain values: keep a recursive type's parts in a Vec and refer to them by index"
+NO_POINTER = (
+    f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"
+)
+BUILDS_NO_STD = "make the core build under `#![no_std]`, moving what needs std into the shell"
 DISALLOWED = "clippy::disallowed_types"
 QUOTED = re.compile(r"`([^`]+)`")
 NO_STD = re.compile(r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]")
 STD = re.compile(r"\bextern\s+crate\s+std\b")
 TEST_ONLY = "#[cfg(test)]"
-UNCONDITIONAL = "declare `#![no_std]` unconditionally; the core does no I/O"
-TESTS_ONLY = f"`extern crate std` outside `{TEST_ONLY}`; the core does no I/O"
-# A JSON string is a TOML basic string, but only unescaped: TOML has no
-# surrogate pairs for characters outside the basic multilingual plane.
-STRING = json.JSONEncoder(ensure_ascii=False)
+UNCONDITIONAL = (
+    "the root doesn't declare `#![no_std]` unconditionally; fix: put"
+    " `#![no_std]` at the top of the root"
+)
+TESTS_ONLY = (
+    f"`extern crate std` outside `{TEST_ONLY}`; fix: put `{TEST_ONLY}` on"
+    " the line before it, and move the I/O into the shell"
+)
 
 
-@dataclass(frozen=True, slots=True)
-class Library:
-    name: str
-    root: str
-    source: str
-
-    def holds(self, file: str) -> bool:
-        folder = PurePosixPath(self.root).parent
-        return file.endswith(".rs") and PurePosixPath(file).is_relative_to(
-            folder
-        )
-
-
-def toml_value(value: object) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float):
-        return repr(value)
-    if is_table(value):
-        pairs = ", ".join(
-            f"{STRING.encode(key)} = {toml_value(item)}"
-            for key, item in value.items()
-        )
-        return f"{{ {pairs} }}"
-    if isinstance(value, Sequence) and not isinstance(value, str):
-        return f"[{', '.join(toml_value(item) for item in value)}]"
-    return STRING.encode(str(value))
-
-
-def disallowed_path(item: object) -> str:
-    return item if isinstance(item, str) else str(table(item).get("path"))
-
-
-def core_config(base: Mapping[str, object]) -> str:
-    listed = entries(base.get("disallowed-types"))
-    known = FrozenList(disallowed_path(item) for item in listed)
-    added = FrozenList(
-        {"path": pointer, "reason": PLAIN}
-        for pointer in POINTERS
-        if pointer not in known
-    )
-    merged = FrozenOrderedDict({
-        **base,
-        "disallowed-types": FrozenList((*listed, *added)),
-    })
-    return "".join(
-        f"{json.dumps(key)} = {toml_value(value)}\n"
-        for key, value in merged.items()
-    )
-
-
-def clippy_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList(arguments[:1]))
-
-
-def clippy_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    base, written = arguments
-    config = core_config(parse_toml(inputs.texts.get(base)))
-    return Outcome(writes=FrozenOrderedDict({written: config}))
-
-
-def library_of(package: Mapping[str, object], root: str) -> Iterator[Library]:
-    for target in filter(is_library, targets_of(package)):
-        source = str(target.get("src_path"))
-        yield Library(
-            str(package.get("name")), relative(source, root), normalized(source)
-        )
-
-
-def libraries(metadata: Mapping[str, object]) -> FrozenList[Library]:
-    root = str(metadata.get("workspace_root"))
+def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+    root = metadata.root
     return FrozenList(
         library
-        for package in core_packages(packages_of(metadata))
+        for package in core_packages(metadata.packages)
         for library in library_of(package, root)
     )
 
@@ -141,7 +69,9 @@ def core_files(
 
 def code_lines(source: str) -> FrozenList[str]:
     return FrozenList(
-        line.partition("//")[0].strip() for line in source.splitlines()
+        code.strip()
+        for line in source.splitlines()
+        for code, _, _ in (line.partition("//"),)
     )
 
 
@@ -174,47 +104,46 @@ def source_findings(
         yield from std_findings(file, text(texts, file))
 
 
-def primary(message: Mapping[str, object], root: str) -> Finding | None:
-    spans = FrozenList(
-        span
-        for span in map(table, entries(message.get("spans")))
-        if span.get("is_primary") is True
-    )
-    if not spans:
+def primary(message: Diagnostic, root: str) -> Finding | None:
+    span = next((span for span in message.spans if span.is_primary), None)
+    if span is None:
         return None
-    path = relative(str(spans[0].get("file_name")), root)
-    line = spans[0].get("line_start")
-    return Finding(path, line if isinstance(line, int) else 0)
+    return Finding(relative(span.file_name, root), span.line_start or 0)
 
 
-def pointer_of(message: Mapping[str, object]) -> str:
-    code = str(table(message.get("code")).get("code"))
-    named = QUOTED.search(str(message.get("message")))
-    if code != DISALLOWED or named is None or named[1] not in POINTERS:
+def pointer_of(message: Diagnostic) -> str:
+    code = message.code
+    named = QUOTED.search(message.message)
+    if (
+        code is None
+        or code.code != DISALLOWED
+        or named is None
+        or named.group(1) not in POINTERS
+    ):
         return ""
-    return named[1]
+    return named.group(1)
+
+
+def sourceless_at_target_root(where: Finding, target_root: str) -> Finding:
+    return where if where.path.endswith(".rs") else Finding(target_root, 1)
 
 
 def diagnostic_finding(
-    record: Mapping[str, object],
+    record: CompilerMessage,
     sources: Sequence[str],
     root: str,
     exceptions: Exceptions,
 ) -> Finding | None:
-    message = table(record.get("message"))
+    message = record.message
     where = primary(message, root)
-    if record.get("reason") != "compiler-message" or where is None:
+    if where is None:
         return None
-    target = str(table(record.get("target")).get("src_path"))
-    if message.get("level") == "error":
-        # rustc places errors without a source, like a missing `std`,
-        # in whichever file it loaded first.
-        located = (
-            where
-            if where.path.endswith(".rs")
-            else Finding(relative(target, root), 1)
+    target = record.target.src_path
+    if message.level == "error":
+        located = sourceless_at_target_root(where, relative(target, root))
+        return replace(
+            located, message=f"{message.message}; fix: {BUILDS_NO_STD}"
         )
-        return replace(located, message=str(message.get("message")))
     pointer = pointer_of(message)
     source = normalized(target)
     if (
@@ -223,20 +152,20 @@ def diagnostic_finding(
         or exceptions.covers(BOX, where.path)
     ):
         return None
-    return replace(where, message=f"uses `{pointer}`; {PLAIN}")
+    return replace(where, message=f"uses `{pointer}`; fix: {NO_POINTER}")
 
 
 def diagnostic_findings(
     text: str, found: Sequence[Library], root: str, exceptions: Exceptions
 ) -> Iterator[Finding]:
     sources = FrozenList(library.source for library in found)
-    for line in text.splitlines():
-        if line.startswith("{"):
-            finding = diagnostic_finding(
-                parse_json(line), sources, root, exceptions
-            )
-            if finding is not None:
-                yield finding
+    for record in cargo_records(text.splitlines()):
+        if not isinstance(record, CompilerMessage):
+            continue
+        if (
+            finding := diagnostic_finding(record, sources, root, exceptions)
+        ) is not None:
+            yield finding
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
@@ -244,7 +173,7 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     fixed = FrozenList((EXCEPTIONS, metadata_path, diagnostics))
     if metadata_path not in inputs.texts:
         return Request(fixed)
-    found = libraries(parse_json(inputs.texts[metadata_path]))
+    found = libraries(read_metadata(inputs.texts.get(metadata_path)))
     roots = FrozenList(library.root for library in found)
     return Request(
         FrozenList(dict.fromkeys((*fixed, *roots, *core_files(found, files))))
@@ -253,9 +182,9 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     metadata_path, diagnostics, *files = arguments
-    metadata = parse_json(inputs.texts.get(metadata_path))
+    metadata = read_metadata(inputs.texts.get(metadata_path))
     found = libraries(metadata)
-    root = str(metadata.get("workspace_root"))
+    root = metadata.root
     findings = (
         *source_findings(found, files, inputs.texts),
         *diagnostic_findings(

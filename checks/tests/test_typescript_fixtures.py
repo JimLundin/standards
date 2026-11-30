@@ -5,6 +5,7 @@ tier step, since its npm install needs Node and the network; a name without
 the `test_` prefix keeps it out of the test unit.
 """
 
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,8 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.decoding import JsonValue, decode_json
+from checks.core.values import required
 from tests.helpers import STANDARDS
 from tests.test_lib import git
 
@@ -25,9 +28,9 @@ FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
 # The standard's config files that a project copies to its root. Oxlint's
 # type-aware rules read the tsconfig.json there, which extends the
-# standard's. Oxlint and vitest run on the standard's configs, as in a
+# standard's. Oxlint, knip and vitest run on the standard's configs, as in a
 # project without its own.
-COPIED = FrozenList(("knip.json", "stryker.config.json", "tsconfig.base.json"))
+COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 LOGS = re.compile(r"^tier: \w+, logs: (.+)$")
@@ -36,8 +39,6 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 @dataclass(frozen=True, slots=True)
 class Verdict:
-    """A unit's line of the run, and its log."""
-
     outcome: str
     summary: str
     findings: str
@@ -102,8 +103,14 @@ class Fixtures:
         if tree != COMPLIANT:
             lay(FIXTURES / tree, project)
         for path, text in files.items():
-            (project / path).parent.mkdir(parents=True, exist_ok=True)
-            _ = (project / path).write_text(text, newline="\n")
+            target = project / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            baseline = (
+                target.read_text() + "\n"
+                if path == "exceptions.toml" and target.is_file()
+                else ""
+            )
+            _ = target.write_text(baseline + text, newline="\n")
         _ = shutil.copytree(
             self.installed / "node_modules",
             project / "node_modules",
@@ -138,16 +145,17 @@ def lay(source: Path, target: Path) -> None:
 def checked(status: int, stdout: str) -> Checked:
     lines = stdout.splitlines()
     logs = next(
-        (Path(found[1]) for line in lines if (found := LOGS.match(line))), None
+        (Path(found.group(1)) for line in lines if (found := LOGS.match(line))),
+        None,
     )
-    units: dict[str, Verdict] = {}
+    units: list[tuple[str, Verdict]] = []
     for line in lines:
         name, outcome, summary = (*line.split(maxsplit=2), "", "")[:3]
         if outcome not in OUTCOMES:
             continue
         log = logs / f"{name}.log" if logs else None
         findings = log.read_text() if log and log.exists() else ""
-        units[name] = Verdict(outcome, summary, ANSI.sub("", findings))
+        units.append((name, Verdict(outcome, summary, ANSI.sub("", findings))))
     return Checked(status, FrozenOrderedDict(units))
 
 
@@ -166,6 +174,7 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
 
 COMMIT_UNITS = FrozenList((
     "exceptions",
+    "workflows",
     "format",
     "lint",
     "types",
@@ -176,19 +185,511 @@ COMMIT_UNITS = FrozenList((
     "entry",
 ))
 
+STEP_UNITS = FrozenList((
+    *COMMIT_UNITS[:6],
+    "unused-tests",
+    *COMMIT_UNITS[6:],
+    "test",
+))
+
+
+def assert_workflows_only_skipped(run: Checked) -> None:
+    assert run.status == 0, run.failing()
+    assert run.failing() == {
+        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
+    }
+
 
 @pytest.mark.parametrize(
     ("tier", "units"),
-    [("commit", COMMIT_UNITS), ("step", FrozenList((*COMMIT_UNITS, "test")))],
+    [("commit", COMMIT_UNITS), ("step", STEP_UNITS)],
     ids=["commit", "step"],
 )
-def test_the_compliant_tree_passes_every_unit(
+def test_the_compliant_tree_passes_with_workflows_skipped(
     fixtures: Fixtures, tier: str, units: FrozenList[str]
 ) -> None:
     run = fixtures.check(tier)
-    assert run.failing() == {}
+    assert_workflows_only_skipped(run)
     assert FrozenList(run.units) == units
-    assert run.status == 0
+
+
+INDEX = (FIXTURES / COMPLIANT / "packages/core/src/index.ts").read_text()
+CASING = """export const upper = (text: string): string => text.toUpperCase();
+
+export const lower = (text: string): string => text.toLowerCase();
+"""
+CASED = """import { describe, expect, it } from "@effect/vitest";
+import { lower } from "./casing.ts";
+
+describe(lower, () => {
+  it("lowers a name", () => {
+    expect.hasAssertions();
+    expect(lower("Ada")).toBe("ada");
+  });
+});
+"""
+
+
+def casing(imported: str, name: str) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({
+        "packages/core/src/casing.ts": CASING,
+        "packages/core/src/casing.test.ts": CASED,
+        "packages/core/src/index.ts": (
+            f'import {{ {imported} }} from "./casing.ts";\n'
+            + INDEX.replace("${greeting.name}", f"${{{name}}}")
+        ),
+    })
+
+
+def test_an_export_only_a_test_imports_fails_unused_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files=casing("upper", "upper(greeting.name)")
+    )
+    unused = required(run.units, "unused")
+    assert unused.outcome == "FAIL"
+    assert re.search(
+        r"^lower +packages/core/src/casing\.ts", unused.findings, re.MULTILINE
+    )
+
+
+def test_an_export_an_entry_also_imports_passes_unused(
+    fixtures: Fixtures,
+) -> None:
+    files = casing("lower, upper", "lower(upper(greeting.name))")
+    run = fixtures.check("commit", files=files)
+    unused = required(run.units, "unused")
+    assert unused.outcome == "ok", unused.findings
+
+
+HELPER = FrozenOrderedDict({
+    "packages/core/test/named.ts": 'export const named = "Ada";\n'
+})
+
+
+def test_a_test_helper_no_test_imports_fails_unused_tests_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("step", files=HELPER)
+    unused_tests = required(run.units, "unused-tests")
+    assert unused_tests.outcome == "FAIL"
+    assert "packages/core/test/named.ts" in unused_tests.findings
+
+
+def test_unused_tests_honours_an_unused_exception(fixtures: Fixtures) -> None:
+    files = {
+        **HELPER,
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/test/**"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("step", files=files)
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "ok", exceptions.findings
+    unused_tests = required(run.units, "unused-tests")
+    assert unused_tests.outcome == "ok", unused_tests.findings
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/index.ts"\n'
+            'rule = "unused"\n'
+            'reason = "a fixture"\n'
+            'names = ["greet"]\n'
+        )
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "packages/core/src/index.ts" in exceptions.findings
+    assert "names items" in exceptions.findings
+
+
+DEPENDENCIES = FrozenList(("dependencies", "devDependencies"))
+
+
+def piped(manifest: str) -> FrozenOrderedDict[str, str]:
+    fields = decode_json(
+        (FIXTURES / COMPLIANT / manifest).read_text(), dict[str, JsonValue]
+    )
+    keys = FrozenList(fields)
+    at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
+    piping = {
+        **dict(tuple(fields.items())[:at]),
+        "scripts": {"pipe": "wasm-pack build ../crates/web"},
+        **dict(tuple(fields.items())[at:]),
+    }
+    return FrozenOrderedDict({manifest: f"{json.dumps(piping, indent=2)}\n"})
+
+
+def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({
+        "exceptions.toml": (
+            "[[exception]]\n"
+            f'path = "{path}"\n'
+            'rule = "unused"\n'
+            'reason = "a Rust tool installed outside npm"\n'
+            f"names = {names}\n"
+        )
+    })
+
+
+def test_a_script_running_an_unlisted_binary_fails_unused_tests_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("step", files=piped("package.json"))
+    unused_tests = required(run.units, "unused-tests")
+    assert unused_tests.outcome == "FAIL"
+    assert re.search(
+        r"^wasm-pack +package\.json", unused_tests.findings, re.MULTILINE
+    )
+
+
+def test_an_unused_exception_naming_a_binary_on_package_json_covers_it(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        **piped("package.json"),
+        **named_exception("package.json", '["wasm-pack"]'),
+    }
+    run = fixtures.check("step", files=files)
+    assert_workflows_only_skipped(run)
+
+
+def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
+    fixtures: Fixtures,
+) -> None:
+    manifest = "packages/core/package.json"
+    files = {
+        **piped(manifest),
+        **named_exception(manifest, '["wasm-pack", "cargo"]'),
+    }
+    run = fixtures.check("step", files=files)
+    unused_tests = required(run.units, "unused-tests")
+    assert unused_tests.outcome == "FAIL"
+    assert (
+        f"exceptions.toml ({manifest}): unused name `cargo` matches no"
+        " finding; fix: remove it from `names`"
+    ) in unused_tests.findings
+    assert "`wasm-pack`" not in unused_tests.findings
+    assert "Unlisted binaries" not in unused_tests.findings
+
+
+def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
+    run = fixtures.check("commit", files=HELPER)
+    assert "unused" in run.units
+    assert "unused-tests" not in run.units
+
+
+NAMED = """import { describe, expect, it } from "@effect/vitest";
+import { named } from "../test/named.ts";
+
+describe("named", () => {
+  it("names Ada", () => {
+    expect.hasAssertions();
+    expect(named).toBe("Ada");
+  });
+});
+"""
+
+
+def test_a_test_helper_a_test_imports_passes_unused(fixtures: Fixtures) -> None:
+    files = {**HELPER, "packages/core/src/named.test.ts": NAMED}
+    run = fixtures.check("commit", files=files)
+    unused = required(run.units, "unused")
+    assert unused.outcome == "ok", unused.findings
+
+
+CLI = FrozenOrderedDict({
+    "src/cli.ts": (
+        'import { Effect } from "effect";\n'
+        'import { shout } from "./extra.ts";\n'
+        "\n"
+        'Effect.runSync(Effect.sync(() => shout("Ada")));\n'
+    ),
+    "src/extra.ts": (
+        "export const shout = (text: string): string => text.toUpperCase();\n"
+    ),
+})
+
+
+@pytest.mark.parametrize(
+    ("config", "named"),
+    [
+        ('{ "project": ["src/index.ts!"] }', "project sets `src/index.ts!`"),
+        (
+            '{ "entry": ["src/**/*.ts!"] }',
+            "entry has the wildcard `src/**/*.ts!`",
+        ),
+        ('{ "ignore": ["!src/**"] }', "ignore negates `!src/**`"),
+        (
+            '{ "workspaces": { "packages/core": { "ignore": ["src/**"] } } }',
+            "workspaces.packages/core.ignore sets `src/**`",
+        ),
+        (
+            '{ "rules": { "exports": "off" } }',
+            'rules sets `{"exports": "off"}`',
+        ),
+        ('{ "entry": ["src/dead.ts"] }', "entry lacks `!` on `src/dead.ts`"),
+    ],
+    ids=[
+        "project",
+        "wildcard-entry",
+        "negation",
+        "workspace-ignore",
+        "rules",
+        "entry-without-production",
+    ],
+)
+def test_a_knip_config_that_relaxes_knip_fails_exceptions_naming_it(
+    fixtures: Fixtures, config: str, named: str
+) -> None:
+    run = fixtures.check("commit", files={"knip.json": f"{config}\n"})
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert named in exceptions.findings
+
+
+def test_a_drift_exception_no_longer_allows_a_knip_ignore(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/casing.ts"
+    files = {
+        **casing("upper", "upper(greeting.name)"),
+        "knip.json": f'{{ "ignore": ["{path}"] }}\n',
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "knip.json"\n'
+            f'rule = "drift:ignore:{path}"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert f"knip.json: ignore sets `{path}`" in exceptions.findings
+
+
+def test_a_knip_production_entry_naming_one_file_passes_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files={**CLI, "knip.json": '{ "entry": ["src/cli.ts!"] }\n'}
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "ok", exceptions.findings
+
+
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    dead = "packages/core/src/dead.ts"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            ".gitignore": f"node_modules/\n{dead}\n",
+            dead: "export const dead = 1;\n",
+        },
+    )
+    _ = git(project, "add", "-f", dead)
+    _ = git(project, "commit", "-q", "-m", "ignored")
+    run = fixtures.run("commit", project)
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert f"{dead}: git ignores" in exceptions.findings
+
+
+def test_a_pnpm_workspace_fails_exceptions_naming_it(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit", files={"pnpm-workspace.yaml": "packages:\n  - packages/*\n"}
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "pnpm-workspace.yaml: " in exceptions.findings
+
+
+def test_an_entry_naming_an_ignored_untracked_file_fails_exceptions(
+    fixtures: Fixtures,
+) -> None:
+    hidden = (
+        'import { shout } from "./extra.ts";\n\nconsole.log(shout("Ada"));\n'
+    )
+    run = fixtures.check(
+        "commit",
+        files={
+            ".gitignore": "node_modules/\nsrc/hidden.ts\n",
+            "src/hidden.ts": hidden,
+            "src/extra.ts": required(CLI, "src/extra.ts"),
+            "knip.json": '{ "entry": ["src/hidden.ts!"] }\n',
+        },
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "entry names the unlisted file `src/hidden.ts!`" in (
+        exceptions.findings
+    )
+
+
+KNIP = (FIXTURES / COMPLIANT / "knip.json").read_text()
+
+
+def test_a_default_entry_nothing_declares_fails_unused(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=CLI)
+    unused = required(run.units, "unused")
+    assert unused.outcome == "FAIL"
+    assert re.search(r"^src/extra\.ts", unused.findings, re.MULTILINE)
+
+
+def test_a_declared_entry_keeps_its_file_and_imports(
+    fixtures: Fixtures,
+) -> None:
+    declared = KNIP.replace("{", '{\n  "entry": ["src/cli.ts!"],', 1)
+    assert declared != KNIP
+    run = fixtures.check("commit", files={**CLI, "knip.json": declared})
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "ok", exceptions.findings
+    unused = required(run.units, "unused")
+    assert unused.outcome == "ok", unused.findings
+
+
+def exporting_every_source() -> str:
+    path = FIXTURES / COMPLIANT / "packages/core/package.json"
+    export = '"exports": "./src/index.ts"'
+    text = path.read_text()
+    assert export in text
+    return text.replace(
+        export, '"exports": {".": "./src/index.ts", "./*": "./src/*.ts"}'
+    )
+
+
+def test_an_exports_pattern_leaves_an_unimported_file_s_exports_in_unused(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        "packages/core/package.json": exporting_every_source(),
+        "packages/core/src/casing.ts": CASING,
+        "packages/core/src/casing.test.ts": CASED,
+    }
+    run = fixtures.check("commit", files=files)
+    unused = required(run.units, "unused")
+    assert unused.outcome == "FAIL"
+    for name in ("upper", "lower"):
+        assert re.search(
+            rf"^{name} +packages/core/src/casing\.ts",
+            unused.findings,
+            re.MULTILINE,
+        )
+
+
+def test_a_knip_tag_fails_exceptions_under_a_comment_exception(
+    fixtures: Fixtures,
+) -> None:
+    files = {
+        **casing("upper", "upper(greeting.name)"),
+        "packages/core/src/casing.ts": CASING.replace(
+            "export const lower", "/** @public */\nexport const lower"
+        ),
+        "exceptions.toml": (
+            "[[exception]]\n"
+            'path = "packages/core/src/casing.ts"\n'
+            'rule = "comment"\n'
+            'reason = "a fixture"\n'
+        ),
+    }
+    run = fixtures.check("commit", files=files)
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert (
+        "packages/core/src/casing.ts:3: knip tag `@public`"
+        in exceptions.findings
+    )
+
+
+def depending_on_vue() -> str:
+    path = FIXTURES / COMPLIANT / "packages/ui/package.json"
+    used = '"react": "19.3.1"'
+    text = path.read_text()
+    assert used in text
+    return text.replace(used, f'{used},\n    "vue": "3.5.13"')
+
+
+def test_an_unimported_vue_file_fails_unused(fixtures: Fixtures) -> None:
+    files = {
+        "packages/ui/package.json": depending_on_vue(),
+        "packages/ui/src/Dead.vue": "<template><p>dead</p></template>\n",
+    }
+    run = fixtures.check("commit", files=files)
+    unused = required(run.units, "unused")
+    assert unused.outcome == "FAIL"
+    assert "packages/ui/src/Dead.vue" in unused.findings
+
+
+GENERATED = FrozenOrderedDict({
+    "packages/core/src/core.ts": (
+        "export const kept = 1;\n\nexport const spare = 2;\n"
+    ),
+    "packages/core/src/generated/api.ts": (
+        "export const fresh = 1;\n\nexport const stale = 2;\n"
+    ),
+    "packages/core/src/index.ts": (
+        'export { kept } from "./core.ts";\n'
+        'export { fresh } from "./generated/api.ts";\n'
+        f"{INDEX}"
+    ),
+    "exceptions.toml": (
+        "[[exception]]\n"
+        'path = "packages/core/src/generated/**"\n'
+        'rule = "unused"\n'
+        'reason = "a fixture"\n'
+    ),
+})
+
+
+def test_an_unused_exception_drops_findings_only_in_its_path(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check("commit", files=GENERATED)
+    unused = required(run.units, "unused")
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "ok", exceptions.findings
+    assert unused.outcome == "FAIL"
+    assert re.search(
+        r"^spare +packages/core/src/core\.ts", unused.findings, re.MULTILINE
+    )
+    assert "stale" not in unused.findings
+
+
+def with_unused_dev_dependency() -> str:
+    path = FIXTURES / COMPLIANT / "packages/ui/package.json"
+    used = '"@types/react": "19.3.0"'
+    text = path.read_text()
+    assert used in text
+    return text.replace(used, f'{used},\n    "left-pad": "1.3.0"')
+
+
+def test_an_unused_dev_dependency_fails_only_unused_tests(
+    fixtures: Fixtures,
+) -> None:
+    files = {"packages/ui/package.json": with_unused_dev_dependency()}
+    step = fixtures.check("step", files=files)
+    assert required(step.units, "unused-tests").outcome == "FAIL"
+    assert "left-pad" in required(step.units, "unused-tests").findings
+    commit = fixtures.check("commit", files=files)
+    assert required(commit.units, "unused").outcome == "ok", required(
+        commit.units, "unused"
+    ).findings
 
 
 # Indented by tabs; oxfmt indents by two spaces.
@@ -199,7 +700,6 @@ TABBED = """export const double = (value: number): number => {
 
 
 def unsorted_package() -> str:
-    """The compliant core package.json, with `name` moved below `private`."""
     path = FIXTURES / COMPLIANT / "packages/core/package.json"
     lines = path.read_text().splitlines(keepends=True)
     named = next(index for index, line in enumerate(lines) if '"name"' in line)
@@ -221,7 +721,7 @@ def test_a_misformatted_file_fails_format_naming_it(
     fixtures: Fixtures, path: str, text: str
 ) -> None:
     run = fixtures.check("commit", files={path: text})
-    format_ = run.units["format"]
+    format_ = required(run.units, "format")
     assert format_.outcome == "FAIL"
     assert path in format_.findings
 
@@ -239,8 +739,8 @@ def test_a_lint_disable_comment_fails_exceptions(
         "commit",
         files={suppressed: f"{comment}\nexport const suppressed = 1;\n"},
     )
-    assert run.units["exceptions"].outcome == "FAIL"
-    assert suppressed in run.units["exceptions"].findings
+    assert required(run.units, "exceptions").outcome == "FAIL"
+    assert suppressed in required(run.units, "exceptions").findings
 
 
 DEFERRED = """export const defer = (task: () => void): void => {
@@ -274,9 +774,10 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule(
     run = fixtures.check(
         "commit", files={path: text for path, _, text in breaks}
     )
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
-    assert run.units["lint"].summary == f"{len(breaks)} problems"
+    lint = required(run.units, "lint")
+    findings = lint.findings
+    assert lint.outcome == "FAIL"
+    assert required(run.units, "lint").summary == f"{len(breaks)} problems"
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
@@ -319,8 +820,9 @@ def test_a_break_of_each_standards_rule_fails_lint_naming_the_rule(
     run = fixtures.check(
         "commit", files={path: text for path, _, text in breaks}
     )
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
+    lint = required(run.units, "lint")
+    findings = lint.findings
+    assert lint.outcome == "FAIL"
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
@@ -357,8 +859,8 @@ def test_a_plain_class_fails_lint_and_an_effect_class_passes(
 ) -> None:
     plain = "packages/shell/src/greeter.ts"
     run = fixtures.check("commit", files={plain: PLAIN_CLASS, **EFFECT_CLASSES})
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "lint").outcome == "FAIL"
     assert findings.count("standards(no-plain-class)") == 1
     assert plain in findings
     for path in EFFECT_CLASSES:
@@ -402,7 +904,7 @@ def test_boolean_assertions_require_strict_matchers(
             "packages/core/src/negated.test.ts": source,
         },
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == ("ok" if strict else "FAIL"), lint.findings
     if not strict:
         assert (
@@ -427,7 +929,7 @@ def test_only_the_effect_discriminator_allows_a_leading_underscore(
         "commit",
         files={allowed: TAGGED, refused: TAGGED.replace("_tag", "_private")},
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     assert lint.findings.count("eslint(no-underscore-dangle)") == 1
     assert refused in lint.findings
@@ -471,7 +973,8 @@ def test_effect_adapters_combinators_and_entry_calls_pass_lint(
             "packages/shell/src/entry.ts": ENTRY_CALL,
         },
     )
-    assert run.units["lint"].outcome == "ok", run.units["lint"].findings
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
 
 
 def test_test_file_top_level_calls_still_require_a_hook(
@@ -482,7 +985,7 @@ def test_test_file_top_level_calls_still_require_a_hook(
         "packages/shell/test/entry.ts",
     ))
     run = fixtures.check("commit", files=dict.fromkeys(paths, ENTRY_CALL))
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     assert lint.findings.count("vitest(require-hook)") == len(paths)
     for path in paths:
@@ -557,8 +1060,9 @@ def test_a_break_of_each_react_and_jsx_plugin_fails_lint_naming_the_rule(
     run = fixtures.check(
         "commit", files={path: text for path, _, text in breaks}
     )
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
+    lint = required(run.units, "lint")
+    findings = lint.findings
+    assert lint.outcome == "FAIL"
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
@@ -586,10 +1090,30 @@ def test_a_floating_effect_or_a_type_error_fails_types(
     fixtures: Fixtures, path: str, text: str, diagnostic: str
 ) -> None:
     run = fixtures.check("commit", files={path: text})
-    types = run.units["types"]
+    types = required(run.units, "types")
     assert types.outcome == "FAIL"
     assert f"{path}(" in types.findings
     assert diagnostic in types.findings
+
+
+# Typescript/require-await accepts an async function that returns a promise
+# without awaiting it. Eslint's require-await, which doesn't, is off.
+RETURNED = """export const returned = async (
+	load: () => Promise<number>,
+): Promise<number> => load();
+"""
+
+
+def test_an_async_function_returning_a_promise_unawaited_only_reports_the_async_ban(
+    fixtures: Fixtures,
+) -> None:
+    returned = "packages/core/src/returned.ts"
+    run = fixtures.check("commit", files={returned: RETURNED})
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert returned in lint.findings
+    assert "oxc(no-async-await)" in lint.findings
+    assert "require-await" not in lint.findings
 
 
 # A scoped plugin's rule, such as @nkzw's, is printed as `@nkzw(rule)`.
@@ -629,9 +1153,10 @@ def test_an_exception_clears_its_rule_in_its_file_alone(
             unexcepted: text,
         },
     )
-    findings = run.units["lint"].findings
-    assert run.units["exceptions"].outcome == "ok"
-    assert run.units["lint"].outcome == "FAIL"
+    lint = required(run.units, "lint")
+    findings = lint.findings
+    assert required(run.units, "exceptions").outcome == "ok"
+    assert lint.outcome == "FAIL"
     assert findings.count(finding) == 1
     assert unexcepted in findings
     assert excepted not in findings
@@ -664,7 +1189,6 @@ it.effect(
 """
 
 
-# A project's own copy of the standard's vitest config, at its root.
 OWN_VITEST = FrozenOrderedDict(
     (name, (TYPESCRIPT / name).read_text())
     for name in ("vitest.config.ts", "vitest.setup.ts")
@@ -686,7 +1210,7 @@ def test_step_runs_the_tests_fast_and_skips_the_slow_ones(
             ).replace("{slow}", "1000"),
         },
     )
-    test = run.units["test"]
+    test = required(run.units, "test")
     assert test.outcome == "ok", test.findings
     assert "checks 10 cases" in test.findings
     assert "1 skipped" in test.summary
@@ -727,12 +1251,12 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
             "packages/core/src/modes.test.ts": MUTATED_RUNS,
         },
     )
-    test = run.units["test-release"]
+    test = required(run.units, "test-release")
     assert test.outcome == "ok", test.findings
     assert "checks 1000 cases when slow" in test.findings
     assert "skipped" not in test.summary
     assert "Coverage report from v8" in test.findings
-    mutation = run.units["mutation"]
+    mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
     assert "vitest test runner" in mutation.findings
 
@@ -764,7 +1288,7 @@ def test_a_test_not_on_it_of_effect_vitest_fails_lint(
             tested: TESTED.replace("{name}", name).replace("{module}", module)
         },
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     assert rule in lint.findings
     assert tested in lint.findings
@@ -775,12 +1299,11 @@ def test_a_vitest_config_with_fewer_runs_drifts(fixtures: Fixtures) -> None:
     lowered = re.sub(r"(fast: \{[^}]*runs: )10", r"\g<1>5", standard)
     assert lowered != standard
     run = fixtures.check("commit", files={"vitest.config.ts": lowered})
-    exceptions = run.units["exceptions"]
+    exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "FAIL"
     assert "drift:arbitrary.fast" in exceptions.findings
 
 
-# A project's own oxlint.config.ts, which extends the standard's.
 EXTENDING = """import standard from "#standards/oxlint";
 
 const config = {
@@ -810,7 +1333,7 @@ def test_a_weaker_oxlint_config_drifts(
     fixtures: Fixtures, config: str, rule: str
 ) -> None:
     run = fixtures.check("commit", files={"oxlint.config.ts": config})
-    exceptions = run.units["exceptions"]
+    exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "FAIL"
     assert rule in exceptions.findings
 
@@ -820,9 +1343,10 @@ def test_an_oxlint_config_turning_an_extra_rule_on_passes(
 ) -> None:
     extra = EXTENDING.replace("{rules}", '{ "no-unreachable-loop": "error" }')
     run = fixtures.check("commit", files={"oxlint.config.ts": extra})
-    exceptions = run.units["exceptions"]
+    exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "ok", exceptions.findings
-    assert run.units["lint"].outcome == "ok", run.units["lint"].findings
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
 
 
 def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
@@ -842,9 +1366,12 @@ def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
         },
     )
     # The break also breaks react's own hooks rules, which stay.
-    assert run.units["exceptions"].outcome == "ok"
-    assert hooked in run.units["lint"].findings
-    assert "react-hooks(rules-of-hooks)" not in run.units["lint"].findings
+    assert required(run.units, "exceptions").outcome == "ok"
+    assert hooked in required(run.units, "lint").findings
+    assert (
+        "react-hooks(rules-of-hooks)"
+        not in required(run.units, "lint").findings
+    )
 
 
 LAYERS = FrozenList(("core", "shell", "ui"))
@@ -887,7 +1414,7 @@ BANS = FrozenOrderedDict({
     "chained": ("eslint(no-restricted-properties)", CHAINED),
     "thrown": ("standards(no-throw)", THROWN),
     "tried": ("standards(no-try)", TRIED),
-    "parsed": ("eslint(no-restricted-properties)", PARSED),
+    "parsed": ("standards(no-untyped-json)", PARSED),
     "dated": ("eslint(no-restricted-globals)", TIMED),
     "rolled": (
         "eslint(no-restricted-properties)",
@@ -926,7 +1453,7 @@ def test_each_ban_fails_lint_in_every_layer_with_one_finding(
     run = fixtures.check(
         "commit", files={path: text for path, (_, text) in banned.items()}
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     for path, (rule, _) in banned.items():
         found = FrozenList(
@@ -944,7 +1471,7 @@ def test_effect_try_promise_clock_and_random_pass_lint(
         f"packages/{layer}/src/effectful.ts" for layer in ("shell", "ui")
     )
     run = fixtures.check("commit", files=dict.fromkeys(effectful, EFFECTFUL))
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "ok", lint.findings
     for path in effectful:
         assert path not in lint.findings, path
@@ -970,8 +1497,9 @@ def test_a_node_import_fails_lint_in_source_config_and_test_files(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check("commit", files=NODE_IMPORTS)
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
+    lint = required(run.units, "lint")
+    findings = lint.findings
+    assert lint.outcome == "FAIL"
     assert findings.count("import(no-nodejs-modules)") == len(NODE_IMPORTS)
     for path in NODE_IMPORTS:
         assert path in findings, path
@@ -995,12 +1523,80 @@ def test_a_layer_crossing_fails_lint_naming_the_import(
         "commit",
         files={path: importing(module) for path, module in CROSSINGS.items()},
     )
-    findings = run.units["lint"].findings
-    assert run.units["lint"].outcome == "FAIL"
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "lint").outcome == "FAIL"
     assert findings.count("'@fixture/shell' import is restricted") == 2
     assert findings.count("'@fixture/ui' import is restricted") == 1
     for path in CROSSINGS:
         assert path in findings, path
+
+
+PROJECT_IMPORTS = """import standard from "#standards/oxlint";
+
+export default {
+	extends: [standard],
+	overrides: [
+		{
+			files: ["**/packages/core/src/per-file.ts"],
+			rules: {
+				"no-restricted-imports": [
+					"warn",
+					{ paths: ["./index.ts"] },
+				],
+			},
+		},
+	],
+	rules: {
+		"no-restricted-imports": [
+			"error",
+			{
+				paths: ["./index.ts"],
+				patterns: [{ group: ["./private-*"] }],
+			},
+		],
+	},
+} as const;
+"""
+
+
+def test_layer_import_rules_keep_the_consumers_import_restrictions(
+    fixtures: Fixtures,
+) -> None:
+    folder = "packages/core/src"
+    excepted = f"{folder}/allowed.ts"
+    run = fixtures.check(
+        "commit",
+        files={
+            "oxlint.config.ts": PROJECT_IMPORTS,
+            f"{folder}/path.ts": importing("./index.ts"),
+            f"{folder}/pattern.ts": importing("./private-greeting.ts"),
+            f"{folder}/private-greeting.ts": importing("./index.ts"),
+            f"{folder}/per-file.ts": importing("./index.ts"),
+            f"{folder}/crossing.ts": importing("@fixture/shell"),
+            excepted: importing("./index.ts") + 'import "@fixture/shell";\n',
+            "exceptions.toml": (
+                "[[exception]]\n"
+                f'path = "{excepted}"\n'
+                'rule = "lint/eslint/no-restricted-imports"\n'
+                'reason = "a fixture"\n'
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    restrictions = FrozenOrderedSet(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-imports)" in line
+    )
+    assert restrictions == {
+        f"{folder}/index.test.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/path.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/private-greeting.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/pattern.ts:1:1: './private-greeting.ts' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+        f"{folder}/per-file.ts:1:1: './index.ts' import is restricted from being used. [Warning/eslint(no-restricted-imports)]",
+        f"{folder}/crossing.ts:1:1: '@fixture/shell' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+    }
 
 
 EFFECT_MODULE = """import { succeed } from "effect/Effect";
@@ -1037,9 +1633,11 @@ def test_a_core_import_beyond_its_allowlist_fails_lint_unless_excepted(
             unexcepted: REACTED,
         },
     )
-    findings = run.units["lint"].findings
-    assert run.units["exceptions"].outcome == "ok", run.units["exceptions"]
-    assert run.units["lint"].outcome == "FAIL"
+    findings = required(run.units, "lint").findings
+    assert required(run.units, "exceptions").outcome == "ok", required(
+        run.units, "exceptions"
+    )
+    assert required(run.units, "lint").outcome == "FAIL"
     assert findings.count("'effect/Effect' import is restricted") == 1
     assert findings.count("'effect/HashMap' import is restricted") == 1
     assert findings.count("'react' import is restricted") == 1
@@ -1081,7 +1679,9 @@ def test_a_core_file_may_import_its_packages_own_subpaths(
             ).replace("{name}", "subpath"),
         },
     )
-    assert run.units["lint"].outcome == "ok", run.units["lint"]
+    assert required(run.units, "lint").outcome == "ok", required(
+        run.units, "lint"
+    )
 
 
 def component(name: str, imports: str, body: str) -> str:
@@ -1164,14 +1764,15 @@ def test_a_component_with_an_effect_hook_or_a_browser_global_fails_lint(
             **{path: text for path, (_, text) in UI_BANS.items()},
         },
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     for path, (rule, _) in UI_BANS.items():
         found = FrozenList(
             line for line in lint.findings.splitlines() if f"{path}:" in line
         )
         assert len(found) == 1, (path, found)
-        assert rule in found[0], (rule, found)
+        (finding,) = found
+        assert rule in finding, (rule, finding)
     assert toggled not in lint.findings, lint.findings
 
 
@@ -1206,7 +1807,7 @@ def test_an_effect_hook_read_off_the_react_import_fails_lint(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check("commit", files=SPELLED_HOOKS)
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     for path in SPELLED_HOOKS:
         found = FrozenList(
@@ -1254,14 +1855,15 @@ def test_the_bans_of_every_layer_still_fail_lint_in_the_ui(
     run = fixtures.check(
         "commit", files={path: text for path, (_, text) in banned.items()}
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     for path, (rule, _) in banned.items():
         found = FrozenList(
             line for line in lint.findings.splitlines() if f"{path}:" in line
         )
         assert len(found) == 1, (path, found)
-        assert rule in found[0], (rule, found)
+        (finding,) = found
+        assert rule in finding, (rule, finding)
 
 
 TITLED = """export const titled = (): string =>
@@ -1283,7 +1885,7 @@ def test_a_core_or_shell_file_is_not_held_to_the_ui_bans(
             hooked: 'export { useEffect } from "react";\n',
         },
     )
-    lint = run.units["lint"]
+    lint = required(run.units, "lint")
     assert lint.outcome == "ok", lint.findings
 
 
@@ -1329,7 +1931,7 @@ def test_a_thick_shell_function_or_component_fails_shell_unless_excepted(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check("commit", files=THICK)
-    shell = run.units["shell"]
+    shell = required(run.units, "shell")
     assert shell.outcome == "FAIL"
     assert "Found 2 issues" in shell.summary
     for path in THICK:
@@ -1339,8 +1941,8 @@ def test_a_thick_shell_function_or_component_fails_shell_unless_excepted(
     excepted = fixtures.check(
         "commit", files={**THICK, "exceptions.toml": shell_exceptions(*THICK)}
     )
-    assert excepted.units["exceptions"].outcome == "ok"
-    assert excepted.units["shell"].outcome == "ok"
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "shell").outcome == "ok"
 
 
 def branching(name: str, count: int) -> str:
@@ -1363,18 +1965,19 @@ def test_a_shell_and_ui_over_a_quarter_of_the_decisions_fail_shell_share(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check("commit", files=SHARED)
-    assert run.units["shell"].outcome == "ok"
-    share = run.units["shell-share"]
+    assert required(run.units, "shell").outcome == "ok"
+    share = required(run.units, "shell-share")
     assert share.outcome == "FAIL"
     assert "package.json: the shell makes 6 of 20 decisions" in share.findings
     excepted = fixtures.check(
         "commit",
         files={**SHARED, "exceptions.toml": shell_exceptions("package.json")},
     )
-    assert excepted.units["exceptions"].outcome == "ok"
-    assert excepted.units["shell-share"].outcome == "ok"
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "shell-share").outcome == "ok"
     assert (
-        "shell makes 6 of 20 decisions" in excepted.units["shell-share"].summary
+        "shell makes 6 of 20 decisions"
+        in required(excepted.units, "shell-share").summary
     )
 
 
@@ -1415,7 +2018,7 @@ def test_a_second_entry_point_fails_entry_naming_each(
     fixtures: Fixtures, path: str, text: str, first: str
 ) -> None:
     run = fixtures.check("commit", files={path: text})
-    entry = run.units["entry"]
+    entry = required(run.units, "entry")
     assert entry.outcome == "FAIL"
     assert first in entry.findings
     assert f"{path}:" in entry.findings
@@ -1460,7 +2063,7 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check("commit", files=UNDATA)
-    api = run.units["api"]
+    api = required(run.units, "api")
     assert api.outcome == "FAIL"
     assert "Found 5 issues" in api.summary
     for path in UNDATA:
@@ -1470,8 +2073,8 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     excepted = fixtures.check(
         "commit", files={**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)}
     )
-    assert excepted.units["exceptions"].outcome == "ok"
-    assert excepted.units["api"].outcome == "ok"
+    assert required(excepted.units, "exceptions").outcome == "ok"
+    assert required(excepted.units, "api").outcome == "ok"
 
 
 def repin(project: Path, package: str, version: str) -> None:
@@ -1500,3 +2103,40 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     done = fixtures.done("step", project)
     assert ("is not EFFECT=" in done.stderr) is held, done.stderr
     assert (done.returncode == 2) is held
+
+
+def test_untyped_json_fails_the_typescript_and_javascript_gate(
+    fixtures: Fixtures,
+) -> None:
+    typed = "packages/core/src/raw.ts"
+    untyped = "packages/core/src/raw.cjs"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            typed: (
+                "export const decode = (response: Response) => response.json();\n"
+            ),
+            untyped: (
+                "const { parse } = globalThis.JSON;\nmodule.exports = parse;\n"
+            ),
+        },
+    )
+    _ = git(project, "rm", "tsconfig.json")
+    _ = git(project, "commit", "-qm", "Run without a TypeScript config")
+    lint = required(fixtures.run("commit", project).units, "lint")
+    assert lint.outcome == "FAIL"
+    for path in (typed, untyped):
+        assert any(
+            path in line and "standards(no-untyped-json)" in line
+            for line in lint.findings.splitlines()
+        ), lint.findings
+
+
+def test_disabling_the_untyped_json_rule_drifts(fixtures: Fixtures) -> None:
+    config = EXTENDING.replace(
+        "{rules}", '{ "standards/no-untyped-json": "off" }'
+    )
+    run = fixtures.check("commit", files={"oxlint.config.ts": config})
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "drift:rules.standards/no-untyped-json" in exceptions.findings

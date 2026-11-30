@@ -4,9 +4,11 @@ from pathlib import Path
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks import notes
+from checks import notes, unused
+from checks.core.decoding import DecodeError
+from checks.core.shell_data import paths, projections, scalar_stream
 from checks.core.tools import request, run
-from checks.core.values import Inputs
+from checks.core.values import Inputs, Outcome
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -40,12 +42,65 @@ def gather(arguments: FrozenList[str]) -> Inputs:
     return inputs
 
 
+def vulture(arguments: FrozenList[str]) -> Outcome:
+    found = unused.findings(arguments)
+    if found is None:
+        return Outcome(status=1)
+    command = FrozenList(("filter-vulture", *arguments))
+    inputs = collect(
+        command, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
+    )
+    stdin = "".join(f"{line}\n" for line in found)
+    outcome = run(command, replace(inputs, stdin=stdin))
+    return replace(outcome, status=1 if outcome.lines else 0)
+
+
+def dispatch(arguments: FrozenList[str]) -> Outcome:
+    command = next(iter(arguments), "")
+    if command == "notes":
+        return notes.run(arguments[1:], ".")
+    if command == "vulture":
+        return vulture(arguments[1:])
+    return run(arguments, gather(arguments))
+
+
+def project_shell(kind: str, path: str, target: str) -> int:
+    try:
+        columns = projections(kind, Path(path).read_text(encoding="utf-8"))
+        directory = Path(target)
+        directory.mkdir(exist_ok=True)
+        for name, payload in columns.items():
+            _ = (directory / name).write_bytes(payload)
+    except (OSError, ValueError) as error:
+        _ = sys.stderr.write(f"{path}: invalid {kind} data {error}\n")
+        return 1
+    return 0
+
+
+def shell_paths(path: str) -> int:
+    try:
+        payload = scalar_stream(paths(Path(path).read_text(encoding="utf-8")))
+    except (OSError, ValueError) as error:
+        _ = sys.stderr.write(f"{path}: invalid paths data {error}\n")
+        return 1
+    _ = sys.stdout.buffer.write(payload)
+    return 0
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
-    if arguments[:1] == ("notes",):
-        outcome = notes.run(arguments[1:], ".")
-    else:
-        outcome = run(arguments, gather(arguments))
+    match tuple(arguments):
+        case ("shell-project", kind, path, target):
+            return project_shell(kind, path, target)
+        case ("shell-fields", "paths", path):
+            return shell_paths(path)
+        case _:
+            pass
+    try:
+        outcome = dispatch(arguments)
+    except DecodeError as error:
+        command = next(iter(arguments), "checks")
+        outcome = Outcome(FrozenList((f"{command}: {error}",)), status=1)
     for path, text in outcome.writes.items():
         _ = Path(path).write_bytes(text.encode())
     _ = sys.stdout.buffer.write(

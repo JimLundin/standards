@@ -3,29 +3,29 @@ import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
 import { measure } from "./measure.ts";
 
-// A file of the layer map: its layer, its package's folder and its path.
 interface Placed {
   readonly layer: string;
   readonly root: string;
   readonly path: string;
 }
 
-// A function's name, line and decisions.
 type Counted = readonly [string, number, number];
 
 const shell = "packages/shell";
 
-// The record lines of a project of one file, written with `source` unless it's undefined.
 const measured = (placed: Placed, source?: string): Effect.Effect<ReadonlyArray<string>, unknown> =>
   Effect.gen(function* write() {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const project = yield* fileSystem.makeTempDirectoryScoped();
     const file = path.join(project, placed.path);
-    const map = path.join(project, "layers.tsv");
+    const map = path.join(project, "layers.json");
     yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true });
     yield* source === undefined ? Effect.void : fileSystem.writeFileString(file, source);
-    yield* fileSystem.writeFileString(map, `${placed.layer}\t${placed.root}\t${placed.path}\n`);
+    yield* fileSystem.writeFileString(
+      map,
+      JSON.stringify([{ folder: placed.root, layer: placed.layer, path: placed.path }]),
+    );
     return yield* measure(project, map);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
@@ -136,6 +136,7 @@ const when = (a: number): number => a;
 export const local = Local.if(true, {});
 export const own = Option.match(1);
 export const mine = when(1);
+export const shadowed = (whenever: (value: number) => number): number => whenever(1);
 `;
 
 const view = `import { Option } from "effect";
@@ -227,6 +228,7 @@ describe("the combinators of a file's imports", () => {
       ["local", 5, 0],
       ["own", 6, 0],
       ["mine", 7, 0],
+      ["shadowed", 8, 0],
     ]),
   );
 });
@@ -281,17 +283,14 @@ describe("the layer map", () => {
     }),
   );
 
-  it.effect("reports a file it can't read", () => {
-    const placed = inShell(`${shell}/src/gone.ts`);
+  it.effect("preserves escaped tabs and newlines when reporting a missing file", () => {
+    const placed = {
+      layer: "shell",
+      path: "packages/shell\tfr\n/src/gone.ts",
+      root: "packages/shell\tfr\n",
+    } as const;
     return Effect.map(measured(placed), (lines) => {
-      expect(lines).toStrictEqual([
-        JSON.stringify({
-          error: "not in the project",
-          layer: "shell",
-          path: placed.path,
-          root: shell,
-        }),
-      ]);
+      expect(lines).toStrictEqual([JSON.stringify({ error: "not in the project", ...placed })]);
     });
   });
 });

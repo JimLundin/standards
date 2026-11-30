@@ -4,43 +4,63 @@ import type { Measured } from "./decisions.ts";
 import { Schema } from "effect";
 import { problems } from "./api.ts";
 
-// A line of the layer map of `checks typescript-layers`: a file's layer, its package's folder and its path.
-const Placement = Schema.Struct({
+const LayerAssignment = Schema.Struct({
+  folder: Schema.String,
   layer: Schema.Literals(["core", "shell", "ui"]),
   path: Schema.String,
-  root: Schema.String,
 });
-type Placement = typeof Placement.Type;
+const LayerMap = Schema.fromJsonString(Schema.Array(LayerAssignment));
 
-const LayerMap = Schema.Array(Placement);
+interface Placement {
+  readonly layer: typeof LayerAssignment.Type.layer;
+  readonly path: string;
+  readonly root: string;
+}
 
-// The fields of each line of a layer map, for LayerMap to decode.
-const fields = (text: string): ReadonlyArray<Readonly<Record<string, string | undefined>>> =>
-  text
-    .split(/\r?\n/u)
-    .filter((line) => line !== "")
-    .map((line) => {
-      const [layer, root, path] = line.split("\t");
-      return { layer, path, root };
-    });
+interface FunctionRecord extends Placement {
+  readonly decisions: number;
+  readonly function: string;
+  readonly line: number;
+}
 
-// The record of a measured function, in rust-decisions' format with its layer; its root is its package.
+interface ApiRecord extends Placement {
+  readonly api: string;
+  readonly export: string;
+  readonly line: number;
+}
+
+interface EntryRecord extends Placement {
+  readonly entry: Entry["call"];
+  readonly line: number;
+}
+
+interface FailureRecord extends Placement {
+  readonly error: string;
+}
+
 const functionRecord = (
   { layer, path, root }: Placement,
   { decisions, line, name }: Measured,
-): string => JSON.stringify({ decisions, function: name, layer, line, path, root });
+): string =>
+  JSON.stringify({ decisions, function: name, layer, line, path, root } satisfies FunctionRecord);
 
-// The records of what a core export reaches that isn't data, at the line of its export.
 const apiRecords = ({ layer, path, root }: Placement, found: Export): ReadonlyArray<string> =>
   problems(found).map((api) =>
-    JSON.stringify({ api, export: found.name, layer, line: found.line, path, root }),
+    JSON.stringify({
+      api,
+      export: found.name,
+      layer,
+      line: found.line,
+      path,
+      root,
+    } satisfies ApiRecord),
   );
 
-// The record of an entry point a file calls, named by its call; its root is its package.
 const entry = ({ layer, path, root }: Placement, { call, line }: Entry): string =>
-  JSON.stringify({ entry: call, layer, line, path, root });
+  JSON.stringify({ entry: call, layer, line, path, root } satisfies EntryRecord);
 
 const failure = ({ layer, path, root }: Placement, error: string): string =>
-  JSON.stringify({ error, layer, path, root });
+  JSON.stringify({ error, layer, path, root } satisfies FailureRecord);
 
-export { LayerMap, Placement, apiRecords, entry, failure, fields, functionRecord };
+export { LayerMap, apiRecords, entry, failure, functionRecord };
+export type { Placement };

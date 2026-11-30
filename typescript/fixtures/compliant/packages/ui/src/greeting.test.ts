@@ -1,9 +1,10 @@
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "@effect/vitest";
-import { greeting, runtime } from "./greeting.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { Greeting } from "@fixture/core";
 import { KeyValueStore } from "effect/persistence";
+import { greeting } from "./greeting.ts";
+import { runtime } from "./runtime.ts";
 
 const stored = Layer.effect(
   KeyValueStore.KeyValueStore,

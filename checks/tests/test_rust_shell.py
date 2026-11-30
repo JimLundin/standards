@@ -4,7 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.cargo import read_metadata
+from checks.core.decoding import DecodeError
 from checks.core.rust_shell import (
+    TYPESCRIPT_MEASURE,
     Failure,
     Function,
     Role,
@@ -19,12 +22,17 @@ from checks.core.rust_shell import (
     targets,
     typescript_records,
 )
+from checks.core.shell_data import paths
 from checks.core.tools import request as tool_request
 from checks.core.tools import run as tool_run
-from checks.core.values import Inputs, Request, parse_json
-from tests.helpers import entry
+from checks.core.values import Inputs, Request
+from tests.helpers import assert_findings_name_the_fix, entry
 
-MOVE = "; move the decisions into the core"
+MOVE = (
+    "; fix: move the decisions into pure functions of the core and call them"
+    " from the shell, or, if it can't apply, a `shell` exception with its"
+    " reason"
+)
 ROOT = "C:\\work"
 
 
@@ -81,12 +89,17 @@ def failure(path: str, error: str) -> str:
 
 def outcome(
     *lines: str, exceptions: str | None = None
-) -> tuple[FrozenList[str], int, str]:
+) -> tuple[FrozenList[str], int, FrozenList[str]]:
     texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    result = run(("m.json", "d.jsonl", "files.txt"), Inputs(texts))
-    return result.lines, result.status, result.writes["files.txt"]
+    result = run(("m.json", "d.jsonl", "files.json"), Inputs(texts))
+    assert_findings_name_the_fix(result)
+    return (
+        result.lines,
+        result.status,
+        paths(result.writes.get("files.json", "")),
+    )
 
 
 def shared(
@@ -96,6 +109,7 @@ def shared(
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     result = share_run(("m.json", "d.jsonl"), Inputs(texts))
+    assert_findings_name_the_fix(result)
     return result.lines, result.status
 
 
@@ -103,25 +117,26 @@ def test_requests_read_the_metadata_and_the_measures() -> None:
     assert roots_request(("m.json",), Inputs()) == Request(
         FrozenList(("m.json",))
     )
-    assert request(("m.json", "d.jsonl", "files.txt"), Inputs()) == Request(
+    assert request(("m.json", "d.jsonl", "files.json"), Inputs()) == Request(
         FrozenList(("exceptions.toml", "m.json", "d.jsonl"))
     )
 
 
 def test_binaries_libraries_and_shell_packages_are_measured() -> None:
-    assert targets(parse_json(METADATA)) == {
+    assert targets(read_metadata(METADATA)) == {
         f"{ROOT}\\src/main.rs": True,
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
     }
-    assert roots(
+    (payload,) = roots(
         ("m.json",), Inputs(FrozenOrderedDict({"m.json": METADATA}))
-    ).lines == (
+    ).lines
+    assert paths(payload) == (
         f"{ROOT}\\src/main.rs",
         f"{ROOT}\\src/lib.rs",
         f"{ROOT}\\io/src/lib.rs",
     )
-    assert roots(("m.json",), Inputs()).lines == ()
+    assert roots(("m.json",), Inputs()).lines == ("[]",)
 
 
 def test_measures_are_read_relative_to_the_workspace() -> None:
@@ -147,7 +162,7 @@ def test_records_skip_other_lines_and_duplicates() -> None:
         shell("src/main.rs", 1, 1),
         core("src/lib.rs", 1, 2),
     )
-    assert records(lines, parse_json(METADATA)) == (
+    assert records(lines, read_metadata(METADATA)) == (
         Function(
             "src/main.rs", 1, "f1", 1, in_shell=True, role=Role.SHELL_FUNCTION
         ),
@@ -167,7 +182,7 @@ def test_a_thin_shell_passes() -> None:
     )
     assert lines == ("shell makes 2 of 10 decisions",)
     assert status == 0
-    assert files == "src/main.rs\nsrc/io.rs\n"
+    assert files == ("src/main.rs", "src/io.rs")
 
 
 def test_shell_files_include_shell_libraries() -> None:
@@ -179,12 +194,12 @@ def test_shell_files_include_shell_libraries() -> None:
     )
     assert lines == ("shell makes 1 of 10 decisions",)
     assert status == 0
-    assert files == "io/src/lib.rs\n"
+    assert files == ("io/src/lib.rs",)
 
 
 def test_no_shell() -> None:
-    assert outcome(core("src/lib.rs", 1, 2)) == (("no shell",), 0, "")
-    assert outcome() == (("no shell",), 0, "")
+    assert outcome(core("src/lib.rs", 1, 2)) == (("no shell",), 0, ())
+    assert outcome() == (("no shell",), 0, ())
 
 
 def test_complex_shell_functions_fail() -> None:
@@ -225,7 +240,7 @@ def test_other_exceptions_leave_the_function_limit(
     lines, status, _ = outcome(
         shell("src/main.rs", 7, 3), exceptions=exceptions
     )
-    assert lines[-1] == "Found 1 issues"
+    assert next(reversed(lines)) == "Found 1 issues"
     assert status == 1
 
 
@@ -233,7 +248,11 @@ def test_unmeasured_files_fail_unless_excepted() -> None:
     broken = failure(f"{ROOT}\\src\\gen.rs", "No such file")
     lines, status, _ = outcome(broken, shell("src/main.rs", 1, 1))
     assert lines == (
-        "src/gen.rs: cannot be measured: No such file",
+        (
+            "src/gen.rs: cannot be measured: No such file; fix: make the file"
+            " parse as Rust so rust-decisions measures it, or, if it can't"
+            " apply, a `shell` exception with its reason"
+        ),
         "Found 1 issues",
     )
     assert status == 1
@@ -258,7 +277,8 @@ def test_the_shell_share_boundaries() -> None:
         shell_lines = tuple(
             shell("src/main.rs", line, 1) for line in range(functions)
         )
-        return shared(*shell_lines, core("src/lib.rs", 1, core_decisions))[0]
+        lines, _ = shared(*shell_lines, core("src/lib.rs", 1, core_decisions))
+        return lines
 
     assert share(5, 15) == ("shell makes 5 of 20 decisions",)
     assert share(6, 14) == (
@@ -280,7 +300,7 @@ def test_a_shell_exception_on_cargo_toml_lifts_the_share_limit() -> None:
 def test_an_api_exception_on_cargo_toml_leaves_the_share_limit() -> None:
     shell_lines = (shell("src/main.rs", line, 2) for line in range(10))
     lines, status = shared(*shell_lines, exceptions=entry("Cargo.toml", "api"))
-    assert lines[0].startswith("Cargo.toml: the shell makes 20 of 20")
+    assert next(iter(lines)).startswith("Cargo.toml: the shell makes 20 of 20")
     assert status == 1
 
 
@@ -289,6 +309,11 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
     lines, status, _ = outcome(*shell_lines)
     assert lines == ("shell makes 20 of 20 decisions",)
     assert status == 0
+
+
+def test_malformed_measurement_fails_the_shell_check() -> None:
+    with pytest.raises(DecodeError, match="DecisionRecord"):
+        _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))
 
 
 def compact(record: Mapping[str, object]) -> str:
@@ -328,7 +353,11 @@ def test_typescript_function_and_error_records_are_read() -> None:
             in_shell=True,
             role=Role.COMPONENT,
         ),
-        Failure("packages/shell/src/gone.ts", "not in the project"),
+        Failure(
+            "packages/shell/src/gone.ts",
+            "not in the project",
+            TYPESCRIPT_MEASURE,
+        ),
     )
 
 
@@ -357,13 +386,14 @@ def test_a_typescript_api_record_is_not_a_function() -> None:
 
 
 def typescript(layer: str, path: str, line: int, decisions: int) -> str:
+    root, _, _ = path.partition("/src/")
     return compact({
         "decisions": decisions,
         "function": f"f{line}",
         "layer": layer,
         "line": line,
         "path": path,
-        "root": path.rsplit("/src/", 1)[0],
+        "root": root,
     })
 
 
@@ -408,7 +438,6 @@ def test_typescript_shell_and_ui_records_are_the_shell() -> None:
     ] == [True, True, False]
 
 
-# Each case is the decisions of the shell's functions and of the core's.
 CASES = (
     ((2, 0), (8,)),
     ((3, 2, 3), (9,)),
@@ -431,13 +460,11 @@ def test_typescript_records_get_the_verdicts_of_rust_records(
         ),
         *(core("src/lib.rs", line, n) for line, n in enumerate(core_counts)),
     )
-    # The UI shares the shell's side.
-    layers = ("shell", "ui")
     typescript_lines = (
         *(
             typescript(
-                layers[line % 2],
-                f"packages/{layers[line % 2]}/src/s{line}.rs",
+                "ui" if line % 2 else "shell",
+                f"packages/{'ui' if line % 2 else 'shell'}/src/s{line}.rs",
                 line,
                 n,
             )
@@ -507,11 +534,26 @@ def test_a_shell_exception_on_package_json_lifts_the_typescript_share() -> None:
         typescript("ui", "packages/ui/src/view.tsx", line, 2)
         for line in range(10)
     )
-    assert typescript_shared(*lines)[1] == 1
-    assert (
-        typescript_shared(*lines, exceptions=entry("Cargo.toml", "shell"))[1]
-        == 1
+    _, status = typescript_shared(*lines)
+    _, cargo_status = typescript_shared(
+        *lines, exceptions=entry("Cargo.toml", "shell")
     )
+    assert status == cargo_status == 1
     assert typescript_shared(
         *lines, exceptions=entry("package.json", "shell")
     ) == (("shell makes 20 of 20 decisions",), 0)
+
+
+def test_an_unmeasured_typescript_file_names_the_typescript_fix() -> None:
+    unread = compact({
+        "layer": "shell",
+        "root": ".",
+        "path": "missing.ts",
+        "error": "not in the project",
+    })
+    lines, status = typescript_outcome(unread)
+    assert lines == (
+        "missing.ts: cannot be measured: not in the project; fix: make the file part of the TypeScript project so typescript-measure measures it, or, if it can't apply, a `shell` exception with its reason",
+        "Found 1 issues",
+    )
+    assert status == 1

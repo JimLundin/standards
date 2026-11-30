@@ -6,20 +6,32 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import Issue
-from checks.core.values import (
-    entries,
-    is_list,
-    lookup,
-    parse_json,
-    parse_toml,
-    strings,
-    table,
-    text,
+from checks.core.clippy import clippy_config
+from checks.core.decoding import (
+    DecodeError,
+    JsonValue,
+    decode_json,
+    decode_jsonc,
+    decode_toml,
 )
+from checks.core.exceptions import Issue
+from checks.core.knip import config_of, refusals
+from checks.core.pyproject import load_pyproject
+from checks.core.rust_config import (
+    MutantsConfig,
+    cargo_lints,
+    nextest_retries,
+    proptest_cases,
+)
+from checks.core.tool_config import StrykerConfig, stryker_config_of
+from checks.core.typescript_config import OxlintConfig, RuleSetting, TsConfig
+from checks.core.values import text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.pyproject import Basedpyright, ImportLinter, Ruff
+    from checks.core.rust_config import CargoLints, Lint, LintLevel
 
 WEAK = FrozenOrderedSet((
     "off",
@@ -31,18 +43,22 @@ WEAK = FrozenOrderedSet((
     "warning",
     "allow",
 ))
+ALLOW_RANK = 0
+DENY_RANK = 2
 RANKS = FrozenOrderedDict({
-    "allow": 0,
+    "allow": ALLOW_RANK,
     "warn": 1,
     "expect": 1,
-    "deny": 2,
+    "deny": DENY_RANK,
     "forbid": 3,
 })
 PROPTEST_CASES = 16
-# A mode of vitest.config.ts and the runs of its property tests, as
-# `fast: { runs: 10 }`.
-MODE_RUNS = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
-VITEST_CONFIGS = FrozenList(("vitest.config.ts", "vite.config.ts"))
+VITEST_MODE_RUNS = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_CONFIGS_IN_ORDER_READ = FrozenList((
+    "vitest.config.ts",
+    "vite.config.ts",
+))
+PNPM_WORKSPACE = "pnpm-workspace.yaml"
 PROJECT_FILES = FrozenOrderedDict({
     "python": FrozenList(("pyproject.toml",)),
     "rust": FrozenList((
@@ -70,7 +86,6 @@ STANDARD_FILES = FrozenOrderedDict({
         "typescript/oxlint.config.ts",
         "typescript/tsconfig.base.json",
         "typescript/stryker.config.json",
-        "typescript/knip.json",
         "typescript/vitest.config.ts",
     )),
 })
@@ -83,29 +98,33 @@ class Snapshot:
     standards: FrozenOrderedDict[str, str]
     resolved: FrozenOrderedDict[str, str]
 
-    def toml(self, path: str) -> Mapping[str, object]:
-        return parse_toml(self.project.get(path))
 
-    def json(self, path: str) -> Mapping[str, object]:
-        return parse_json(self.project.get(path))
-
-    def standard_toml(self, path: str) -> Mapping[str, object]:
-        return parse_toml(self.standards.get(path))
-
-    def standard_json(self, path: str) -> Mapping[str, object]:
-        return parse_json(self.standards.get(path))
-
-
-def drift(path: str, key: str, problem: str) -> Issue:
+def drift(path: str, key: str, problem: str, fix: str) -> Issue:
     rule = f"drift:{key}"
-    return Issue(path, f"{problem} (exception rule `{rule}`)", rule)
+    return Issue(
+        path,
+        (
+            f"{problem}; fix: {fix}, or, if it can't apply, a `{rule}` exception"
+            " with its reason"
+        ),
+        rule,
+    )
+
+
+def refusal(path: str, problem: str, fix: str) -> Issue:
+    return Issue(path, f"{problem}; fix: {fix}")
 
 
 def missing(
     path: str, key: str, standard: Sequence[str], project: Sequence[str]
 ) -> Iterator[Issue]:
     yield from (
-        drift(path, f"{key}:{item}", f"{key} lacks `{item}`")
+        drift(
+            path,
+            f"{key}:{item}",
+            f"{key} lacks `{item}`",
+            f"add `{item}` to {key}",
+        )
         for item in standard
         if item not in project
     )
@@ -115,7 +134,12 @@ def extra(
     path: str, key: str, project: Sequence[str], standard: Sequence[str]
 ) -> Iterator[Issue]:
     yield from (
-        drift(path, f"{key}:{item}", f"{key} adds `{item}`")
+        drift(
+            path,
+            f"{key}:{item}",
+            f"{key} adds `{item}`",
+            f"remove `{item}` from {key}",
+        )
         for item in project
         if item not in standard
     )
@@ -124,47 +148,56 @@ def extra(
 def present(
     path: str, data: Mapping[str, object], keys: Sequence[str], prefix: str
 ) -> Iterator[Issue]:
-    yield from (
-        drift(path, f"{prefix}.{key}", f"{prefix}.{key} hides code from checks")
-        for key in keys
-        if data.get(key)
+    yield from hidden_settings(
+        path, prefix, tuple((key, data.get(key)) for key in keys)
     )
 
 
-def ruff_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+def hidden_settings(
+    path: str, prefix: str, settings: Sequence[tuple[str, object]]
 ) -> Iterator[Issue]:
-    path, key = "pyproject.toml", "tool.ruff.lint"
-    standard_lint, project_lint = (
-        table(standard.get("lint")),
-        table(project.get("lint")),
+    yield from (
+        drift(
+            path,
+            f"{prefix}.{key}",
+            f"{prefix}.{key} hides code from checks",
+            f"remove {prefix}.{key}",
+        )
+        for key, value in settings
+        if value
     )
+
+
+def ruff_drift(standard: Ruff, project: Ruff) -> Iterator[Issue]:
+    path, key = "pyproject.toml", "tool.ruff.lint"
+    standard_lint = standard.get("lint", {})
+    project_lint = project.get("lint", {})
     yield from missing(
         path,
         f"{key}.select",
-        strings(standard_lint.get("select")),
-        strings(project_lint.get("select")),
+        standard_lint.get("select", []),
+        project_lint.get("select", []),
     )
     yield from extra(
         path,
         f"{key}.ignore",
-        strings(project_lint.get("ignore")),
-        strings(standard_lint.get("ignore")),
+        project_lint.get("ignore", []),
+        standard_lint.get("ignore", []),
     )
-    standard_files = table(standard_lint.get("per-file-ignores"))
-    for glob, rules in table(project_lint.get("per-file-ignores")).items():
+    standard_files = standard_lint.get("per-file-ignores", {})
+    for glob, rules in project_lint.get("per-file-ignores", {}).items():
         yield from extra(
             path,
             f"{key}.per-file-ignores.{glob}",
-            strings(rules),
-            strings(standard_files.get(glob)),
+            rules,
+            standard_files.get(glob, []),
         )
-    banned = "flake8-tidy-imports.banned-api"
+    banned = "flake8-tidy-imports"
     yield from missing(
         path,
-        f"{key}.{banned}",
-        FrozenList(table(lookup(standard_lint, banned))),
-        FrozenList(table(lookup(project_lint, banned))),
+        f"{key}.{banned}.banned-api",
+        FrozenList(standard_lint.get(banned, {}).get("banned-api", {})),
+        FrozenList(project_lint.get(banned, {}).get("banned-api", {})),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
     yield from present(path, project_lint, hidden, key)
@@ -172,20 +205,34 @@ def ruff_drift(
         path, project, FrozenList(("exclude", "extend-exclude")), "tool.ruff"
     )
     if standard.get("preview") is True and project.get("preview") is not True:
-        yield drift(path, "tool.ruff.preview", "tool.ruff.preview is off")
+        yield drift(
+            path,
+            "tool.ruff.preview",
+            "tool.ruff.preview is off",
+            "set it to true",
+        )
 
 
 def basedpyright_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: Basedpyright, project: Basedpyright
 ) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.basedpyright"
     mode = "typeCheckingMode"
     if project.get(mode) != standard.get(mode):
+        wanted = standard.get(mode)
         yield drift(
-            path, f"{key}.{mode}", f"{key}.{mode} is not `{standard.get(mode)}`"
+            path,
+            f"{key}.{mode}",
+            f"{key}.{mode} is not `{wanted}`",
+            f"set it to `{wanted}`",
         )
     yield from (
-        drift(path, f"{key}.{name}", f"{key}.{name} weakens a check")
+        drift(
+            path,
+            f"{key}.{name}",
+            f"{key}.{name} weakens a check",
+            f"remove {key}.{name}",
+        )
         for name, value in project.items()
         if name not in standard
         and (value is False or (isinstance(value, str) and value in WEAK))
@@ -202,8 +249,7 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "register_profile"
-        and node.args
-        and isinstance(name := node.args[0], ast.Constant)
+        and isinstance(name := next(iter(node.args), None), ast.Constant)
         and isinstance(name.value, str)
         for keyword in node.keywords
         if keyword.arg == "max_examples"
@@ -213,7 +259,11 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
 
 
 def intensity(
-    path: str, key: str, standard: Mapping[str, int], project: Mapping[str, int]
+    path: str,
+    key: str,
+    setting: str,
+    standard: Mapping[str, int],
+    project: Mapping[str, int],
 ) -> Iterator[Issue]:
     for name, value in standard.items():
         actual = project.get(name)
@@ -222,53 +272,118 @@ def intensity(
                 path,
                 f"{key}.{name}",
                 f"{key} `{name}` runs fewer than {value} cases",
+                f"set its {setting} to at least {value}",
             )
 
 
-def layered(data: Mapping[str, object]) -> bool:
+def layered(data: ImportLinter) -> bool:
     return any(
-        table(contract).get("type") == "layers"
-        and table(contract).get("exhaustive") is True
-        for contract in entries(lookup(data, "tool.importlinter.contracts"))
+        contract.type == "layers" and contract.exhaustive
+        for contract in data.contracts
+    )
+
+
+def parsed(text: str) -> ast.Module:
+    try:
+        return ast.parse(text)
+    except SyntaxError:
+        return ast.Module()
+
+
+def binds_all(text: str) -> bool:
+    return any(
+        isinstance(node, ast.Name)
+        and node.id == "__all__"
+        and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(parsed(text))
+    )
+
+
+def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
+    module = parsed(text)
+    read = FrozenOrderedSet(
+        node.id
+        for node in ast.walk(module)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    )
+    _, _, filename = file.rpartition("/")
+    package = filename == "__init__.py"
+    return (
+        alias
+        for node in ast.walk(module)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+        if alias.asname == alias.name
+        or (package and alias.asname and alias.asname not in read)
     )
 
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
-    standard = snapshot.standard_toml("python/pyproject.toml")
-    project = snapshot.toml(path)
-    ruff = table(lookup(project, "tool.ruff"))
-    if ruff:
-        yield from ruff_drift(table(lookup(standard, "tool.ruff")), ruff)
-    basedpyright = table(lookup(project, "tool.basedpyright"))
-    if basedpyright:
+    standard_path = "python/pyproject.toml"
+    standard = load_pyproject(
+        snapshot.standards.get(standard_path), path=standard_path
+    ).tool
+    project = load_pyproject(snapshot.project.get(path)).tool
+    if project.ruff:
+        yield from ruff_drift(standard.ruff, project.ruff)
+    if project.basedpyright:
         yield from basedpyright_drift(
-            table(lookup(standard, "tool.basedpyright")), basedpyright
+            standard.basedpyright or {}, project.basedpyright
         )
+    if project.vulture is not None:
+        yield refusal(
+            path,
+            "tool.vulture would take code out of unused, and vulture never reads it",
+            "remove tool.vulture, or name the items it kept in an `unused` exception",
+        )
+    yield from (
+        refusal(
+            file,
+            "__all__ would keep its names out of unused",
+            "remove __all__, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw")) and binds_all(text)
+    )
+    yield from (
+        refusal(
+            file,
+            f"`{alias.name} as {alias.asname}` would keep {alias.name} out of unused",
+            "import it without `as`, or name a library's public items in an `unused` exception",
+        )
+        for file, text in snapshot.project.items()
+        if file.endswith((".py", ".pyw"))
+        for alias in hiding_aliases(file, text)
+    )
     yield from missing(
         path,
         "tool.pytest.addopts",
-        strings(lookup(standard, "tool.pytest.addopts")),
-        strings(lookup(project, "tool.pytest.addopts")),
+        standard.pytest.addopts,
+        project.pytest.addopts,
     )
-    mutmut = table(lookup(project, "tool.mutmut"))
-    yield from present(
+    mutmut = project.mutmut
+    yield from hidden_settings(
         path,
-        mutmut,
-        FrozenList(("do_not_mutate", "only_mutate", "do_not_mutate_patterns")),
         "tool.mutmut",
+        (
+            ("do_not_mutate", mutmut.do_not_mutate),
+            ("only_mutate", mutmut.only_mutate),
+            ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
+        ),
     )
     yield from missing(
         path,
         "tool.mutmut.pytest_add_cli_args",
-        strings(lookup(standard, "tool.mutmut.pytest_add_cli_args")),
-        strings(mutmut.get("pytest_add_cli_args")),
+        standard.mutmut.pytest_add_cli_args,
+        mutmut.pytest_add_cli_args,
     )
-    if layered(standard) and not layered(project):
+    if layered(standard.importlinter) and not layered(project.importlinter):
         yield drift(
             path,
             "tool.importlinter.layers",
             "tool.importlinter lacks an exhaustive layers contract",
+            "add a `layers` contract with `exhaustive = true`",
         )
     conftests = FrozenList(
         file for file in snapshot.files if file.endswith("conftest.py")
@@ -281,90 +396,120 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         ).items()
     )
     yield from intensity(
-        conftests[0] if conftests else "tests/conftest.py",
+        next(iter(conftests), "tests/conftest.py"),
         "hypothesis",
+        "max_examples",
         hypothesis_profiles(snapshot.standards.get("python/conftest.py")),
         profiles,
     )
 
 
-def level(value: object) -> str:
-    if isinstance(value, str):
-        return value
-    setting = table(value).get("level")
-    return setting if isinstance(setting, str) else ""
+def level(value: Lint) -> LintLevel:
+    return value if isinstance(value, str) else value.get("level")
+
+
+def priority(value: Lint) -> int:
+    return value.get("priority", 0) if isinstance(value, dict) else 0
+
+
+def overridden(lints: Mapping[str, Lint], value: Lint) -> bool:
+    return any(
+        RANKS.get(level(other), ALLOW_RANK) > ALLOW_RANK
+        and priority(other) > priority(value)
+        for other in lints.values()
+    )
 
 
 def rust_lint_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: CargoLints, project: CargoLints
 ) -> Iterator[Issue]:
-    for group in ("rust", "clippy"):
+    for group, wanted, actual in (
+        ("rust", standard.get("rust", {}), project.get("rust", {})),
+        ("clippy", standard.get("clippy", {}), project.get("clippy", {})),
+    ):
         key = f"lints.{group}"
-        wanted, actual = table(standard.get(group)), table(project.get(group))
         for name, value in wanted.items():
-            needed = RANKS.get(level(value))
-            current = RANKS.get(level(actual.get(name)))
-            if needed is not None and (current is None or current < needed):
+            needed = RANKS.get(level(value), ALLOW_RANK)
+            setting = actual.get(name)
+            current = None if setting is None else RANKS.get(level(setting))
+            if needed == ALLOW_RANK and (
+                setting is None
+                or current != needed
+                or overridden(actual, setting)
+            ):
+                yield drift(
+                    "Cargo.toml",
+                    f"{key}.{name}",
+                    f"{key}.{name} is stricter than the standard's `allow`",
+                    "set it to `allow`, at a priority no lower than any stricter entry",
+                )
+            elif current is None or current < needed:
                 yield drift(
                     "Cargo.toml",
                     f"{key}.{name}",
                     f"{key}.{name} is weaker than `{level(value)}`",
+                    f"set it to `{level(value)}`",
                 )
         yield from (
-            drift("Cargo.toml", f"{key}.{name}", f"{key}.{name} relaxes a lint")
+            drift(
+                "Cargo.toml",
+                f"{key}.{name}",
+                f"{key}.{name} relaxes a lint",
+                "remove it",
+            )
             for name, value in actual.items()
             if name not in wanted
-            and (
-                (rank := RANKS.get(level(value))) is None
-                or rank < RANKS["deny"]
-            )
+            and RANKS.get(level(value), ALLOW_RANK) < DENY_RANK
         )
 
 
-def disallowed(data: Mapping[str, object], key: str) -> FrozenList[str]:
-    return FrozenList(
-        path
-        for entry in entries(data.get(key))
-        if isinstance(path := table(entry).get("path"), str)
-    )
-
-
-def proptest_cases(config: Mapping[str, object]) -> int | None:
-    value = lookup(config, "env.PROPTEST_CASES")
-    value = table(value).get("value", value)
-    return (
-        int(value)
-        if isinstance(value, str | int) and str(value).isdigit()
-        else None
-    )
-
-
-def retries(value: object) -> bool:
-    if is_list(value):
-        return any(map(retries, value))
-    data = table(value)
-    return "retries" in data or any(map(retries, data.values()))
+def clippy_drift(
+    standard_source: str | None, project_source: str
+) -> Iterator[Issue]:
+    standard = clippy_config(standard_source or "")
+    project = clippy_config(project_source)
+    for key, wanted, actual in (
+        (
+            "disallowed-types",
+            standard.disallowed_types,
+            project.disallowed_types,
+        ),
+        (
+            "disallowed-methods",
+            standard.disallowed_methods,
+            project.disallowed_methods,
+        ),
+        (
+            "disallowed-macros",
+            standard.disallowed_macros,
+            project.disallowed_macros,
+        ),
+    ):
+        yield from missing(
+            "clippy.toml",
+            key,
+            FrozenList(entry.path for entry in wanted),
+            FrozenList(entry.path for entry in actual),
+        )
 
 
 def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    fragment = snapshot.standard_toml("rust/Cargo.fragment.toml")
-    cargo = snapshot.toml("Cargo.toml")
-    lints = table(cargo.get("lints")) or table(lookup(cargo, "workspace.lints"))
+    fragment = cargo_lints(snapshot.standards.get("rust/Cargo.fragment.toml"))
+    lints = cargo_lints(snapshot.project.get("Cargo.toml"))
     if lints:
-        yield from rust_lint_drift(table(fragment.get("lints")), lints)
-    standard_clippy = snapshot.standard_toml("rust/clippy.toml")
-    clippy = snapshot.toml("clippy.toml") or snapshot.toml(".clippy.toml")
-    if clippy:
-        for key in ("disallowed-types", "disallowed-methods"):
-            yield from missing(
-                "clippy.toml",
-                key,
-                disallowed(standard_clippy, key),
-                disallowed(clippy, key),
-            )
+        yield from rust_lint_drift(fragment, lints)
+    clippy = snapshot.project.get(
+        "clippy.toml", snapshot.project.get(".clippy.toml")
+    )
+    if clippy is not None:
+        yield from clippy_drift(
+            snapshot.standards.get("rust/clippy.toml"), clippy
+        )
     yield from present(
         ".cargo/mutants.toml",
-        snapshot.toml(".cargo/mutants.toml"),
+        decode_toml(
+            snapshot.project.get(".cargo/mutants.toml", ""), MutantsConfig
+        ),
         FrozenList((
             "exclude_globs",
             "exclude_re",
@@ -373,133 +518,133 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )),
         "mutants",
     )
-    if retries(snapshot.toml(".config/nextest.toml")):
-        yield drift(
+    if nextest_retries(snapshot.project.get(".config/nextest.toml")):
+        yield Issue(
             ".config/nextest.toml",
-            "nextest.retries",
-            "retries hide failing tests; list each flaky test in exceptions.toml",
+            (
+                "retries hide failing tests; fix: remove them and make each test"
+                " deterministic, or, if one can't be, a `flaky` exception naming"
+                " it with its reason"
+            ),
+            "drift:nextest.retries",
         )
-    cases = proptest_cases(snapshot.toml(".cargo/config.toml"))
+    cases = proptest_cases(snapshot.project.get(".cargo/config.toml"))
     if cases is not None and cases < PROPTEST_CASES:
         yield drift(
             ".cargo/config.toml",
             "env.PROPTEST_CASES",
             f"PROPTEST_CASES is below {PROPTEST_CASES}",
+            f"set it to at least {PROPTEST_CASES}",
         )
 
 
-# Oxlint prints a finding's rule as `plugin(rule)`, but its resolved config
-# names eslint's rules bare, a plugin with an underscore, and react's hooks
-# rules under react, so drift names a rule as a finding prints it.
-OXLINT_PLUGINS = FrozenOrderedDict({
+PRINTED_PLUGIN_NAMES = FrozenOrderedDict({
     "jsx_a11y": "jsx-a11y",
     "react_perf": "react-perf",
 })
-HOOKS = FrozenOrderedSet(("rules-of-hooks", "exhaustive-deps"))
+REACT_HOOKS_RULES = FrozenOrderedSet(("rules-of-hooks", "exhaustive-deps"))
 OXLINT_RANKS = FrozenOrderedDict({"allow": 0, "warn": 1, "deny": 2})
 RESTRICTED = FrozenList(("no-restricted-globals", "no-restricted-imports"))
 STANDARD_OXLINT = "#standards/oxlint"
-# A project's oxlint.config.ts imports the standard's as `#standards/oxlint`,
-# which check.sh maps to its copy, and names that import in `extends`.
 STANDARD_IMPORT = re.compile(
     rf"""import\s+(\w+)\s+from\s+["']{STANDARD_OXLINT}["']"""
 )
 EXTENDS = re.compile(r"\bextends\s*:\s*\[([^\]]*)\]")
 
 
-def printed(rule: str) -> str:
-    plugin, slash, name = rule.rpartition("/")
+def printed(configured: str) -> str:
+    plugin, slash, name = configured.rpartition("/")
     if not slash:
-        return f"eslint/{rule}"
-    if plugin == "react" and name in HOOKS:
+        return f"eslint/{configured}"
+    if plugin == "react" and name in REACT_HOOKS_RULES:
         return f"react-hooks/{name}"
-    return f"{OXLINT_PLUGINS.get(plugin, plugin)}/{name}"
+    return f"{PRINTED_PLUGIN_NAMES.get(plugin, plugin)}/{name}"
 
 
-def by_printed(rules: Mapping[str, object]) -> Mapping[str, object]:
+def by_printed(rules: Mapping[str, RuleSetting]) -> Mapping[str, RuleSetting]:
     return FrozenOrderedDict(
         (printed(rule), value) for rule, value in rules.items()
     )
 
 
-def oxlint_level(value: object) -> str:
-    setting = next(iter(entries(value)), value)
+def oxlint_level(value: RuleSetting | None) -> str:
+    setting = next(iter(value), None) if isinstance(value, list) else value
     return setting if isinstance(setting, str) else "off"
 
 
 def weaker(
     path: str,
     key: str,
-    standard: Mapping[str, object],
-    project: Mapping[str, object],
+    standard: Mapping[str, RuleSetting],
+    project: Mapping[str, RuleSetting],
 ) -> Iterator[Issue]:
     for name, value in standard.items():
         wanted, actual = oxlint_level(value), oxlint_level(project.get(name))
         if OXLINT_RANKS.get(actual, 0) < OXLINT_RANKS.get(wanted, 0):
             label = f"{key}.{name}"
             yield drift(
-                path, label, f"{label} is `{actual}`, weaker than `{wanted}`"
+                path,
+                label,
+                f"{label} is `{actual}`, weaker than `{wanted}`",
+                f"set it to `{wanted}`",
             )
 
 
-def js_plugins(config: Mapping[str, object]) -> FrozenList[str]:
+def js_plugins(config: OxlintConfig) -> FrozenList[str]:
     return FrozenList(
         name
-        for plugin in entries(config.get("jsPlugins"))
-        if isinstance(
-            name := plugin
-            if isinstance(plugin, str)
-            else table(plugin).get("name"),
-            str,
-        )
+        for plugin in config.js_plugins
+        if (name := plugin if isinstance(plugin, str) else plugin.name)
     )
 
 
-def restricted(value: object) -> FrozenList[str]:
+def option_names(option: JsonValue) -> Iterator[str]:
+    if isinstance(option, str):
+        yield option
+    elif isinstance(option, dict):
+        name = option.get("name")
+        if isinstance(name, str):
+            yield name
+        paths = option.get("paths")
+        if isinstance(paths, list):
+            for path in paths:
+                yield from option_names(path)
+
+
+def restricted(value: RuleSetting | None) -> FrozenList[str]:
+    if not isinstance(value, list):
+        return FrozenList()
     return FrozenList(
-        name
-        for option in entries(value)[1:]
-        for item in (option, *entries(table(option).get("paths")))
-        if isinstance(
-            name := item if isinstance(item, str) else table(item).get("name"),
-            str,
-        )
+        name for option in value[1:] for name in option_names(option)
     )
 
 
 def oxlint_overrides(
-    config: Mapping[str, object],
+    config: OxlintConfig,
 ) -> FrozenOrderedSet[tuple[str, str, str]]:
     return FrozenOrderedSet(
-        (
-            ",".join(strings(table(override).get("files"))),
-            rule,
-            oxlint_level(value),
-        )
-        for override in entries(config.get("overrides"))
-        for rule, value in table(table(override).get("rules")).items()
+        (",".join(override.files), rule, oxlint_level(value))
+        for override in config.overrides
+        for rule, value in override.rules.items()
     )
 
 
 def extends_standard(source: str) -> bool:
     imported = STANDARD_IMPORT.search(source)
     return imported is not None and any(
-        re.search(rf"\b{imported[1]}\b", found[1])
+        re.search(rf"\b{imported.group(1)}\b", found.group(1))
         for found in EXTENDS.finditer(source)
     )
 
 
 def oxlint_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: OxlintConfig, project: OxlintConfig
 ) -> Iterator[Issue]:
     path = "oxlint.config.ts"
     yield from weaker(
-        path,
-        "categories",
-        table(standard.get("categories")),
-        table(project.get("categories")),
+        path, "categories", standard.categories, project.categories
     )
-    wanted, actual = table(standard.get("rules")), table(project.get("rules"))
+    wanted, actual = standard.rules, project.rules
     yield from weaker(path, "rules", by_printed(wanted), by_printed(actual))
     yield from missing(
         path, "jsPlugins", js_plugins(standard), js_plugins(project)
@@ -517,27 +662,32 @@ def oxlint_drift(
             path,
             f"overrides.{files}.{printed(rule)}",
             f"override for {files} sets {printed(rule)} to `{setting}`",
+            f"remove {printed(rule)} from that override",
         )
         for files, rule, setting in oxlint_overrides(project)
         if (files, rule, setting) not in standard_overrides
         and OXLINT_RANKS.get(setting, 0)
         < OXLINT_RANKS.get(oxlint_level(wanted.get(rule)), 0)
     )
-    options = table(project.get("options"))
+    options = project.options
     yield from (
         drift(
             path,
             f"options.{name}",
-            f"options.{name} is `{json.dumps(options.get(name))}`, not `{json.dumps(value)}`",
+            (
+                f"options.{name} is `{json.dumps(options.get(name))}`,"
+                f" not `{json.dumps(value)}`"
+            ),
+            f"set it to `{json.dumps(value)}`",
         )
-        for name, value in table(standard.get("options")).items()
+        for name, value in standard.options.items()
         if options.get(name) != value
     )
     yield from extra(
         path,
         "ignorePatterns",
-        strings(project.get("ignorePatterns")),
-        strings(standard.get("ignorePatterns")),
+        project.ignore_patterns,
+        standard.ignore_patterns,
     )
 
 
@@ -553,57 +703,69 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
         yield drift(
             path,
             "extends",
-            f"{path} doesn't extend the standard's, imported from `{STANDARD_OXLINT}`",
+            f"{path} doesn't extend the standard's",
+            f"import it from `{STANDARD_OXLINT}` and list it in `extends`",
         )
-    project = parse_json(snapshot.resolved.get(path))
-    if project:
+    resolved = snapshot.resolved.get(path)
+    if resolved is not None:
+        standard = snapshot.resolved.get(standard_path)
         yield from oxlint_drift(
-            parse_json(snapshot.resolved.get(standard_path)), project
+            decode_json(standard, OxlintConfig)
+            if standard is not None
+            else OxlintConfig(),
+            decode_json(resolved, OxlintConfig),
         )
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
     return FrozenOrderedDict(
-        (match[1], int(match[2])) for match in MODE_RUNS.finditer(source)
+        (match.group(1), int(match.group(2)))
+        for match in VITEST_MODE_RUNS.finditer(source)
     )
 
 
 def stryker_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: StrykerConfig, project: StrykerConfig
 ) -> Iterator[Issue]:
-    if not project:
-        return
     path = "stryker.config.json"
-    wanted, actual = (
-        lookup(standard, "thresholds.break"),
-        lookup(project, "thresholds.break"),
-    )
-    if isinstance(wanted, int) and not (
-        isinstance(actual, int) and actual >= wanted
-    ):
+    wanted, actual = standard.threshold, project.threshold
+    if wanted is not None and (actual is None or actual < wanted):
         yield drift(
-            path, "thresholds.break", f"thresholds.break is below {wanted}"
+            path,
+            "thresholds.break",
+            f"thresholds.break is below {wanted}",
+            f"set it to at least {wanted}",
         )
     yield from extra(
         path,
         "mutate",
-        FrozenList(
-            glob
-            for glob in strings(project.get("mutate"))
-            if glob.startswith("!")
-        ),
-        strings(standard.get("mutate")),
+        FrozenList(glob for glob in project.mutate if glob.startswith("!")),
+        standard.mutate,
     )
+
+
+def compiler_options(source: str | None) -> Mapping[str, JsonValue]:
+    if source is None:
+        return FrozenOrderedDict()
+    return decode_jsonc(source, TsConfig).compiler_options
 
 
 def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
     folder = "typescript/"
     yield from typescript_oxlint_drift(snapshot)
     compiler = "compilerOptions"
-    options = table(snapshot.json("tsconfig.json").get(compiler))
-    base = table(
-        snapshot.standard_json(f"{folder}tsconfig.base.json").get(compiler)
+    options = compiler_options(snapshot.project.get("tsconfig.json"))
+    base = compiler_options(
+        snapshot.standards.get(f"{folder}tsconfig.base.json")
     )
+    switches = FrozenOrderedSet((
+        "strict",
+        *(key for key, value in base.items() if isinstance(value, bool)),
+    ))
+    for switch in switches:
+        if switch in options and not isinstance(options.get(switch), bool):
+            message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
+            raise DecodeError(message)
     switched_off = FrozenList(
         name
         for name, value in base.items()
@@ -613,37 +775,62 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         switched_off = FrozenList(("strict", *switched_off))
     yield from (
         drift(
-            "tsconfig.json", f"{compiler}.{name}", f"{compiler}.{name} is false"
+            "tsconfig.json",
+            f"{compiler}.{name}",
+            f"{compiler}.{name} is false",
+            "set it to true",
         )
         for name in switched_off
     )
-    yield from stryker_drift(
-        snapshot.standard_json(f"{folder}stryker.config.json"),
-        snapshot.json("stryker.config.json"),
-    )
-    # A project's tests run on its own vitest config, vitest.config.ts or
-    # else the vite.config.ts vitest reads, or on the standard's, so only its
-    # own can run fewer cases.
+    stryker = snapshot.project.get("stryker.config.json")
+    if stryker is not None:
+        yield from stryker_drift(
+            stryker_config_of(
+                snapshot.standards.get(f"{folder}stryker.config.json")
+            ),
+            stryker_config_of(stryker),
+        )
     vitest = next(
-        (path for path in VITEST_CONFIGS if path in snapshot.project), None
+        (
+            path
+            for path in VITEST_CONFIGS_IN_ORDER_READ
+            if path in snapshot.project
+        ),
+        None,
     )
+
     if vitest is not None:
         yield from intensity(
             vitest,
             "arbitrary",
+            "runs",
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
-            vitest_runs(snapshot.project[vitest]),
+            vitest_runs(text(snapshot.project, vitest)),
         )
-    standard_knip = snapshot.standard_json(f"{folder}knip.json")
-    knip = snapshot.json("knip.json") or snapshot.json("knip.jsonc")
-    for key, value in knip.items():
-        if key.startswith("ignore"):
-            yield from extra(
-                "knip.json",
-                key,
-                strings(value) or FrozenList((str(value),)),
-                strings(standard_knip.get(key)),
-            )
+    knip = config_of(snapshot.project)
+    yield from (
+        refusal(
+            knip.path,
+            (
+                f"{found.where} {found.problem} `{found.pattern}`,"
+                " which takes files out of the dead-code checks"
+            ),
+            (
+                f"{found.fix}, or, if they must stay out, an `unused`"
+                " exception for them with its reason"
+            ),
+        )
+        for found in refusals(knip.fields, snapshot.files)
+    )
+    if PNPM_WORKSPACE in snapshot.files:
+        yield refusal(
+            PNPM_WORKSPACE,
+            (
+                "declares pnpm workspaces, which knip reads in place of"
+                " package.json's, though the standard is npm-only"
+            ),
+            "remove it, and list the workspaces in package.json",
+        )
 
 
 DRIFT = FrozenOrderedDict({

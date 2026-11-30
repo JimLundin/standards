@@ -1,22 +1,23 @@
 import json
+from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.decoding import DecodeError
 from checks.core.drift import (
     Snapshot,
     hypothesis_profiles,
-    level,
     printed,
-    proptest_cases,
     python_drift,
     rust_drift,
     typescript_drift,
     vitest_runs,
 )
 from checks.core.exceptions import Issue
-from checks.core.values import entries, parse_toml, strings, table
+from checks.core.rust_config import proptest_cases
+from tests.helpers import assert_each_names_the_fix
 
 
 def snapshot(
@@ -34,10 +35,25 @@ def snapshot(
 
 
 def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
-    return FrozenList(
-        Issue(path, f"{problem} (exception rule `drift:{key}`)", f"drift:{key}")
+    found = FrozenList(
+        Issue(
+            path,
+            (
+                f"{problem}, or, if it can't apply, a `drift:{key}` exception"
+                " with its reason"
+            ),
+            f"drift:{key}",
+        )
         for path, key, problem in entries
     )
+    assert_each_names_the_fix(found)
+    return found
+
+
+def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
+    found = FrozenList(starmap(Issue, entries))
+    assert_each_names_the_fix(found)
+    return found
 
 
 STANDARD_PYPROJECT = """
@@ -89,32 +105,32 @@ def test_python_project_without_sections_reports_what_it_needs() -> None:
         (
             "pyproject.toml",
             "tool.pytest.addopts:--a",
-            "tool.pytest.addopts lacks `--a`",
+            "tool.pytest.addopts lacks `--a`; fix: add `--a` to tool.pytest.addopts",
         ),
         (
             "pyproject.toml",
             "tool.pytest.addopts:--b",
-            "tool.pytest.addopts lacks `--b`",
+            "tool.pytest.addopts lacks `--b`; fix: add `--b` to tool.pytest.addopts",
         ),
         (
             "pyproject.toml",
             "tool.mutmut.pytest_add_cli_args:--m",
-            "tool.mutmut.pytest_add_cli_args lacks `--m`",
+            "tool.mutmut.pytest_add_cli_args lacks `--m`; fix: add `--m` to tool.mutmut.pytest_add_cli_args",
         ),
         (
             "pyproject.toml",
             "tool.importlinter.layers",
-            "tool.importlinter lacks an exhaustive layers contract",
+            "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
         (
             "tests/conftest.py",
             "hypothesis.fast",
-            "hypothesis `fast` runs fewer than 10 cases",
+            "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
         ),
         (
             "tests/conftest.py",
             "hypothesis.full",
-            "hypothesis `full` runs fewer than 1000 cases",
+            "hypothesis `full` runs fewer than 1000 cases; fix: set its max_examples to at least 1000",
         ),
     )
 
@@ -172,84 +188,195 @@ def test_python_project_that_weakens_every_check() -> None:
     pyright = "tool.basedpyright"
     path = "pyproject.toml"
     assert found == issues(
-        (path, f"{lint}.select:ALL", f"{lint}.select lacks `ALL`"),
-        (path, f"{lint}.ignore:E501", f"{lint}.ignore adds `E501`"),
+        (
+            path,
+            f"{lint}.select:ALL",
+            f"{lint}.select lacks `ALL`; fix: add `ALL` to {lint}.select",
+        ),
+        (
+            path,
+            f"{lint}.ignore:E501",
+            f"{lint}.ignore adds `E501`; fix: remove `E501` from {lint}.ignore",
+        ),
         (
             path,
             f"{lint}.per-file-ignores.tests/**:PLR2004",
-            f"{lint}.per-file-ignores.tests/** adds `PLR2004`",
+            f"{lint}.per-file-ignores.tests/** adds `PLR2004`; fix: remove `PLR2004` from {lint}.per-file-ignores.tests/**",
         ),
         (
             path,
             f"{lint}.per-file-ignores.src/**:T201",
-            f"{lint}.per-file-ignores.src/** adds `T201`",
+            f"{lint}.per-file-ignores.src/** adds `T201`; fix: remove `T201` from {lint}.per-file-ignores.src/**",
         ),
         (
             path,
             f"{lint}.flake8-tidy-imports.banned-api:os.environ",
-            f"{lint}.flake8-tidy-imports.banned-api lacks `os.environ`",
+            f"{lint}.flake8-tidy-imports.banned-api lacks `os.environ`; fix: add `os.environ` to {lint}.flake8-tidy-imports.banned-api",
         ),
         (
             path,
             f"{lint}.extend-ignore",
-            f"{lint}.extend-ignore hides code from checks",
+            f"{lint}.extend-ignore hides code from checks; fix: remove {lint}.extend-ignore",
         ),
         (
             path,
             f"{lint}.extend-per-file-ignores",
-            f"{lint}.extend-per-file-ignores hides code from checks",
+            f"{lint}.extend-per-file-ignores hides code from checks; fix: remove {lint}.extend-per-file-ignores",
         ),
-        (path, f"{lint}.exclude", f"{lint}.exclude hides code from checks"),
-        (path, "tool.ruff.exclude", "tool.ruff.exclude hides code from checks"),
+        (
+            path,
+            f"{lint}.exclude",
+            f"{lint}.exclude hides code from checks; fix: remove {lint}.exclude",
+        ),
+        (
+            path,
+            "tool.ruff.exclude",
+            "tool.ruff.exclude hides code from checks; fix: remove tool.ruff.exclude",
+        ),
         (
             path,
             "tool.ruff.extend-exclude",
-            "tool.ruff.extend-exclude hides code from checks",
+            "tool.ruff.extend-exclude hides code from checks; fix: remove tool.ruff.extend-exclude",
         ),
-        (path, "tool.ruff.preview", "tool.ruff.preview is off"),
+        (
+            path,
+            "tool.ruff.preview",
+            "tool.ruff.preview is off; fix: set it to true",
+        ),
         (
             path,
             f"{pyright}.typeCheckingMode",
-            f"{pyright}.typeCheckingMode is not `all`",
+            f"{pyright}.typeCheckingMode is not `all`; fix: set it to `all`",
         ),
         (
             path,
             f"{pyright}.reportUnknown",
-            f"{pyright}.reportUnknown weakens a check",
+            f"{pyright}.reportUnknown weakens a check; fix: remove {pyright}.reportUnknown",
         ),
         (
             path,
             f"{pyright}.exclude",
-            f"{pyright}.exclude hides code from checks",
+            f"{pyright}.exclude hides code from checks; fix: remove {pyright}.exclude",
         ),
-        (path, f"{pyright}.ignore", f"{pyright}.ignore hides code from checks"),
-        (path, "tool.pytest.addopts:--a", "tool.pytest.addopts lacks `--a`"),
+        (
+            path,
+            f"{pyright}.ignore",
+            f"{pyright}.ignore hides code from checks; fix: remove {pyright}.ignore",
+        ),
+        (
+            path,
+            "tool.pytest.addopts:--a",
+            "tool.pytest.addopts lacks `--a`; fix: add `--a` to tool.pytest.addopts",
+        ),
         (
             path,
             "tool.mutmut.do_not_mutate",
-            "tool.mutmut.do_not_mutate hides code from checks",
+            "tool.mutmut.do_not_mutate hides code from checks; fix: remove tool.mutmut.do_not_mutate",
         ),
         (
             path,
             "tool.mutmut.only_mutate",
-            "tool.mutmut.only_mutate hides code from checks",
+            "tool.mutmut.only_mutate hides code from checks; fix: remove tool.mutmut.only_mutate",
         ),
         (
             path,
             "tool.mutmut.do_not_mutate_patterns",
-            "tool.mutmut.do_not_mutate_patterns hides code from checks",
+            "tool.mutmut.do_not_mutate_patterns hides code from checks; fix: remove tool.mutmut.do_not_mutate_patterns",
         ),
         (
             path,
             "tool.importlinter.layers",
-            "tool.importlinter lacks an exhaustive layers contract",
+            "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
         (
             "pkg/tests/conftest.py",
             "hypothesis.fast",
-            "hypothesis `fast` runs fewer than 10 cases",
+            "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
         ),
     )
+
+
+def test_a_python_project_s_vulture_config_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT
+        + '[tool.vulture]\nignore_names = ["_never_called"]\n',
+        "tests/conftest.py": STANDARD_CONFTEST,
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == refused((
+        "pyproject.toml",
+        "tool.vulture would take code out of unused, and vulture never reads it; fix: remove tool.vulture, or name the items it kept in an `unused` exception",
+    ))
+
+
+def test_a_python_file_s_all_is_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        "src/ordered/extra.py": (
+            'def never_called():\n    return 1\n\n\n__all__ = ("never_called",)\n'
+        ),
+    }
+    assert tuple(python_drift(snapshot(project, PYTHON_STANDARDS))) == refused((
+        "src/ordered/extra.py",
+        "__all__ would keep its names out of unused; fix: remove __all__, or name a library's public items in an `unused` exception",
+    ))
+
+
+def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        path: imports,
+    }
+    return FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
+
+
+def alias_issue(path: str, name: str, alias: str) -> tuple[str, str]:
+    return (
+        path,
+        f"`{name} as {alias}` would keep {name} out of unused; fix: import it without `as`, or name a library's public items in an `unused` exception",
+    )
+
+
+def test_a_redundant_alias_in_a_package_s_init_is_drift() -> None:
+    path = "src/ordered/__init__.py"
+    found = alias_drift(
+        path, "from .extra import never_called as never_called\n"
+    )
+    assert found == refused(alias_issue(path, "never_called", "never_called"))
+
+
+def test_a_redundant_alias_of_a_module_is_drift() -> None:
+    found = alias_drift("src/ordered/extra.py", "import json as json\n")
+    assert found == refused(alias_issue("src/ordered/extra.py", "json", "json"))
+
+
+def test_a_renaming_alias_in_a_package_s_init_is_refused() -> None:
+    path = "src/ordered/__init__.py"
+    found = alias_drift(path, "from .extra import never_called as nc\n")
+    assert found == refused(alias_issue(path, "never_called", "nc"))
+
+
+def test_a_renaming_alias_of_a_module_in_a_package_s_init_is_refused() -> None:
+    found = alias_drift("__init__.py", "import json as encoding\n")
+    assert found == refused(alias_issue("__init__.py", "json", "encoding"))
+
+
+def test_a_renaming_alias_a_package_s_init_reads_is_not_drift() -> None:
+    found = alias_drift(
+        "src/ordered/__init__.py",
+        (
+            "from collections.abc import Set as AbstractSet\n\n\n"
+            "class Ordered(AbstractSet[int]):\n    pass\n"
+        ),
+    )
+    assert found == refused()
+
+
+def test_a_renaming_alias_outside_a_package_s_init_is_not_drift() -> None:
+    for path in ("src/ordered/extra.py", "src/ordered/not__init__.py"):
+        found = alias_drift(path, "import json as encoding\n")
+        assert found == refused()
 
 
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
@@ -292,7 +419,7 @@ all = { level = "deny", priority = -1 }
 """
 STANDARD_CLIPPY = """
 disallowed-types = [{ path = "core::cell::Cell", reason = "x" }, { path = "a::B" }]
-disallowed-methods = [{ path = "a::f" }, { reason = "no path" }]
+disallowed-methods = [{ path = "a::f" }]
 """
 RUST_STANDARDS = FrozenOrderedDict({
     "rust/Cargo.fragment.toml": STANDARD_CARGO,
@@ -334,53 +461,57 @@ pedantic = { level = "warn" }
         (
             "Cargo.toml",
             "lints.rust.unsafe_code",
-            "lints.rust.unsafe_code is weaker than `deny`",
+            "lints.rust.unsafe_code is weaker than `deny`; fix: set it to `deny`",
         ),
         (
             "Cargo.toml",
             "lints.rust.warnings",
-            "lints.rust.warnings is weaker than `forbid`",
+            "lints.rust.warnings is weaker than `forbid`; fix: set it to `forbid`",
         ),
-        ("Cargo.toml", "lints.rust.unused", "lints.rust.unused relaxes a lint"),
+        (
+            "Cargo.toml",
+            "lints.rust.unused",
+            "lints.rust.unused relaxes a lint; fix: remove it",
+        ),
         (
             "Cargo.toml",
             "lints.clippy.pedantic",
-            "lints.clippy.pedantic relaxes a lint",
+            "lints.clippy.pedantic relaxes a lint; fix: remove it",
         ),
         (
             "clippy.toml",
             "disallowed-types:core::cell::Cell",
-            "disallowed-types lacks `core::cell::Cell`",
+            "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
         ),
         (
             "clippy.toml",
             "disallowed-methods:a::f",
-            "disallowed-methods lacks `a::f`",
+            "disallowed-methods lacks `a::f`; fix: add `a::f` to disallowed-methods",
         ),
         (
             ".cargo/mutants.toml",
             "mutants.exclude_globs",
-            "mutants.exclude_globs hides code from checks",
+            "mutants.exclude_globs hides code from checks; fix: remove mutants.exclude_globs",
         ),
         (
             ".cargo/mutants.toml",
             "mutants.exclude_re",
-            "mutants.exclude_re hides code from checks",
+            "mutants.exclude_re hides code from checks; fix: remove mutants.exclude_re",
         ),
         (
             ".cargo/mutants.toml",
             "mutants.examine_globs",
-            "mutants.examine_globs hides code from checks",
+            "mutants.examine_globs hides code from checks; fix: remove mutants.examine_globs",
         ),
         (
             ".cargo/mutants.toml",
             "mutants.examine_re",
-            "mutants.examine_re hides code from checks",
+            "mutants.examine_re hides code from checks; fix: remove mutants.examine_re",
         ),
         (
             ".cargo/config.toml",
             "env.PROPTEST_CASES",
-            "PROPTEST_CASES is below 16",
+            "PROPTEST_CASES is below 16; fix: set it to at least 16",
         ),
     )
 
@@ -396,11 +527,18 @@ def test_rust_nextest_retries_are_drift(config: str) -> None:
     found = tuple(
         rust_drift(snapshot({".config/nextest.toml": config}, RUST_STANDARDS))
     )
-    assert found == issues((
-        ".config/nextest.toml",
-        "nextest.retries",
-        "retries hide failing tests; list each flaky test in exceptions.toml",
-    ))
+    assert found == (
+        Issue(
+            ".config/nextest.toml",
+            (
+                "retries hide failing tests; fix: remove them and make each test"
+                " deterministic, or, if one can't be, a `flaky` exception naming"
+                " it with its reason"
+            ),
+            "drift:nextest.retries",
+        ),
+    )
+    assert_each_names_the_fix(found)
 
 
 def test_rust_nextest_config_without_retries_has_no_drift() -> None:
@@ -427,33 +565,23 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
         ('[env]\nPROPTEST_CASES = "8"\n', 8),
         ("[env]\nPROPTEST_CASES = 8\n", 8),
         ('[env]\nPROPTEST_CASES = { value = "9" }\n', 9),
-        ('[env]\nPROPTEST_CASES = "many"\n', None),
-        ("[env]\nPROPTEST_CASES = -1\n", None),
         ("", None),
     ],
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(parse_toml(config)) == expected
+    assert proptest_cases(config) == expected
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("deny", "deny"),
-        ({"level": "warn"}, "warn"),
-        ({"level": 1}, ""),
-        (3, ""),
-    ],
-)
-def test_level(value: object, expected: str) -> None:
-    assert level(value) == expected
+@pytest.mark.parametrize("value", ['"many"', "-1", "true"])
+def test_invalid_proptest_cases(value: str) -> None:
+    with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
+        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
 
 export default defineConfig({ extends: [cloudflare] });
 """
-# A project config that extends the standard's, as check.sh evaluates it.
 EXTENDING = """import standard from "#standards/oxlint";
 import { defineConfig } from "oxlint";
 
@@ -462,44 +590,44 @@ export default defineConfig({
 	rules: { "react/jsx-max-depth": "error" },
 });
 """
-# The standard's config as `oxlint --print-config` resolves it: extends
-# flattened, categories expanded into rules, levels as allow, warn and deny.
-STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
-    "plugins": ["typescript", "react", "jsx-a11y"],
-    "jsPlugins": [
-        {
-            "name": "standards",
-            "specifier": "file:///run/oxlint-plugins/index.ts",
-        },
-        {"name": "quality", "specifier": "file:///install/quality/index.js"},
+OX_PLUGINS = ("typescript", "react", "jsx-a11y")
+OX_JS_PLUGINS = FrozenList((
+    {"name": "standards", "specifier": "file:///run/oxlint-plugins/index.ts"},
+    {"name": "quality", "specifier": "file:///install/quality/index.js"},
+))
+OX_RESTRICTED_GLOBALS = FrozenList((
+    "deny",
+    {"name": "process", "message": "ambient"},
+    {"name": "fetch", "message": "boundary"},
+))
+OX_RULES = FrozenOrderedDict({
+    "no-bitwise": "deny",
+    "no-console": "warn",
+    "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
+    "react/rules-of-hooks": "deny",
+    "jsx_a11y/alt-text": "deny",
+    "no-magic-numbers": "deny",
+    "no-restricted-globals": OX_RESTRICTED_GLOBALS,
+    "no-restricted-imports": [
+        "deny",
+        {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
     ],
-    "categories": {"correctness": "deny", "style": "deny"},
-    "rules": {
-        "no-bitwise": "deny",
-        "no-console": "warn",
-        "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
-        "react/rules-of-hooks": "deny",
-        "jsx_a11y/alt-text": "deny",
-        "no-magic-numbers": "deny",
-        "no-restricted-globals": [
-            "deny",
-            {"name": "process", "message": "ambient"},
-            {"name": "fetch", "message": "boundary"},
-        ],
-        "no-restricted-imports": [
-            "deny",
-            {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
-        ],
+})
+OX_OVERRIDES = FrozenList((
+    {
+        "files": ["**/*.test.ts"],
+        "env": None,
+        "globals": None,
+        "plugins": None,
+        "rules": {"no-magic-numbers": "allow"},
     },
-    "overrides": [
-        {
-            "files": ["**/*.test.ts"],
-            "env": None,
-            "globals": None,
-            "plugins": None,
-            "rules": {"no-magic-numbers": "allow"},
-        }
-    ],
+))
+STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
+    "plugins": OX_PLUGINS,
+    "jsPlugins": OX_JS_PLUGINS,
+    "categories": {"correctness": "deny", "style": "deny"},
+    "rules": dict(OX_RULES),
+    "overrides": OX_OVERRIDES,
     "options": {"typeAware": True, "respectEslintDisableDirectives": False},
     "ignorePatterns": [],
 })
@@ -514,10 +642,6 @@ TYPESCRIPT_STANDARDS = FrozenOrderedDict({
     "typescript/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "typescript/tsconfig.base.json": STANDARD_TSCONFIG,
     "typescript/stryker.config.json": STANDARD_STRYKER,
-    "typescript/knip.json": json.dumps({
-        "ignore": ["dist/**"],
-        "ignoreBinaries": ["tsc"],
-    }),
     "typescript/vitest.config.ts": (
         "const modes = {\n"
         "\tfast: { runs: 10 },\n"
@@ -533,7 +657,10 @@ OXLINT = "oxlint.config.ts"
 NOT_EXTENDED = (
     OXLINT,
     "extends",
-    "oxlint.config.ts doesn't extend the standard's, imported from `#standards/oxlint`",
+    (
+        "oxlint.config.ts doesn't extend the standard's; fix: import it from"
+        " `#standards/oxlint` and list it in `extends`"
+    ),
 )
 
 
@@ -557,40 +684,40 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
             "compilerOptions": {"noImplicitAny": True}
         }),
         "stryker.config.json": STANDARD_STRYKER,
-        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
         "vitest.config.ts": KEPT_RUNS,
     }
     resolved = {
         OXLINT: json.dumps(dict(STANDARD_OXLINT)),
         "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
     }
+    files = (*project, "src/cli.ts")
     found = typescript_drift(
-        snapshot(project, TYPESCRIPT_STANDARDS, (), resolved)
+        snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
     assert tuple(found) == ()
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    standard_rules = table(STANDARD_OXLINT["rules"])
     raised = dict(STANDARD_OXLINT) | {
-        "plugins": [*strings(STANDARD_OXLINT["plugins"]), "promise"],
+        "plugins": [*OX_PLUGINS, "promise"],
         "jsPlugins": [
-            *entries(STANDARD_OXLINT["jsPlugins"]),
+            *OX_JS_PLUGINS,
             {"name": "local", "specifier": "file:///project/local.ts"},
         ],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
-        "rules": dict(standard_rules)
+        "rules": dict(OX_RULES)
         | {
             "no-console": "deny",
             "react/jsx-max-depth": ["deny", {"max": 3}],
             "nursery-rule": "allow",
             "no-restricted-globals": [
-                *entries(standard_rules["no-restricted-globals"]),
+                *OX_RESTRICTED_GLOBALS,
                 {"name": "window", "message": "x"},
             ],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *OX_OVERRIDES,
             {
                 "files": ["src/**"],
                 "rules": {"no-console": "deny", "nursery-rule": "allow"},
@@ -616,7 +743,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
             "no-restricted-imports": ["deny", {"paths": ["fs"]}],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *OX_OVERRIDES,
             {"files": ["src/**", "lib/**"], "rules": {"no-bitwise": "allow"}},
             {"files": ["x/**"], "rules": {"no-bitwise": "deny"}},
         ],
@@ -632,63 +759,69 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
         (
             OXLINT,
             "categories.correctness",
-            "categories.correctness is `off`, weaker than `deny`",
+            "categories.correctness is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
         (
             OXLINT,
             "categories.style",
-            "categories.style is `warn`, weaker than `deny`",
+            "categories.style is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
         (
             OXLINT,
             "rules.eslint/no-bitwise",
-            "rules.eslint/no-bitwise is `warn`, weaker than `deny`",
+            "rules.eslint/no-bitwise is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
         (
             OXLINT,
             "rules.typescript/no-explicit-any",
-            "rules.typescript/no-explicit-any is `allow`, weaker than `deny`",
+            "rules.typescript/no-explicit-any is `allow`, weaker than `deny`; fix: set it to `deny`",
         ),
         (
             OXLINT,
             "rules.react-hooks/rules-of-hooks",
-            "rules.react-hooks/rules-of-hooks is `off`, weaker than `deny`",
+            "rules.react-hooks/rules-of-hooks is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
         (
             OXLINT,
             "rules.jsx-a11y/alt-text",
-            "rules.jsx-a11y/alt-text is `off`, weaker than `deny`",
+            "rules.jsx-a11y/alt-text is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (OXLINT, "jsPlugins:standards", "jsPlugins lacks `standards`"),
+        (
+            OXLINT,
+            "jsPlugins:standards",
+            "jsPlugins lacks `standards`; fix: add `standards` to jsPlugins",
+        ),
         (
             OXLINT,
             f"{restricted}-globals:fetch",
-            f"{restricted}-globals lacks `fetch`",
+            f"{restricted}-globals lacks `fetch`; fix: add `fetch` to {restricted}-globals",
         ),
         (
             OXLINT,
             f"{restricted}-imports:lodash",
-            f"{restricted}-imports lacks `lodash`",
+            f"{restricted}-imports lacks `lodash`; fix: add `lodash` to {restricted}-imports",
         ),
         (
             OXLINT,
             "overrides.src/**,lib/**.eslint/no-bitwise",
-            "override for src/**,lib/** sets eslint/no-bitwise to `allow`",
+            "override for src/**,lib/** sets eslint/no-bitwise to `allow`; fix: remove eslint/no-bitwise from that override",
         ),
         (
             OXLINT,
             "options.typeAware",
-            "options.typeAware is `false`, not `true`",
+            "options.typeAware is `false`, not `true`; fix: set it to `true`",
         ),
-        (OXLINT, "ignorePatterns:gen/**", "ignorePatterns adds `gen/**`"),
+        (
+            OXLINT,
+            "ignorePatterns:gen/**",
+            "ignorePatterns adds `gen/**`; fix: remove `gen/**` from ignorePatterns",
+        ),
     )
 
 
 def resolved_drift(
     standard: Mapping[str, object], project: Mapping[str, object]
 ) -> FrozenList[Issue]:
-    """The drift between a project's resolved oxlint config, which extends
-    the standard's, and the standard's."""
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
     resolved = {
         OXLINT: json.dumps(dict(project)),
@@ -707,7 +840,7 @@ def test_an_oxlint_config_weakening_a_scoped_plugins_rule() -> None:
     assert found == issues((
         OXLINT,
         "rules.@nkzw/no-instanceof",
-        "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`",
+        "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`; fix: set it to `deny`",
     ))
 
 
@@ -716,7 +849,7 @@ def test_a_rule_the_standard_warns_on_is_weakened_by_leaving_it_out() -> None:
     assert resolved_drift(standard, {"rules": {}}) == issues((
         OXLINT,
         "rules.eslint/no-console",
-        "rules.eslint/no-console is `off`, weaker than `warn`",
+        "rules.eslint/no-console is `off`, weaker than `warn`; fix: set it to `warn`",
     ))
 
 
@@ -728,7 +861,7 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
     assert resolved_drift(standard, project) == issues((
         OXLINT,
         "overrides.src/**.eslint/no-console",
-        "override for src/** sets eslint/no-console to `off`",
+        "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
     ))
 
 
@@ -737,7 +870,7 @@ def test_a_js_plugin_named_by_its_specifier_alone_must_be_kept() -> None:
     assert resolved_drift(standard, {"jsPlugins": []}) == issues((
         OXLINT,
         "jsPlugins:standards",
-        "jsPlugins lacks `standards`",
+        "jsPlugins lacks `standards`; fix: add `standards` to jsPlugins",
     ))
 
 
@@ -782,31 +915,28 @@ def test_an_oxlint_config_left_unresolved_is_checked_for_extends_alone() -> (
     assert tuple(found) == issues(NOT_EXTENDED)
 
 
-def test_typescript_project_without_config() -> None:
-    # Without its own vitest config, a project's tests run on the standard's.
+def test_a_project_without_a_vitest_config_runs_the_standard_s() -> None:
     assert tuple(typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS))) == ()
 
 
 def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
-    # vitest reads vite.config.ts without a vitest.config.ts, so it is the
-    # project's own vitest config.
     project = {"vite.config.ts": "export default { test: {} };\n"}
     found = tuple(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
         (
             "vite.config.ts",
             "arbitrary.fast",
-            "arbitrary `fast` runs fewer than 10 cases",
+            "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
         (
             "vite.config.ts",
             "arbitrary.full",
-            "arbitrary `full` runs fewer than 1000 cases",
+            "arbitrary `full` runs fewer than 1000 cases; fix: set its runs to at least 1000",
         ),
         (
             "vite.config.ts",
             "arbitrary.mutation",
-            "arbitrary `mutation` runs fewer than 10 cases",
+            "arbitrary `mutation` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
     )
 
@@ -838,33 +968,44 @@ def test_typescript_project_that_weakens_every_check() -> None:
         (
             "tsconfig.json",
             "compilerOptions.strict",
-            "compilerOptions.strict is false",
+            "compilerOptions.strict is false; fix: set it to true",
         ),
         (
             "tsconfig.json",
             "compilerOptions.noImplicitAny",
-            "compilerOptions.noImplicitAny is false",
+            "compilerOptions.noImplicitAny is false; fix: set it to true",
         ),
         (
             "stryker.config.json",
             "thresholds.break",
-            "thresholds.break is below 100",
+            "thresholds.break is below 100; fix: set it to at least 100",
         ),
         (
             "stryker.config.json",
             "mutate:!src/skip.ts",
-            "mutate adds `!src/skip.ts`",
+            "mutate adds `!src/skip.ts`; fix: remove `!src/skip.ts` from mutate",
         ),
         (
             "vitest.config.ts",
             "arbitrary.fast",
-            "arbitrary `fast` runs fewer than 10 cases",
+            "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
-        ("knip.json", "ignore:gen/**", "ignore adds `gen/**`"),
+    ) + refused(
         (
-            "knip.json",
-            "ignoreDependencies:lodash",
-            "ignoreDependencies adds `lodash`",
+            "knip.jsonc",
+            "ignore sets `dist/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
+        ),
+        (
+            "knip.jsonc",
+            "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
+        ),
+        (
+            "knip.jsonc",
+            "ignoreDependencies sets `lodash`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
+        ),
+        (
+            "knip.jsonc",
+            "other sets `x`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
         ),
     )
 
@@ -880,26 +1021,43 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
     assert tuple(typescript_drift(snapshot(project, standards))) == issues((
         "tsconfig.json",
         "compilerOptions.strict",
-        "compilerOptions.strict is false",
+        "compilerOptions.strict is false; fix: set it to true",
     ))
 
 
-def test_stryker_threshold_missing_or_not_a_number() -> None:
-    standards = dict(TYPESCRIPT_STANDARDS) | {"typescript/vitest.config.ts": ""}
-    for thresholds in ('{"mutate": []}', '{"thresholds": {"break": "100"}}'):
-        project = {"stryker.config.json": thresholds}
-        assert tuple(typescript_drift(snapshot(project, standards))) == issues((
-            "stryker.config.json",
-            "thresholds.break",
-            "thresholds.break is below 100",
-        ))
-    standards |= {
-        "typescript/stryker.config.json": json.dumps({
-            "thresholds": {"break": "x"}
-        })
+def test_missing_stryker_threshold_reports_drift() -> None:
+    project = {"stryker.config.json": '{"mutate": []}'}
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "stryker.config.json",
+        "thresholds.break",
+        "thresholds.break is below 100; fix: set it to at least 100",
+    ))
+
+
+@pytest.mark.parametrize("side", ["project", "standard"])
+def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
+    malformed = '{"thresholds": {"break": "100"}}'
+    standard = dict(TYPESCRIPT_STANDARDS)
+    project = {"stryker.config.json": STANDARD_STRYKER}
+    if side == "project":
+        project.update({"stryker.config.json": malformed})
+    else:
+        standard.update({"typescript/stryker.config.json": malformed})
+    with pytest.raises(DecodeError, match=r".+"):
+        _ = tuple(typescript_drift(snapshot(project, standard)))
+
+
+def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
+    project = {
+        "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     }
-    project = {"stryker.config.json": json.dumps({"mutate": ["src/**"]})}
-    assert tuple(typescript_drift(snapshot(project, standards))) == ()
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "tsconfig.json",
+        "compilerOptions.strict",
+        "compilerOptions.strict is false; fix: set it to true",
+    ))
 
 
 @pytest.mark.parametrize(
@@ -920,16 +1078,20 @@ def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
 
 def test_rust_lint_missing_from_the_project() -> None:
     standards = RUST_STANDARDS | {
-        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\nodd = "sometimes"\n'
+        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\n'
     }
-    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "maybe"\n'}
+    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
     assert tuple(rust_drift(snapshot(project, standards))) == issues(
         (
             "Cargo.toml",
             "lints.rust.unsafe_code",
-            "lints.rust.unsafe_code is weaker than `warn`",
+            "lints.rust.unsafe_code is weaker than `warn`; fix: set it to `warn`",
         ),
-        ("Cargo.toml", "lints.rust.wild", "lints.rust.wild relaxes a lint"),
+        (
+            "Cargo.toml",
+            "lints.rust.wild",
+            "lints.rust.wild relaxes a lint; fix: remove it",
+        ),
     )
 
 
@@ -939,12 +1101,12 @@ def test_rust_clippy_toml_is_checked() -> None:
         (
             "clippy.toml",
             "disallowed-types:core::cell::Cell",
-            "disallowed-types lacks `core::cell::Cell`",
+            "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
         ),
         (
             "clippy.toml",
             "disallowed-types:a::B",
-            "disallowed-types lacks `a::B`",
+            "disallowed-types lacks `a::B`; fix: add `a::B` to disallowed-types",
         ),
     )
 
@@ -955,8 +1117,47 @@ def test_typescript_knip_json_is_checked() -> None:
         "vitest.config.ts": KEPT_RUNS,
     }
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues((
+    assert tuple(found) == refused((
         "knip.json",
-        "ignore:gen/**",
-        "ignore adds `gen/**`",
+        "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
+
+
+DOC_LINTS_ALLOWED = """
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+"""
+DOC_LINT_STANDARDS = RUST_STANDARDS | {
+    "rust/Cargo.fragment.toml": DOC_LINTS_ALLOWED
+}
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "",
+        'missing_errors_doc = "deny"',
+        'missing_errors_doc = { level = "warn" }',
+        'missing_errors_doc = { level = "allow", priority = -2 }',
+    ],
+)
+def test_rust_lint_the_standard_allows_is_drift_when_stricter(
+    setting: str,
+) -> None:
+    project = {
+        "Cargo.toml": DOC_LINTS_ALLOWED.replace(
+            'missing_errors_doc = "allow"', setting
+        )
+    }
+    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == issues((
+        "Cargo.toml",
+        "lints.clippy.missing_errors_doc",
+        "lints.clippy.missing_errors_doc is stricter than the standard's `allow`; fix: set it to `allow`, at a priority no lower than any stricter entry",
+    ))
+
+
+def test_rust_project_allowing_the_doc_lints_has_no_drift() -> None:
+    project = {"Cargo.toml": DOC_LINTS_ALLOWED}
+    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == ()

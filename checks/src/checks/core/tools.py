@@ -5,27 +5,34 @@ from ordered import FrozenOrderedDict
 
 from checks.core import (
     attribution,
+    clippy,
     immutability,
+    knip,
     policy,
     purity,
     rust_api,
     rust_core,
     rust_layers,
     rust_shell,
+    sides,
     tool_config,
     typescript_api,
     typescript_entry,
     typescript_layers,
     units,
+    workflows,
 )
+from checks.core.values import required
 
 if TYPE_CHECKING:
     from checks.core.values import Inputs, Outcome, Request
 
 TOOLS = FrozenOrderedDict({
-    "core-clippy": (rust_core.clippy_request, rust_core.clippy_run),
+    "clippy-config": (clippy.request, clippy.run),
     "core-libraries": (rust_layers.request, rust_layers.run),
     "immutability": (immutability.request, immutability.run),
+    "knip-config": (knip.request, knip.run),
+    "knip-stale": (knip.stale_request, knip.stale),
     "passed": (attribution.request, attribution.run),
     "policy": (policy.request, policy.run),
     "purity": (purity.request, purity.run),
@@ -34,6 +41,7 @@ TOOLS = FrozenOrderedDict({
     "rust-roots": (rust_shell.roots_request, rust_shell.roots),
     "rust-shell": (rust_shell.request, rust_shell.run),
     "rust-shell-share": (rust_shell.request, rust_shell.share_run),
+    "sides": (sides.request, sides.run),
     "typescript-api": (tool_config.with_named, typescript_api.run),
     "typescript-entry": (tool_config.with_named, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
@@ -43,15 +51,18 @@ TOOLS = FrozenOrderedDict({
         rust_shell.typescript_share_run,
     ),
     "units": (units.request, units.run),
+    "workflows": (tool_config.with_stdin, workflows.run),
     **tool_config.COMMANDS,
 })
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     tool, *rest = arguments
-    return TOOLS[tool][0](rest, inputs)
+    prepare, _ = required(TOOLS, tool)
+    return prepare(rest, inputs)
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     tool, *rest = arguments
-    return TOOLS[tool][1](rest, inputs)
+    _, execute = required(TOOLS, tool)
+    return execute(rest, inputs)

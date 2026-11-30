@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
 import { measure } from "./measure.ts";
 
-// A file of the layer map, with its source.
 interface Written {
   readonly layer: string;
   readonly root: string;
@@ -11,7 +10,6 @@ interface Written {
   readonly source: string;
 }
 
-// An export's name, line and what it reaches that isn't data.
 type Reported = readonly [string, number, string];
 
 const core = "packages/core";
@@ -23,7 +21,6 @@ const inCore = (name: string, source: string): Written => ({
   source,
 });
 
-// The api records of a project of the files `written`, which resolves effect from this package's node_modules.
 const judged = (written: ReadonlyArray<Written>): Effect.Effect<ReadonlyArray<string>, unknown> =>
   Effect.gen(function* write() {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -40,16 +37,17 @@ const judged = (written: ReadonlyArray<Written>): Effect.Effect<ReadonlyArray<st
         .makeDirectory(path.dirname(target), { recursive: true })
         .pipe(Effect.andThen(fileSystem.writeFileString(target, file.source)));
     });
-    const map = path.join(project, "layers.tsv");
+    const map = path.join(project, "layers.json");
     yield* fileSystem.writeFileString(
       map,
-      written.map(({ layer, path: file, root }) => `${layer}\t${root}\t${file}\n`).join(""),
+      JSON.stringify(
+        written.map(({ layer, path: relative, root }) => ({ folder: root, layer, path: relative })),
+      ),
     );
     const lines = yield* measure(project, map);
     return lines.filter((line) => line.startsWith('{"api":'));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-// That the project of the one file `written` reports what each export of `reported` reaches.
 const reports = (
   written: Written,
   reported: ReadonlyArray<Reported>,
@@ -175,7 +173,6 @@ export type Handler = Readonly<{ run: () => number }>;
 `,
 );
 
-// Each of TypeScript's iterators and promises that a core export may not reach, by its name.
 const LIB_NOT_DATA = [
   "ArrayIterator",
   "AsyncGenerator",

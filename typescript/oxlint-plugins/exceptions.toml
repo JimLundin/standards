@@ -10,6 +10,11 @@ reason = "a rule's context and AST nodes are @oxlint/plugins' mutable types, whi
 
 [[exception]]
 path = "index.ts"
+rule = "unused"
+reason = "typescript/oxlint.config.ts, outside this package, loads the plugin from its default export"
+
+[[exception]]
+path = "index.ts"
 rule = "purity:@oxlint/plugins"
 reason = "the plugin is typed by @oxlint/plugins, whose type imports carry no effects"
 

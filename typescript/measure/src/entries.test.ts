@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
 import { measure } from "./measure.ts";
 
-// A file of the layer map: its layer, its package's folder and its path.
 interface Placed {
   readonly layer: string;
   readonly root: string;
@@ -14,22 +13,23 @@ const shell = "packages/shell";
 
 const inShell = (path: string): Placed => ({ layer: "shell", path, root: shell });
 
-// The entry records of a project of one file, written with `source`.
 const measured = (placed: Placed, source: string): Effect.Effect<ReadonlyArray<string>, unknown> =>
   Effect.gen(function* write() {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const project = yield* fileSystem.makeTempDirectoryScoped();
     const file = path.join(project, placed.path);
-    const map = path.join(project, "layers.tsv");
+    const map = path.join(project, "layers.json");
     yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true });
     yield* fileSystem.writeFileString(file, source);
-    yield* fileSystem.writeFileString(map, `${placed.layer}\t${placed.root}\t${placed.path}\n`);
+    yield* fileSystem.writeFileString(
+      map,
+      JSON.stringify([{ folder: placed.root, layer: placed.layer, path: placed.path }]),
+    );
     const lines = yield* measure(project, map);
     return lines.filter((line) => line.startsWith('{"entry"'));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-// The entry points of a file, each a call's name and line.
 type Entered = readonly [string, number];
 
 const entries = (
@@ -80,6 +80,15 @@ Effect.void.pipe(
 );
 `;
 
+const unrelated = `import { runMain as run } from "@effect/platform-node/NodeRuntime";
+import { Effect } from "effect";
+run(Effect.void);
+const handlers = { run: () => 1 };
+handlers.run();
+const handle = (run: () => number): number => run();
+handle(handlers.run);
+`;
+
 const lookalikes = `import { NodeRuntime } from "./runtime.ts";
 import { runMain } from "@effect/platform-node";
 import { runMain as run } from "@effect/platform-node/NodeRuntime";
@@ -116,6 +125,10 @@ describe("the entry points of a file", () => {
       ["runMain", 4],
       ["runMain", 6],
     ]),
+  );
+
+  it.effect("ignores a property name and a parameter that spell the imported name", () =>
+    entries(inShell(`${shell}/main.ts`), unrelated, [["runMain", 3]]),
   );
 
   it.effect("records no call of the same name from elsewhere", () =>

@@ -1,41 +1,39 @@
 import pytest
-from ordered import FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.exceptions import Issue, load
+from checks.core.comments import Attribute, parse, sources
+from checks.core.exceptions import Exceptions, Issue, load
 from checks.core.suppressions import (
     attribute_lints,
-    is_source,
-    python_markers,
-    rust_attributes,
+    markers,
     suppressions,
-    typescript_markers,
     used_attributes,
 )
+from tests.helpers import assert_each_names_the_fix
 
-INSTEAD = "; add an entry to exceptions.toml instead"
-
-
-@pytest.mark.parametrize(
-    ("language", "file", "expected"),
-    [
-        ("python", "a.py", True),
-        ("python", "a.pyw", True),
-        ("python", "a.pyi", False),
-        ("rust", "a.rs", True),
-        ("rust", "a.py", False),
-        ("typescript", "a.ts", True),
-        ("typescript", "a.tsx", True),
-        ("typescript", "a.mts", True),
-        ("typescript", "a.cts", True),
-        ("typescript", "a.js", True),
-        ("typescript", "a.jsx", True),
-        ("typescript", "a.mjs", True),
-        ("typescript", "a.json", False),
-        ("go", "a.go", False),
-    ],
+ALLOW = (
+    " silences a lint; fix: change the code so the lint passes, or, if it"
+    " can't apply, `#[expect]` it with an exception for the lint and its"
+    " reason"
 )
-def test_is_source(language: str, file: str, *, expected: bool) -> None:
-    assert is_source(language, file) is expected
+
+
+def silences(marker: str, tool: str) -> str:
+    return (
+        f"`{marker}` silences {tool}; fix: change the code so {tool} passes,"
+        " or, if the rule can't apply, an exception for that rule with its"
+        " reason"
+    )
+
+
+def found(
+    language: str, texts: FrozenOrderedDict[str, str], exceptions: Exceptions
+) -> FrozenList[Issue]:
+    issues = FrozenList(
+        suppressions(language, sources(language, texts), exceptions)
+    )
+    assert_each_names_the_fix(issues)
+    return issues
 
 
 @pytest.mark.parametrize(
@@ -57,9 +55,8 @@ def test_is_source(language: str, file: str, *, expected: bool) -> None:
     ],
 )
 def test_python_markers_find_suppressions(comment: str) -> None:
-    assert tuple(python_markers(f"x = 1\ny = 2  {comment}  \n")) == (
-        (2, comment),
-    )
+    text = f"x = 1\ny = 2  {comment}  \n"
+    assert tuple(markers("python", parse("a.py", text))) == ((2, comment),)
 
 
 @pytest.mark.parametrize(
@@ -74,7 +71,7 @@ def test_python_markers_find_suppressions(comment: str) -> None:
     ],
 )
 def test_python_markers_ignore_other_text(text: str) -> None:
-    assert tuple(python_markers(text)) == ()
+    assert tuple(markers("python", parse("a.py", text))) == ()
 
 
 @pytest.mark.parametrize(
@@ -93,7 +90,7 @@ def test_python_markers_ignore_other_text(text: str) -> None:
 )
 def test_typescript_markers(line: str) -> None:
     text = f"const a = 1;\n  {line}  \n"
-    assert tuple(typescript_markers(text)) == ((2, line),)
+    assert tuple(markers("typescript", parse("a.ts", text))) == ((2, line),)
 
 
 @pytest.mark.parametrize("linter", ["oxlint", "eslint"])
@@ -108,16 +105,17 @@ def test_typescript_markers_find_lint_disable_comments(
 ) -> None:
     line = f"{opening}{linter}-{form} no-console{closing}"
     text = f"const a = 1;\n  {line}  \n"
-    assert tuple(typescript_markers(text)) == ((2, line),)
+    assert tuple(markers("typescript", parse("a.ts", text))) == ((2, line),)
 
 
 def test_typescript_markers_ignore_biome_ignore() -> None:
     text = "// biome-ignore lint: x\n/* biome-ignore lint: x */\n"
-    assert tuple(typescript_markers(text)) == ()
+    assert tuple(markers("typescript", parse("a.ts", text))) == ()
 
 
 def test_typescript_markers_need_a_comment() -> None:
-    assert tuple(typescript_markers('const a = "oxlint-disable";\n')) == ()
+    text = 'const a = "oxlint-disable";\n'
+    assert tuple(markers("typescript", parse("a.ts", text))) == ()
 
 
 def test_attribute_lints_drop_reasons() -> None:
@@ -134,11 +132,11 @@ def test_rust_attributes() -> None:
         '#[ expect ( clippy::x, reason = "a (b)" ) ]\n'
         "#[mutants::skip]\n"
     )
-    assert tuple(rust_attributes(text)) == (
-        (1, "no_std", ""),
-        (2, "derive", "(Clone)"),
-        (4, "expect", '( clippy::x, reason = "a (b)" )'),
-        (5, "mutants::skip", ""),
+    assert parse("a.rs", text).attributes == (
+        Attribute(1, "no_std", ""),
+        Attribute(2, "derive", "(Clone)"),
+        Attribute(4, "expect", '( clippy::x, reason = "a (b)" )'),
+        Attribute(5, "mutants::skip", ""),
     )
 
 
@@ -159,12 +157,32 @@ def test_rust_suppressions() -> None:
     exceptions = load(
         '[[exception]]\npath = "src/*.rs"\nrule = "clippy::a"\nreason = "r"\n'
     )
-    assert tuple(suppressions("rust", texts, exceptions)) == (
-        Issue("src/lib.rs:1", "#[expect(clippy::b)] is not in exceptions.toml"),
-        Issue("src/lib.rs:3", f"#[allow(dead_code)]{INSTEAD}"),
-        Issue("src/lib.rs:4", f"#[mutants::skip]{INSTEAD}"),
-        Issue("src/lib.rs:5", f"#[rustfmt::skip]{INSTEAD}"),
-        Issue("src/lib.rs:6", f"#[cfg_attr(test, allow(unused))]{INSTEAD}"),
+    assert found("rust", texts, exceptions) == (
+        Issue(
+            "src/lib.rs:1",
+            (
+                "`#[expect(clippy::b)]` silences `clippy::b`; fix: change the code"
+                " so `clippy::b` passes and drop it, or, if the lint can't apply,"
+                " a `clippy::b` exception with its reason"
+            ),
+        ),
+        Issue("src/lib.rs:3", f"`#[allow(dead_code)]`{ALLOW}"),
+        Issue(
+            "src/lib.rs:4",
+            (
+                "`#[mutants::skip]` hides code from cargo-mutants; fix: test the"
+                " code so its mutants die, or, if they can't, a `mutation`"
+                " exception with its reason"
+            ),
+        ),
+        Issue(
+            "src/lib.rs:5",
+            (
+                "`#[rustfmt::skip]` hides code from rustfmt; fix: drop it and let"
+                " rustfmt format the code"
+            ),
+        ),
+        Issue("src/lib.rs:6", f"`#[cfg_attr(test, allow(unused))]`{ALLOW}"),
     )
 
 
@@ -174,13 +192,11 @@ def test_python_and_typescript_suppressions_skip_other_files() -> None:
         "b.ts": "// oxlint-disable-next-line x\n",
         "c.txt": "# noqa\n",
     })
-    assert tuple(suppressions("python", texts, load(None))) == (
-        Issue("a.py:1", f"suppression `# noqa`{INSTEAD}"),
+    assert found("python", texts, load(None)) == (
+        Issue("a.py:1", silences("# noqa", "ruff")),
     )
-    assert tuple(suppressions("typescript", texts, load(None))) == (
-        Issue(
-            "b.ts:1", f"suppression `// oxlint-disable-next-line x`{INSTEAD}"
-        ),
+    assert found("typescript", texts, load(None)) == (
+        Issue("b.ts:1", silences("// oxlint-disable-next-line x", "oxlint")),
     )
 
 
@@ -189,7 +205,7 @@ def test_used_attributes() -> None:
         "a.rs": RUST,
         "b.py": '#[expect(clippy::c, reason = "x")]',
     })
-    assert tuple(used_attributes(texts)) == (
+    assert tuple(used_attributes(sources("rust", texts))) == (
         ("a.rs", "clippy::a"),
         ("a.rs", "clippy::b"),
     )
@@ -202,14 +218,46 @@ def test_scanning_continues_past_other_files() -> None:
         "b.rs": "#[allow(x)]\n",
         "c.rs": "\n#[allow(y)]\n",
     })
-    assert tuple(suppressions("python", texts, load(None))) == (
-        Issue("a.py:1", f"suppression `# noqa`{INSTEAD}"),
+    assert found("python", texts, load(None)) == (
+        Issue("a.py:1", silences("# noqa", "ruff")),
     )
-    assert tuple(suppressions("rust", texts, load(None))) == (
-        Issue("b.rs:1", f"#[allow(x)]{INSTEAD}"),
-        Issue("c.rs:2", f"#[allow(y)]{INSTEAD}"),
+    assert found("rust", texts, load(None)) == (
+        Issue("b.rs:1", f"`#[allow(x)]`{ALLOW}"),
+        Issue("c.rs:2", f"`#[allow(y)]`{ALLOW}"),
     )
 
 
 def test_rust_attribute_lines_count_from_the_start() -> None:
-    assert tuple(rust_attributes("\n\n#[allow(x)]\n")) == ((3, "allow", "(x)"),)
+    assert parse("a.rs", "\n\n#[allow(x)]\n").attributes == (
+        Attribute(3, "allow", "(x)"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("file", "comment", "tool"),
+    [
+        ("a.py", "# noqa: E501", "ruff"),
+        ("a.py", "# NOQA", "ruff"),
+        ("a.py", "#ruff: noqa", "ruff"),
+        ("a.py", "# type: ignore", "basedpyright"),
+        ("a.py", "# basedpyright: ignore", "basedpyright"),
+        ("a.py", "# pragma: no cover", "coverage"),
+        ("a.py", "# pragma: no mutate", "mutmut"),
+        ("a.py", "# fmt: skip", "ruff format"),
+        ("a.py", "# isort: skip", "ruff"),
+        ("a.ts", "// @ts-expect-error", "tsc"),
+        ("a.ts", "// Stryker disable all", "Stryker"),
+        ("a.ts", "/* c8 ignore next */", "coverage"),
+        ("a.ts", "/* istanbul ignore next */", "coverage"),
+        ("a.ts", "// eslint-disable no-console", "oxlint"),
+        ("a.ts", "// prettier-ignore", "oxfmt"),
+    ],
+)
+def test_a_suppression_names_the_tool_it_silences(
+    file: str, comment: str, tool: str
+) -> None:
+    language = "python" if file.endswith(".py") else "typescript"
+    texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
+    assert found(language, texts, load(None)) == (
+        Issue(f"{file}:2", silences(comment, tool)),
+    )

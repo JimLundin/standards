@@ -1,10 +1,8 @@
-// A symbol a type is named by, and the file it's declared in.
 interface Origin {
   readonly name: string;
   readonly path: string;
 }
 
-// What the checker tells of a type, for the core to judge: data it can't see into, a type that isn't data with the origins it's named by, a function with the types of its signatures' parameters and returns, a class, or another type with its type arguments and the types of its members that the plan read.
 type Shape =
   | { readonly kind: "data" }
   | { readonly kind: "named"; readonly origins: ReadonlyArray<Origin> }
@@ -21,14 +19,12 @@ type Shape =
       readonly members: ReadonlyArray<Shape>;
     };
 
-// An export of a core file, at the line of its export, with the shapes of its value and its type.
 interface Export {
   readonly name: string;
   readonly line: number;
   readonly shapes: ReadonlyArray<Shape>;
 }
 
-// What the shell first reads of a type, to plan how much more of it to read: its checker id and flags, the flags of its symbol, its origins and its signatures.
 interface Look {
   readonly id: number;
   readonly flags: number;
@@ -39,16 +35,12 @@ interface Look {
   readonly tuple: boolean;
 }
 
-// How much of a type to read: nothing, for one that isn't data whatever its arguments; only its type arguments, for a data type; or all of it.
 type Reading = "none" | "arguments" | "all";
 
-// What the shell reads of a type next: nothing more, for data or a type that isn't data; its type arguments; a function's text, with its signatures' parameters and returns at the top of an export; a class's instances; or all of its members.
 type Plan = "data" | "named" | "arguments" | "function" | "signatures" | "class" | "members";
 
-// What the shell reads of an exported symbol: the class it declares, or its value's type and its declared type.
 type Part = "class" | "value" | "type";
 
-// The flags of TypeScript 7's TypeFlags and SymbolFlags that the plans read.
 const OBJECT = 1_048_576;
 const UNION = 134_217_728;
 const INTERSECTION = 268_435_456;
@@ -123,11 +115,9 @@ const LIB_NOT_DATA: ReadonlySet<string> = new Set([
 
 const isSet = (flags: number, bit: number): boolean => Math.floor(flags / bit) % BINARY === NEXT;
 
-// Whether `flags` has any of the flags of `masks`, without bitwise operators.
 const flagged = (flags: number, masks: ReadonlyArray<number>): boolean =>
   masks.some((mask) => BITS.some((bit) => isSet(mask, bit) && isSet(flags, bit)));
 
-// The module a file declares into: "lib" for TypeScript's own, Effect's module, as `effect/Schema`, and for any other file the part of its path after its last node_modules, or past its root, which ends in its extension so is neither.
 const moduleOf = (path: string): string => {
   const within = path.slice(path.lastIndexOf(PACKAGES) + PACKAGES.length);
   if (within.startsWith(LIBRARY)) {
@@ -143,7 +133,6 @@ const isData = ({ name, path }: Origin): boolean => {
   return DATA.has(module) || (module === LIB && LIB_DATA.has(name));
 };
 
-// How an origin that isn't data is named in a finding, or "" for one that may be.
 const notData = ({ name, path }: Origin): string => {
   const module = moduleOf(path);
   if (NOT_DATA.has(module)) {
@@ -168,7 +157,6 @@ const READS: Readonly<Record<Reading, Plan>> = {
 const isInstance = ({ symbolFlags, constructs }: Look): boolean =>
   flagged(symbolFlags, [CLASS]) && constructs === NONE;
 
-// What to read next of a type that may be data, by its members, at the top of an export or not.
 const structured = (look: Look, top: boolean): Plan => {
   if (look.tuple) {
     return "arguments";
@@ -179,7 +167,6 @@ const structured = (look: Look, top: boolean): Plan => {
   return top ? "signatures" : "function";
 };
 
-// What to read next of a type looked at inside the types of `inside`, at the top of an export or not.
 const plan = (look: Look, inside: ReadonlyArray<number>, top: boolean): Plan => {
   if (!flagged(look.flags, STRUCTURED) || inside.includes(look.id)) {
     return "data";
@@ -191,7 +178,6 @@ const plan = (look: Look, inside: ReadonlyArray<number>, top: boolean): Plan => 
   return read === "members" ? structured(look, top) : read;
 };
 
-// What to read of an exported symbol, by its flags.
 const partsOf = (flags: number): ReadonlyArray<Part> => {
   if (flagged(flags, [CLASS])) {
     return ["class"];
@@ -205,10 +191,8 @@ const isAlias = (flags: number): boolean => flagged(flags, [ALIAS]);
 
 const isMethod = (flags: number): boolean => flagged(flags, [METHOD]);
 
-// Whether a class's members are read, by the origins of the class it extends.
 const readsMembers = (bases: ReadonlyArray<Origin>): boolean => reading(bases) === "all";
 
-// Whether an export whose target is declared at `declared` is judged in `file`: one declared in another of the project's files is judged there. The checker's paths may be lowercased.
 const declaredHere = (file: string, declared: string): boolean =>
   declared.toLowerCase() === file.toLowerCase() || declared.includes(PACKAGES);
 
@@ -233,7 +217,6 @@ const classReached = (
     : members.flatMap((member) => inner(member));
 };
 
-// What a shape reaches that isn't data, as its finding reads: "reaches `Promise`". A function at the top of an export is its signature, of which only the parts are judged, and a class there is the export.
 const reached = (shape: Shape, top: boolean): ReadonlyArray<string> => {
   const inner = (part: Shape): ReadonlyArray<string> => reached(part, false);
   switch (shape.kind) {
@@ -257,7 +240,6 @@ const reached = (shape: Shape, top: boolean): ReadonlyArray<string> => {
   }
 };
 
-// Each distinct thing an export reaches that isn't data.
 const problems = ({ shapes }: Export): ReadonlyArray<string> => [
   ...new Set(shapes.flatMap((shape) => reached(shape, true))),
 ];

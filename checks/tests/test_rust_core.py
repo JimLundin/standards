@@ -1,22 +1,18 @@
 import json
-import tomllib
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from checks.core.rust_core import (
-    PLAIN,
-    POINTERS,
+    BUILDS_NO_STD,
+    NO_POINTER,
     TESTS_ONLY,
     UNCONDITIONAL,
-    clippy_request,
-    clippy_run,
     request,
     run,
-    toml_value,
 )
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import entry, inputs
+from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
 ROOT = "C:\\work"
 CORE_ROOT = "core/src/lib.rs"
@@ -85,7 +81,9 @@ def checked(
     }
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    return run(ARGUMENTS, inputs(texts))
+    outcome = run(ARGUMENTS, inputs(texts))
+    assert_findings_name_the_fix(outcome)
+    return outcome
 
 
 def test_request_reads_the_core_sources_once_the_metadata_is_known() -> None:
@@ -127,15 +125,17 @@ def test_std_is_for_tests_only() -> None:
         "Found 1 issues",
     )
     apart = "#[cfg(test)]\nfn f() {}\nextern crate std;\n"
-    assert checked(other=apart).lines[0] == f"core/src/a.rs:3: {TESTS_ONLY}"
+    first_line, *_ = checked(other=apart).lines
+    assert first_line == f"core/src/a.rs:3: {TESTS_ONLY}"
     first = "extern crate std;\nfn f() {}\n#[cfg(test)]\n"
-    assert checked(other=first).lines[0] == f"core/src/a.rs:1: {TESTS_ONLY}"
+    first_line, *_ = checked(other=first).lines
+    assert first_line == f"core/src/a.rs:1: {TESTS_ONLY}"
 
 
 def test_core_libraries_use_no_pointers() -> None:
     box = diagnostic("use of a disallowed type `alloc::boxed::Box`")
     assert checked(box, box).lines == (
-        f"{CORE_ROOT}:7: uses `alloc::boxed::Box`; {PLAIN}",
+        f"{CORE_ROOT}:7: uses `alloc::boxed::Box`; fix: {NO_POINTER}",
         "Found 1 issues",
     )
     ignored = (
@@ -159,72 +159,22 @@ def test_build_errors_are_reported() -> None:
         "can't find crate for `std`", level="error", code="E0463"
     )
     assert checked(error).lines == (
-        f"{CORE_ROOT}:7: can't find crate for `std`",
+        f"{CORE_ROOT}:7: can't find crate for `std`; fix: {BUILDS_NO_STD}",
         "Found 1 issues",
     )
     assert checked(diagnostic("aborting", level="error", file=None)).status == 0
     unsourced = diagnostic(
         "can't find crate for `std`", level="error", file="clippy.toml"
     )
-    assert checked(unsourced).lines[0] == (
-        f"{CORE_ROOT}:1: can't find crate for `std`"
+    first_line, *_ = checked(unsourced).lines
+    assert first_line == (
+        f"{CORE_ROOT}:1: can't find crate for `std`; fix: {BUILDS_NO_STD}"
     )
     lineless = error.replace('"line_start": 7', '"line_start": null')
-    assert checked(lineless).lines[0] == (
-        f"{CORE_ROOT}:0: can't find crate for `std`"
+    first_line, *_ = checked(lineless).lines
+    assert first_line == (
+        f"{CORE_ROOT}:0: can't find crate for `std`; fix: {BUILDS_NO_STD}"
     )
-
-
-def test_the_core_config_adds_the_pointers_to_the_base() -> None:
-    base = 'msrv = "1.90"\ndisallowed-types = ["core::cell::Cell", "alloc::boxed::Box", { path = "alloc::rc::Rc", reason = "mine" }]\n'
-    assert clippy_request(("c.toml", "out.toml"), Inputs()) == Request(
-        FrozenList(("c.toml",))
-    )
-    written = clippy_run(
-        ("c.toml", "out.toml"), inputs({"c.toml": base})
-    ).writes["out.toml"]
-    config = tomllib.loads(written)
-    assert config["msrv"] == "1.90"
-    assert config["disallowed-types"] == [
-        "core::cell::Cell",
-        "alloc::boxed::Box",
-        {"path": "alloc::rc::Rc", "reason": "mine"},
-        *(
-            {"path": pointer, "reason": PLAIN}
-            for pointer in POINTERS
-            if pointer not in {"alloc::rc::Rc", "alloc::boxed::Box"}
-        ),
-    ]
-    fresh = clippy_run(("c.toml", "out.toml"), Inputs()).writes
-    assert tomllib.loads(fresh["out.toml"])["disallowed-types"] == [
-        {"path": pointer, "reason": PLAIN} for pointer in POINTERS
-    ]
-
-
-def test_toml_values_round_trip() -> None:
-    value: FrozenOrderedDict[str, object] = FrozenOrderedDict({
-        "on": True,
-        "off": False,
-        "count": 3,
-        "ratio": 0.5,
-        "name": 'tab\t"quoted" ü',
-        "emoji": "😀",
-        "😀": "key",
-        "empty": FrozenOrderedDict[str, object](),
-        "nested": [FrozenOrderedDict[str, object]({"a": [1, 2]})],
-    })
-    document = f"value = {toml_value(value)}\n"
-    assert tomllib.loads(document)["value"] == {
-        "on": True,
-        "off": False,
-        "count": 3,
-        "ratio": 0.5,
-        "name": 'tab\t"quoted" ü',
-        "emoji": "😀",
-        "😀": "key",
-        "empty": {},
-        "nested": [{"a": [1, 2]}],
-    }
 
 
 def test_findings_sort_by_line() -> None:

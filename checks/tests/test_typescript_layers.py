@@ -1,12 +1,14 @@
 import json
 import re
-lazy from collections.abc import Mapping
+from typing import TypedDict
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import decode
+from checks.core.decoding import JsonValue, decode_json
+from checks.core.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
 from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome, Request, entries, strings, table
+from checks.core.values import Inputs, Outcome, Request, required
 from tests.helpers import entry, inputs
 
 USE = 'use "core", "shell" or "ui"'
@@ -51,21 +53,41 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
         ),
         inputs(texts),
     )
-    assert outcome == Outcome(
-        FrozenList((
-            "core\t.\tscripts/build.ts",
-            "shell\tpackages/io\tpackages/io/src/core/read.ts",
-            "core\tpackages/io/plugins/pure\tpackages/io/plugins/pure/src/a.ts",
-            "shell\tpackages/io\tpackages/io/plugins/b.ts",
-            "ui\tpackages/app\tpackages/app/src/main.tsx",
-            "core\tpackages/model\tpackages/model/lib/deep/x.ts",
-        ))
-    )
+    (document,) = outcome.lines
+    assert outcome.status == 0
+    assert decode_json(document, list[dict[str, str]]) == [
+        {"layer": "core", "folder": ".", "path": "scripts/build.ts"},
+        {
+            "layer": "shell",
+            "folder": "packages/io",
+            "path": "packages/io/src/core/read.ts",
+        },
+        {
+            "layer": "core",
+            "folder": "packages/io/plugins/pure",
+            "path": "packages/io/plugins/pure/src/a.ts",
+        },
+        {
+            "layer": "shell",
+            "folder": "packages/io",
+            "path": "packages/io/plugins/b.ts",
+        },
+        {
+            "layer": "ui",
+            "folder": "packages/app",
+            "path": "packages/app/src/main.tsx",
+        },
+        {
+            "layer": "core",
+            "folder": "packages/model",
+            "path": "packages/model/lib/deep/x.ts",
+        },
+    ]
 
 
 def test_a_file_outside_any_package_is_core() -> None:
     assert run(("typescript-layers", "a.ts"), inputs({})) == Outcome(
-        FrozenList(("core\t.\ta.ts",))
+        FrozenList(('[{"layer": "core", "folder": ".", "path": "a.ts"}]',))
     )
 
 
@@ -93,35 +115,74 @@ def named(name: str, layer: object = None) -> str:
     return json.dumps({"name": name, **declared})
 
 
-def overrides(texts: Mapping[str, str], *files: str) -> FrozenList[object]:
+class ImportPath(TypedDict, total=False):
+    name: str
+    allowImportNames: Sequence[str]
+    importNames: Sequence[str]
+    message: str
+
+
+class ImportPattern(TypedDict):
+    group: Sequence[str]
+    caseSensitive: bool
+    message: str
+
+
+class Restriction(TypedDict, total=False):
+    paths: Sequence[ImportPath]
+    patterns: Sequence[ImportPattern]
+
+
+ImportRules = TypedDict(
+    "ImportRules", {"no-restricted-imports": tuple[str, Restriction]}
+)
+
+
+class Scope(TypedDict):
+    files: Sequence[str]
+    excludeFiles: Sequence[str]
+
+
+class ImportOverride(Scope):
+    rules: ImportRules
+
+
+class UiOverride(Scope):
+    rules: Mapping[str, Sequence[JsonValue]]
+
+
+def overrides(
+    texts: Mapping[str, str], *files: str
+) -> FrozenList[ImportOverride]:
     outcome = run(
         ("oxlint-config", "/std/oxlint.config.ts", *files),
         inputs(texts, cwd="/work"),
     )
-    (config,) = outcome.writes.values()
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
     return FrozenList(
-        decode(line.strip().removesuffix(","))
+        decode_json(line.strip().removesuffix(","), ImportOverride)
         for line in config.splitlines()
         if '"no-restricted-imports"' in line
     )
 
 
-def restriction(override: object) -> Mapping[str, object]:
-    rules = table(table(override).get("rules"))
-    level, options = entries(rules.get("no-restricted-imports"))
+def restriction(override: ImportOverride) -> Restriction:
+    level, options = override.get("rules").get("no-restricted-imports")
     assert level == "error"
-    return table(options)
+    return options
 
 
-def group(override: object) -> FrozenList[str]:
-    (pattern,) = entries(restriction(override).get("patterns"))
-    return strings(table(pattern).get("group"))
+def group(override: ImportOverride) -> FrozenList[str]:
+    patterns = restriction(override).get("patterns")
+    assert patterns is not None
+    (pattern,) = patterns
+    return FrozenList(pattern.get("group"))
 
 
-def scope(override: object) -> tuple[FrozenList[str], FrozenList[str]]:
+def scope(override: Scope) -> tuple[FrozenList[str], FrozenList[str]]:
     return (
-        strings(table(override).get("files")),
-        strings(table(override).get("excludeFiles")),
+        FrozenList(override.get("files")),
+        FrozenList(override.get("excludeFiles")),
     )
 
 
@@ -230,13 +291,14 @@ IN_BROWSER = (
     "a browser global in a component: reach it in an atom over"
     " @effect/platform-browser"
 )
-# The spread of the config's own options that each UI ban extends.
 EXTENDS = re.compile(r'\.\.\.restricted\("([a-z-]+)"\), ')
 
 
-def ui_bans(config: str) -> FrozenList[object]:
+def ui_bans(config: str) -> FrozenList[UiOverride]:
     return FrozenList(
-        decode(EXTENDS.sub(r'"\1", ', line.strip().removesuffix(",")))
+        decode_json(
+            EXTENDS.sub(r'"\1", ', line.strip().removesuffix(",")), UiOverride
+        )
         for line in config.splitlines()
         if "no-restricted-globals" in line
     )
@@ -249,7 +311,7 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
         ("oxlint-config", "/std/oxlint.config.ts", *NESTED_FILES),
         inputs(NESTED, cwd="/work"),
     )
-    (config,) = outcome.writes.values()
+    config = required(outcome.writes, OXLINT_CONFIG)
     assert ui_bans(config) == (
         {
             "files": ["/work/packages/app/**"],
@@ -296,7 +358,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         ("oxlint-config", "/std/oxlint.config.ts", "a/x.tsx", "b/y.tsx"),
         inputs(texts, cwd="/work"),
     )
-    (config,) = outcome.writes.values()
+    config = required(outcome.writes, OXLINT_CONFIG)
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("/work/a/**",), TOOLING),
         (("/work/b/**",), TOOLING),
@@ -354,11 +416,13 @@ CORE_GROUP = (
 )
 
 
-def paths(override: object) -> FrozenList[Mapping[str, object]]:
-    return FrozenList(map(table, entries(restriction(override).get("paths"))))
+def paths(override: ImportOverride) -> FrozenList[ImportPath]:
+    return FrozenList(restriction(override).get("paths", ()))
 
 
-def allowed(override: object) -> FrozenOrderedDict[str, object]:
+def allowed(
+    override: ImportOverride,
+) -> FrozenOrderedDict[str, Sequence[str] | None]:
     return FrozenOrderedDict(
         (str(path.get("name")), path.get("allowImportNames"))
         for path in paths(override)
@@ -471,7 +535,7 @@ def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
 
 def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
     texts = {**NESTED, "exceptions.toml": entry("x.ts", "purity:effect")}
-    excepted = overrides(texts, *NESTED_FILES)[-1]
+    *_, excepted = overrides(texts, *NESTED_FILES)
     assert allowed(excepted) == {
         "effect": None,
         "effect/HashMap": None,
@@ -505,10 +569,25 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
         "vitest.setup.ts",
         "src/view.tsx",
     )
-    outcome = run(("typescript-layers", "--code", *files), inputs({}))
-    assert outcome == Outcome(
-        FrozenList(("core\t.\tsrc/a.ts", "core\t.\tsrc/view.tsx"))
-    )
-    assert len(run(("typescript-layers", *files), inputs({})).lines) == len(
-        files
-    )
+    result = run(("typescript-layers", "--code", *files), inputs({}))
+    (code,) = result.lines
+    assert decode_json(code, list[dict[str, str]]) == [
+        {"layer": "core", "folder": ".", "path": "src/a.ts"},
+        {"layer": "core", "folder": ".", "path": "src/view.tsx"},
+    ]
+    (all_files,) = run(("typescript-layers", *files), inputs({})).lines
+    assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
+
+
+def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
+    folder = "ui\tpackage"
+    path = f"{folder}/new\nview.tsx"
+    texts = {f"{folder}/package.json": manifest("ui")}
+    (document,) = run(("typescript-layers", path), inputs(texts)).lines
+    assert decode_json(document, list[dict[str, str]]) == [
+        {"layer": "ui", "folder": folder, "path": path}
+    ]
+
+
+def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
+    assert run(("typescript-layers",), Inputs()) == Outcome(FrozenList(("[]",)))

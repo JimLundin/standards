@@ -23,12 +23,12 @@ def mounted(items: Sequence[Entry]) -> FrozenList[Entry]:
     return FrozenList(
         item
         for item in items
-        if item.call == CREATE_ROOT and item.layer == Layer.UI
+        if item.entry == CREATE_ROOT and item.layer == Layer.UI
     )
 
 
 def findings(items: Sequence[Entry]) -> FrozenList[str]:
-    mains = FrozenList(item for item in items if item.call == RUN_MAIN)
+    mains = FrozenList(item for item in items if item.entry == RUN_MAIN)
     roots = mounted(items)
     return beyond(mains, "the project", "NodeRuntime.runMain") + FrozenList(
         issue
@@ -42,8 +42,9 @@ def findings(items: Sequence[Entry]) -> FrozenList[str]:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    items = entries(records(text(inputs.texts, operands(arguments)[0])))
-    mains = sum(item.call == RUN_MAIN for item in items)
+    (measures,) = operands(arguments)
+    items = entries(records(text(inputs.texts, measures)))
+    mains = sum(item.entry == RUN_MAIN for item in items)
     return summarized(
         findings(items),
         f"{mains} {RUN_MAIN}, {len(mounted(items))} {CREATE_ROOT}",

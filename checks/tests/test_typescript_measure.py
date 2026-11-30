@@ -1,6 +1,9 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
+
+from checks.core.decoding import DecodeError
 from checks.core.typescript_layers import Layer
 from checks.core.typescript_measure import (
     Entry,
@@ -74,10 +77,23 @@ def test_each_kind_of_record_is_read_once_into_its_type() -> None:
     )
 
 
-def test_lines_that_arent_records_are_skipped() -> None:
-    text = "\n".join((
-        "warning: something",
-        compact({"function": "f", "decisions": "2", "layer": "core"}),
+def test_blank_lines_and_warnings_have_no_measurements() -> None:
+    assert records("\nwarning: something\n\n") == ()
+    assert records("") == ()
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        "{",
+        compact({
+            "decisions": "2",
+            "function": "f",
+            "layer": "core",
+            "line": 1,
+            "path": f"{CORE}/src/a.ts",
+            "root": CORE,
+        }),
         compact({
             "decisions": 2,
             "function": "f",
@@ -86,6 +102,17 @@ def test_lines_that_arent_records_are_skipped() -> None:
             "path": f"{CORE}/src/a.ts",
             "root": CORE,
         }),
-        "",
-    ))
-    assert records(text) == ()
+        compact({
+            "entry": "runMain",
+            "decisions": 2,
+            "function": "f",
+            "layer": "shell",
+            "line": 1,
+            "path": "packages/shell/main.ts",
+            "root": "packages/shell",
+        }),
+    ],
+)
+def test_a_malformed_record_fails_with_its_line_number(record: str) -> None:
+    with pytest.raises(DecodeError, match="typescript-measure line 2"):
+        _ = records(f"warning: something\n{record}\n")

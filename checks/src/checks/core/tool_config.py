@@ -1,11 +1,14 @@
+import ast
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 from urllib.parse import quote
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import typescript_layers
+from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
     FLAKY,
@@ -14,35 +17,45 @@ from checks.core.exceptions import (
     ExceptionEntry,
     exceptions_in,
     kind,
+    named,
     oxlint_rule,
 )
+from checks.core.package_json import load_package_json
+from checks.core.pyproject import load_pyproject
+from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
     absolute,
     listing,
+    matches,
     operands,
     option,
-    parse_json,
     posix,
-    strings,
-    table,
+    required,
     text,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable
+
+
+TEST_IGNORES = FrozenList((
+    "assert",
+    "implicit-namespace-package",
+    "magic-value-comparison",
+))
 
 
 def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict()
+    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
+        (glob, TEST_IGNORES) for glob in tests_of("python")
+    )
     for entry in exceptions_in(inputs).entries:
         if kind("python", entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
             rules |= {entry.path: FrozenList((*known, entry.rule))}
-    if not rules:
-        return Outcome()
     pairs = ", ".join(
         f"{json.dumps(path)} = {json.dumps(list(names))}"
         for path, names in rules.items()
@@ -50,37 +63,71 @@ def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
     return listing((f"lint.extend-per-file-ignores = {{{pairs}}}",))
 
 
+def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    path, *_ = arguments
+    return Request(FrozenList((path,)))
+
+
+def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    path, *extra_paths = arguments
+    project = load_pyproject(required(inputs.texts, path), path=path)
+    config = project.tool.basedpyright
+    if config is None:
+        message = f"{path}: missing tool.basedpyright"
+        raise KeyError(message)
+    return listing((json.dumps({**config, "extraPaths": extra_paths}),))
+
+
+def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    (path,) = arguments
+    manifest = load_package_json(required(inputs.texts, path))
+    version = manifest.get("version")
+    if version is None:
+        message = f"{path}: missing version"
+        return Outcome(FrozenList((message,)), status=1)
+    return listing((version,))
+
+
 def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return listing(exceptions_in(inputs).paths(arguments[0]))
+    (rule,) = arguments
+    paths = exceptions_in(inputs).paths(rule)
+    return Outcome(FrozenList((json.dumps(paths),)))
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+OXLINT_IMPORTS = "node_modules/.cache/standards/oxlint.imports.mjs"
+PYTEST_HOOKS = FrozenOrderedDict({
+    "function": FrozenOrderedSet((
+        "setup_module",
+        "teardown_module",
+        "setup_function",
+        "teardown_function",
+    )),
+    "method": FrozenOrderedSet((
+        "setup_class",
+        "teardown_class",
+        "setup_method",
+        "teardown_method",
+    )),
+})
 
 
-def oxlint_override(root: str, entry: ExceptionEntry) -> str:
+def oxlint_override(project_root: str, entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = json.dumps([f"{root}/{entry.path}"]), json.dumps(rule)
+    files, key = json.dumps([f"{project_root}/{entry.path}"]), json.dumps(rule)
+
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
 
-# A file URL of an absolute path, which Node imports on any platform, such as
-# file:///C:/work/a.ts for a Windows path.
 def file_url(path: str) -> str:
-    drive, rest = (
-        ("", path) if path.startswith("/") else (f"/{path[:2]}", path[2:])
-    )
-    return f"file://{drive}{quote(rest)}"
+    if path.startswith("/"):
+        return f"file://{quote(path)}"
+    drive, colon, rest = path.partition(":")
+    return f"file:///{drive}{colon}{quote(rest)}"
 
 
-# Oxlint resolves an override's globs against its config's folder, which
-# here is not the project root, and matches a file outside that folder by
-# its absolute path, so each glob is anchored at the project root. The
-# exceptions come last, so that one turning a rule off wins. An override
-# that adds to a restricting rule's options reads them with `restricted`,
-# from the config, or from the standard's (`--standard`, which defaults to
-# the config) where the config is a project's that leaves them to it.
 def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *files = operands(arguments)
     root = posix(inputs.cwd)
@@ -97,8 +144,8 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     placed = typescript_layers.placed(files, inputs.texts)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
-    overrides = typescript_layers.import_overrides(
-        root, placed.placements, exceptions
+    overrides = typescript_layers.ui_overrides(
+        root, placed.placements
     ) + "".join(oxlint_override(root, entry) for entry in exceptions.entries)
     text = (
         f"import config from {config};\n"
@@ -111,10 +158,26 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         f"\toverrides: [\n{overrides}\t],\n"
         "};\n"
     )
-    return Outcome(
-        FrozenList((OXLINT_CONFIG,)),
-        writes=FrozenOrderedDict({OXLINT_CONFIG: text}),
+    configs = FrozenOrderedDict({OXLINT_CONFIG: text})
+    imports = typescript_layers.import_overrides(
+        root, placed.placements, exceptions
     )
+    if imports:
+        excepted = "".join(
+            oxlint_override(root, entry)
+            for entry in exceptions.entries
+            if oxlint_rule(entry.rule)
+            == f"eslint/{typescript_layers.IMPORT_RULE}"
+        )
+        configs |= {
+            OXLINT_IMPORTS: (
+                "export default {\n"
+                '\tcategories: { correctness: "off" },\n'
+                f"\toverrides: [\n{imports}{excepted}\t],\n"
+                "};\n"
+            )
+        }
+    return Outcome(FrozenList(configs), writes=configs)
 
 
 def module_files(module: str) -> FrozenList[str]:
@@ -134,49 +197,261 @@ def filter_mutmut(_: Sequence[str], inputs: Inputs) -> Outcome:
             for line in inputs.stdin.splitlines()
             if not any(
                 exceptions.covers(MUTATION, file)
-                for file in module_files(line.strip().rsplit(".", 1)[0])
+                for file in module_files(
+                    next(iter(line.strip().rsplit(".", 1)))
+                )
             )
         )
     )
 
 
-# A finding of vulture's starts with the path of the file it is in.
-def filter_vulture(_: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    return listing(
-        FrozenList(
-            line
-            for line in inputs.stdin.splitlines()
-            if not exceptions.covers(UNUSED, posix(line.partition(":")[0]))
+@dataclass(frozen=True, slots=True)
+class Scope:
+    name: str
+    start: int
+    header: int
+    end: int
+
+
+def scopes(text: str) -> FrozenList[Scope]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return FrozenList()
+    return FrozenList(
+        Scope(
+            node.name,
+            min(
+                (decorator.lineno for decorator in node.decorator_list),
+                default=node.lineno,
+            ),
+            node.lineno,
+            node.end_lineno or node.lineno,
+        )
+        for node in ast.walk(tree)
+        if isinstance(
+            node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
         )
     )
 
 
+def qualified(found: Sequence[Scope], line: int, name: str) -> str:
+    enclosing = sorted(
+        (
+            scope
+            for scope in found
+            if scope.start <= line <= scope.end
+            and not (scope.name == name and line <= scope.header)
+        ),
+        key=lambda scope: scope.start,
+    )
+    return ".".join((*(scope.name for scope in enclosing), name))
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    line: str
+    file: str
+    kind: str
+    item: str
+
+
+def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
+    file, _, rest = line.partition(":")
+    number, _, message = rest.partition(":")
+    before, _, quoted = message.partition("'")
+    name, _, _ = quoted.partition("'")
+    kind = next(reversed(before.split()), "")
+    path = posix(file)
+    text = texts.get(path)
+    if text is None or not number.isdigit():
+        return Finding(line, path, kind, name)
+    return Finding(line, path, kind, qualified(scopes(text), int(number), name))
+
+
+def run_by_pytest(finding: Finding) -> bool:
+    *owners, name = finding.item.split(".")
+    in_classes = all(owner.startswith("Test") for owner in owners)
+    match finding.kind:
+        case "class":
+            named = in_classes and name.startswith("Test")
+        case "function":
+            named = not owners and (
+                name.startswith("test_")
+                or name in required(PYTEST_HOOKS, "function")
+            )
+        case "method":
+            named = (
+                bool(owners)
+                and in_classes
+                and (
+                    name.startswith("test_")
+                    or name in required(PYTEST_HOOKS, "method")
+                )
+            )
+        case _:
+            named = False
+    return named and collected(finding.file)
+
+
+def drops(entry: ExceptionEntry, finding: Finding) -> bool:
+    return entry.covers(UNUSED, finding.file) and (
+        not entry.names or finding.item in entry.names
+    )
+
+
+def bound(node: ast.AST) -> tuple[int, str] | None:
+    match node:
+        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
+            return node.lineno, node.name
+        case ast.Name(ctx=ast.Store()):
+            return node.lineno, node.id
+        case ast.Attribute(ctx=ast.Store()):
+            return node.lineno, node.attr
+        case ast.alias():
+            name, _, _ = (node.asname or node.name).partition(".")
+            return node.lineno, name
+        case ast.arg():
+            return node.lineno, node.arg
+        case _:
+            return None
+
+
+def items(text: str) -> FrozenList[str]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return FrozenList()
+    found = scopes(text)
+    return FrozenList(
+        qualified(found, *binding)
+        for node in ast.walk(tree)
+        if (binding := bound(node))
+    )
+
+
+def stale(
+    entry: ExceptionEntry,
+    findings: Sequence[Finding],
+    arguments: Sequence[str],
+    texts: Mapping[str, str],
+) -> FrozenList[str]:
+    side = SIDES.get(option(arguments, "--side="))
+    covered = FrozenList(
+        path
+        for file in operands(arguments)
+        if matches(path := posix(file), entry.path)
+    )
+    here = FrozenList(path for path in covered if side_of(path) == side)
+    if not here:
+        return FrozenList()
+    defined_here = FrozenList(
+        item for path in here for item in items(text(texts, path))
+    )
+    defined = FrozenList(
+        item for path in covered for item in items(text(texts, path))
+    )
+    return FrozenList(
+        (
+            f"{EXCEPTIONS} ({entry.path}): unused name `{name}` matches no"
+            " finding; fix: remove it from `names`"
+        )
+        for name in entry.names
+        if (name in defined_here or name not in defined)
+        and not any(
+            finding.item == name and matches(finding.file, entry.path)
+            for finding in findings
+        )
+    )
+
+
+def filter_vulture(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    entries = exceptions_in(inputs).entries
+    findings = FrozenList(
+        finding_of(line, inputs.texts) for line in inputs.stdin.splitlines()
+    )
+    kept = FrozenList(
+        finding.line
+        for finding in findings
+        if not run_by_pytest(finding)
+        and not any(drops(entry, finding) for entry in entries)
+    )
+    return listing(
+        kept
+        + FrozenList(
+            line
+            for entry in named(entries)
+            for line in stale(entry, findings, arguments, inputs.texts)
+        )
+    )
+
+
+def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    entries = named(exceptions_in(inputs).entries)
+    covered = FrozenList(
+        file
+        for file in operands(arguments)
+        if collected(path := posix(file))
+        or any(matches(path, entry.path) for entry in entries)
+    )
+    return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
+
+
+StrykerThresholds = TypedDict(
+    "StrykerThresholds",
+    {"break": int | float},
+    total=False,
+    extra_items=JsonValue,
+)
+
+
+class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
+    mutate: Sequence[str]
+    vitest: Mapping[str, JsonValue]
+    thresholds: StrykerThresholds
+
+
 @dataclass(frozen=True, slots=True)
 class StrykerConfig:
-    fields: Mapping[str, object]
+    fields: StrykerFields
     mutate: FrozenList[str]
-    vitest: Mapping[str, object]
+    vitest: Mapping[str, JsonValue]
+    threshold: int | float | None
 
 
-def stryker_config_of(text: str | None) -> StrykerConfig:
-    fields = parse_json(text)
+def stryker_config_of(
+    text: str | None, *, path: str = "stryker.config.json"
+) -> StrykerConfig:
+    try:
+        fields = (
+            StrykerFields()
+            if text is None
+            else decode_json(text, StrykerFields)
+        )
+    except DecodeError as error:
+        detail = f"{path}: {error}"
+        raise DecodeError(detail) from None
+    thresholds = fields.get("thresholds", {})
     return StrykerConfig(
-        fields, strings(fields.get("mutate")), table(fields.get("vitest"))
+        fields,
+        FrozenList(fields.get("mutate", ())),
+        fields.get("vitest", {}),
+        thresholds.get("break"),
     )
 
 
 def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    """Stryker's mutate globs without the files of mutation exceptions and,
-    from the layer map the second argument names, the shell's and the UI's
-    files."""
-    excepted = (
-        *exceptions_in(inputs).paths(MUTATION),
-        *typescript_layers.outer_files(text(inputs.texts, arguments[1])),
+    path, *maps = arguments
+    layer_map = next(iter(maps), None)
+    outer_files = (
+        typescript_layers.outer_files(text(inputs.texts, layer_map), layer_map)
+        if layer_map is not None
+        else ()
     )
+    excepted = (*exceptions_in(inputs).paths(MUTATION), *outer_files)
     if not excepted:
         return Outcome()
-    config = stryker_config_of(inputs.texts.get(arguments[0]))
+    config = stryker_config_of(inputs.texts.get(path), path=path)
     return listing((
         ",".join((*config.mutate, *(f"!{glob}" for glob in excepted))),
     ))
@@ -185,11 +460,9 @@ def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
 
 
-# Stryker's vitest runner reads the vitest config that `vitest.configFile`
-# names, so a copy of the config names the one that applies.
 def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, vitest_config = arguments
-    config = stryker_config_of(inputs.texts.get(path))
+    config = stryker_config_of(inputs.texts.get(path), path=path)
     copy = {
         **config.fields,
         "vitest": {**config.vitest, "configFile": vitest_config},
@@ -219,11 +492,10 @@ def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
 
 
 def with_manifests(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    files = operands(arguments)
+    _, *sources = files or ("",)
     return Request(
-        FrozenList((
-            EXCEPTIONS,
-            *typescript_layers.manifests(operands(arguments)[1:]),
-        ))
+        FrozenList((EXCEPTIONS, *typescript_layers.manifests(sources)))
     )
 
 
@@ -240,10 +512,12 @@ type Step[T] = Callable[[Sequence[str], Inputs], T]
 COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
     FrozenOrderedDict({
         "ruff-config": (exceptions_only, ruff_config),
+        "basedpyright-config": (named_config, basedpyright_config),
+        "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
         "oxlint-config": (with_manifests, oxlint_config),
         "filter-mutmut": (with_stdin, filter_mutmut),
-        "filter-vulture": (with_stdin, filter_vulture),
+        "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),
         "stryker-config": (with_named, stryker_config),
         "nextest-config": (exceptions_only, nextest_config),

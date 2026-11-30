@@ -1,6 +1,5 @@
 import type { Context, ESTree, Rule, Scope, Variable } from "@oxlint/plugins";
 
-// Each Effect module's constructors that a class may extend.
 const bases: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["Context", new Set(["Service"])],
   ["Data", new Set(["Class", "Error", "TaggedClass", "TaggedError"])],
@@ -13,7 +12,6 @@ const lookup = (scope: Scope | null, name: string): Variable | undefined =>
 const named = (name: ESTree.IdentifierName | ESTree.StringLiteral): string =>
   name.type === "Identifier" ? name.name : name.value;
 
-// The Effect module a binding imports: `{ Schema } from "effect"` or `* as Schema from "effect/Schema"`.
 const effectModule = (variable: Variable | undefined): string | undefined => {
   const [definition] = variable?.defs ?? [];
   if (definition?.type !== "ImportBinding" || definition.parent?.type !== "ImportDeclaration") {
@@ -30,7 +28,6 @@ const effectModule = (variable: Variable | undefined): string | undefined => {
   return undefined;
 };
 
-// A base such as `Schema.TaggedClass<Self>()("Tag", fields)` is its constructor `Schema.TaggedClass`, called.
 const constructorOf = (base: ESTree.Expression): ESTree.Expression =>
   base.type === "CallExpression" ? constructorOf(base.callee) : base;
 

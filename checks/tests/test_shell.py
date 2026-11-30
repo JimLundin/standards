@@ -5,9 +5,11 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from checks import git
+from checks.core.tools import TOOLS, request, run
+from checks.core.values import Inputs, Request
 from checks.shell import gather, main, read
 
 
@@ -27,6 +29,49 @@ def invoke(
     monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
     status = main()
     return status, capsysbinary.readouterr().out.decode()
+
+
+def test_tools_dispatch_to_each_tool() -> None:
+    assert tuple(TOOLS) == (
+        "clippy-config",
+        "core-libraries",
+        "immutability",
+        "knip-config",
+        "knip-stale",
+        "passed",
+        "policy",
+        "purity",
+        "rust-api",
+        "rust-core",
+        "rust-roots",
+        "rust-shell",
+        "rust-shell-share",
+        "sides",
+        "typescript-api",
+        "typescript-entry",
+        "typescript-layers",
+        "typescript-shell",
+        "typescript-shell-share",
+        "units",
+        "workflows",
+        "ruff-config",
+        "basedpyright-config",
+        "installed-version",
+        "globs",
+        "oxlint-config",
+        "filter-mutmut",
+        "filter-vulture",
+        "stryker-mutate",
+        "stryker-config",
+        "nextest-config",
+    )
+    assert request(("immutability", "a.py"), Inputs()) == Request(
+        FrozenList(("exceptions.toml", "a.py"))
+    )
+    texts = FrozenOrderedDict({"a.py": "x = 1\n"})
+    assert tuple(run(("immutability", "a.py"), Inputs(texts)).lines) == (
+        "All checks passed",
+    )
 
 
 def test_read_skips_missing_paths_and_directories(project: Path) -> None:
@@ -65,7 +110,7 @@ def test_main_prints_lines_and_returns_the_status(
     assert status == 1
     assert out == (
         "a.py:1:5: IMM004 a set literal iterates in hash order, which changes "
-        "per process; use FrozenOrderedSet\nFound 1 issues\n"
+        "per process; fix: use FrozenOrderedSet\nFound 1 issues\n"
     )
 
 
@@ -101,7 +146,7 @@ def test_main_reads_stdin_only_when_asked(
     status, out = invoke(
         monkeypatch, capsysbinary, "globs", "mutation", stdin=lines
     )
-    assert (status, out) == (0, "app/x.py\n")
+    assert (status, out) == (0, '["app/x.py"]\n')
 
 
 def test_main_writes_what_the_core_returns(
@@ -115,9 +160,10 @@ def test_main_writes_what_the_core_returns(
             "workspace_root": root,
             "packages": [
                 {
+                    "name": "demo",
                     "targets": [
                         {"kind": ["bin"], "src_path": f"{root}/src/main.rs"}
-                    ]
+                    ],
                 }
             ],
         }),
@@ -137,12 +183,73 @@ def test_main_writes_what_the_core_returns(
         "rust-shell",
         "m.json",
         "d.jsonl",
-        "files.txt",
+        "files.json",
     )
     assert (status, out) == (0, "shell makes 1 of 1 decisions\n")
-    assert (project / "files.txt").read_text(
+    assert (project / "files.json").read_text(
         encoding="utf-8"
-    ) == "src/main.rs\n"
+    ) == '["src/main.rs"]'
+
+
+def test_shell_projection_refuses_a_malformed_units_record(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    _ = (project / "units.json").write_text(
+        '[["package", "app"], ["unit", "lint", "."]]', encoding="utf-8"
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-project", "units", "units.json", "."
+    ) == (1, "")
+    assert tuple(project.iterdir()) == (project / "units.json",)
+
+
+def test_shell_projects_units_without_joining_fields(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    scope = "src/a b\t[quoted]\n"
+    command = "printf '%s\\n' 'a b'\n"
+    _ = (project / "units.json").write_text(
+        json.dumps([
+            ("unit", "lint", scope, "abc"),
+            ("package", scope),
+            ("unit", "suite", "demo", "xyz"),
+            ("suite", "demo", command),
+            ("problem", "first line\nsecond line"),
+        ]),
+        encoding="utf-8",
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-project", "units", "units.json", "."
+    ) == (0, "")
+    assert (project / "checks").read_bytes() == b"lint\0suite\0"
+    assert (project / "scopes").read_bytes() == f"{scope}\0demo\0".encode()
+    assert (project / "keys").read_bytes() == b"abc\0xyz\0"
+    assert (project / "packages").read_bytes() == f"{scope}\0".encode()
+    assert (project / "suite-names").read_bytes() == b"demo\0"
+    assert (project / "suite-commands").read_bytes() == f"{command}\0".encode()
+    assert (project / "problems").read_bytes() == b"first line\nsecond line\0"
+
+
+def test_shell_projects_sides_in_listing_order(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    source = "src/name with space\t.py"
+    test = "tests/test_'quoted'\n.py"
+    _ = (project / "sides.json").write_text(
+        json.dumps([("tests", test), ("sources", source)]), encoding="utf-8"
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-project", "sides", "sides.json", "."
+    ) == (0, "")
+    assert (project / "files").read_bytes() == f"{test}\0{source}\0".encode()
+    assert (project / "sources").read_bytes() == f"{source}\0".encode()
+    assert (project / "tests").read_bytes() == f"{test}\0".encode()
 
 
 def test_main_writes_utf8(
@@ -186,14 +293,26 @@ def test_main_resolves_paths_against_the_working_directory(
         '[[exception]]\npath = "src/a.ts"\nrule = "mutation"\nreason = "r"\n',
         encoding="utf-8",
     )
-    _ = (project / "conf" / "layers.tsv").write_text(
-        "core\t.\tsrc/a.ts\n", encoding="utf-8"
+    _ = (project / "conf" / "layers.json").write_text(
+        '[{"layer": "core", "folder": ".", "path": "src/a.ts"}]',
+        encoding="utf-8",
     )
     status, out = invoke(
         monkeypatch,
         capsysbinary,
         "stryker-mutate",
         "conf/stryker.json",
-        "conf/layers.tsv",
+        "conf/layers.json",
     )
     assert (status, out) == (0, "src/**,!src/a.ts\n")
+
+
+def test_main_reports_invalid_workflow_data_without_input(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    record = '{"line": "unpublished value"}'
+    status, out = invoke(monkeypatch, capsysbinary, "workflows", stdin=record)
+    assert status == 1
+    assert out.startswith("workflows: Invalid JSON for ActionlintError")
+    assert "unpublished value" not in out
+    assert not capsysbinary.readouterr().err

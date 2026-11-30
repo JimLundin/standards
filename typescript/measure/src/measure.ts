@@ -5,7 +5,6 @@ import {
   entries,
   entry,
   failure,
-  fields,
   functionRecord,
   functions,
 } from "@standards/measure-core";
@@ -23,7 +22,6 @@ class CompilerError extends Data.TaggedError("CompilerError")<{ readonly cause: 
 const compiled = <Value>(run: () => Value): Effect.Effect<Value, CompilerError> =>
   Effect.try({ catch: (cause) => new CompilerError({ cause }), try: run });
 
-// The TypeScript 7 API's snapshot of a project with `files` open, closed with the scope.
 const opened = (
   project: string,
   files: ReadonlyArray<string>,
@@ -50,7 +48,7 @@ const measured = (
   if (project === undefined || source === undefined) {
     return [failure(placement, ABSENT)];
   }
-  const syntax = syntaxOf(source);
+  const syntax = syntaxOf(project, source);
   return [
     ...functions(syntax).map((found) => functionRecord(placement, found)),
     ...entries(syntax).map((found) => entry(placement, found)),
@@ -58,7 +56,6 @@ const measured = (
   ];
 };
 
-// The record lines of each file of the layer map at `layers`, whose paths are relative to `project`.
 const measure = (
   project: string,
   layers: string,
@@ -71,10 +68,10 @@ const measure = (
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const text = yield* fileSystem.readFileString(layers);
-    const placements = yield* Schema.decodeUnknownEffect(LayerMap)(fields(text));
-    const targets = placements.map((placement) => ({
-      file: path.resolve(project, placement.path),
-      placement,
+    const placements = yield* Schema.decodeEffect(LayerMap)(text);
+    const targets = placements.map(({ folder, layer, path: relative }) => ({
+      file: path.resolve(project, relative),
+      placement: { layer, path: relative, root: folder },
     }));
     const snapshot = yield* opened(
       project,
