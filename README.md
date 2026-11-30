@@ -2,6 +2,8 @@
 
 Shared tool configuration and checks for Python, Rust and TypeScript projects.
 
+Land shared rules and their fixture tests in Standards. Track each project's adoption in that project's issue tracker, including changes to its code, configuration and exceptions. A shared rule can land before the projects that use it finish their migrations.
+
 Each config file can be copied to its usual place in a project, and the scripts use a project's own copy when it has one. The repository can be copied as a whole, since the scripts only use paths relative to it. A project names the profiles it follows in its `project.toml` in the home, and finds this repository's checkout by its root commit like any other project.
 
 ## Serialized data
