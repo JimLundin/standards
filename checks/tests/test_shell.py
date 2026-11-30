@@ -228,3 +228,14 @@ def test_main_resolves_paths_against_the_working_directory(
         monkeypatch, capsysbinary, "stryker-mutate", "conf/stryker.json"
     )
     assert (status, out) == (0, "src/**,!src/a.ts\n")
+
+
+def test_main_reports_invalid_workflow_data_without_input(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    record = '{"line": "unpublished value"}'
+    status, out = invoke(monkeypatch, capsysbinary, "workflows", stdin=record)
+    assert status == 1
+    assert out.startswith("workflows: Invalid JSON for ActionlintError")
+    assert "unpublished value" not in out
+    assert not capsysbinary.readouterr().err

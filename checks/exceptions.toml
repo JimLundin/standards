@@ -5,8 +5,13 @@ reason = "the shell reads argv and stdin and writes stdout for the core"
 
 [[exception]]
 path = "src/checks/core/decoding.py"
-rule = "mutation"
-reason = "json.loads returns Any, and the cast that types it does nothing at runtime, so mutating its arguments can never be caught"
+rule = "banned-api"
+reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"
+
+[[exception]]
+path = "src/checks/core/decoding.py"
+rule = "PUR001:pydantic"
+reason = "the type adapter decodes and validates in-memory data at the input boundary"
 
 [[exception]]
 path = "tests/test_lib.py"
