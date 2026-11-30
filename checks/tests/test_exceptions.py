@@ -1,17 +1,19 @@
 import pytest
 from ordered import FrozenList, FrozenOrderedSet
 
+from checks.core.decoding import TomlValue
+from checks.core.decoding import validate as validate_payload
 from checks.core.exceptions import (
+    ExceptionDocument,
     ExceptionEntry,
     Exceptions,
     Issue,
     kind,
     load,
-    parse_entry,
     validate,
 )
+from checks.core.exceptions import parse_entry as parse_fields
 from tests.helpers import assert_each_names_the_fix, assert_names_the_fix, entry
-lazy from checks.core.decoding import TomlValue
 
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
@@ -59,6 +61,11 @@ def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
 ) -> None:
     assert not exceptions_for(excepted).covers(rule, path)
+
+
+def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
+    document = validate_payload({"exception": [fields]}, ExceptionDocument)
+    return parse_fields(index, next(iter(document.get("exception", ())), None))
 
 
 def test_parse_entry_strips_fields() -> None:

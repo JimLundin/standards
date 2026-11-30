@@ -15,7 +15,6 @@ from checks.core.decoding import (
     JsonValue,
     decode_json,
     decode_jsonc,
-    validate,
 )
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -90,8 +89,7 @@ KnipFields = TypedDict(
 @dataclass(frozen=True, slots=True)
 class Config:
     path: str
-    fields: Mapping[str, JsonValue]
-    settings: KnipFields
+    fields: KnipFields
 
 
 def config_of(texts: Mapping[str, str]) -> Config:
@@ -100,15 +98,14 @@ def config_of(texts: Mapping[str, str]) -> Config:
     )
     source = texts.get(path)
     if source is None:
-        return Config(path, {}, KnipFields())
+        return Config(path, KnipFields())
     decode = decode_jsonc if path.endswith(".jsonc") else decode_json
     try:
-        fields = decode(source, dict[str, JsonValue])
-        settings = validate(fields, KnipFields)
+        fields = decode(source, KnipFields)
     except DecodeError as error:
         detail = f"{path}: {error}"
         raise DecodeError(detail) from None
-    return Config(path, fields, settings)
+    return Config(path, fields)
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -248,7 +245,7 @@ def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
     return {
         **config.fields,
         "ignore": [
-            *patterns(config.settings.get("ignore", ())),
+            *patterns(config.fields.get("ignore", ())),
             *excepted(exceptions),
         ],
     }
@@ -312,13 +309,13 @@ def production_config(inputs: Inputs) -> Mapping[str, JsonValue]:
         },
         WORKSPACES: with_names(
             declared_entries(
-                config.settings, load_package_json(inputs.texts.get(MANIFEST))
+                config.fields, load_package_json(inputs.texts.get(MANIFEST))
             ),
             named_items(exceptions),
         ),
         "includeEntryExports": True,
         "ignoreFiles": [
-            *patterns(config.settings.get("ignoreFiles", ())),
+            *patterns(config.fields.get("ignoreFiles", ())),
             *tests_of("typescript"),
         ],
     }

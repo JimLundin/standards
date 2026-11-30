@@ -6,8 +6,12 @@ lazy from collections.abc import Container, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.config_data import toml_entries, toml_table
-from checks.core.decoding import DecodeError, TomlValue, decode_toml
+from checks.core.decoding import (
+    DecodeError,
+    Recoverable,
+    TomlValue,
+    decode_toml,
+)
 from checks.core.package_json import MANIFEST
 from checks.core.sides import language_of
 from checks.core.values import Inputs, matches, within
@@ -78,10 +82,8 @@ class Exceptions:
 
 
 def parse_names(
-    where: str, rule: str, names: TomlValue | None
+    where: str, rule: str, names: Sequence[str] | None
 ) -> FrozenList[str] | Issue:
-    if names is None:
-        return FrozenList()
     if rule != UNUSED:
         return Issue(
             EXCEPTIONS,
@@ -90,9 +92,8 @@ def parse_names(
                 " remove `names`"
             ),
         )
-    given = toml_entries(names)
-    texts = FrozenList(item.strip() for item in given if isinstance(item, str))
-    if texts and len(texts) == len(given) and all(texts):
+    texts = FrozenList(item.strip() for item in names or ())
+    if texts and all(texts):
         return texts
     return Issue(
         EXCEPTIONS,
@@ -104,8 +105,10 @@ def parse_names(
     )
 
 
-def parse_entry(index: int, entry: TomlValue) -> ExceptionEntry | Issue:
-    fields = toml_table(entry)
+def parse_entry(
+    index: int, entry: ExceptionFields | None
+) -> ExceptionEntry | Issue:
+    fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
     unknown = sorted(
         key for key in fields if key not in FIELDS and key != NAMES
@@ -119,13 +122,15 @@ def parse_entry(index: int, entry: TomlValue) -> ExceptionEntry | Issue:
                 " only path, rule, reason and names"
             ),
         )
-    values = FrozenList(fields.get(key) for key in FIELDS)
-    texts = FrozenList(
-        value.strip() for value in values if isinstance(value, str)
-    )
-    if len(texts) == len(values) and all(texts):
-        path, rule, reason = texts
-        names = parse_names(where, rule, fields.get(NAMES))
+    path = (fields.get("path") or "").strip()
+    rule = (fields.get("rule") or "").strip()
+    reason = (fields.get("reason") or "").strip()
+    if path and rule and reason:
+        names = (
+            parse_names(where, rule, fields.get("names"))
+            if NAMES in fields
+            else FrozenList()
+        )
         if isinstance(names, Issue):
             return names
         return ExceptionEntry(path, rule, reason, names)
@@ -138,8 +143,15 @@ def parse_entry(index: int, entry: TomlValue) -> ExceptionEntry | Issue:
     )
 
 
+class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+    rule: Recoverable[str]
+    reason: Recoverable[str]
+    names: Recoverable[Sequence[str]]
+
+
 class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
-    exception: Sequence[TomlValue]
+    exception: Sequence[Recoverable[ExceptionFields]]
 
 
 def load(text: str | None) -> Exceptions:

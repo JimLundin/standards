@@ -2,10 +2,10 @@ import re
 import tomllib
 from datetime import date, datetime, time
 from functools import cache
-from typing import TypeIs
+from typing import Annotated, TypeIs
 lazy from collections.abc import Mapping, Sequence
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BeforeValidator, Field, TypeAdapter, ValidationError
 
 from checks.core.jsonc import STRING, json_source
 
@@ -13,7 +13,13 @@ NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
 
 
 type JsonValue = (
-    bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
+    bool
+    | int
+    | float
+    | str
+    | Sequence[JsonValue]
+    | Mapping[str, JsonValue]
+    | None
 )
 type TomlValue = (
     bool
@@ -26,6 +32,16 @@ type TomlValue = (
     | list[TomlValue]
     | dict[str, TomlValue]
 )
+
+
+def invalid_toml_value(_: object) -> None:
+    return None
+
+
+type Recoverable[T] = Annotated[
+    T | Annotated[None, BeforeValidator(invalid_toml_value)],
+    Field(union_mode="left_to_right"),
+]
 
 
 class DecodeError(ValueError):

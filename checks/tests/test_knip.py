@@ -1,9 +1,10 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered import FrozenList
 
-from checks.core.decoding import JsonValue, decode_json
+from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Request, required
 from tests.helpers import entry, inputs
@@ -210,3 +211,8 @@ def test_knip_stale_reads_the_exceptions_and_knip_s_output() -> None:
     assert request(("knip-stale",), Inputs()) == Request(
         FrozenList(("exceptions.toml",)), stdin=True
     )
+
+
+def test_knip_reports_invalid_settings_at_the_json_boundary() -> None:
+    with pytest.raises(DecodeError, match=r"knip.json: Invalid JSON.*entry"):
+        _ = production({"knip.json": '{"entry":false}'})
