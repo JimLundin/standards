@@ -1,11 +1,12 @@
 import re
-import tomllib
 from dataclasses import dataclass, field
+from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.values import entries, is_list, parse_toml, table
+from checks.core.config_data import toml_config, toml_entries, toml_table
+from checks.core.decoding import DecodeError, TomlValue
 
 SUITES = "checks.toml"
 TIERS = FrozenList(("commit", "step", "release"))
@@ -43,7 +44,7 @@ class Suites:
 
 
 def unknown_keys(
-    fields: Mapping[str, object], known: FrozenOrderedSet[str]
+    fields: Mapping[str, TomlValue], known: FrozenOrderedSet[str]
 ) -> str:
     return ", ".join(sorted(key for key in fields if key not in known))
 
@@ -52,11 +53,11 @@ def unknown_problem(where: str, unknown: str, known: str) -> str:
     return f"{where} has unknown keys: {unknown}; fix: remove them, keeping {known}"
 
 
-def texts(value: object) -> FrozenList[str] | None:
+def texts(value: TomlValue | None) -> FrozenList[str] | None:
     if value is None:
         return FrozenList()
-    items = entries(value)
-    if not is_list(value) or not all(
+    items = toml_entries(value)
+    if not isinstance(value, list) or not all(
         isinstance(item, str) and item for item in items
     ):
         return None
@@ -65,7 +66,7 @@ def texts(value: object) -> FrozenList[str] | None:
 
 def trigger_problems(
     where: str,
-    fields: Mapping[str, object],
+    fields: Mapping[str, TomlValue],
     language: str,
     packages: Sequence[str],
 ) -> Iterator[str]:
@@ -95,7 +96,7 @@ def trigger_problems(
         )
 
 
-def parse_trigger(fields: Mapping[str, object]) -> Trigger:
+def parse_trigger(fields: Mapping[str, TomlValue]) -> Trigger:
     return Trigger(
         str(fields.get("tier")),
         texts(fields.get("paths")) or FrozenList(),
@@ -104,7 +105,7 @@ def parse_trigger(fields: Mapping[str, object]) -> Trigger:
 
 
 def tool_problems(
-    where: str, value: object, pinned: Sequence[str]
+    where: str, value: TomlValue | None, pinned: Sequence[str]
 ) -> Iterator[str]:
     tools = texts(value)
     if tools is None:
@@ -122,7 +123,7 @@ def tool_problems(
 
 def suite_problems(
     where: str,
-    fields: Mapping[str, object],
+    fields: Mapping[str, TomlValue],
     language: str,
     packages: Sequence[str],
     pinned: Sequence[str],
@@ -148,7 +149,7 @@ def suite_problems(
             " line without tabs, or move it into a script"
         )
     yield from tool_problems(where, fields.get("tools"), pinned)
-    whens = entries(fields.get("when"))
+    whens = toml_entries(fields.get("when"))
     if not whens:
         yield (
             f"{where} has no [[suite.when]]; fix: add a [[suite.when]] with"
@@ -156,19 +157,24 @@ def suite_problems(
         )
     for index, when in enumerate(whens, start=1):
         yield from trigger_problems(
-            f"{where} when {index}", table(when), language, packages
+            f"{where} when {index}", toml_table(when), language, packages
         )
 
 
-def parse_suite(fields: Mapping[str, object]) -> Suite:
+def parse_suite(fields: Mapping[str, TomlValue]) -> Suite:
     return Suite(
         str(fields.get("name")),
         str(fields.get("command")).strip(),
         FrozenList(
-            parse_trigger(table(when)) for when in entries(fields.get("when"))
+            parse_trigger(toml_table(when))
+            for when in toml_entries(fields.get("when"))
         ),
         texts(fields.get("tools")) or FrozenList(),
     )
+
+
+class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
+    suite: Sequence[TomlValue]
 
 
 def load(
@@ -178,8 +184,8 @@ def load(
     pinned: Sequence[str] = (),
 ) -> Suites:
     try:
-        data = parse_toml(text)
-    except tomllib.TOMLDecodeError as error:
+        data = toml_config(text, SuiteDocument, SuiteDocument())
+    except DecodeError as error:
         problem = f"{SUITES}: {error}; fix: correct the TOML there"
         return Suites(FrozenList(), FrozenList((problem,)))
     problems = FrozenList(
@@ -189,8 +195,8 @@ def load(
     )
     names: FrozenList[str] = FrozenList()
     suites: FrozenList[Suite] = FrozenList()
-    for index, entry in enumerate(entries(data.get("suite"))):
-        fields = table(entry)
+    for index, entry in enumerate(data.get("suite", ())):
+        fields = toml_table(entry)
         where = f"{SUITES}: suite {index + 1}"
         found = FrozenList(
             suite_problems(where, fields, language, packages, pinned)
