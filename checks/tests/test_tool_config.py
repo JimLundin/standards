@@ -1,19 +1,11 @@
 import json
-import tomllib
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
+from checks.core.decoding import JsonValue, decode_json, decode_toml
 from checks.core.tools import request, run
-from checks.core.values import (
-    Inputs,
-    Outcome,
-    Request,
-    lookup,
-    matches,
-    strings,
-    table,
-)
+from checks.core.values import Inputs, Outcome, Request, matches, required
 from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
 
@@ -54,9 +46,9 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
 
 def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     (line,) = lines(run(("ruff-config",), inputs(texts)))
-    config: Mapping[str, object] = tomllib.loads(line)
-    ignores = table(lookup(config, "lint.extend-per-file-ignores"))
-    return {glob: strings(rules) for glob, rules in ignores.items()}
+    config = decode_toml(line, dict[str, dict[str, dict[str, list[str]]]])
+    ignores = required(required(config, "lint"), "extend-per-file-ignores")
+    return {glob: FrozenList(rules) for glob, rules in ignores.items()}
 
 
 def test_ruff_config_groups_rules_by_path() -> None:
@@ -68,8 +60,8 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", "unused")
     }
     ignores = ruff_ignores(texts)
-    assert ignores["a.py"] == ("E501", "T201")
-    assert ignores["b.py"] == ("F401",)
+    assert required(ignores, "a.py") == ("E501", "T201")
+    assert required(ignores, "b.py") == ("F401",)
 
 
 def ignored_in(path: str) -> FrozenList[str]:
@@ -413,7 +405,8 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
         ),
     )
     assert_lines_name_the_fix(
-        line.partition(": ")[2] for line in lines(outcome)
+        finding
+        for _, _, finding in (line.partition(": ") for line in lines(outcome))
     )
 
 
@@ -491,7 +484,7 @@ def test_a_typo_in_an_exception_covering_only_tests_fails_unused_tests() -> (
 def test_stryker_mutate_adds_excepted_globs() -> None:
     texts = {
         "exceptions.toml": entry("src/skip.ts", "mutation"),
-        "stryker.json": json.dumps({"mutate": ["src/**", 3]}),
+        "stryker.json": json.dumps({"mutate": ["src/**"]}),
     }
     assert lines(run(("stryker-mutate", "stryker.json"), inputs(texts))) == (
         "src/**,!src/skip.ts",
@@ -519,7 +512,9 @@ def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     )
     written = "node_modules/.cache/standards/stryker.config.json"
     assert lines(outcome) == (written,)
-    assert json.loads(outcome.writes[written]) == {
+    assert decode_json(
+        required(outcome.writes, written), dict[str, JsonValue]
+    ) == {
         "mutate": ["src/**"],
         "vitest": {"related": False, "configFile": "cache/vitest.config.ts"},
     }
@@ -529,7 +524,7 @@ def test_stryker_config_adds_the_vitest_table_a_config_lacks() -> None:
     texts = {"stryker.json": json.dumps({"mutate": ["src/**"]})}
     outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
     (config,) = outcome.writes.values()
-    assert json.loads(config) == {
+    assert decode_json(config, dict[str, JsonValue]) == {
         "mutate": ["src/**"],
         "vitest": {"configFile": "v.ts"},
     }

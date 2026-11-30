@@ -4,6 +4,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.comments import Comment, comments, is_source, sources
 from checks.core.exceptions import Issue, load
 from checks.core.suppressions import suppressions
+from checks.core.values import required
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
@@ -151,7 +152,7 @@ def test_a_rust_comment_names_what_it_precedes() -> None:
 
 
 def inline_modules(text: str) -> FrozenList[int]:
-    return sources("rust", {"a.rs": text})["a.rs"].test_modules
+    return required(sources("rust", {"a.rs": text}), "a.rs").test_modules
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,7 @@ import pytest
 from ordered import FrozenList
 
 from checks.core.policy import run
+from checks.core.values import required
 from tests.helpers import entry, inputs, lines
 
 STD = "C:/standards"
@@ -109,7 +110,8 @@ HEADER = "// SPDX-License-Identifier: MIT\n// Copyright 2026 Someone\n"
 )
 def test_a_licence_header_passes(file: str, text: str) -> None:
     language = {"rs": "rust", "ts": "typescript", "py": "python"}
-    checks = checked(language[file.rpartition(".")[2]], {file: text})
+    _, _, extension = file.rpartition(".")
+    checks = checked(required(language, extension), {file: text})
     assert checks == ("All checks passed",)
 
 

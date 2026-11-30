@@ -96,7 +96,7 @@ error: building test binaries failed
 
 
 def test_a_test_run_cut_short_records_nothing() -> None:
-    started = NEXTEST.split("     Summary", maxsplit=1)[0]
+    started, _, _ = NEXTEST.partition("     Summary")
     assert passing("test", "1", started, *SELECTED) == ()
 
 

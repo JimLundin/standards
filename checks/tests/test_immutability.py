@@ -84,10 +84,8 @@ def test_frozen_or_other_decorators(source: str) -> None:
 )
 def test_mutable_annotations(source: str, name: str, column: int) -> None:
     line = source.count("\n", 0, source.index(name)) + 1
-    assert (
-        findings(source)[0]
-        == f"{line}:{column}: IMM002 mutable type `{name}` {MUTABLE}"
-    )
+    finding, *_ = findings(source)
+    assert finding == f"{line}:{column}: IMM002 mutable type `{name}` {MUTABLE}"
 
 
 def test_mutable_annotation_reports_the_first_mutable_type_only() -> None:
@@ -114,9 +112,8 @@ def test_mutable_annotations_skip_returns_and_locals() -> None:
     ],
 )
 def test_mutable_globals(source: str) -> None:
-    assert findings(source)[0].startswith(
-        "1:1: IMM003 mutable module-level value"
-    )
+    finding, *_ = findings(source)
+    assert finding.startswith("1:1: IMM003 mutable module-level value")
 
 
 def test_mutable_global_message() -> None:
@@ -244,11 +241,10 @@ def test_allowed_annotations(source: str) -> None:
 
 def test_findings_sort_by_position() -> None:
     source = "x = {1}\n@dataclass\nclass A:\n    y: list[int]\n"
-    assert tuple(finding.split(" ")[1] for finding in findings(source)) == (
-        "IMM004",
-        "IMM001",
-        "IMM002",
-    )
+    assert tuple(
+        code
+        for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
+    ) == ("IMM004", "IMM001", "IMM002")
 
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
