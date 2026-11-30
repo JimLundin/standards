@@ -2,9 +2,6 @@ import { bindings, refersTo, resolved } from "./imports.ts";
 import type { Reference } from "./imports.ts";
 import type { Syntax } from "./syntax.ts";
 
-const FIRST = 0;
-const NEXT = 1;
-
 type Call = "createRoot" | "runMain";
 
 interface Entry {
@@ -18,15 +15,10 @@ const ENTRIES: ReadonlyArray<readonly [Call, Reference]> = [
   ["createRoot", { module: "react-dom/client", path: ["createRoot"] }],
 ];
 
-const expressions = (node: Syntax): ReadonlyArray<Syntax> => {
-  if (node.kind === "identifier") {
-    return [node];
-  }
-  if (node.kind === "property") {
-    return [node, ...node.children.slice(FIRST, NEXT).flatMap((target) => expressions(target))];
-  }
-  return node.kind === "import" ? [] : node.children.flatMap((child) => expressions(child));
-};
+const expressions = (node: Syntax): ReadonlyArray<Syntax> => [
+  node,
+  ...node.children.filter((child) => child.kind !== "import").flatMap(expressions),
+];
 
 const entries = (file: Syntax): ReadonlyArray<Entry> => {
   const known = bindings(file);

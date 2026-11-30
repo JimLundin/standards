@@ -1,7 +1,12 @@
 import type { Checker, Project } from "typescript/unstable/sync";
 import type { Kind, Syntax } from "@standards/measure-core";
 import type { Node, SourceFile } from "typescript/unstable/ast";
-import { isIdentifier, isPrivateIdentifier, isStringLiteral } from "typescript/unstable/ast/is";
+import {
+  isIdentifier,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isStringLiteral,
+} from "typescript/unstable/ast/is";
 import { SyntaxKind } from "typescript/unstable/ast";
 
 const LINE_BASE = 1;
@@ -10,7 +15,7 @@ const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ImportSpecifier,
   SyntaxKind.NamespaceImport,
 ]);
-const KINDS: ReadonlyMap<SyntaxKind, Kind> = new Map([
+const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
   [SyntaxKind.AmpersandAmpersandToken, "and"],
   [SyntaxKind.ArrowFunction, "closure"],
   [SyntaxKind.BarBarToken, "or"],
@@ -39,7 +44,6 @@ const KINDS: ReadonlyMap<SyntaxKind, Kind> = new Map([
   [SyntaxKind.MethodDeclaration, "member"],
   [SyntaxKind.NamespaceImport, "namespace"],
   [SyntaxKind.PrivateIdentifier, "identifier"],
-  [SyntaxKind.PropertyAccessExpression, "property"],
   [SyntaxKind.PropertyDeclaration, "member"],
   [SyntaxKind.QuestionQuestionToken, "coalesce"],
   [SyntaxKind.SetAccessor, "member"],
@@ -70,13 +74,25 @@ const imported = (checker: Checker, node: Node): boolean =>
           ?.declarations.some(({ kind }) => IMPORT_BINDINGS.has(kind)) === true,
     );
 
-const converted = (checker: Checker, file: SourceFile, node: Node): Syntax => ({
-  children: childrenOf(node).map((child) => converted(checker, file, child)),
-  imported: imported(checker, node),
-  kind: KINDS.get(node.kind) ?? "other",
-  line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + LINE_BASE,
-  name: nameOf(node),
-});
+const converted = (checker: Checker, file: SourceFile, node: Node): Syntax => {
+  const at = {
+    imported: imported(checker, node),
+    line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + LINE_BASE,
+    name: nameOf(node),
+  };
+  if (isPropertyAccessExpression(node)) {
+    return {
+      ...at,
+      children: [converted(checker, file, node.expression), converted(checker, file, node.name)],
+      kind: "property",
+    };
+  }
+  return {
+    ...at,
+    children: childrenOf(node).map((child) => converted(checker, file, child)),
+    kind: KINDS.get(node.kind) ?? "other",
+  };
+};
 
 const syntaxOf = ({ checker }: Project, file: SourceFile): Syntax => converted(checker, file, file);
 

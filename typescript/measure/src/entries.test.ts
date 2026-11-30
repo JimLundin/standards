@@ -103,6 +103,14 @@ createRoot(1);
 hydrateRoot(document.body, null);
 `;
 
+const exportedAndRenamed = `export { runMain as intercept } from "@effect/platform-node/NodeRuntime";
+import { runMain as run } from "@effect/platform-node/NodeRuntime";
+import { runMain, intercept } from "./fake.ts";
+run(1);
+runMain(1);
+intercept(1);
+`;
+
 describe("the entry points of a file", () => {
   it.effect("records each runMain imported from @effect/platform-node, however it's imported", () =>
     entries(inShell(`${shell}/main.ts`), runtimes, [
@@ -133,5 +141,10 @@ describe("the entry points of a file", () => {
 
   it.effect("records no call of the same name from elsewhere", () =>
     entries(inShell(`${shell}/main.ts`), lookalikes, []),
+  );
+
+  it.effect(
+    "does not identify a re-export or a renamed import's original spelling as an entry",
+    () => entries(inShell(`${shell}/main.ts`), exportedAndRenamed, [["runMain", 4]]),
   );
 });
