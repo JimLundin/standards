@@ -1577,6 +1577,40 @@ def test_a_layer_crossing_fails_lint_naming_the_import(
         assert path in findings, path
 
 
+def test_a_local_import_respects_the_targets_nearest_package(
+    fixtures: Fixtures,
+) -> None:
+    runs = fixtures.check(
+        "commit",
+        files={
+            "crossing.ts": (
+                'import { shellValue } from "./packages/shell/src/boundary.ts";\n'
+                "\nexport const value = shellValue + shellValue;\n"
+            ),
+            "allowed.ts": (
+                'import { contract } from "./packages/shell/contract/src/index.ts";\n'
+                "\nexport const value = contract + contract;\n"
+            ),
+            "packages/shell/src/boundary.ts": 'export const shellValue = "shell";\n',
+            "packages/shell/contract/package.json": (
+                '{"name":"@fixture/contract","type":"module","standards":{"layer":"core"}}\n'
+            ),
+            "packages/shell/contract/src/index.ts": 'export const contract = "core";\n',
+        },
+    )
+    lint = required(runs.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "allowed.ts:" not in lint.findings
+    restrictions = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-imports)" in line
+    )
+    assert restrictions == (
+        "crossing.ts:1:1: './packages/shell/src/boundary.ts' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
+    )
+
+
 PROJECT_IMPORTS = """import standard from "#standards/oxlint";
 
 export default {
