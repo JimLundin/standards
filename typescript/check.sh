@@ -64,7 +64,7 @@ fi
 mapfile -t formatted < <(git ls-files -- . "${foreign[@]}" |
 	grep -vE '(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$')
 
-mapfile -t scripts < <(git ls-files -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.jsx' "${foreign[@]}")
+mapfile -t scripts < <(git ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx' "${foreign[@]}")
 
 # Oxlint, its type-aware backend and cloudflare's config are installed at
 # their pins once, into the cache, and run by oxlint. Their own dependencies

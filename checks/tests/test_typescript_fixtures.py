@@ -1320,3 +1320,40 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     done = fixtures.done("step", project)
     assert ("is not EFFECT=" in done.stderr) is held, done.stderr
     assert (done.returncode == 2) is held
+
+
+def test_untyped_json_fails_the_typescript_and_javascript_gate(
+    fixtures: Fixtures,
+) -> None:
+    typed = "packages/core/src/raw.ts"
+    untyped = "packages/core/src/raw.cjs"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            typed: (
+                "export const decode = (response: Response) => response.json();\n"
+            ),
+            untyped: (
+                "const { parse } = globalThis.JSON;\nmodule.exports = parse;\n"
+            ),
+        },
+    )
+    _ = git(project, "rm", "tsconfig.json")
+    _ = git(project, "commit", "-qm", "Run without a TypeScript config")
+    lint = fixtures.run("commit", project).units["lint"]
+    assert lint.outcome == "FAIL"
+    for path in (typed, untyped):
+        assert any(
+            path in line and "standards(no-untyped-json)" in line
+            for line in lint.findings.splitlines()
+        ), lint.findings
+
+
+def test_disabling_the_untyped_json_rule_drifts(fixtures: Fixtures) -> None:
+    config = EXTENDING.replace(
+        "{rules}", '{ "standards/no-untyped-json": "off" }'
+    )
+    run = fixtures.check("commit", files={"oxlint.config.ts": config})
+    exceptions = run.units["exceptions"]
+    assert exceptions.outcome == "FAIL"
+    assert "drift:rules.standards/no-untyped-json" in exceptions.findings
