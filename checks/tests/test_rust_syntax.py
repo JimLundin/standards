@@ -9,13 +9,15 @@ BANS = clippy_config(
 
 def test_disallowed_type_imports_and_qualified_constructors() -> None:
     source = rust_source(
-        "use {serde_json::{Value as Dynamic, json}};\n"
-        "fn packet() {\n"
-        "    let _ = Dynamic::Null;\n"
-        "    let _ = ::serde_json /* codec */ ::r#Value::Null;\n"
-        "    let _ = local::Value::Null;\n"
-        '    let _ = "serde_json::Value::Null";\n'
-        "}\n"
+        """\
+use {serde_json::{Value as Dynamic, json}};
+fn packet() {
+    let _ = Dynamic::Null;
+    let _ = ::serde_json /* codec */ ::r#Value::Null;
+    let _ = local::Value::Null;
+    let _ = "serde_json::Value::Null";
+}
+"""
     )
     issues = tuple(type_issues({"src/lib.rs": source}, BANS))
     assert tuple(issue.path for issue in issues) == (
