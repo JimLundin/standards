@@ -2,9 +2,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use serde_json::Value;
-
-use super::measure;
+use super::{Measurement, measure};
 
 const FILES: [(&str, &str); 10] = [
     (
@@ -26,19 +24,22 @@ const FILES: [(&str, &str); 10] = [
     ("src/broken.rs", "fn broken() -> {}"),
 ];
 
-fn text(record: &Value, key: &str) -> String {
-    record[key].as_str().unwrap_or_default().to_owned()
-}
-
-fn found(root: &Path, record: &Value) -> (String, String) {
-    let path = text(record, "path");
+fn found(root: &Path, record: &Measurement) -> (String, String) {
+    let (path, name) = match record {
+        Measurement::Function { path, function, .. } => {
+            (path, function.as_str())
+        }
+        Measurement::Error { path, error, .. } => (
+            path,
+            if error.starts_with("line 1: ") {
+                "syntax error"
+            } else {
+                ""
+            },
+        ),
+    };
     let relative = path.trim_start_matches(&*root.to_string_lossy());
-    let error = text(record, "error");
-    let line = error.starts_with("line 1: ").then_some("syntax error");
-    (
-        relative.to_owned(),
-        line.map_or_else(|| text(record, "function"), str::to_owned),
-    )
+    (relative.to_owned(), name.to_owned())
 }
 
 fn walked(root: &Path) -> io::Result<Vec<(String, String)>> {

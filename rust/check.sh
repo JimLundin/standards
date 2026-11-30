@@ -14,15 +14,14 @@ if existing rust-toolchain rust-toolchain.toml >/dev/null; then
 fi
 if ! clippy_config=$(existing clippy.toml .clippy.toml); then
 	clippy_config=$standards/clippy.toml
-	export CLIPPY_CONF_DIR
-	CLIPPY_CONF_DIR=$(native "$standards")
 fi
 format=()
 if ! existing rustfmt.toml .rustfmt.toml >/dev/null; then
 	format=(-- --config-path "$(native "$standards/rustfmt.toml")")
 fi
-lints=()
-if ! grep -qsE '^\[(workspace\.)?lints' Cargo.toml; then
+if grep -qsE '^\[(workspace\.)?lints' Cargo.toml; then
+	lints=(-D clippy::disallowed_types -D clippy::disallowed_methods -D clippy::disallowed_macros)
+else
 	mapfile -t lints < <(awk '
 		/^\[lints\.rust\]/ { prefix = ""; on = 1; next }
 		/^\[lints\.clippy\]/ { prefix = "clippy::"; on = 1; next }
@@ -114,12 +113,20 @@ units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" 
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
 	--package=lint,core,api,shell,test,test-release
 
+configure_clippy() {
+	local layer=$1
+	mkdir -p "$logs/$layer"
+	checks clippy-config "$(native "$clippy_config")" "$(native "$standards/clippy.toml")" \
+		"$(native "$logs/$layer/clippy.toml")" "$layer"
+}
+
 # The package checks run over the whole workspace, so that cargo resolves
 # features once and rebuilds only what changed; `-p` would resolve each
 # selection's features apart. Their findings are credited to packages by
 # file, and cargo's messages of what it built say which packages it reached.
 lint() {
-	"${cargo[@]}" clippy --workspace --keep-going --all-targets \
+	configure_clippy lint || return
+	CLIPPY_CONF_DIR=$(native "$logs/lint") "${cargo[@]}" clippy --workspace --keep-going --all-targets \
 		--message-format=json-render-diagnostics -- "${lints[@]}" >"$logs/lint.jsonl"
 }
 
@@ -130,8 +137,7 @@ core() {
 	done
 	# Lints only report here, so one library's findings don't stop its
 	# dependents from building; rust-core decides which of them fail.
-	mkdir -p "$logs/core"
-	checks core-clippy "$(native "$clippy_config")" "$(native "$logs/core/clippy.toml")" || return
+	configure_clippy core || return
 	output=$(CLIPPY_CONF_DIR=$(native "$logs/core") "${cargo[@]}" clippy --keep-going --lib \
 		--target "$core_target" --all-features --message-format=json \
 		"${packages[@]}" -- --cap-lints warn 2>&1 >"$logs/core.jsonl") || status=$?

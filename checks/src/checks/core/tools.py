@@ -5,6 +5,7 @@ from ordered import FrozenOrderedDict
 
 from checks.core import (
     attribution,
+    clippy,
     immutability,
     knip,
     policy,
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from checks.core.values import Inputs, Outcome, Request
 
 TOOLS = FrozenOrderedDict({
-    "core-clippy": (rust_core.clippy_request, rust_core.clippy_run),
+    "clippy-config": (clippy.request, clippy.run),
     "core-libraries": (rust_layers.request, rust_layers.run),
     "immutability": (immutability.request, immutability.run),
     "knip-config": (knip.request, knip.run),

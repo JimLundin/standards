@@ -5,12 +5,12 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
-
-from checks import git
 from checks.core.tools import TOOLS, request, run
 from checks.core.values import Inputs, Request
 from checks.shell import gather, main, read
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks import git
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def invoke(
 
 def test_tools_dispatch_to_each_tool() -> None:
     assert tuple(TOOLS) == (
-        "core-clippy",
+        "clippy-config",
         "core-libraries",
         "immutability",
         "knip-config",
