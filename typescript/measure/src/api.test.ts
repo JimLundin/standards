@@ -295,7 +295,11 @@ describe("what a core export may reach", () => {
   );
 });
 
-const contractDeclarations = [
+const pureEffectDeclarations = [
+  "Data",
+  "Option",
+  "Result",
+  "Schema",
   "http-api/HttpApi",
   "http-api/HttpApiEndpoint",
   "http-api/HttpApiError",
@@ -324,15 +328,15 @@ const readDeclaration = (declaration: string, name: string) =>
     false,
   );
 
-describe("how the API reads Effect contracts", () => {
-  it.effect("reads only the type arguments of definition-only modules", () =>
+describe("how the API reads Effect data and contracts", () => {
+  it.effect("reads only the type arguments of data and definition-only modules", () =>
     Effect.sync(() => {
       expect(
-        contractDeclarations.map((declaration) => [
+        pureEffectDeclarations.map((declaration) => [
           declaration,
           readDeclaration(declaration, "Contract"),
         ]),
-      ).toStrictEqual(contractDeclarations.map((declaration) => [declaration, "arguments"]));
+      ).toStrictEqual(pureEffectDeclarations.map((declaration) => [declaration, "arguments"]));
     }),
   );
 
