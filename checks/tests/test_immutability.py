@@ -371,6 +371,14 @@ def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
             "3:22",
         ),
         ("def read(list, key):\n    return list[key]\n", "2:12"),
+        (
+            "from typing import cast\ndef read(types, key, value):\n    return cast(types[key], value)\n",
+            "3:17",
+        ),
+        (
+            "def subclass(bases, key):\n    class Child(bases[key]): ...\n",
+            "2:17",
+        ),
     ],
 )
 def test_element_access_for_typed_and_shadowed_receivers(

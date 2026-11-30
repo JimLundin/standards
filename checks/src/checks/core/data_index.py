@@ -191,7 +191,9 @@ def type_argument(node: ast.expr, bindings: Bindings) -> bool:
             or isinstance(node.value, str)
         )
     if isinstance(node, ast.Subscript):
-        return type_argument(node.value, bindings)
+        return type_argument(node.value, bindings) and type_argument(
+            node.slice, bindings
+        )
     if isinstance(node, ast.Name):
         return (
             node.id in TYPE_BUILTINS
@@ -204,23 +206,27 @@ def type_argument(node: ast.expr, bindings: Bindings) -> bool:
     )
 
 
-def call_type_arguments(
-    node: ast.Call, bindings: Bindings
-) -> Iterator[ast.expr]:
+def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
+    base = reference(node.value, bindings)
+    return (
+        "." in base
+        and not base.startswith(".")
+        and type_argument(node.slice, bindings)
+    )
+
+
+def type_contexts(node: ast.AST, bindings: Bindings) -> Iterator[ast.expr]:
+    if isinstance(node, ast.ClassDef):
+        yield from node.bases
+    if not isinstance(node, ast.Call):
+        return
     name = reference(node.func, bindings)
     if name in {"typing.cast", "typing_extensions.cast"}:
         yield from islice(node.args, 1)
         yield from (
             keyword.value for keyword in node.keywords if keyword.arg == "typ"
         )
-    if not isinstance(node.func, ast.Subscript):
-        return
-    base = reference(node.func.value, bindings)
-    if (
-        "." in base
-        and not base.startswith(".")
-        and type_argument(node.func.slice, bindings)
-    ):
+    if isinstance(node.func, ast.Subscript):
         yield node.func
 
 
@@ -236,17 +242,21 @@ def candidate(node: ast.Subscript, bindings: Bindings) -> bool:
 def runtime_nodes(
     node: ast.AST, bindings: Bindings, annotations: FrozenOrderedSet[int]
 ) -> Iterator[ast.Subscript]:
-    if id(node) in annotations:
-        return
     if isinstance(node, ast.Module | LEXICAL_SCOPES):
         bindings = scoped_bindings(node, bindings)
-    if isinstance(node, ast.Call):
+    if isinstance(node, ast.ClassDef | ast.Call):
         annotations |= FrozenOrderedSet(
-            map(id, call_type_arguments(node, bindings))
+            id(part)
+            for context in type_contexts(node, bindings)
+            for part in ast.walk(context)
+            if isinstance(part, ast.Subscript)
+            and imported_type_application(part, bindings)
         )
-    if isinstance(node, ast.ClassDef):
-        annotations |= FrozenOrderedSet(map(id, node.bases))
-    if isinstance(node, ast.Subscript) and candidate(node, bindings):
+    if (
+        isinstance(node, ast.Subscript)
+        and id(node) not in annotations
+        and candidate(node, bindings)
+    ):
         yield node
     for child in ast.iter_child_nodes(node):
         yield from runtime_nodes(child, bindings, annotations)
@@ -255,4 +265,12 @@ def runtime_nodes(
 def subscriptions(
     tree: ast.Module, annotations: Sequence[ast.expr]
 ) -> Iterator[ast.Subscript]:
-    return runtime_nodes(tree, {}, FrozenOrderedSet(map(id, annotations)))
+    return runtime_nodes(
+        tree,
+        {},
+        FrozenOrderedSet(
+            id(node)
+            for annotation in annotations
+            for node in ast.walk(annotation)
+        ),
+    )
