@@ -5,6 +5,7 @@ from pathlib import Path
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import notes, unused
+from checks.core.shell_data import fields
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Outcome
 
@@ -55,6 +56,15 @@ def vulture(arguments: FrozenList[str]) -> Outcome:
 
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
+    if arguments[:1] == ("shell-fields",):
+        _, kind, path = arguments
+        try:
+            payload = fields(kind, Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            _ = sys.stderr.write(f"{path}: invalid {kind} data {error}\n")
+            return 1
+        _ = sys.stdout.buffer.write(payload)
+        return 0
     if arguments[:1] == ("notes",):
         outcome = notes.run(arguments[1:], ".")
     elif arguments[:1] == ("vulture",):

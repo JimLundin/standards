@@ -9,6 +9,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.core import suites
 from checks.core.cargo import Package, dependencies, owned, workspace
 from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
+from checks.core.git_index import File, listing
 from checks.core.sides import OTHER, SIDES, Side, side_of
 from checks.core.values import (
     Inputs,
@@ -19,9 +20,9 @@ from checks.core.values import (
     option,
     options,
     parse_json,
-    posix,
     text,
 )
+lazy from checks.core.shell_data import UnitRecord
 
 VERSION = "1"
 PROJECT = "."
@@ -34,12 +35,6 @@ READ_BY_NO_CHECK = FrozenList((
     "**/COPYING*",
     ".github/**",
 ))
-
-
-@dataclass(frozen=True, slots=True)
-class File:
-    path: str
-    blob: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,18 +59,6 @@ def key(context: Context, check: str, scope: str, inputs: str) -> str:
     return digest((*fields, context.toolchain, *tool, inputs))[
         :SHA1_OBJECT_NAME_LENGTH
     ]
-
-
-def parse_record(record: str) -> File:
-    stat, _, path = record.partition("\t")
-    mode, blob, _ = stat.split()
-    return File(posix(path), f"{mode} {blob}")
-
-
-def listing(text: str) -> FrozenList[File]:
-    return FrozenList(
-        parse_record(record) for record in text.split("\0") if record
-    )
 
 
 def fingerprint(files: Sequence[File]) -> str:
@@ -291,38 +274,46 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         entry.path for entry in named(exceptions_in(inputs).entries)
     )
     scoped = package_inputs(files, packages)
-    names = FrozenList(package.name for package in packages)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
     loaded = suites.load(
-        inputs.texts.get(suites.SUITES), language, names, FrozenList(pins)
+        inputs.texts.get(suites.SUITES),
+        language,
+        FrozenList(package.name for package in packages),
+        FrozenList(pins),
     )
     chosen = FrozenList(
         (suite, triggers)
         for suite in loaded.entries
         if (triggers := suites.active(suite, tier))
     )
-    return Outcome(
-        FrozenList((
-            *(
-                f"unit\t{check}\t{PROJECT}\t"
-                + key(
+    records: FrozenList[UnitRecord] = FrozenList((
+        *(
+            (
+                "unit",
+                check,
+                PROJECT,
+                key(
                     context,
                     check,
                     PROJECT,
                     read_by_globs(files, paths[check])
                     if check in paths
                     else project_inputs(files, sides.sides.get(check), shared),
-                )
-                for check in checks_of(arguments, "--project=")
-            ),
-            *(
-                f"unit\t{check}\t{name}\t{key(context, check, name, inputs)}"
-                for check in checks_of(arguments, "--package=")
-                for name, inputs in scoped.items()
-            ),
-            *(
-                f"unit\tsuite\t{suite.name}\t"
-                + key(
+                ),
+            )
+            for check in checks_of(arguments, "--project=")
+        ),
+        *(
+            ("unit", check, name, key(context, check, name, inputs))
+            for check in checks_of(arguments, "--package=")
+            for name, inputs in scoped.items()
+        ),
+        *(
+            (
+                "unit",
+                "suite",
+                suite.name,
+                key(
                     context,
                     f"suite {suite.command}",
                     suite.name,
@@ -334,14 +325,17 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                             f"{tool}={pins[tool]}" for tool in suite.tools
                         ),
                     ),
-                )
-                for suite, triggers in chosen
-            ),
-            *(f"package\t{name}" for name in names),
-            *(f"suite\t{suite.name}\t{suite.command}" for suite, _ in chosen),
-            *(f"problem\t{problem}" for problem in loaded.problems),
-            *(f"problem\t{problem}" for problem in sides.problems),
-            *(f"problem\t{problem}" for problem in stray),
-        )),
+                ),
+            )
+            for suite, triggers in chosen
+        ),
+        *(("package", package.name) for package in packages),
+        *(("suite", suite.name, suite.command) for suite, _ in chosen),
+        *(("problem", problem) for problem in loaded.problems),
+        *(("problem", problem) for problem in sides.problems),
+        *(("problem", problem) for problem in stray),
+    ))
+    return Outcome(
+        FrozenList((json.dumps(records),)),
         1 if loaded.problems or sides.problems or stray else 0,
     )

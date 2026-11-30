@@ -1,0 +1,21 @@
+from dataclasses import dataclass
+
+from ordered import FrozenList
+
+
+@dataclass(frozen=True, slots=True)
+class File:
+    path: str
+    blob: str
+
+
+def parse_record(record: str) -> File:
+    stat, _, path = record.partition("\t")
+    mode, blob, _ = stat.split()
+    return File(path, f"{mode} {blob}")
+
+
+def listing(text: str) -> FrozenList[File]:
+    return FrozenList(
+        parse_record(record) for record in text.split("\0") if record
+    )

@@ -139,7 +139,7 @@ def test_main_reads_stdin_only_when_asked(
     status, out = invoke(
         monkeypatch, capsysbinary, "globs", "mutation", stdin=lines
     )
-    assert (status, out) == (0, "app/x.py\n")
+    assert (status, out) == (0, '["app/x.py"]\n')
 
 
 def test_main_writes_what_the_core_returns(
@@ -175,12 +175,25 @@ def test_main_writes_what_the_core_returns(
         "rust-shell",
         "m.json",
         "d.jsonl",
-        "files.txt",
+        "files.json",
     )
     assert (status, out) == (0, "shell makes 1 of 1 decisions\n")
-    assert (project / "files.txt").read_text(
+    assert (project / "files.json").read_text(
         encoding="utf-8"
-    ) == "src/main.rs\n"
+    ) == '["src/main.rs"]'
+
+
+def test_shell_fields_refuses_a_malformed_units_record(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    _ = (project / "units.json").write_text(
+        '[["package", "app"], ["unit", "lint", "."]]', encoding="utf-8"
+    )
+    assert invoke(
+        monkeypatch, capsysbinary, "shell-fields", "units", "units.json"
+    ) == (1, "")
 
 
 def test_main_writes_utf8(

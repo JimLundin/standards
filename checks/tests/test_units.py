@@ -4,14 +4,14 @@ lazy from collections.abc import Mapping
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.cargo import workspace
+from checks.core.git_index import File, parse_record
+from checks.core.shell_data import UnitRecord, unit_records
 from checks.core.units import (
     Context,
-    File,
     digest,
     fingerprint,
     key,
     package_inputs,
-    parse_record,
     request,
     run,
 )
@@ -137,16 +137,25 @@ def outcome(
     return run(arguments, Inputs(texts))
 
 
+def records(outcome: Outcome) -> FrozenList[UnitRecord]:
+    (row,) = outcome.lines
+    return unit_records(row)
+
+
 def keyed(
     files: Mapping[str, str] = FILES,
     tier: str = "commit",
     toolchain: str = "cargo 1.95.0-nightly",
 ) -> FrozenOrderedDict[str, str]:
-    result = outcome(files, tier=tier, toolchain=toolchain)
+    return keyed_from(outcome(files, tier=tier, toolchain=toolchain))
+
+
+def keyed_from(result: Outcome) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (f"{fields[1]} {fields[2]}", fields[3])
-        for line in result.lines
-        if (fields := line.split("\t"))[0] == "unit"
+        (f"{check} {scope}", key)
+        for kind, *fields in records(result)
+        if kind == "unit"
+        for check, scope, key in (fields,)
     )
 
 
@@ -156,14 +165,16 @@ def edited(*paths: str) -> FrozenOrderedDict[str, str]:
     )
 
 
-def changed(
+def changed_keys(
     before: Mapping[str, str], after: Mapping[str, str]
 ) -> FrozenList[str]:
-    return FrozenList(unit for unit in before if before[unit] != after[unit])
+    return FrozenList(
+        unit for unit in before if before.get(unit) != after.get(unit)
+    )
 
 
 def rerun(*paths: str, tier: str = "commit") -> FrozenList[str]:
-    return changed(keyed(tier=tier), keyed(edited(*paths), tier=tier))
+    return changed_keys(keyed(tier=tier), keyed(edited(*paths), tier=tier))
 
 
 PROJECT_UNITS = ("exceptions .", "format .")
@@ -200,17 +211,18 @@ def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
 
 
 def test_the_run_lists_packages_and_the_suites_of_its_tier() -> None:
-    lines = outcome(tier="step").lines
     assert FrozenList(
-        line for line in lines if not line.startswith("unit")
+        record
+        for record in records(outcome(tier="step"))
+        if next(iter(record)) != "unit"
     ) == (
-        "package\tproto",
-        "package\tclient",
-        "package\thome",
-        "package\tapp",
-        "suite\tscrub\ttools/scrub.py --check",
-        "suite\twasm\ttools/wasm.sh",
-        "suite\tbrowser\ttools/e2e.sh",
+        ("package", "proto"),
+        ("package", "client"),
+        ("package", "home"),
+        ("package", "app"),
+        ("suite", "scrub", "tools/scrub.py --check"),
+        ("suite", "wasm", "tools/wasm.sh"),
+        ("suite", "browser", "tools/e2e.sh"),
     )
     assert outcome(tier="step").status == 0
 
@@ -221,7 +233,8 @@ def test_unchanged_inputs_give_the_same_distinct_keys() -> None:
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
     assert all(len(key) == 40 for key in keys.values())
     assert all(
-        character in "0123456789abcdef" for character in keys["lint app"]
+        character in "0123456789abcdef"
+        for character in keys.get("lint app", "")
     )
 
 
@@ -298,25 +311,22 @@ def test_a_suite_follows_its_triggers_at_the_tier() -> None:
 def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
     keys = keyed()
     newer = keyed(toolchain="cargo 1.96.0-nightly")
-    assert all(keys[unit] != newer[unit] for unit in keys)
-    units = FrozenList(
-        line for line in outcome().lines if line.startswith("unit")
-    )
-    changed = outcome(standards="other").lines[: len(units)]
-    assert all(a != b for a, b in zip(units, changed, strict=True))
+    assert changed_keys(keys, newer) == tuple(keys)
+    changed = keyed_from(outcome(standards="other"))
+    assert changed_keys(keys, changed) == tuple(keys)
 
 
 def test_a_key_does_not_depend_on_the_tier() -> None:
     commit, step = keyed(), keyed(tier="step")
-    assert all(step[unit] == key for unit, key in commit.items())
+    assert all(step.get(unit) == key for unit, key in commit.items())
 
 
 def test_suite_problems_are_reported() -> None:
     result = outcome(suites="[other]\n")
     assert (
-        result.lines[-1]
-        == "problem\tchecks.toml: unknown table `other`; fix: remove it, or make it a [[suite]]"
-    )
+        "problem",
+        "checks.toml: unknown table `other`; fix: remove it, or make it a [[suite]]",
+    ) in records(result)
     assert result.status == 1
 
 
@@ -331,8 +341,10 @@ def test_a_project_without_packages_has_only_project_units() -> None:
         "--project=lint",
         "--package=test",
     )
-    (line,) = run(arguments, Inputs(texts)).lines
-    assert line.startswith("unit\tlint\t.\t")
+    (record,) = records(run(arguments, Inputs(texts)))
+    assert len(record) == 4
+    kind, check, scope, _ = record
+    assert (kind, check, scope) == ("unit", "lint", ".")
 
 
 def test_keys_hash_the_language_check_scope_and_inputs() -> None:
@@ -348,9 +360,11 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     whole = fingerprint(files)
     scoped = package_inputs(files, workspace(parse_json(METADATA)))
     keys = keyed()
-    assert keys["lint app"] == key(context, "lint", "app", scoped["app"])
-    assert keys["exceptions ."] == key(context, "exceptions", ".", whole)
-    assert keys["format ."] != key(
+    assert keys.get("lint app", "") == key(
+        context, "lint", "app", scoped.get("app", "")
+    )
+    assert keys.get("exceptions .") == key(context, "exceptions", ".", whole)
+    assert keys.get("format .") != key(
         Context("python", "tree", "cargo 1.95.0-nightly"), "format", ".", whole
     )
     assert key(context, "lint", ".", whole) != key(
@@ -359,7 +373,7 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     scrub = fingerprint(
         FrozenList(file for file in files if file.path == "tools/scrub.py")
     )
-    assert keys["suite scrub"] == key(
+    assert keys.get("suite scrub") == key(
         context, "suite tools/scrub.py --check", "scrub", digest((scrub,))
     )
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
@@ -367,14 +381,14 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
 
 def test_a_tool_s_version_may_hold_an_equals_sign() -> None:
     arguments = ("python", "step", "l", "--project=lint", "--tool=lint=a=b")
-    (line,) = run(arguments, Inputs()).lines
+    (record,) = records(run(arguments, Inputs()))
     expected = key(
         Context("python", "", "", FrozenOrderedDict({"lint": "a=b"})),
         "lint",
         ".",
         fingerprint(()),
     )
-    assert line == f"unit\tlint\t.\t{expected}"
+    assert record == ("unit", "lint", ".", expected)
 
 
 def test_a_record_s_path_may_hold_a_tab() -> None:
@@ -382,15 +396,7 @@ def test_a_record_s_path_may_hold_a_tab() -> None:
 
 
 def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
-    units = FrozenList(
-        line for line in outcome().lines if line.startswith("unit")
-    )
-    newer = outcome(lint="clippy 0.1.96").lines[: len(units)]
-    changed = FrozenList(
-        " ".join(old.split("\t")[1:3])
-        for old, new in zip(units, newer, strict=True)
-        if old != new
-    )
+    changed = changed_keys(keyed(), keyed_from(outcome(lint="clippy 0.1.96")))
     assert changed == tuple(unit for unit in PACKAGE_UNITS if "lint" in unit)
 
 
@@ -405,24 +411,27 @@ def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
 
 def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (fields[2], fields[3])
-        for line in outcome(tier="step", pins=pins).lines
-        if (fields := line.split("\t"))[:2] == ["unit", "suite"]
+        (scope, key)
+        for kind, *fields in records(outcome(tier="step", pins=pins))
+        if kind == "unit"
+        for check, scope, key in (fields,)
+        if check == "suite"
     )
 
 
 def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     before = suite_keys(PINS)
     after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
-    assert changed(before, after) == ("browser",)
+    assert changed_keys(before, after) == ("browser",)
     assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
     result = outcome(pins="DX=0.7.10\n")
-    assert result.lines[-1] == (
-        "problem\tchecks.toml: suite 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
-    )
+    assert (
+        "problem",
+        "checks.toml: suite 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`",
+    ) in records(result)
     assert result.status == 1
 
 
@@ -455,14 +464,15 @@ def python_keys(
     texts = {"listing": listing(files), "exceptions.toml": exceptions}
     result = run(arguments, Inputs(FrozenOrderedDict(texts)))
     return FrozenOrderedDict(
-        (fields[1], fields[3])
-        for line in result.lines
-        if (fields := line.split("\t"))[0] == "unit"
+        (check, key)
+        for kind, *fields in records(result)
+        if kind == "unit"
+        for check, _, key in (fields,)
     )
 
 
 def python_rerun(*paths: str) -> FrozenList[str]:
-    return changed(python_keys(), python_keys(*paths))
+    return changed_keys(python_keys(), python_keys(*paths))
 
 
 def test_a_source_file_reruns_the_sources_side_only() -> None:
@@ -487,10 +497,10 @@ def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
     for path in ("pkg/core.py", "pkg/test_core.py"):
         before = python_keys(exceptions=exceptions)
         after = python_keys(path, exceptions=exceptions)
-        assert changed(before, after) == ("lint", "unused", "unused-tests")
+        assert changed_keys(before, after) == ("lint", "unused", "unused-tests")
     before = python_keys(exceptions=exceptions)
     after = python_keys("tests/test_core.py", exceptions=exceptions)
-    assert changed(before, after) == ("lint", "unused-tests")
+    assert changed_keys(before, after) == ("lint", "unused-tests")
 
 
 WORKFLOW_FILES = FrozenOrderedDict({
@@ -514,9 +524,10 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
     )
     texts = FrozenOrderedDict({"listing": listing(files)})
     return FrozenOrderedDict(
-        (fields[1], fields[3])
-        for line in run(arguments, Inputs(texts)).lines
-        if (fields := line.split("\t"))[0] == "unit"
+        (check, key)
+        for kind, *fields in records(run(arguments, Inputs(texts)))
+        if kind == "unit"
+        for check, _, key in (fields,)
     )
 
 
@@ -526,11 +537,13 @@ def test_a_check_with_paths_reruns_only_on_those_files() -> None:
         ".github/actions/setup/action.yml",
         "exceptions.toml",
     ):
-        assert changed(workflow_keys(), workflow_keys(path)) == (
+        assert changed_keys(workflow_keys(), workflow_keys(path)) == (
             "lint",
             "workflows",
         ), path
-    assert changed(workflow_keys(), workflow_keys("pkg/core.py")) == ("lint",)
+    assert changed_keys(workflow_keys(), workflow_keys("pkg/core.py")) == (
+        "lint",
+    )
 
 
 def test_a_check_without_a_side_reruns_on_any_file() -> None:
@@ -546,18 +559,22 @@ def side_problems(*sides: str) -> Outcome:
 
 def test_an_unknown_side_is_a_problem() -> None:
     result = side_problems("--side=unused=test")
-    assert result.lines[-1] == (
-        "problem\t--side=unused=test: unknown side `test`; fix: name `sources` or `tests`"
-    )
+    assert (
+        "problem",
+        "--side=unused=test: unknown side `test`; fix: name `sources` or `tests`",
+    ) in records(result)
     assert result.status == 1
 
 
 def test_a_side_for_a_check_outside_the_project_checks_is_a_problem() -> None:
     result = side_problems("--side=unused-tests=tests")
-    assert result.lines[-1] == (
-        "problem\t--side=unused-tests=tests: `unused-tests` is not a check of"
-        " --project; fix: add it to --project, or remove the side"
-    )
+    assert (
+        "problem",
+        (
+            "--side=unused-tests=tests: `unused-tests` is not a check of"
+            " --project; fix: add it to --project, or remove the side"
+        ),
+    ) in records(result)
     assert result.status == 1
 
 
@@ -567,8 +584,11 @@ def test_known_sides_of_project_checks_are_no_problem() -> None:
 
 def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
     result = side_problems("--paths=workflows=.github/**")
-    assert result.lines[-1] == (
-        "problem\t--paths=workflows=.github/**: `workflows` is not a check of"
-        " --project; fix: add it to --project, or remove the paths"
-    )
+    assert (
+        "problem",
+        (
+            "--paths=workflows=.github/**: `workflows` is not a check of"
+            " --project; fix: add it to --project, or remove the paths"
+        ),
+    ) in records(result)
     assert result.status == 1
