@@ -13,6 +13,7 @@ from checks.core.exceptions import (
     kind,
     validate,
 )
+from checks.core.record_formats import record_format_issues
 from checks.core.suppressions import suppressions, used_attributes
 from checks.core.values import (
     Inputs,
@@ -146,6 +147,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
+        *record_format_issues(language, parsed, exceptions),
         *test_module_issues(parsed),
         *drifted,
         *ignored(arguments),
