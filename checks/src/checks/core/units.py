@@ -20,6 +20,7 @@ from checks.core.values import (
     options,
     parse_json,
     posix,
+    required,
     text,
 )
 
@@ -99,13 +100,18 @@ def package_inputs(
         (file.path, owned(file.path, packages)) for file in files
     )
     grouped = FrozenOrderedDict(
-        (name, FrozenList(file for file in files if owners[file.path] == name))
+        (
+            name,
+            FrozenList(
+                file for file in files if required(owners, file.path) == name
+            ),
+        )
         for name in ("", *(package.name for package in packages))
     )
     common = fingerprint(
         FrozenList(
             file
-            for file in grouped[""]
+            for file in required(grouped, "")
             if not any_match(file.path, READ_BY_NO_CHECK)
         )
     )
@@ -115,7 +121,7 @@ def package_inputs(
             digest((
                 common,
                 *(
-                    fingerprint(grouped[name])
+                    fingerprint(required(grouped, name))
                     for name in dependencies(
                         FrozenOrderedSet((package.name,)), packages
                     )
@@ -144,7 +150,7 @@ def suite_inputs(
     )
     return digest((
         read_by_globs(files, globs),
-        *(packages[name] for name in named),
+        *(required(packages, name) for name in named),
         *tools,
     ))
 
@@ -212,12 +218,10 @@ def paths_problems(arguments: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         problem
         for value in options(arguments, "--paths=")
+        for check, _, _ in (value.partition("="),)
         if (
             problem := outside_project(
-                f"--paths={value}",
-                value.partition("=")[0],
-                projects,
-                "the paths",
+                f"--paths={value}", check, projects, "the paths"
             )
         )
     )
@@ -258,9 +262,10 @@ def described(arguments: Sequence[str], inputs: Inputs) -> FrozenList[Package]:
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    _, _, listed, *_ = operands(arguments)
     return Request(
         FrozenList((
-            operands(arguments)[2],
+            listed,
             suites.SUITES,
             EXCEPTIONS,
             *options(arguments, "--metadata="),
@@ -309,8 +314,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                     context,
                     check,
                     PROJECT,
-                    read_by_globs(files, paths[check])
-                    if check in paths
+                    read_by_globs(files, globs)
+                    if (globs := paths.get(check)) is not None
                     else project_inputs(files, sides.sides.get(check), shared),
                 )
                 for check in checks_of(arguments, "--project=")
@@ -331,7 +336,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                         files,
                         scoped,
                         FrozenList(
-                            f"{tool}={pins[tool]}" for tool in suite.tools
+                            f"{tool}={required(pins, tool)}"
+                            for tool in suite.tools
                         ),
                     ),
                 )

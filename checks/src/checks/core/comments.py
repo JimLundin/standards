@@ -80,7 +80,7 @@ def python_docstrings(text: str) -> Iterator[Comment]:
     for node in ast.walk(tree):
         if not isinstance(node, DOCUMENTED) or not node.body:
             continue
-        first = node.body[0]
+        first = next(iter(node.body))
         if (
             isinstance(first, ast.Expr)
             and isinstance(first.value, ast.Constant)
@@ -97,10 +97,11 @@ def python_comments(text: str) -> Iterator[Comment]:
     except SyntaxError, TokenError:
         return
     yield from (
-        Comment(token.start[0], "line", token.string.strip())
+        Comment(line, "line", token.string.strip())
         for token in tokens
         if token.type == COMMENT
         and not (token.start == (1, 0) and token.string.startswith("#!"))
+        for line, _ in (token.start,)
     )
 
 
@@ -170,11 +171,17 @@ def is_comma(node: Node) -> bool:
 
 
 def requires_test(predicate: Sequence[Node]) -> bool:
-    match FrozenList((node.type, node_text(node)) for node in predicate):
-        case (("identifier", "test"),):
+    match predicate:
+        case (identifier,) if (
+            identifier.type == "identifier" and node_text(identifier) == "test"
+        ):
             return True
-        case (("identifier", "all"), ("token_tree", _)):
-            return any(map(requires_test, predicates(predicate[1])))
+        case (identifier, tree) if (
+            identifier.type == "identifier"
+            and node_text(identifier) == "all"
+            and tree.type == "token_tree"
+        ):
+            return any(map(requires_test, predicates(tree)))
         case _:
             return False
 

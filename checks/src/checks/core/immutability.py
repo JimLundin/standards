@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
-from checks.core.values import Inputs, Outcome, Request, summarized
+from checks.core.values import Inputs, Outcome, Request, required, summarized
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -195,7 +195,7 @@ def is_homogeneous_tuple(node: ast.expr) -> bool:
     return (
         name_of(node.value) == "tuple"
         and len(elements) == ITEM_AND_ELLIPSIS
-        and isinstance(last := elements[-1], ast.Constant)
+        and isinstance(last := next(reversed(elements)), ast.Constant)
         and last.value is Ellipsis
     )
 
@@ -205,9 +205,8 @@ def membership_sets(tree: ast.Module) -> FrozenOrderedSet[int]:
         id(right)
         for node in ast.walk(tree)
         if isinstance(node, ast.Compare)
-        for index, operator in enumerate(node.ops)
+        for operator, right in zip(node.ops, node.comparators, strict=True)
         if isinstance(operator, ast.In | ast.NotIn)
-        for right in (node.comparators[index],)
         if isinstance(right, ast.Set)
     )
 
@@ -246,9 +245,12 @@ def unordered_annotations(tree: ast.Module) -> Iterator[Finding]:
                 rule = UNORDERED_ANNOTATION
                 message = f"`{name}` {rule.advice}"
                 yield Finding(place.lineno, place.col_offset, rule, message)
-            elif name is not None and name in NAMED_COLLECTIONS:
+            elif (
+                name is not None
+                and (collection := NAMED_COLLECTIONS.get(name)) is not None
+            ):
                 rule = UNNAMED_COLLECTION
-                message = f"`{name}` {rule.advice}; fix: use {NAMED_COLLECTIONS[name]}"
+                message = f"`{name}` {rule.advice}; fix: use {collection}"
                 yield Finding(place.lineno, place.col_offset, rule, message)
             elif is_homogeneous_tuple(node):
                 rule = UNNAMED_COLLECTION
@@ -322,6 +324,6 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         FrozenList(
             describe(path, finding)
             for path in arguments
-            for finding in check(path, inputs.texts[path], exceptions)
+            for finding in check(path, required(inputs.texts, path), exceptions)
         )
     )

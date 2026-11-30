@@ -4,7 +4,14 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import Inputs, Outcome, Request, listing, matches
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    listing,
+    matches,
+    required,
+)
 
 type Side = Literal["sources", "tests"]
 type Language = Literal["python", "rust", "typescript"]
@@ -53,7 +60,7 @@ LANGUAGES: FrozenOrderedDict[Language, Files] = FrozenOrderedDict({
 
 
 def tests_of(language: Language) -> FrozenList[str]:
-    return TEST_FOLDERS + LANGUAGES[language].tests
+    return TEST_FOLDERS + required(LANGUAGES, language).tests
 
 
 def collected(path: str) -> bool:

@@ -18,6 +18,7 @@ from checks.core import (
     units,
     workflows,
 )
+from checks.core.values import required
 
 if TYPE_CHECKING:
     from checks.core.values import Inputs, Outcome, Request
@@ -45,9 +46,11 @@ TOOLS = FrozenOrderedDict({
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     tool, *rest = arguments
-    return TOOLS[tool][0](rest, inputs)
+    prepare, _ = required(TOOLS, tool)
+    return prepare(rest, inputs)
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     tool, *rest = arguments
-    return TOOLS[tool][1](rest, inputs)
+    _, execute = required(TOOLS, tool)
+    return execute(rest, inputs)

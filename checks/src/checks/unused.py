@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 from ordered import FrozenList
 
 from checks.core.sides import SIDES, side_of
-from checks.core.values import operands, option, posix
+from checks.core.values import operands, option, posix, required
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -35,7 +35,9 @@ class Scan(Protocol):
 
 CORE = vars(import_module("vulture.core"))
 NOQA = vars(import_module("vulture.noqa"))
-IGNORED = cast("Callable[[Path, str], bool]", CORE["_ignore_variable"])
+IGNORED = cast(
+    "Callable[[Path, str], bool]", required(CORE, "_ignore_variable")
+)
 ARGUMENT_CONFIDENCE = 100
 
 
@@ -64,7 +66,7 @@ def unused_argument(item: Item) -> bool:
 
 
 def scanner() -> Scan:
-    return cast("Callable[[], Scan]", CORE["Vulture"])()
+    return cast("Callable[[], Scan]", required(CORE, "Vulture"))()
 
 
 def findings(arguments: Sequence[str]) -> FrozenList[str] | None:

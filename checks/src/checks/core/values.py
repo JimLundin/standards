@@ -4,7 +4,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import TypeIs
+from typing import TypeIs, cast
 
 from ordered import FrozenList, FrozenOrderedDict
 
@@ -94,7 +94,7 @@ def normalized(path: str) -> str:
     for part in posix(path).split("/"):
         if part == "." or (not part and parts):
             continue
-        if part == ".." and parts and parts[-1] != "..":
+        if part == ".." and parts and next(reversed(parts)) != "..":
             parts = parts if parts == ("",) else parts[:-1]
             continue
         parts = FrozenList((*parts, part))
@@ -135,6 +135,14 @@ def options(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
 
 def option(arguments: Sequence[str], prefix: str) -> str:
     return next(iter(options(arguments, prefix)), "")
+
+
+def required[K, V](mapping: Mapping[K, V], key: K) -> V:
+    missing = object()
+    value = mapping.get(key, missing)
+    if value is missing:
+        raise KeyError(key)
+    return cast("V", value)
 
 
 def text(texts: Mapping[str, str], path: str) -> str:

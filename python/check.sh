@@ -88,9 +88,16 @@ if [ -f uv.lock ]; then
 		# extraPaths makes the project's own package resolve as local code.
 		types_config=$(native "$logs")
 		uv run --no-project -q python -c 'import json, sys, tomllib
-with open(sys.argv[1], "rb") as file:
-    config = tomllib.load(file)["tool"]["basedpyright"]
-print(json.dumps({**config, "extraPaths": sys.argv[2:]}))' \
+_, config_path, *extra_paths = sys.argv
+with open(config_path, "rb") as file:
+    project = tomllib.load(file)
+tools = project.get("tool")
+if tools is None:
+    raise KeyError("tool")
+config = tools.get("basedpyright")
+if config is None:
+    raise KeyError("basedpyright")
+print(json.dumps({**config, "extraPaths": extra_paths}))' \
 			"$(native "$config")" "$(native "$PWD/src")" "$(native "$PWD")" \
 			>"$logs/pyrightconfig.json"
 	fi

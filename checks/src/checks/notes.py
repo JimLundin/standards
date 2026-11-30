@@ -17,7 +17,9 @@ def has_origin(directory: str) -> bool:
 
 def lookup(directory: str) -> FrozenList[str]:
     listed = git(directory, "notes", f"--ref={REF}").stdout
-    return FrozenList(line.split()[1] for line in listed.splitlines())
+    return FrozenList(
+        key for line in listed.splitlines() for _, key, *_ in (line.split(),)
+    )
 
 
 def record(directory: str, passes: Sequence[str]) -> FrozenList[str]:
