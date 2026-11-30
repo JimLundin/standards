@@ -23,6 +23,7 @@ MSGSPEC = FrozenOrderedSet(
     for codec in ("json", "msgpack", "yaml", "toml")
     for name in ("decode", "Decoder")
 )
+DECODERS = TYPE_ADAPTERS | MSGSPEC
 BARE_TYPES = FrozenOrderedSet((
     "collections.abc.Mapping",
     "collections.abc.Sequence",
@@ -62,11 +63,13 @@ def imported_names(tree: ast.AST) -> FrozenOrderedDict[str, str]:
 
 
 def qualified(node: ast.expr, names: Mapping[str, str]) -> str:
-    if isinstance(node, ast.Name):
-        return names.get(node.id, node.id)
-    if isinstance(node, ast.Attribute):
-        return f"{qualified(node.value, names)}.{node.attr}"
-    return ""
+    match node:
+        case ast.Name(id=name):
+            return names.get(name, name)
+        case ast.Attribute(value=base, attr=attribute):
+            return f"{qualified(base, names)}.{attribute}"
+        case _:
+            return ""
 
 
 def untyped(node: ast.expr, names: Mapping[str, str]) -> bool:
@@ -99,14 +102,14 @@ def schema_of(call: ast.Call, name: str) -> ast.expr | None:
 
 def untyped_calls(tree: ast.Module) -> Iterator[ast.Call]:
     names = imported_names(tree)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    for call in calls:
+        name = qualified(call.func, names)
+        if name not in DECODERS:
             continue
-        name = qualified(node.func, names)
-        if name in TYPE_ADAPTERS or name in MSGSPEC:
-            schema = schema_of(node, name)
-            if schema is None or untyped(schema, names):
-                yield node
+        schema = schema_of(call, name)
+        if schema is None or untyped(schema, names):
+            yield call
 
 
 def issues(

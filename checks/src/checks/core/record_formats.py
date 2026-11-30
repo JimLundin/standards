@@ -60,34 +60,38 @@ def python_join(node: ast.expr) -> bool:
 
 
 def python_read(node: ast.expr) -> bool:
-    while isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        if node.func.attr == "read_text":
-            return True
-        if node.func.attr not in TRIMS:
-            break
+    while (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in TRIMS
+    ):
         node = node.func.value
-    return False
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "read_text"
+    )
 
 
 def python_match(call: ast.Call) -> bool:
-    if not isinstance(call.func, ast.Attribute):
-        return False
-    if call.func.attr == "write_text":
-        return any(python_join(arg) for arg in call.args[:1]) or any(
-            item.arg == "data" and python_join(item.value)
-            for item in call.keywords
-        )
-    return (
-        call.func.attr in SPLITS
-        and (
-            any(python_delimiter(arg) for arg in call.args[:1])
-            or any(
-                item.arg == "sep" and python_delimiter(item.value)
+    match call.func:
+        case ast.Attribute(attr="write_text"):
+            return any(python_join(arg) for arg in call.args[:1]) or any(
+                item.arg == "data" and python_join(item.value)
                 for item in call.keywords
             )
-        )
-        and python_read(call.func.value)
-    )
+        case ast.Attribute(value=receiver, attr=attribute) if (
+            attribute in SPLITS
+        ):
+            return (
+                any(python_delimiter(arg) for arg in call.args[:1])
+                or any(
+                    item.arg == "sep" and python_delimiter(item.value)
+                    for item in call.keywords
+                )
+            ) and python_read(receiver)
+        case _:
+            return False
 
 
 def python_lines(tree: ast.Module) -> Iterator[int]:
@@ -134,7 +138,9 @@ def method(node: SyntaxNode) -> tuple[str, SyntaxNode | None]:
 
 def arguments(node: SyntaxNode) -> FrozenList[SyntaxNode]:
     found = node.child_by_field_name("arguments")
-    return FrozenList() if found is None else FrozenList(found.named_children)
+    return (
+        FrozenList(found.named_children) if found is not None else FrozenList()
+    )
 
 
 def delimiter(node: SyntaxNode) -> bool:
@@ -218,7 +224,7 @@ def typescript_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
                     token.type == "type" for token in child.children
                 ):
                     yield (
-                        node_text(name if alias is None else alias),
+                        node_text(alias if alias is not None else name),
                         f"{module}.{node_text(name)}",
                     )
             case _:
