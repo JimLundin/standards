@@ -1,5 +1,8 @@
 import json
 
+import pytest
+
+from checks.core.decoding import DecodeError
 from checks.core.workflows import run
 from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
@@ -45,3 +48,9 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
         excepting = entry(".github/workflows/ci.yml", rule)
         found = run((), inputs({"exceptions.toml": excepting}, SHELLCHECK))
         assert found.status == status, code
+
+
+def test_actionlint_fields_are_validated_before_reporting() -> None:
+    malformed = FINDING.replace('"line": 7', '"line": "7"')
+    with pytest.raises(DecodeError, match="ActionlintError"):
+        run((), inputs({}, malformed))

@@ -1,16 +1,14 @@
-import json
 import re
-import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import TypeIs, cast
+from typing import Never, TypeIs, cast
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import decode
+from checks.core.decoding import JsonValue, TomlValue, decode_json, decode_toml
 
-EMPTY: FrozenOrderedDict[str, object] = FrozenOrderedDict()
+EMPTY: FrozenOrderedDict[str, Never] = FrozenOrderedDict()
 DRIVE = re.compile(r"[A-Za-z]:/")
 
 
@@ -65,20 +63,19 @@ def lookup(data: Mapping[str, object], dotted: str) -> object:
     return value
 
 
-def parse_toml(text: str | None) -> Mapping[str, object]:
+def parse_toml(text: str | None) -> Mapping[str, TomlValue]:
     if text is None:
         return EMPTY
-    return tomllib.loads(text)
+    return decode_toml(text, dict[str, TomlValue])
 
 
-def parse_json(text: str | None) -> Mapping[str, object]:
+def parse_json(text: str | None) -> Mapping[str, JsonValue]:
     if text is None:
         return EMPTY
     try:
-        loaded = decode(text)
-    except json.JSONDecodeError:
+        return decode_json(text, dict[str, JsonValue])
+    except ValueError:
         return EMPTY
-    return table(loaded)
 
 
 def matches(path: str, glob: str) -> bool:

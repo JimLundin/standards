@@ -1,17 +1,18 @@
 import re
-from typing import TypedDict, cast
+from dataclasses import dataclass
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from checks.core.decoding import decode
+from checks.core.decoding import decode_json
 from checks.core.exceptions import Exceptions, exceptions_in
 from checks.core.values import Inputs, Outcome, summarized
 
 SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
 
 
-class ActionlintError(TypedDict):
+@dataclass(frozen=True, slots=True)
+class ActionlintError:
     message: str
     filepath: str
     line: int
@@ -20,22 +21,22 @@ class ActionlintError(TypedDict):
 
 
 def error_of(line: str) -> ActionlintError:
-    return cast("ActionlintError", decode(line))
+    return decode_json(line, ActionlintError)
 
 
 def rule_of(error: ActionlintError) -> str:
-    code = SHELLCHECK_CODE.search(error["message"])
-    if error["kind"] == "shellcheck" and code:
+    code = SHELLCHECK_CODE.search(error.message)
+    if error.kind == "shellcheck" and code:
         return f"workflows/shellcheck/{code[0]}"
-    return f"workflows/{error['kind']}"
+    return f"workflows/{error.kind}"
 
 
 def reported(error: ActionlintError) -> str:
     rule = rule_of(error)
-    filepath = error["filepath"]
+    filepath = error.filepath
     return (
-        f"{filepath}:{error['line']}:{error['column']}:"
-        f" {error['message']} [{rule}]; fix: correct the workflow as"
+        f"{filepath}:{error.line}:{error.column}:"
+        f" {error.message} [{rule}]; fix: correct the workflow as"
         f" actionlint says, or, if it can't apply, a `{rule}` exception with"
         " its reason"
     )
@@ -45,7 +46,7 @@ def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
         reported(error)
         for error in map(error_of, lines)
-        if not exceptions.covers(rule_of(error), error["filepath"])
+        if not exceptions.covers(rule_of(error), error.filepath)
     )
 
 
