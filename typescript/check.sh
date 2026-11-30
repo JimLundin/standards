@@ -273,25 +273,22 @@ if [ -f package.json ] && at_least step; then
 	fi
 fi
 
-stryker_run() {
-	local vitest_config given=$stryker_given
-	standard_vitest || return 1
-	if [ -n "$vitest_config" ] && [[ $stryker_config == *.json ]]; then
-		given=$(checks stryker-config "$(native "$stryker_config")" "$vitest_config") || return 1
-	fi
-	npx --no-install stryker run ${given:+"$(native "$given")"} "$@"
-}
-
 mutation_run() {
-	local mutate
+	local vitest_config given
 	layer_map || return
-	mutate=$(checks stryker-mutate "$(native "$stryker_config")" "$(native "$logs/layers.json")") || return
-	stryker_run ${mutate:+--mutate "$mutate"}
+	standard_vitest || return
+	mkdir -p node_modules/.cache/standards
+	if ! given=$(checks stryker-config "$(native "$stryker_config")" "$vitest_config" "$(native "$logs/layers.json")"); then
+		printf '%s\n' "$given"
+		return 1
+	fi
+	given=${given:-$stryker_given}
+	npx --no-install stryker run ${given:+"$(native "$given")"}
 }
 
 if full; then
 
-	stryker_config=$(compgen -G 'stryker.conf*' | head -1)
+	stryker_config=$(existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs})
 	stryker_given=
 	if [ -z "$stryker_config" ]; then
 		stryker_config=$standards/stryker.config.json
