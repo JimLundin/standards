@@ -213,6 +213,6 @@ def test_knip_stale_reads_the_exceptions_and_knip_s_output() -> None:
     )
 
 
-def test_knip_reports_invalid_settings_at_the_json_boundary() -> None:
-    with pytest.raises(DecodeError, match=r"knip.json: Invalid JSON.*entry"):
+def test_knip_reports_the_invalid_field_from_its_config() -> None:
+    with pytest.raises(DecodeError, match=r"knip.json: Invalid data.*entry"):
         _ = production({"knip.json": '{"entry":false}'})

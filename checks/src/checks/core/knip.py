@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict
+from typing import TypedDict, cast
 lazy from collections.abc import Iterator
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -15,6 +15,7 @@ from checks.core.decoding import (
     JsonValue,
     decode_json,
     decode_jsonc,
+    validate,
 )
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -92,6 +93,11 @@ class Config:
     fields: KnipFields
 
 
+def validated_fields(source: Mapping[str, JsonValue]) -> KnipFields:
+    _ = validate(source, KnipFields)
+    return cast("KnipFields", source)
+
+
 def config_of(texts: Mapping[str, str]) -> Config:
     path = next(
         (path for path in CONFIGS if path in texts), next(iter(CONFIGS))
@@ -101,7 +107,8 @@ def config_of(texts: Mapping[str, str]) -> Config:
         return Config(path, KnipFields())
     decode = decode_jsonc if path.endswith(".jsonc") else decode_json
     try:
-        fields = decode(source, KnipFields)
+        raw = decode(source, dict[str, JsonValue])
+        fields = validated_fields(raw)
     except DecodeError as error:
         detail = f"{path}: {error}"
         raise DecodeError(detail) from None
