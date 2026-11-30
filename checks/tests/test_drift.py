@@ -5,6 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.decoding import DecodeError
 from checks.core.drift import (
     Snapshot,
     hypothesis_profiles,
@@ -1024,22 +1025,39 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
     ))
 
 
-def test_stryker_threshold_missing_or_not_a_number() -> None:
-    standards = dict(TYPESCRIPT_STANDARDS) | {"typescript/vitest.config.ts": ""}
-    for thresholds in ('{"mutate": []}', '{"thresholds": {"break": "100"}}'):
-        project = {"stryker.config.json": thresholds}
-        assert tuple(typescript_drift(snapshot(project, standards))) == issues((
-            "stryker.config.json",
-            "thresholds.break",
-            "thresholds.break is below 100; fix: set it to at least 100",
-        ))
-    standards |= {
-        "typescript/stryker.config.json": json.dumps({
-            "thresholds": {"break": "x"}
-        })
+def test_missing_stryker_threshold_reports_drift() -> None:
+    project = {"stryker.config.json": '{"mutate": []}'}
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "stryker.config.json",
+        "thresholds.break",
+        "thresholds.break is below 100; fix: set it to at least 100",
+    ))
+
+
+@pytest.mark.parametrize("side", ["project", "standard"])
+def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
+    malformed = '{"thresholds": {"break": "100"}}'
+    standard = dict(TYPESCRIPT_STANDARDS)
+    project = {"stryker.config.json": STANDARD_STRYKER}
+    if side == "project":
+        project.update({"stryker.config.json": malformed})
+    else:
+        standard.update({"typescript/stryker.config.json": malformed})
+    with pytest.raises(DecodeError, match=r".+"):
+        _ = tuple(typescript_drift(snapshot(project, standard)))
+
+
+def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
+    project = {
+        "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     }
-    project = {"stryker.config.json": json.dumps({"mutate": ["src/**"]})}
-    assert tuple(typescript_drift(snapshot(project, standards))) == ()
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert tuple(found) == issues((
+        "tsconfig.json",
+        "compilerOptions.strict",
+        "compilerOptions.strict is false; fix: set it to true",
+    ))
 
 
 @pytest.mark.parametrize(

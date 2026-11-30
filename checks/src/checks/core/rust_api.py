@@ -102,7 +102,7 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     metadata_path, *packages = arguments
     if metadata_path not in inputs.texts:
         return Request(FrozenList((EXCEPTIONS, metadata_path)))
-    metadata = read_metadata(inputs.texts[metadata_path])
+    metadata = read_metadata(inputs.texts.get(metadata_path))
     return Request(
         FrozenList((EXCEPTIONS, metadata_path, *documents(metadata, packages)))
     )

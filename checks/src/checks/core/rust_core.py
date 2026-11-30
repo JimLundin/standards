@@ -23,10 +23,8 @@ from checks.core.values import (
     Inputs,
     Outcome,
     Request,
-    entries,
     normalized,
     summarized,
-    table,
     text,
 )
 
@@ -175,7 +173,7 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     fixed = FrozenList((EXCEPTIONS, metadata_path, diagnostics))
     if metadata_path not in inputs.texts:
         return Request(fixed)
-    found = libraries(read_metadata(inputs.texts[metadata_path]))
+    found = libraries(read_metadata(inputs.texts.get(metadata_path)))
     roots = FrozenList(library.root for library in found)
     return Request(
         FrozenList(dict.fromkeys((*fixed, *roots, *core_files(found, files))))

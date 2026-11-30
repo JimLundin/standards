@@ -4,6 +4,16 @@ Shared tool configuration and checks for Python, Rust and TypeScript projects.
 
 Each config file can be copied to its usual place in a project, and the scripts use a project's own copy when it has one. The repository can be copied as a whole, since the scripts only use paths relative to it. A project names the profiles it follows in its `project.toml` in the home, and finds this repository's checkout by its root commit like any other project.
 
+## Serialized data
+
+Every language uses a declared type for data it stores or exchanges. JSON is the minimum format for a protocol the project owns. Encode the declared fields with a serializer. Decode each payload at the boundary and reject malformed data, missing required fields and values of the wrong type before passing it to the application. A schema-based format such as Protocol Buffers also meets this standard.
+
+For example, send `{"path":"logs/a:b","line":12}` as a record with a string path and an integer line. Joining those fields with a colon loses the boundary when the path contains a colon. A reader of a format another tool specifies validates the fields it consumes against that tool's contract.
+
+At commit, the Python lint rejects raw decoders such as `json.loads`. Use a schema decoder such as Pydantic with strict field types. In Rust, serialize and deserialize a declared Serde type. The Rust gate rejects `serde_json::Value` and `json!`. In TypeScript and JavaScript, `standards/no-untyped-json` reports raw JSON parsing and known Fetch body readers. Read the response as text and decode it with Effect Schema's `Schema.fromJsonString`.
+
+The `record-format` check flags direct file reads and writes that split or join fields with literal delimiters. A boundary that must read an external tool's delimiter-separated format can name that contract in a file-scoped `record-format` exception.
+
 ## Running the checks
 
 ```bash
@@ -122,6 +132,8 @@ A shebang and Rust's `#[expect(..., reason = "...")]` are not comments. A suppre
 **sccache.** `check.sh` sources `rust/build.sh`, and a shell can source it from a project root before plain cargo. Where sccache is installed, cargo compiles through it as `RUSTC_WRAPPER`, whose server `build.sh` starts so a first build never waits on one, into a cache under `~/.cache/sccache` that every worktree shares, unlike a shared target dir, which is unsafe across worktrees. A `RUSTC_WRAPPER` the caller already set wins, and without sccache cargo builds as before. sccache can't cache incremental builds, proc-macros or binaries, so it saves most on dependencies, and a path inside the checkout, such as a build script's `OUT_DIR`, is part of the key, so another worktree misses on the crates that read one. Linking needs nothing: the toolchain links Linux hosts with its bundled `rust-lld`.
 
 ## Python
+
+Access mapping and sequence elements through named fields, unpacking, iteration or a lookup that handles a missing key. The `IMM007` rule forbids raw element subscripts such as `settings[key]`, `items[0]` and `pair[-1]` in source and tests. This applies to reads, writes and deletions. Type parameters such as `Mapping[str, int]` and range slices such as `items[1:]` are valid.
 
 **Layers and purity.** An exhaustive import-linter layers contract puts the core at the bottom, so it imports nothing else of the app. The purity check holds the core to pure standard modules, no effectful builtins such as `open`, `input` or `eval`, and a public API that takes only data: no `Callable`, `Iterable`, `IO`, `type[...]`, `Protocol` or ABC of its own, and no `async`. A pure third-party package takes a `PUR001:<module>` exception.
 

@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.clippy import clippy_config
-from checks.core.decoding import decode_toml
+from checks.core.decoding import (
+    DecodeError,
+    JsonValue,
+    decode_json,
+    decode_jsonc,
+    decode_toml,
+)
 from checks.core.exceptions import Issue
 from checks.core.knip import config_of, refusals
 from checks.core.pyproject import load_pyproject
@@ -17,15 +23,9 @@ from checks.core.rust_config import (
     nextest_retries,
     proptest_cases,
 )
-from checks.core.values import (
-    entries,
-    lookup,
-    parse_json,
-    parse_toml,
-    strings,
-    table,
-    text,
-)
+from checks.core.tool_config import StrykerConfig, stryker_config_of
+from checks.core.typescript_config import OxlintConfig, RuleSetting, TsConfig
+from checks.core.values import text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -97,18 +97,6 @@ class Snapshot:
     project: FrozenOrderedDict[str, str]
     standards: FrozenOrderedDict[str, str]
     resolved: FrozenOrderedDict[str, str]
-
-    def toml(self, path: str) -> Mapping[str, object]:
-        return parse_toml(self.project.get(path))
-
-    def json(self, path: str) -> Mapping[str, object]:
-        return parse_json(self.project.get(path))
-
-    def standard_toml(self, path: str) -> Mapping[str, object]:
-        return parse_toml(self.standards.get(path))
-
-    def standard_json(self, path: str) -> Mapping[str, object]:
-        return parse_json(self.standards.get(path))
 
 
 def drift(path: str, key: str, problem: str, fix: str) -> Issue:
@@ -253,8 +241,7 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "register_profile"
-        and node.args
-        and isinstance(name := node.args[0], ast.Constant)
+        and isinstance(name := next(iter(node.args), None), ast.Constant)
         and isinstance(name.value, str)
         for keyword in node.keywords
         if keyword.arg == "max_examples"
@@ -311,7 +298,8 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
         for node in ast.walk(module)
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
     )
-    package = file.rpartition("/")[2] == "__init__.py"
+    _, _, filename = file.rpartition("/")
+    package = filename == "__init__.py"
     return (
         alias
         for node in ast.walk(module)
@@ -399,7 +387,7 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         ).items()
     )
     yield from intensity(
-        conftests[0] if conftests else "tests/conftest.py",
+        next(iter(conftests), "tests/conftest.py"),
         "hypothesis",
         "max_examples",
         hypothesis_profiles(snapshot.standards.get("python/conftest.py")),
@@ -564,22 +552,22 @@ def printed(configured: str) -> str:
     return f"{PRINTED_PLUGIN_NAMES.get(plugin, plugin)}/{name}"
 
 
-def by_printed(rules: Mapping[str, object]) -> Mapping[str, object]:
+def by_printed(rules: Mapping[str, RuleSetting]) -> Mapping[str, RuleSetting]:
     return FrozenOrderedDict(
         (printed(rule), value) for rule, value in rules.items()
     )
 
 
-def oxlint_level(value: object) -> str:
-    setting = next(iter(entries(value)), value)
+def oxlint_level(value: RuleSetting | None) -> str:
+    setting = next(iter(value), None) if isinstance(value, list) else value
     return setting if isinstance(setting, str) else "off"
 
 
 def weaker(
     path: str,
     key: str,
-    standard: Mapping[str, object],
-    project: Mapping[str, object],
+    standard: Mapping[str, RuleSetting],
+    project: Mapping[str, RuleSetting],
 ) -> Iterator[Issue]:
     for name, value in standard.items():
         wanted, actual = oxlint_level(value), oxlint_level(project.get(name))
@@ -593,64 +581,61 @@ def weaker(
             )
 
 
-def js_plugins(config: Mapping[str, object]) -> FrozenList[str]:
+def js_plugins(config: OxlintConfig) -> FrozenList[str]:
     return FrozenList(
         name
-        for plugin in entries(config.get("jsPlugins"))
-        if isinstance(
-            name := plugin
-            if isinstance(plugin, str)
-            else table(plugin).get("name"),
-            str,
-        )
+        for plugin in config.js_plugins
+        if (name := plugin if isinstance(plugin, str) else plugin.name)
     )
 
 
-def restricted(value: object) -> FrozenList[str]:
+def option_names(option: JsonValue) -> Iterator[str]:
+    if isinstance(option, str):
+        yield option
+    elif isinstance(option, dict):
+        name = option.get("name")
+        if isinstance(name, str):
+            yield name
+        paths = option.get("paths")
+        if isinstance(paths, list):
+            for path in paths:
+                yield from option_names(path)
+
+
+def restricted(value: RuleSetting | None) -> FrozenList[str]:
+    if not isinstance(value, list):
+        return FrozenList()
     return FrozenList(
-        name
-        for option in entries(value)[1:]
-        for item in (option, *entries(table(option).get("paths")))
-        if isinstance(
-            name := item if isinstance(item, str) else table(item).get("name"),
-            str,
-        )
+        name for option in value[1:] for name in option_names(option)
     )
 
 
 def oxlint_overrides(
-    config: Mapping[str, object],
+    config: OxlintConfig,
 ) -> FrozenOrderedSet[tuple[str, str, str]]:
     return FrozenOrderedSet(
-        (
-            ",".join(strings(table(override).get("files"))),
-            rule,
-            oxlint_level(value),
-        )
-        for override in entries(config.get("overrides"))
-        for rule, value in table(table(override).get("rules")).items()
+        (",".join(override.files), rule, oxlint_level(value))
+        for override in config.overrides
+        for rule, value in override.rules.items()
     )
 
 
 def extends_standard(source: str) -> bool:
     imported = STANDARD_IMPORT.search(source)
     return imported is not None and any(
-        re.search(rf"\b{imported[1]}\b", found[1])
+        re.search(rf"\b{imported.group(1)}\b", found.group(1))
         for found in EXTENDS.finditer(source)
     )
 
 
 def oxlint_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: OxlintConfig, project: OxlintConfig
 ) -> Iterator[Issue]:
     path = "oxlint.config.ts"
     yield from weaker(
-        path,
-        "categories",
-        table(standard.get("categories")),
-        table(project.get("categories")),
+        path, "categories", standard.categories, project.categories
     )
-    wanted, actual = table(standard.get("rules")), table(project.get("rules"))
+    wanted, actual = standard.rules, project.rules
     yield from weaker(path, "rules", by_printed(wanted), by_printed(actual))
     yield from missing(
         path, "jsPlugins", js_plugins(standard), js_plugins(project)
@@ -675,7 +660,7 @@ def oxlint_drift(
         and OXLINT_RANKS.get(setting, 0)
         < OXLINT_RANKS.get(oxlint_level(wanted.get(rule)), 0)
     )
-    options = table(project.get("options"))
+    options = project.options
     yield from (
         drift(
             path,
@@ -686,14 +671,14 @@ def oxlint_drift(
             ),
             f"set it to `{json.dumps(value)}`",
         )
-        for name, value in table(standard.get("options")).items()
+        for name, value in standard.options.items()
         if options.get(name) != value
     )
     yield from extra(
         path,
         "ignorePatterns",
-        strings(project.get("ignorePatterns")),
-        strings(standard.get("ignorePatterns")),
+        project.ignore_patterns,
+        standard.ignore_patterns,
     )
 
 
@@ -712,32 +697,30 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
             f"{path} doesn't extend the standard's",
             f"import it from `{STANDARD_OXLINT}` and list it in `extends`",
         )
-    project = parse_json(snapshot.resolved.get(path))
-    if project:
+    resolved = snapshot.resolved.get(path)
+    if resolved is not None:
+        standard = snapshot.resolved.get(standard_path)
         yield from oxlint_drift(
-            parse_json(snapshot.resolved.get(standard_path)), project
+            decode_json(standard, OxlintConfig)
+            if standard is not None
+            else OxlintConfig(),
+            decode_json(resolved, OxlintConfig),
         )
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
     return FrozenOrderedDict(
-        (match[1], int(match[2])) for match in VITEST_MODE_RUNS.finditer(source)
+        (match.group(1), int(match.group(2)))
+        for match in VITEST_MODE_RUNS.finditer(source)
     )
 
 
 def stryker_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: StrykerConfig, project: StrykerConfig
 ) -> Iterator[Issue]:
-    if not project:
-        return
     path = "stryker.config.json"
-    wanted, actual = (
-        lookup(standard, "thresholds.break"),
-        lookup(project, "thresholds.break"),
-    )
-    if isinstance(wanted, int) and not (
-        isinstance(actual, int) and actual >= wanted
-    ):
+    wanted, actual = standard.threshold, project.threshold
+    if wanted is not None and (actual is None or actual < wanted):
         yield drift(
             path,
             "thresholds.break",
@@ -747,23 +730,33 @@ def stryker_drift(
     yield from extra(
         path,
         "mutate",
-        FrozenList(
-            glob
-            for glob in strings(project.get("mutate"))
-            if glob.startswith("!")
-        ),
-        strings(standard.get("mutate")),
+        FrozenList(glob for glob in project.mutate if glob.startswith("!")),
+        standard.mutate,
     )
+
+
+def compiler_options(source: str | None) -> Mapping[str, JsonValue]:
+    if source is None:
+        return FrozenOrderedDict()
+    return decode_jsonc(source, TsConfig).compiler_options
 
 
 def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
     folder = "typescript/"
     yield from typescript_oxlint_drift(snapshot)
     compiler = "compilerOptions"
-    options = table(snapshot.json("tsconfig.json").get(compiler))
-    base = table(
-        snapshot.standard_json(f"{folder}tsconfig.base.json").get(compiler)
+    options = compiler_options(snapshot.project.get("tsconfig.json"))
+    base = compiler_options(
+        snapshot.standards.get(f"{folder}tsconfig.base.json")
     )
+    switches = FrozenOrderedSet((
+        "strict",
+        *(key for key, value in base.items() if isinstance(value, bool)),
+    ))
+    for switch in switches:
+        if switch in options and not isinstance(options.get(switch), bool):
+            message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
+            raise DecodeError(message)
     switched_off = FrozenList(
         name
         for name, value in base.items()
@@ -780,10 +773,14 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
         for name in switched_off
     )
-    yield from stryker_drift(
-        snapshot.standard_json(f"{folder}stryker.config.json"),
-        snapshot.json("stryker.config.json"),
-    )
+    stryker = snapshot.project.get("stryker.config.json")
+    if stryker is not None:
+        yield from stryker_drift(
+            stryker_config_of(
+                snapshot.standards.get(f"{folder}stryker.config.json")
+            ),
+            stryker_config_of(stryker),
+        )
     vitest = next(
         (
             path
@@ -799,7 +796,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             "arbitrary",
             "runs",
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
-            vitest_runs(snapshot.project[vitest]),
+            vitest_runs(text(snapshot.project, vitest)),
         )
     knip = config_of(snapshot.project)
     yield from (

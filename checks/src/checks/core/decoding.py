@@ -6,6 +6,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from pydantic import TypeAdapter, ValidationError
 
+from checks.core.jsonc import json_source
+
 type JsonValue = (
     bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
 )
@@ -68,7 +70,7 @@ def _validation_message[T](
     named_fields = dict.fromkeys(
         field
         for detail in details
-        if isinstance(field := next(iter(detail["loc"]), None), str)
+        if isinstance(field := next(iter(detail.get("loc", ())), None), str)
         and is_mapping(fields)
         and field in fields
     )
@@ -100,3 +102,7 @@ def decode_toml[T](text: str, schema: type[T]) -> T:
         message = f"Invalid TOML at line {error.lineno}, column {error.colno}"
         raise DecodeError(message) from None
     return validate(contents, schema)
+
+
+def decode_jsonc[T](text: str, schema: type[T]) -> T:
+    return decode_json(json_source(text), schema)

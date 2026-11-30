@@ -10,7 +10,13 @@ lazy from collections.abc import Iterator
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.core.config_data import json_table
-from checks.core.decoding import DecodeError, JsonValue, decode_json, validate
+from checks.core.decoding import (
+    DecodeError,
+    JsonValue,
+    decode_json,
+    decode_jsonc,
+    validate,
+)
 from checks.core.exceptions import (
     EXCEPTIONS,
     UNUSED,
@@ -19,7 +25,6 @@ from checks.core.exceptions import (
     named,
     rule_covers,
 )
-from checks.core.jsonc import decode_jsonc
 from checks.core.package_json import (
     MANIFEST,
     PackageManifest,
