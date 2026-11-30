@@ -1,17 +1,24 @@
 # The only place to relax a check. Suppression comments in code and weakened
 # tool configs fail the exceptions step. Each entry needs a path glob, a rule
 # and a reason. Rules are tool rule names (banned-api, IMM002,
-# clippy::shadow_reuse, lint/style/noRestrictedGlobals, PUR003 or PUR001:attrs
-# for one module), slop:<rule-id> (an ast-grep slop rule, such as
-# slop:for-range-len), STR001 (a trivial wrapper), STR002 (a function above
-# the cognitive complexity limit), either also as STR002:Class.method for
-# one function, "mutation", "unused", "api" (a Rust file
-# whose public items may take more than data), "shell" (a Rust shell file whose functions
-# may make more decisions, or Cargo.toml for the shell's share of them),
-# "box" (a Rust core file that may use Box, Rc or Arc),
-# "flaky" (a Rust test, named by its nextest name or a glob of it, that
-# nextest retries once; a pass on the retry is reported as flaky), or a
-# drift:… rule printed by the check.
+# clippy::shadow_reuse, lint/eslint/no-restricted-globals, PUR003 or
+# PUR001:attrs for one module), "mutation", "comment" (a source file whose
+# comments explain what its code can't be reshaped to say), "unused" (with
+# optional names = ["Class.method"] to cover only those items, or on one
+# package.json names = ["wasm-pack"] for its binaries and dependencies), "api"
+# (a Rust or TypeScript core file whose public API may take more than data),
+# "purity:<module>" (a module a TypeScript core file may import), "shell"
+# (a Rust or TypeScript outer-layer file whose functions may make more
+# decisions, or Cargo.toml or package.json for the outer layers' share),
+# "box" (a Rust core file that may use Box, Rc or
+# Arc), "flaky" (a Rust test, named by its nextest name or a glob of it,
+# that nextest retries once; a pass on the retry is reported as flaky),
+# workflows/<kind> (an actionlint finding in a workflow, such as
+# workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
+# code), or a drift:… rule printed by the check.
+# Python also accepts slop:<rule-id> for an ast-grep rule, and STR001 or
+# STR002 for a structure rule. Add :Class.method to either structure rule
+# to except one function.
 #
 # [[exception]]
 # path = "src/app/main.py"

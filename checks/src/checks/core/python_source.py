@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.core.exceptions import EXCEPTIONS, Exceptions
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    Exceptions,
+    python_finding_key,
+    python_finding_label,
+)
 from checks.core.values import Inputs, Request, posix
 
 if TYPE_CHECKING:
@@ -22,8 +27,9 @@ class Rule:
 class Finding:
     line: int
     column: int
-    rule: str
+    code: str
     message: str
+    scope: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,8 +40,14 @@ class Source:
 
 def describe(path: str, finding: Finding) -> str:
     location = f"{path}:{finding.line}:{finding.column + 1}"
-    code = finding.rule.partition(":")[0]
+    code = python_finding_label(finding.code, finding.scope)
     return f"{location}: {code} {finding.message}"
+
+
+def excepted(path: str, finding: Finding, exceptions: Exceptions) -> bool:
+    return exceptions.covers(
+        python_finding_key(finding.code, finding.scope), path
+    )
 
 
 def reported(
@@ -44,7 +56,7 @@ def reported(
     yield from (
         describe(path, finding)
         for finding in sorted(findings, key=lambda f: (f.line, f.column))
-        if not exceptions.covers(finding.rule, path)
+        if not excepted(path, finding, exceptions)
     )
 
 
@@ -81,24 +93,32 @@ def dotted(node: ast.AST) -> str | None:
 
 
 def name_of(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Call):
-        return name_of(node.func)
-    found = dotted(node)
-    return found.rpartition(".")[2] if found is not None else None
+    match node:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+        case ast.Call(func=callee):
+            return name_of(callee)
+        case _:
+            return None
 
 
 def source(path: str) -> Source:
-    parts = PurePosixPath(posix(path)).with_suffix("").parts
-    if parts and parts[0] == "src":
-        parts = parts[1:]
-    package = bool(parts) and parts[-1] == "__init__"
-    return Source(".".join(parts[:-1] if package else parts), package=package)
+    file = PurePosixPath(posix(path)).with_suffix("")
+    package = file.name == "__init__"
+    parts = (file.parent if package else file).parts
+    match parts:
+        case ("src", *inside):
+            module = ".".join(inside)
+        case _:
+            module = ".".join(parts)
+    return Source(module, package=package)
 
 
 def resolve(node: ast.ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
-    base = origin.module if origin.package else origin.module.rpartition(".")[0]
+    enclosing, _, _ = origin.module.rpartition(".")
+    base = origin.module if origin.package else enclosing
     for _ in range(node.level - 1):
-        base = base.rpartition(".")[0]
+        base, _, _ = base.rpartition(".")
     return ".".join(part for part in (base, node.module) if part)

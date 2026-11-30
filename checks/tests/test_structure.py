@@ -18,7 +18,8 @@ def findings(
     files = FrozenOrderedDict(texts)
     if exceptions is not None:
         files |= {"exceptions.toml": exceptions}
-    return run(tuple(texts), Inputs(files)).lines[:-1]
+    *found, _ = run(tuple(texts), Inputs(files)).lines
+    return FrozenList(found)
 
 
 def test_request_reads_the_exceptions_and_the_sources() -> None:
@@ -120,8 +121,6 @@ def test_an_exception_for_another_rule_drops_nothing() -> None:
     assert findings(sources, entry("a.py", "STR002")) == (f"a.py:1:1: {WRAPS}",)
 
 
-# Each score is worked by hand from scb-check 0.2.0's tree-sitter walk: a
-# flow break scores 1 plus its nesting, with all its children one deeper.
 ELIF_CHAIN = """\
 def f(x):
     if x == 1:  # 1
@@ -219,7 +218,7 @@ def test_a_function_at_the_cognitive_limit_is_not_reported(source: str) -> None:
 
 
 def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
-    source, score = ABOVE_THE_LIMIT[0]
+    source, score = next(iter(ABOVE_THE_LIMIT))
     sources = {"a.py": source, "b.py": source}
     assert findings(sources, entry("a.py", "STR002")) == (
         f"b.py:1:1: {complex_function(score)}",
@@ -227,7 +226,7 @@ def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
 
 
 def test_a_function_exception_drops_that_function_alone() -> None:
-    source, score = ABOVE_THE_LIMIT[0]
+    source, score = next(iter(ABOVE_THE_LIMIT))
     sources = {"a.py": f"{source}\n\n{source.replace('def f', 'def g')}"}
     assert findings(sources, entry("a.py", "STR002:f")) == (
         f"a.py:13:1: {complex_function(score).replace('`f`', '`g`')}",
@@ -235,10 +234,17 @@ def test_a_function_exception_drops_that_function_alone() -> None:
 
 
 def test_a_method_exception_names_the_method_by_its_class() -> None:
-    source, score = ABOVE_THE_LIMIT[0]
+    source, score = next(iter(ABOVE_THE_LIMIT))
     body = "".join(f"    {line}\n" for line in source.splitlines())
     method = f"class C:\n{body}"
     sources = {"a.py": method, "b.py": method}
     assert findings(sources, entry("a.py", "STR002:C.f")) == (
         f"b.py:2:5: {complex_function(score)}",
+    )
+
+
+def test_a_wrapper_exception_only_covers_its_named_function() -> None:
+    source = f"{WRAPPER}\n{WRAPPER.replace('def f', 'def sibling')}"
+    assert findings({"a.py": source}, entry("a.py", "STR001:f")) == (
+        "a.py:4:1: STR001 `sibling` adds no behaviour; inline it",
     )

@@ -1,28 +1,38 @@
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TypedDict
+lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
-from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
-from checks.core.python_source import Finding, describe
-from checks.core.values import (
-    Inputs,
-    Outcome,
-    Request,
-    json_object,
-    posix,
-    required_integer,
-    required_string,
-    required_table,
-    summarized,
-)
+from checks.core.decoding import DecodeError, decode_json
+from checks.core.exceptions import EXCEPTIONS, SLOP, Exceptions, exceptions_in
+from checks.core.python_source import Finding, describe, excepted
+from checks.core.values import Inputs, Outcome, Request, posix, summarized
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
-NO_THRESHOLD = 0
-RULES = "python/slop/rules"
+@dataclass(frozen=True, slots=True)
+class Position:
+    line: int
+    column: int
+
+
+@dataclass(frozen=True, slots=True)
+class Span:
+    start: Position
+
+
+@dataclass(frozen=True, slots=True)
+class Metadata:
+    min_file_count: int = 0
+
+
+class AstGrepRecord(TypedDict):
+    file: str
+    range: Span
+    ruleId: str
+    message: str
+    metadata: Metadata
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,46 +42,48 @@ class Match:
     min_file_count: int
 
 
-def min_file_count(record: Mapping[str, object]) -> int:
-    if "min_file_count" not in required_table(record, "metadata"):
-        return NO_THRESHOLD
-    return required_integer(record, "metadata.min_file_count")
-
-
-def parse_match(record: Mapping[str, object]) -> Match:
+def parse_match(line: str, number: int) -> Match:
+    try:
+        record = decode_json(line, AstGrepRecord)
+    except DecodeError as error:
+        message = f"ast-grep line {number}: {error}"
+        raise DecodeError(message) from None
+    start = record.get("range").start
     finding = Finding(
-        required_integer(record, "range.start.line") + 1,
-        required_integer(record, "range.start.column"),
-        required_string(record, "ruleId"),
-        required_string(record, "message"),
+        start.line + 1,
+        start.column,
+        SLOP,
+        record.get("message"),
+        scope=record.get("ruleId"),
     )
-    path = posix(required_string(record, "file"))
-    return Match(path, finding, min_file_count(record))
+    return Match(
+        posix(record.get("file")),
+        finding,
+        record.get("metadata").min_file_count,
+    )
 
 
 def matches(stdin: str, exceptions: Exceptions) -> FrozenList[Match]:
     parsed = (
-        parse_match(json_object(line))
-        for line in stdin.splitlines()
+        parse_match(line, number)
+        for number, line in enumerate(stdin.splitlines(), 1)
         if line.strip()
     )
     return FrozenList(
         match
         for match in parsed
-        if not exceptions.covers(f"slop:{match.finding.rule}", match.path)
+        if not excepted(match.path, match.finding, exceptions)
     )
 
 
-def reported(found: Sequence[Match]) -> FrozenList[Match]:
-    in_file = FrozenOrderedDict[tuple[str, str], int](
-        Counter((match.finding.rule, match.path) for match in found)
-    )
+def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
+    in_file = Counter((match.finding.scope, match.path) for match in found)
     return FrozenList(
         sorted(
             (
                 match
                 for match in found
-                if in_file[match.finding.rule, match.path]
+                if in_file.get((match.finding.scope, match.path), 0)
                 >= match.min_file_count
             ),
             key=lambda match: (
@@ -83,10 +95,6 @@ def reported(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
-def rule_file(standards: str, rule: str) -> str:
-    return f"{standards}/{RULES}/{rule.removeprefix('slop:')}.yml"
-
-
 def request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS,)), stdin=True)
 
@@ -94,5 +102,5 @@ def request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
 def run(_arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = matches(inputs.stdin, exceptions_in(inputs))
     return summarized(
-        FrozenList(describe(m.path, m.finding) for m in reported(found))
+        FrozenList(describe(m.path, m.finding) for m in at_threshold(found))
     )

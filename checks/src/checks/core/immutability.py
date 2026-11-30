@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.data_index import subscriptions
 from checks.core.exceptions import exceptions_in
 from checks.core.python_source import (
     Finding,
@@ -12,29 +13,35 @@ from checks.core.python_source import (
     reported,
     unquoted,
 )
-from checks.core.values import Inputs, Outcome, summarized
+from checks.core.values import Inputs, Outcome, required, summarized
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
 
-UNFROZEN_DATACLASS = Rule("IMM001", "dataclass is not frozen=True")
+UNFROZEN_DATACLASS = Rule(
+    "IMM001", "dataclass is not frozen=True; fix: pass `frozen=True` to it"
+)
 MUTABLE_ANNOTATION = Rule(
     "IMM002",
-    "in a parameter or field; use Sequence, Mapping, an Ordered type from ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
 MUTABLE_GLOBAL = Rule(
     "IMM003",
-    "mutable module-level value; use a tuple, FrozenList or FrozenOrderedDict",
+    "mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
 )
 HASH_ORDERED_SET = Rule(
     "IMM004", "iterates in hash order, which changes per process"
 )
 UNORDERED_ANNOTATION = Rule(
     "IMM005",
-    "promises no order; use OrderedSet or OrderedCollection from ordered, or Container for membership only",
+    "promises no order; fix: use OrderedSet or OrderedCollection from ordered, or Container for membership only",
 )
 UNNAMED_COLLECTION = Rule("IMM006", "has a name in ordered")
+RAW_ELEMENT_ACCESS = Rule(
+    "IMM007",
+    "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
+)
 UNORDERED_TYPES = FrozenOrderedSet((
     "AbstractSet",
     "Collection",
@@ -173,7 +180,7 @@ def is_homogeneous_tuple(node: ast.expr) -> bool:
             return (
                 name_of(value) == "tuple"
                 and len(elements) == ITEM_AND_ELLIPSIS
-                and isinstance(last := elements[-1], ast.Constant)
+                and isinstance(last := next(reversed(elements)), ast.Constant)
                 and last.value is Ellipsis
             )
         case _:
@@ -185,9 +192,8 @@ def membership_sets(tree: ast.Module) -> FrozenOrderedSet[int]:
         id(right)
         for node in ast.walk(tree)
         if isinstance(node, ast.Compare)
-        for index, operator in enumerate(node.ops)
+        for operator, right in zip(node.ops, node.comparators, strict=True)
         if isinstance(operator, ast.In | ast.NotIn)
-        for right in (node.comparators[index],)
         if isinstance(right, ast.Set)
     )
 
@@ -214,7 +220,7 @@ def hash_ordered_sets(tree: ast.Module) -> Iterator[Finding]:
             continue
         built = built_set(node)
         if built:
-            message = f"{built} {rule.advice}; use FrozenOrderedSet"
+            message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
             yield Finding(node.lineno, node.col_offset, rule.code, message)
 
 
@@ -223,12 +229,15 @@ def unordered_annotation(node: ast.expr, place: ast.expr) -> Finding | None:
     if name is not None and name in UNORDERED_TYPES:
         rule = UNORDERED_ANNOTATION
         message = f"`{name}` {rule.advice}"
-    elif name is not None and name in NAMED_COLLECTIONS:
+    elif (
+        name is not None
+        and (collection := NAMED_COLLECTIONS.get(name)) is not None
+    ):
         rule = UNNAMED_COLLECTION
-        message = f"`{name}` {rule.advice}; use {NAMED_COLLECTIONS[name]}"
+        message = f"`{name}` {rule.advice}; fix: use {collection}"
     elif is_homogeneous_tuple(node):
         rule = UNNAMED_COLLECTION
-        message = f"`tuple[T, ...]` {rule.advice}; use FrozenList[T]"
+        message = f"`tuple[T, ...]` {rule.advice}; fix: use FrozenList[T]"
     else:
         return None
     return Finding(place.lineno, place.col_offset, rule.code, message)
@@ -287,6 +296,15 @@ def findings(tree: ast.Module) -> FrozenList[Finding]:
         *mutable_globals(tree),
         *hash_ordered_sets(tree),
         *unordered_annotations(tree),
+        *(
+            Finding(
+                node.lineno,
+                node.col_offset,
+                RAW_ELEMENT_ACCESS.code,
+                RAW_ELEMENT_ACCESS.advice,
+            )
+            for node in subscriptions(tree, FrozenList(every_annotation(tree)))
+        ),
     ))
 
 
@@ -296,7 +314,9 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         FrozenList(
             line
             for path in arguments
-            for tree in (ast.parse(inputs.texts[path], filename=path),)
+            for tree in (
+                ast.parse(required(inputs.texts, path), filename=path),
+            )
             for line in reported(path, findings(tree), exceptions)
         )
     )

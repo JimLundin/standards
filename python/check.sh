@@ -14,6 +14,7 @@ versions=(
 	"--tool=lint=${pins[RUFF]}"
 	"--tool=types=${pins[BASEDPYRIGHT]}"
 	"--tool=unused=${pins[VULTURE]}"
+	"--tool=unused-tests=${pins[VULTURE]}"
 	"--tool=imports=${pins[IMPORT_LINTER]}"
 	"--tool=slop=${pins[AST_GREP]}"
 )
@@ -24,18 +25,30 @@ if [ -f uv.lock ]; then
 	python=$(uv run --frozen -q python -V 2>&1)
 fi
 units "--toolchain=$(uv --version 2>&1) $python" "${versions[@]}" \
-	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,imports,mutation,duplication,volume
+	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,mutation,duplication,volume \
+	--side=unused=sources --side=unused-tests=tests
 
 ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
 	ruff_config=()
 fi
-mapfile -t sources < <(git ls-files '*.py' '*.pyw')
+sources=()
+source_files=()
+test_files=()
+if checks sides "$(native "$logs/listing")" python >"$logs/sides.json" &&
+	checks shell-project sides "$(native "$logs/sides.json")" "$(native "$logs/sides")"; then
+	mapfile -d '' -t sources <"$logs/sides/files"
+	mapfile -d '' -t source_files <"$logs/sides/sources"
+	mapfile -d '' -t test_files <"$logs/sides/tests"
+else
+	failing sides "the sides check failed"
+	finish
+	exit 1
+fi
 ruff_exceptions=$(checks ruff-config)
 if [ -n "$ruff_exceptions" ]; then
 	ruff_config+=(--config "$ruff_exceptions")
 fi
-mapfile -t unused_sources < <(checks without unused "${sources[@]}")
 
 mutants() {
 	plain "$1" | tr '\r' '\n' | grep -oE '(🎉|🙁) [0-9]+' | tail -2 |
@@ -43,7 +56,10 @@ mutants() {
 		awk '{ printf "%s%s %s", s, $2, $1; s = ", " }'
 }
 
+# mutmut keeps a mutant's result while its function is unchanged, even when
+# the tests changed, so each run starts without the last one's mutants.
 mutate() {
+	rm -rf mutants
 	uv run --frozen -q mutmut run || return
 	local remaining
 	remaining=$(uv run --frozen -q mutmut results | checks filter-mutmut)
@@ -59,9 +75,13 @@ measured() {
 }
 
 slop_findings() {
+	if ((${#sources[@]} == 0)); then
+		checks slop </dev/null
+		return
+	fi
 	uvx -q --from "ast-grep-cli==${pins[AST_GREP]}" ast-grep scan \
 		--config "$(native "$standards/slop/sgconfig.yml")" \
-		--json=stream --include-metadata "${sources[@]}" | checks slop
+		--json=stream --include-metadata -- "${sources[@]}" | checks slop
 }
 
 covered() {
@@ -69,6 +89,7 @@ covered() {
 }
 
 exceptions_unit
+workflows_unit
 unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
 unit lint "last 'Found [0-9]+ errors?|All checks passed'" \
@@ -79,12 +100,9 @@ if [ -f uv.lock ]; then
 	if ! grep -qs '^\[tool\.basedpyright\]' pyproject.toml; then
 		# extraPaths makes the project's own package resolve as local code.
 		types_config=$(native "$logs")
-		uv run --no-project -q python -c 'import json, sys, tomllib
-with open(sys.argv[1], "rb") as file:
-    config = tomllib.load(file)["tool"]["basedpyright"]
-print(json.dumps({**config, "extraPaths": sys.argv[2:]}))' \
+		checks basedpyright-config \
 			"$(native "$config")" "$(native "$PWD/src")" "$(native "$PWD")" \
-			>"$logs/pyrightconfig.json"
+			>"$logs/pyrightconfig.json" || exit 2
 	fi
 	unit types "last '[0-9]+ errors?, [0-9]+ warnings?'" \
 		uvx -q "basedpyright@${pins[BASEDPYRIGHT]}" --project "$types_config" \
@@ -101,25 +119,26 @@ print(json.dumps({**config, "extraPaths": sys.argv[2:]}))' \
 			uv run --frozen -q python -m pytest -q
 	fi
 else
-	line types skip "no uv.lock"
+	reported line types skip "no uv.lock"
 	if at_least step; then
-		line test skip "no uv.lock"
+		reported line test skip "no uv.lock"
 	fi
 fi
 unit immutability "last 'Found [0-9]+ issues|All checks passed'" \
 	checks immutability "${sources[@]}"
 unit purity "last 'Found [0-9]+ issues|All checks passed'" \
 	checks purity "${sources[@]}"
-# With no paths, ast-grep scans the working directory.
-if ((${#sources[@]} > 0)); then
-	tools_of[slop]=uvx
-	unit slop "last 'Found [0-9]+ issues|All checks passed'" slop_findings
-fi
+tools_of[slop]=uvx
+unit slop "last 'Found [0-9]+ issues|All checks passed'" slop_findings
 unit structure "last 'Found [0-9]+ issues|All checks passed'" \
 	checks structure "${sources[@]}"
-if ((${#unused_sources[@]} > 0)); then
+if ((${#source_files[@]} > 0)); then
 	unit unused "count ': unused ' findings" \
-		uvx -q --python 3.15 "vulture==${pins[VULTURE]}" "${unused_sources[@]}"
+		checks vulture --side=sources "${sources[@]}"
+fi
+if ((${#test_files[@]} > 0)); then
+	unit unused-tests "count ': unused ' findings" \
+		checks vulture --side=tests "${sources[@]}"
 fi
 if grep -qs "tool.importlinter" pyproject.toml || [ -f .importlinter ]; then
 	imports=(uvx -q --from "import-linter==${pins[IMPORT_LINTER]}" lint-imports)
@@ -133,9 +152,9 @@ lint_imports_command()')
 fi
 if full; then
 	if [ ! -f uv.lock ]; then
-		line mutation skip "no uv.lock"
+		reported line mutation skip "no uv.lock"
 	elif ! dry && ! uv run --frozen -q python -c 'import os; os.fork' 2>/dev/null; then
-		skipped mutation "mutmut needs os.fork (Linux, macOS or WSL)"
+		reported skipped mutation "mutmut needs os.fork" "run it on Linux, macOS or WSL"
 	else
 		unit mutation mutants mutate
 	fi

@@ -7,7 +7,16 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import suites
-from checks.core.cargo import Package, dependencies, owned, workspace
+from checks.core.cargo import (
+    Package,
+    dependencies,
+    owned,
+    read_metadata,
+    workspace,
+)
+from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
+from checks.core.git_index import File, listing
+from checks.core.sides import OTHER, SIDES, Side, side_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -16,31 +25,22 @@ from checks.core.values import (
     operands,
     option,
     options,
-    parse_json,
-    posix,
+    required,
     text,
 )
+lazy from checks.core.shell_data import UnitRecord
 
 VERSION = "1"
 PROJECT = "."
-# A key names the object its note annotates, so it is as long as a SHA-1
-# object name.
-LENGTH = 40
+SHA1_OBJECT_NAME_LENGTH = 40
 PIN = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
-# Files no check reads: a change to them reruns no package.
-DOCS = FrozenList((
+READ_BY_NO_CHECK = FrozenList((
     "**/*.md",
     "docs/**",
     "**/LICENSE*",
     "**/COPYING*",
     ".github/**",
 ))
-
-
-@dataclass(frozen=True, slots=True)
-class File:
-    path: str
-    blob: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,19 +62,9 @@ def key(context: Context, check: str, scope: str, inputs: str) -> str:
         version for name, version in context.tools.items() if name == check
     )
     fields = (context.language, check, scope, context.standards)
-    return digest((*fields, context.toolchain, *tool, inputs))[:LENGTH]
-
-
-def parse_record(record: str) -> File:
-    stat, _, path = record.partition("\t")
-    mode, blob, _stage = stat.split()
-    return File(posix(path), f"{mode} {blob}")
-
-
-def listing(text: str) -> FrozenList[File]:
-    return FrozenList(
-        parse_record(record) for record in text.split("\0") if record
-    )
+    return digest((*fields, context.toolchain, *tool, inputs))[
+        :SHA1_OBJECT_NAME_LENGTH
+    ]
 
 
 def fingerprint(files: Sequence[File]) -> str:
@@ -85,21 +75,32 @@ def any_match(file: str, globs: Sequence[str]) -> bool:
     return any(matches(file, glob) for glob in globs)
 
 
+def read_by_globs(files: Sequence[File], globs: Sequence[str]) -> str:
+    return fingerprint(
+        FrozenList(file for file in files if any_match(file.path, globs))
+    )
+
+
 def package_inputs(
     files: Sequence[File], packages: Sequence[Package]
 ) -> FrozenOrderedDict[str, str]:
-    """Each package's files and its workspace dependencies', with every
-    file outside the packages and the docs, such as Cargo.lock."""
     owners = FrozenOrderedDict(
         (file.path, owned(file.path, packages)) for file in files
     )
     grouped = FrozenOrderedDict(
-        (name, FrozenList(file for file in files if owners[file.path] == name))
+        (
+            name,
+            FrozenList(
+                file for file in files if required(owners, file.path) == name
+            ),
+        )
         for name in ("", *(package.name for package in packages))
     )
     common = fingerprint(
         FrozenList(
-            file for file in grouped[""] if not any_match(file.path, DOCS)
+            file
+            for file in required(grouped, "")
+            if not any_match(file.path, READ_BY_NO_CHECK)
         )
     )
     return FrozenOrderedDict(
@@ -108,7 +109,7 @@ def package_inputs(
             digest((
                 common,
                 *(
-                    fingerprint(grouped[name])
+                    fingerprint(required(grouped, name))
                     for name in dependencies(
                         FrozenOrderedSet((package.name,)), packages
                     )
@@ -120,7 +121,6 @@ def package_inputs(
 
 
 def pins_of(text: str) -> FrozenOrderedDict[str, str]:
-    """The `NAME=version` lines of a tools.env."""
     return FrozenOrderedDict(PIN.findall(text))
 
 
@@ -130,8 +130,6 @@ def suite_inputs(
     packages: Mapping[str, str],
     tools: Sequence[str],
 ) -> str:
-    """The files a suite's triggers name, the inputs of the packages they
-    name, or every file when one names neither, with the pins of its tools."""
     if any(not trigger.paths and not trigger.packages for trigger in triggers):
         return digest((fingerprint(files), *tools))
     globs = FrozenList(glob for trigger in triggers for glob in trigger.paths)
@@ -139,12 +137,100 @@ def suite_inputs(
         name for trigger in triggers for name in trigger.packages
     )
     return digest((
-        fingerprint(
-            FrozenList(file for file in files if any_match(file.path, globs))
-        ),
-        *(packages[name] for name in named),
+        read_by_globs(files, globs),
+        *(required(packages, name) for name in named),
         *tools,
     ))
+
+
+def project_inputs(
+    files: Sequence[File], side: Side | None, shared: Sequence[str]
+) -> str:
+    excluded = OTHER.get(side) if side else None
+    return fingerprint(
+        FrozenList(
+            file
+            for file in files
+            if excluded is None
+            or side_of(file.path) != excluded
+            or any_match(file.path, shared)
+        )
+    )
+
+
+def paths_of(
+    arguments: Sequence[str],
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    return FrozenOrderedDict(
+        (check, FrozenList(globs.split(",")))
+        for check, _, globs in (
+            value.partition("=") for value in options(arguments, "--paths=")
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Sides:
+    sides: FrozenOrderedDict[str, Side]
+    problems: FrozenList[str]
+
+
+def parsed_side(value: str) -> tuple[str, Side | None]:
+    check, _, side = value.partition("=")
+    return check, SIDES.get(side)
+
+
+def side_problem(value: str, projects: Sequence[str]) -> str:
+    option = f"--side={value}"
+    check, _, side = value.partition("=")
+    if side not in SIDES:
+        return (
+            f"{option}: unknown side `{side}`; fix: name `sources` or `tests`"
+        )
+    return outside_project(option, check, projects, "the side")
+
+
+def outside_project(
+    option: str, check: str, projects: Sequence[str], what: str
+) -> str:
+    if check in projects:
+        return ""
+    return (
+        f"{option}: `{check}` is not a check of --project; fix: add it to"
+        f" --project, or remove {what}"
+    )
+
+
+def paths_problems(arguments: Sequence[str]) -> FrozenList[str]:
+    projects = checks_of(arguments, "--project=")
+    return FrozenList(
+        problem
+        for value in options(arguments, "--paths=")
+        for check, _, _ in (value.partition("="),)
+        if (
+            problem := outside_project(
+                f"--paths={value}", check, projects, "the paths"
+            )
+        )
+    )
+
+
+def sides_of(arguments: Sequence[str]) -> Sides:
+    projects = checks_of(arguments, "--project=")
+    values = options(arguments, "--side=")
+    sides: FrozenOrderedDict[str, Side] = FrozenOrderedDict({
+        check: side
+        for check, side in map(parsed_side, values)
+        if side and check in projects
+    })
+    return Sides(
+        sides,
+        FrozenList(
+            problem
+            for value in values
+            if (problem := side_problem(value, projects))
+        ),
+    )
 
 
 def checks_of(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
@@ -160,14 +246,16 @@ def described(arguments: Sequence[str], inputs: Inputs) -> FrozenList[Package]:
     metadata = option(arguments, "--metadata=")
     if not metadata:
         return FrozenList()
-    return workspace(parse_json(inputs.texts.get(metadata)))
+    return workspace(read_metadata(inputs.texts.get(metadata)))
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    _, _, listed, *_ = operands(arguments)
     return Request(
         FrozenList((
-            operands(arguments)[2],
+            listed,
             suites.SUITES,
+            EXCEPTIONS,
             *options(arguments, "--metadata="),
             *options(arguments, "--pins="),
         ))
@@ -189,32 +277,53 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     files = listing(text(inputs.texts, listed))
     packages = described(arguments, inputs)
-    whole = fingerprint(files)
+    sides = sides_of(arguments)
+    paths = paths_of(arguments)
+    stray = paths_problems(arguments)
+    shared = FrozenList(
+        entry.path for entry in named(exceptions_in(inputs).entries)
+    )
     scoped = package_inputs(files, packages)
-    names = FrozenList(package.name for package in packages)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
     loaded = suites.load(
-        inputs.texts.get(suites.SUITES), language, names, FrozenList(pins)
+        inputs.texts.get(suites.SUITES),
+        language,
+        FrozenList(package.name for package in packages),
+        FrozenList(pins),
     )
     chosen = FrozenList(
         (suite, triggers)
         for suite in loaded.entries
         if (triggers := suites.active(suite, tier))
     )
-    return Outcome(
-        FrozenList((
-            *(
-                f"unit\t{check}\t{PROJECT}\t{key(context, check, PROJECT, whole)}"
-                for check in checks_of(arguments, "--project=")
-            ),
-            *(
-                f"unit\t{check}\t{name}\t{key(context, check, name, inputs)}"
-                for check in checks_of(arguments, "--package=")
-                for name, inputs in scoped.items()
-            ),
-            *(
-                f"unit\tsuite\t{suite.name}\t"
-                + key(
+    records: FrozenList[UnitRecord] = FrozenList((
+        *(
+            (
+                "unit",
+                check,
+                PROJECT,
+                key(
+                    context,
+                    check,
+                    PROJECT,
+                    read_by_globs(files, globs)
+                    if (globs := paths.get(check)) is not None
+                    else project_inputs(files, sides.sides.get(check), shared),
+                ),
+            )
+            for check in checks_of(arguments, "--project=")
+        ),
+        *(
+            ("unit", check, name, key(context, check, name, inputs))
+            for check in checks_of(arguments, "--package=")
+            for name, inputs in scoped.items()
+        ),
+        *(
+            (
+                "unit",
+                "suite",
+                suite.name,
+                key(
                     context,
                     f"suite {suite.command}",
                     suite.name,
@@ -223,15 +332,21 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                         files,
                         scoped,
                         FrozenList(
-                            f"{tool}={pins[tool]}" for tool in suite.tools
+                            f"{tool}={required(pins, tool)}"
+                            for tool in suite.tools
                         ),
                     ),
-                )
-                for suite, triggers in chosen
-            ),
-            *(f"package\t{name}" for name in names),
-            *(f"suite\t{suite.name}\t{suite.command}" for suite, _ in chosen),
-            *(f"problem\t{problem}" for problem in loaded.problems),
-        )),
-        1 if loaded.problems else 0,
+                ),
+            )
+            for suite, triggers in chosen
+        ),
+        *(("package", package.name) for package in packages),
+        *(("suite", suite.name, suite.command) for suite, _ in chosen),
+        *(("problem", problem) for problem in loaded.problems),
+        *(("problem", problem) for problem in sides.problems),
+        *(("problem", problem) for problem in stray),
+    ))
+    return Outcome(
+        FrozenList((json.dumps(records),)),
+        1 if loaded.problems or sides.problems or stray else 0,
     )

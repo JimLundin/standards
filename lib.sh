@@ -1,11 +1,12 @@
-logs=$(mktemp -d)
 home=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 failed=()
-tier=step
+tier=commit
 project=.
 lookup=1
 verify=
 affected=
+picked=
+only_suite=
 outcome=
 suffix=
 keyed=
@@ -34,6 +35,15 @@ line() {
 	else
 		printf '%-20s %-5s %s\n' "$1" "$2" "$3" | tee -a "$logs/summary.txt"
 	fi
+}
+
+failing() {
+	line "$1" FAIL "$2"
+	failed+=("$1")
+}
+
+reported() {
+	! chosen "$2" || "$@"
 }
 
 plain() {
@@ -65,15 +75,18 @@ totals() {
 	plain "$1" | awk '/^Total/ { printf "%s files, %s code, %s comments, %s complexity", $2, $6, $5, $7 }'
 }
 
-# A unit that can't run, such as one whose tool isn't installed, is skipped;
-# in CI (`CI` set, as GitHub Actions sets it) it fails, so CI passes no tree
-# with a unit it didn't run.
+in_ci() {
+	[ -n "${CI:-}" ] && [ "$CI" != false ]
+}
+
+# A unit that can't run, such as one whose tool isn't installed, is skipped,
+# naming what's wrong second and the fix third; in CI it fails, so CI passes
+# no tree with a unit it didn't run.
 skipped() {
-	if [ -n "${CI:-}" ] && [ "$CI" != false ]; then
-		line "$1" FAIL "$2; CI runs every unit"
-		failed+=("$1")
+	if in_ci; then
+		failing "$1" "$2; fix: $3 in CI, which runs every unit"
 	else
-		line "$1" skip "$2"
+		line "$1" skip "$2; fix: $3, or leave the unit to CI, which runs every unit"
 	fi
 }
 
@@ -88,7 +101,7 @@ needs() {
 	if dry || command -v "$1" >/dev/null; then
 		return 0
 	fi
-	skipped "$2" "$1 not installed"
+	skipped "$2" "$1 not installed" "install $1"
 	return 1
 }
 
@@ -104,7 +117,7 @@ step() {
 	fi
 	log="$logs/$name.log"
 	outcome=ok
-	"$@" >"$log" 2>&1 || {
+	("$@") >"$log" 2>&1 || {
 		outcome=FAIL
 		failed+=("$name")
 	}
@@ -139,8 +152,10 @@ arguments() {
 		--no-cache) lookup= ;;
 		--verify) verify=1 ;;
 		--affected) affected=1 ;;
+		--checks=*) picked=",${1#--checks=}," ;;
+		--suite=*) only_suite=${1#--suite=} ;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -155,6 +170,14 @@ arguments() {
 		echo "--verify and --affected are two dry runs; pick one" >&2
 		exit 2
 	fi
+	if at_least step && ! dry && ! in_ci && [ "${STANDARDS_LOCAL_TIERS:-}" != 1 ]; then
+		echo "$tier runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows" >&2
+		exit 2
+	fi
+}
+
+chosen() {
+	[ -z "$picked" ] || [[ $picked == *",$1,"* ]]
 }
 
 at_least() {
@@ -210,6 +233,23 @@ listing() {
 	staged . ls-files -s -z -- . >"$1"
 }
 
+listed() {
+	local entry path pattern
+	while IFS= read -r -d '' entry; do
+		path=${entry#*$'\t'}
+		for pattern in "${@:-*}"; do
+			case $path in
+			$pattern)
+				echo "$path"
+				break
+				;;
+			esac
+		done
+	done <"$logs/listing"
+}
+
+workflow_globs=('.github/workflows/*.yml' '.github/workflows/*.yaml')
+workflow_files=()
 declare -A pins=()
 while IFS='=' read -r name value; do
 	[[ $name =~ ^[A-Z_]+$ ]] && pins[$name]=$value
@@ -234,9 +274,9 @@ pinned() {
 
 begin() {
 	language=$1
+	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	mapfile -t tracked < <(git ls-files)
 	checks notes fetch
 	[ -n "$lookup" ] || return 0
 	local key
@@ -251,45 +291,58 @@ begin() {
 # as the toolchain, and lists the workspace's packages and the tier's
 # suites. Out of git, every unit runs and none is recorded.
 units() {
-	local kind first second
-	unit_arguments=("$@")
-	rekey || return
-	while IFS=$'\t' read -r kind first second; do
-		case $kind in
-		package) members+=("$first") ;;
-		suite)
-			suite_names+=("$first")
-			suite_commands+=("$second")
-			;;
-		problem)
-			line suites FAIL "$first"
-			failed+=(suites)
-			;;
+	local argument name names=() known=,
+	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/**,exceptions.toml"
+		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
+	for argument in "${unit_arguments[@]}"; do
+		case $argument in
+		--project=* | --package=*) known+="${argument#*=}," ;;
 		esac
-	done <"$logs/units.txt"
+	done
+	[ -z "$picked" ] || IFS=, read -r -a names <<<"${picked:1:-1}"
+	for name in "${names[@]}"; do
+		if [[ $known != *",$name,"* ]]; then
+			echo "--checks names $name, which is no check of $language; use one of ${known:1:-1}" >&2
+			exit 2
+		fi
+	done
+	rekey initial
 }
 
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
-	local kind first second key
+	local index problem status=0 initial=${1:-}
+	local -a check_names=() scopes=() unit_keys=() problems=()
 	keyed=1
+	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
 		keyed=
 		: >"$logs/listing"
 	}
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
-		"${unit_arguments[@]}" >"$logs/units.txt"
-	if [ ! -s "$logs/units.txt" ]; then
-		line units FAIL "the units check failed"
-		failed+=(units)
+		"${unit_arguments[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
+		"$(native "$logs/units")" 2>>"$logs/units.log"; then
+		failing units "the units check failed; fix: read $(native "$logs/units.log")"
 		keyed=
 		return 1
 	fi
-	keys=()
-	while IFS=$'\t' read -r kind first second key; do
-		[ "$kind" != unit ] || keys["$first $second"]=$key
-	done <"$logs/units.txt"
+	mapfile -d '' -t check_names <"$logs/units/checks"
+	mapfile -d '' -t scopes <"$logs/units/scopes"
+	mapfile -d '' -t unit_keys <"$logs/units/keys"
+	for index in "${!check_names[@]}"; do
+		keys["${check_names[index]} ${scopes[index]}"]=${unit_keys[index]}
+	done
+	if [ -n "$initial" ]; then
+		mapfile -d '' -t members <"$logs/units/packages"
+		mapfile -d '' -t suite_names <"$logs/units/suite-names"
+		mapfile -d '' -t suite_commands <"$logs/units/suite-commands"
+		mapfile -d '' -t problems <"$logs/units/problems"
+		for problem in "${problems[@]}"; do
+			failing suites "$problem"
+		done
+	fi
 }
 
 known() {
@@ -298,13 +351,17 @@ known() {
 
 # Verifying, fails the unit named second for each of the check's scopes,
 # which have no recorded pass, naming the key, and is true; it runs nothing.
+# Each such scope also gets a line `missing <scope> <unit> <key>`, with `-`
+# for an absent key, which the README names as the interface a queue reads.
 unproven() {
-	local check=$1 name=$2 scope
+	local check=$1 name=$2 scope key
 	shift 2
 	[ -n "$verify" ] || return 1
 	(($# > 0)) || return 0
 	for scope; do
-		line "$name" FAIL "no recorded pass of $scope under ${keys["$check $scope"]:-no key}"
+		key=${keys["$check $scope"]:-}
+		line "$name" FAIL "no recorded pass of $scope under ${key:-no key}"
+		printf 'missing %s %s %s\n' "$scope" "$name" "${key:--}"
 	done
 	failed+=("$name")
 }
@@ -339,7 +396,7 @@ remember() {
 
 # A check of the whole project.
 unit() {
-	[ -z "$affected" ] || return 0
+	[ -z "$affected" ] && chosen "$1" || return 0
 	if known "$1" .; then
 		line "$1" ok "passed (recorded)"
 		return
@@ -361,6 +418,7 @@ batch() {
 	local -a passing
 	shift 3
 	selected=()
+	chosen "$check" || return 0
 	for scope; do
 		known "$check" "$scope" || selected+=("$scope")
 	done
@@ -392,14 +450,20 @@ batch() {
 # A suite runs with the pinned Python first on PATH, so its python3 is the
 # one its key names.
 suites() {
-	local index name program words python
+	local index name program words python found=
 	if python=$(readlink -f "$(uv python find --no-project "$UV_PYTHON" 2>/dev/null)") && [ -n "$python" ]; then
 		local -x PATH="${python%/*}:$PATH"
 	fi
 	for index in "${!suite_names[@]}"; do
 		name=${suite_names[index]}
+		[ -z "$only_suite" ] || [ "$name" = "$only_suite" ] || continue
+		found=1
 		if known suite "$name"; then
 			line "$name" ok "passed (recorded)"
+			continue
+		fi
+		if [ -n "$affected" ]; then
+			echo "$name"
 			continue
 		fi
 		unproven suite "$name" "$name" && continue
@@ -413,19 +477,59 @@ suites() {
 		ok | flaky) remember suite "$name" ;;
 		esac
 	done
+	if [ -n "$only_suite" ] && [ -z "$found" ]; then
+		failing suites "no suite $only_suite at $tier; fix: name a suite of checks.toml that $tier runs"
+	fi
 }
 
 # A release adds a version of scc to the keys of the volume unit and of
 # jscpd to the duplication unit's.
 release_versions() {
 	full || return 0
-	pinned SCC scc "go install github.com/boyter/scc/v3@v{}" scc --version
+	pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
 	versions+=("--tool=duplication=${pins[JSCPD]}" "--tool=volume=${pins[SCC]}")
 }
 
+policy() {
+	local files=("${tracked[@]}") ignored
+	((${#files[@]} > 0)) || mapfile -t files < <(listed)
+	mapfile -t ignored < <(git ls-files -ci --exclude-standard)
+	checks policy "$language" "$(native "$home")" "$@" \
+		"${ignored[@]/#/--ignored=}" "${files[@]}"
+}
+
+# The exceptions unit runs policy, or the language's command named first,
+# which runs policy with the options it needs.
 exceptions_unit() {
-	unit exceptions "last 'Found [0-9]+ issues|All checks passed'" \
-		checks policy "$language" "$(native "$home")" "${tracked[@]}"
+	unit exceptions "last 'Found [0-9]+ issues|All checks passed'" "${1:-policy}"
+}
+
+fetched() {
+	uvx -q --from "$1-py==$2" "$1" --version >/dev/null 2>&1 && return
+	echo "$1 $2 not fetched from https://pypi.org/project/$1-py/$2/"
+	return 1
+}
+
+actionlint_run() {
+	local status=0
+	fetched actionlint "${pins[ACTIONLINT]}" && fetched shellcheck "${pins[SHELLCHECK]}" || return
+	: >"$logs/actionlint.yaml"
+	uvx -q --from "actionlint-py==${pins[ACTIONLINT]}" --with "shellcheck-py==${pins[SHELLCHECK]}" \
+		actionlint -config-file "$(native "$logs/actionlint.yaml")" -shellcheck=shellcheck -pyflakes= \
+		-format '{{range $err := .}}{{json $err}}\n{{end}}' \
+		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
+	((status <= 1)) || return "$status"
+	checks workflows <"$logs/actionlint.jsonl"
+}
+
+workflows_unit() {
+	mapfile -t workflow_files < <(listed "${workflow_globs[@]}")
+	if ((${#workflow_files[@]} == 0)); then
+		reported line workflows skip "no workflows in .github/workflows"
+		return
+	fi
+	unit workflows "last 'Found [0-9]+ issues|All checks passed|[a-z]+ [0-9.]+ not fetched from .*'" \
+		actionlint_run
 }
 
 # The duplication and volume units of a release, over jscpd's formats and
@@ -446,18 +550,14 @@ list_affected() {
 	for member in "${members[@]}"; do
 		[ -z "${affected_packages[$member]:-}" ] || echo "$member"
 	done
-	((${#failed[@]} == 0))
 }
 
 finish() {
-	if [ -n "$affected" ]; then
-		list_affected
-		return
-	fi
+	[ -z "$affected" ] || list_affected
 	suites
 	if [ -n "$wrote" ] && ! checks notes push; then
 		line notes - "passes not pushed to origin"
 	fi
-	echo "tier: $tier, logs: $(native "$logs")"
+	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
 	((${#failed[@]} == 0))
 }

@@ -1,4 +1,4 @@
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
 import pytest
 from hypothesis import given
@@ -6,25 +6,17 @@ from hypothesis import strategies as st
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.core.values import (
-    EMPTY,
     Inputs,
     Outcome,
     Request,
     absolute,
-    entries,
-    lookup,
     matches,
     normalized,
     operands,
     option,
     options,
-    parse_json,
-    parse_toml,
     posix,
-    required_integer,
-    strings,
     summarized,
-    table,
     text,
 )
 
@@ -37,65 +29,6 @@ def test_defaults_are_empty() -> None:
     assert Outcome() == Outcome(FrozenList(), 0, FrozenOrderedDict())
 
 
-def test_table_accepts_only_mappings() -> None:
-    assert table({"a": 1}) == {"a": 1}
-    assert table([("a", 1)]) is EMPTY
-    assert table(None) is EMPTY
-
-
-def test_entries_and_strings_read_lists() -> None:
-    assert entries([1, "a"]) == (1, "a")
-    assert isinstance(entries([1]), FrozenList)
-    assert entries((1,)) == ()
-    assert strings(["a", 1, "b"]) == ("a", "b")
-    assert strings("a") == ()
-
-
-def test_required_integer_reads_an_int_field() -> None:
-    assert required_integer({"line": 7}, "line") == 7
-
-
-def test_required_integer_follows_a_dotted_path() -> None:
-    record = {"range": {"start": {"line": 7}}}
-    assert required_integer(record, "range.start.line") == 7
-
-
-@pytest.mark.parametrize(
-    "record",
-    [
-        {},
-        {"range": {}},
-        {"range": {"start": {"line": "7"}}},
-        {"range": {"start": {"line": None}}},
-        {"range": {"start": {"line": True}}},
-    ],
-)
-def test_required_integer_names_a_field_that_is_not_an_int(
-    record: Mapping[str, object],
-) -> None:
-    with pytest.raises(ValueError, match=r"`range\.start\.line`"):
-        _ = required_integer(record, "range.start.line")
-
-
-def test_lookup_follows_dotted_keys() -> None:
-    data = {"tool": {"ruff": {"lint": 1}}}
-    assert lookup(data, "tool.ruff.lint") == 1
-    assert lookup(data, "tool.missing.lint") is None
-    assert lookup(data, "tool") == {"ruff": {"lint": 1}}
-
-
-def test_parse_toml() -> None:
-    assert parse_toml(None) is EMPTY
-    assert parse_toml("a = 1\n") == {"a": 1}
-
-
-def test_parse_json() -> None:
-    assert parse_json(None) is EMPTY
-    assert parse_json('{"a": 1}') == {"a": 1}
-    assert parse_json("[1]") is EMPTY
-    assert parse_json("{") is EMPTY
-
-
 def test_matches_uses_full_path_globs() -> None:
     assert matches("src/a/b.py", "src/**")
     assert matches("src/a.py", "src/*.py")
@@ -105,9 +38,9 @@ def test_matches_uses_full_path_globs() -> None:
 
 def test_posix_and_absolute() -> None:
     assert posix("a\\b\\c") == "a/b/c"
-    assert absolute("biome.json", "C:\\work") == "C:/work/biome.json"
-    assert absolute("C:\\x\\biome.json", "/home") == "C:/x/biome.json"
-    assert absolute("/etc/biome.json", "/home") == "/etc/biome.json"
+    assert absolute("knip.json", "C:\\work") == "C:/work/knip.json"
+    assert absolute("C:\\x\\knip.json", "/home") == "C:/x/knip.json"
+    assert absolute("/etc/knip.json", "/home") == "/etc/knip.json"
     assert absolute("d:/x", "/home") == "d:/x"
     assert absolute("ab:/x", "/home") == "/home/ab:/x"
 

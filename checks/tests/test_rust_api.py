@@ -4,15 +4,20 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.cargo import read_metadata
 from checks.core.rust_api import documents, request, run
-from checks.core.values import Inputs, Request, parse_json
-from tests.helpers import entry
+from checks.core.values import Inputs, Request
+from tests.helpers import assert_findings_name_the_fix, entry
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-ONLY_DATA = "; the core's public API takes only data"
-PATHS = json.dumps({
+ONLY_DATA = (
+    "; fix: take the plain values it would give, and keep the trait, closure"
+    " or future in the shell, or, if it can't apply, an `api` exception with"
+    " its reason"
+)
+PATHS = FrozenOrderedDict({
     "1": {"path": ["demo", "Store"], "crate_id": 0},
     "2": {"path": ["core", "clone", "Clone"], "crate_id": 1},
     "3": {"path": ["core", "ops", "function", "Fn"], "crate_id": 1},
@@ -25,30 +30,29 @@ PATHS = json.dumps({
 })
 
 
-def pointer() -> object:
-    return {"function_pointer": dict[str, object]()}
+POINTER: dict[str, object] = {"function_pointer": {}}
 
 
 def bound(trait: str, path: str = "", args: object = None) -> object:
-    return {"trait_bound": {"trait": {"id": trait, "path": path, "args": args}}}
+    return dict(trait_bound=dict(trait=dict(id=trait, path=path, args=args)))
 
 
 def dyn(*traits: str) -> object:
-    return {
-        "dyn_trait": {"traits": [{"trait": {"id": trait}} for trait in traits]}
-    }
+    return dict(
+        dyn_trait=dict(traits=[dict(trait=dict(id=trait)) for trait in traits])
+    )
 
 
 def generics(*params: object, where: Sequence[object] = ()) -> object:
-    return {"params": list(params), "where_predicates": list(where)}
+    return dict(params=list(params), where_predicates=list(where))
 
 
 def param(name: str, *bounds: object) -> object:
-    return {"name": name, "kind": {"type": {"bounds": list(bounds)}}}
+    return dict(name=name, kind=dict(type=dict(bounds=list(bounds))))
 
 
 def span(line: int, filename: str = "core/src/lib.rs") -> object:
-    return {"filename": filename, "begin": [line, 1]}
+    return dict(filename=filename, begin=[line, 1])
 
 
 def function(
@@ -59,22 +63,17 @@ def function(
     *,
     is_async: bool = False,
 ) -> object:
-    signature = {"inputs": [["x", kind] for kind in inputs], "output": dyn()}
-    details = {
-        "sig": signature,
-        "generics": types or generics(),
-        "header": {"is_async": is_async},
-    }
-    return {
-        "crate_id": 0,
-        "name": name,
-        "span": at,
-        "inner": {"function": details},
-    }
+    signature = dict(inputs=[["x", kind] for kind in inputs], output=dyn())
+    details = dict(
+        sig=signature,
+        generics=types or generics(),
+        header=dict(is_async=is_async),
+    )
+    return dict(crate_id=0, name=name, span=at, inner=dict(function=details))
 
 
 def item(name: str | None, line: int, **inner: object) -> object:
-    return {"crate_id": 0, "name": name, "span": span(line), "inner": inner}
+    return dict(crate_id=0, name=name, span=span(line), inner=inner)
 
 
 def implementation(
@@ -88,11 +87,9 @@ def implementation(
 
 
 def document(index: Mapping[str, object], version: int = 61) -> str:
-    return json.dumps({
-        "format_version": version,
-        "index": dict(index),
-        "paths": parse_json(PATHS),
-    })
+    return json.dumps(
+        dict(format_version=version, index=dict(index), paths=dict(PATHS))
+    )
 
 
 METADATA = json.dumps({
@@ -117,11 +114,13 @@ def check(
         DOC: document(index, version),
         "exceptions.toml": exceptions,
     })
-    return run(("m.json", "demo-core"), Inputs(texts)).lines
+    outcome = run(("m.json", "demo-core"), Inputs(texts))
+    assert_findings_name_the_fix(outcome)
+    return outcome.lines
 
 
 def test_documents_for_the_named_library_packages() -> None:
-    assert documents(parse_json(METADATA), ("demo-core", "io", "app")) == (
+    assert documents(read_metadata(METADATA), ("demo-core", "io", "app")) == (
         DOC,
         "C:/work/target/doc/io.json",
     )
@@ -138,70 +137,68 @@ def test_request_reads_the_exceptions_and_metadata_first() -> None:
 
 
 def test_data_only_api_passes() -> None:
-    vector = {
-        "resolved_path": {
-            "path": "Vec",
-            "args": {
-                "angle_bracketed": {"args": [{"type": {"primitive": "u8"}}]}
-            },
-        }
-    }
+    vector = dict(
+        resolved_path=dict(
+            path="Vec",
+            args=dict(
+                angle_bracketed=dict(args=[dict(type=dict(primitive="u8"))])
+            ),
+        )
+    )
     index = {
         "10": function("plain", span(3), [vector]),
         "11": function(
             "cloned",
             span(4),
-            [{"generic": "T"}],
+            [dict(generic="T")],
             generics(param("T", bound("2"))),
         ),
-        "12": {
-            "crate_id": 1,
-            "name": "foreign",
-            "inner": {"function": {"header": {"is_async": True}}},
-        },
+        "12": dict(
+            crate_id=1,
+            name="foreign",
+            inner=dict(function=dict(header=dict(is_async=True))),
+        ),
     }
     assert check(index) == ("All checks passed",)
 
 
 def test_every_way_to_hand_the_core_an_effect() -> None:
-    callback = {
-        "impl_trait": [
-            bound("3", args={"parenthesized": {"inputs": [pointer()]}})
-        ]
-    }
-    lines_bound = {"bound_predicate": {"bounds": [bound("4")]}}
+    callback = dict(
+        impl_trait=[bound("3", args=dict(parenthesized=dict(inputs=[POINTER])))]
+    )
+    lines_bound = dict(bound_predicate=dict(bounds=[bound("4")]))
     index = {
         "20": function(
             "port",
             span(5),
-            [{"generic": "S"}],
+            [dict(generic="S")],
             generics(param("S", bound("1"))),
         ),
         "21": function(
-            "dyn_port", span(6), [{"borrowed_ref": {"type": dyn("1", "2")}}]
+            "dyn_port", span(6), [dict(borrowed_ref=dict(type=dyn("1", "2")))]
         ),
         "22": function("callback", span(7), [callback]),
-        "23": function("pointer", span(8), [pointer()]),
+        "23": function("pointer", span(8), [POINTER]),
         "24": function("later", span(9), is_async=True),
         "25": function("lines", span(10), (), generics(where=[lines_bound])),
         "26": function(
-            "unknown", span(11), [{"impl_trait": [bound("99", path="Mystery")]}]
+            "unknown",
+            span(11),
+            [dict(impl_trait=[bound("99", path="Mystery")])],
         ),
         "27": function(
-            "odd", span(12), [{"impl_trait": [bound("9", path="Odd")]}]
+            "odd", span(12), [dict(impl_trait=[bound("9", path="Odd")])]
         ),
-        "30": item("clock", 13, struct_field=pointer()),
+        "30": item("clock", 13, struct_field=POINTER),
         "31": item(
-            "Engine", 14, struct={"generics": generics(param("S", bound("1")))}
+            "Engine", 14, struct=dict(generics=generics(param("S", bound("1"))))
         ),
-        "32": {
-            "crate_id": 0,
-            "name": "Clock",
-            "span": span(2, "core/src/types.rs"),
-            "inner": {
-                "type_alias": {"generics": generics(), "type": pointer()}
-            },
-        },
+        "32": dict(
+            crate_id=0,
+            name="Clock",
+            span=span(2, "core/src/types.rs"),
+            inner=dict(type_alias=dict(generics=generics(), type=POINTER)),
+        ),
     }
     assert check(index) == (
         f"core/src/lib.rs:5: `port` is bounded by `demo::Store`{ONLY_DATA}",
@@ -221,10 +218,10 @@ def test_every_way_to_hand_the_core_an_effect() -> None:
 
 
 def test_impls() -> None:
-    boxed_fn = {"angle_bracketed": {"args": [{"type": dyn("3")}]}}
+    boxed_fn = dict(angle_bracketed=dict(args=[dict(type=dyn("3"))]))
     index = {
-        "1": item("Store", 19, trait={"generics": generics()}),
-        "40": implementation(20, ("41",), trait={"id": "5", "args": boxed_fn}),
+        "1": item("Store", 19, trait=dict(generics=generics())),
+        "40": implementation(20, ("41",), trait=dict(id="5", args=boxed_fn)),
         "41": function("from", span(21), [dyn()]),
         "42": implementation(22, generics=generics(param("I", bound("4")))),
         "43": implementation(
@@ -233,21 +230,20 @@ def test_impls() -> None:
             is_synthetic=True,
             generics=generics(param("T", bound("4"))),
         ),
-        "44": function("synthetic_method", span(24), [pointer()]),
+        "44": function("synthetic_method", span(24), [POINTER]),
         "45": implementation(
             25,
             ("46",),
-            blanket_impl={"generic": "T"},
+            blanket_impl=dict(generic="T"),
             generics=generics(param("T", bound("4"))),
         ),
-        "46": function("blanket_method", span(26), [pointer()]),
-        "47": implementation(27, ("48",), trait={"id": "1"}),
-        "48": function("load", span(28), [pointer()]),
-        "50": {
-            "crate_id": 1,
-            "inner": {"impl": {"trait": {"id": "2"}, "items": ["51"]}},
-        },
-        "51": function("not_foreign_impl_member", span(29), [pointer()]),
+        "46": function("blanket_method", span(26), [POINTER]),
+        "47": implementation(27, ("48",), trait=dict(id="1")),
+        "48": function("load", span(28), [POINTER]),
+        "50": dict(
+            crate_id=1, inner=dict(impl=dict(trait=dict(id="2"), items=["51"]))
+        ),
+        "51": function("not_foreign_impl_member", span(29), [POINTER]),
     }
     assert check(index) == (
         f"core/src/lib.rs:20: `impl` takes a trait object `dyn core::ops::function::Fn`{ONLY_DATA}",
@@ -260,10 +256,10 @@ def test_impls() -> None:
 
 def test_findings_are_deduplicated_and_sorted() -> None:
     index = {
-        "60": function("z", span(1, "b.rs"), [pointer(), pointer()]),
-        "61": function("a", span(9), [pointer()]),
-        "62": function("b", span(3), [pointer()]),
-        "63": function("y", span(3), [pointer()]),
+        "60": function("z", span(1, "b.rs"), [POINTER, POINTER]),
+        "61": function("a", span(9), [POINTER]),
+        "62": function("b", span(3), [POINTER]),
+        "63": function("y", span(3), [POINTER]),
     }
     assert check(index)[:-1] == (
         f"b.rs:1: `z` takes a function pointer{ONLY_DATA}",
@@ -274,20 +270,20 @@ def test_findings_are_deduplicated_and_sorted() -> None:
 
 
 def test_missing_spans_and_names() -> None:
-    index: Mapping[str, object] = {
-        "70": {"crate_id": 0, "inner": {"struct_field": pointer()}},
-        "71": {
-            "crate_id": 0,
-            "name": "x",
-            "span": {"filename": "a.rs", "begin": ["1"]},
-            "inner": {"struct_field": pointer()},
-        },
-        "72": {
-            "crate_id": 0,
-            "name": "y",
-            "span": {"filename": "a.rs", "begin": []},
-            "inner": {"struct_field": pointer()},
-        },
+    index = {
+        "70": dict(crate_id=0, inner=dict(struct_field=POINTER)),
+        "71": dict(
+            crate_id=0,
+            name="x",
+            span=dict(filename="a.rs", begin=["1"]),
+            inner=dict(struct_field=POINTER),
+        ),
+        "72": dict(
+            crate_id=0,
+            name="y",
+            span=dict(filename="a.rs", begin=[]),
+            inner=dict(struct_field=POINTER),
+        ),
     }
     assert check(index)[:-1] == (
         f"?:0: `impl` takes a function pointer{ONLY_DATA}",
@@ -297,8 +293,8 @@ def test_missing_spans_and_names() -> None:
 
 
 EXCEPTED_INDEX = FrozenOrderedDict({
-    "80": function("a", span(1), [pointer()]),
-    "81": function("b", span(2, "core/src/other.rs"), [pointer()]),
+    "80": function("a", span(1), [POINTER]),
+    "81": function("b", span(2, "core/src/other.rs"), [POINTER]),
 })
 
 
@@ -327,6 +323,6 @@ def test_no_exceptions_file_covers_nothing() -> None:
 
 def test_untested_format() -> None:
     assert check({}, version=62) == (
-        f"rust_api.py:0: rustdoc JSON format 62 is untested; check rust_api.py against it and add it to FORMATS{ONLY_DATA}",
+        "rustdoc.py:0: rustdoc JSON format 62 is untested; fix: check rustdoc.py against it and add 62 to FORMATS",
         "Found 1 issues",
     )

@@ -1,21 +1,23 @@
-"""lib.sh in fixture workspaces: a git project whose origin is a bare
-repository beside it, so recorded passes go nowhere else."""
-
 import json
+import os
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
+lazy from pathlib import Path
 
 import pytest
 from ordered import FrozenList
 
 from checks.core.units import pins_of
+from checks.core.values import required
+from tests.helpers import STANDARDS, assert_names_the_fix, entry
 
-STANDARDS = Path(__file__).resolve().parents[2]
 MISSING = "no-such-tool-of-the-standards"
-# A check script of two project units: one that runs and appends to the
-# marker, and one whose tool isn't installed; and the project's suites.
+SKIPPED = (
+    f"skip {MISSING} not installed; fix: install {MISSING}, or leave the unit"
+    " to CI, which runs every unit"
+)
+FAILED_IN_CI = f"FAIL {MISSING} not installed; fix: install {MISSING} in CI, which runs every unit"
 DRIVER = f"""\
 set -uo pipefail
 PATH="$ROOT/bin:$PATH"
@@ -23,9 +25,10 @@ source "$STANDARDS/lib.sh"
 arguments "$@"
 cd "$project" || exit 2
 begin python
+[ -z "${{BUILD:-}}" ] || source "$STANDARDS/rust/build.sh"
 units --toolchain=fixture --project=present,absent
 tools_of[present]=$PRESENT_TOOL
-unit present ending bash -c 'echo ran >>"$MARKER"; [ -z "${{REWRITE:-}}" ] || echo x >>"$REWRITE"'
+unit present ending bash -c '[ -z "${{HOLD:-}}" ] || read -r _ <"$HOLD"; [ -z "${{LINGER:-}}" ] || {{ sleep infinity & echo $! >"$LINGER"; }}; echo ran >>"$MARKER"; [ -z "${{REWRITE:-}}" ] || echo x >>"$REWRITE"'
 if [ -z "${{ONLY_PRESENT:-}}" ]; then
 	unit absent ending {MISSING}
 fi
@@ -44,6 +47,7 @@ tier = "commit"
 class Run:
     status: int
     lines: FrozenList[str]
+    errors: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +63,42 @@ class Workspace:
         present_tool: str = "bash",
         more: Sequence[str] = (),
     ) -> Run:
+        done = subprocess.run(
+            self.command(
+                arguments,
+                ci=ci,
+                only_present=only_present,
+                present_tool=present_tool,
+                more=more,
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return Run(
+            done.returncode, FrozenList(done.stdout.splitlines()), done.stderr
+        )
+
+    def start_commit_in_own_group(self, *more: str) -> subprocess.Popen[str]:
+        return subprocess.Popen(
+            self.command(
+                ("commit", "--no-cache"), only_present=True, more=more
+            ),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+
+    def command(
+        self,
+        arguments: Sequence[str],
+        *,
+        ci: bool = False,
+        only_present: bool = False,
+        present_tool: str = "bash",
+        more: Sequence[str] = (),
+    ) -> FrozenList[str]:
         settings = (
             f"STANDARDS={STANDARDS}",
             f"STANDARDS_CACHE={self.root / 'cache'}",
@@ -69,22 +109,23 @@ class Workspace:
             *(("ONLY_PRESENT=1",) if only_present else ()),
             *more,
         )
-        done = subprocess.run(
-            (
-                "env",
-                "-u",
-                "CI",
-                *settings,
-                "bash",
-                str(self.root / "driver.sh"),
-                *arguments,
-                str(self.project),
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return Run(done.returncode, FrozenList(done.stdout.splitlines()))
+        return FrozenList((
+            "env",
+            "-u",
+            "CI",
+            "-u",
+            "STANDARDS_LOCAL_TIERS",
+            *settings,
+            "bash",
+            str(self.root / "driver.sh"),
+            *arguments,
+            str(self.project),
+        ))
+
+    def holding_fifo(self, name: str) -> tuple[Path, str]:
+        fifo = self.root / name
+        os.mkfifo(fifo)
+        return fifo, f"HOLD={fifo}"
 
     def runs(self) -> int:
         marker = self.root / "marker"
@@ -135,16 +176,17 @@ def test_a_unit_whose_tool_is_missing_is_skipped_outside_ci(
 ) -> None:
     run = workspace.run("commit")
     assert run.status == 0
-    assert outcome(run, "absent") == (f"skip {MISSING} not installed",)
-    assert outcome(run, "absent-suite") == (f"skip {MISSING} not installed",)
+    assert outcome(run, "absent") == (SKIPPED,)
+    assert outcome(run, "absent-suite") == (SKIPPED,)
+    assert_names_the_fix(SKIPPED.removeprefix("skip "))
 
 
 def test_in_ci_a_unit_whose_tool_is_missing_fails(workspace: Workspace) -> None:
     run = workspace.run("commit", ci=True)
     assert run.status == 1
-    failure = f"FAIL {MISSING} not installed; CI runs every unit"
-    assert outcome(run, "absent") == (failure,)
-    assert outcome(run, "absent-suite") == (failure,)
+    assert outcome(run, "absent") == (FAILED_IN_CI,)
+    assert outcome(run, "absent-suite") == (FAILED_IN_CI,)
+    assert_names_the_fix(FAILED_IN_CI.removeprefix("FAIL "))
     assert outcome(run, "present") == ("ok",)
 
 
@@ -165,10 +207,25 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     assert outcome(run, "present") == ("ok passed (recorded)",)
     (absent,) = outcome(run, "absent")
     assert absent.startswith("FAIL no recorded pass of . under ")
-    assert len(absent.split()[-1]) == 40
+    *_, commit = absent.split()
+    assert len(commit) == 40
     (suite,) = outcome(run, "absent-suite")
     assert suite.startswith("FAIL no recorded pass of absent-suite under ")
     assert workspace.runs() == 1
+
+
+def test_verify_prints_a_missing_line_for_each_unit_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = workspace.run("commit")
+    run = workspace.run("commit", "--verify")
+    missing = [line for line in run.lines if line.startswith("missing ")]
+    (absent,) = missing
+    word, scope, unit, key = absent.split(" ")
+    assert (word, scope, unit) == ("missing", ".", "absent")
+    assert len(key) == 40
+    assert f"{int(key, 16):040x}" == key
 
 
 def test_verify_passes_a_tree_whose_every_unit_passed(
@@ -188,6 +245,66 @@ def test_verify_needs_the_recorded_passes(workspace: Workspace) -> None:
     assert workspace.runs() == 0
 
 
+def test_a_selection_runs_its_checks_and_every_suite(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present")
+    assert run.status == 0
+    assert outcome(run, "present") == ("ok",)
+    assert outcome(run, "absent") == ()
+    alone = workspace.run("commit", "--checks=")
+    assert outcome(alone, "present") == ()
+    assert outcome(alone, "absent-suite") == (SKIPPED,)
+    assert workspace.runs() == 1
+
+
+def test_a_selection_naming_no_check_stops_before_any_unit(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--checks=present,prsent")
+    assert run.status == 2
+    assert "--checks names prsent" in run.errors
+    assert workspace.runs() == 0
+
+
+def test_verify_misses_only_the_selected_units_and_the_suites(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--verify", "--checks=present")
+    assert run.status == 1
+    assert [
+        line.split(" ")[1:3]
+        for line in run.lines
+        if line.startswith("missing ")
+    ] == [[".", "present"], ["absent-suite", "absent-suite"]]
+
+
+SUITE_PAIR = """\
+[[suite]]
+name = "first"
+command = "echo first >>$MARKER"
+[[suite.when]]
+tier = "commit"
+[[suite]]
+name = "second"
+command = "echo second >>$MARKER"
+[[suite.when]]
+tier = "commit"
+"""
+
+
+def test_a_named_suite_runs_alone_and_a_missing_one_fails(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert workspace.run("commit", "--checks=", "--suite=second").status == 0
+    assert (workspace.root / "marker").read_text() == "second\n"
+    run = workspace.run("commit", "--checks=", "--suite=missing")
+    assert run.status == 1
+    (failure,) = outcome(run, "suites")
+    assert failure.startswith("FAIL no suite missing at commit; fix: ")
+
+
 def test_a_unit_needs_its_declared_tool_only_to_run(
     workspace: Workspace,
 ) -> None:
@@ -196,15 +313,84 @@ def test_a_unit_needs_its_declared_tool_only_to_run(
         "commit", ci=True, only_present=True, present_tool=MISSING
     )
     assert missing.status == 1
-    assert outcome(missing, "present") == (
-        f"FAIL {MISSING} not installed; CI runs every unit",
-    )
+    assert outcome(missing, "present") == (FAILED_IN_CI,)
     assert workspace.run("commit", only_present=True).status == 0
     recorded = workspace.run(
         "commit", ci=True, only_present=True, present_tool=MISSING
     )
     assert recorded.status == 0
     assert outcome(recorded, "present") == ("ok passed (recorded)",)
+
+
+STEP_SUITE = """\
+[[suite]]
+name = "step-suite"
+command = "true"
+[[suite.when]]
+tier = "step"
+"""
+LOCAL_TIERS = "STANDARDS_LOCAL_TIERS=1"
+
+
+@pytest.fixture
+def stepped(workspace: Workspace) -> Workspace:
+    _ = (workspace.project / "checks.toml").write_text(STEP_SUITE)
+    return workspace
+
+
+def test_with_no_tier_only_the_commit_units_run(stepped: Workspace) -> None:
+    run = stepped.run(only_present=True, more=(LOCAL_TIERS,))
+    assert run.status == 0
+    assert outcome(run, "present") == ("ok",)
+    assert outcome(run, "step-suite") == ()
+    *_, summary = run.lines
+    assert summary.startswith("tier: commit,")
+
+
+@pytest.mark.parametrize("tier", ["step", "release"])
+def test_a_local_tier_outside_ci_stops_before_any_unit(
+    stepped: Workspace, tier: str
+) -> None:
+    temporary = stepped.root / "tmp"
+    temporary.mkdir()
+    run = stepped.run(tier, only_present=True, more=(f"TMPDIR={temporary}",))
+    assert run.status == 2
+    assert run.lines == ()
+    assert f"{tier} runs only in CI" in run.errors
+    assert LOCAL_TIERS in run.errors
+    assert stepped.runs() == 0
+    assert list(temporary.iterdir()) == []
+
+
+@pytest.mark.parametrize("allowance", [LOCAL_TIERS, "CI=true"])
+def test_step_runs_where_local_tiers_are_allowed_or_in_ci(
+    stepped: Workspace, allowance: str
+) -> None:
+    run = stepped.run("step", only_present=True, more=(allowance,))
+    assert run.status == 0
+    assert outcome(run, "present") == ("ok",)
+    assert outcome(run, "step-suite") == ("ok",)
+
+
+def test_dry_runs_of_step_need_no_allowance(stepped: Workspace) -> None:
+    allowed = stepped.run("step", only_present=True, more=(LOCAL_TIERS,))
+    assert allowed.status == 0
+    assert stepped.run("step", "--verify", only_present=True).status == 0
+    assert stepped.run("step", "--affected", only_present=True).status == 0
+    assert stepped.runs() == 1
+
+
+def test_a_second_run_proceeds_while_another_runs(workspace: Workspace) -> None:
+    fifo, hold = workspace.holding_fifo("hold")
+    first = workspace.start_commit_in_own_group(hold)
+    with fifo.open("w") as release:
+        second = workspace.start_commit_in_own_group()
+        _, errors = second.communicate(timeout=60)
+        assert second.returncode == 0, errors
+        assert "waiting" not in errors
+        _ = release.write("go\n")
+    assert first.wait(timeout=60) == 0
+    assert workspace.runs() == 2
 
 
 PYTHON_SUITE = """\
@@ -225,7 +411,7 @@ def test_a_suite_runs_the_pinned_python(workspace: Workspace) -> None:
     other.chmod(0o755)
     _ = (workspace.project / "checks.toml").write_text(PYTHON_SUITE)
     run = workspace.run("commit", only_present=True)
-    assert outcome(run, "python") == (f"ok Python {pins['PYTHON']}",)
+    assert outcome(run, "python") == (f"ok Python {required(pins, 'PYTHON')}",)
 
 
 def test_a_pass_whose_project_changed_while_it_ran_is_not_recorded(
@@ -240,8 +426,6 @@ def test_a_pass_whose_project_changed_while_it_ran_is_not_recorded(
     assert workspace.runs() == 2
 
 
-# A check script of one package check over a workspace of two packages,
-# where app depends on core.
 PACKAGES = """\
 set -uo pipefail
 source "$STANDARDS/lib.sh"
@@ -254,6 +438,32 @@ lint() { echo ran >>"$MARKER"; }
 batch lint ending lint "${members[@]}"
 finish
 """
+
+
+FAILING_UNITS_CHECK = """\
+set -uo pipefail
+source "$STANDARDS/lib.sh"
+arguments "$@"
+cd "$project" || exit 2
+begin python
+checks() { return 1; }
+units --toolchain=fixture
+finish
+"""
+
+
+def test_a_failed_units_check_names_its_log(workspace: Workspace) -> None:
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = (workspace.root / "driver.sh").write_text(
+        FAILING_UNITS_CHECK, newline="\n"
+    )
+    run = workspace.run("commit")
+    assert run.status == 1
+    (failure,) = outcome(run, "units")
+    wrong, _, log = failure.partition("; fix: read ")
+    assert wrong == "FAIL the units check failed"
+    assert log.endswith("/units.log")
+    assert_names_the_fix(failure)
 
 
 @pytest.fixture
@@ -280,6 +490,7 @@ def packages(workspace: Workspace) -> Workspace:
     for name in ("core", "app"):
         (workspace.project / "crates" / name).mkdir(parents=True)
         _ = (workspace.project / "crates" / name / "lib.rs").write_text("")
+    _ = (workspace.project / "checks.toml").unlink()
     return workspace
 
 
@@ -301,6 +512,25 @@ def test_affected_lists_the_changed_packages_and_their_dependents(
     _ = (packages.project / "crates/app/lib.rs").write_text("changed")
     assert affected(packages) == ("app",)
     assert packages.runs() == 2
+
+
+def test_affected_lists_the_suites_without_a_recorded_pass(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert affected(workspace) == ("first", "second")
+    assert (
+        workspace.run("commit", "--suite=first", only_present=True).status == 0
+    )
+    assert affected(workspace) == ("second",)
+
+
+def test_a_package_check_outside_the_selection_runs_nothing(
+    packages: Workspace,
+) -> None:
+    assert packages.run("commit", "--checks=").status == 0
+    assert packages.runs() == 0
+    assert affected(packages) == ("core", "app")
 
 
 def test_affected_and_verify_are_not_run_together(workspace: Workspace) -> None:
@@ -346,3 +576,249 @@ def test_setting_the_sccache_wrapper_starts_its_server(tmp_path: Path) -> None:
 def test_a_wrapper_the_caller_set_starts_no_server(tmp_path: Path) -> None:
     assert source_build(tmp_path, "RUSTC_WRAPPER=other") == "other\n"
     assert not (tmp_path / "calls").exists()
+
+
+UVX_RUNNING_NOTHING = "#!/bin/sh\n"
+LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
+USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
+
+
+def write(project: Path, files: Mapping[str, str]) -> None:
+    for path, text in files.items():
+        (project / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (project / path).write_text(text, newline="\n")
+
+
+def python_run(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str],
+    checkout: str = "project",
+    arguments: Sequence[str] = ("commit", "--no-cache"),
+) -> Run:
+    project = tmp_path / checkout
+    write(project, files)
+    _ = git(project, "init", "-q")
+    _ = git(project, "add", "-A")
+    write(project, untracked)
+    uvx = tmp_path / "bin/uvx"
+    uvx.parent.mkdir(exist_ok=True)
+    if not uvx.exists():
+        _ = uvx.write_text(UVX_RUNNING_NOTHING, newline="\n")
+        uvx.chmod(0o755)
+    done = subprocess.run(
+        ("bash", str(STANDARDS / "python/check.sh"), *arguments),
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **os.environ,
+            "PATH": f"{uvx.parent}:{required(os.environ, 'PATH')}",
+            "STANDARDS_CACHE": str(tmp_path / "cache"),
+        },
+    )
+    return Run(done.returncode, FrozenList(done.stdout.splitlines()), "")
+
+
+def python_check(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    untracked: Mapping[str, str] | None = None,
+) -> FrozenList[str]:
+    return outcome(python_run(tmp_path, files, untracked or {}), "unused")
+
+
+def test_a_unit_outside_the_selection_prints_no_line(tmp_path: Path) -> None:
+    files = {"app/__init__.py": "", "app/library.py": LIBRARY}
+    run = python_run(
+        tmp_path, files, {}, arguments=("commit", "--checks=unused")
+    )
+    assert outcome(run, "types") == ()
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
+
+
+def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": USER,
+        "exceptions.toml": entry("app/user.py", "unused"),
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+def test_no_finding_left_after_the_excepted_files_passes(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": USER,
+        "exceptions.toml": entry("app/**", "unused"),
+    }
+    assert python_check(tmp_path, files) == ("ok 0 findings",)
+
+
+def test_a_project_s_vulture_config_does_not_relax_unused(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/library.py": LIBRARY,
+        "app/user.py": "from app.library import helper\n\nhelper()\n",
+        "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
+    tmp_path: Path,
+) -> None:
+    pin = required(
+        pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8")),
+        "ACTIONLINT",
+    )
+    write(tmp_path, {"bin/uvx": "#!/bin/sh\nexit 2\n"})
+    (tmp_path / "bin/uvx").chmod(0o755)
+    run = python_run(
+        tmp_path,
+        {".github/workflows/ci.yml": "on: push\n"},
+        {},
+        arguments=("commit", "--no-cache", "--checks=workflows"),
+    )
+    url = f"https://pypi.org/project/actionlint-py/{pin}/"
+    assert outcome(run, "workflows") == (
+        f"FAIL actionlint {pin} not fetched from {url}",
+    )
+
+
+def test_a_project_without_workflows_skips_workflows(tmp_path: Path) -> None:
+    run = python_run(tmp_path, {"README.md": "x\n"}, {})
+    assert outcome(run, "workflows") == (
+        "skip no workflows in .github/workflows",
+    )
+
+
+EXTRA = "def never_called():\n    return 1\n"
+
+
+def test_a_python_file_s_all_fails_exceptions(tmp_path: Path) -> None:
+    files = {
+        "src/ordered/__init__.py": "",
+        "src/ordered/extra.py": EXTRA + '\n\n__all__ = ("never_called",)\n',
+    }
+    run = python_run(tmp_path, files, {})
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    logs = Path(directory)
+    first_line, *_ = outcome(run, "exceptions")
+    assert first_line.startswith("FAIL")
+    assert (
+        "src/ordered/extra.py: __all__ "
+        in (logs / "exceptions.log").read_text()
+    )
+
+
+def test_unused_reads_an_untracked_file(tmp_path: Path) -> None:
+    files = {"src/ordered/__init__.py": ""}
+    untracked = {"src/ordered/extra.py": EXTRA.replace("never", "_never")}
+    assert python_check(tmp_path, files, untracked) == ("FAIL 1 findings",)
+
+
+ABLE = """\
+def test_never_called():
+    return 1
+
+
+class NeverTested:
+    pass
+"""
+
+
+def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
+    tmp_path: Path,
+) -> None:
+    files = {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
+    run = python_run(tmp_path, files, {}, "test/project")
+    assert outcome(run, "unused") == ("FAIL 2 findings",)
+
+
+def test_a_test_function_pytest_never_collects_fails_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "tests/__init__.py": "",
+        "tests/helpers.py": "def test_never_collected():\n    return 1\n",
+    }
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 1 findings",)
+
+
+NOQA_IN_STRINGS = """\
+MARKER = "# noqa"
+
+
+def quiet(marker: str = "# noqa") -> str:
+    return marker
+"""
+
+
+def test_a_noqa_inside_a_string_hides_nothing_from_unused(
+    tmp_path: Path,
+) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": NOQA_IN_STRINGS}
+    assert python_check(tmp_path, files) == ("FAIL 2 findings",)
+
+
+def test_a_dead_private_variable_fails_unused(tmp_path: Path) -> None:
+    files = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/extra.py": "_PRIVATE_DEAD = 1\n",
+    }
+    assert python_check(tmp_path, files) == ("FAIL 1 findings",)
+
+
+IGNORED_ARGUMENTS = """\
+def handle(_event: int, _: int) -> int:
+    return 1
+
+
+_ = handle(1, 2)
+"""
+
+
+def test_an_underscore_argument_passes_unused(tmp_path: Path) -> None:
+    files = {"src/pkg/__init__.py": "", "src/pkg/extra.py": IGNORED_ARGUMENTS}
+    assert python_check(tmp_path, files) == ("ok 0 findings",)
+
+
+UNCOLLECTED_TESTS = """\
+class Helper:
+    def test_method(self):
+        pass
+
+
+def outer():
+    def test_inner():
+        pass
+"""
+
+
+def test_test_names_pytest_never_collects_fail_unused_tests(
+    tmp_path: Path,
+) -> None:
+    files = {"tests/__init__.py": "", "tests/test_mod.py": UNCOLLECTED_TESTS}
+    run = python_run(tmp_path, files, {})
+    assert outcome(run, "unused-tests") == ("FAIL 4 findings",)
+
+
+def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
+    files = {
+        "app/__init__.py": "",
+        "app/broken.py": "def (:\n",
+        "exceptions.toml": entry("app/**", "unused"),
+    }
+    assert python_check(tmp_path, files) == ("FAIL 0 findings",)

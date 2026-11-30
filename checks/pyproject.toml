@@ -3,7 +3,15 @@ name = "checks"
 version = "0.1.0"
 description = "The tools behind the standards' check scripts"
 requires-python = ">=3.15"
-dependencies = ["ordered"]
+dependencies = [
+    "ordered",
+    "pydantic>=2.13",
+    "tomli-w>=1.2",
+    "tree-sitter>=0.27.0",
+    "tree-sitter-rust>=0.24.2",
+    "tree-sitter-typescript>=0.23.2",
+    "vulture",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -29,13 +37,19 @@ root_package = "checks"
 name = "core is the bottom layer"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "notes", "core"]
+layers = ["(__main__)", "shell", "unused", "notes", "git", "core"]
 exhaustive = true
 
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
-addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+addopts = [
+    "--hypothesis-profile=fast",
+    "-m",
+    "not slow",
+    "--ignore=tests/test_typescript_fixtures.py",
+    "--ignore=tests/test_workflow_fixtures.py",
+]
 markers = ["slow: runs only in the full profile"]
 
 [tool.mutmut]

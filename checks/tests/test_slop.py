@@ -1,10 +1,10 @@
 import json
-import re
 lazy from collections.abc import Mapping
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.decoding import DecodeError
 from checks.core.slop import request, run
 from checks.core.values import Inputs, Outcome, Request
 from tests.helpers import entry
@@ -114,33 +114,32 @@ def test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding() -> (
 
 def without(key: str) -> str:
     record = fields("src/a.py", 2)
-    return json.dumps({name: record[name] for name in record if name != key})
+    return json.dumps({
+        name: value for name, value in record.items() if name != key
+    })
 
 
 @pytest.mark.parametrize(
-    ("line", "error"),
+    ("line", "field"),
     [
-        (without("ruleId"), "`ruleId` is not a string: None"),
-        (without("file"), "`file` is not a string: None"),
-        (without("message"), "`message` is not a string: None"),
-        (without("range"), "`range.start.line` is not an integer: None"),
-        (
-            json.dumps({**fields("src/a.py", 2), "range": {}}),
-            "`range.start.line` is not an integer: None",
-        ),
-        (without("metadata"), "`metadata` is not a table: None"),
-        (
-            finding("src/a.py", 2, metadata={"min_file_count": "2"}),
-            "`metadata.min_file_count` is not an integer: '2'",
-        ),
-        ("[1]", "not a JSON object: '[1]'"),
+        (without("ruleId"), "ruleId"),
+        (without("file"), "file"),
+        (without("message"), "message"),
+        (without("range"), "range"),
+        (json.dumps({**fields("src/a.py", 2), "range": {}}), "range"),
+        (without("metadata"), "metadata"),
+        (finding("src/a.py", 2, metadata={"min_file_count": "2"}), "metadata"),
+        ("[1]", ""),
+        ("{", ""),
     ],
 )
-def test_a_malformed_record_fails_naming_what_is_wrong(
-    line: str, error: str
+def test_a_malformed_record_reports_its_line_and_field(
+    line: str, field: str
 ) -> None:
-    with pytest.raises(ValueError, match=f"^{re.escape(error)}"):
-        _ = scanned(line)
+    location = f" in {field}" if field else ""
+    message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
+    with pytest.raises(DecodeError, match=message):
+        _ = scanned(finding("src/a.py", 0), line)
 
 
 def test_an_exception_drops_the_findings_of_its_rule_in_its_paths() -> None:
@@ -158,4 +157,5 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
         finding("src/a.py", 9),
         exceptions=entry("src/*.py", "slop:for-range-len"),
     )
-    assert outcome.lines[-1] == "Found 2 issues"
+    *_, summary = outcome.lines
+    assert summary == "Found 2 issues"

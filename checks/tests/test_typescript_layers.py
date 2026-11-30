@@ -1,0 +1,593 @@
+import json
+import re
+from typing import TypedDict
+lazy from collections.abc import Mapping, Sequence
+
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.core.decoding import JsonValue, decode_json
+from checks.core.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
+from checks.core.tools import request, run
+from checks.core.values import Inputs, Outcome, Request, required
+from tests.helpers import entry, inputs
+
+USE = 'use "core", "shell" or "ui"'
+
+
+def manifest(layer: object = None) -> str:
+    declared = {} if layer is None else {"standards": {"layer": layer}}
+    return json.dumps({"name": "p", **declared})
+
+
+def test_layers_read_the_manifest_of_every_folder_above_a_file() -> None:
+    assert request(
+        ("typescript-layers", "packages/a/src/x.ts", "packages/a/b.ts", "y.ts"),
+        Inputs(),
+    ) == Request(
+        FrozenList((
+            "packages/a/src/package.json",
+            "packages/a/package.json",
+            "packages/package.json",
+            "package.json",
+        ))
+    )
+
+
+def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
+    texts = {
+        "package.json": manifest(),
+        "packages/io/package.json": manifest("shell"),
+        "packages/io/plugins/pure/package.json": manifest("core"),
+        "packages/app/package.json": manifest("ui"),
+        "packages/model/package.json": manifest(),
+    }
+    outcome = run(
+        (
+            "typescript-layers",
+            "scripts/build.ts",
+            "packages/io/src/core/read.ts",
+            "packages/io/plugins/pure/src/a.ts",
+            "packages/io/plugins/b.ts",
+            "packages/app/src/main.tsx",
+            "packages/model/lib/deep/x.ts",
+        ),
+        inputs(texts),
+    )
+    (document,) = outcome.lines
+    assert outcome.status == 0
+    assert decode_json(document, list[dict[str, str]]) == [
+        {"layer": "core", "folder": ".", "path": "scripts/build.ts"},
+        {
+            "layer": "shell",
+            "folder": "packages/io",
+            "path": "packages/io/src/core/read.ts",
+        },
+        {
+            "layer": "core",
+            "folder": "packages/io/plugins/pure",
+            "path": "packages/io/plugins/pure/src/a.ts",
+        },
+        {
+            "layer": "shell",
+            "folder": "packages/io",
+            "path": "packages/io/plugins/b.ts",
+        },
+        {
+            "layer": "ui",
+            "folder": "packages/app",
+            "path": "packages/app/src/main.tsx",
+        },
+        {
+            "layer": "core",
+            "folder": "packages/model",
+            "path": "packages/model/lib/deep/x.ts",
+        },
+    ]
+
+
+def test_a_file_outside_any_package_is_core() -> None:
+    assert run(("typescript-layers", "a.ts"), inputs({})) == Outcome(
+        FrozenList(('[{"layer": "core", "folder": ".", "path": "a.ts"}]',))
+    )
+
+
+def test_an_unknown_layer_fails_naming_its_manifest() -> None:
+    texts = {
+        "a/package.json": manifest("Shell"),
+        "b/package.json": manifest(["ui"]),
+        "c/package.json": manifest("shell"),
+    }
+    outcome = run(
+        ("typescript-layers", "a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"),
+        inputs(texts),
+    )
+    assert outcome == Outcome(
+        FrozenList((
+            f'a/package.json: standards.layer is "Shell"; {USE}',
+            f'b/package.json: standards.layer is ["ui"]; {USE}',
+        )),
+        1,
+    )
+
+
+def named(name: str, layer: object = None) -> str:
+    declared = {} if layer is None else {"standards": {"layer": layer}}
+    return json.dumps({"name": name, **declared})
+
+
+class ImportPath(TypedDict, total=False):
+    name: str
+    allowImportNames: Sequence[str]
+    importNames: Sequence[str]
+    message: str
+
+
+class ImportPattern(TypedDict):
+    group: Sequence[str]
+    caseSensitive: bool
+    message: str
+
+
+class Restriction(TypedDict, total=False):
+    paths: Sequence[ImportPath]
+    patterns: Sequence[ImportPattern]
+
+
+ImportRules = TypedDict(
+    "ImportRules", {"no-restricted-imports": tuple[str, Restriction]}
+)
+
+
+class Scope(TypedDict):
+    files: Sequence[str]
+    excludeFiles: Sequence[str]
+
+
+class ImportOverride(Scope):
+    rules: ImportRules
+
+
+class UiOverride(Scope):
+    rules: Mapping[str, Sequence[JsonValue]]
+
+
+def overrides(
+    texts: Mapping[str, str], *files: str
+) -> FrozenList[ImportOverride]:
+    outcome = run(
+        ("oxlint-config", "/std/oxlint.config.ts", *files),
+        inputs(texts, cwd="/work"),
+    )
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
+    return FrozenList(
+        decode_json(line.strip().removesuffix(","), ImportOverride)
+        for line in config.splitlines()
+        if '"no-restricted-imports"' in line
+    )
+
+
+def restriction(override: ImportOverride) -> Restriction:
+    level, options = override.get("rules").get("no-restricted-imports")
+    assert level == "error"
+    return options
+
+
+def group(override: ImportOverride) -> FrozenList[str]:
+    patterns = restriction(override).get("patterns")
+    assert patterns is not None
+    (pattern,) = patterns
+    return FrozenList(pattern.get("group"))
+
+
+def scope(override: Scope) -> tuple[FrozenList[str], FrozenList[str]]:
+    return (
+        FrozenList(override.get("files")),
+        FrozenList(override.get("excludeFiles")),
+    )
+
+
+TOOLING = (
+    "/work/**/*.test.{ts,tsx}",
+    "/work/**/test/**",
+    "/work/**/*.config.{ts,tsx,mts,js,mjs}",
+    "/work/**/vitest.setup.ts",
+)
+NESTED = FrozenOrderedDict({
+    "package.json": named("root"),
+    "packages/io/package.json": named("@w/io", "shell"),
+    "packages/io/pure/package.json": named("@w/pure"),
+    "packages/app/package.json": named("@w/app", "ui"),
+})
+NESTED_FILES = (
+    "x.ts",
+    "packages/io/a.ts",
+    "packages/io/pure/b.ts",
+    "packages/app/c.tsx",
+)
+
+
+def test_oxlint_config_reads_the_manifests_of_the_files_it_lints() -> None:
+    assert request(
+        ("oxlint-config", "/std/oxlint.config.ts", "p/x.ts"), Inputs()
+    ) == Request(
+        FrozenList(("exceptions.toml", "p/package.json", "package.json"))
+    )
+
+
+def test_each_package_restricts_imports_in_its_files_alone() -> None:
+    scopes = FrozenList(map(scope, overrides(NESTED, *NESTED_FILES)))
+    assert scopes == (
+        (
+            ("/work/**",),
+            (
+                "/work/packages/io/**",
+                "/work/packages/io/pure/**",
+                "/work/packages/app/**",
+                *TOOLING,
+            ),
+        ),
+        (("/work/packages/io/**",), ("/work/packages/io/pure/**", *TOOLING)),
+        (("/work/packages/io/pure/**",), TOOLING),
+        (("/work/packages/app/**",), TOOLING),
+    )
+
+
+IN_ATOMS = "an effect in a component: run it in an atom of effect/reactivity"
+EFFECT_HOOKS = FrozenOrderedDict({
+    "name": "react",
+    "importNames": ["useEffect", "useLayoutEffect"],
+    "message": IN_ATOMS,
+})
+
+
+def test_the_shell_and_the_ui_may_not_import_each_other() -> None:
+    _, shell, _, ui = overrides(NESTED, *NESTED_FILES)
+    assert restriction(shell) == {
+        "patterns": [
+            {
+                "group": ["@w/app", "@w/app/**"],
+                "caseSensitive": True,
+                "message": (
+                    "the shell meets the UI only through contracts in core"
+                ),
+            }
+        ]
+    }
+    assert restriction(ui) == {
+        "paths": [EFFECT_HOOKS],
+        "patterns": [
+            {
+                "group": ["@w/io", "@w/io/**"],
+                "caseSensitive": True,
+                "message": (
+                    "the UI meets the shell only through contracts in core"
+                ),
+            }
+        ],
+    }
+
+
+def test_a_package_named_by_no_string_is_left_out_of_the_layers_names() -> None:
+    texts = {
+        "packages/io/package.json": json.dumps({
+            "name": 3,
+            "standards": {"layer": "shell"},
+        }),
+        "packages/app/package.json": named("@w/app", "ui"),
+    }
+    *_, ui = overrides(texts, "packages/io/a.ts", "packages/app/c.tsx")
+    assert restriction(ui) == {"paths": [EFFECT_HOOKS]}
+
+
+def test_the_ui_may_not_import_reacts_effect_hooks() -> None:
+    *_, ui = overrides(NESTED, *NESTED_FILES)
+    assert restriction(ui).get("paths") == [EFFECT_HOOKS]
+    alone = {"packages/app/package.json": named("@w/app", "ui")}
+    (_, only) = overrides(alone, "x.ts", "packages/app/c.tsx")
+    assert restriction(only) == {"paths": [EFFECT_HOOKS]}
+
+
+IN_BROWSER = (
+    "a browser global in a component: reach it in an atom over"
+    " @effect/platform-browser"
+)
+EXTENDS = re.compile(r'\.\.\.restricted\("([a-z-]+)"\), ')
+
+
+def ui_bans(config: str) -> FrozenList[UiOverride]:
+    return FrozenList(
+        decode_json(
+            EXTENDS.sub(r'"\1", ', line.strip().removesuffix(",")), UiOverride
+        )
+        for line in config.splitlines()
+        if "no-restricted-globals" in line
+    )
+
+
+def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
+    None
+):
+    outcome = run(
+        ("oxlint-config", "/std/oxlint.config.ts", *NESTED_FILES),
+        inputs(NESTED, cwd="/work"),
+    )
+    config = required(outcome.writes, OXLINT_CONFIG)
+    assert ui_bans(config) == (
+        {
+            "files": ["/work/packages/app/**"],
+            "excludeFiles": list(TOOLING),
+            "rules": {
+                "no-restricted-globals": [
+                    "error",
+                    "no-restricted-globals",
+                    {"message": IN_BROWSER, "name": "window"},
+                    {"message": IN_BROWSER, "name": "document"},
+                    {"message": IN_BROWSER, "name": "localStorage"},
+                ],
+                "no-restricted-properties": [
+                    "error",
+                    "no-restricted-properties",
+                    *(
+                        {
+                            "message": IN_BROWSER,
+                            "object": "globalThis",
+                            "property": name,
+                        }
+                        for name in ("window", "document", "localStorage")
+                    ),
+                    *(
+                        {
+                            "message": IN_ATOMS,
+                            "object": "React",
+                            "property": name,
+                        }
+                        for name in ("useEffect", "useLayoutEffect")
+                    ),
+                ],
+            },
+        },
+    )
+
+
+def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
+    texts = {
+        "a/package.json": named("@w/a", "ui"),
+        "b/package.json": named("@w/b", "ui"),
+    }
+    outcome = run(
+        ("oxlint-config", "/std/oxlint.config.ts", "a/x.tsx", "b/y.tsx"),
+        inputs(texts, cwd="/work"),
+    )
+    config = required(outcome.writes, OXLINT_CONFIG)
+    assert FrozenList(map(scope, ui_bans(config))) == (
+        (("/work/a/**",), TOOLING),
+        (("/work/b/**",), TOOLING),
+    )
+
+
+CORE_MESSAGE = (
+    "the core imports only core packages, Effect's pure data modules and"
+    " HTTP API and RPC definitions; another module takes a purity:<module>"
+    " exception"
+)
+UNORDERED = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
+CORE_GROUP = (
+    "**",
+    "!./**",
+    "!#*",
+    "!#*/**",
+    "!../**",
+    "!root",
+    "!root/**",
+    "**/*/root",
+    "!@w/pure",
+    "!@w/pure/**",
+    "!effect",
+    "**/*/effect",
+    "!effect/Function",
+    "!effect/HashMap",
+    "!effect/HashSet",
+    "!effect/http-api",
+    "!effect/rpc",
+    "!effect/Array",
+    "!effect/Data",
+    "!effect/Equal",
+    "!effect/Hash",
+    "!effect/Match",
+    "!effect/Number",
+    "!effect/Option",
+    "!effect/Order",
+    "!effect/Record",
+    "!effect/Result",
+    "!effect/Schema",
+    "!effect/String",
+    "!effect/Struct",
+    "!effect/http-api/HttpApi",
+    "!effect/http-api/HttpApiEndpoint",
+    "!effect/http-api/HttpApiError",
+    "!effect/http-api/HttpApiGroup",
+    "!effect/http-api/HttpApiMiddleware",
+    "!effect/http-api/HttpApiSchema",
+    "!effect/http-api/HttpApiSecurity",
+    "!effect/rpc/Rpc",
+    "!effect/rpc/RpcGroup",
+    "!effect/rpc/RpcMiddleware",
+    "!effect/rpc/RpcSchema",
+)
+
+
+def paths(override: ImportOverride) -> FrozenList[ImportPath]:
+    return FrozenList(restriction(override).get("paths", ()))
+
+
+def allowed(
+    override: ImportOverride,
+) -> FrozenOrderedDict[str, Sequence[str] | None]:
+    return FrozenOrderedDict(
+        (str(path.get("name")), path.get("allowImportNames"))
+        for path in paths(override)
+    )
+
+
+def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
+    root, _, pure, _ = overrides(NESTED, *NESTED_FILES)
+    expected = {
+        "paths": [
+            {
+                "name": "effect",
+                "allowImportNames": [
+                    "Array",
+                    "Data",
+                    "Equal",
+                    "Hash",
+                    "Match",
+                    "Number",
+                    "Option",
+                    "Order",
+                    "Record",
+                    "Result",
+                    "Schema",
+                    "String",
+                    "Struct",
+                    "flow",
+                    "pipe",
+                ],
+                "message": CORE_MESSAGE,
+            },
+            {
+                "name": "effect/Function",
+                "allowImportNames": ["flow", "pipe"],
+                "message": CORE_MESSAGE,
+            },
+            {
+                "name": "effect/http-api",
+                "allowImportNames": [
+                    "HttpApi",
+                    "HttpApiEndpoint",
+                    "HttpApiError",
+                    "HttpApiGroup",
+                    "HttpApiMiddleware",
+                    "HttpApiSchema",
+                    "HttpApiSecurity",
+                ],
+                "message": CORE_MESSAGE,
+            },
+            {
+                "name": "effect/rpc",
+                "allowImportNames": [
+                    "Rpc",
+                    "RpcGroup",
+                    "RpcMiddleware",
+                    "RpcSchema",
+                ],
+                "message": CORE_MESSAGE,
+            },
+            {"name": "effect/HashMap", "message": UNORDERED},
+            {"name": "effect/HashSet", "message": UNORDERED},
+        ],
+        "patterns": [
+            {
+                "group": list(CORE_GROUP),
+                "caseSensitive": True,
+                "message": CORE_MESSAGE,
+            }
+        ],
+    }
+    assert restriction(root) == expected
+    assert restriction(pure) == expected
+
+
+def test_the_core_imports_its_own_packages_subpath_imports() -> None:
+    root, _, pure, _ = overrides(NESTED, *NESTED_FILES)
+    for override in (root, pure):
+        assert "!#*" in group(override)
+        assert "!#*/**" in group(override)
+
+
+def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
+    texts = {
+        **NESTED,
+        "exceptions.toml": entry("x.ts", "purity:lodash")
+        + entry("x.ts", "purity:effect/http-api")
+        + entry("*.ts", "purity:@w/io")
+        + entry("packages/io/a.ts", "purity:other"),
+    }
+    *layers, excepted, wider = overrides(
+        texts, *NESTED_FILES, "y.ts", "z.ts", "packages/app/d.ts"
+    )
+    assert len(layers) == len(NESTED)
+    assert scope(wider) == (("/work/y.ts", "/work/z.ts"), TOOLING)
+    assert group(wider) == (*CORE_GROUP, "!@w/io", "!@w/io/**")
+    assert scope(excepted) == (("/work/x.ts",), TOOLING)
+    assert group(excepted) == (
+        *CORE_GROUP,
+        "!lodash",
+        "!lodash/**",
+        "**/*/lodash",
+        "!effect/http-api",
+        "!effect/http-api/**",
+        "!@w/io",
+        "!@w/io/**",
+    )
+    assert "effect/http-api" not in allowed(excepted)
+    assert "effect" in allowed(excepted)
+
+
+def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
+    texts = {**NESTED, "exceptions.toml": entry("x.ts", "purity:effect")}
+    *_, excepted = overrides(texts, *NESTED_FILES)
+    assert allowed(excepted) == {
+        "effect": None,
+        "effect/HashMap": None,
+        "effect/HashSet": None,
+    }
+    (barrel, *_) = paths(excepted)
+    assert barrel == {
+        "name": "effect",
+        "importNames": ["HashMap", "HashSet"],
+        "message": UNORDERED,
+    }
+
+
+def test_oxlint_config_writes_nothing_on_an_unknown_layer() -> None:
+    texts = {"package.json": manifest("domain")}
+    assert run(
+        ("oxlint-config", "/std/oxlint.config.ts", "x.ts"), inputs(texts)
+    ) == Outcome(
+        FrozenList((f'package.json: standards.layer is "domain"; {USE}',)), 1
+    )
+
+
+def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
+    files = (
+        "src/a.ts",
+        "src/a.test.ts",
+        "src/view.test.tsx",
+        "packages/p/test/helpers.ts",
+        "vitest.config.ts",
+        "packages/p/vite.config.mts",
+        "vitest.setup.ts",
+        "src/view.tsx",
+    )
+    result = run(("typescript-layers", "--code", *files), inputs({}))
+    (code,) = result.lines
+    assert decode_json(code, list[dict[str, str]]) == [
+        {"layer": "core", "folder": ".", "path": "src/a.ts"},
+        {"layer": "core", "folder": ".", "path": "src/view.tsx"},
+    ]
+    (all_files,) = run(("typescript-layers", *files), inputs({})).lines
+    assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
+
+
+def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
+    folder = "ui\tpackage"
+    path = f"{folder}/new\nview.tsx"
+    texts = {f"{folder}/package.json": manifest("ui")}
+    (document,) = run(("typescript-layers", path), inputs(texts)).lines
+    assert decode_json(document, list[dict[str, str]]) == [
+        {"layer": "ui", "folder": folder, "path": path}
+    ]
+
+
+def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
+    assert run(("typescript-layers",), Inputs()) == Outcome(FrozenList(("[]",)))

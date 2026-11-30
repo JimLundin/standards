@@ -1,51 +1,126 @@
 import re
-import tomllib
-from dataclasses import dataclass
-from itertools import starmap
-lazy from collections.abc import Container, Sequence
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from typing import TypedDict
+lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.values import (
-    Inputs,
-    entries,
-    matches,
-    parse_toml,
-    table,
-    within,
+from checks.core.decoding import (
+    DecodeError,
+    Recoverable,
+    TomlValue,
+    decode_toml,
 )
+from checks.core.package_json import MANIFEST
+from checks.core.sides import language_of
+from checks.core.values import Inputs, matches, within
 
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
+NAMES = "names"
 API = "api"
 SHELL = "shell"
 FLAKY = "flaky"
 BOX = "box"
 MUTATION = "mutation"
+COMMENT = "comment"
+RECORD_FORMAT = "record-format"
+EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT, RECORD_FORMAT))
+UNUSED = "unused"
 RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
+TYPESCRIPT_RULES = FrozenOrderedSet((API, SHELL))
 UNPATHED = FrozenOrderedSet(("drift", FLAKY))
-DEFINED = FrozenOrderedSet(("structure", "slop"))
+STR001 = "STR001"
+STR002 = "STR002"
+STRUCTURE_CODES = FrozenOrderedSet((STR001, STR002))
+SLOP = "slop"
+SLOP_RULES = "python/slop/rules"
 IMMUTABILITY = re.compile(r"IMM\d{3}")
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
-STRUCTURE = re.compile(r"STR\d{3}(?::[\w.]+)?")
-SLOP = re.compile(r"slop:[\w-]+")
+STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([\w.]+))?")
+SLOP_KEY = re.compile(rf"{SLOP}:([\w-]+)")
 RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
+OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
+OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
+TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
 
 
-def rule_covers(excepted: str, found: str) -> bool:
+def qualified_key(code: str, qualifier: str) -> str:
+    return f"{code}:{qualifier}" if qualifier else code
+
+
+@dataclass(frozen=True, slots=True)
+class StructureKey:
+    code: str
+    qualifier: str = ""
+
+    def written(self) -> str:
+        return qualified_key(self.code, self.qualifier)
+
+    def covers(self, found: StructureKey) -> bool:
+        return self.code == found.code and (
+            not self.qualifier or self.qualifier == found.qualifier
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SlopKey:
+    rule_id: str
+
+    def written(self) -> str:
+        return qualified_key(SLOP, self.rule_id)
+
+
+type PythonExceptionKey = StructureKey | SlopKey
+type ExceptionKey = str | PythonExceptionKey
+
+
+def read_python_key(rule: str) -> PythonExceptionKey | None:
+    if match := STRUCTURE_KEY.fullmatch(rule):
+        code, qualifier = match.groups(default="")
+        return StructureKey(code, qualifier)
+    if match := SLOP_KEY.fullmatch(rule):
+        return SlopKey(match.group(1))
+    return None
+
+
+def python_finding_key(code: str, scope: str) -> ExceptionKey:
+    if code == SLOP:
+        return SlopKey(scope)
+    if code in STRUCTURE_CODES:
+        return StructureKey(code, scope)
+    return qualified_key(code, scope)
+
+
+def python_finding_label(code: str, scope: str) -> str:
+    return scope if code == SLOP else code
+
+
+def python_key_covers(key: PythonExceptionKey, found: ExceptionKey) -> bool:
+    other = read_python_key(found) if isinstance(found, str) else found
+    if isinstance(key, StructureKey) and isinstance(other, StructureKey):
+        return key.covers(other)
+    return key == other
+
+
+def purity_covers(excepted: str, found: str) -> bool:
     code, _, qualifier = excepted.partition(":")
     found_code, _, found_qualifier = found.partition(":")
-    if PURITY.fullmatch(excepted):
-        within_qualifier = within(found_qualifier, (qualifier,))
-    elif STRUCTURE.fullmatch(excepted):
-        within_qualifier = found_qualifier == qualifier
-    else:
-        return excepted == found
-    return code == found_code and (not qualifier or within_qualifier)
+    return code == found_code and (
+        not qualifier or within(found_qualifier, (qualifier,))
+    )
 
 
-def definition(rule: str) -> str:
-    return rule.partition(":")[0] if STRUCTURE.fullmatch(rule) else rule
+def rule_covers(excepted: str, found: ExceptionKey) -> bool:
+    key = read_python_key(excepted)
+    if key is not None:
+        return python_key_covers(key, found)
+    if isinstance(found, str) and PURITY.fullmatch(excepted):
+        return purity_covers(excepted, found)
+    return excepted == found
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +128,9 @@ class ExceptionEntry:
     path: str
     rule: str
     reason: str
+    names: FrozenList[str] = field(default_factory=FrozenList)
 
-    def covers(self, rule: str, path: str) -> bool:
+    def covers(self, rule: ExceptionKey, path: str) -> bool:
         return rule_covers(self.rule, rule) and matches(path, self.path)
 
 
@@ -70,7 +146,7 @@ class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
 
-    def covers(self, rule: str, path: str) -> bool:
+    def covers(self, rule: ExceptionKey, path: str) -> bool:
         return any(entry.covers(rule, path) for entry in self.entries)
 
     def paths(self, rule: str) -> FrozenList[str]:
@@ -81,41 +157,113 @@ class Exceptions:
         )
 
 
-def parse_entry(index: int, entry: object) -> ExceptionEntry | Issue:
-    fields = table(entry)
+def parse_names(
+    where: str, rule: str, names: Sequence[str] | None
+) -> FrozenList[str] | Issue:
+    if rule != UNUSED:
+        return Issue(
+            EXCEPTIONS,
+            (
+                f"{where} names items, which only rule `unused` takes; fix:"
+                " remove `names`"
+            ),
+        )
+    texts = FrozenList(item.strip() for item in names or ())
+    if texts and all(texts):
+        return texts
+    return Issue(
+        EXCEPTIONS,
+        (
+            f"{where} needs `names` as a list of item names such as"
+            " `Class.method`; fix: give each name as a non-empty string,"
+            " or remove `names`"
+        ),
+    )
+
+
+def trimmed_field(value: str | None) -> str:
+    return (value or "").strip()
+
+
+def parse_entry(
+    index: int, entry: ExceptionFields | None
+) -> ExceptionEntry | Issue:
+    fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
-    unknown = sorted(key for key in fields if key not in FIELDS)
+    unknown = sorted(
+        key for key in fields if key not in FIELDS and key != NAMES
+    )
     if unknown:
         keys = ", ".join(unknown)
-        return Issue(EXCEPTIONS, f"{where} has unknown keys: {keys}")
-    values = FrozenList(fields.get(key) for key in FIELDS)
-    texts = FrozenList(
-        value.strip() for value in values if isinstance(value, str)
-    )
-    if len(texts) == len(values) and all(texts):
-        path, rule, reason = texts
+        return Issue(
+            EXCEPTIONS,
+            (
+                f"{where} has unknown keys: {keys}; fix: remove them, leaving"
+                " only path, rule, reason and names"
+            ),
+        )
+    path = trimmed_field(fields.get("path"))
+    rule = trimmed_field(fields.get("rule"))
+    reason = trimmed_field(fields.get("reason"))
+    if not (path and rule and reason):
+        return Issue(
+            EXCEPTIONS,
+            (
+                f"{where} needs a path, a rule and a reason; fix: give it a non-empty"
+                " `path`, `rule` and `reason`"
+            ),
+        )
+    if NAMES not in fields:
         return ExceptionEntry(path, rule, reason)
-    return Issue(EXCEPTIONS, f"{where} needs a path, a rule and a reason")
+    names = parse_names(where, rule, fields.get("names"))
+    if isinstance(names, Issue):
+        return names
+    return ExceptionEntry(path, rule, reason, names)
+
+
+class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+    rule: Recoverable[str]
+    reason: Recoverable[str]
+    names: Recoverable[Sequence[str]]
+
+
+class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
+    exception: Sequence[Recoverable[ExceptionFields]]
 
 
 def load(text: str | None) -> Exceptions:
     try:
-        data = parse_toml(text)
-    except tomllib.TOMLDecodeError as error:
-        problem = Issue(EXCEPTIONS, f"invalid TOML: {error}")
+        data = (
+            ExceptionDocument()
+            if text is None
+            else decode_toml(text, ExceptionDocument)
+        )
+    except DecodeError as error:
+        problem = Issue(
+            EXCEPTIONS,
+            f"invalid TOML: {error}; fix: correct the TOML where the error points",
+        )
         return Exceptions(FrozenList(), FrozenList((problem,)))
-    parsed = FrozenList(
-        starmap(parse_entry, enumerate(entries(data.get("exception"))))
-    )
+    entries: FrozenList[ExceptionEntry] = FrozenList()
+    problems: FrozenList[Issue] = FrozenList()
+    for index, exception in enumerate(data.get("exception", ())):
+        result = parse_entry(index, exception)
+        if isinstance(result, Issue):
+            problems += (result,)
+        else:
+            entries += (result,)
     unknown = FrozenList(
-        Issue(EXCEPTIONS, f"unknown table `{key}`")
+        Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
         for key in data
         if key != "exception"
     )
-    return Exceptions(
-        FrozenList(item for item in parsed if isinstance(item, ExceptionEntry)),
-        FrozenList(item for item in parsed if isinstance(item, Issue))
-        + unknown,
+    return Exceptions(entries, problems + unknown)
+
+
+def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
+    return FrozenList(
+        entry for entry in entries if entry.names and entry.rule == UNUSED
     )
 
 
@@ -123,18 +271,38 @@ def exceptions_in(inputs: Inputs) -> Exceptions:
     return load(inputs.texts.get(EXCEPTIONS))
 
 
+def oxlint_rule(rule: str) -> str:
+    found = OXLINT.fullmatch(rule)
+    return found.group(1) if found else ""
+
+
 def kind(language: str, rule: str) -> str:
-    if rule == MUTATION or (language == "rust" and rule in RUST_RULES):
-        return rule
+    if (
+        rule in EVERY_LANGUAGE
+        or (language == "rust" and rule in RUST_RULES)
+        or WORKFLOWS.fullmatch(rule)
+    ):
+        section, _, _ = rule.partition("/")
+        return section
     if rule.startswith("drift:"):
         return "drift"
     if language == "python":
         return python_kind(rule)
     if language == "rust" and RUST_LINT.fullmatch(rule):
         return "attribute"
-    if language == "typescript" and rule.startswith("lint/"):
-        return "biome"
+    if language == "typescript":
+        return typescript_kind(rule)
     return ""
+
+
+def typescript_kind(rule: str) -> str:
+    if rule in TYPESCRIPT_RULES:
+        return rule
+    if oxlint_rule(rule):
+        return "oxlint"
+    if TYPESCRIPT_PURITY.fullmatch(rule):
+        return "purity"
+    return UNUSED if rule == UNUSED else ""
 
 
 def python_kind(rule: str) -> str:
@@ -142,11 +310,54 @@ def python_kind(rule: str) -> str:
         return "immutability"
     if PURITY.fullmatch(rule):
         return "purity"
-    if STRUCTURE.fullmatch(rule):
-        return "structure"
-    if SLOP.fullmatch(rule):
-        return "slop"
-    return "unused" if rule == "unused" else "ruff"
+    match read_python_key(rule):
+        case StructureKey():
+            return "structure"
+        case SlopKey():
+            return SLOP
+        case _:
+            return UNUSED if rule == UNUSED else "ruff"
+
+
+def slop_rule_file(standards: str, key: SlopKey) -> str:
+    return f"{standards}/{SLOP_RULES}/{key.rule_id}.yml"
+
+
+def slop_rule_files(
+    standards: str, exceptions: Exceptions
+) -> FrozenOrderedDict[SlopKey, str]:
+    return FrozenOrderedDict(
+        (key, slop_rule_file(standards, key))
+        for entry in exceptions.entries
+        if isinstance(key := read_python_key(entry.rule), SlopKey)
+    )
+
+
+def slop_definitions(
+    files: Mapping[SlopKey, str], texts: Mapping[str, str]
+) -> FrozenOrderedSet[SlopKey]:
+    return FrozenOrderedSet(
+        key
+        for key, path in files.items()
+        if (source := texts.get(path)) is not None
+        and f"id: {key.rule_id}" in source.splitlines()
+    )
+
+
+def python_rule_is_known(rule: str, slop: Container[SlopKey]) -> bool:
+    match read_python_key(rule):
+        case StructureKey(code=code):
+            return code in STRUCTURE_CODES
+        case SlopKey() as key:
+            return key in slop
+        case _:
+            return True
+
+
+def supported_kind(language: str, rule: str, slop: Container[SlopKey]) -> str:
+    if language == "python" and not python_rule_is_known(rule, slop):
+        return ""
+    return kind(language, rule)
 
 
 def invalidity(
@@ -154,20 +365,58 @@ def invalidity(
     entry: ExceptionEntry,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
-    defined: Container[str],
+    slop: Container[SlopKey],
 ) -> str:
-    rule_kind = kind(language, entry.rule)
+    rule_kind = supported_kind(language, entry.rule, slop)
     matched = FrozenList(file for file in files if matches(file, entry.path))
-    if not rule_kind or (
-        rule_kind in DEFINED and definition(entry.rule) not in defined
-    ):
-        return f"unknown rule for {language}"
+    if not rule_kind:
+        return (
+            f"unknown rule for {language}; fix: name a rule the {language}"
+            " checks print, or remove the entry"
+        )
     if rule_kind not in UNPATHED and not matched:
-        return "path matches no tracked file"
+        return (
+            "path matches no tracked file; fix: point the path at a tracked"
+            " file, or remove the entry"
+        )
+    typescript = next(
+        (file for file in matched if language_of(file) == "typescript"), None
+    )
+    if entry.names and typescript is not None:
+        return (
+            "names items, which only Python's unused checks and knip's"
+            f" package.json checks read, and its path covers `{typescript}`;"
+            " fix: narrow the path to Python files or one package.json, or"
+            " remove `names`"
+        )
+    manifests = FrozenList(
+        file for file in matched if PurePosixPath(file).name == MANIFEST
+    )
+    if entry.names and manifests:
+        return manifest_names(entry, manifests)
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
     ):
-        return "no matching #[expect] attribute; remove the entry"
+        return "no matching #[expect] attribute; fix: remove the entry"
+    return ""
+
+
+def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
+    if manifests != (entry.path,):
+        covered = ", ".join(f"`{file}`" for file in manifests)
+        return (
+            "names a package.json's binaries and dependencies, which knip"
+            f" ignores in one workspace, and its path covers {covered}; fix:"
+            " point the path at one package.json"
+        )
+    pattern = next(
+        (name for name in entry.names if KNIP_PATTERN.search(name)), None
+    )
+    if pattern is not None:
+        return (
+            f"names `{pattern}`, which knip reads as a pattern; fix: name the"
+            " binary or dependency exactly"
+        )
     return ""
 
 
@@ -176,10 +425,10 @@ def validate(
     exceptions: Exceptions,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
-    defined: Container[str],
+    slop: Container[SlopKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
         Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
         for entry in exceptions.entries
-        if (message := invalidity(language, entry, files, attributes, defined))
+        if (message := invalidity(language, entry, files, attributes, slop))
     )

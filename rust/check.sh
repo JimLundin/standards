@@ -14,15 +14,14 @@ if existing rust-toolchain rust-toolchain.toml >/dev/null; then
 fi
 if ! clippy_config=$(existing clippy.toml .clippy.toml); then
 	clippy_config=$standards/clippy.toml
-	export CLIPPY_CONF_DIR
-	CLIPPY_CONF_DIR=$(native "$standards")
 fi
 format=()
 if ! existing rustfmt.toml .rustfmt.toml >/dev/null; then
 	format=(-- --config-path "$(native "$standards/rustfmt.toml")")
 fi
-lints=()
-if ! grep -qsE '^\[(workspace\.)?lints' Cargo.toml; then
+if grep -qsE '^\[(workspace\.)?lints' Cargo.toml; then
+	lints=(-D clippy::disallowed_types -D clippy::disallowed_methods -D clippy::disallowed_macros)
+else
 	mapfile -t lints < <(awk '
 		/^\[lints\.rust\]/ { prefix = ""; on = 1; next }
 		/^\[lints\.clippy\]/ { prefix = "clippy::"; on = 1; next }
@@ -46,9 +45,16 @@ if [ ! -e .cargo/mutants.toml ]; then
 		mutation+=(--profile test)
 	fi
 fi
-while IFS= read -r glob; do
-	mutation+=(--exclude "$glob")
-done < <(checks globs mutation)
+if checks globs mutation >"$logs/mutation-globs.json" &&
+	checks shell-fields paths "$(native "$logs/mutation-globs.json")" >"$logs/mutation-globs.fields"; then
+	while IFS= read -r -d '' glob; do
+		mutation+=(--exclude "$glob")
+	done <"$logs/mutation-globs.fields"
+else
+	failing mutation "could not read the mutation exclusions"
+	finish
+	exit 1
+fi
 core_target=wasm32v1-none
 
 metadata=$(native "$logs/metadata.json")
@@ -105,26 +111,33 @@ release_versions
 units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" \
 	"${described[@]}" "${versions[@]}" \
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
-	"--package=lint,core,api,shell,$test_check"
+	--package=lint,core,api,shell,test,test-release
+
+configure_clippy() {
+	local layer=$1
+	mkdir -p "$logs/$layer"
+	checks clippy-config "$(native "$clippy_config")" "$(native "$standards/clippy.toml")" \
+		"$(native "$logs/$layer/clippy.toml")" "$layer"
+}
 
 # The package checks run over the whole workspace, so that cargo resolves
 # features once and rebuilds only what changed; `-p` would resolve each
 # selection's features apart. Their findings are credited to packages by
 # file, and cargo's messages of what it built say which packages it reached.
 lint() {
-	"${cargo[@]}" clippy --workspace --keep-going --all-targets \
+	configure_clippy lint || return
+	CLIPPY_CONF_DIR=$(native "$logs/lint") "${cargo[@]}" clippy --workspace --keep-going --all-targets \
 		--message-format=json-render-diagnostics -- "${lints[@]}" >"$logs/lint.jsonl"
 }
 
 core() {
-	local output status=0 packages=() library
+	local output status=0 packages=() library files
 	for library in "${libraries[@]}"; do
 		packages+=(-p "$library")
 	done
 	# Lints only report here, so one library's findings don't stop its
 	# dependents from building; rust-core decides which of them fail.
-	mkdir -p "$logs/core"
-	checks core-clippy "$(native "$clippy_config")" "$(native "$logs/core/clippy.toml")" || return
+	configure_clippy core || return
 	output=$(CLIPPY_CONF_DIR=$(native "$logs/core") "${cargo[@]}" clippy --keep-going --lib \
 		--target "$core_target" --all-features --message-format=json \
 		"${packages[@]}" -- --cap-lints warn 2>&1 >"$logs/core.jsonl") || status=$?
@@ -133,7 +146,8 @@ core() {
 		echo "rustup target add $core_target"
 		return "$status"
 	fi
-	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${tracked[@]}" || status=1
+	mapfile -t files < <(listed)
+	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${files[@]}" || status=1
 	if grep -q 'could not compile' <<<"$output"; then
 		echo "uses std: $(grep -oE 'could not compile `[^`]+`' <<<"$output" |
 			cut -d'`' -f2 | sort -u | paste -sd ' ' -)"
@@ -164,20 +178,25 @@ issues() {
 	echo "${found:-$(ending "$1")}"
 }
 
+measure_decisions() {
+	local destination=$1 roots=()
+	checks rust-roots "$metadata" >"$logs/rust-roots.json" &&
+		checks shell-fields paths "$(native "$logs/rust-roots.json")" >"$logs/rust-roots.fields" ||
+		return
+	mapfile -d '' -t roots <"$logs/rust-roots.fields" || return
+	rust-decisions "${roots[@]}" >"$destination"
+}
+
 shell() {
-	local roots
-	mapfile -t roots < <(checks rust-roots "$metadata")
-	rust-decisions "${roots[@]}" >"$logs/decisions.jsonl" || return
+	measure_decisions "$logs/decisions.jsonl" || return
 	checks rust-shell "$metadata" \
-		"$(native "$logs/decisions.jsonl")" "$(native "$logs/shell-files.txt")"
+		"$(native "$logs/decisions.jsonl")" "$(native "$logs/shell-files.json")"
 }
 
 # The shell's share of the project's decisions, a unit of the whole project
 # since a change to any package moves it.
 shell_share() {
-	local roots
-	mapfile -t roots < <(checks rust-roots "$metadata")
-	rust-decisions "${roots[@]}" >"$logs/share.jsonl" || return
+	measure_decisions "$logs/share.jsonl" || return
 	checks rust-shell-share "$metadata" "$(native "$logs/share.jsonl")"
 }
 
@@ -204,15 +223,15 @@ tested() {
 }
 
 exceptions_unit
+workflows_unit
 unit format "count '^Diff in' differences" "${cargo[@]}" fmt --check "${format[@]}"
 batch lint "last '[0-9]+ previous errors?|Finished'" lint "${members[@]}"
 if ((listed != 0)); then
-	line core FAIL "${layering:-cargo metadata failed}"
-	failed+=(core)
-	skipped api "no libraries"
+	reported failing core "${layering:-cargo metadata failed}"
+	reported skipped api "no libraries, as cargo metadata failed" "make cargo metadata pass"
 elif ((${#libraries[@]} == 0)); then
-	line core ok "no libraries"
-	line api ok "no libraries"
+	reported line core ok "no libraries"
+	reported line api ok "no libraries"
 else
 	batch core ending core "${libraries[@]}"
 	batch api issues api "${libraries[@]}"
@@ -229,13 +248,19 @@ if full; then
 		find . -path ./target -prune -o -name lib.rs -path '*/src/*' -print | grep -q .; then
 		unit doctest "summed 'passed|failed'" "${cargo[@]}" test --doc --quiet
 	fi
-	if ! dry && [ ! -f "$logs/shell-files.txt" ] && command -v rust-decisions >/dev/null; then
+	if chosen mutation && ! dry && [ ! -f "$logs/shell-files.json" ] && command -v rust-decisions >/dev/null; then
 		shell >/dev/null 2>&1
 	fi
-	if [ -f "$logs/shell-files.txt" ]; then
-		while IFS= read -r file; do
-			mutation+=(--exclude "$file")
-		done <"$logs/shell-files.txt"
+	if [ -f "$logs/shell-files.json" ]; then
+		if checks shell-fields paths "$(native "$logs/shell-files.json")" >"$logs/shell-files.fields"; then
+			while IFS= read -r -d '' file; do
+				mutation+=(--exclude "$file")
+			done <"$logs/shell-files.fields"
+		else
+			failing mutation "could not read the shell files"
+			finish
+			exit 1
+		fi
 	fi
 	tools_of[mutation]=cargo-mutants
 	unit mutation "last '[0-9]+ mutants tested.*|No mutants found.*'" \

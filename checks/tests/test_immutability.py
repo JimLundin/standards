@@ -4,19 +4,17 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.immutability import run
 from checks.core.python_source import request
 from checks.core.values import Inputs, Request
-from tests.helpers import entry
+from tests.helpers import assert_findings_name_the_fix, entry
 
 MUTABLE = (
-    "in a parameter or field; use Sequence, Mapping, an Ordered type from "
+    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
     "ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict"
 )
 UNORDERED = (
-    "promises no order; use OrderedSet or OrderedCollection from ordered, or "
+    "promises no order; fix: use OrderedSet or OrderedCollection from ordered, or "
     "Container for membership only"
 )
-HASHED = (
-    "iterates in hash order, which changes per process; use FrozenOrderedSet"
-)
+HASHED = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
 
 
 def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
@@ -24,6 +22,7 @@ def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     outcome = run(("m.py",), Inputs(texts))
+    assert_findings_name_the_fix(outcome)
     return FrozenList(line.removeprefix("m.py:") for line in outcome.lines[:-1])
 
 
@@ -52,7 +51,9 @@ def test_clean_file() -> None:
     ],
 )
 def test_unfrozen_dataclasses(source: str, expected: str) -> None:
-    assert findings(source) == (f"{expected} dataclass is not frozen=True",)
+    assert findings(source) == (
+        f"{expected} dataclass is not frozen=True; fix: pass `frozen=True` to it",
+    )
 
 
 @pytest.mark.parametrize(
@@ -62,7 +63,7 @@ def test_unfrozen_dataclasses(source: str, expected: str) -> None:
         "@dataclass(slots=True, frozen=True)\nclass A:\n    pass\n",
         "@other\nclass A:\n    pass\n",
         "@obj.method\nclass A:\n    pass\n",
-        "@registry[0]\nclass A:\n    pass\n",
+        "@factory().method\nclass A:\n    pass\n",
     ],
 )
 def test_frozen_or_other_decorators(source: str) -> None:
@@ -84,10 +85,8 @@ def test_frozen_or_other_decorators(source: str) -> None:
 )
 def test_mutable_annotations(source: str, name: str, column: int) -> None:
     line = source.count("\n", 0, source.index(name)) + 1
-    assert (
-        findings(source)[0]
-        == f"{line}:{column}: IMM002 mutable type `{name}` {MUTABLE}"
-    )
+    finding, *_ = findings(source)
+    assert finding == f"{line}:{column}: IMM002 mutable type `{name}` {MUTABLE}"
 
 
 def test_mutable_annotation_reports_the_first_mutable_type_only() -> None:
@@ -114,14 +113,13 @@ def test_mutable_annotations_skip_returns_and_locals() -> None:
     ],
 )
 def test_mutable_globals(source: str) -> None:
-    assert findings(source)[0].startswith(
-        "1:1: IMM003 mutable module-level value"
-    )
+    finding, *_ = findings(source)
+    assert finding.startswith("1:1: IMM003 mutable module-level value")
 
 
 def test_mutable_global_message() -> None:
     assert findings("X = []\n") == (
-        "1:1: IMM003 mutable module-level value; use a tuple, FrozenList or FrozenOrderedDict",
+        "1:1: IMM003 mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
     )
 
 
@@ -220,7 +218,7 @@ def test_unnamed_collections(
     source: str, spelled: str, wanted: str, column: int
 ) -> None:
     assert findings(source) == (
-        f"1:{column}: IMM006 `{spelled}` has a name in ordered; use {wanted}",
+        f"1:{column}: IMM006 `{spelled}` has a name in ordered; fix: use {wanted}",
     )
 
 
@@ -244,17 +242,16 @@ def test_allowed_annotations(source: str) -> None:
 
 def test_findings_sort_by_position() -> None:
     source = "x = {1}\n@dataclass\nclass A:\n    y: list[int]\n"
-    assert tuple(finding.split(" ")[1] for finding in findings(source)) == (
-        "IMM004",
-        "IMM001",
-        "IMM002",
-    )
+    assert tuple(
+        code
+        for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
+    ) == ("IMM004", "IMM001", "IMM002")
 
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
     source = "x = {1}\n@dataclass\nclass A:\n    pass\n"
     assert findings(source, entry("*.py", "IMM004")) == (
-        "2:2: IMM001 dataclass is not frozen=True",
+        "2:2: IMM001 dataclass is not frozen=True; fix: pass `frozen=True` to it",
     )
 
 
@@ -296,7 +293,7 @@ def test_a_call_in_an_annotation_is_reported_once() -> None:
     assert findings(
         "def f(x: Annotated[int, MappingProxyType()]) -> None: ...\n"
     ) == (
-        "1:25: IMM006 `MappingProxyType` has a name in ordered; use FrozenOrderedDict[K, V]",
+        "1:25: IMM006 `MappingProxyType` has a name in ordered; fix: use FrozenOrderedDict[K, V]",
     )
 
 
@@ -313,3 +310,92 @@ def test_exception_globs_may_contain_colons() -> None:
     })
     outcome = run(("c:x/m.py",), Inputs(texts))
     assert tuple(outcome.lines) == ("All checks passed",)
+
+
+@pytest.mark.parametrize(
+    ("source", "count"),
+    [
+        ("return {'foo': 1}['foo']", 1),
+        ("return (1, 2)[-1]", 1),
+        ("return [1, 2][position]", 1),
+        ("return Config[key][position]", 2),
+        ("data[key] = 1", 1),
+        ("del data[key]", 1),
+        ("data[key] += 1", 1),
+    ],
+)
+def test_runtime_element_access(source: str, count: int) -> None:
+    code = f"def read(data, position, key, Config):\n    {source}\n"
+    assert sum("IMM007" in line for line in findings(code)) == count
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def read(items: Sequence[int]) -> Sequence[int]:\n    return items[1:]\n",
+        "from typing import cast as convert\nvalue = convert(list[int], data)\n",
+        "from pkg import Box\nvalue = Box[int | tuple[str, int]]()\n",
+        "from concurrent.futures import Future\nIntFuture = Future[int]\n",
+        "from concurrent.futures import Future\nfrom pathlib import Path\nfuture = Future[Path]()\n",
+        "from concurrent.futures import Future as Task\nfrom pathlib import Path\nfuture = Task['Path']()\n",
+        "from pkg import Box\nclass Specialized(Box[int]): ...\n",
+        "from pkg import Box\nfrom typing import cast as as_type\nvalue = as_type(Box[int], element)\n",
+        "from typing import Sequence as Items\nalias = Items[int]\n",
+        "class GenericValue[T]: ...\nvalue = GenericValue[int]()\n",
+        "from enum import Enum\nclass Color(Enum):\n    RED = 1\nvalue = Color['RED']\n",
+        "from re import search as find\nif match := find('a', text):\n    word = match[0]\n",
+        "import re as regex\nfor match in regex.finditer('a', text):\n    word = match[0]\n",
+    ],
+)
+def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
+    assert findings(source) == ()
+
+
+@pytest.mark.parametrize(
+    ("source", "where"),
+    [
+        (
+            "from typing import TypedDict\nclass Row(TypedDict):\n    value: str\ndef read(row: Row):\n    return row['value']\n",
+            "5:12",
+        ),
+        (
+            "from array import array\ndef read(items: array, key: int):\n    return items[key]\n",
+            "3:12",
+        ),
+        (
+            "from typing import Sequence\ndef read(items: Sequence[str]):\n    return items[-1]\n",
+            "3:12",
+        ),
+        (
+            "from typing import cast\ndef read(data, key):\n    return cast(str, data[key])\n",
+            "3:22",
+        ),
+        (
+            "from handlers import callbacks\ndef select():\n    return callbacks['start']()\n",
+            "3:12",
+        ),
+        (
+            "from typing import cast\nfrom config import aliases\ndef select(value):\n    return cast(aliases['number'], value)\n",
+            "4:17",
+        ),
+        (
+            "from handlers import HANDLERS, KEY\ndef select():\n    return HANDLERS[KEY]()\n",
+            "3:12",
+        ),
+        ("def read(list, key):\n    return list[key]\n", "2:12"),
+        (
+            "from typing import cast\ndef read(types, key, value):\n    return cast(types[key], value)\n",
+            "3:17",
+        ),
+        (
+            "def subclass(bases, key):\n    class Child(bases[key]): ...\n",
+            "2:17",
+        ),
+    ],
+)
+def test_element_access_for_typed_and_shadowed_receivers(
+    source: str, where: str
+) -> None:
+    assert findings(source) == (
+        f"{where}: IMM007 raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
+    )

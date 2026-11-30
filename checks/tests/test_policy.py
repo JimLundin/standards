@@ -1,10 +1,24 @@
+import json
+lazy from collections.abc import Mapping
+
 from ordered import FrozenList
 
-from checks.core.policy import request, run
+from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import entry, inputs, lines
+from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
 STD = "C:/standards"
+NEEDS = (
+    "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
+    " `rule` and `reason`"
+)
+UNTRACKED = (
+    "path matches no tracked file; fix: point the path at a tracked file,"
+    " or remove the entry"
+)
+STALE = "matches no drift; fix: remove the entry"
+UNKNOWN = "unknown rule for rust; fix: name a rule the rust checks print, or remove the entry"
+UNKNOWN_PYTHON = "unknown rule for python; fix: name a rule the python checks print, or remove the entry"
 
 
 def test_request_lists_project_then_standard_files() -> None:
@@ -41,10 +55,18 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
     }
     outcome = run(("python", STD, "src/a.py", "pyproject.toml"), inputs(texts))
     assert lines(outcome) == (
-        "exceptions.toml: exception 5 needs a path, a rule and a reason",
-        "exceptions.toml (gone/**, F401): path matches no tracked file",
-        "src/a.py:1: suppression `# noqa`; add an entry to exceptions.toml instead",
-        "pyproject.toml: tool.pytest.addopts lacks `--a` (exception rule `drift:tool.pytest.addopts:--a`)",
+        f"exceptions.toml: exception 5 {NEEDS}",
+        f"exceptions.toml (gone/**, F401): {UNTRACKED}",
+        (
+            "src/a.py:1: `# noqa` silences ruff; fix: change the code so ruff"
+            " passes, or, if the rule can't apply, an exception for that rule"
+            " with its reason"
+        ),
+        (
+            "pyproject.toml: tool.pytest.addopts lacks `--a`; fix: add `--a` to"
+            " tool.pytest.addopts, or, if it can't apply, a"
+            " `drift:tool.pytest.addopts:--a` exception with its reason"
+        ),
         "Found 4 issues",
     )
     assert outcome.status == 1
@@ -63,11 +85,51 @@ def test_policy_validates_rust_exceptions() -> None:
     }
     outcome = run(("rust", STD, "Cargo.toml", "src/lib.rs"), inputs(texts))
     assert lines(outcome) == (
-        "exceptions.toml (src/lib.rs, Bad-Rule): unknown rule for rust",
-        "exceptions.toml (src/lib.rs, Worse-Rule): unknown rule for rust",
-        "exceptions.toml (gone/**, dead_code): path matches no tracked file",
-        "exceptions.toml (src/lib.rs, clippy::b): no matching #[expect] attribute; remove the entry",
-        "Found 4 issues",
+        f"exceptions.toml (src/lib.rs, Bad-Rule): {UNKNOWN}",
+        f"exceptions.toml (src/lib.rs, Worse-Rule): {UNKNOWN}",
+        f"exceptions.toml (gone/**, dead_code): {UNTRACKED}",
+        (
+            "exceptions.toml (src/lib.rs, clippy::b): no matching #[expect]"
+            " attribute; fix: remove the entry"
+        ),
+        f"exceptions.toml (profiles/**, drift:lints.rust.x): {STALE}",
+        "Found 5 issues",
+    )
+
+
+def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
+    None
+):
+    source = (
+        'const S: &str = "#[cfg(test)] mod t { }";\n'
+        "#[cfg(test)]\n"
+        "impl S {}\n"
+        "#[cfg(test)]\n"
+        '#[expect(clippy::a, reason = "x")]\n'
+    )
+    inline = f"{source}mod tests {{\n    #[test]\n    fn t() {{}}\n}}\n"
+    moved = f"{source}mod tests;\n"
+    tests = "#[test]\nfn t() {}\n"
+    files = ("src/lib.rs", "src/tests.rs")
+    texts = {"exceptions.toml": entry("src/lib.rs", "clippy::a")}
+    refused = run(
+        ("rust", STD, *files),
+        inputs({**texts, "src/lib.rs": inline, "src/tests.rs": tests}),
+    )
+    passed = run(
+        ("rust", STD, *files),
+        inputs({**texts, "src/lib.rs": moved, "src/tests.rs": tests}),
+    )
+    assert lines(refused) == (f"src/lib.rs:6: {INLINE_TESTS}", "Found 1 issues")
+    assert lines(passed) == ("All checks passed",)
+
+
+def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
+    text = "#[cfg(test)]\nmod vectors {}\n"
+    outcome = run(("rust", STD, "tests/a.rs"), inputs({"tests/a.rs": text}))
+    assert lines(outcome) == (
+        f"tests/a.rs:2: {WRAPPED_TESTS}",
+        "Found 1 issues",
     )
 
 
@@ -79,15 +141,67 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
     }
     outcome = run(("rust", STD, "Cargo.toml"), inputs(texts))
     assert lines(outcome) == (
-        "exceptions.toml: exception 2 needs a path, a rule and a reason",
+        f"exceptions.toml: exception 2 {NEEDS}",
         "Found 1 issues",
     )
     python = run(
         ("python", STD), inputs({"exceptions.toml": entry("test_x", "flaky")})
     )
-    assert lines(python)[0] == (
-        "exceptions.toml (test_x, flaky): path matches no tracked file"
+    first_line, *_ = lines(python)
+    assert first_line == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
+
+
+def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise")
+        + entry("gone/*.ts", "lint/typescript/no-floating-promises")
+    }
+    outcome = run(("typescript", STD, "src/a.ts"), inputs(texts))
+    assert lines(outcome) == (
+        (
+            "exceptions.toml (gone/*.ts, lint/typescript/no-floating-promises):"
+            f" {UNTRACKED}"
+        ),
+        "Found 1 issues",
     )
+
+
+RESOLVED = (
+    "--resolved=oxlint.config.ts=/logs/project.json",
+    "--resolved=typescript/oxlint.config.ts=/logs/standard.json",
+)
+
+
+def test_request_lists_the_resolved_configs() -> None:
+    paths = request(("typescript", STD, *RESOLVED, "a.ts"), Inputs()).paths
+    assert paths[-2:] == ("/logs/project.json", "/logs/standard.json")
+    assert "a.ts" in paths
+    assert not any(path.startswith("--") for path in paths)
+
+
+def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
+    texts = {
+        "oxlint.config.ts": (
+            'import standard from "#standards/oxlint";\n'
+            "export default { extends: [standard] };\n"
+        ),
+        "/logs/project.json": '{"rules": {"no-bitwise": "warn"}}',
+        "/logs/standard.json": '{"rules": {"no-bitwise": "deny"}}',
+    }
+    outcome = run(("typescript", STD, *RESOLVED), inputs(texts))
+    first_line, *_ = lines(outcome)
+    assert first_line == (
+        "oxlint.config.ts: rules.eslint/no-bitwise is `warn`, weaker than"
+        " `deny`; fix: set it to `deny`, or, if it can't apply, a"
+        " `drift:rules.eslint/no-bitwise` exception with its reason"
+    )
+
+
+def test_a_resolved_config_s_file_may_hold_an_equals_sign() -> None:
+    resolved = ("--resolved=oxlint.config.ts=/logs/a=b.json",)
+    paths = request(("typescript", STD, *resolved), Inputs()).paths
+    *_, last_path = paths
+    assert last_path == "/logs/a=b.json"
 
 
 def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
@@ -95,6 +209,7 @@ def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
         "exceptions.toml": entry("src/a.py", "slop:for-range-len")
         + entry("src/a.py", "STR001")
         + entry("src/a.py", "slop:no-such-rule")
+        + entry("src/b.py", "slop:for-range-len")
     }
     paths = request(("python", STD, "src/a.py"), inputs(texts)).paths
     assert paths[-2:] == (
@@ -117,8 +232,8 @@ def test_policy_validates_slop_and_structure_rules_against_their_definitions() -
     }
     outcome = run(("python", STD, "src/a.py"), inputs(texts))
     assert lines(outcome) == (
-        "exceptions.toml (src/a.py, slop:no-such-rule): unknown rule for python",
-        "exceptions.toml (src/a.py, STR009): unknown rule for python",
+        f"exceptions.toml (src/a.py, slop:no-such-rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, STR009): {UNKNOWN_PYTHON}",
         "Found 2 issues",
     )
 
@@ -134,8 +249,8 @@ def test_policy_validates_slop_and_structure_paths() -> None:
     }
     outcome = run(("python", STD, "src/a.py"), inputs(texts))
     assert lines(outcome) == (
-        "exceptions.toml (gone.py, slop:for-range-len): path matches no tracked file",
-        "exceptions.toml (gone.py, STR002): path matches no tracked file",
+        f"exceptions.toml (gone.py, slop:for-range-len): {UNTRACKED}",
+        f"exceptions.toml (gone.py, STR002): {UNTRACKED}",
         "Found 2 issues",
     )
 
@@ -147,3 +262,322 @@ def test_policy_ignores_attributes_outside_rust() -> None:
     }
     outcome = run(("typescript", STD, "a.ts"), inputs(texts))
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+
+
+KNIP_FILES = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
+
+
+def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
+    texts = {"knip.json": json.dumps(config), "exceptions.toml": exceptions}
+    return lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+
+
+def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
+    found = knip_findings({
+        "ignore": ["!src/**"],
+        "workspaces": {"packages/core": {"ignoreFiles": ["!test/**"]}},
+    })
+    first, second, _ = found
+    assert first.startswith("knip.json: ignore negates `!src/**`")
+    assert second.startswith(
+        "knip.json: workspaces.packages/core.ignoreFiles negates `!test/**`"
+    )
+    assert_lines_name_the_fix(found[1:2])
+
+
+def test_a_knip_project_fails_exceptions_naming_its_pattern() -> None:
+    found = knip_findings({
+        "project": ["src/index.ts!"],
+        "workspaces": {"packages/core": {"project": "lib/**!"}},
+    })
+    first, second, _ = found
+    assert first.startswith("knip.json: project sets `src/index.ts!`")
+    assert second.startswith(
+        "knip.json: workspaces.packages/core.project sets `lib/**!`"
+    )
+
+
+def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "entry": ["src/**/*.ts!", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": ["src/main.{ts,tsx}"]}},
+    })
+    first, second, _ = found
+    assert first.startswith("knip.json: entry has the wildcard `src/**/*.ts!`")
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert second.startswith(
+        f"{workspace} has the wildcard `src/main.{{ts,tsx}}`"
+    )
+
+
+DEAD_ENTRY = (
+    "knip.json: entry lacks `!` on `src/dead.ts`, which takes files out"
+    " of the dead-code checks; fix: end it in `!`"
+)
+
+
+def test_a_knip_entry_without_a_production_suffix_fails_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/dead.ts", "src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts"}},
+    })
+    first, second, _ = found
+    assert first.startswith(DEAD_ENTRY)
+    assert second.startswith(
+        "knip.json: workspaces.packages/core.entry lacks `!` on `src/main.ts`"
+    )
+
+
+def test_a_knip_production_entry_naming_one_file_passes_exceptions() -> None:
+    found = knip_findings({
+        "entry": ["src/cli.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/main.ts!"}},
+    })
+    assert found == ("All checks passed",)
+
+
+def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
+    None
+):
+    found = knip_findings({
+        "entry": ["src/hidden.ts!"],
+        "workspaces": {"packages/core": {"entry": "src/cli.ts!"}},
+    })
+    first, second, _ = found
+    assert first.startswith(
+        "knip.json: entry names the unlisted file `src/hidden.ts!`"
+    )
+    workspace = "knip.json: workspaces.packages/core.entry"
+    assert second.startswith(
+        f"{workspace} names the unlisted file `src/cli.ts!`"
+    )
+
+
+def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
+    texts = {"knip.json": "{}", "exceptions.toml": ""}
+    files = (*KNIP_FILES, "pnpm-workspace.yaml")
+    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    first, _ = found
+    assert first.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+
+
+def test_an_unused_exception_no_longer_allows_a_knip_negation() -> None:
+    found = knip_findings({"project": ["!src/**!"]}, entry("src/**", "unused"))
+    first, *_ = found
+    assert first.startswith("knip.json: project negates `!src/**!`")
+
+
+def test_a_workspace_knip_ignore_fails_exceptions_naming_it() -> None:
+    found = knip_findings({
+        "workspaces": {"packages/core": {"ignore": ["src/generated/**"]}}
+    })
+    first, _ = found
+    assert first.startswith(
+        "knip.json: workspaces.packages/core.ignore sets `src/generated/**`"
+    )
+
+
+def test_a_knip_rule_turning_an_issue_type_off_fails_exceptions() -> None:
+    found = knip_findings({"rules": {"exports": "off"}})
+    first, _ = found
+    assert first.startswith('knip.json: rules sets `{"exports": "off"}`')
+
+
+def test_every_knip_key_but_entry_fails_exceptions() -> None:
+    found = knip_findings({
+        "$schema": "https://unpkg.com/knip@6/schema.json",
+        "ignoreDependencies": ["left-pad"],
+        "ignoreExportsUsedInFile": True,
+        "vitest": False,
+        "workspaces": {"packages/core": {"entry": "src/main.ts!", "paths": {}}},
+    })
+    assert [
+        prefix
+        for prefix, _, _ in (line.partition(" sets ") for line in found[:-1])
+    ] == [
+        "knip.json: ignoreDependencies",
+        "knip.json: ignoreExportsUsedInFile",
+        "knip.json: vitest",
+        "knip.json: workspaces.packages/core.paths",
+    ]
+
+
+def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
+    None
+):
+    texts = {"exceptions.toml": entry("src/*", "unused") + 'names = ["kept"]\n'}
+    found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+    first, *_ = found
+    assert first.startswith("exceptions.toml (src/*, unused): names items")
+    assert "src/a.ts" in first
+
+
+MANIFESTS = ("package.json", "packages/web/package.json")
+
+
+def named_findings(path: str, names: str) -> FrozenList[str]:
+    texts = {"exceptions.toml": entry(path, "unused") + f"names = {names}\n"}
+    return lines(run(("typescript", STD, *MANIFESTS), inputs(texts)))
+
+
+def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
+    None
+):
+    found = named_findings("packages/web/package.json", '["wasm-pack"]')
+    assert found == ("All checks passed",)
+
+
+def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
+    found = named_findings("**/package.json", '["wasm-pack"]')
+    first, *_ = found
+    assert first == (
+        "exceptions.toml (**/package.json, unused): names a package.json's"
+        " binaries and dependencies, which knip ignores in one workspace,"
+        " and its path covers `package.json`, `packages/web/package.json`;"
+        " fix: point the path at one package.json"
+    )
+
+
+def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
+    found = named_findings("package.json", '["wasm-*"]')
+    first, *_ = found
+    assert first == (
+        "exceptions.toml (package.json, unused): names `wasm-*`, which knip"
+        " reads as a pattern; fix: name the binary or dependency exactly"
+    )
+
+
+def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
+    arguments = ("typescript", STD, "--ignored=src/dead.ts", "src/dead.ts")
+    outcome = run(arguments, inputs({"src/dead.ts": "export const a = 1;\n"}))
+    assert lines(outcome) == (
+        (
+            "src/dead.ts: git ignores this tracked file, which hides it from"
+            " the checks; fix: stop ignoring it, or remove it from git"
+        ),
+        "Found 1 issues",
+    )
+
+
+def drift_excepted(
+    language: str, rule: str, texts: Mapping[str, str]
+) -> FrozenList[str]:
+    excepted = {"exceptions.toml": entry("**", rule), **texts}
+    files = tuple(path for path in texts if path != "exceptions.toml")
+    return lines(run((language, STD, *files), inputs(excepted)))
+
+
+def test_a_drift_exception_no_longer_allows_all() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:__all__",
+        {"src/extra.py": '__all__ = ("never_called",)\n'},
+    )
+    assert found == (
+        f"exceptions.toml (**, drift:__all__): {STALE}",
+        (
+            "src/extra.py: __all__ would keep its names out of unused; fix:"
+            " remove __all__, or name a library's public items in an `unused`"
+            " exception"
+        ),
+        "Found 2 issues",
+    )
+
+
+def test_a_drift_exception_no_longer_allows_an_import_alias() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:import-alias",
+        {"src/extra.py": "import json as json\n"},
+    )
+    first, second, _ = found
+    assert first == f"exceptions.toml (**, drift:import-alias): {STALE}"
+    assert second.startswith("src/extra.py: `json as json` would keep")
+
+
+def test_a_drift_exception_no_longer_allows_a_vulture_config() -> None:
+    found = drift_excepted(
+        "python",
+        "drift:tool.vulture",
+        {"pyproject.toml": '[tool.vulture]\nignore_names = ["kept"]\n'},
+    )
+    assert found == (
+        f"exceptions.toml (**, drift:tool.vulture): {STALE}",
+        (
+            "pyproject.toml: tool.vulture would take code out of unused, and"
+            " vulture never reads it; fix: remove tool.vulture, or name the"
+            " items it kept in an `unused` exception"
+        ),
+        "Found 2 issues",
+    )
+
+
+def test_a_drift_exception_no_longer_allows_a_knip_ignore() -> None:
+    found = knip_findings(
+        {"ignore": ["src/a.ts"]}, entry("knip.json", "drift:ignore:src/a.ts")
+    )
+    assert found == (
+        f"exceptions.toml (knip.json, drift:ignore:src/a.ts): {STALE}",
+        (
+            "knip.json: ignore sets `src/a.ts`, which takes files out of the"
+            " dead-code checks; fix: remove it, or, if they must stay out, an"
+            " `unused` exception for them with its reason"
+        ),
+        "Found 2 issues",
+    )
+    assert_lines_name_the_fix(found[1:2])
+
+
+def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
+    texts = {
+        "knip.json": "{}",
+        "exceptions.toml": entry("**", "drift:pnpm-workspace.yaml"),
+    }
+    files = (*KNIP_FILES, "pnpm-workspace.yaml")
+    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    first, second, _ = found
+    assert first == (
+        f"exceptions.toml (**, drift:pnpm-workspace.yaml): {STALE}"
+    )
+    assert second.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
+
+
+def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
+    texts = {
+        "exceptions.toml": entry(
+            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+        ),
+        "pyproject.toml": "",
+        f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+    }
+    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+
+
+def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
+    texts = {
+        "exceptions.toml": entry(
+            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+        ),
+        "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+    }
+    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    assert lines(outcome) == (
+        (
+            f"exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a): {STALE}"
+        ),
+        "Found 1 issues",
+    )
+
+
+def test_policy_checks_the_id_in_a_slop_rule_definition() -> None:
+    texts = {
+        "exceptions.toml": entry("src/a.py", "slop:for-range-len"),
+        "src/a.py": "x = 1\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": "id: another-rule\n",
+    }
+    assert lines(run(("python", STD, "src/a.py"), inputs(texts))) == (
+        f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
+        "Found 1 issues",
+    )

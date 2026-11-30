@@ -1,0 +1,491 @@
+import json
+import re
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING, TypedDict
+
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from checks.core.decoding import DecodeError, decode_json
+from checks.core.exceptions import TYPESCRIPT_PURITY, Exceptions
+from checks.core.package_json import MANIFEST, load_package_json
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    listing,
+    matches,
+    operands,
+    required,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+
+class Layer(StrEnum):
+    CORE = "core"
+    SHELL = "shell"
+    UI = "ui"
+
+
+UNDECLARED = Layer.CORE
+LAYER = "standards.layer"
+USE = f'use "{Layer.CORE}", "{Layer.SHELL}" or "{Layer.UI}"'
+OUTER_LAYERS = FrozenOrderedSet((Layer.SHELL, Layer.UI))
+
+PURE = FrozenList((
+    "Array",
+    "Data",
+    "Equal",
+    "Hash",
+    "Match",
+    "Number",
+    "Option",
+    "Order",
+    "Record",
+    "Result",
+    "Schema",
+    "String",
+    "Struct",
+))
+FUNCTIONS = FrozenList(("flow", "pipe"))
+HASHED = FrozenList(("HashMap", "HashSet"))
+CONTRACTS = FrozenOrderedDict({
+    "effect/http-api": FrozenList((
+        "HttpApi",
+        "HttpApiEndpoint",
+        "HttpApiError",
+        "HttpApiGroup",
+        "HttpApiMiddleware",
+        "HttpApiSchema",
+        "HttpApiSecurity",
+    )),
+    "effect/rpc": FrozenList(("Rpc", "RpcGroup", "RpcMiddleware", "RpcSchema")),
+})
+TOOLING = FrozenList((
+    "**/*.test.{ts,tsx}",
+    "**/test/**",
+    "**/*.config.{ts,tsx,mts,js,mjs}",
+    "**/vitest.setup.ts",
+))
+CORE = (
+    "the core imports only core packages, Effect's pure data modules and"
+    " HTTP API and RPC definitions; another module takes a purity:<module>"
+    " exception"
+)
+UNORDERED = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
+EFFECT_HOOKS = FrozenList(("useEffect", "useLayoutEffect"))
+IN_ATOMS = "an effect in a component: run it in an atom of effect/reactivity"
+BROWSER = FrozenList(("window", "document", "localStorage"))
+IN_BROWSER = "a browser global in a component: reach it in an atom over @effect/platform-browser"
+APART = FrozenOrderedDict({
+    Layer.SHELL: (
+        Layer.UI,
+        "the shell meets the UI only through contracts in core",
+    ),
+    Layer.UI: (
+        Layer.SHELL,
+        "the UI meets the shell only through contracts in core",
+    ),
+})
+
+
+@dataclass(frozen=True, slots=True)
+class Unknown:
+    folder: str
+    written: str
+
+
+@dataclass(frozen=True, slots=True)
+class Package:
+    folder: str
+    name: str
+    layer: Layer
+
+
+@dataclass(frozen=True, slots=True)
+class Placement:
+    file: str
+    package: Package
+
+
+@dataclass(frozen=True, slots=True)
+class Placed:
+    placements: FrozenList[Placement]
+    unknown: FrozenOrderedSet[Unknown]
+
+
+class Mapped(TypedDict):
+    layer: Layer
+    folder: str
+    path: str
+
+
+def named_layer(value: object) -> Layer | None:
+    return Layer(value) if value in Layer else None
+
+
+def folders(file: str) -> FrozenList[str]:
+    return FrozenList(
+        "" if folder == PurePosixPath() else str(folder)
+        for folder in PurePosixPath(file).parents
+    )
+
+
+def manifest(folder: str) -> str:
+    return f"{folder}/{MANIFEST}" if folder else MANIFEST
+
+
+def manifests(files: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        FrozenOrderedSet(
+            manifest(folder) for file in files for folder in folders(file)
+        )
+    )
+
+
+def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
+    path = manifest(folder)
+    data = load_package_json(texts.get(path), path=path)
+    standards = data.get("standards") or {}
+    value = standards.get("layer")
+    layer = UNDECLARED if value is None else named_layer(value)
+    if layer is None:
+        return Unknown(folder, json.dumps(value))
+    return Package(folder, data.get("name") or "", layer)
+
+
+def nearest(file: str, texts: Mapping[str, str]) -> str:
+    return next(
+        (folder for folder in folders(file) if manifest(folder) in texts), ""
+    )
+
+
+def placed(files: Sequence[str], texts: Mapping[str, str]) -> Placed:
+    found = Placed(FrozenList(), FrozenOrderedSet())
+    for file in files:
+        match package_at(texts, nearest(file, texts)):
+            case Package() as package:
+                placements = (*found.placements, Placement(file, package))
+                found = replace(found, placements=FrozenList(placements))
+            case Unknown() as unknown:
+                found = replace(
+                    found, unknown=found.unknown | FrozenOrderedSet((unknown,))
+                )
+    return found
+
+
+def packages_of(placed: Sequence[Placement]) -> FrozenList[Package]:
+    return FrozenList(
+        FrozenOrderedDict(
+            (placement.package.folder, placement.package)
+            for placement in placed
+        ).values()
+    )
+
+
+def layer_issues(unknown: FrozenOrderedSet[Unknown]) -> FrozenList[str]:
+    return FrozenList(
+        f"{manifest(package.folder)}: {LAYER} is {package.written}; {USE}"
+        for package in unknown
+    )
+
+
+BRACES = re.compile(r"\{([^{}]*)\}")
+
+
+def alternatives(glob: str) -> FrozenList[str]:
+    found = BRACES.search(glob)
+    if found is None:
+        return FrozenList((glob,))
+    return FrozenList(
+        alternative
+        for choice in found.group(1).split(",")
+        for alternative in alternatives(
+            f"{glob[: found.start()]}{choice}{glob[found.end() :]}"
+        )
+    )
+
+
+def tooling(file: str) -> bool:
+    return any(
+        matches(file, glob)
+        for pattern in TOOLING
+        for glob in alternatives(pattern)
+    )
+
+
+def mapped(arguments: Sequence[str]) -> FrozenList[str]:
+    files = operands(arguments)
+    if "--code" not in arguments:
+        return files
+    return FrozenList(file for file in files if not tooling(file))
+
+
+def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    return Request(manifests(mapped(arguments)))
+
+
+def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    found = placed(mapped(arguments), inputs.texts)
+    if issues := layer_issues(found.unknown):
+        return Outcome(issues, 1)
+    items = [
+        Mapped(
+            layer=placement.package.layer,
+            folder=placement.package.folder or ".",
+            path=placement.file,
+        )
+        for placement in found.placements
+    ]
+    return listing((json.dumps(items),))
+
+
+def outer_files(source: str, path: str) -> FrozenList[str]:
+    try:
+        items = decode_json(source, list[Mapped])
+    except DecodeError as error:
+        detail = f"{path}: {error}"
+        raise DecodeError(detail) from None
+    return FrozenList(
+        item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
+    )
+
+
+def within(module: str, root: str) -> bool:
+    return module == root or module.startswith(f"{root}/")
+
+
+def anchored(name: str) -> FrozenList[str]:
+    return FrozenList(() if "/" in name else (f"**/*/{name}",))
+
+
+def exactly(name: str) -> FrozenList[str]:
+    return FrozenList((f"!{name}", *anchored(name)))
+
+
+def modules(names: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        glob
+        for name in names
+        for glob in (f"!{name}", f"!{name}/**", *anchored(name))
+    )
+
+
+def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
+    named = FrozenOrderedDict({
+        "effect": (*PURE, *FUNCTIONS),
+        "effect/Function": FUNCTIONS,
+        **CONTRACTS,
+    })
+    kept = FrozenOrderedDict(
+        (name, names)
+        for name, names in named.items()
+        if not any(within(name, module) for module in allowed)
+    )
+    barrel = FrozenList(
+        ()
+        if "effect" in kept
+        else (
+            {
+                "name": "effect",
+                "importNames": list(HASHED),
+                "message": UNORDERED,
+            },
+        )
+    )
+    return FrozenList((
+        *barrel,
+        *(
+            {"name": name, "allowImportNames": list(names), "message": CORE}
+            for name, names in kept.items()
+        ),
+        *({"name": f"effect/{name}", "message": UNORDERED} for name in HASHED),
+    ))
+
+
+def core_rule(core: Sequence[str], allowed: Sequence[str]) -> object:
+    group = (
+        "**",
+        "!./**",
+        "!#*",
+        "!#*/**",
+        "!../**",
+        *modules(core),
+        *exactly("effect"),
+        "!effect/Function",
+        *(f"!effect/{name}" for name in HASHED),
+        *(f"!{module}" for module in CONTRACTS),
+        *(f"!effect/{name}" for name in PURE),
+        *(
+            f"!{module}/{name}"
+            for module, names in CONTRACTS.items()
+            for name in names
+        ),
+        *modules(allowed),
+    )
+    return {
+        "paths": list(core_paths(allowed)),
+        "patterns": [
+            {"group": list(group), "caseSensitive": True, "message": CORE}
+        ],
+    }
+
+
+def scoped(
+    root: str, files: Sequence[str], excluded: Sequence[str], rules: str
+) -> str:
+    anchored_files = json.dumps([f"{root}/{glob}" for glob in files])
+    anchored_excluded = json.dumps([
+        f"{root}/{glob}" for glob in (*excluded, *TOOLING)
+    ])
+    return (
+        f'\t\t{{"files": {anchored_files}, "excludeFiles": {anchored_excluded},'
+        f' "rules": {rules}}},\n'
+    )
+
+
+IMPORT_RULE = "no-restricted-imports"
+
+
+def imports(rule: object) -> str:
+    return json.dumps({IMPORT_RULE: ["error", rule]})
+
+
+def extended(rule: str, added: Sequence[object]) -> str:
+    name = json.dumps(rule)
+    listed = ", ".join(map(json.dumps, added))
+    return f'{name}: ["error", ...restricted({name}), {listed}]'
+
+
+def ui_bans() -> str:
+    globals_ = [{"message": IN_BROWSER, "name": name} for name in BROWSER]
+    properties = [
+        *(
+            {"message": IN_BROWSER, "object": "globalThis", "property": name}
+            for name in BROWSER
+        ),
+        *(
+            {"message": IN_ATOMS, "object": "React", "property": name}
+            for name in EFFECT_HOOKS
+        ),
+    ]
+    return (
+        f"{{{extended('no-restricted-globals', globals_)},"
+        f" {extended('no-restricted-properties', properties)}}}"
+    )
+
+
+def folder_glob(folder: str) -> str:
+    return f"{folder}/**" if folder else "**"
+
+
+def nested_in(package: Package, packages: Sequence[Package]) -> FrozenList[str]:
+    return FrozenList(
+        folder_glob(other.folder)
+        for other in packages
+        if other != package
+        and (
+            not package.folder or other.folder.startswith(f"{package.folder}/")
+        )
+    )
+
+
+def names_in(packages: Sequence[Package], layer: Layer) -> FrozenList[str]:
+    return FrozenList(
+        package.name
+        for package in packages
+        if package.layer == layer and package.name
+    )
+
+
+def layer_rule(package: Package, packages: Sequence[Package]) -> object:
+    if package.layer == Layer.CORE:
+        return core_rule(names_in(packages, Layer.CORE), ())
+    other, message = required(APART, package.layer)
+    group = tuple(
+        glob
+        for name in names_in(packages, other)
+        for glob in (name, f"{name}/**")
+    )
+    paths = (
+        [
+            {
+                "name": "react",
+                "importNames": list(EFFECT_HOOKS),
+                "message": IN_ATOMS,
+            }
+        ]
+        if package.layer == Layer.UI
+        else []
+    )
+    patterns = (
+        [{"group": list(group), "caseSensitive": True, "message": message}]
+        if group
+        else []
+    )
+    rule = {
+        key: value
+        for key, value in (("paths", paths), ("patterns", patterns))
+        if value
+    }
+    return rule or None
+
+
+def allowances(
+    placed: Sequence[Placement], exceptions: Exceptions
+) -> FrozenOrderedDict[FrozenList[str], FrozenList[str]]:
+    grouped: FrozenOrderedDict[FrozenList[str], FrozenList[str]] = (
+        FrozenOrderedDict()
+    )
+    for placement in placed:
+        if placement.package.layer != Layer.CORE:
+            continue
+        allowed = FrozenList(
+            found.group(1)
+            for entry in exceptions.entries
+            if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
+            and matches(placement.file, entry.path)
+        )
+        if allowed:
+            files = grouped.get(allowed, FrozenList())
+            grouped |= {allowed: FrozenList((*files, placement.file))}
+    return grouped
+
+
+def import_overrides(
+    root: str, placed: Sequence[Placement], exceptions: Exceptions
+) -> str:
+    packages = packages_of(placed)
+    core = names_in(packages, Layer.CORE)
+    layers = "".join(
+        scoped(
+            root,
+            (folder_glob(package.folder),),
+            nested_in(package, packages),
+            imports(rule),
+        )
+        for package in packages
+        if (rule := layer_rule(package, packages)) is not None
+    )
+    excepted = "".join(
+        scoped(root, files, (), imports(core_rule(core, allowed)))
+        for allowed, files in allowances(placed, exceptions).items()
+    )
+    return layers + excepted
+
+
+def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
+    packages = packages_of(placed)
+    return "".join(
+        scoped(
+            root,
+            (folder_glob(package.folder),),
+            nested_in(package, packages),
+            ui_bans(),
+        )
+        for package in packages
+        if package.layer == Layer.UI
+    )

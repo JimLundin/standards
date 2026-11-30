@@ -6,10 +6,24 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.purity import core_modules, request, run
 from checks.core.python_source import source
 from checks.core.values import Inputs, Request
-from tests.helpers import entry
+from tests.helpers import assert_findings_name_the_fix, entry
 
-IMPORTS = "it may import itself, pure standard modules and a PUR001:<module> exception"
-ONLY_DATA = "the core's public API takes only data"
+ONLY_DATA = (
+    "fix: take the plain values it would give, and keep it in the shell, or,"
+    " if it can't apply, a `PUR003` exception with its reason"
+)
+
+ASYNC = "fix: make it a plain `def` and await in the shell"
+
+
+def imports(module: str) -> str:
+    return (
+        f"the core imports `{module}`; fix: import it in the shell and pass"
+        f" its results into the core, or, if `{module}` is pure, a"
+        f" `PUR001:{module}` exception with its reason"
+    )
+
+
 PYPROJECT = """
 [[tool.importlinter.contracts]]
 type = "layers"
@@ -25,6 +39,7 @@ def findings(
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     outcome = run((path,), Inputs(texts))
+    assert_findings_name_the_fix(outcome)
     return FrozenList(
         line.removeprefix(f"{path}:") for line in outcome.lines[:-1]
     )
@@ -78,7 +93,7 @@ def test_only_core_files_are_checked() -> None:
     assert findings("import os\n", "src/app/shell.py") == ()
     assert findings("import os\n", "src/app/corex.py") == ()
     assert findings("import os\n", "src/app/core.py") == (
-        f"1:1: PUR001 the core imports `os`; {IMPORTS}",
+        f"1:1: PUR001 {imports('os')}",
     )
 
 
@@ -116,15 +131,13 @@ def test_pure_imports(code: str) -> None:
     ],
 )
 def test_impure_imports(code: str, module: str) -> None:
-    assert findings(code) == (
-        f"1:1: PUR001 the core imports `{module}`; {IMPORTS}",
-    )
+    assert findings(code) == (f"1:1: PUR001 {imports(module)}",)
 
 
 def test_relative_imports_from_a_package() -> None:
     assert findings("from . import x\n", "src/app/core/__init__.py") == ()
     assert findings("from .. import x\n", "src/app/core/__init__.py") == (
-        f"1:1: PUR001 the core imports `app`; {IMPORTS}",
+        f"1:1: PUR001 {imports('app')}",
     )
 
 
@@ -146,7 +159,7 @@ def test_relative_imports_from_a_package() -> None:
 )
 def test_effect_builtins(name: str) -> None:
     assert findings(f"x = {name}\n") == (
-        f"1:5: PUR002 the core uses the builtin `{name}`; keep I/O at the boundary",
+        f"1:5: PUR002 the core uses the builtin `{name}`; fix: call it in the shell and pass its result into the core",
     )
 
 
@@ -168,7 +181,9 @@ def test_assigning_a_builtin_name_is_not_a_use() -> None:
     ],
 )
 def test_functions_take_only_data(code: str, taken: str) -> None:
-    name = code.split("(", 1)[0].split()[1].split("[", 1)[0]
+    declaration, _, _ = code.partition("(")
+    _, signature, *_ = declaration.split()
+    name, _, _ = signature.partition("[")
     assert findings(code) == (
         f"1:1: PUR003 `{name}` takes `{taken}`; {ONLY_DATA}",
     )
@@ -228,17 +243,17 @@ def test_each_forbidden_type_is_reported_once() -> None:
 def test_async_anywhere_in_the_core() -> None:
     code = "async def _f() -> None: ...\ndef g() -> None:\n    async def h() -> None: ...\n"
     assert findings(code) == (
-        "1:1: PUR003 `_f` is async",
-        "3:5: PUR003 `h` is async",
+        f"1:1: PUR003 `_f` is async; {ASYNC}",
+        f"3:5: PUR003 `h` is async; {ASYNC}",
     )
 
 
 def test_findings_sort_by_position() -> None:
     code = "x = open\nimport os\n"
-    assert tuple(finding.split(" ")[1] for finding in findings(code)) == (
-        "PUR002",
-        "PUR001",
-    )
+    assert tuple(
+        code
+        for _, code, _ in (line.split(maxsplit=2) for line in findings(code))
+    ) == ("PUR002", "PUR001")
 
 
 IMPURE = "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
@@ -247,13 +262,18 @@ API = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 
 def codes(code: str, exceptions: str | None) -> FrozenList[str]:
     found = findings(code, "src/app/core/m.py", exceptions)
-    return FrozenList(finding.split(" ")[1] for finding in found)
+    return FrozenList(
+        code for _, code, _ in (line.split(maxsplit=2) for line in found)
+    )
 
 
 def imported_modules(exceptions: str | None) -> FrozenList[str]:
     found = findings(IMPURE, "src/app/core/m.py", exceptions)
     return FrozenList(
-        finding.split("`")[1] for finding in found if " PUR001 " in finding
+        module
+        for _, module, _ in (
+            line.split("`", maxsplit=2) for line in found if " PUR001 " in line
+        )
     )
 
 
@@ -307,7 +327,8 @@ def test_summary() -> None:
         "src/app/core/m.py": "import os\n",
     })
     outcome = run(("src/app/core/m.py",), Inputs(texts))
-    assert outcome.lines[-1] == "Found 1 issues"
+    *_, summary = outcome.lines
+    assert summary == "Found 1 issues"
     assert outcome.status == 1
     clean = run(
         ("src/app/core/m.py",), Inputs(texts | {"src/app/core/m.py": ""})

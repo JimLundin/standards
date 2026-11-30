@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import exceptions_in
+from checks.core.exceptions import STR001, STR002, exceptions_in
 from checks.core.python_source import (
     Finding,
     Rule,
@@ -15,7 +15,7 @@ from checks.core.python_source import (
     resolve,
     source,
 )
-from checks.core.values import Inputs, Outcome, summarized
+from checks.core.values import Inputs, Outcome, required, summarized
 
 if TYPE_CHECKING:
     from collections.abc import Container, Iterator, Sequence
@@ -25,12 +25,9 @@ type Function = ast.FunctionDef | ast.AsyncFunctionDef
 RECEIVERS = FrozenOrderedSet(("self", "cls"))
 
 
-TRIVIAL_WRAPPER = Rule("STR001", "adds no behaviour; inline it")
-COGNITIVE_COMPLEXITY = Rule("STR002", "flatten it")
+TRIVIAL_WRAPPER = Rule(STR001, "adds no behaviour; inline it")
+COGNITIVE_COMPLEXITY = Rule(STR002, "flatten it")
 COGNITIVE_LIMIT = 10
-CODES = FrozenOrderedSet(
-    rule.code for rule in (TRIVIAL_WRAPPER, COGNITIVE_COMPLEXITY)
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +48,7 @@ class Module:
 
 def modules_imported(statement: ast.Import) -> Iterator[tuple[str, str]]:
     for alias in statement.names:
-        root = alias.name.split(".", 1)[0]
+        root, _, _ = alias.name.partition(".")
         yield (alias.asname, alias.name) if alias.asname else (root, root)
 
 
@@ -110,7 +107,7 @@ def parsed(path: str, text: str) -> Module:
 def candidates(name: str, module: Module) -> Iterator[str]:
     root, _, rest = name.partition(".")
     if root in module.imports:
-        origin = module.imports[root]
+        origin = required(module.imports, root)
         yield f"{origin}.{rest}" if rest else origin
     else:
         yield name
@@ -208,9 +205,6 @@ def clause(body: Sequence[ast.stmt], nesting: int) -> int:
 
 
 def alternatives(branch: ast.If, nesting: int) -> int:
-    # The tree-sitter grammar scb-check scores makes each `elif` a clause of
-    # the first `if`, so a chain stays at one nesting; `ast` reads an `elif`
-    # as an `if` in the `else`, told apart from one only by its column.
     match branch.orelse:
         case (ast.If(col_offset=column) as chained,) if (
             column == branch.col_offset
@@ -302,10 +296,7 @@ def function_findings(
             cognitive_complexity(function),
         ),
     )
-    yield from (
-        replace(finding, rule=f"{finding.rule}:{qualifier}")
-        for finding in found
-    )
+    yield from (replace(finding, scope=qualifier) for finding in found)
 
 
 def findings(module: Module, symbols: Container[str]) -> FrozenList[Finding]:
@@ -318,7 +309,9 @@ def findings(module: Module, symbols: Container[str]) -> FrozenList[Finding]:
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
-    modules = FrozenList(parsed(path, inputs.texts[path]) for path in arguments)
+    modules = FrozenList(
+        parsed(path, required(inputs.texts, path)) for path in arguments
+    )
     symbols = FrozenOrderedSet(
         definition.name
         for module in modules

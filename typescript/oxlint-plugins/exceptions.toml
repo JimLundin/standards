@@ -1,0 +1,34 @@
+[[exception]]
+path = "index.ts"
+rule = "lint/import/no-default-export"
+reason = "Oxlint loads a JS plugin from its module's default export"
+
+[[exception]]
+path = "rules/*.ts"
+rule = "lint/typescript/prefer-readonly-parameter-types"
+reason = "a rule's context and AST nodes are @oxlint/plugins' mutable types, which a rule can't narrow to readonly"
+
+[[exception]]
+path = "index.ts"
+rule = "unused"
+reason = "typescript/oxlint.config.ts, outside this package, loads the plugin from its default export"
+
+[[exception]]
+path = "index.ts"
+rule = "purity:@oxlint/plugins"
+reason = "the plugin is typed by @oxlint/plugins, whose type imports carry no effects"
+
+[[exception]]
+path = "rules/*.ts"
+rule = "purity:@oxlint/plugins"
+reason = "a rule is typed by @oxlint/plugins' AST and context, whose type imports carry no effects"
+
+[[exception]]
+path = "index.ts"
+rule = "api"
+reason = "Oxlint's plugin API takes a plugin as an object of rules, each of visitor functions"
+
+[[exception]]
+path = "rules/*.ts"
+rule = "api"
+reason = "Oxlint's plugin API takes a rule as an object of visitor functions over its context"
