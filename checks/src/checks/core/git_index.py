@@ -11,6 +11,9 @@ class File:
 
 def parse_record(record: str) -> File:
     stat, _, path = record.partition("\t")
+    if not path:
+        message = "Git index record has no path"
+        raise ValueError(message)
     mode, blob, _ = stat.split()
     return File(path, f"{mode} {blob}")
 

@@ -1,6 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.cargo import read_metadata, workspace
@@ -592,3 +593,9 @@ def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
         ),
     ) in records(result)
     assert result.status == 1
+
+
+@pytest.mark.parametrize("record", ["100644 abc 0", "100644 abc 0\t"])
+def test_a_record_requires_a_path(record: str) -> None:
+    with pytest.raises(ValueError, match="Git index record has no path"):
+        _ = parse_record(record)

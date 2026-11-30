@@ -1,3 +1,4 @@
+import re
 import tomllib
 from datetime import date, datetime, time
 from functools import cache
@@ -6,7 +7,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from pydantic import TypeAdapter, ValidationError
 
-from checks.core.jsonc import json_source
+from checks.core.jsonc import STRING, json_source
+
+NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
+
 
 type JsonValue = (
     bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
@@ -81,6 +85,11 @@ def _validation_message[T](
 
 
 def decode_json[T](text: str, schema: type[T]) -> T:
+    if any(
+        match.lastgroup == "number" for match in NON_JSON_NUMBER.finditer(text)
+    ):
+        message = "Invalid JSON number literal"
+        raise DecodeError(message)
     try:
         return _adapter(schema).validate_json(text, strict=True)
     except ValidationError as error:
