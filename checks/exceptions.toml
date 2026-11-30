@@ -14,6 +14,11 @@ rule = "PUR001:pydantic"
 reason = "the type adapter decodes and validates in-memory data at the input boundary"
 
 [[exception]]
+path = "src/checks/core/decoding.py"
+rule = "PUR003"
+reason = "the decoding boundary takes a declared Python type to validate incoming records"
+
+[[exception]]
 path = "tests/test_lib.py"
 rule = "suspicious-subprocess-import"
 reason = "drives lib.sh and git in fixture workspaces by name from PATH, as check.sh does, with fixed arguments"

@@ -52,5 +52,5 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
 
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
-    with pytest.raises(DecodeError, match="ActionlintError"):
-        run((), inputs({}, malformed))
+    with pytest.raises(DecodeError, match="ActionlintError in line"):
+        _ = run((), inputs({}, malformed))

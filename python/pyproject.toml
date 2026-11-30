@@ -98,6 +98,7 @@ split-on-trailing-comma = false
 "yaml.full_load_all".msg = "decode into a declared schema at the input boundary"
 "yaml.unsafe_load".msg = "decode into a declared schema at the input boundary"
 "yaml.unsafe_load_all".msg = "decode into a declared schema at the input boundary"
+"pydantic_core.SchemaValidator".msg = "decode into a declared schema at the input boundary"
 "pydantic_core.from_json".msg = "decode into a declared schema at the input boundary"
 "typing.TypeVar".msg = "use type parameters: def f[T](...), class C[T], type X = ..."
 "typing.ParamSpec".msg = "use type parameters: def f[T](...), class C[T], type X = ..."

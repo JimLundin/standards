@@ -1,0 +1,120 @@
+import ast
+lazy from collections.abc import Iterator, Mapping
+
+from ordered import FrozenOrderedDict, FrozenOrderedSet
+
+from checks.core.exceptions import Exceptions, Issue
+lazy from checks.core.comments import Source
+
+RULE = "record-format"
+ADVICE = (
+    "untyped Pydantic adapter; fix: supply a schema that "
+    "declares the payload and its field types"
+)
+ANNOTATED = FrozenOrderedSet((
+    "typing.Annotated",
+    "typing_extensions.Annotated",
+))
+TYPE_ADAPTERS = FrozenOrderedSet((
+    "pydantic.TypeAdapter",
+    "pydantic.type_adapter.TypeAdapter",
+))
+BARE_TYPES = FrozenOrderedSet((
+    "collections.abc.Mapping",
+    "collections.abc.Sequence",
+    "dict",
+    "frozenset",
+    "list",
+    "object",
+    "set",
+    "tuple",
+    "typing.Any",
+    "typing.Dict",
+    "typing.FrozenSet",
+    "typing.List",
+    "typing.Mapping",
+    "typing.Sequence",
+    "typing.Set",
+    "typing.Tuple",
+    "typing_extensions.Any",
+))
+
+
+def imported_names(tree: ast.AST) -> FrozenOrderedDict[str, str]:
+    imports = FrozenOrderedDict[str, str]()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports |= FrozenOrderedDict(
+                (alias.asname, alias.name)
+                for alias in node.names
+                if alias.asname is not None
+            )
+        if isinstance(node, ast.ImportFrom) and node.level == 0:
+            imports |= FrozenOrderedDict(
+                (alias.asname or alias.name, f"{node.module}.{alias.name}")
+                for alias in node.names
+            )
+    return imports
+
+
+def qualified(node: ast.expr, names: Mapping[str, str]) -> str:
+    if isinstance(node, ast.Name):
+        return names.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        return f"{qualified(node.value, names)}.{node.attr}"
+    return ""
+
+
+def untyped(node: ast.expr, names: Mapping[str, str]) -> bool:
+    match node:
+        case ast.BinOp(left=left, op=ast.BitOr(), right=right):
+            return untyped(left, names) or untyped(right, names)
+        case ast.Subscript(value=base, slice=arguments):
+            if qualified(base, names) in ANNOTATED and isinstance(
+                arguments, ast.Tuple
+            ):
+                first = next(iter(arguments.elts), None)
+                return first is None or untyped(first, names)
+            return untyped(arguments, names)
+        case ast.Tuple(elts=arguments):
+            return any(untyped(argument, names) for argument in arguments)
+        case _:
+            return qualified(node, names) in BARE_TYPES
+
+
+def schema_of(call: ast.Call) -> ast.expr | None:
+    first = next(iter(call.args), None)
+    if first is not None:
+        return first
+    return next(
+        (keyword.value for keyword in call.keywords if keyword.arg == "type"),
+        None,
+    )
+
+
+def untyped_calls(text: str) -> Iterator[ast.Call]:
+    if "TypeAdapter" not in text:
+        return
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return
+    names = imported_names(tree)
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and qualified(node.func, names) in TYPE_ADAPTERS
+            and ((schema := schema_of(node)) is None or untyped(schema, names))
+        ):
+            yield node
+
+
+def issues(
+    sources: Mapping[str, Source], exceptions: Exceptions
+) -> Iterator[Issue]:
+    yield from (
+        Issue(f"{path}:{call.lineno}", f"[{RULE}] {ADVICE}", RULE)
+        for path, source in sources.items()
+        if not exceptions.covers(RULE, path)
+        for call in untyped_calls(source.text)
+    )
