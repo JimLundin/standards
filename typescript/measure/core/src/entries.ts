@@ -17,7 +17,9 @@ const ENTRIES: ReadonlyArray<readonly [Call, Reference]> = [
 
 const expressions = (node: Syntax): ReadonlyArray<Syntax> => [
   node,
-  ...node.children.filter((child) => child.kind !== "import").flatMap(expressions),
+  ...node.children
+    .filter((child) => child.kind !== "import")
+    .flatMap((child) => expressions(child)),
 ];
 
 const entries = (file: Syntax): ReadonlyArray<Entry> => {

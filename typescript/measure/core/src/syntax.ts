@@ -44,4 +44,11 @@ interface Other extends Location {
 
 type Syntax = Property | Other;
 
+const syntaxNode = (
+  kind: Other["kind"] | undefined,
+  children: ReadonlyArray<Syntax>,
+  location: Readonly<Location>,
+): Syntax => ({ ...location, children, kind: kind ?? "other" });
+
+export { syntaxNode };
 export type { Kind, Syntax };
