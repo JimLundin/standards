@@ -335,6 +335,8 @@ def test_runtime_element_access(source: str, count: int) -> None:
         "from typing import cast as convert\nvalue = convert(list[int], data)\n",
         "from pkg import Box\nvalue = Box[int | tuple[str, int]]()\n",
         "from concurrent.futures import Future\nIntFuture = Future[int]\n",
+        "from concurrent.futures import Future\nfrom pathlib import Path\nfuture = Future[Path]()\n",
+        "from concurrent.futures import Future as Task\nfrom pathlib import Path\nfuture = Task['Path']()\n",
         "from pkg import Box\nclass Specialized(Box[int]): ...\n",
         "from pkg import Box\nfrom typing import cast as as_type\nvalue = as_type(Box[int], element)\n",
         "from typing import Sequence as Items\nalias = Items[int]\n",

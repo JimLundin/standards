@@ -36,6 +36,11 @@ TYPE_MODULES = FrozenOrderedSet((
     "typing",
     "typing_extensions",
 ))
+TYPE_REFERENCES = FrozenOrderedSet((
+    "class",
+    "concurrent.futures.Future",
+    "re.Match",
+))
 REGEX_LOOKUPS = FrozenOrderedSet(("fullmatch", "match", "search"))
 MATCH_TYPES = FrozenOrderedSet(("re.Match", "typing.Match"))
 PATTERN_TYPES = FrozenOrderedSet(("re.Pattern", "typing.Pattern"))
@@ -58,7 +63,7 @@ def reference(node: ast.expr, bindings: Bindings) -> str:
 
 def is_type_reference(name: str) -> bool:
     parent, _, _ = name.rpartition(".")
-    return name == "class" or parent in TYPE_MODULES or name == "re.Match"
+    return name in TYPE_REFERENCES or parent in TYPE_MODULES
 
 
 def regex_value(node: ast.expr | None, bindings: Bindings) -> str:
