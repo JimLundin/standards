@@ -26,6 +26,7 @@ const off = {
     "It suggests await where oxc/no-async-await forbids it and reports Effect.catch.",
   "react/react-in-jsx-scope":
     "The automatic JSX runtime imports what JSX compiles to, so React needn't be in scope.",
+  "standards/no-react-effect-hook": "The UI layer enables it in its packages.",
   "require-await":
     "Typescript/require-await, which knows a returned promise, checks async functions in its place.",
   "typescript/non-nullable-type-assertion-style": "Contradicts typescript/no-non-null-assertion.",

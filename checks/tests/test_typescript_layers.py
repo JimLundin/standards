@@ -340,15 +340,8 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
                         }
                         for name in ("window", "document", "localStorage")
                     ),
-                    *(
-                        {
-                            "message": IN_ATOMS,
-                            "object": "React",
-                            "property": name,
-                        }
-                        for name in ("useEffect", "useLayoutEffect")
-                    ),
                 ],
+                "standards/no-react-effect-hook": ["error"],
             },
         },
     )

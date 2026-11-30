@@ -1892,6 +1892,14 @@ SPELLED_HOOKS = FrozenOrderedDict({
     .replace("{imported}", 'import * as React from "react";')
     .replace("{name}", "Spaced")
     .replace("{hook}", "useLayoutEffect"),
+    "packages/ui/src/renamed.tsx": SPELLED
+    .replace("{imported}", 'import ReactAlias from "react";')
+    .replace("React.{hook}", "ReactAlias.useEffect")
+    .replace("{name}", "Renamed"),
+    "packages/ui/src/namespaced.tsx": SPELLED
+    .replace("{imported}", 'import * as ReactAlias from "react";')
+    .replace("React.{hook}", 'ReactAlias["useLayoutEffect"]')
+    .replace("{name}", "Namespaced"),
 })
 
 
@@ -1905,9 +1913,46 @@ def test_an_effect_hook_read_off_the_react_import_fails_lint(
         found = FrozenList(
             line
             for line in lint.findings.splitlines()
-            if f"{path}:" in line and "eslint(no-restricted-properties)" in line
+            if f"{path}:" in line and "standards(no-react-effect-hook)" in line
         )
         assert len(found) == 1, (path, lint.findings)
+
+
+ALLOWED_REACT = """import ReactAlias from "react";
+
+export const fragment = ReactAlias.Fragment;
+"""
+
+SHADOWED_REACT = """import React from "react";
+
+interface Local {
+  readonly useEffect: string;
+}
+
+export const fragment = React.Fragment;
+export const label = (React: Local): string => React.useEffect;
+"""
+
+
+def test_an_allowed_react_member_or_a_shadow_is_not_an_effect_hook(
+    fixtures: Fixtures,
+) -> None:
+    allowed = "packages/ui/src/allowed.ts"
+    shadowed = "packages/ui/src/shadowed.ts"
+    outside_ui = "packages/shell/src/member.tsx"
+    run = fixtures.check(
+        "commit",
+        files={
+            allowed: ALLOWED_REACT,
+            shadowed: SHADOWED_REACT,
+            outside_ui: required(
+                SPELLED_HOOKS, "packages/ui/src/defaulted.tsx"
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert "standards(no-react-effect-hook)" not in lint.findings
+    assert allowed not in lint.findings
 
 
 # The bans of every layer that the UI's own restricted globals and
