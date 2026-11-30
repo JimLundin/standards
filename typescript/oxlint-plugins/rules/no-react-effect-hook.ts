@@ -52,7 +52,7 @@ export const noReactEffectHook: Readonly<Rule> = {
     };
   },
   meta: {
-    type: "problem",
     messages: { inAtoms: "Run this effect in an atom of effect/reactivity." },
+    type: "problem",
   },
 };
