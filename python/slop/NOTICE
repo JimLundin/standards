@@ -33,3 +33,8 @@ rule was dropped because a partial tuple key can order items differently
 from the whole tuple. The messages for manual-bool-str-parse,
 repetitive-list-append-elif and isinstance-return-ladder give examples
 without raw indexing.
+
+The comment check already rejects standalone decorative section banners.
+It intentionally keeps the whole opening license header, including any
+separator lines. The section-banner-comment rule was dropped because it
+could still flag those lines in a license header.

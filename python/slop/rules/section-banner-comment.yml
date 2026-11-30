@@ -1,9 +1,0 @@
-id: section-banner-comment
-language: python
-severity: warning
-message: Decorative section banner comment - delete, let structure speak for itself
-metadata:
-  category: slop
-rule:
-  kind: comment
-  regex: "^#\\s*[-=─]{10,}\\s*$"
