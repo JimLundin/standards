@@ -153,7 +153,11 @@ def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
     }
     if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
         declared.update(
-            (parameter.name, "class") for parameter in node.type_params
+            (parameter.name, "class")
+            for parameter in node.type_params
+            if isinstance(
+                parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple
+            )
         )
     visible = dict(outer) | declared
     if isinstance(node, FUNCTIONS):
