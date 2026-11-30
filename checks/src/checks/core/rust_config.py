@@ -1,4 +1,5 @@
 from typing import Literal, NotRequired, TypedDict
+lazy from collections.abc import Mapping, Sequence
 
 from checks.core.decoding import TomlValue, decode_toml
 
@@ -14,8 +15,8 @@ type Lint = LintLevel | LintOptions
 
 
 class CargoLints(TypedDict, total=False, extra_items=TomlValue):
-    rust: dict[str, Lint]
-    clippy: dict[str, Lint]
+    rust: Mapping[str, Lint]
+    clippy: Mapping[str, Lint]
     workspace: bool
 
 
@@ -43,10 +44,10 @@ class CargoConfig(TypedDict, total=False, extra_items=TomlValue):
 
 
 class MutantsConfig(TypedDict, total=False, extra_items=TomlValue):
-    exclude_globs: list[str]
-    exclude_re: list[str]
-    examine_globs: list[str]
-    examine_re: list[str]
+    exclude_globs: Sequence[str]
+    exclude_re: Sequence[str]
+    examine_globs: Sequence[str]
+    examine_re: Sequence[str]
 
 
 class NextestOverride(TypedDict, total=False, extra_items=TomlValue):
@@ -55,11 +56,11 @@ class NextestOverride(TypedDict, total=False, extra_items=TomlValue):
 
 class NextestProfile(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
-    overrides: list[NextestOverride]
+    overrides: Sequence[NextestOverride]
 
 
 class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
-    profile: dict[str, NextestProfile]
+    profile: Mapping[str, NextestProfile]
     retries: TomlValue
 
 

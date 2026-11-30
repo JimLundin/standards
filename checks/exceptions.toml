@@ -132,3 +132,20 @@ reason = "says why STANDARDS searches upward for lib.sh: mutmut runs a copy of t
 path = "tests/test_typescript_fixtures.py"
 rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
+
+[[exception]]
+path = "src/checks/core/rust_config.py"
+rule = "unused"
+names = [
+    "CargoLints.rust",
+    "CargoEnvValue.force",
+    "CargoConfig.env",
+    "MutantsConfig.exclude_globs",
+    "MutantsConfig.exclude_re",
+    "MutantsConfig.examine_globs",
+    "MutantsConfig.examine_re",
+    "NextestOverride.retries",
+    "NextestProfile.retries",
+    "NextestConfig.retries",
+]
+reason = "the TOML decoder reads these schema fields by name and Vulture cannot see that access"
