@@ -13,6 +13,8 @@ from tree_sitter import Language, Node, Parser
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
+type SyntaxNode = Node
+
 type Kind = Literal["line", "block", "doc", "docstring"]
 
 SOURCES = FrozenOrderedDict({
@@ -65,17 +67,23 @@ class Source:
     comments: FrozenList[Comment]
     attributes: FrozenList[Attribute]
     test_modules: FrozenList[int] = field(default_factory=FrozenList)
+    syntax: ast.Module | Node | None = field(
+        default=None, compare=False, repr=False
+    )
 
 
 def is_source(language: str, file: str) -> bool:
     return file.endswith(tuple(SOURCES.get(language, FrozenList())))
 
 
-def python_docstrings(text: str) -> Iterator[Comment]:
+def python_syntax(text: str) -> ast.Module | None:
     try:
-        tree = ast.parse(text)
+        return ast.parse(text)
     except SyntaxError:
-        return
+        return None
+
+
+def python_docstrings(text: str, tree: ast.Module) -> Iterator[Comment]:
     lines = text.splitlines()
     for node in ast.walk(tree):
         if not isinstance(node, DOCUMENTED) or not node.body:
@@ -234,6 +242,7 @@ def rust_source(text: str) -> Source:
             for node in nodes
             if is_inline_test_module(node)
         ),
+        syntax=tree.root_node,
     )
 
 
@@ -243,10 +252,8 @@ def typescript_kind(text: str) -> Kind:
     return "doc" if text.startswith("/**") and text != "/**/" else "block"
 
 
-def typescript_comments(file: str, text: str) -> Iterator[Comment]:
-    grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
-    tree = Parser(grammar).parse(text.encode())
-    for node in named_children(tree.root_node):
+def typescript_comments(root: Node) -> Iterator[Comment]:
+    for node in named_children(root):
         if node.type == "comment":
             body = node_text(node).strip()
             yield Comment(node.start_point.row + 1, typescript_kind(body), body)
@@ -255,17 +262,26 @@ def typescript_comments(file: str, text: str) -> Iterator[Comment]:
 def parse(file: str, text: str) -> Source:
     if is_source("rust", file):
         return rust_source(text)
-    found: FrozenList[Comment] = FrozenList()
     if is_source("python", file):
+        tree = python_syntax(text)
+        docstrings = () if tree is None else python_docstrings(text, tree)
         found = FrozenList(
             sorted(
-                (*python_comments(text), *python_docstrings(text)),
+                (*python_comments(text), *docstrings),
                 key=lambda comment: comment.line,
             )
         )
-    elif is_source("typescript", file):
-        found = FrozenList(typescript_comments(file, text))
-    return Source(text, found, FrozenList())
+        return Source(text, found, FrozenList(), syntax=tree)
+    if is_source("typescript", file):
+        grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
+        root = Parser(grammar).parse(text.encode()).root_node
+        return Source(
+            text,
+            FrozenList(typescript_comments(root)),
+            FrozenList(),
+            syntax=root,
+        )
+    return Source(text, FrozenList(), FrozenList())
 
 
 def comments(file: str, text: str) -> Iterator[Comment]:
