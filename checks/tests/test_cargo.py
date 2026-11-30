@@ -127,7 +127,6 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
         "    Checking core v0.1.0",
         "{tool output}",
         '{"reason":"build-finished","success":true}',
-        '{"reason":"compiler-artifact","manifest_path":42}',
         '  {"reason":"compiler-artifact","manifest_path":"/work/Cargo.toml","target":{"kind":["lib"]}}',
     )
     assert FrozenList(cargo_records(lines)) == (Artifact("/work/Cargo.toml"),)
@@ -136,3 +135,9 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
     with pytest.raises(DecodeError, match="packages"):
         _ = read_metadata('{"packages":[{"name":42}]}')
+
+
+def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
+    line = '{"reason":"compiler-artifact","manifest_path":42}'
+    with pytest.raises(DecodeError, match="manifest_path"):
+        _ = tuple(cargo_records((line,)))

@@ -11,7 +11,7 @@ from checks.core.cargo import (
     relative,
     source_of,
 )
-from checks.core.decoding import decode_json
+from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
 from checks.core.values import (
     Inputs,
@@ -89,7 +89,7 @@ class DecisionRecord:
     decisions: int | None = None
 
 
-class MissingMeasurementsError(ValueError):
+class MissingMeasurementsError(DecodeError):
     def __init__(self, path: str) -> None:
         super().__init__(
             f"rust-decisions record for {path} lacks function measurements"
@@ -124,7 +124,9 @@ def records(
     roots = targets(metadata)
     root = metadata.root
     found = (
-        measured(line, roots, root) for line in lines if line.startswith("{")
+        measured(line, roots, root)
+        for line in lines
+        if line.strip() and not line.startswith("warning: ")
     )
     return FrozenList(dict.fromkeys(found))
 

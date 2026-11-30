@@ -5,6 +5,7 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.core.cargo import read_metadata
+from checks.core.decoding import DecodeError
 from checks.core.rust_shell import (
     Failure,
     Function,
@@ -298,3 +299,8 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
     lines, status, _ = outcome(*shell_lines)
     assert lines == ("shell makes 20 of 20 decisions",)
     assert status == 0
+
+
+def test_malformed_measurement_fails_the_shell_check() -> None:
+    with pytest.raises(DecodeError, match="DecisionRecord"):
+        _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))

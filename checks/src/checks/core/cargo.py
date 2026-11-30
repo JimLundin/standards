@@ -144,7 +144,7 @@ def is_library(target: Target) -> bool:
     return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-class IncompleteMetadataError(ValueError):
+class IncompleteMetadataError(DecodeError):
     def __init__(self, package: str, field: str) -> None:
         super().__init__(f"Cargo metadata for {package} needs {field}")
 
@@ -247,12 +247,12 @@ def cargo_records(lines: Sequence[str]) -> Iterator[Artifact | CompilerMessage]:
             continue
         try:
             reason = decode_json(line, CargoRecord).reason
-            if reason == "compiler-artifact":
-                yield decode_json(line, Artifact)
-            elif reason == "compiler-message":
-                yield decode_json(line, CompilerMessage)
         except DecodeError:
             continue
+        if reason == "compiler-artifact":
+            yield decode_json(line, Artifact)
+        elif reason == "compiler-message":
+            yield decode_json(line, CompilerMessage)
 
 
 def owner(file: str, packages: Sequence[Package]) -> Package | None:
