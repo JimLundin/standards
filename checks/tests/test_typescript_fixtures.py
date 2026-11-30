@@ -177,6 +177,13 @@ COMMIT_UNITS = FrozenList((
 STEP_UNITS = FrozenList((*COMMIT_UNITS, "unused-tests", "test"))
 
 
+def assert_workflows_only_skipped(run: Checked) -> None:
+    assert run.status == 0
+    assert run.failing() == {
+        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
+    }
+
+
 @pytest.mark.parametrize(
     ("tier", "units"),
     [("commit", COMMIT_UNITS), ("step", STEP_UNITS)],
@@ -186,11 +193,8 @@ def test_the_compliant_tree_passes_with_workflows_skipped(
     fixtures: Fixtures, tier: str, units: FrozenList[str]
 ) -> None:
     run = fixtures.check(tier)
-    assert run.failing() == {
-        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
-    }
+    assert_workflows_only_skipped(run)
     assert FrozenList(run.units) == units
-    assert run.status == 0
 
 
 INDEX = (FIXTURES / COMPLIANT / "packages/core/src/index.ts").read_text()
@@ -343,7 +347,7 @@ def test_an_unused_exception_naming_a_binary_on_package_json_covers_it(
         **named_exception("package.json", '["wasm-pack"]'),
     }
     run = fixtures.check("step", files=files)
-    assert run.failing() == {}
+    assert_workflows_only_skipped(run)
 
 
 def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
