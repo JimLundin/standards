@@ -255,7 +255,7 @@ def cargo_records(lines: Sequence[str]) -> Iterator[Artifact | CompilerMessage]:
             case "compiler-message":
                 yield decode_json(line, CompilerMessage)
             case _:
-                continue
+                pass
 
 
 def owner(file: str, packages: Sequence[Package]) -> Package | None:

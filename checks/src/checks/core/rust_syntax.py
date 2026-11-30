@@ -76,7 +76,7 @@ def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
                 if path is not None:
                     yield line, path_of(path)
             case _:
-                continue
+                pass
 
 
 def explain_ban(ban: ClippyBan) -> str:
