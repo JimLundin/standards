@@ -17,6 +17,15 @@ TYPE_BUILTINS = FrozenOrderedSet((
     "tuple",
     "type",
 ))
+TYPE_ARGUMENT_BUILTINS = TYPE_BUILTINS | FrozenOrderedSet((
+    "bool",
+    "bytes",
+    "complex",
+    "float",
+    "int",
+    "object",
+    "str",
+))
 TYPE_MODULES = FrozenOrderedSet((
     "builtins",
     "collections",
@@ -184,26 +193,11 @@ def type_argument(node: ast.expr, bindings: Bindings) -> bool:
         return type_argument(node.left, bindings) and type_argument(
             node.right, bindings
         )
-    if isinstance(node, ast.Constant):
-        return (
-            node.value is None
-            or node.value is Ellipsis
-            or isinstance(node.value, str)
-        )
     if isinstance(node, ast.Subscript):
-        return type_argument(node.value, bindings) and type_argument(
-            node.slice, bindings
-        )
-    if isinstance(node, ast.Name):
-        return (
-            node.id in TYPE_BUILTINS
-            or node.id
-            in {"bool", "bytes", "complex", "float", "int", "object", "str"}
-            or bool(reference(node, bindings))
-        )
-    return isinstance(node, ast.Attribute) and bool(
-        reference(node.value, bindings)
-    )
+        return is_type_reference(reference(node.value, bindings))
+    if isinstance(node, ast.Name) and node.id not in bindings:
+        return node.id in TYPE_ARGUMENT_BUILTINS
+    return is_type_reference(reference(node, bindings))
 
 
 def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
@@ -218,6 +212,15 @@ def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
 def type_contexts(node: ast.AST, bindings: Bindings) -> Iterator[ast.expr]:
     if isinstance(node, ast.ClassDef):
         yield from node.bases
+    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Subscript):
+        yield node.value
+    if (
+        isinstance(node, ast.AnnAssign)
+        and node.value is not None
+        and reference(node.annotation, bindings)
+        in {"typing.TypeAlias", "typing_extensions.TypeAlias"}
+    ):
+        yield node.value
     if not isinstance(node, ast.Call):
         return
     name = reference(node.func, bindings)
@@ -244,7 +247,7 @@ def runtime_nodes(
 ) -> Iterator[ast.Subscript]:
     if isinstance(node, ast.Module | LEXICAL_SCOPES):
         bindings = scoped_bindings(node, bindings)
-    if isinstance(node, ast.ClassDef | ast.Call):
+    if isinstance(node, ast.ClassDef | ast.Call | ast.Assign | ast.AnnAssign):
         annotations |= FrozenOrderedSet(
             id(part)
             for context in type_contexts(node, bindings)

@@ -334,6 +334,7 @@ def test_runtime_element_access(source: str, count: int) -> None:
         "def read(items: Sequence[int]) -> Sequence[int]:\n    return items[1:]\n",
         "from typing import cast as convert\nvalue = convert(list[int], data)\n",
         "from pkg import Box\nvalue = Box[int | tuple[str, int]]()\n",
+        "from concurrent.futures import Future\nIntFuture = Future[int]\n",
         "from pkg import Box\nclass Specialized(Box[int]): ...\n",
         "from pkg import Box\nfrom typing import cast as as_type\nvalue = as_type(Box[int], element)\n",
         "from typing import Sequence as Items\nalias = Items[int]\n",
@@ -365,6 +366,18 @@ def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
         (
             "from typing import cast\ndef read(data, key):\n    return cast(str, data[key])\n",
             "3:22",
+        ),
+        (
+            "from handlers import callbacks\ndef select():\n    return callbacks['start']()\n",
+            "3:12",
+        ),
+        (
+            "from typing import cast\nfrom config import aliases\ndef select(value):\n    return cast(aliases['number'], value)\n",
+            "4:17",
+        ),
+        (
+            "from handlers import HANDLERS, KEY\ndef select():\n    return HANDLERS[KEY]()\n",
+            "3:12",
         ),
         ("def read(list, key):\n    return list[key]\n", "2:12"),
         (
