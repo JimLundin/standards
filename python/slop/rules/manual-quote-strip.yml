@@ -1,7 +1,7 @@
 id: manual-quote-strip
 language: python
 severity: warning
-message: "`if s.startswith(q) and s.endswith(q): s[1:-1]` - use `ast.literal_eval(s)` or `s.strip(q)`"
+message: "`if s.startswith(q) and s.endswith(q): s[1:-1]` - use `s.strip(q)`"
 metadata:
   category: slop
 rule:

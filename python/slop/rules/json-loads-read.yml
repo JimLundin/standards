@@ -1,9 +1,0 @@
-id: json-loads-read
-language: python
-severity: warning
-message: "`json.loads(f.read())` - use `json.load(f)`"
-metadata:
-  category: slop
-rule:
-  kind: call
-  pattern: json.loads($F.read())

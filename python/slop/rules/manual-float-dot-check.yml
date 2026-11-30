@@ -1,7 +1,7 @@
 id: manual-float-dot-check
 language: python
 severity: warning
-message: "`if '.' in s: float(s)` - brittle; use `ast.literal_eval` or `try: float(s) except ValueError:`"
+message: "`if '.' in s: float(s)` - brittle; use `try: float(s) except ValueError:`"
 metadata:
   category: slop
 rule:

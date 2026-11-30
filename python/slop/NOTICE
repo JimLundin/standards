@@ -18,3 +18,9 @@ set-add-loop and dict-from-pairs-loop, which Ruff reads as FURB113, FURB142
 and PERF403; wrap-raise-fstring, which Ruff reads as EM102; and
 is-true-false-strict and isinstance-bool-exclusion, whose advice is wrong
 for strictly typed parsed data.
+
+Ruff's banned-api policy covers both json-loads-read and
+json-dumps-then-loads. The former also recommended the banned json.load
+API. Both rules were dropped. The messages for manual-bool-str-parse,
+manual-float-dot-check and manual-quote-strip omit recommendations to
+call json.loads or ast.literal_eval, which Ruff also bans.
