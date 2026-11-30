@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import workspace
+from checks.core.cargo import read_metadata, workspace
 from checks.core.git_index import File, parse_record
 from checks.core.shell_data import UnitRecord, unit_records
 from checks.core.units import (
@@ -15,7 +15,7 @@ from checks.core.units import (
     request,
     run,
 )
-from checks.core.values import Inputs, Outcome, Request, parse_json
+from checks.core.values import Inputs, Outcome, Request
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({
@@ -358,7 +358,7 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
         File(path, f"100644 {blob:0<40}") for path, blob in FILES.items()
     )
     whole = fingerprint(files)
-    scoped = package_inputs(files, workspace(parse_json(METADATA)))
+    scoped = package_inputs(files, workspace(read_metadata(METADATA)))
     keys = keyed()
     assert keys.get("lint app", "") == key(
         context, "lint", "app", scoped.get("app", "")

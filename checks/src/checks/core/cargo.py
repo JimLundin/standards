@@ -1,11 +1,14 @@
+import json
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.values import entries, lookup, normalized, strings, table
+from checks.core.decoding import DecodeError, JsonValue, decode_json
+from checks.core.values import normalized
 
+LAYERS = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS = FrozenOrderedSet(("lib", "rlib"))
 
 
@@ -40,79 +43,216 @@ def folder(path: str) -> str:
     return PurePosixPath(normalized(path)).parent.as_posix()
 
 
-def packages_of(
-    metadata: Mapping[str, object],
-) -> FrozenList[Mapping[str, object]]:
-    return FrozenList(map(table, entries(metadata.get("packages"))))
+@dataclass(frozen=True, slots=True)
+class TargetPayload:
+    name: str | None = None
+    src_path: str | None = None
+    kind: Sequence[str] = ()
 
 
-def targets_of(
-    package: Mapping[str, object],
-) -> FrozenList[Mapping[str, object]]:
-    return FrozenList(map(table, entries(package.get("targets"))))
+@dataclass(frozen=True, slots=True)
+class CargoDependency:
+    path: str | None = None
 
 
-def kinds(target: Mapping[str, object]) -> FrozenList[str]:
-    return strings(target.get("kind"))
+@dataclass(frozen=True, slots=True)
+class StandardsMetadata:
+    layer: JsonValue = None
 
 
-def is_library(target: Mapping[str, object]) -> bool:
-    return any(kind in LIBRARY_KINDS for kind in kinds(target))
+@dataclass(frozen=True, slots=True)
+class PackageMetadata:
+    standards: StandardsMetadata = StandardsMetadata()
 
 
-def library_of(package: Mapping[str, object], root: str) -> Iterator[Library]:
-    for target in filter(is_library, targets_of(package)):
-        source = str(target.get("src_path"))
-        yield Library(
-            str(package.get("name")), relative(source, root), normalized(source)
-        )
+@dataclass(frozen=True, slots=True)
+class PackagePayload:
+    name: str
+    manifest_path: str | None = None
+    targets: Sequence[TargetPayload] = ()
+    dependencies: Sequence[CargoDependency] = ()
+    metadata: PackageMetadata | None = None
 
 
-def target_kinds(package: Mapping[str, object]) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(
-        kind for target in targets_of(package) for kind in kinds(target)
+@dataclass(frozen=True, slots=True)
+class MetadataPayload:
+    workspace_root: str = ""
+    target_directory: str | None = None
+    packages: Sequence[PackagePayload] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Target:
+    name: str | None
+    source: str | None
+    kinds: FrozenList[str]
+
+
+@dataclass(frozen=True, slots=True)
+class CargoPackage:
+    name: str
+    manifest: str | None
+    targets: FrozenList[Target]
+    dependency_paths: FrozenList[str]
+    shell: bool
+    layer_problem: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CargoMetadata:
+    root: str
+    target_directory: str | None
+    packages: FrozenList[CargoPackage]
+
+
+def package_of(payload: PackagePayload) -> CargoPackage:
+    declared = payload.metadata.standards.layer if payload.metadata else None
+    return CargoPackage(
+        payload.name,
+        payload.manifest_path,
+        FrozenList(
+            Target(target.name, target.src_path, FrozenList(target.kind))
+            for target in payload.targets
+        ),
+        FrozenList(
+            dependency.path
+            for dependency in payload.dependencies
+            if dependency.path is not None
+        ),
+        declared == "shell",
+        None
+        if declared is None
+        or (isinstance(declared, str) and declared in LAYERS)
+        else json.dumps(declared),
     )
 
 
-def layer(package: Mapping[str, object]) -> object:
-    declared = lookup(package, "metadata.standards.layer")
-    return "core" if declared is None else declared
+def read_metadata(source: str | None) -> CargoMetadata:
+    payload = (
+        MetadataPayload()
+        if source is None
+        else decode_json(source, MetadataPayload)
+    )
+    return CargoMetadata(
+        payload.workspace_root,
+        payload.target_directory,
+        FrozenList(map(package_of, payload.packages)),
+    )
 
 
-def is_shell(package: Mapping[str, object]) -> bool:
-    return layer(package) == "shell"
+def is_library(target: Target) -> bool:
+    return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-def core_packages(
-    packages: Sequence[Mapping[str, object]],
-) -> FrozenList[Mapping[str, object]]:
+class IncompleteMetadataError(ValueError):
+    def __init__(self, package: str, field: str) -> None:
+        super().__init__(f"Cargo metadata for {package} needs {field}")
+
+
+def source_of(package: CargoPackage, target: Target) -> str:
+    if target.source is None:
+        raise IncompleteMetadataError(package.name, "a target source path")
+    return target.source
+
+
+def library_of(package: CargoPackage, root: str) -> Iterator[Library]:
+    for target in filter(is_library, package.targets):
+        source = source_of(package, target)
+        yield Library(package.name, relative(source, root), normalized(source))
+
+
+def target_kinds(package: CargoPackage) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        kind for target in package.targets for kind in target.kinds
+    )
+
+
+def core_packages(packages: Sequence[CargoPackage]) -> FrozenList[CargoPackage]:
     return FrozenList(
         package
         for package in packages
-        if any(map(is_library, targets_of(package))) and not is_shell(package)
+        if any(map(is_library, package.targets)) and not package.shell
     )
 
 
-def workspace(metadata: Mapping[str, object]) -> FrozenList[Package]:
-    root = str(metadata.get("workspace_root"))
-    members = packages_of(metadata)
+def manifest_of(package: CargoPackage) -> str:
+    if package.manifest is None:
+        raise IncompleteMetadataError(package.name, "a manifest path")
+    return package.manifest
+
+
+def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
     folders = FrozenOrderedDict(
-        (folder(str(member.get("manifest_path"))), str(member.get("name")))
-        for member in members
+        (folder(manifest_of(member)), member.name)
+        for member in metadata.packages
     )
     return FrozenList(
         Package(
-            str(member.get("name")),
-            relative(folder(str(member.get("manifest_path"))), root),
+            member.name,
+            relative(folder(manifest_of(member)), metadata.root),
             FrozenList(
-                folders[path]
-                for dependency in entries(member.get("dependencies"))
-                if (path := normalized(str(table(dependency).get("path"))))
-                in folders
+                name
+                for source in member.dependency_paths
+                if (name := folders.get(normalized(source))) is not None
             ),
         )
-        for member in members
+        for member in metadata.packages
     )
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticSpan:
+    file_name: str
+    is_primary: bool
+    line_start: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticCode:
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class Diagnostic:
+    message: str
+    level: str
+    code: DiagnosticCode | None = None
+    spans: Sequence[DiagnosticSpan] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticTarget:
+    src_path: str
+
+
+@dataclass(frozen=True, slots=True)
+class CargoRecord:
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Artifact:
+    manifest_path: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompilerMessage:
+    target: DiagnosticTarget
+    message: Diagnostic
+
+
+def cargo_records(lines: Sequence[str]) -> Iterator[Artifact | CompilerMessage]:
+    for line in lines:
+        if not line.lstrip().startswith("{"):
+            continue
+        try:
+            reason = decode_json(line, CargoRecord).reason
+            if reason == "compiler-artifact":
+                yield decode_json(line, Artifact)
+            elif reason == "compiler-message":
+                yield decode_json(line, CompilerMessage)
+        except DecodeError:
+            continue
 
 
 def owner(file: str, packages: Sequence[Package]) -> Package | None:

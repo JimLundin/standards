@@ -1,19 +1,23 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered import FrozenList, FrozenOrderedSet
 
 from checks.core.cargo import (
+    Artifact,
     Package,
+    cargo_records,
     dependencies,
     dependents,
     owned,
     owner,
     reach,
+    read_metadata,
     relative,
     workspace,
 )
-from checks.core.values import parse_json
+from checks.core.decoding import DecodeError
 
 ROOT = "C:\\work"
 
@@ -46,7 +50,7 @@ METADATA = json.dumps({
         member("app", "client"),
     ],
 })
-PACKAGES = workspace(parse_json(METADATA))
+PACKAGES = workspace(read_metadata(METADATA))
 
 
 def test_workspace_reads_members_and_their_path_dependencies() -> None:
@@ -54,7 +58,8 @@ def test_workspace_reads_members_and_their_path_dependencies() -> None:
         Package("proto", "crates/proto"),
         Package("client", "crates/client", FrozenList(("proto",))),
     )
-    assert PACKAGES[3].dependencies == ("home", "client")
+    _, _, _, daemon, *_ = PACKAGES
+    assert daemon.dependencies == ("home", "client")
 
 
 def test_a_root_package_and_an_outside_member() -> None:
@@ -65,11 +70,9 @@ def test_a_root_package_and_an_outside_member() -> None:
             {"name": "far", "manifest_path": "/elsewhere/far/Cargo.toml"},
         ],
     }
-    assert workspace(metadata) == (
-        Package("root", ""),
-        Package("far", "/elsewhere/far"),
-    )
-    root, far = workspace(metadata)
+    packages = workspace(read_metadata(json.dumps(metadata)))
+    assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
+    root, far = packages
     assert owner("src/main.rs", (root, far)) == root
     assert owner("crates/x/src/lib.rs", (root, Package("x", "crates/x"))) == (
         Package("x", "crates/x")
@@ -117,3 +120,19 @@ def test_relative_is_empty_at_the_root_and_whole_outside_it() -> None:
     assert relative("C:\\work\\src\\lib.rs", "C:\\work") == "src/lib.rs"
     assert not relative("/work/", "/work")
     assert relative("/elsewhere/x.rs", "/work") == "/elsewhere/x.rs"
+
+
+def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
+    lines = (
+        "    Checking core v0.1.0",
+        "{tool output}",
+        '{"reason":"build-finished","success":true}',
+        '{"reason":"compiler-artifact","manifest_path":42}',
+        '  {"reason":"compiler-artifact","manifest_path":"/work/Cargo.toml","target":{"kind":["lib"]}}',
+    )
+    assert FrozenList(cargo_records(lines)) == (Artifact("/work/Cargo.toml"),)
+
+
+def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
+    with pytest.raises(DecodeError, match="packages"):
+        _ = read_metadata('{"packages":[{"name":42}]}')

@@ -7,7 +7,13 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import suites
-from checks.core.cargo import Package, dependencies, owned, workspace
+from checks.core.cargo import (
+    Package,
+    dependencies,
+    owned,
+    read_metadata,
+    workspace,
+)
 from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
 from checks.core.git_index import File, listing
 from checks.core.sides import OTHER, SIDES, Side, side_of
@@ -19,7 +25,6 @@ from checks.core.values import (
     operands,
     option,
     options,
-    parse_json,
     required,
     text,
 )
@@ -241,7 +246,7 @@ def described(arguments: Sequence[str], inputs: Inputs) -> FrozenList[Package]:
     metadata = option(arguments, "--metadata=")
     if not metadata:
         return FrozenList()
-    return workspace(parse_json(inputs.texts.get(metadata)))
+    return workspace(read_metadata(inputs.texts.get(metadata)))
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:

@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.cargo import read_metadata
 from checks.core.rust_api import documents, request, run
-from checks.core.values import Inputs, Request, parse_json
+from checks.core.values import Inputs, Request
 from tests.helpers import assert_findings_name_the_fix, entry
 
 if TYPE_CHECKING:
@@ -16,7 +17,7 @@ ONLY_DATA = (
     " or future in the shell, or, if it can't apply, an `api` exception with"
     " its reason"
 )
-PATHS = json.dumps({
+PATHS = FrozenOrderedDict({
     "1": {"path": ["demo", "Store"], "crate_id": 0},
     "2": {"path": ["core", "clone", "Clone"], "crate_id": 1},
     "3": {"path": ["core", "ops", "function", "Fn"], "crate_id": 1},
@@ -91,7 +92,7 @@ def implementation(
 
 def document(index: Mapping[str, object], version: int = 61) -> str:
     return json.dumps(
-        node(format_version=version, index=dict(index), paths=parse_json(PATHS))
+        node(format_version=version, index=dict(index), paths=dict(PATHS))
     )
 
 
@@ -123,7 +124,7 @@ def check(
 
 
 def test_documents_for_the_named_library_packages() -> None:
-    assert documents(parse_json(METADATA), ("demo-core", "io", "app")) == (
+    assert documents(read_metadata(METADATA), ("demo-core", "io", "app")) == (
         DOC,
         "C:/work/target/doc/io.json",
     )
@@ -326,6 +327,6 @@ def test_no_exceptions_file_covers_nothing() -> None:
 
 def test_untested_format() -> None:
     assert check({}, version=62) == (
-        "rust_api.py:0: rustdoc JSON format 62 is untested; fix: check rust_api.py against it and add 62 to FORMATS",
+        "rustdoc.py:0: rustdoc JSON format 62 is untested; fix: check rustdoc.py against it and add 62 to FORMATS",
         "Found 1 issues",
     )

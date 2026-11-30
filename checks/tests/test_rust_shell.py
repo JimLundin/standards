@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.core.cargo import read_metadata
 from checks.core.rust_shell import (
     Failure,
     Function,
@@ -17,7 +18,7 @@ from checks.core.rust_shell import (
     targets,
 )
 from checks.core.shell_data import paths
-from checks.core.values import Inputs, Request, parse_json
+from checks.core.values import Inputs, Request
 from tests.helpers import assert_findings_name_the_fix, entry
 
 MOVE = (
@@ -115,7 +116,7 @@ def test_requests_read_the_metadata_and_the_measures() -> None:
 
 
 def test_binaries_libraries_and_shell_packages_are_measured() -> None:
-    assert targets(parse_json(METADATA)) == {
+    assert targets(read_metadata(METADATA)) == {
         f"{ROOT}\\src/main.rs": True,
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
@@ -154,7 +155,7 @@ def test_records_skip_other_lines_and_duplicates() -> None:
         shell("src/main.rs", 1, 1),
         core("src/lib.rs", 1, 2),
     )
-    assert records(lines, parse_json(METADATA)) == (
+    assert records(lines, read_metadata(METADATA)) == (
         Function("src/main.rs", 1, "f1", 1, in_shell=True),
         Function("src/lib.rs", 1, "f1", 2, in_shell=False),
     )
