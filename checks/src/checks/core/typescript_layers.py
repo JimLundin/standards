@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.comments import node_text, typescript_syntax
 from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import TYPESCRIPT_PURITY, Exceptions
 from checks.core.package_json import MANIFEST, load_package_json
@@ -16,6 +17,7 @@ from checks.core.values import (
     Request,
     listing,
     matches,
+    normalized,
     operands,
     required,
 )
@@ -331,10 +333,9 @@ def core_rule(
             for name in names
         ),
         *modules(allowed),
-        *relative,
     )
     return {
-        "paths": list(core_paths(allowed)),
+        "paths": [*core_paths(allowed), *local_paths(relative, CORE)],
         "patterns": [import_pattern(group, CORE)],
     }
 
@@ -353,7 +354,6 @@ def scoped(
 
 
 IMPORT_RULE = "no-restricted-imports"
-GLOB_META = re.compile(r"[\[*?]")
 
 
 def imports(rule: object) -> str:
@@ -369,18 +369,13 @@ def extended(rule: str, added: Sequence[object]) -> str:
 def ui_bans() -> str:
     globals_ = [{"message": IN_BROWSER, "name": name} for name in BROWSER]
     properties = [
-        *(
-            {"message": IN_BROWSER, "object": "globalThis", "property": name}
-            for name in BROWSER
-        ),
-        *(
-            {"message": IN_ATOMS, "object": "React", "property": name}
-            for name in EFFECT_HOOKS
-        ),
+        {"message": IN_BROWSER, "object": "globalThis", "property": name}
+        for name in BROWSER
     ]
     return (
         f"{{{extended('no-restricted-globals', globals_)},"
-        f" {extended('no-restricted-properties', properties)}}}"
+        f" {extended('no-restricted-properties', properties)},"
+        ' "standards/no-react-effect-hook": ["error"]}'
     )
 
 
@@ -416,13 +411,10 @@ def layer_rule(
     if package.layer == Layer.CORE:
         return core_rule(names_in(packages, Layer.CORE), allowed, relative)
     other, message = required(APART, package.layer)
-    group = (
-        *(
-            glob
-            for name in names_in(packages, other)
-            for glob in (name, f"{name}/**")
-        ),
-        *relative,
+    group = tuple(
+        glob
+        for name in names_in(packages, other)
+        for glob in (name, f"{name}/**")
     )
     paths = (
         [
@@ -438,7 +430,10 @@ def layer_rule(
     patterns = [import_pattern(group, message)] if group else []
     rule = {
         key: value
-        for key, value in (("paths", paths), ("patterns", patterns))
+        for key, value in (
+            ("paths", [*paths, *local_paths(relative, message)]),
+            ("patterns", patterns),
+        )
         if value
     }
     return rule or None
@@ -451,29 +446,51 @@ def denied_layers(layer: Layer) -> FrozenOrderedSet[Layer]:
     return FrozenOrderedSet((opposite,))
 
 
-def relative_patterns(folder: str, *, denied: bool) -> tuple[str, str]:
-    path = GLOB_META.sub(r"[\g<0>]", folder)
-    prefix = "" if denied else "!"
-    return f"{prefix}{path}", f"{prefix}{path}/**"
+def local_paths(
+    names: Sequence[str], message: str
+) -> FrozenList[dict[str, str]]:
+    return FrozenList({"name": name, "message": message} for name in names)
 
 
-def relative_group(
-    placement: Placement, packages: Sequence[Package]
-) -> FrozenList[str]:
-    parent = PurePosixPath(placement.file).parent
-    denied = denied_layers(placement.package.layer)
-    descendants = FrozenOrderedDict(
-        (f"./{folder.relative_to(parent)}", package.layer in denied)
-        for package in sorted(packages, key=lambda item: item.folder)
-        if (folder := PurePosixPath(package.folder)) != parent
-        and folder.is_relative_to(parent)
-    )
-    blocked = FrozenList(target for target, deny in descendants.items() if deny)
+def local_specifiers(file: str, source: str) -> FrozenList[str]:
+    if "./" not in source:
+        return FrozenList()
+    syntax = typescript_syntax(file, source)
     return FrozenList(
-        glob
-        for target, deny in descendants.items()
-        if deny or any(target.startswith(f"{root}/") for root in blocked)
-        for glob in relative_patterns(target, denied=deny)
+        name
+        for node in syntax.named_children
+        if node.type in {"import_statement", "export_statement"}
+        and (specifier := node.child_by_field_name("source")) is not None
+        and (name := node_text(specifier)[1:-1]).startswith(("./", "../"))
+    )
+
+
+def target_layer(target: str, packages: Sequence[Package]) -> Layer:
+    package = max(
+        (
+            package
+            for package in packages
+            if not package.folder or within(target, package.folder)
+        ),
+        key=lambda candidate: len(candidate.folder),
+        default=None,
+    )
+    return package.layer if package is not None else UNDECLARED
+
+
+def relative_imports(
+    placement: Placement, packages: Sequence[Package], source: str
+) -> FrozenList[str]:
+    directory = PurePosixPath(placement.file).parent
+    denied = denied_layers(placement.package.layer)
+    return FrozenList(
+        FrozenOrderedSet(
+            name
+            for name in local_specifiers(placement.file, source)
+            if (target := normalized(f"{directory}/{name}")) != ".."
+            and not target.startswith("../")
+            and target_layer(target, packages) in denied
+        )
     )
 
 
@@ -501,13 +518,16 @@ def adjusted(
     placements: Sequence[Placement],
     packages: Sequence[Package],
     exceptions: Exceptions,
+    texts: Mapping[str, str],
 ) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
     grouped: FrozenOrderedDict[FileRules, FrozenList[str]] = FrozenOrderedDict()
     for placement in placements:
         policy = FileRules(
             placement.package,
             allowed_imports(placement, exceptions),
-            relative_group(placement, packages),
+            relative_imports(
+                placement, packages, texts.get(placement.file, "")
+            ),
         )
         if policy.allowed or policy.relative:
             files = grouped.get(policy, FrozenList())
@@ -516,7 +536,10 @@ def adjusted(
 
 
 def import_overrides(
-    root: str, placed: Sequence[Placement], exceptions: Exceptions
+    root: str,
+    placed: Sequence[Placement],
+    exceptions: Exceptions,
+    texts: Mapping[str, str],
 ) -> str:
     packages = packages_of(placed)
     layers = "".join(
@@ -540,7 +563,9 @@ def import_overrides(
                 )
             ),
         )
-        for policy, files in adjusted(placed, packages, exceptions).items()
+        for policy, files in adjusted(
+            placed, packages, exceptions, texts
+        ).items()
     )
     return layers + per_file
 

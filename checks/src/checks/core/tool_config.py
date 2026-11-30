@@ -161,7 +161,7 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     configs = FrozenOrderedDict({OXLINT_CONFIG: text})
     imports = typescript_layers.import_overrides(
-        root, placed.placements, exceptions
+        root, placed.placements, exceptions, inputs.texts
     )
     if imports:
         excepted = "".join(
@@ -534,11 +534,15 @@ def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS,)))
 
 
-def with_manifests(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def oxlint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     files = operands(arguments)
     _, *sources = files or ("",)
     return Request(
-        FrozenList((EXCEPTIONS, *typescript_layers.manifests(sources)))
+        FrozenList((
+            EXCEPTIONS,
+            *typescript_layers.manifests(sources),
+            *sources,
+        ))
     )
 
 
@@ -558,7 +562,7 @@ COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
         "basedpyright-config": (named_config, basedpyright_config),
         "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
-        "oxlint-config": (with_manifests, oxlint_config),
+        "oxlint-config": (oxlint_request, oxlint_config),
         "filter-mutmut": (with_stdin, filter_mutmut),
         "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),

@@ -207,11 +207,16 @@ NESTED_FILES = (
 )
 
 
-def test_oxlint_config_reads_the_manifests_of_the_files_it_lints() -> None:
+def test_oxlint_config_reads_the_sources_and_their_manifests() -> None:
     assert request(
         ("oxlint-config", "/std/oxlint.config.ts", "p/x.ts"), Inputs()
     ) == Request(
-        FrozenList(("exceptions.toml", "p/package.json", "package.json"))
+        FrozenList((
+            "exceptions.toml",
+            "p/package.json",
+            "package.json",
+            "p/x.ts",
+        ))
     )
 
 
@@ -230,7 +235,6 @@ def test_each_package_restricts_imports_in_its_files_alone() -> None:
         (("/work/packages/io/**",), ("/work/packages/io/pure/**", *TOOLING)),
         (("/work/packages/io/pure/**",), TOOLING),
         (("/work/packages/app/**",), TOOLING),
-        (("/work/x.ts",), TOOLING),
     )
 
 
@@ -243,7 +247,7 @@ EFFECT_HOOKS = FrozenOrderedDict({
 
 
 def test_the_shell_and_the_ui_may_not_import_each_other() -> None:
-    _, shell, _, ui, _ = overrides(NESTED, *NESTED_FILES)
+    _, shell, _, ui = overrides(NESTED, *NESTED_FILES)
     assert restriction(shell) == {
         "patterns": [
             {
@@ -282,10 +286,10 @@ def test_a_package_named_by_no_string_is_left_out_of_the_layers_names() -> None:
 
 
 def test_the_ui_may_not_import_reacts_effect_hooks() -> None:
-    *_, ui, _ = overrides(NESTED, *NESTED_FILES)
+    *_, ui = overrides(NESTED, *NESTED_FILES)
     assert restriction(ui).get("paths") == [EFFECT_HOOKS]
     alone = {"packages/app/package.json": named("@w/app", "ui")}
-    _, only, _ = overrides(alone, "x.ts", "packages/app/c.tsx")
+    (_, only) = overrides(alone, "x.ts", "packages/app/c.tsx")
     assert restriction(only) == {"paths": [EFFECT_HOOKS]}
 
 
@@ -337,15 +341,8 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
                         }
                         for name in ("window", "document", "localStorage")
                     ),
-                    *(
-                        {
-                            "message": IN_ATOMS,
-                            "object": "React",
-                            "property": name,
-                        }
-                        for name in ("useEffect", "useLayoutEffect")
-                    ),
                 ],
+                "standards/no-react-effect-hook": ["error"],
             },
         },
     )
@@ -418,16 +415,6 @@ CORE_GROUP = (
 )
 
 
-RELATIVE_GROUP = (
-    "./packages/app",
-    "./packages/app/**",
-    "./packages/io",
-    "./packages/io/**",
-    "!./packages/io/pure",
-    "!./packages/io/pure/**",
-)
-
-
 def paths(override: ImportOverride) -> FrozenList[ImportPath]:
     return FrozenList(restriction(override).get("paths", ()))
 
@@ -442,7 +429,7 @@ def allowed(
 
 
 def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
-    root, _, pure, _, relative = overrides(NESTED, *NESTED_FILES)
+    root, _, pure, _ = overrides(NESTED, *NESTED_FILES)
     expected = {
         "paths": [
             {
@@ -507,11 +494,10 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
     }
     assert restriction(root) == expected
     assert restriction(pure) == expected
-    assert group(relative) == (*CORE_GROUP, *RELATIVE_GROUP)
 
 
 def test_the_core_imports_its_own_packages_subpath_imports() -> None:
-    root, _, pure, _, _ = overrides(NESTED, *NESTED_FILES)
+    root, _, pure, _ = overrides(NESTED, *NESTED_FILES)
     for override in (root, pure):
         assert "!#*" in group(override)
         assert "!#*/**" in group(override)
@@ -530,7 +516,7 @@ def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
     )
     assert len(layers) == len(NESTED)
     assert scope(wider) == (("/work/y.ts", "/work/z.ts"), TOOLING)
-    assert group(wider) == (*CORE_GROUP, "!@w/io", "!@w/io/**", *RELATIVE_GROUP)
+    assert group(wider) == (*CORE_GROUP, "!@w/io", "!@w/io/**")
     assert scope(excepted) == (("/work/x.ts",), TOOLING)
     assert group(excepted) == (
         *CORE_GROUP,
@@ -541,10 +527,43 @@ def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
         "!effect/http-api/**",
         "!@w/io",
         "!@w/io/**",
-        *RELATIVE_GROUP,
     )
     assert "effect/http-api" not in allowed(excepted)
     assert "effect" in allowed(excepted)
+
+
+def test_relative_imports_follow_the_targets_nearest_layer() -> None:
+    importer = "x.ts"
+    blocked = "././packages/io/a.ts"
+    reexport = "./packages/app/../io/a.ts"
+    kept = "./packages/io/pure/b.ts"
+    texts = {
+        **NESTED,
+        importer: (
+            f'import "{blocked}";\n'
+            f'export {{ read }} from "{reexport}";\n'
+            f'import "{kept}";\n'
+        ),
+        "exceptions.toml": entry(importer, "purity:lodash"),
+    }
+    *_, relative = overrides(texts, *NESTED_FILES)
+    assert scope(relative) == (("/work/x.ts",), TOOLING)
+    assert group(relative) == (
+        *CORE_GROUP,
+        "!lodash",
+        "!lodash/**",
+        "**/*/lodash",
+    )
+    assert FrozenList(allowed(relative)) == (
+        "effect",
+        "effect/Function",
+        "effect/http-api",
+        "effect/rpc",
+        "effect/HashMap",
+        "effect/HashSet",
+        blocked,
+        reexport,
+    )
 
 
 def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
