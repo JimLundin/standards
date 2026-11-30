@@ -1273,7 +1273,7 @@ export default {
 """
 
 
-@pytest.mark.parametrize("extension", ("mjs", "json"))
+@pytest.mark.parametrize("extension", ["mjs", "json"])
 def test_mutation_preserves_configured_globs_and_excludes_the_shell(
     fixtures: Fixtures, extension: str
 ) -> None:
