@@ -24,6 +24,17 @@ rule = "PUR003"
 reason = "the decoding boundary takes a declared Python type to validate incoming records"
 
 [[exception]]
+path = "src/checks/core/pyproject.py"
+rule = "PUR001:pydantic"
+reason = "the frozen schemas validate pyproject records at the TOML input boundary"
+
+[[exception]]
+path = "src/checks/core/pyproject.py"
+rule = "unused"
+names = ["Basedpyright.typeCheckingMode", "Basedpyright.exclude", "Basedpyright.ignore"]
+reason = "Basedpyright settings are TOML keys that the drift check reads by name and the tool config forwards to Basedpyright"
+
+[[exception]]
 path = "tests/test_lib.py"
 rule = "suspicious-subprocess-import"
 reason = "drives lib.sh and git in fixture workspaces by name from PATH, as check.sh does, with fixed arguments"

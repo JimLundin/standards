@@ -70,7 +70,7 @@ def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
 def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *extra_paths = arguments
     project = load_pyproject(required(inputs.texts, path), path=path)
-    config = project.get("tool", {}).get("basedpyright")
+    config = project.tool.basedpyright
     if config is None:
         message = f"{path}: missing tool.basedpyright"
         raise KeyError(message)

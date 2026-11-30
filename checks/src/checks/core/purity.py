@@ -136,17 +136,13 @@ class Finding:
 
 
 def core_modules(pyproject: str | None) -> FrozenList[str]:
-    data = load_pyproject(pyproject)
-    contracts = (
-        data.get("tool", {}).get("importlinter", {}).get("contracts", ())
-    )
+    contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
         f"{container}.{found.group()}"
         for contract in contracts
-        if contract.get("type") == "layers"
-        for container in contract.get("containers", ())
-        for layers in (contract.get("layers", ()),)
-        for found in LAYER.finditer(next(reversed(layers), ""))
+        if contract.type == "layers"
+        for container in contract.containers
+        for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
 
 

@@ -148,6 +148,14 @@ def extra(
 def present(
     path: str, data: Mapping[str, object], keys: Sequence[str], prefix: str
 ) -> Iterator[Issue]:
+    yield from hidden_settings(
+        path, prefix, tuple((key, data.get(key)) for key in keys)
+    )
+
+
+def hidden_settings(
+    path: str, prefix: str, settings: Sequence[tuple[str, object]]
+) -> Iterator[Issue]:
     yield from (
         drift(
             path,
@@ -155,8 +163,8 @@ def present(
             f"{prefix}.{key} hides code from checks",
             f"remove {prefix}.{key}",
         )
-        for key in keys
-        if data.get(key)
+        for key, value in settings
+        if value
     )
 
 
@@ -270,8 +278,8 @@ def intensity(
 
 def layered(data: ImportLinter) -> bool:
     return any(
-        contract.get("type") == "layers" and contract.get("exhaustive") is True
-        for contract in data.get("contracts", [])
+        contract.type == "layers" and contract.exhaustive
+        for contract in data.contracts
     )
 
 
@@ -315,15 +323,15 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     standard_path = "python/pyproject.toml"
     standard = load_pyproject(
         snapshot.standards.get(standard_path), path=standard_path
-    ).get("tool", {})
-    project = load_pyproject(snapshot.project.get(path)).get("tool", {})
-    if ruff := project.get("ruff"):
-        yield from ruff_drift(standard.get("ruff", {}), ruff)
-    if basedpyright := project.get("basedpyright"):
+    ).tool
+    project = load_pyproject(snapshot.project.get(path)).tool
+    if project.ruff:
+        yield from ruff_drift(standard.ruff, project.ruff)
+    if project.basedpyright:
         yield from basedpyright_drift(
-            standard.get("basedpyright", {}), basedpyright
+            standard.basedpyright or {}, project.basedpyright
         )
-    if "vulture" in project:
+    if project.vulture is not None:
         yield refusal(
             path,
             "tool.vulture would take code out of unused, and vulture never reads it",
@@ -351,25 +359,26 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     yield from missing(
         path,
         "tool.pytest.addopts",
-        standard.get("pytest", {}).get("addopts", []),
-        project.get("pytest", {}).get("addopts", []),
+        standard.pytest.addopts,
+        project.pytest.addopts,
     )
-    mutmut = project.get("mutmut", {})
-    yield from present(
+    mutmut = project.mutmut
+    yield from hidden_settings(
         path,
-        mutmut,
-        FrozenList(("do_not_mutate", "only_mutate", "do_not_mutate_patterns")),
         "tool.mutmut",
+        (
+            ("do_not_mutate", mutmut.do_not_mutate),
+            ("only_mutate", mutmut.only_mutate),
+            ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
+        ),
     )
     yield from missing(
         path,
         "tool.mutmut.pytest_add_cli_args",
-        standard.get("mutmut", {}).get("pytest_add_cli_args", []),
-        mutmut.get("pytest_add_cli_args", []),
+        standard.mutmut.pytest_add_cli_args,
+        mutmut.pytest_add_cli_args,
     )
-    if layered(standard.get("importlinter", {})) and not layered(
-        project.get("importlinter", {})
-    ):
+    if layered(standard.importlinter) and not layered(project.importlinter):
         yield drift(
             path,
             "tool.importlinter.layers",
