@@ -17,7 +17,6 @@ from checks.core.drift import (
 )
 from checks.core.exceptions import Issue
 from checks.core.rust_config import proptest_cases
-from checks.core.values import entries, required, strings, table
 from tests.helpers import assert_each_names_the_fix
 
 
@@ -591,42 +590,44 @@ export default defineConfig({
 	rules: { "react/jsx-max-depth": "error" },
 });
 """
-STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
-    "plugins": ["typescript", "react", "jsx-a11y"],
-    "jsPlugins": [
-        {
-            "name": "standards",
-            "specifier": "file:///run/oxlint-plugins/index.ts",
-        },
-        {"name": "quality", "specifier": "file:///install/quality/index.js"},
+OX_PLUGINS = ("typescript", "react", "jsx-a11y")
+OX_JS_PLUGINS = FrozenList((
+    {"name": "standards", "specifier": "file:///run/oxlint-plugins/index.ts"},
+    {"name": "quality", "specifier": "file:///install/quality/index.js"},
+))
+OX_RESTRICTED_GLOBALS = FrozenList((
+    "deny",
+    {"name": "process", "message": "ambient"},
+    {"name": "fetch", "message": "boundary"},
+))
+OX_RULES = FrozenOrderedDict({
+    "no-bitwise": "deny",
+    "no-console": "warn",
+    "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
+    "react/rules-of-hooks": "deny",
+    "jsx_a11y/alt-text": "deny",
+    "no-magic-numbers": "deny",
+    "no-restricted-globals": OX_RESTRICTED_GLOBALS,
+    "no-restricted-imports": [
+        "deny",
+        {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
     ],
-    "categories": {"correctness": "deny", "style": "deny"},
-    "rules": {
-        "no-bitwise": "deny",
-        "no-console": "warn",
-        "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
-        "react/rules-of-hooks": "deny",
-        "jsx_a11y/alt-text": "deny",
-        "no-magic-numbers": "deny",
-        "no-restricted-globals": [
-            "deny",
-            {"name": "process", "message": "ambient"},
-            {"name": "fetch", "message": "boundary"},
-        ],
-        "no-restricted-imports": [
-            "deny",
-            {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
-        ],
+})
+OX_OVERRIDES = FrozenList((
+    {
+        "files": ["**/*.test.ts"],
+        "env": None,
+        "globals": None,
+        "plugins": None,
+        "rules": {"no-magic-numbers": "allow"},
     },
-    "overrides": [
-        {
-            "files": ["**/*.test.ts"],
-            "env": None,
-            "globals": None,
-            "plugins": None,
-            "rules": {"no-magic-numbers": "allow"},
-        }
-    ],
+))
+STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
+    "plugins": OX_PLUGINS,
+    "jsPlugins": OX_JS_PLUGINS,
+    "categories": {"correctness": "deny", "style": "deny"},
+    "rules": dict(OX_RULES),
+    "overrides": OX_OVERRIDES,
     "options": {"typeAware": True, "respectEslintDisableDirectives": False},
     "ignorePatterns": [],
 })
@@ -698,26 +699,25 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    standard_rules = table(required(STANDARD_OXLINT, "rules"))
     raised = dict(STANDARD_OXLINT) | {
-        "plugins": [*strings(required(STANDARD_OXLINT, "plugins")), "promise"],
+        "plugins": [*OX_PLUGINS, "promise"],
         "jsPlugins": [
-            *entries(required(STANDARD_OXLINT, "jsPlugins")),
+            *OX_JS_PLUGINS,
             {"name": "local", "specifier": "file:///project/local.ts"},
         ],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
-        "rules": dict(standard_rules)
+        "rules": dict(OX_RULES)
         | {
             "no-console": "deny",
             "react/jsx-max-depth": ["deny", {"max": 3}],
             "nursery-rule": "allow",
             "no-restricted-globals": [
-                *entries(required(standard_rules, "no-restricted-globals")),
+                *OX_RESTRICTED_GLOBALS,
                 {"name": "window", "message": "x"},
             ],
         },
         "overrides": [
-            *entries(required(STANDARD_OXLINT, "overrides")),
+            *OX_OVERRIDES,
             {
                 "files": ["src/**"],
                 "rules": {"no-console": "deny", "nursery-rule": "allow"},
@@ -743,7 +743,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
             "no-restricted-imports": ["deny", {"paths": ["fs"]}],
         },
         "overrides": [
-            *entries(required(STANDARD_OXLINT, "overrides")),
+            *OX_OVERRIDES,
             {"files": ["src/**", "lib/**"], "rules": {"no-bitwise": "allow"}},
             {"files": ["x/**"], "rules": {"no-bitwise": "deny"}},
         ],

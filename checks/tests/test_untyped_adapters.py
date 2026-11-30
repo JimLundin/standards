@@ -14,10 +14,12 @@ typed = Adapter(dict[str, list[int]])
 """
     outcome = run(("python", "standards", path), inputs({path: source}))
     assert outcome.status == 1
-    assert tuple(line.split(":")[1] for line in outcome.lines[:-1]) == (
-        "4",
-        "5",
-    )
+    assert tuple(
+        line_number
+        for _, line_number, _ in (
+            line.split(":", maxsplit=2) for line in outcome.lines[:-1]
+        )
+    ) == ("4", "5")
 
 
 def test_a_schema_declared_as_a_model_is_allowed() -> None:

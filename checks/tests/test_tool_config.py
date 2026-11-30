@@ -1,9 +1,15 @@
 import json
 lazy from collections.abc import Mapping, Sequence
 
+import pytest
 from ordered import FrozenList
 
-from checks.core.decoding import JsonValue, decode_json, decode_toml
+from checks.core.decoding import (
+    DecodeError,
+    JsonValue,
+    decode_json,
+    decode_toml,
+)
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Outcome, Request, matches, required
 from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
@@ -520,6 +526,15 @@ def test_stryker_mutate_adds_excepted_globs() -> None:
     assert lines(run(("stryker-mutate", "stryker.json"), inputs(texts))) == (
         "src/**,!src/skip.ts",
     )
+
+
+def test_stryker_mutate_rejects_non_string_globs() -> None:
+    texts = {
+        "exceptions.toml": entry("src/skip.ts", "mutation"),
+        "stryker.json": json.dumps({"mutate": ["src/**", 3]}),
+    }
+    with pytest.raises(DecodeError, match=r"^stryker\.json: .*mutate"):
+        _ = run(("stryker-mutate", "stryker.json"), inputs(texts))
 
 
 def test_stryker_mutate_is_empty_without_mutation_exceptions() -> None:

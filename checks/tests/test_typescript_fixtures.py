@@ -166,7 +166,14 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
     return Fixtures(root, installed)
 
 
-COMMIT_UNITS = FrozenList(("exceptions", "format", "lint", "types", "unused"))
+COMMIT_UNITS = FrozenList((
+    "exceptions",
+    "workflows",
+    "format",
+    "lint",
+    "types",
+    "unused",
+))
 STEP_UNITS = FrozenList((*COMMIT_UNITS, "unused-tests", "test"))
 
 
@@ -175,11 +182,13 @@ STEP_UNITS = FrozenList((*COMMIT_UNITS, "unused-tests", "test"))
     [("commit", COMMIT_UNITS), ("step", STEP_UNITS)],
     ids=["commit", "step"],
 )
-def test_the_compliant_tree_passes_every_unit(
+def test_the_compliant_tree_passes_with_workflows_skipped(
     fixtures: Fixtures, tier: str, units: FrozenList[str]
 ) -> None:
     run = fixtures.check(tier)
-    assert run.failing() == {}
+    assert run.failing() == {
+        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
+    }
     assert FrozenList(run.units) == units
     assert run.status == 0
 
@@ -1352,7 +1361,7 @@ def test_untyped_json_fails_the_typescript_and_javascript_gate(
     )
     _ = git(project, "rm", "tsconfig.json")
     _ = git(project, "commit", "-qm", "Run without a TypeScript config")
-    lint = fixtures.run("commit", project).units["lint"]
+    lint = required(fixtures.run("commit", project).units, "lint")
     assert lint.outcome == "FAIL"
     for path in (typed, untyped):
         assert any(
@@ -1366,6 +1375,6 @@ def test_disabling_the_untyped_json_rule_drifts(fixtures: Fixtures) -> None:
         "{rules}", '{ "standards/no-untyped-json": "off" }'
     )
     run = fixtures.check("commit", files={"oxlint.config.ts": config})
-    exceptions = run.units["exceptions"]
+    exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "FAIL"
     assert "drift:rules.standards/no-untyped-json" in exceptions.findings
