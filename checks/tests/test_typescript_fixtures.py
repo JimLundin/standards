@@ -19,6 +19,7 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.decoding import JsonValue, decode_json
+from checks.core.knip import KnipFields
 from checks.core.values import required
 from tests.helpers import STANDARDS
 from tests.test_lib import git
@@ -555,9 +556,11 @@ def test_a_default_entry_nothing_declares_fails_unused(
 def test_a_declared_entry_keeps_its_file_and_imports(
     fixtures: Fixtures,
 ) -> None:
-    declared = KNIP.replace("{", '{\n  "entry": ["src/cli.ts!"],', 1)
-    assert declared != KNIP
-    run = fixtures.check("commit", files={**CLI, "knip.json": declared})
+    config = decode_json(KNIP, KnipFields)
+    declared: KnipFields = {**config, "entry": ["src/cli.ts!"]}
+    run = fixtures.check(
+        "commit", files={**CLI, "knip.json": json.dumps(declared)}
+    )
     exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "ok", exceptions.findings
     unused = required(run.units, "unused")
