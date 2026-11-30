@@ -16,7 +16,7 @@ from checks.core.drift import (
 )
 from checks.core.exceptions import Issue
 from checks.core.rust_config import proptest_cases
-from checks.core.values import entries, strings, table
+from checks.core.values import entries, required, strings, table
 from tests.helpers import assert_each_names_the_fix
 
 
@@ -697,11 +697,11 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    standard_rules = table(STANDARD_OXLINT["rules"])
+    standard_rules = table(required(STANDARD_OXLINT, "rules"))
     raised = dict(STANDARD_OXLINT) | {
-        "plugins": [*strings(STANDARD_OXLINT["plugins"]), "promise"],
+        "plugins": [*strings(required(STANDARD_OXLINT, "plugins")), "promise"],
         "jsPlugins": [
-            *entries(STANDARD_OXLINT["jsPlugins"]),
+            *entries(required(STANDARD_OXLINT, "jsPlugins")),
             {"name": "local", "specifier": "file:///project/local.ts"},
         ],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
@@ -711,12 +711,12 @@ def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
             "react/jsx-max-depth": ["deny", {"max": 3}],
             "nursery-rule": "allow",
             "no-restricted-globals": [
-                *entries(standard_rules["no-restricted-globals"]),
+                *entries(required(standard_rules, "no-restricted-globals")),
                 {"name": "window", "message": "x"},
             ],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *entries(required(STANDARD_OXLINT, "overrides")),
             {
                 "files": ["src/**"],
                 "rules": {"no-console": "deny", "nursery-rule": "allow"},
@@ -742,7 +742,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
             "no-restricted-imports": ["deny", {"paths": ["fs"]}],
         },
         "overrides": [
-            *entries(STANDARD_OXLINT["overrides"]),
+            *entries(required(STANDARD_OXLINT, "overrides")),
             {"files": ["src/**", "lib/**"], "rules": {"no-bitwise": "allow"}},
             {"files": ["x/**"], "rules": {"no-bitwise": "deny"}},
         ],

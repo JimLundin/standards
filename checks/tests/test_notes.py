@@ -167,7 +167,8 @@ def test_the_command_dispatches_to_each_operation(origin: Path) -> None:
         )),
         2,
     )
-    assert_names_the_fix(unknown.lines[0])
+    first_line, *_ = unknown.lines
+    assert_names_the_fix(first_line)
 
 
 def test_a_failed_fetch_and_push_fail_the_command(origin: Path) -> None:

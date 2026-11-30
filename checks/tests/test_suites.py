@@ -53,7 +53,8 @@ def names(suites: Sequence[Suite]) -> FrozenList[str]:
 def test_load_parses_suites_in_order() -> None:
     loaded = load(CONDUCTOR, "rust", PACKAGES)
     assert loaded.problems == ()
-    assert loaded.entries[0] == Suite(
+    suite, *_ = loaded.entries
+    assert suite == Suite(
         "ip-scrub",
         "tools/scrub.sh --check",
         FrozenList((
@@ -62,7 +63,8 @@ def test_load_parses_suites_in_order() -> None:
             ),
         )),
     )
-    assert loaded.entries[1].triggers == (
+    _, suite, *_ = loaded.entries
+    assert suite.triggers == (
         Trigger("commit", packages=FrozenList(("proto", "app"))),
     )
     assert names(loaded.entries) == ("ip-scrub", "wasm-clippy", "browser")
@@ -168,7 +170,8 @@ def test_repeated_names_are_reported_and_the_first_kept() -> None:
         "checks.toml: suite 2 repeats the name `a`; fix: give each suite its own name",
     )
     assert names(loaded.entries) == ("a",)
-    assert loaded.entries[0].command == "first"
+    suite, *_ = loaded.entries
+    assert suite.command == "first"
 
 
 def test_a_suite_is_active_from_the_tier_of_a_trigger() -> None:
@@ -224,5 +227,7 @@ def test_a_suite_names_the_pinned_tools_it_runs() -> None:
     text = '[[suite]]\nname = "a"\ncommand = "b"\ntools = ["DX", "NODE"]\n[[suite.when]]\ntier = "step"\n'
     loaded = load(text, "rust", PACKAGES, PINNED)
     assert loaded.problems == ()
-    assert loaded.entries[0].tools == ("DX", "NODE")
-    assert load(CONDUCTOR, "rust", PACKAGES).entries[0].tools == ()
+    suite, *_ = loaded.entries
+    assert suite.tools == ("DX", "NODE")
+    suite, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
+    assert suite.tools == ()

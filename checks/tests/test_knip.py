@@ -3,8 +3,9 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
+from checks.core.decoding import JsonValue, decode_json
 from checks.core.tools import request, run
-from checks.core.values import Inputs, Request, parse_json
+from checks.core.values import Inputs, Request, required
 from tests.helpers import entry, inputs
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
@@ -23,7 +24,7 @@ def written(
 ) -> Mapping[str, object]:
     outcome = run(("knip-config", run_name), inputs(texts))
     assert outcome.lines == (path,)
-    return parse_json(outcome.writes[path])
+    return decode_json(required(outcome.writes, path), dict[str, JsonValue])
 
 
 def production(texts: Mapping[str, str]) -> Mapping[str, object]:
@@ -42,11 +43,11 @@ def test_knip_config_reads_the_knip_config_manifest_and_exceptions() -> None:
 
 
 def test_the_test_files_leave_production_as_ignored_files() -> None:
-    assert production({})["ignoreFiles"] == [*TESTS]
+    assert required(production({}), "ignoreFiles") == [*TESTS]
 
 
 def test_production_reports_the_unused_exports_of_entry_files() -> None:
-    assert production({})["includeEntryExports"] is True
+    assert required(production({}), "includeEntryExports") is True
 
 
 def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
@@ -92,7 +93,7 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
         "knip.json": json.dumps(config),
         "package.json": json.dumps(manifest),
     }
-    assert production(texts)["workspaces"] == {
+    assert required(production(texts), "workspaces") == {
         "packages/*": {"entry": []},
         "apps/*": {"entry": []},
         "packages/core": {"entry": ["src/cli.ts!"]},
@@ -104,10 +105,9 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
 
 def test_production_reads_the_workspaces_of_a_manifest_s_packages() -> None:
     manifest = {"workspaces": {"packages": ["packages/*"]}}
-    assert production({"package.json": json.dumps(manifest)})["workspaces"] == {
-        "packages/*": {"entry": []},
-        ".": {"entry": []},
-    }
+    assert required(
+        production({"package.json": json.dumps(manifest)}), "workspaces"
+    ) == {"packages/*": {"entry": []}, ".": {"entry": []}}
 
 
 def test_the_tests_run_ignores_the_exceptions_and_keeps_the_test_files() -> (
@@ -136,7 +136,7 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
         "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
         "exceptions.toml": named("package.json", '["wasm-pack"]'),
     }
-    assert production(texts)["workspaces"] == {
+    assert required(production(texts), "workspaces") == {
         ".": {"entry": ["src/cli.ts!"], **ignoring("wasm-pack")}
     }
     assert written("tests", WRITTEN_TESTS, texts) == {
@@ -156,13 +156,13 @@ def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
         + named("packages/web/package.json", '["cargo", "wasm-pack"]'),
     }
     ignored = {"entry": ["src/main.ts!"], **ignoring("wasm-pack", "cargo")}
-    assert production(texts)["workspaces"] == {
+    assert required(production(texts), "workspaces") == {
         "packages/*": {"entry": ["src/main.ts!"]},
         ".": {"entry": []},
         "packages/web": ignored,
     }
-    assert written("tests", WRITTEN_TESTS, texts)["workspaces"] == {
-        **config["workspaces"],
+    assert required(written("tests", WRITTEN_TESTS, texts), "workspaces") == {
+        **required(config, "workspaces"),
         "packages/web": ignored,
     }
 
