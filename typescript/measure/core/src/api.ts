@@ -60,7 +60,6 @@ const BITS: ReadonlyArray<number> = Array.from(
 const NONE = 0;
 const NEXT = 1;
 
-const LIB = "lib";
 const PACKAGES = "/node_modules/";
 const LIBRARY = "@typescript/";
 const EFFECT = "effect/dist/";
@@ -120,9 +119,6 @@ const flagged = (flags: number, masks: ReadonlyArray<number>): boolean =>
 
 const moduleOf = (path: string): string => {
   const within = path.slice(path.lastIndexOf(PACKAGES) + PACKAGES.length);
-  if (within.startsWith(LIBRARY)) {
-    return LIB;
-  }
   return within.startsWith(EFFECT)
     ? `effect/${within.slice(EFFECT.length, -DECLARATION.length)}`
     : within;
@@ -130,7 +126,7 @@ const moduleOf = (path: string): string => {
 
 const isData = ({ name, path }: Origin): boolean => {
   const module = moduleOf(path);
-  return DATA.has(module) || (module === LIB && LIB_DATA.has(name));
+  return DATA.has(module) || (module.startsWith(LIBRARY) && LIB_DATA.has(name));
 };
 
 const notData = ({ name, path }: Origin): string => {
@@ -138,7 +134,7 @@ const notData = ({ name, path }: Origin): string => {
   if (NOT_DATA.has(module)) {
     return `\`${module.slice(module.lastIndexOf("/") + NEXT)}.${name}\``;
   }
-  return module === LIB && LIB_NOT_DATA.has(name) ? `\`${name}\`` : "";
+  return module.startsWith(LIBRARY) && LIB_NOT_DATA.has(name) ? `\`${name}\`` : "";
 };
 
 const reading = (origins: ReadonlyArray<Origin>): Reading => {
