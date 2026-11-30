@@ -5,16 +5,13 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.core.exceptions import (
-    EXCEPTIONS,
-    Exceptions,
-    python_finding_key,
-    python_finding_label,
-)
+from checks.core.exceptions import EXCEPTIONS, Exceptions, python_finding_key
 from checks.core.values import Inputs, Request, posix
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
+
+    from checks.core.exceptions import ExceptionKey
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +28,9 @@ class Finding:
     message: str
     scope: str = ""
 
+    def key(self) -> ExceptionKey:
+        return python_finding_key(self.code, self.scope)
+
 
 @dataclass(frozen=True, slots=True)
 class Source:
@@ -40,14 +40,13 @@ class Source:
 
 def describe(path: str, finding: Finding) -> str:
     location = f"{path}:{finding.line}:{finding.column + 1}"
-    code = python_finding_label(finding.code, finding.scope)
+    key = finding.key()
+    code = finding.code if isinstance(key, str) else key.display()
     return f"{location}: {code} {finding.message}"
 
 
 def excepted(path: str, finding: Finding, exceptions: Exceptions) -> bool:
-    return exceptions.covers(
-        python_finding_key(finding.code, finding.scope), path
-    )
+    return exceptions.covers(finding.key(), path)
 
 
 def reported(

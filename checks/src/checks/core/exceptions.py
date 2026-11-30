@@ -38,7 +38,7 @@ SLOP = "slop"
 SLOP_RULES = "python/slop/rules"
 IMMUTABILITY = re.compile(r"IMM\d{3}")
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
-STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([\w.]+))?")
+STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
 SLOP_KEY = re.compile(rf"{SLOP}:([\w-]+)")
 RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
 OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
@@ -60,6 +60,9 @@ class StructureKey:
     def written(self) -> str:
         return qualified_key(self.code, self.qualifier)
 
+    def display(self) -> str:
+        return self.code
+
     def covers(self, found: StructureKey) -> bool:
         return self.code == found.code and (
             not self.qualifier or self.qualifier == found.qualifier
@@ -73,6 +76,9 @@ class SlopKey:
     def written(self) -> str:
         return qualified_key(SLOP, self.rule_id)
 
+    def display(self) -> str:
+        return self.rule_id
+
 
 type PythonExceptionKey = StructureKey | SlopKey
 type ExceptionKey = str | PythonExceptionKey
@@ -81,6 +87,10 @@ type ExceptionKey = str | PythonExceptionKey
 def read_python_key(rule: str) -> PythonExceptionKey | None:
     if match := STRUCTURE_KEY.fullmatch(rule):
         code, qualifier = match.groups(default="")
+        if qualifier and not all(
+            part.isidentifier() for part in qualifier.split(".")
+        ):
+            return None
         return StructureKey(code, qualifier)
     if match := SLOP_KEY.fullmatch(rule):
         return SlopKey(match.group(1))
@@ -97,8 +107,8 @@ def python_finding_key(code: str, scope: str) -> ExceptionKey:
             return qualified_key(code, scope)
 
 
-def python_finding_label(code: str, scope: str) -> str:
-    return scope if code == SLOP else code
+def reserved_python_rule(rule: str) -> bool:
+    return rule == SLOP or rule.startswith(("STR", f"{SLOP}:"))
 
 
 def python_key_covers(key: PythonExceptionKey, found: ExceptionKey) -> bool:
@@ -134,6 +144,10 @@ class ExceptionEntry:
 
     def covers(self, rule: ExceptionKey, path: str) -> bool:
         return rule_covers(self.rule, rule) and matches(path, self.path)
+
+    def rule_text(self) -> str:
+        key = read_python_key(self.rule)
+        return self.rule if key is None else key.written()
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,6 +331,8 @@ def python_kind(rule: str) -> str:
             return "structure"
         case SlopKey():
             return SLOP
+        case _ if reserved_python_rule(rule):
+            return ""
         case _:
             return UNUSED if rule == UNUSED else "ruff"
 
@@ -430,7 +446,7 @@ def validate(
     slop: Container[SlopKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
+        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule_text()})", message)
         for entry in exceptions.entries
         if (message := invalidity(language, entry, files, attributes, slop))
     )

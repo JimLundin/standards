@@ -581,3 +581,18 @@ def test_policy_checks_the_id_in_a_slop_rule_definition() -> None:
         f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
         "Found 1 issues",
     )
+
+
+def test_policy_rejects_malformed_reserved_python_keys() -> None:
+    notes = {
+        "exceptions.toml": entry("src/a.py", "STR001:")
+        + entry("src/a.py", "slop:bogus.rule")
+        + entry("src/a.py", "E501")
+        + entry("src/a.py", "simplify-boolean-expression"),
+        "src/a.py": "x = 1\n",
+    }
+    assert lines(run(("python", STD, "src/a.py"), inputs(notes))) == (
+        f"exceptions.toml (src/a.py, STR001:): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, slop:bogus.rule): {UNKNOWN_PYTHON}",
+        "Found 2 issues",
+    )
