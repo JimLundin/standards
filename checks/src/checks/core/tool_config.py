@@ -17,6 +17,8 @@ from checks.core.exceptions import (
     named,
     oxlint_rule,
 )
+from checks.core.package_json import load_package_json
+from checks.core.pyproject import load_pyproject
 from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.values import (
     Inputs,
@@ -29,6 +31,7 @@ from checks.core.values import (
     option,
     parse_json,
     posix,
+    required,
     strings,
     table,
     text,
@@ -58,6 +61,31 @@ def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
         for path, names in rules.items()
     )
     return listing((f"lint.extend-per-file-ignores = {{{pairs}}}",))
+
+
+def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    path, *_ = arguments
+    return Request(FrozenList((path,)))
+
+
+def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    path, *extra_paths = arguments
+    project = load_pyproject(required(inputs.texts, path), path=path)
+    config = project.get("tool", {}).get("basedpyright")
+    if config is None:
+        message = f"{path}: missing tool.basedpyright"
+        raise KeyError(message)
+    return listing((json.dumps({**config, "extraPaths": extra_paths}),))
+
+
+def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    (path,) = arguments
+    manifest = load_package_json(required(inputs.texts, path))
+    version = manifest.get("version")
+    if version is None:
+        message = f"{path}: missing version"
+        return Outcome(FrozenList((message,)), status=1)
+    return listing((version,))
 
 
 def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -405,6 +433,8 @@ type Step[T] = Callable[[Sequence[str], Inputs], T]
 COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
     FrozenOrderedDict({
         "ruff-config": (exceptions_only, ruff_config),
+        "basedpyright-config": (named_config, basedpyright_config),
+        "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
         "oxlint-config": (exceptions_only, oxlint_config),
         "filter-mutmut": (with_stdin, filter_mutmut),

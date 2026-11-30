@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
+from checks.core.decoding import JsonValue, decode_json
 from checks.core.tools import request, run
 from checks.core.values import (
     Inputs,
@@ -33,6 +34,37 @@ def test_each_subcommand_requests_exceptions_and_what_it_names() -> None:
         assert request((command,), Inputs()) == Request(
             FrozenList(("exceptions.toml",)), stdin=True
         )
+
+
+def test_basedpyright_preserves_settings_and_resolves_local_imports() -> None:
+    path = "standards.toml"
+    extra_paths = ["/project/src", "/project"]
+    arguments = ("basedpyright-config", path, *extra_paths)
+    assert request(arguments, Inputs()) == Request(FrozenList((path,)))
+    texts = {
+        path: """[tool.basedpyright]
+typeCheckingMode = "recommended"
+extraPaths = ["obsolete"]
+reportMissingImports = "error"
+executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
+"""
+    }
+    expected = {
+        "typeCheckingMode": "recommended",
+        "extraPaths": extra_paths,
+        "reportMissingImports": "error",
+        "executionEnvironments": [{"root": "src", "pythonVersion": "3.15"}],
+    }
+    (encoded,) = lines(run(arguments, inputs(texts)))
+    assert decode_json(encoded, dict[str, JsonValue]) == expected
+
+
+def test_installed_version_reports_the_named_packages_version() -> None:
+    path = "node_modules/vitest/package.json"
+    arguments = ("installed-version", path)
+    assert request(arguments, Inputs()) == Request(FrozenList((path,)))
+    texts = {path: '{"name":"vitest","version":"26.13.1","type":"module"}'}
+    assert lines(run(arguments, inputs(texts))) == ("26.13.1",)
 
 
 def test_nextest_config_retries_each_flaky_test_once() -> None:
