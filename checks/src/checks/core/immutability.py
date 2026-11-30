@@ -310,7 +310,7 @@ def check(path: str, text: str, exceptions: Exceptions) -> FrozenList[Finding]:
                 RAW_ELEMENT_ACCESS,
                 RAW_ELEMENT_ACCESS.advice,
             )
-            for node in subscriptions(tree, every_annotation(tree))
+            for node in subscriptions(tree, FrozenList(every_annotation(tree)))
         ),
     )
     return FrozenList(
