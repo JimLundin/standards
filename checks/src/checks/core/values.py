@@ -1,14 +1,11 @@
 import re
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Never, TypeIs, cast
+from typing import cast
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import JsonValue, TomlValue, decode_json, decode_toml
-
-EMPTY: FrozenOrderedDict[str, Never] = FrozenOrderedDict()
 DRIVE = re.compile(r"[A-Za-z]:/")
 
 
@@ -34,48 +31,6 @@ class Outcome:
     writes: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
-
-
-def is_table(value: object) -> TypeIs[Mapping[str, object]]:
-    return isinstance(value, Mapping)
-
-
-def is_list(value: object) -> TypeIs[list[object]]:
-    return isinstance(value, list)
-
-
-def table(value: object) -> Mapping[str, object]:
-    return value if is_table(value) else EMPTY
-
-
-def entries(value: object) -> FrozenList[object]:
-    return FrozenList(value) if is_list(value) else FrozenList()
-
-
-def strings(value: object) -> FrozenList[str]:
-    return FrozenList(item for item in entries(value) if isinstance(item, str))
-
-
-def lookup(data: Mapping[str, object], dotted: str) -> object:
-    value: object = data
-    for key in dotted.split("."):
-        value = table(value).get(key)
-    return value
-
-
-def parse_toml(text: str | None) -> Mapping[str, TomlValue]:
-    if text is None:
-        return EMPTY
-    return decode_toml(text, dict[str, TomlValue])
-
-
-def parse_json(text: str | None) -> Mapping[str, JsonValue]:
-    if text is None:
-        return EMPTY
-    try:
-        return decode_json(text, dict[str, JsonValue])
-    except ValueError:
-        return EMPTY
 
 
 def matches(path: str, glob: str) -> bool:
