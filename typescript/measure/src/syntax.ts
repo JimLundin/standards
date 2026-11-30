@@ -1,13 +1,9 @@
 import type { Checker, Project } from "typescript/unstable/sync";
 import type { Kind, Syntax } from "@standards/measure-core";
 import type { Node, SourceFile } from "typescript/unstable/ast";
-import {
-  isIdentifier,
-  isPrivateIdentifier,
-  isPropertyAccessExpression,
-  isStringLiteral,
-} from "typescript/unstable/ast/is";
+import { isIdentifier, isPropertyAccessExpression } from "typescript/unstable/ast/is";
 import { SyntaxKind } from "typescript/unstable/ast";
+import { syntaxNode } from "@standards/measure-core";
 
 const LINE_BASE = 1;
 const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
@@ -61,8 +57,7 @@ const childrenOf = (node: Node): ReadonlyArray<Node> => {
   return children;
 };
 
-const nameOf = (node: Node): string =>
-  isIdentifier(node) || isPrivateIdentifier(node) || isStringLiteral(node) ? node.text : "";
+const nameOf = (node: Node): string => ("text" in node ? String(node.text) : "");
 
 const imported = (checker: Checker, node: Node): boolean =>
   [node]
@@ -87,11 +82,11 @@ const converted = (checker: Checker, file: SourceFile, node: Node): Syntax => {
       kind: "property",
     };
   }
-  return {
-    ...at,
-    children: childrenOf(node).map((child) => converted(checker, file, child)),
-    kind: KINDS.get(node.kind) ?? "other",
-  };
+  return syntaxNode(
+    KINDS.get(node.kind),
+    childrenOf(node).map((child) => converted(checker, file, child)),
+    at,
+  );
 };
 
 const syntaxOf = ({ checker }: Project, file: SourceFile): Syntax => converted(checker, file, file);
