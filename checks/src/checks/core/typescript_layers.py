@@ -306,7 +306,13 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     ))
 
 
-def core_rule(core: Sequence[str], allowed: Sequence[str]) -> object:
+def import_pattern(group: Sequence[str], message: str) -> dict[str, object]:
+    return {"group": list(group), "caseSensitive": True, "message": message}
+
+
+def core_rule(
+    core: Sequence[str], allowed: Sequence[str], relative: Sequence[str]
+) -> object:
     group = (
         "**",
         "!./**",
@@ -325,12 +331,11 @@ def core_rule(core: Sequence[str], allowed: Sequence[str]) -> object:
             for name in names
         ),
         *modules(allowed),
+        *relative,
     )
     return {
         "paths": list(core_paths(allowed)),
-        "patterns": [
-            {"group": list(group), "caseSensitive": True, "message": CORE}
-        ],
+        "patterns": [import_pattern(group, CORE)],
     }
 
 
@@ -348,6 +353,7 @@ def scoped(
 
 
 IMPORT_RULE = "no-restricted-imports"
+GLOB_META = re.compile(r"[\[*?]")
 
 
 def imports(rule: object) -> str:
@@ -401,14 +407,22 @@ def names_in(packages: Sequence[Package], layer: Layer) -> FrozenList[str]:
     )
 
 
-def layer_rule(package: Package, packages: Sequence[Package]) -> object:
+def layer_rule(
+    package: Package,
+    packages: Sequence[Package],
+    allowed: Sequence[str] = (),
+    relative: Sequence[str] = (),
+) -> object:
     if package.layer == Layer.CORE:
-        return core_rule(names_in(packages, Layer.CORE), ())
+        return core_rule(names_in(packages, Layer.CORE), allowed, relative)
     other, message = required(APART, package.layer)
-    group = tuple(
-        glob
-        for name in names_in(packages, other)
-        for glob in (name, f"{name}/**")
+    group = (
+        *(
+            glob
+            for name in names_in(packages, other)
+            for glob in (name, f"{name}/**")
+        ),
+        *relative,
     )
     paths = (
         [
@@ -421,11 +435,7 @@ def layer_rule(package: Package, packages: Sequence[Package]) -> object:
         if package.layer == Layer.UI
         else []
     )
-    patterns = (
-        [{"group": list(group), "caseSensitive": True, "message": message}]
-        if group
-        else []
-    )
+    patterns = [import_pattern(group, message)] if group else []
     rule = {
         key: value
         for key, value in (("paths", paths), ("patterns", patterns))
@@ -434,24 +444,74 @@ def layer_rule(package: Package, packages: Sequence[Package]) -> object:
     return rule or None
 
 
-def allowances(
-    placed: Sequence[Placement], exceptions: Exceptions
-) -> FrozenOrderedDict[FrozenList[str], FrozenList[str]]:
-    grouped: FrozenOrderedDict[FrozenList[str], FrozenList[str]] = (
-        FrozenOrderedDict()
+def denied_layers(layer: Layer) -> FrozenOrderedSet[Layer]:
+    if layer == Layer.CORE:
+        return OUTER_LAYERS
+    opposite, _ = required(APART, layer)
+    return FrozenOrderedSet((opposite,))
+
+
+def relative_patterns(folder: str, *, denied: bool) -> tuple[str, str]:
+    path = GLOB_META.sub(r"[\g<0>]", folder)
+    prefix = "" if denied else "!"
+    return f"{prefix}{path}", f"{prefix}{path}/**"
+
+
+def relative_group(
+    placement: Placement, packages: Sequence[Package]
+) -> FrozenList[str]:
+    parent = PurePosixPath(placement.file).parent
+    denied = denied_layers(placement.package.layer)
+    descendants = FrozenOrderedDict(
+        (f"./{folder.relative_to(parent)}", package.layer in denied)
+        for package in sorted(packages, key=lambda item: item.folder)
+        if (folder := PurePosixPath(package.folder)) != parent
+        and folder.is_relative_to(parent)
     )
-    for placement in placed:
-        if placement.package.layer != Layer.CORE:
-            continue
-        allowed = FrozenList(
-            found.group(1)
-            for entry in exceptions.entries
-            if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-            and matches(placement.file, entry.path)
+    blocked = FrozenList(target for target, deny in descendants.items() if deny)
+    return FrozenList(
+        glob
+        for target, deny in descendants.items()
+        if deny or any(target.startswith(f"{root}/") for root in blocked)
+        for glob in relative_patterns(target, denied=deny)
+    )
+
+
+def allowed_imports(
+    placement: Placement, exceptions: Exceptions
+) -> FrozenList[str]:
+    if placement.package.layer != Layer.CORE:
+        return FrozenList()
+    return FrozenList(
+        found.group(1)
+        for entry in exceptions.entries
+        if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
+        and matches(placement.file, entry.path)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FileRules:
+    package: Package
+    allowed: FrozenList[str]
+    relative: FrozenList[str]
+
+
+def adjusted(
+    placements: Sequence[Placement],
+    packages: Sequence[Package],
+    exceptions: Exceptions,
+) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
+    grouped: FrozenOrderedDict[FileRules, FrozenList[str]] = FrozenOrderedDict()
+    for placement in placements:
+        policy = FileRules(
+            placement.package,
+            allowed_imports(placement, exceptions),
+            relative_group(placement, packages),
         )
-        if allowed:
-            files = grouped.get(allowed, FrozenList())
-            grouped |= {allowed: FrozenList((*files, placement.file))}
+        if policy.allowed or policy.relative:
+            files = grouped.get(policy, FrozenList())
+            grouped |= {policy: FrozenList((*files, placement.file))}
     return grouped
 
 
@@ -459,7 +519,6 @@ def import_overrides(
     root: str, placed: Sequence[Placement], exceptions: Exceptions
 ) -> str:
     packages = packages_of(placed)
-    core = names_in(packages, Layer.CORE)
     layers = "".join(
         scoped(
             root,
@@ -470,11 +529,20 @@ def import_overrides(
         for package in packages
         if (rule := layer_rule(package, packages)) is not None
     )
-    excepted = "".join(
-        scoped(root, files, (), imports(core_rule(core, allowed)))
-        for allowed, files in allowances(placed, exceptions).items()
+    per_file = "".join(
+        scoped(
+            root,
+            files,
+            (),
+            imports(
+                layer_rule(
+                    policy.package, packages, policy.allowed, policy.relative
+                )
+            ),
+        )
+        for policy, files in adjusted(placed, packages, exceptions).items()
     )
-    return layers + excepted
+    return layers + per_file
 
 
 def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
