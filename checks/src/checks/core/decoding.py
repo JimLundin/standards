@@ -2,8 +2,8 @@ import re
 import tomllib
 from datetime import date, datetime, time
 from functools import cache
-from typing import Annotated, TypeIs
-lazy from collections.abc import Mapping, Sequence
+from typing import Annotated, TypeIs, cast
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from pydantic import (
     BeforeValidator,
@@ -14,6 +14,7 @@ from pydantic import (
     ValidationError,
     with_config,
 )
+lazy import yaml
 
 from checks.core.jsonc import STRING, json_source
 
@@ -140,6 +141,16 @@ def decode_toml[T](text: str, schema: type[T]) -> T:
         contents: object = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         message = f"Invalid TOML at line {error.lineno}, column {error.colno}"
+        raise DecodeError(message) from None
+    return validate(contents, schema)
+
+
+def decode_yaml[T](text: str, schema: type[T]) -> T:
+    try:
+        load = cast("Callable[[str], object]", yaml.safe_load)
+        contents = load(text)
+    except yaml.YAMLError:
+        message = "Invalid YAML"
         raise DecodeError(message) from None
     return validate(contents, schema)
 

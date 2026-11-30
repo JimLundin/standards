@@ -11,6 +11,7 @@ from checks.core.decoding import (
     Recoverable,
     TomlValue,
     decode_toml,
+    decode_yaml,
 )
 from checks.core.package_json import MANIFEST
 from checks.core.sides import language_of
@@ -351,6 +352,18 @@ def slop_rule_files(
     )
 
 
+class SlopDefinition(TypedDict):
+    id: str
+
+
+def defines_slop_rule(source: str, key: SlopKey) -> bool:
+    try:
+        definition = decode_yaml(source, SlopDefinition)
+    except DecodeError:
+        return False
+    return definition.get("id") == key.rule_id
+
+
 def slop_definitions(
     files: Mapping[SlopKey, str], texts: Mapping[str, str]
 ) -> FrozenOrderedSet[SlopKey]:
@@ -358,7 +371,7 @@ def slop_definitions(
         key
         for key, path in files.items()
         if (source := texts.get(path)) is not None
-        and f"id: {key.rule_id}" in source.splitlines()
+        and defines_slop_rule(source, key)
     )
 
 

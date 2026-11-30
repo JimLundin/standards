@@ -20,6 +20,11 @@ reason = "the type adapter decodes and validates in-memory data at the input bou
 
 [[exception]]
 path = "src/checks/core/decoding.py"
+rule = "PUR001:yaml"
+reason = "the YAML parser reads an in-memory ast-grep definition before its schema is validated"
+
+[[exception]]
+path = "src/checks/core/decoding.py"
 rule = "PUR003"
 reason = "the decoding boundary takes a declared Python type to validate incoming records"
 

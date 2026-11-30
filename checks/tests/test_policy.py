@@ -1,6 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered import FrozenList
 
 from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
@@ -218,9 +219,12 @@ def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
     )
 
 
-def test_policy_validates_slop_and_structure_rules_against_their_definitions() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "rule_id", ["for-range-len", "'for-range-len'", '"for-range-len"']
+)
+def test_policy_validates_slop_and_structure_rules_against_their_definitions(
+    rule_id: str,
+) -> None:
     texts = {
         "exceptions.toml": entry("src/a.py", "slop:for-range-len")
         + entry("src/a.py", "slop:no-such-rule")
@@ -228,7 +232,7 @@ def test_policy_validates_slop_and_structure_rules_against_their_definitions() -
         + entry("src/a.py", "STR002:Class.method")
         + entry("src/a.py", "STR009"),
         "src/a.py": "x = 1\n",
-        f"{STD}/python/slop/rules/for-range-len.yml": "id: for-range-len\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
     }
     outcome = run(("python", STD, "src/a.py"), inputs(texts))
     assert lines(outcome) == (
@@ -571,11 +575,22 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
     )
 
 
-def test_policy_checks_the_id_in_a_slop_rule_definition() -> None:
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "id: another-rule\n",
+        'id: "another-rule"\n',
+        "id: [for-range-len\n",
+        "id: 1\n",
+    ],
+)
+def test_policy_rejects_a_slop_definition_without_the_excepted_id(
+    definition: str,
+) -> None:
     texts = {
         "exceptions.toml": entry("src/a.py", "slop:for-range-len"),
         "src/a.py": "x = 1\n",
-        f"{STD}/python/slop/rules/for-range-len.yml": "id: another-rule\n",
+        f"{STD}/python/slop/rules/for-range-len.yml": definition,
     }
     assert lines(run(("python", STD, "src/a.py"), inputs(texts))) == (
         f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
