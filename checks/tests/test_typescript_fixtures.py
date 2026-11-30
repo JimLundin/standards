@@ -85,10 +85,10 @@ class Fixtures:
         return checked(done.returncode, done.stdout)
 
     def done(
-        self, tier: str, project: Path
+        self, tier: str, project: Path, *flags: str
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project)),
+            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project), *flags),
             capture_output=True,
             text=True,
             check=False,
@@ -1262,6 +1262,49 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
     assert "vitest test runner" in mutation.findings
+
+
+JS_MUTATION_CONFIG = """import base from "./mutation-options.json" with { type: "json" };
+
+export default {
+	...base,
+	mutate: ["packages/core/src/index.ts", "packages/shell/src/greeting.ts"],
+};
+"""
+
+
+@pytest.mark.parametrize("extension", ["mjs", "json"])
+def test_mutation_preserves_configured_globs_and_excludes_the_shell(
+    fixtures: Fixtures, extension: str
+) -> None:
+    base = (TYPESCRIPT / "stryker.config.json").read_text()
+    options = decode_json(base, dict[str, JsonValue])
+    json_config = json.dumps({
+        **options,
+        "mutate": [
+            "{packages/core/src/index.ts,packages/shell/src/greeting.ts}"
+        ],
+    })
+    config = JS_MUTATION_CONFIG if extension == "mjs" else json_config
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            f"stryker.conf.{extension}": config,
+            "mutation-options.json": base,
+            "packages/core/src/unselected.ts": (
+                "export const unselected = (text: string): string => text.trim();\n"
+            ),
+            "vitest.config.ts": (TYPESCRIPT / "vitest.config.ts").read_text(),
+            "vitest.setup.ts": (TYPESCRIPT / "vitest.setup.ts").read_text(),
+        },
+    )
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    done = fixtures.done("release", project, "--checks=mutation")
+    mutation = required(checked(done.returncode, done.stdout).units, "mutation")
+    assert mutation.outcome == "ok", mutation.findings
+    assert re.search(
+        r"Found 1 of \d+ file\(s\) to be mutated", mutation.findings
+    )
 
 
 TESTED = """import { greet } from "./index.ts";

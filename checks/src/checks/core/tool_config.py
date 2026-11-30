@@ -441,28 +441,70 @@ def stryker_config_of(
     )
 
 
-def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, *maps = arguments
-    layer_map = next(iter(maps), None)
+def mutation_exclusions(
+    inputs: Inputs, layer_map: str | None
+) -> FrozenList[str]:
     outer_files = (
         typescript_layers.outer_files(text(inputs.texts, layer_map), layer_map)
         if layer_map is not None
         else ()
     )
-    excepted = (*exceptions_in(inputs).paths(MUTATION), *outer_files)
+    return FrozenList(
+        f"!{glob}"
+        for glob in (*exceptions_in(inputs).paths(MUTATION), *outer_files)
+    )
+
+
+def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    path, *maps = arguments
+    excepted = mutation_exclusions(inputs, next(iter(maps), None))
     if not excepted:
         return Outcome()
     config = stryker_config_of(inputs.texts.get(path), path=path)
-    return listing((
-        ",".join((*config.mutate, *(f"!{glob}" for glob in excepted))),
-    ))
+    return listing((",".join((*config.mutate, *excepted)),))
 
 
 STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
 
+STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
+
+
+def stryker_wrapper(
+    path: str, excluded: Sequence[str], vitest_config: str, cwd: str
+) -> Outcome:
+    json_config = path.endswith(".json")
+    config = json.dumps(file_url(absolute(path, cwd)))
+    import_attributes = ' with { type: "json" }' if json_config else ""
+    vitest = (
+        f", vitest: {{ ...config?.vitest, configFile: {json.dumps(vitest_config)} }}"
+        if json_config and vitest_config
+        else ""
+    )
+    source = (
+        f"import config from {config}{import_attributes};\n"
+        'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
+        ' with { type: "json" };\n'
+        "const configured = config?.mutate;\n"
+        "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
+        'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
+        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest} }}\n"
+        "  : config;\n"
+    )
+    return Outcome(
+        FrozenList((STRYKER_JS_CONFIG,)),
+        writes=FrozenOrderedDict({STRYKER_JS_CONFIG: source}),
+    )
+
 
 def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, vitest_config = arguments
+    path, vitest_config, *maps = arguments
+    layer_map = next(iter(maps), None)
+    if layer_map is not None and (
+        excluded := mutation_exclusions(inputs, layer_map)
+    ):
+        return stryker_wrapper(path, excluded, vitest_config, inputs.cwd)
+    if not vitest_config or not path.endswith(".json"):
+        return Outcome()
     config = stryker_config_of(inputs.texts.get(path), path=path)
     copy = {
         **config.fields,
