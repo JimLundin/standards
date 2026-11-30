@@ -1589,14 +1589,14 @@ def test_layer_import_rules_keep_the_consumers_import_restrictions(
         for line in lint.findings.splitlines()
         if "eslint(no-restricted-imports)" in line
     )
-    assert restrictions == {
+    assert restrictions == FrozenOrderedSet((
         f"{folder}/index.test.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
         f"{folder}/path.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
         f"{folder}/private-greeting.ts:1:1: './index.ts' import is restricted from being used. [Error/eslint(no-restricted-imports)]",
         f"{folder}/pattern.ts:1:1: './private-greeting.ts' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
         f"{folder}/per-file.ts:1:1: './index.ts' import is restricted from being used. [Warning/eslint(no-restricted-imports)]",
         f"{folder}/crossing.ts:1:1: '@fixture/shell' import is restricted from being used by a pattern. [Error/eslint(no-restricted-imports)]",
-    }
+    ))
 
 
 EFFECT_MODULE = """import { succeed } from "effect/Effect";
