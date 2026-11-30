@@ -1,11 +1,13 @@
 import ast
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 from urllib.parse import quote
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
     FLAKY,
@@ -27,15 +29,13 @@ from checks.core.values import (
     matches,
     operands,
     option,
-    parse_json,
     posix,
-    strings,
-    table,
+    required,
     text,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable
 
 
 TEST_IGNORES = FrozenList((
@@ -61,7 +61,8 @@ def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return listing(exceptions_in(inputs).paths(arguments[0]))
+    rule, *_ = arguments
+    return listing(exceptions_in(inputs).paths(rule))
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
@@ -91,10 +92,10 @@ def oxlint_override(project_root: str, entry: ExceptionEntry) -> str:
 
 
 def file_url(path: str) -> str:
-    drive, rest = (
-        ("", path) if path.startswith("/") else (f"/{path[:2]}", path[2:])
-    )
-    return f"file://{drive}{quote(rest)}"
+    if path.startswith("/"):
+        return f"file://{quote(path)}"
+    drive, colon, rest = path.partition(":")
+    return f"file:///{drive}{colon}{quote(rest)}"
 
 
 def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -140,7 +141,9 @@ def filter_mutmut(_: Sequence[str], inputs: Inputs) -> Outcome:
             for line in inputs.stdin.splitlines()
             if not any(
                 exceptions.covers(MUTATION, file)
-                for file in module_files(line.strip().rsplit(".", 1)[0])
+                for file in module_files(
+                    next(iter(line.strip().rsplit(".", 1)))
+                )
             )
         )
     )
@@ -201,9 +204,8 @@ def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
     file, _, rest = line.partition(":")
     number, _, message = rest.partition(":")
     before, _, quoted = message.partition("'")
-    name = quoted.partition("'")[0]
-    found = before.split()[-1:]
-    kind = found[0] if found else ""
+    name, _, _ = quoted.partition("'")
+    kind = next(reversed(before.split()), "")
     path = posix(file)
     text = texts.get(path)
     if text is None or not number.isdigit():
@@ -219,13 +221,17 @@ def run_by_pytest(finding: Finding) -> bool:
             named = in_classes and name.startswith("Test")
         case "function":
             named = not owners and (
-                name.startswith("test_") or name in PYTEST_HOOKS["function"]
+                name.startswith("test_")
+                or name in required(PYTEST_HOOKS, "function")
             )
         case "method":
             named = (
                 bool(owners)
                 and in_classes
-                and (name.startswith("test_") or name in PYTEST_HOOKS["method"])
+                and (
+                    name.startswith("test_")
+                    or name in required(PYTEST_HOOKS, "method")
+                )
             )
         case _:
             named = False
@@ -247,7 +253,8 @@ def bound(node: ast.AST) -> tuple[int, str] | None:
         case ast.Attribute(ctx=ast.Store()):
             return node.lineno, node.attr
         case ast.alias():
-            return node.lineno, (node.asname or node.name).partition(".")[0]
+            name, _, _ = (node.asname or node.name).partition(".")
+            return node.lineno, name
         case ast.arg():
             return node.lineno, node.arg
         case _:
@@ -334,17 +341,45 @@ def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
 
 
+StrykerThresholds = TypedDict(
+    "StrykerThresholds",
+    {"break": int | float},
+    total=False,
+    extra_items=JsonValue,
+)
+
+
+class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
+    mutate: Sequence[str]
+    vitest: Mapping[str, JsonValue]
+    thresholds: StrykerThresholds
+
+
 @dataclass(frozen=True, slots=True)
 class StrykerConfig:
-    fields: Mapping[str, object]
+    fields: StrykerFields
     mutate: FrozenList[str]
-    vitest: Mapping[str, object]
+    vitest: Mapping[str, JsonValue]
+    threshold: int | float | None
 
 
-def stryker_config_of(text: str | None) -> StrykerConfig:
-    fields = parse_json(text)
+def stryker_config_of(
+    text: str | None, *, path: str = "stryker.config.json"
+) -> StrykerConfig:
+    try:
+        fields = (
+            StrykerFields()
+            if text is None
+            else decode_json(text, StrykerFields)
+        )
+    except DecodeError as error:
+        detail = f"{path}: {error}"
+        raise DecodeError(detail) from None
     return StrykerConfig(
-        fields, strings(fields.get("mutate")), table(fields.get("vitest"))
+        fields,
+        FrozenList(fields.get("mutate", ())),
+        fields.get("vitest", {}),
+        fields.get("thresholds", {}).get("break"),
     )
 
 
@@ -352,7 +387,8 @@ def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     excepted = exceptions_in(inputs).paths(MUTATION)
     if not excepted:
         return Outcome()
-    config = stryker_config_of(inputs.texts.get(arguments[0]))
+    path, *_ = arguments
+    config = stryker_config_of(inputs.texts.get(path), path=path)
     return listing((
         ",".join((*config.mutate, *(f"!{glob}" for glob in excepted))),
     ))
@@ -363,7 +399,7 @@ STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
 
 def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, vitest_config = arguments
-    config = stryker_config_of(inputs.texts.get(path))
+    config = stryker_config_of(inputs.texts.get(path), path=path)
     copy = {
         **config.fields,
         "vitest": {**config.vitest, "configFile": vitest_config},
@@ -393,7 +429,8 @@ def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
 
 
 def with_named(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, arguments[0])))
+    path, *_ = arguments
+    return Request(FrozenList((EXCEPTIONS, path)))
 
 
 def with_stdin(_: Sequence[str], _inputs: Inputs) -> Request:
