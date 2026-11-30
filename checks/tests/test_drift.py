@@ -8,16 +8,15 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.drift import (
     Snapshot,
     hypothesis_profiles,
-    level,
     printed,
-    proptest_cases,
     python_drift,
     rust_drift,
     typescript_drift,
     vitest_runs,
 )
 from checks.core.exceptions import Issue
-from checks.core.values import entries, parse_toml, strings, table
+from checks.core.rust_config import proptest_cases
+from checks.core.values import entries, strings, table
 from tests.helpers import assert_each_names_the_fix
 
 
@@ -420,7 +419,7 @@ all = { level = "deny", priority = -1 }
 """
 STANDARD_CLIPPY = """
 disallowed-types = [{ path = "core::cell::Cell", reason = "x" }, { path = "a::B" }]
-disallowed-methods = [{ path = "a::f" }, { reason = "no path" }]
+disallowed-methods = [{ path = "a::f" }]
 """
 RUST_STANDARDS = FrozenOrderedDict({
     "rust/Cargo.fragment.toml": STANDARD_CARGO,
@@ -566,26 +565,17 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
         ('[env]\nPROPTEST_CASES = "8"\n', 8),
         ("[env]\nPROPTEST_CASES = 8\n", 8),
         ('[env]\nPROPTEST_CASES = { value = "9" }\n', 9),
-        ('[env]\nPROPTEST_CASES = "many"\n', None),
-        ("[env]\nPROPTEST_CASES = -1\n", None),
         ("", None),
     ],
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(parse_toml(config)) == expected
+    assert proptest_cases(config) == expected
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("deny", "deny"),
-        ({"level": "warn"}, "warn"),
-        ({"level": 1}, ""),
-        (3, ""),
-    ],
-)
-def test_level(value: object, expected: str) -> None:
-    assert level(value) == expected
+@pytest.mark.parametrize("value", ['"many"', "-1", "true"])
+def test_invalid_proptest_cases(value: str) -> None:
+    with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
+        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
@@ -1070,9 +1060,9 @@ def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
 
 def test_rust_lint_missing_from_the_project() -> None:
     standards = RUST_STANDARDS | {
-        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\nodd = "sometimes"\n'
+        "rust/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\n'
     }
-    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "maybe"\n'}
+    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
     assert tuple(rust_drift(snapshot(project, standards))) == issues(
         (
             "Cargo.toml",
