@@ -8,6 +8,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.exceptions import Issue
 from checks.core.knip import config_of, refusals
+from checks.core.pyproject import load_pyproject
 from checks.core.values import (
     entries,
     is_list,
@@ -21,6 +22,8 @@ from checks.core.values import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.pyproject import Basedpyright, ImportLinter, Ruff
 
 WEAK = FrozenOrderedSet((
     "off",
@@ -159,40 +162,36 @@ def present(
     )
 
 
-def ruff_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
-) -> Iterator[Issue]:
+def ruff_drift(standard: Ruff, project: Ruff) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.ruff.lint"
-    standard_lint, project_lint = (
-        table(standard.get("lint")),
-        table(project.get("lint")),
-    )
+    standard_lint = standard.get("lint", {})
+    project_lint = project.get("lint", {})
     yield from missing(
         path,
         f"{key}.select",
-        strings(standard_lint.get("select")),
-        strings(project_lint.get("select")),
+        standard_lint.get("select", []),
+        project_lint.get("select", []),
     )
     yield from extra(
         path,
         f"{key}.ignore",
-        strings(project_lint.get("ignore")),
-        strings(standard_lint.get("ignore")),
+        project_lint.get("ignore", []),
+        standard_lint.get("ignore", []),
     )
-    standard_files = table(standard_lint.get("per-file-ignores"))
-    for glob, rules in table(project_lint.get("per-file-ignores")).items():
+    standard_files = standard_lint.get("per-file-ignores", {})
+    for glob, rules in project_lint.get("per-file-ignores", {}).items():
         yield from extra(
             path,
             f"{key}.per-file-ignores.{glob}",
-            strings(rules),
-            strings(standard_files.get(glob)),
+            rules,
+            standard_files.get(glob, []),
         )
-    banned = "flake8-tidy-imports.banned-api"
+    banned = "flake8-tidy-imports"
     yield from missing(
         path,
-        f"{key}.{banned}",
-        FrozenList(table(lookup(standard_lint, banned))),
-        FrozenList(table(lookup(project_lint, banned))),
+        f"{key}.{banned}.banned-api",
+        FrozenList(standard_lint.get(banned, {}).get("banned-api", {})),
+        FrozenList(project_lint.get(banned, {}).get("banned-api", {})),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
     yield from present(path, project_lint, hidden, key)
@@ -209,7 +208,7 @@ def ruff_drift(
 
 
 def basedpyright_drift(
-    standard: Mapping[str, object], project: Mapping[str, object]
+    standard: Basedpyright, project: Basedpyright
 ) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.basedpyright"
     mode = "typeCheckingMode"
@@ -272,11 +271,10 @@ def intensity(
             )
 
 
-def layered(data: Mapping[str, object]) -> bool:
+def layered(data: ImportLinter) -> bool:
     return any(
-        table(contract).get("type") == "layers"
-        and table(contract).get("exhaustive") is True
-        for contract in entries(lookup(data, "tool.importlinter.contracts"))
+        contract.get("type") == "layers" and contract.get("exhaustive") is True
+        for contract in data.get("contracts", [])
     )
 
 
@@ -316,17 +314,18 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
-    standard = snapshot.standard_toml("python/pyproject.toml")
-    project = snapshot.toml(path)
-    ruff = table(lookup(project, "tool.ruff"))
-    if ruff:
-        yield from ruff_drift(table(lookup(standard, "tool.ruff")), ruff)
-    basedpyright = table(lookup(project, "tool.basedpyright"))
-    if basedpyright:
+    standard_path = "python/pyproject.toml"
+    standard = load_pyproject(
+        snapshot.standards.get(standard_path), path=standard_path
+    ).get("tool", {})
+    project = load_pyproject(snapshot.project.get(path)).get("tool", {})
+    if ruff := project.get("ruff"):
+        yield from ruff_drift(standard.get("ruff", {}), ruff)
+    if basedpyright := project.get("basedpyright"):
         yield from basedpyright_drift(
-            table(lookup(standard, "tool.basedpyright")), basedpyright
+            standard.get("basedpyright", {}), basedpyright
         )
-    if "vulture" in table(project.get("tool")):
+    if "vulture" in project:
         yield refusal(
             path,
             "tool.vulture would take code out of unused, and vulture never reads it",
@@ -354,10 +353,10 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     yield from missing(
         path,
         "tool.pytest.addopts",
-        strings(lookup(standard, "tool.pytest.addopts")),
-        strings(lookup(project, "tool.pytest.addopts")),
+        standard.get("pytest", {}).get("addopts", []),
+        project.get("pytest", {}).get("addopts", []),
     )
-    mutmut = table(lookup(project, "tool.mutmut"))
+    mutmut = project.get("mutmut", {})
     yield from present(
         path,
         mutmut,
@@ -367,10 +366,12 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     yield from missing(
         path,
         "tool.mutmut.pytest_add_cli_args",
-        strings(lookup(standard, "tool.mutmut.pytest_add_cli_args")),
-        strings(mutmut.get("pytest_add_cli_args")),
+        standard.get("mutmut", {}).get("pytest_add_cli_args", []),
+        mutmut.get("pytest_add_cli_args", []),
     )
-    if layered(standard) and not layered(project):
+    if layered(standard.get("importlinter", {})) and not layered(
+        project.get("importlinter", {})
+    ):
         yield drift(
             path,
             "tool.importlinter.layers",
