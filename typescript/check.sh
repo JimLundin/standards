@@ -49,7 +49,7 @@ if full; then
 	installed STRYKER @stryker-mutator/core \
 		"npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 fi
-release_versions
+scan_versions
 units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
 	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume
 
@@ -329,7 +329,7 @@ if full; then
 	else
 		reported skipped mutation "@stryker-mutator/core not installed" "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner"
 	fi
-	release_units typescript,javascript,css ts,tsx,js,mjs,jsx,css
 fi
+scan_units typescript,javascript,css ts,tsx,js,mjs,jsx,css
 
 finish

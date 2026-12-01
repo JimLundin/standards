@@ -107,7 +107,7 @@ if full; then
 		"--tool=unused-dependencies=${pins[CARGO_MACHETE]}"
 	)
 fi
-release_versions
+scan_versions
 units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" \
 	"${described[@]}" "${versions[@]}" \
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
@@ -266,7 +266,7 @@ if full; then
 	unit mutation "last '[0-9]+ mutants tested.*|No mutants found.*'" \
 		env PROPTEST_CASES=32 "${cargo[@]}" mutants "${mutation[@]}"
 	unit unused-dependencies "last '(didn.t find any|found the following) unused dependencies'" cargo machete
-	release_units rust rs
 fi
+scan_units rust rs
 
 finish
