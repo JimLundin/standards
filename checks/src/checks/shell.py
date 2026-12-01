@@ -1,3 +1,4 @@
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -11,6 +12,7 @@ from checks.core.exceptions import exceptions_in, mixed_unused
 from checks.core.shell_data import paths, projections, scalar_stream
 from checks.core.tool_config import filter_vulture
 from checks.core.tools import request, run
+from checks.core.tsgolint import ScopeInputs, overlay
 from checks.core.values import Inputs, Outcome, operands, option
 
 
@@ -102,12 +104,31 @@ def shell_paths(path: str) -> int:
     return 0
 
 
-def tsgolint(arguments: Sequence[str], command: Sequence[str]) -> int:
-    overlay = FrozenList(("tsgolint-overlay", *arguments))
+def compiler_scope(config: str) -> ScopeInputs | None:
+    included = os.environ.get("STANDARDS_COMPILER_FILES")
+    resolved = os.environ.get("STANDARDS_COMPILER_RESOLVED")
+    if included and resolved:
+        return ScopeInputs(
+            merged_path=config, included=included, resolved=resolved
+        )
+    if included or resolved:
+        message = "Compiler scope requires both the included files and resolved config"
+        raise DecodeError(message)
+    return None
+
+
+def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     try:
-        outcome = run(overlay, gather(overlay))
+        scope = compiler_scope(config)
+        evidence = (scope.included, scope.resolved) if scope else ()
+        inputs = Inputs(
+            texts=read(FrozenList((config, original, *evidence))),
+            cwd=str(Path.cwd()),
+            stdin=sys.stdin.read(),
+        )
+        outcome = overlay(config, original, scope, inputs)
     except DecodeError as error:
-        _ = sys.stderr.write(f"tsgolint-overlay: {error}\n")
+        _ = sys.stderr.write(f"tsgolint-run: {error}\n")
         return 1
     for payload in outcome.lines:
         if status := process.pipe(payload.encode(), *command):
@@ -122,21 +143,8 @@ def main() -> int:
             return project_shell(kind, path, target)
         case ("shell-fields", "paths", path):
             return shell_paths(path)
-        case (
-            "tsgolint-run",
-            binary,
-            config,
-            original,
-            included,
-            resolved,
-            *flags,
-        ):
-            args = (
-                (config, original, included, resolved)
-                if included
-                else (config, original)
-            )
-            return tsgolint(args, (binary, *flags))
+        case ("tsgolint-run", binary, config, original, *flags):
+            return tsgolint(config, original, (binary, *flags))
         case _:
             pass
     try:

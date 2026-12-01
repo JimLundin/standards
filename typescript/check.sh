@@ -222,14 +222,13 @@ oxlint_type_aware() {
 	if [[ $tsgolint == *.exe ]]; then
 		launcher+=.cmd
 		cat >"$launcher" <<'CMD'
-@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-run "%STANDARDS_TSGOLINT%" "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json "%STANDARDS_COMPILER_FILES%" "%STANDARDS_COMPILER_RESOLVED%" %*
+@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-run "%STANDARDS_TSGOLINT%" "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json %*
 CMD
 	else
 		cat >"$launcher" <<'BASH'
 #!/usr/bin/env bash
 exec uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
-	tsgolint-run "$STANDARDS_TSGOLINT" "$STANDARDS_MERGED_TSCONFIG" tsconfig.json \
-	"$STANDARDS_COMPILER_FILES" "$STANDARDS_COMPILER_RESOLVED" "$@"
+	tsgolint-run "$STANDARDS_TSGOLINT" "$STANDARDS_MERGED_TSCONFIG" tsconfig.json "$@"
 BASH
 		chmod +x "$launcher" || return 1
 	fi

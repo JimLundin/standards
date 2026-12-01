@@ -66,7 +66,6 @@ TOOLS = FrozenOrderedDict({
     "sides": (sides.request, sides.run),
     "slop": (slop.request, slop.run),
     "structure": (python_source.request, structure.run),
-    "tsgolint-overlay": (tsgolint.request, tsgolint.overlay),
     "typescript-api": (tool_config.with_named, typescript_api.run),
     "typescript-entry": (typescript_entry.request, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
