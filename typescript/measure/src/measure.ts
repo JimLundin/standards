@@ -1,18 +1,21 @@
 import type { API as Compiler, Snapshot } from "typescript/unstable/sync";
-import { Data, Effect, FileSystem, Path, Schema } from "effect";
+import { Data, Effect, FileSystem, Option, Path, Schema } from "effect";
+import type { Input, Placement } from "@standards/measure-core";
 import {
   LayerMap,
+  covers,
   entries,
   entry,
   failure,
   functionRecord,
   functions,
+  only,
 } from "@standards/measure-core";
 import { API } from "typescript/unstable/sync";
-import type { Placement } from "@standards/measure-core";
 import type { PlatformError } from "effect/PlatformError";
 import type { Scope } from "effect";
 import { apiReader } from "./api.ts";
+import { saveWitness } from "./witness.ts";
 import { syntaxOf } from "./syntax.ts";
 
 const ABSENT = "not in the project";
@@ -54,9 +57,70 @@ const measured = (
   ];
 };
 
+interface Measurement {
+  readonly cwd: string;
+  readonly mapFile: string;
+  readonly testsFile: string;
+}
+
+const observe = (
+  snapshot: Snapshot,
+  config: string,
+  files: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<Input>> =>
+  only(snapshot.getProjects()).pipe(
+    Option.filter((project) => project.configFileName === config),
+    Option.map((project) => project.program),
+    Option.filter((program) => covers(program.getSourceFileNames(), files)),
+    Option.map((program) =>
+      program.getSourceFileNames().map((path) => ({
+        path,
+        standard: program.getSourceFileMetadata(path)?.isDefaultLibrary === true,
+      })),
+    ),
+  );
+
+interface WitnessRequest {
+  readonly config: string;
+  readonly cwd: string;
+  readonly files: ReadonlyArray<string>;
+  readonly proof: string;
+}
+
+const recordWitness = (
+  snapshot: Snapshot,
+  { config, cwd, files, proof }: WitnessRequest,
+): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
+  compiled(() => observe(snapshot, config, files)).pipe(
+    Effect.flatMap((inputs) => Effect.fromOption(inputs)),
+    Effect.flatMap((inputs) => saveWitness(inputs, cwd, proof)),
+    Effect.ignoreCause,
+  );
+
+const measureTargets = (
+  compiler: Compiler,
+  { cwd, testsFile }: Measurement,
+  targets: ReadonlyArray<Target>,
+): Effect.Effect<ReadonlyArray<string>, CompilerError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* measureSnapshot() {
+    const paths = yield* Path.Path;
+    const files = targets.map(({ file }) => file);
+    using snapshot = yield* compiled(() => compiler.updateSnapshot({ openFiles: files }));
+    const api = apiReader();
+    const lines = yield* compiled(() =>
+      targets.flatMap((target) => measured(api, snapshot, target)),
+    );
+    const config = paths.resolve(cwd, "tsconfig.json");
+    const witness = Option.some(testsFile).pipe(Option.filter(Boolean));
+    yield* Effect.fromOption(witness).pipe(
+      Effect.flatMap((proof) => recordWitness(snapshot, { config, cwd, files, proof })),
+      Effect.ignoreCause,
+    );
+    return lines;
+  });
+
 const measure = (
-  project: string,
-  layers: string,
+  { cwd, mapFile, testsFile }: Measurement,
   session: Effect.Effect<Compiler, CompilerError, Scope.Scope>,
 ): Effect.Effect<
   ReadonlyArray<string>,
@@ -66,19 +130,14 @@ const measure = (
   Effect.gen(function* measureProject() {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const text = yield* fileSystem.readFileString(layers);
+    const text = yield* fileSystem.readFileString(mapFile);
     const placements = yield* Schema.decodeEffect(LayerMap)(text);
     const targets = placements.map(({ folder, layer, path: relative }) => ({
-      file: path.resolve(project, relative),
+      file: path.resolve(cwd, relative),
       placement: { layer, path: relative, root: folder },
     }));
     const compiler = yield* session;
-    const files = targets.map(({ file }) => file);
-    return yield* compiled(() => {
-      using snapshot = compiler.updateSnapshot({ openFiles: files });
-      const api = apiReader();
-      return targets.flatMap((target) => measured(api, snapshot, target));
-    });
+    return yield* measureTargets(compiler, { cwd, mapFile, testsFile }, targets);
   }).pipe(Effect.scoped);
 
 export { compilerSession, measure };

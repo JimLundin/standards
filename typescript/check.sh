@@ -71,14 +71,44 @@ if [[ -v STANDARDS_TYPESCRIPT_GENERATED ]]; then
 	}
 fi
 
+source_workspace() {
+	local configs
+	configs=$(find . \( -name .git -o -name node_modules \) -prune -o \( -iname tsconfig.json -o -iname jsconfig.json \) -print) &&
+		[ "$configs" = ./tsconfig.json ]
+}
+
+source_workspace_checked=
+unit_source_available() {
+	if [ -z "$source_workspace_checked" ]; then
+		source_workspace_checked=no
+		if source_workspace; then
+			source_workspace_checked=yes
+		fi
+	fi
+	[ "$source_workspace_checked" = yes ]
+}
+
+source_units=()
+if [ -f tsconfig.json ] &&
+	source_host=$(node -p 'process.platform + "-" + process.arch'); then
+	source_case=sensitive
+	[ ! -e TSCONFIG.JSON ] || source_case=insensitive
+	source_units=(--source-candidate=api,shell,shell-share,entry
+		"--source-host=$source_host:$source_case")
+fi
+
 scan_versions
 units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
-	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume || {
+	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume \
+	"${source_units[@]}" || {
 	finish
 	exit "$?"
 }
 
 project=$(pwd)
+cp "$logs/listing" "$logs/measure-listing"
+measure_input_key=$input_key
+measure_standards=$standards_tree
 
 project_files() {
 	local entry path pattern
@@ -245,29 +275,60 @@ cached_output() {
 	return "$result"
 }
 
+measure_inputs_unchanged() {
+	[ "$input_key" = "$measure_input_key" ] &&
+		[ "$standards_tree" = "$measure_standards" ] &&
+		cmp -s "$logs/measure-listing" "$logs/listing" &&
+		return 0
+	echo "measurement inputs changed since the check began; rerun the check" >&2
+	return 1
+}
+
 layer_map() {
-	cached_output "$logs/layers.json" checks typescript-layers --code "${scripts[@]}"
+	measure_inputs_unchanged &&
+		cached_output "$logs/layers.json" checks typescript-layers --code "${scripts[@]}"
+}
+
+measure_run() {
+	local -a proof=()
+	if [ -n "${keys["api @sources"]:-}" ] && unit_source_available &&
+		checks sides "$(native "$logs/measure-listing")" typescript >"$logs/measure-sides.json" &&
+		checks shell-project sides "$(native "$logs/measure-sides.json")" "$(native "$logs/measure-sides")" &&
+		[ -s "$logs/measure-sides/tests" ]; then
+		project_files >"$logs/measure-sides/listed"
+		proof=("$(native "$logs/measure-sides/tests")")
+	fi
+	typescript-measure . "$(native "$logs/layers.json")" "${proof[@]}"
+}
+
+unit_source_proof() {
+	[ -f "$logs/measure-sides/tests.outside-program" ] &&
+		[ "$input_key" = "$measure_input_key" ] &&
+		[ "$standards_tree" = "$measure_standards" ] &&
+		cmp -s "$logs/listing" "$logs/measure-listing" &&
+		source_workspace
 }
 
 measured() {
 	layer_map || return
-	cached_output "$logs/measure.jsonl" typescript-measure . "$(native "$logs/layers.json")"
+	cached_output "$logs/measure.jsonl" measure_run &&
+		measure_inputs_unchanged
 }
 
 api() {
-	measured && checks typescript-api "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-api "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 shell() {
-	measured && checks typescript-shell "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-shell "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 shell_share() {
-	measured && checks typescript-shell-share "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-shell-share "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 entry() {
-	measured && checks typescript-entry "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 effect_types() {

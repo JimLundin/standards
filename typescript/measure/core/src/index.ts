@@ -6,3 +6,5 @@ export type { Placement } from "./records.ts";
 export { entries } from "./entries.ts";
 export { syntaxNode } from "./syntax.ts";
 export type { Kind, Syntax } from "./syntax.ts";
+export { covers, only, outsideProgram } from "./coverage.ts";
+export type { Input } from "./coverage.ts";

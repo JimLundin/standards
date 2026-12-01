@@ -14,9 +14,10 @@ from checks.core.cargo import (
     read_metadata,
     workspace,
 )
+from checks.core.decoding import DecodeError, JsonValue, decode_jsonc
 from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
 from checks.core.git_index import File, listing
-from checks.core.sides import OTHER, SIDES, Side, side_of
+from checks.core.sides import OTHER, SIDES, Side, language_of, side_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -32,6 +33,7 @@ lazy from checks.core.shell_data import UnitRecord
 
 VERSION = "1"
 PROJECT = "."
+SOURCE_CANDIDATE = "@sources"
 SHA1_OBJECT_NAME_LENGTH = 40
 PIN = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
 READ_BY_NO_CHECK = FrozenList((
@@ -167,6 +169,18 @@ def project_inputs(
     )
 
 
+def source_candidate_inputs(files: Sequence[File]) -> str:
+    return digest(
+        FrozenList(
+            file.mode + " " + file.path
+            if language_of(file.path) == "typescript"
+            and side_of(file.path) == "tests"
+            else file.blob + " " + file.path
+            for file in files
+        )
+    )
+
+
 def paths_of(
     arguments: Sequence[str],
 ) -> FrozenOrderedDict[str, FrozenList[str]]:
@@ -267,7 +281,83 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
             EXCEPTIONS,
             *options(arguments, "--metadata="),
             *options(arguments, "--pins="),
+            *("tsconfig.json",)
+            * bool(options(arguments, "--source-candidate=")),
         ))
+    )
+
+
+REDIRECTED_RESOLUTION = FrozenOrderedSet((
+    "baseUrl",
+    "paths",
+    "plugins",
+    "rootDirs",
+    "typeRoots",
+))
+
+
+def closed_resolution(compiler: JsonValue) -> bool:
+    return (
+        isinstance(compiler, dict)
+        and compiler.get("noResolve") is True
+        and compiler.get("types") == []
+        and compiler.get("module") == "esnext"
+        and compiler.get("libReplacement") is False
+        and not any(name in compiler for name in REDIRECTED_RESOLUTION)
+    )
+
+
+def standalone_config(source: str, files: Sequence[File]) -> bool:
+    try:
+        config = decode_jsonc(source, dict[str, JsonValue])
+    except DecodeError:
+        return False
+    configured = config.get("files")
+    listed = FrozenOrderedSet(file.path for file in files)
+    return (
+        "extends" not in config
+        and "references" not in config
+        and config.get("include", []) == []
+        and isinstance(configured, list)
+        and bool(configured)
+        and all(isinstance(path, str) and path in listed for path in configured)
+        and closed_resolution(config.get("compilerOptions"))
+    )
+
+
+def source_candidates(
+    arguments: Sequence[str],
+    context: Context,
+    files: Sequence[File],
+    config: str,
+) -> FrozenList[UnitRecord]:
+    candidates = checks_of(arguments, "--source-candidate=")
+    if (
+        not candidates
+        or context.language != "typescript"
+        or not standalone_config(config, files)
+        or not any(file.path == "tsconfig.json" for file in files)
+        or any(
+            file.mode not in {"100644", "100755"}
+            or "node_modules" in file.path.split("/")
+            for file in files
+        )
+    ):
+        return FrozenList()
+    projects = checks_of(arguments, "--project=")
+    inputs = digest((
+        option(arguments, "--source-host="),
+        source_candidate_inputs(files),
+    ))
+    return FrozenList(
+        (
+            "unit",
+            check,
+            SOURCE_CANDIDATE,
+            key(context, check, SOURCE_CANDIDATE, inputs),
+        )
+        for check in candidates
+        if check in projects
     )
 
 
@@ -326,6 +416,9 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 ),
             )
             for check in checks_of(arguments, "--project=")
+        ),
+        *source_candidates(
+            arguments, context, files, text(inputs.texts, "tsconfig.json")
         ),
         *(
             ("unit", check, name, key(context, check, name, inputs))
