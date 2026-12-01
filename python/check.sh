@@ -43,7 +43,7 @@ if checks sides "$(native "$logs/listing")" python >"$logs/sides.json" &&
 else
 	failing sides "the sides check failed"
 	finish
-	exit 1
+	exit "$?"
 fi
 ruff_exceptions=$(checks ruff-config)
 if [ -n "$ruff_exceptions" ]; then
