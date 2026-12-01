@@ -1315,3 +1315,29 @@ def test_typescript_measure_runs_once_for_measure_units_and_skips_when_recorded(
     )
     assert mutation.status == 0, (mutation.lines, mutation.errors)
     assert marker.read_text().splitlines() == [*calls, "layers", "mutation"]
+
+
+def test_passing_vitest_summary_orders_and_limits_test_durations(
+    workspace: Workspace,
+) -> None:
+    (workspace.project / "node_modules/vitest").mkdir(parents=True)
+    _ = (workspace.project / "package.json").write_text('{"private":true}')
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = (workspace.root / "driver.sh").write_text("""\
+npx() {
+    for ms in 12 1 5 9 11 6 3 2 7 8 4 10; do
+        echo " ✓ math.test.ts > case $ms ${ms}ms"
+    done
+    echo " ↓ math.test.ts > skipped 50ms"
+    echo " Tests  12 passed | 1 skipped"
+}
+export -f npx
+exec bash "$STANDARDS/typescript/check.sh" "$@"
+""")
+    run = workspace.run("step", "--checks=test", more=(LOCAL_TIERS,))
+    tests = ", ".join(
+        f"{ms}ms math.test.ts > case {ms}" for ms in range(12, 2, -1)
+    )
+    assert outcome(run, "test") == (
+        f"ok Tests 12 passed | 1 skipped; slowest tests: {tests}",
+    )

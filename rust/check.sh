@@ -229,9 +229,7 @@ run_tests() {
 slowest_tests() {
 	plain "$1" |
 		sed -nE '/^ *Summary \[/,$d; s/^ *(TRY [0-9]+ )?(PASS|LEAK|TIMEOUT-PASS) +\[ *([0-9]+\.[0-9]+s)\] +(\( *[0-9]+\/[0-9]+\) +)?(.+)$/\3 \5/p' |
-		LC_ALL=C sort -nr -k1,1 |
-		awk 'NR <= 10 { printf "%s%s", (NR == 1 ? "" : ", "), $0 }
-		     END { if (NR) print "" }'
+		slowest_ten
 }
 
 tested() {
