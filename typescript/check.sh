@@ -304,21 +304,6 @@ oxfmt_project() {
 	oxfmt_format "${files[@]}"
 }
 
-cached_output() {
-	local path=$1 result
-	shift
-	if [ ! -f "$path.status" ]; then
-		"$@" >"$path" 2>"$path.stderr"
-		printf '%s\n' "$?" >"$path.status"
-	fi
-	read -r result <"$path.status" || return 1
-	cat "$path.stderr" >&2
-	if ((result != 0)); then
-		cat "$path" >&2
-	fi
-	return "$result"
-}
-
 measure_inputs_unchanged() {
 	[ "$input_key" = "$measure_input_key" ] &&
 		[ "$standards_tree" = "$measure_standards" ] &&

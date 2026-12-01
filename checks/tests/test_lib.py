@@ -1108,6 +1108,60 @@ def rust_run(
     return Run(done.returncode, FrozenList(done.stdout.splitlines()), "")
 
 
+RUST_DECISIONS_STUB = """\
+#!/bin/bash
+if [ "$1" = --version ]; then
+    echo "rust-decisions ${RUST_DECISIONS_PIN}"
+    exit 0
+fi
+echo measure >>"$MARKER"
+printf '{"path":"%s","root":"%s","line":1,"function":"main","decisions":1}\n' "$1" "$1"
+[ -z "${REWRITE:-}" ] || echo 'pub const NEW: i32 = 2;' >>"$REWRITE"
+[ -z "${MEASURE_FAIL:-}" ]
+"""
+
+
+def rust_decision_gate(workspace: Workspace) -> str:
+    bin_dir = workspace.root / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "rust-decisions"
+    _ = tool.write_text(RUST_DECISIONS_STUB)
+    tool.chmod(0o755)
+    _ = (workspace.root / "driver.sh").write_text(NEXTEST_DRIVER)
+    (workspace.project / "checks.toml").unlink()
+    write(
+        workspace.project,
+        {"Cargo.toml": RUST_MANIFEST, "src/main.rs": "fn main() {}\n"},
+    )
+    pins = pins_of((STANDARDS / "tools.env").read_text())
+    return f"RUST_DECISIONS_PIN={required(pins, 'RUST_DECISIONS')}"
+
+
+@pytest.mark.parametrize(
+    "checks", ["shell,shell-share", "shell", "shell-share"]
+)
+def test_rust_shell_checks_share_one_measurement(
+    workspace: Workspace, checks: str
+) -> None:
+    more = (rust_decision_gate(workspace),)
+    result = workspace.run("commit", f"--checks={checks}", more=more)
+    assert result.status == 0, (result.lines, result.errors)
+    assert workspace.runs() == 1
+    for name in checks.split(","):
+        assert outcome(result, name) == ("ok shell makes 1 of 1 decisions",)
+
+
+@pytest.mark.parametrize("change", ["MEASURE_FAIL=1", "REWRITE=src/main.rs"])
+def test_rust_shell_checks_record_no_pass_on_failed_or_changed_measurement(
+    workspace: Workspace, change: str
+) -> None:
+    more = (rust_decision_gate(workspace), change)
+    checks = "--checks=shell,shell-share"
+    result = workspace.run("commit", checks, more=more)
+    assert result.status == 1, (result.lines, result.errors)
+    assert not workspace.pushed()
+
+
 def test_crate_cfg_test_in_tests_lets_an_unwrapping_helper_pass_lint(
     tmp_path: Path,
 ) -> None:

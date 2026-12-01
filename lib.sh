@@ -140,6 +140,21 @@ step() {
 	suffix=
 }
 
+cached_output() {
+	local path=$1 result
+	shift
+	if [ ! -f "$path.status" ]; then
+		"$@" >"$path" 2>"$path.stderr"
+		printf '%s\n' "$?" >"$path.status"
+	fi
+	read -r result <"$path.status" || return 1
+	cat "$path.stderr" >&2
+	if ((result != 0)); then
+		cat "$path" >&2
+	fi
+	return "$result"
+}
+
 checks() {
 	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
 		uv run --frozen -q --project "$(native "$home/checks")" python -I -m checks "$@"

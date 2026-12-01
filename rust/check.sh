@@ -57,6 +57,13 @@ else
 fi
 core_target=wasm32v1-none
 
+measure_in_worktree=
+if { chosen shell || chosen shell-share || { full && chosen mutation; }; } &&
+	! dry && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	measure_in_worktree=1
+	listing "$logs/measure-listing" || rm -f "$logs/measure-listing"
+fi
+
 metadata=$(native "$logs/metadata.json")
 listed=1
 libraries=()
@@ -117,6 +124,8 @@ units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" 
 	"${described[@]}" "${versions[@]}" \
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
 	--package=lint,core,api,shell,test,test-release
+
+measure_standards=$standards_tree
 
 configure_clippy() (
 	local layer=$1 directory=$2 work
@@ -191,25 +200,53 @@ issues() {
 }
 
 measure_decisions() {
-	local destination=$1 roots=()
+	local roots=()
 	checks rust-roots "$metadata" >"$logs/rust-roots.json" &&
 		checks shell-fields paths "$(native "$logs/rust-roots.json")" >"$logs/rust-roots.fields" ||
 		return
 	mapfile -d '' -t roots <"$logs/rust-roots.fields" || return
-	rust-decisions "${roots[@]}" >"$destination"
+	rust-decisions "${roots[@]}"
+}
+
+measure_inputs_unchanged() {
+	[ -z "$measure_in_worktree" ] && return 0
+	[ "$standards_tree" = "$measure_standards" ] &&
+		cmp -s "$logs/measure-listing" "$logs/listing" &&
+		listing "$logs/measure-listing-now" &&
+		cmp -s "$logs/measure-listing" "$logs/measure-listing-now" &&
+		[ "$(tree_of "$home")" = "$measure_standards" ] &&
+		return 0
+	echo "error: measurement inputs changed since the check began; rerun the check" >&2
+	return 1
+}
+
+decision_check() {
+	local check=$1 status=0 records=$logs/decisions.jsonl
+	shift
+	measure_inputs_unchanged || return
+	if [ -n "$measure_in_worktree" ]; then
+		cached_output "$records" measure_decisions || return
+	else
+		measure_decisions >"$records" || return
+	fi
+	checks "$check" "$metadata" "$(native "$records")" "$@" >"$logs/$check.verdict" 2>&1 || status=$?
+	measure_inputs_unchanged || return
+	if [ "$check" = rust-shell ] && [ -f "$logs/shell-files-pending.json" ]; then
+		mv "$logs/shell-files-pending.json" "$logs/shell-files.json" || return
+	fi
+	cat "$logs/$check.verdict"
+	return "$status"
 }
 
 shell() {
-	measure_decisions "$logs/decisions.jsonl" || return
-	checks rust-shell "$metadata" \
-		"$(native "$logs/decisions.jsonl")" "$(native "$logs/shell-files.json")"
+	rm -f "$logs/shell-files-pending.json" || return
+	decision_check rust-shell "$(native "$logs/shell-files-pending.json")"
 }
 
 # The shell's share of the project's decisions, a unit of the whole project
 # since a change to any package moves it.
 shell_share() {
-	measure_decisions "$logs/share.jsonl" || return
-	checks rust-shell-share "$metadata" "$(native "$logs/share.jsonl")"
+	decision_check rust-shell-share
 }
 
 # nextest builds the workspace's tests and runs the unproven packages';
