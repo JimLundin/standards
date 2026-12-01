@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass
+from shutil import which
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
@@ -846,6 +847,112 @@ def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
         "exceptions.toml": entry("app/**", "unused"),
     }
     assert python_check(tmp_path, files) == ("FAIL 0 findings",)
+
+
+def test_core_reuses_the_fingerprint_of_an_unchanged_library(
+    tmp_path: Path,
+) -> None:
+    if which("rustup") is None:
+        pytest.skip("rustup isn't installed")
+    target = subprocess.run(
+        ("rustup", "target", "list", "--toolchain", "nightly", "--installed"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if "wasm32v1-none" not in target.stdout.splitlines():
+        pytest.skip("the nightly wasm32v1-none target isn't installed")
+    project = tmp_path / "project"
+    write(
+        project,
+        {
+            "Cargo.toml": (
+                '[package]\nname = "fingerprint_fixture"\nversion = "0.1.0"\n'
+                'edition = "2024"\n'
+            ),
+            "src/lib.rs": "#![no_std]\npub const VALUE: u32 = 1;\n",
+            ".gitignore": "target/\n",
+        },
+    )
+    _ = git(project, "init", "-q")
+    command = (
+        "bash",
+        str(STANDARDS / "rust/check.sh"),
+        "commit",
+        "--no-cache",
+        "--checks=core",
+        str(project),
+    )
+    for name, should_compile in (("first", True), ("second", False)):
+        logs = tmp_path / name
+        logs.mkdir()
+        result = subprocess.run(
+            (
+                "env",
+                f"STANDARDS_CACHE={tmp_path / 'cache'}",
+                f"TMPDIR={logs}",
+                "CARGO_TERM_COLOR=never",
+                *command,
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        (log,) = logs.glob("*/core.log")
+        output = log.read_text()
+        assert ("Checking fingerprint_fixture " in output) == should_compile, (
+            output
+        )
+
+
+NEXTEST_CARGO = """\
+#!/bin/bash
+case "$*" in
+*"nextest --version"*) echo "cargo-nextest ${NEXTEST_PIN}" ;;
+*nextest*)
+    if [[ " $* " == *" --status-level pass "* ]]; then
+        echo " TRY 1 FAIL [ 24.000s] fixture test_12"
+        echo " TRY 2 PASS [ 12.000s] ( 1/12) fixture test_12"
+        echo " TIMEOUT-PASS [ 11.000s] ( 2/12) fixture test_11"
+        echo " LEAK [ 10.000s] ( 3/12) fixture test_10"
+        for seconds in 2 7 1 6 5 4 8 3 9; do
+            printf '    PASS [  %s.000s] fixture test_%s\n' "$seconds" "$seconds"
+        done
+    fi
+    echo " Summary [ 36.000s] 12 tests run: 12 passed, 0 skipped"
+    echo "    PASS [  12.000s] fixture test_12"
+    ;;
+*metadata*) echo '{"workspace_root":".","packages":[]}' ;;
+*) echo "cargo fixture" ;;
+esac
+"""
+NEXTEST_DRIVER = """\
+PATH="$ROOT/bin:$PATH"
+exec bash "$STANDARDS/rust/check.sh" "$@"
+"""
+
+
+def test_step_lists_the_ten_slowest_nextest_tests(workspace: Workspace) -> None:
+    bin_dir = workspace.root / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    _ = cargo.write_text(NEXTEST_CARGO)
+    cargo.chmod(0o755)
+    (bin_dir / "cargo-nextest").symlink_to(cargo)
+    _ = (workspace.root / "driver.sh").write_text(NEXTEST_DRIVER)
+    _ = (workspace.project / "checks.toml").unlink()
+    pins = pins_of((STANDARDS / "tools.env").read_text())
+    run = workspace.run(
+        "step",
+        "--checks=test",
+        more=(LOCAL_TIERS, f"NEXTEST_PIN={required(pins, 'NEXTEST')}"),
+    )
+    assert run.status == 0, (run.lines, run.errors)
+    tests = ", ".join(
+        f"{seconds}.000s fixture test_{seconds}" for seconds in range(12, 2, -1)
+    )
+    assert outcome(run, "test") == (f"ok 12 passed; slowest tests: {tests}",)
 
 
 RUST_MANIFEST = """\

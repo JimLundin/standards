@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "The tools behind the standards' check scripts"
 requires-python = ">=3.15"
 dependencies = [
+    "markdown-it-py",
     "ordered",
     "pydantic>=2.13",
     "pyyaml>=6.0.3",
@@ -38,7 +39,7 @@ root_package = "checks"
 name = "core is the bottom layer"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "unused", "notes", "git", "core"]
+layers = ["(__main__)", "shell", "unused", "notes", "git", "process", "core"]
 exhaustive = true
 
 [tool.pytest]
@@ -50,6 +51,7 @@ addopts = [
     "not slow",
     "--ignore=tests/test_typescript_fixtures.py",
     "--ignore=tests/test_workflow_fixtures.py",
+    "--ignore=tests/test_duplication_fixtures.py",
 ]
 markers = ["slow: runs only in the full profile"]
 

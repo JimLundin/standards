@@ -72,7 +72,7 @@ tests=(test)
 test_options=(--quiet)
 if command -v cargo-nextest >/dev/null; then
 	tests=(nextest run)
-	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar)
+	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass)
 	checks nextest-config >"$logs/nextest.toml"
 	if [ -s "$logs/nextest.toml" ]; then
 		test_options+=(--tool-config-file "standards:$(native "$logs/nextest.toml")")
@@ -107,38 +107,45 @@ if full; then
 		"--tool=unused-dependencies=${pins[CARGO_MACHETE]}"
 	)
 fi
-release_versions
+scan_versions
 units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" \
 	"${described[@]}" "${versions[@]}" \
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
 	--package=lint,core,api,shell,test,test-release
 
-configure_clippy() {
-	local layer=$1
-	mkdir -p "$logs/$layer"
+configure_clippy() (
+	local layer=$1 directory=$2 work
+	mkdir -p "$directory" || return
+	work=$(mktemp -d "$directory/.XXXXXX") || return
+	trap 'rm -rf -- "$work"' EXIT
 	checks clippy-config "$(native "$clippy_config")" "$(native "$standards/clippy.toml")" \
-		"$(native "$logs/$layer/clippy.toml")" "$layer"
-}
+		"$(native "$work/clippy.toml")" "$layer" || return
+	cmp -s "$work/clippy.toml" "$directory/clippy.toml" ||
+		mv -f "$work/clippy.toml" "$directory/clippy.toml"
+)
 
 # The package checks run over the whole workspace, so that cargo resolves
 # features once and rebuilds only what changed; `-p` would resolve each
 # selection's features apart. Their findings are credited to packages by
 # file, and cargo's messages of what it built say which packages it reached.
 lint() {
-	configure_clippy lint || return
+	configure_clippy lint "$logs/lint" || return
 	CLIPPY_CONF_DIR=$(native "$logs/lint") "${cargo[@]}" clippy --workspace --keep-going --all-targets \
 		--message-format=json-render-diagnostics -- "${lints[@]}" >"$logs/lint.jsonl"
 }
 
 core() {
-	local output status=0 packages=() library files
+	local output status=0 packages=() library files checkout key config
 	for library in "${libraries[@]}"; do
 		packages+=(-p "$library")
 	done
 	# Lints only report here, so one library's findings don't stop its
 	# dependents from building; rust-core decides which of them fail.
-	configure_clippy core || return
-	output=$(CLIPPY_CONF_DIR=$(native "$logs/core") "${cargo[@]}" clippy --keep-going --lib \
+	checkout=$(pwd -P) || return
+	key=$(printf '%s' "$checkout" | sha256sum) || return
+	config="$(cache_root)/clippy/${key%% *}/core"
+	configure_clippy core "$config" || return
+	output=$(CLIPPY_CONF_DIR=$(native "$config") "${cargo[@]}" clippy --keep-going --lib \
 		--target "$core_target" --all-features --message-format=json \
 		"${packages[@]}" -- --cap-lints warn 2>&1 >"$logs/core.jsonl") || status=$?
 	echo "$output"
@@ -214,16 +221,28 @@ run_tests() {
 	"${cargo[@]}" "${tests[@]}" --workspace ${expression:+-E "$expression"} "${test_options[@]}"
 }
 
+slowest_tests() {
+	plain "$1" |
+		sed -nE '/^ *Summary \[/,$d; s/^ *(TRY [0-9]+ )?(PASS|LEAK|TIMEOUT-PASS) +\[ *([0-9]+\.[0-9]+s)\] +(\( *[0-9]+\/[0-9]+\) +)?(.+)$/\3 \5/p' |
+		LC_ALL=C sort -nr -k1,1 |
+		awk 'NR <= 10 { printf "%s%s", (NR == 1 ? "" : ", "), $0 }
+		     END { if (NR) print "" }'
+}
+
 tested() {
-	local counts flaky
+	local counts flaky slowest=
+	if [ "$outcome" != FAIL ] && [ "${tests[0]}" = nextest ]; then
+		slowest=$(slowest_tests "$1")
+	fi
 	counts=$(plain "$1" | grep -E '^ *Summary \[' | tail -1 |
 		grep -oE '[0-9]+ (passed|failed|flaky|timed out)' | paste -sd ',' - | sed 's/,/, /g')
 	flaky=$(plain "$1" | sed -nE 's/^ *FLAKY [0-9]+\/[0-9]+ \[[^]]*\] +//p' | sort -u | paste -sd ',' - | sed 's/,/, /g')
-	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}"
+	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}${slowest:+; slowest tests: $slowest}"
 }
 
 exceptions_unit
 workflows_unit
+doc_links_unit
 unit format "count '^Diff in' differences" "${cargo[@]}" fmt --check "${format[@]}"
 batch lint "last '[0-9]+ previous errors?|Finished'" lint "${members[@]}"
 if ((listed != 0)); then
@@ -266,7 +285,7 @@ if full; then
 	unit mutation "last '[0-9]+ mutants tested.*|No mutants found.*'" \
 		env PROPTEST_CASES=32 "${cargo[@]}" mutants "${mutation[@]}"
 	unit unused-dependencies "last '(didn.t find any|found the following) unused dependencies'" cargo machete
-	release_units rust rs
 fi
+scan_units rust rs
 
 finish

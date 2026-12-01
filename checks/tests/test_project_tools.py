@@ -1,0 +1,24 @@
+import sys
+lazy from pathlib import Path
+
+from checks.core.cargo import read_metadata, workspace
+from checks.git import git
+from checks.process import run
+
+
+def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:
+    assert git(str(tmp_path), "init").returncode == 0
+    assert git(str(tmp_path), "config", "user.email").stdout == (
+        "checks@standards.invalid\n"
+    )
+    metadata = (
+        '{"packages":[{"name":"member",'
+        '"manifest_path":"/project/member/Cargo.toml"}],'
+        '"workspace_root":"/project"}'
+    )
+    result = run(sys.executable, "-c", f"print({metadata!r})")
+    assert result.returncode == 0
+    packages = workspace(read_metadata(result.stdout))
+    assert tuple((package.name, package.path) for package in packages) == (
+        ("member", "member"),
+    )

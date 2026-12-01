@@ -12,6 +12,8 @@ suffix=
 keyed=
 wrote=
 standards_tree=
+duplication_base=
+duplication_commit=
 unit_arguments=()
 members=()
 selected=()
@@ -154,8 +156,15 @@ arguments() {
 		--affected) affected=1 ;;
 		--checks=*) picked=",${1#--checks=}," ;;
 		--suite=*) only_suite=${1#--suite=} ;;
+		--duplication-base=*)
+			duplication_base=${1#--duplication-base=}
+			if [ -z "$duplication_base" ]; then
+				echo "--duplication-base needs a git revision" >&2
+				exit 2
+			fi
+			;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -276,6 +285,11 @@ pinned() {
 }
 
 begin() {
+	if [ -n "$duplication_base" ] &&
+		! duplication_commit=$(git rev-parse --verify --end-of-options "$duplication_base^{commit}" 2>/dev/null); then
+		echo "--duplication-base cannot resolve $duplication_base to a git commit" >&2
+		exit 2
+	fi
 	language=$1
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
@@ -295,7 +309,7 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local argument name names=() known=,
-	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/**,exceptions.toml"
+	unit_arguments=("$@" --project=workflows,doc-links "--paths=workflows=.github/**,exceptions.toml"
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
 		case $argument in
@@ -314,17 +328,35 @@ units() {
 
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
-	local index problem status=0 initial=${1:-}
-	local -a check_names=() scopes=() unit_keys=() problems=()
+	local index problem status=0 initial=${1:-} links_key
+	local -a check_names=() scopes=() unit_keys=() problems=() links_args=()
 	keyed=1
 	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
 		keyed=
 		: >"$logs/listing"
 	}
+	doc_links_index=
+	doc_links_prefix=
+	doc_links_root="$PWD"
+	if chosen doc-links && doc_links_prefix=$(git rev-parse --show-prefix 2>/dev/null); then
+		if [ -n "$keyed" ] && [ -z "$doc_links_prefix" ]; then
+			doc_links_index="$logs/listing"
+		else
+			doc_links_root=$(git rev-parse --show-toplevel)
+			doc_links_index="$logs/doc-links-listing"
+			if doc_links_listing "$doc_links_index"; then
+				read -r links_key _ < <(sha256sum <"$doc_links_index")
+				links_args=("--tool=doc-links=$doc_links_prefix:$links_key")
+			else
+				failing doc-links "could not list the files of the Git worktree"
+				doc_links_index=
+			fi
+		fi
+	fi
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
-		"${unit_arguments[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+		"${unit_arguments[@]}" "${links_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
 	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
 		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
@@ -383,6 +415,11 @@ remember() {
 	done
 	if ! listing "$logs/listing-now" || ! cmp -s "$logs/listing" "$logs/listing-now" ||
 		[ "$(tree_of "$home")" != "$standards_tree" ]; then
+		rekey
+	fi
+	if [ "$check" = doc-links ] && [ -n "$doc_links_prefix" ] &&
+		{ ! doc_links_listing "$logs/doc-links-listing-now" ||
+			! cmp -s "$doc_links_index" "$logs/doc-links-listing-now"; }; then
 		rekey
 	fi
 	for scope; do
@@ -485,12 +522,14 @@ suites() {
 	fi
 }
 
-# A release adds a version of scc to the keys of the volume unit and of
-# jscpd to the duplication unit's.
-release_versions() {
-	full || return 0
-	pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
-	versions+=("--tool=duplication=${pins[JSCPD]}" "--tool=volume=${pins[SCC]}")
+scan_versions() {
+	if [ -n "$duplication_commit" ] || full; then
+		versions+=("--tool=duplication=${pins[JSCPD]}${duplication_commit:+ $duplication_commit}")
+	fi
+	if full; then
+		pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
+		versions+=("--tool=volume=${pins[SCC]}")
+	fi
 }
 
 policy() {
@@ -525,6 +564,25 @@ actionlint_run() {
 	checks workflows <"$logs/actionlint.jsonl"
 }
 
+doc_links_listing() {
+	staged "$doc_links_root" ls-files -s -z -- . >"$1"
+}
+
+doc_links_run() (
+	cd "$doc_links_root" || return
+	checks doc-links "$(native "$doc_links_index")" "$doc_links_prefix"
+)
+
+doc_links_unit() {
+	chosen doc-links || return 0
+	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+		reported line doc-links skip "no Git worktree"
+		return
+	fi
+	[ -f "$doc_links_index" ] || return 0
+	unit doc-links "last 'Found [0-9]+ issues|All checks passed'" doc_links_run
+}
+
 workflows_unit() {
 	mapfile -t workflow_files < <(listed "${workflow_globs[@]}")
 	if ((${#workflow_files[@]} == 0)); then
@@ -535,14 +593,18 @@ workflows_unit() {
 		actionlint_run
 }
 
-# The duplication and volume units of a release, over jscpd's formats and
-# the file extensions of the language.
-release_units() {
-	unit duplication "last '[0-9]+ exact clones with [^ ]+ duplicated lines'" \
-		npx -y "jscpd@${pins[JSCPD]}" --config "$(native "$home/jscpd.json")" \
-		--format "$1" --silent .
-	unit volume totals scc --exclude-dir .git,mutants,mutants.out,mutants.out.old,.stryker-tmp \
-		--include-ext "$2" --no-cocomo .
+scan_units() {
+	local -a detector=(npx -y "jscpd@${pins[JSCPD]}" --config "$(native "$home/jscpd.json")" --format "$1")
+	if [ -n "$duplication_commit" ]; then
+		unit duplication "last 'Found [0-9]+ clones( \([0-9]+ new\))?'" \
+			"${detector[@]}" --baseline-from-ref "$duplication_commit" --fail-on-new-clones=0 --no-tips .
+	elif full; then
+		unit duplication "last '[0-9]+ exact clones with [^ ]+ duplicated lines'" "${detector[@]}" --silent .
+	fi
+	if full; then
+		unit volume totals scc --exclude-dir .git,mutants,mutants.out,mutants.out.old,.stryker-tmp \
+			--include-ext "$2" --no-cocomo .
+	fi
 }
 
 # Prints the packages, in the workspace's order, that a package check of the

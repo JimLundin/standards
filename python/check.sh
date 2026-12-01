@@ -18,7 +18,7 @@ versions=(
 	"--tool=imports=${pins[IMPORT_LINTER]}"
 	"--tool=slop=${pins[AST_GREP]}"
 )
-release_versions
+scan_versions
 # The Python uv resolves for the project, at the pin, as every check runs it.
 python=$(uv run --no-project -q python -V 2>&1)
 if [ -f uv.lock ]; then
@@ -90,6 +90,7 @@ covered() {
 
 exceptions_unit
 workflows_unit
+doc_links_unit
 unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
 unit lint "last 'Found [0-9]+ errors?|All checks passed'" \
@@ -158,7 +159,7 @@ if full; then
 	else
 		unit mutation mutants mutate
 	fi
-	release_units python py,pyw
 fi
+scan_units python py,pyw
 
 finish

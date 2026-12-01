@@ -19,14 +19,16 @@ The `record-format` check flags direct file reads and writes that split or join 
 ## Running the checks
 
 ```bash
-python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]
+python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]
 rust/check.sh …
 typescript/check.sh …
 ```
 
-- `commit`, the default, runs the exceptions, workflows, format, lint, type and structure checks.
+- `commit`, the default, runs the exceptions, workflows, doc links, format, lint, type and structure checks.
 - `step` adds the tests, and in TypeScript the dead-code check of the tests.
 - `release` adds mutation testing, thorough property tests, slow and ignored tests with their coverage, one unit, duplication and volume.
+
+Pass `--duplication-base=REV` to run duplication at any tier. For example, `python/check.sh commit --checks=duplication --duplication-base=origin/main` fails if jscpd finds clones absent from the base commit. It marks new clones in the duplication log. Fetch the base revision before running the check. The duplication cache key includes the resolved commit, and `--verify` uses the same key.
 
 `step` and `release` run only in CI. On a machine the owner allows them on, set `STANDARDS_LOCAL_TIERS=1`; anywhere else either tier stops before its first unit and names the variable. `--verify` and `--affected` run nothing, so they need neither.
 
@@ -55,6 +57,16 @@ Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` before chec
 
 The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite, which checks each as a project of its own; the TypeScript part's checks leave them out.
 
+## Helpers for project tools
+
+Run a Python tool with `uv run --project /path/to/standards/checks --frozen python /path/to/project/tool.py`. Use a Standards checkout at the revision the project pins.
+
+- `from checks.process import run` runs a command with `run(program, *arguments)`.
+- `from checks.git import git` runs `git(directory, *arguments)` in the named repository with the Standards git identity.
+- `from checks.core.cargo import read_metadata, workspace` decodes the text from `cargo metadata --format-version 1 --no-deps`. Pass the decoded metadata to `workspace` for the package names, paths relative to the workspace root and workspace dependencies.
+
+The process and git helpers return a `CompletedProcess[str]` with captured stdout, stderr and the exit status. They return the result when a command exits with a nonzero status.
+
 ## Tool versions
 
 `tools.env` pins the version of every tool the checks run or fetch, one `NAME=version` per line so CI can read it too. `uvx` and `npx` fetch the pinned version. Before a run, each installed tool, such as uv, Node, nextest, sccache, `rust-decisions`, `typescript-measure` or the project's Stryker, vitest and `@effect/vitest` with the Effect beside it, is compared with its pin, and a mismatch fails at once with the command that installs the pinned version. Python is the one uv resolves: `check.sh` sets `UV_PYTHON` to the `PYTHON` pin, so the standards' checks, a Python project's checks and its key use that interpreter whatever `python3` is on `PATH`, and a suite runs with it first on `PATH`.
@@ -63,11 +75,13 @@ The trees under `typescript/fixtures/` are the inputs of the `typescript-fixture
 
 A tier runs as units, each a check over a scope:
 
-- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, format, shell share and release checks of the whole project;
+- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, doc links, format, shell share and release checks of the whole project;
 - in Python and TypeScript, each check of the project, where dead code is two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
 - each suite in `checks.toml`.
 
 `--checks=NAME,...` runs only the named checks of the tier, such as `--checks=lint,test`, and then every suite. A name outside the tier, such as `test` at `commit`, runs nothing, so one selection serves every tier, and a name that is no check of the language stops the run before its first unit. `release` runs its tests as `test-release`, with their coverage, so a selection that covers `release` names `test-release` beside `test`. `--checks=` with no names runs the suites alone. A check outside the selection doesn't run, isn't recorded and prints no line, so `--verify` prints no `missing` line for it and `--affected` doesn't list its packages. The selection is part of the command: CI and a local run must pass the same one, or the local run proves less than CI asks for. `--suite=NAME` runs only that suite of the tier's, and fails when the tier has no suite of that name; with `--checks=` it runs that suite alone, as a CI job on a runner of its own would.
+
+The `doc-links` unit runs at `commit` and above in every language. It checks relative links in the selected project's Markdown. A link can point to a file or directory elsewhere in the same Git worktree. A fragment on a Markdown file must match a heading anchor.
 
 The standard decides which files are tests, in `checks.core.sides`. In every language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python, `tests.rs` or `*_tests.rs` in Rust and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`), Rust file (`.rs`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
 
