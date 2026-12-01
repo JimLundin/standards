@@ -6,6 +6,8 @@ lookup=1
 verify=
 verify_plan=
 verify_error=
+verified=
+plan_fields=()
 affected=
 picked=
 only_suite=
@@ -172,7 +174,31 @@ existing() {
 	return 1
 }
 
+plan_result() {
+	local status=2 payload
+	if [ -n "$verified" ] && [ -z "$verify_error" ]; then
+		status=0
+		((${#failed[@]} == 0)) || status=1
+	fi
+	if payload=$({
+		if ((${#plan_fields[@]})); then printf '%s\0' "${plan_fields[@]}"; fi
+	} | checks verify-plan emit "$status"); then
+		printf '%s\n' "$payload" >&"$plan_output"
+	else
+		echo "could not write verification plan: $payload" >&2
+		status=2
+	fi
+	exit "$status"
+}
+
 arguments() {
+	local option
+	for option; do
+		[[ $option == --verify-plan ]] || continue
+		exec {plan_output}>&1 >&2
+		trap plan_result EXIT
+		break
+	done
 	while (($# > 0)); do
 		case $1 in
 		commit | step | release) tier=$1 ;;
@@ -466,24 +492,19 @@ known() {
 
 # Verifying, fails the unit named second for each of the check's scopes,
 # which have no recorded pass, naming the key, and is true; it runs nothing.
-# Each such scope also gets a line `missing <scope> <unit> <key>`, with `-`
-# for an absent key, which the README names as the interface a queue reads.
 unproven() {
 	local check=$1 name=$2 scope key kind=check
 	shift 2
 	[ -n "$verify" ] || return 1
 	(($# > 0)) || return 0
-	if [ -n "$verify_plan" ]; then
-		[ "$check" != suite ] || kind=suite
-		printf 'select %s %s\n' "$kind" "$name"
-	fi
+	[ "$check" != suite ] || kind=suite
 	for scope; do
 		key=${keys["$check $scope"]:-}
-		if [ -n "$verify_plan" ] && [ -z "$key" ]; then
-			failing "$name" "could not determine the key of $scope"
+		if [ -n "$verify_plan" ]; then
+			[ -n "$key" ] || failing "$name" "could not determine the key of $scope"
+			plan_fields+=("$kind" "$scope" "$name" "${key:--}")
 		fi
 		line "$name" FAIL "no recorded pass of $scope under ${key:-no key}"
-		printf 'missing %s %s %s\n' "$scope" "$name" "${key:--}"
 	done
 	failed+=("$name")
 }
@@ -787,6 +808,6 @@ finish() {
 		line notes - "passes not pushed to origin"
 	fi
 	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
-	if [ -n "$verify_plan" ] && [ -n "$verify_error" ]; then return 2; fi
+	verified=1
 	((${#failed[@]} == 0))
 }

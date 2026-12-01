@@ -13,26 +13,18 @@ if [[ $actual != "$EXPECTED_COMMIT" || -n $changes ]]; then
 fi
 
 status=0
-output=$("$CHECK_SCRIPT" "$CHECK_TIER" --verify --verify-plan) || status=$?
-printf '%s\n' "$output"
-checks=$(awk '$1 == "select" && $2 == "check" { print $3 }' <<<"$output" | sort -u | paste -sd , -)
-suites=$(awk '$1 == "select" && $2 == "suite" { print $3 }' <<<"$output" | sort -u | paste -sd , -)
+plan=$(mktemp)
+trap 'rm -f -- "$plan"' EXIT
+"$CHECK_SCRIPT" "$CHECK_TIER" --verify-plan >"$plan" || status=$?
+standards=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+if ! selection=$(uv run --frozen -q --project "$standards/checks" python -I -m checks \
+	verify-plan github "$status" <"$plan"); then
+	echo "::error::Invalid verification plan: $selection" >&2
+	exit 2
+fi
 case "$status" in
-	0)
-		if [[ -n $checks$suites ]] || grep -q '^missing ' <<<"$output"; then
-			echo "::error::Verification returned a unit selection with a passing status" >&2
-			exit 2
-		fi
-		missing=false
-		;;
-	1)
-		if [[ -z $checks$suites ]] || ! grep -q '^missing ' <<<"$output"; then
-			echo "::error::Verification failed without a unit selection" >&2
-			exit 2
-		fi
-		[[ $REQUIRE_PASSES != true ]] || exit 1
-		missing=true
-		;;
+	0) ;;
+	1) [[ $REQUIRE_PASSES != true ]] || exit 1 ;;
 	*) exit "$status" ;;
 esac
-printf 'missing=%s\nchecks=%s\nsuites=%s\n' "$missing" "$checks" "$suites" >>"$GITHUB_OUTPUT"
+printf '%s\n' "$selection" >>"$GITHUB_OUTPUT"
