@@ -13,16 +13,19 @@ const atModuleLevel = (context: Context, node: ESTree.Node): boolean => {
   return type === "module" || type === "global";
 };
 
+interface PossiblyNamed {
+  readonly type: string;
+  readonly name?: string;
+}
+
+const identifierName = ({ name }: PossiblyNamed): string => name ?? "";
+
 const isReadonlyType = (annotation: ESTree.TSTypeAnnotation | null | undefined): boolean => {
   const type = annotation?.typeAnnotation;
   if (type?.type === "TSTypeOperator") {
     return type.operator === "readonly";
   }
-  return (
-    type?.type === "TSTypeReference" &&
-    type.typeName.type === "Identifier" &&
-    readonlyTypes.has(type.typeName.name)
-  );
+  return type?.type === "TSTypeReference" && readonlyTypes.has(identifierName(type.typeName));
 };
 
 const isMutable = (context: Context, value: ESTree.Expression | null): boolean => {
@@ -33,8 +36,7 @@ const isMutable = (context: Context, value: ESTree.Expression | null): boolean =
     }
     case "NewExpression": {
       return (
-        value.callee.type === "Identifier" &&
-        collections.has(value.callee.name) &&
+        collections.has(identifierName(value.callee)) &&
         context.sourceCode.isGlobalReference(value.callee)
       );
     }
@@ -42,17 +44,14 @@ const isMutable = (context: Context, value: ESTree.Expression | null): boolean =
       const { typeAnnotation } = value;
       const constant =
         typeAnnotation.type === "TSTypeReference" &&
-        typeAnnotation.typeName.type === "Identifier" &&
-        typeAnnotation.typeName.name === "const";
+        identifierName(typeAnnotation.typeName) === "const";
       return !constant && isMutable(context, value.expression);
     }
     case "TSSatisfiesExpression": {
       return isMutable(context, value.expression);
     }
-    default: {
-      return false;
-    }
   }
+  return false;
 };
 
 export const noModuleState: Readonly<Rule> = {
