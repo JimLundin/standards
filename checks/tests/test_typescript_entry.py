@@ -24,11 +24,11 @@ def entry(
     call: str,
     layer: str,
     root: str,
-    path: str,
-    line: int,
+    location: tuple[str, int],
     *,
     provider: bool = False,
 ) -> str:
+    path, line = location
     return json.dumps({
         "entry": call,
         "layer": layer,
@@ -40,11 +40,11 @@ def entry(
 
 
 def run_main(path: str, line: int, root: str = SHELL) -> str:
-    return entry("runMain", "shell", root, path, line)
+    return entry("runMain", "shell", root, (path, line))
 
 
 def create_root(root: str, path: str, line: int) -> str:
-    return entry("createRoot", "ui", root, path, line, provider=True)
+    return entry("createRoot", "ui", root, (path, line), provider=True)
 
 
 FUNCTION = json.dumps({
@@ -129,8 +129,7 @@ def test_a_root_outside_a_ui_package_cannot_satisfy_its_entry() -> None:
             "createRoot",
             "shell",
             SHELL,
-            f"{SHELL}/src/page.tsx",
-            2,
+            (f"{SHELL}/src/page.tsx", 2),
             provider=True,
         ),
         packages={f"{UI}/package.json": UI_MANIFEST},
@@ -156,7 +155,7 @@ def test_a_shell_library_can_skip_starting_a_runtime() -> None:
 def test_a_root_without_a_provider_fails() -> None:
     path = f"{UI}/src/main.tsx"
     assert entered(
-        entry("createRoot", "ui", UI, path, 5),
+        entry("createRoot", "ui", UI, (path, 5)),
         packages={f"{UI}/package.json": UI_MANIFEST},
     ) == Outcome(
         FrozenList((

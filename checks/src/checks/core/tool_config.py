@@ -209,10 +209,7 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *files = operands(arguments)
     config = json.dumps(file_url(absolute(path, inputs.cwd)))
     shared_path = absolute(option(arguments, "--standard=") or path, inputs.cwd)
-    standard = json.dumps(file_url(shared_path))
-    imports = (
-        f"import config from {config};\nimport standard from {standard};\n"
-    )
+    imports = f"import config from {config};\nimport standard from {json.dumps(file_url(shared_path))};\n"
     if inspection := option(arguments, "--inspection="):
         return oxlint_inspection(inspection, shared_path, imports)
     untyped = " typeAware: false," if "--untyped" in arguments else ""
@@ -229,14 +226,13 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     placed = typescript_layers.placed(files, inputs.texts)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
-    measured = option(arguments, "--mounts=")
     mounts = typescript_entry.mounts(
-        entries(records(inputs.texts.get(measured, "")))
+        entries(records(text(inputs.texts, option(arguments, "--mounts="))))
     )
     overrides = typescript_layers.ui_overrides(
         placed.placements, mounts
     ) + "".join(oxlint_override(entry) for entry in exceptions.entries)
-    text = (
+    source = (
         f"{imports}\n"
         "const restricted = (rule) =>\n"
         "\t(config.rules?.[rule] ?? standard.rules[rule]).slice(1);\n\n"
@@ -247,29 +243,34 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         "};\n"
     )
     configs = FrozenOrderedDict({
-        OXLINT_AUDIT if audit else OXLINT_CONFIG: text
+        OXLINT_AUDIT if audit else OXLINT_CONFIG: source
     })
-    imports = typescript_layers.import_overrides(
+    if layered := typescript_layers.import_overrides(
         placed.placements, exceptions, inputs.texts
-    )
-    if imports:
-        excepted = "".join(
-            oxlint_override(entry)
-            for entry in exceptions.entries
-            if oxlint_rule(entry.rule)
-            == f"eslint/{typescript_layers.IMPORT_RULE}"
-        )
+    ):
+        destination = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
         configs |= {
-            (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
-                f"import config from {config};\n\n"
-                "export default {\n"
-                '\tcategories: { correctness: "off" },\n'
-                "\tignorePatterns: config.ignorePatterns,\n"
-                f"\toverrides: [\n{imports}{excepted}\t],\n"
-                "};\n"
-            )
+            destination: oxlint_import_config(config, layered, exceptions)
         }
     return Outcome(FrozenList(configs), writes=configs)
+
+
+def oxlint_import_config(
+    config: str, overrides: str, exceptions: Exceptions
+) -> str:
+    excepted = "".join(
+        oxlint_override(entry)
+        for entry in exceptions.entries
+        if oxlint_rule(entry.rule) == f"eslint/{typescript_layers.IMPORT_RULE}"
+    )
+    return (
+        f"import config from {config};\n\n"
+        "export default {\n"
+        '\tcategories: { correctness: "off" },\n'
+        "\tignorePatterns: config.ignorePatterns,\n"
+        f"\toverrides: [\n{overrides}{excepted}\t],\n"
+        "};\n"
+    )
 
 
 def module_files(module: str) -> FrozenList[str]:

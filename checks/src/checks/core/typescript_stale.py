@@ -1,8 +1,9 @@
 import re
-from typing import Literal, NotRequired, TypedDict
+from dataclasses import dataclass
+from typing import Literal, TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedSet
 
 from checks.core.decoding import JsonValue, decode_json
 from checks.core.exceptions import (
@@ -43,14 +44,16 @@ MUTATE_SCOPE = re.compile(
 )
 
 
-class Diagnostic(TypedDict):
+@dataclass(frozen=True, slots=True)
+class Diagnostic:
     filename: str
     message: str
-    code: NotRequired[str | None]
-    help: NotRequired[str | None]
+    code: str | None = None
+    help: str | None = None
 
 
-class LintReport(TypedDict):
+@dataclass(frozen=True, slots=True)
+class LintReport:
     diagnostics: Sequence[Diagnostic]
 
 
@@ -66,44 +69,50 @@ def lint_findings(
     diagnostics: Sequence[Diagnostic], entries: Sequence[ExceptionEntry]
 ) -> Iterator[Finding]:
     for item in diagnostics:
-        path = normalized(item["filename"])
-        code = RULE.fullmatch(item.get("code") or "")
+        path = normalized(item.filename)
+        code = RULE.fullmatch(item.code or "")
         if code is None:
             continue
         plugin, name = code.groups()
         rule = f"lint/{plugin}/{name}"
         yield Finding(path, rule)
-        if rule == RESTRICTED and item.get("help") == CORE:
-            module = IMPORT.search(item["message"])
-            if module is not None and not module.group(1).startswith("."):
-                yield from (
-                    Finding(path, entry.rule)
-                    for entry in entries
-                    if (purity := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-                    and within(module.group(1), purity.group(1))
-                )
+        if rule == RESTRICTED and item.help == CORE:
+            yield from purity_findings(item.message, path, entries)
+
+
+def purity_findings(
+    message: str, path: str, entries: Sequence[ExceptionEntry]
+) -> Iterator[Finding]:
+    module = IMPORT.search(message)
+    if module is None or module.group(1).startswith("."):
+        return
+    yield from (
+        Finding(path, entry.rule)
+        for entry in entries
+        if (purity := TYPESCRIPT_PURITY.fullmatch(entry.rule))
+        and within(module.group(1), purity.group(1))
+    )
 
 
 def lint_report(
     report: str, scope: str, files: Sequence[str], inputs: Inputs
 ) -> tuple[Sequence[Diagnostic], FrozenList[str]]:
-    diagnostics = decode_json(required(inputs.texts, report), LintReport)[
-        "diagnostics"
-    ]
-    checked = frozenset(
+    diagnostics = decode_json(
+        required(inputs.texts, report), LintReport
+    ).diagnostics
+    checked = FrozenOrderedSet(
         normalized(path) for path in required(inputs.texts, scope).splitlines()
     )
     unchecked = FrozenList(
         path for path in files if path not in checked
     ) + FrozenList(
-        normalized(item["filename"])
-        for item in diagnostics
-        if not item.get("code")
+        normalized(item.filename) for item in diagnostics if not item.code
     )
     return diagnostics, unchecked
 
 
-class LintRule(TypedDict):
+@dataclass(frozen=True, slots=True)
+class LintRule:
     scope: str
     value: str
     type_aware: bool
@@ -127,12 +136,12 @@ def lint_entries(
     rule_list = option(arguments, "--untyped-rules=")
     if not rule_list:
         return entries
-    skipped = frozenset(
-        f"lint/{rule['scope']}/{rule['value']}"
+    skipped = FrozenOrderedSet(
+        f"lint/{rule.scope}/{rule.value}"
         for rule in decode_json(
             required(inputs.texts, rule_list), list[LintRule]
         )
-        if rule["type_aware"]
+        if rule.type_aware
     )
     return FrozenList(entry for entry in entries if entry.rule not in skipped)
 
@@ -145,8 +154,9 @@ def lint(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = FrozenList(lint_findings(diagnostics, entries))
     if not imports:
         return result(stale_issues(entries, found, unchecked))
+    import_report, import_scope = imports
     imported, unchecked_imports = lint_report(
-        imports[0], imports[1], files, inputs
+        import_report, import_scope, files, inputs
     )
     standard = FrozenList(entry for entry in entries if not import_entry(entry))
     import_entries = FrozenList(
@@ -192,17 +202,18 @@ class KnipIssue(TypedDict, extra_items=JsonValue):
     file: str
 
 
-class KnipReport(TypedDict):
+@dataclass(frozen=True, slots=True)
+class KnipReport:
     issues: Sequence[KnipIssue]
 
 
 def knip(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = FrozenList(
-        Finding(normalized(item["file"]), UNUSED)
+        Finding(normalized(item.get("file")), UNUSED)
         for report in arguments
-        for item in decode_json(required(inputs.texts, report), KnipReport)[
-            "issues"
-        ]
+        for item in decode_json(
+            required(inputs.texts, report), KnipReport
+        ).issues
         if any(
             value
             for key, value in item.items()
@@ -212,7 +223,8 @@ def knip(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return result(stale_issues(audited_entries(UNUSED, inputs), found))
 
 
-class Mutant(TypedDict):
+@dataclass(frozen=True, slots=True)
+class Mutant:
     status: Literal[
         "Pending",
         "Killed",
@@ -225,19 +237,21 @@ class Mutant(TypedDict):
     ]
 
 
-class MutationFile(TypedDict):
+@dataclass(frozen=True, slots=True)
+class MutationFile:
     mutants: Sequence[Mutant]
 
 
-class MutationReport(TypedDict):
+@dataclass(frozen=True, slots=True)
+class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(log: str, cwd: str) -> frozenset[str]:
+def mutation_scope(log: str, cwd: str) -> FrozenOrderedSet[str]:
     found = MUTATE_SCOPE.search(log)
     if found is None:
-        return frozenset()
-    return frozenset(
+        return FrozenOrderedSet()
+    return FrozenOrderedSet(
         normalized(path).removeprefix(f"{normalized(cwd)}/")
         for path in decode_json(found.group(1), list[str])
     )
@@ -245,27 +259,27 @@ def mutation_scope(log: str, cwd: str) -> frozenset[str]:
 
 def mutation(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     report, scope, *layer_maps = operands(arguments)
-    files = decode_json(required(inputs.texts, report), MutationReport)["files"]
+    files = decode_json(required(inputs.texts, report), MutationReport).files
     checked = mutation_scope(required(inputs.texts, scope), inputs.cwd)
     candidates = options(arguments, "--file=") + FrozenList(
-        item["path"]
+        item.get("path")
         for layer_map in layer_maps
         for item in decode_json(required(inputs.texts, layer_map), list[Mapped])
-        if item["layer"] == Layer.CORE
+        if item.get("layer") == Layer.CORE
     )
     unchecked = FrozenList(
         path for path in candidates if path not in checked
     ) + FrozenList(
         normalized(path)
         for path, info in files.items()
-        if any(mutant["status"] == "Pending" for mutant in info["mutants"])
+        if any(mutant.status == "Pending" for mutant in info.mutants)
     )
     found = FrozenList(
         Finding(normalized(path), MUTATION)
         for path, info in files.items()
         if any(
-            mutant["status"] in {"Survived", "NoCoverage"}
-            for mutant in info["mutants"]
+            mutant.status in {"Survived", "NoCoverage"}
+            for mutant in info.mutants
         )
     )
     return result(

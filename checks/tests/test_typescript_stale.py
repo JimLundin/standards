@@ -1,4 +1,5 @@
 import json
+lazy from collections.abc import Mapping
 
 import pytest
 
@@ -15,7 +16,7 @@ MAIN_FILES = "main-files"
 IMPORT_FILES = "import-files"
 
 
-def oxlint_report(*diagnostics: dict[str, str]) -> str:
+def oxlint_report(*diagnostics: Mapping[str, str]) -> str:
     return json.dumps({"diagnostics": diagnostics})
 
 
@@ -73,8 +74,8 @@ def test_lint_audit_does_not_use_ignored_or_unparsed_files_as_evidence() -> (
         MAIN: oxlint_report(),
     }
     assert run(args, inputs(texts)).status == 0
-    texts[MAIN] = oxlint_report({"filename": PATH, "message": "syntax error"})
-    assert run(args[:-1], inputs(texts)).status == 0
+    syntax_error = oxlint_report({"filename": PATH, "message": "syntax error"})
+    assert run(args[:-1], inputs({**texts, MAIN: syntax_error})).status == 0
 
 
 def test_an_incomplete_lint_report_fails_without_reporting_staleness() -> None:
@@ -99,7 +100,7 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
     }
     args = ("typescript-knip-stale", MAIN, IMPORTS)
     assert run(args, inputs(texts)).status == 0
-    stale = run(args, inputs({**texts, IMPORTS: texts[MAIN]}))
+    stale = run(args, inputs({**texts, IMPORTS: texts.get(MAIN, "")}))
     assert stale.status == 1
     assert stale.lines == (
         "exceptions.toml (src/*.ts, unused): matches no finding; fix: remove the entry",
@@ -163,11 +164,11 @@ def test_shell_share_owns_a_glob_covering_both_the_manifest_and_sources() -> (
     texts = {EXCEPTIONS: entry("**", "shell"), MAIN: shell_record(PATH, 3)}
     assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
     assert run(("typescript-shell-share", MAIN), inputs(texts)).status == 0
-    texts[MAIN] = shell_record(PATH, 1)
-    assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
-    stale = run(("typescript-shell-share", MAIN), inputs(texts))
+    updated = inputs({**texts, MAIN: shell_record(PATH, 1)})
+    assert run(("typescript-shell", MAIN), updated).status == 0
+    stale = run(("typescript-shell-share", MAIN), updated)
     assert stale.status == 1
-    assert "exceptions.toml (**, shell)" in stale.lines[0]
+    assert "exceptions.toml (**, shell)" in next(iter(stale.lines))
 
 
 def test_shell_file_and_manifest_exceptions_stay_live_until_their_finding_goes() -> (
@@ -179,12 +180,12 @@ def test_shell_file_and_manifest_exceptions_stay_live_until_their_finding_goes()
     }
     assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
     assert run(("typescript-shell-share", MAIN), inputs(texts)).status == 0
-    texts[MAIN] = shell_record(PATH, 1)
-    file = run(("typescript-shell", MAIN), inputs(texts))
-    share = run(("typescript-shell-share", MAIN), inputs(texts))
+    updated = inputs({**texts, MAIN: shell_record(PATH, 1)})
+    file = run(("typescript-shell", MAIN), updated)
+    share = run(("typescript-shell-share", MAIN), updated)
     assert file.status == share.status == 1
-    assert "exceptions.toml (src/*.ts, shell)" in file.lines[0]
-    assert "exceptions.toml (package.json, shell)" in share.lines[0]
+    assert "exceptions.toml (src/*.ts, shell)" in next(iter(file.lines))
+    assert "exceptions.toml (package.json, shell)" in next(iter(share.lines))
 
 
 def test_an_unmeasured_file_leaves_shell_share_liveness_unknown() -> None:
@@ -202,13 +203,7 @@ def test_an_unmeasured_file_leaves_shell_share_liveness_unknown() -> None:
 
 
 def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:
-    args = (
-        "typescript-lint-stale",
-        MAIN,
-        MAIN_FILES,
-        "--untyped-rules=rules.json",
-        f"--file={PATH}",
-    )
+    args = ("typescript-lint-stale", MAIN, MAIN_FILES, f"--file={PATH}")
     rule = "lint/typescript/no-floating-promises"
     texts = {
         EXCEPTIONS: entry(PATH, rule),
@@ -216,5 +211,5 @@ def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:
         MAIN_FILES: PATH,
         "rules.json": '[{"scope":"typescript","value":"no-floating-promises","type_aware":true}]',
     }
-    assert run(args, inputs(texts)).status == 0
-    assert run((*args[:3], args[-1]), inputs(texts)).status == 1
+    assert run((*args, "--untyped-rules=rules.json"), inputs(texts)).status == 0
+    assert run(args, inputs(texts)).status == 1

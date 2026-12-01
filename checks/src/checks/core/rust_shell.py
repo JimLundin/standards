@@ -280,22 +280,6 @@ def measures_of(
     )
 
 
-def shared_verdict(
-    items: Sequence[Function | Failure], inputs: Inputs, manifest: str
-) -> Outcome:
-    measured_functions = functions(items)
-    return summarized(
-        share_findings(measured_functions, exceptions_in(inputs), manifest),
-        passing(measured_functions),
-    )
-
-
-def verdict(items: Sequence[Function | Failure], inputs: Inputs) -> Outcome:
-    return summarized(
-        findings(items, exceptions_in(inputs)), passing(functions(items))
-    )
-
-
 def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     items = measures_of(arguments, inputs)
     measured_functions = functions(items)
