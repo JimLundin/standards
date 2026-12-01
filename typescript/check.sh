@@ -200,7 +200,7 @@ oxlint_run() {
 }
 
 oxlint_lint() {
-	local install run oxlint_config generated configs=() tsgolint untyped=() status import_status=0
+	local install run oxlint_config generated configs=() tsgolint untyped=() mounts=() status import_status=0 ui
 	((${#scripts[@]} > 0)) || return 0
 	oxlint_run || return 1
 	tsgolint=$(cd "$install" && node -p \
@@ -209,9 +209,15 @@ oxlint_lint() {
 
 	if [ ! -f tsconfig.json ]; then
 		untyped=(--untyped)
+	else
+		ui=$(checks typescript-layers --code --ui "${scripts[@]}") || return 1
+		if [ -n "$ui" ]; then
+			measured || return 1
+			mounts=("--mounts=$(native "$logs/measure.jsonl")")
+		fi
 	fi
 	mkdir -p node_modules/.cache/standards
-	if ! generated=$(checks oxlint-config "${untyped[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
+	if ! generated=$(checks oxlint-config "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
 		printf '%s\n' "$generated"
 		rm -rf "$run"
 		return 1
@@ -357,7 +363,10 @@ shell_share() {
 }
 
 entry() {
-	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
+	local -a manifests=()
+	mapfile -d "" -t manifests < <(project_files package.json "*/package.json")
+	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" "${manifests[@]}" &&
+		measure_inputs_unchanged
 }
 
 effect_types() {
