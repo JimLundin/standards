@@ -45,6 +45,7 @@ FILES = FrozenOrderedDict({
     "web/public/icon.png": "f4",
     "fixtures/replay.json": "f5",
     "crates/app/web/data.json": "f6",
+    "web/rust-target.inc": "f7",
 })
 PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES = """
@@ -81,10 +82,15 @@ PACKAGE_UNITS = FrozenList(
 )
 
 
-def member(name: str, *dependencies: str) -> Mapping[str, object]:
+def member(
+    name: str, *dependencies: str, source: str = ""
+) -> Mapping[str, object]:
     return {
         "name": name,
         "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
+        "targets": [{"src_path": f"{ROOT}/{source}", "kind": ["bin"]}]
+        if source
+        else [],
         "dependencies": [
             {"name": "serde", "path": None},
             *(
@@ -101,14 +107,15 @@ METADATA = json.dumps({
         member("proto"),
         member("client", "proto"),
         member("home"),
-        member("app", "client"),
+        member("app", "client", source="web/rust-target.inc"),
     ],
 })
 
 
 def listing(files: Mapping[str, str]) -> str:
     return "".join(
-        f"100644 {blob:0<40} 0\t{path}\0" for path, blob in files.items()
+        f"{'120000' if path == 'CLAUDE.md' else '100644'} {blob:0<40} 0\t{path}\0"
+        for path, blob in files.items()
     )
 
 
@@ -123,10 +130,11 @@ def outcome(
     toolchain = versions.get("toolchain", "cargo 1.95.0-nightly")
     standards = versions.get("standards", "tree")
     lint = versions.get("lint", "clippy 0.1.95")
+    projects = versions.get("projects", "exceptions,format")
     texts = FrozenOrderedDict({
         "listing": listing(files),
         "checks.toml": suites,
-        "m.json": METADATA,
+        "m.json": versions.get("metadata", METADATA),
         "tools.env": pins,
     })
     arguments = (
@@ -137,7 +145,7 @@ def outcome(
         "--pins=tools.env",
         f"--standards={standards}",
         f"--toolchain={toolchain}",
-        "--project=exceptions,format",
+        f"--project={projects}",
         "--package=lint,test",
         f"--tool=lint={lint}",
         "--tool=test=cargo-nextest 0.9.100",
@@ -291,10 +299,50 @@ def test_files_outside_every_package_rerun_every_package() -> None:
         "web/public/icon.png",
     ],
 )
-def test_a_suite_owned_typescript_edit_leaves_rust_package_keys_unchanged(
+def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
-    assert rerun(path, tier="step") == (*PROJECT_UNITS, "suite browser")
+    projects = "exceptions,format,shell-share"
+    before = keyed_from(
+        outcome({**FILES, "CLAUDE.md": "doc"}, tier="step", projects=projects)
+    )
+    after = keyed_from(
+        outcome(
+            {**edited(path), "CLAUDE.md": "doc"}, tier="step", projects=projects
+        )
+    )
+    assert changed_keys(before, after) == ("exceptions .", "suite browser")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "crates/app/web/data.json",
+        "fixtures/replay.json",
+        "web/src/interop.rs",
+        "web/rustfmt.toml",
+        "web/Cargo.toml",
+        "web/rust-target.inc",
+    ],
+)
+def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
+    projects = "format,shell-share"
+    before = keyed_from(outcome(projects=projects))
+    after = keyed_from(outcome({**FILES, path: "changed"}, projects=projects))
+    assert FrozenOrderedSet(("format .", "shell-share .")) <= FrozenOrderedSet(
+        changed_keys(before, after)
+    )
+
+
+def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
+    None
+):
+    projects = "format,shell-share"
+    before = keyed_from(outcome(projects=projects, metadata="{}"))
+    after = keyed_from(
+        outcome(edited("web/src/app.ts"), projects=projects, metadata="{}")
+    )
+    assert changed_keys(before, after) == ("format .", "shell-share .")
 
 
 def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
@@ -406,7 +454,12 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     scoped = package_inputs(
         files,
         workspace(read_metadata(METADATA)),
-        ("web/**", "crates/app/web/**"),
+        (
+            "web/package.json",
+            "web/tsconfig.json",
+            "web/src/app.ts",
+            "web/public/icon.png",
+        ),
     )
     keys = keyed()
     assert keys.get("lint app", "") == key(

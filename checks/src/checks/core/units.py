@@ -2,16 +2,18 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import suites, typescript_format
 from checks.core.cargo import (
+    CargoMetadata,
     Package,
     dependencies,
     owned,
     read_metadata,
+    relative,
     workspace,
 )
 from checks.core.decoding import DecodeError, JsonValue, decode_jsonc
@@ -43,6 +45,24 @@ READ_BY_NO_CHECK = FrozenList((
     "**/LICENSE*",
     "**/COPYING*",
     ".github/**",
+))
+RUST_SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
+RUST_INPUTS = FrozenList((
+    "**/*.rs",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/rust-toolchain",
+    "**/rust-toolchain.toml",
+    "**/rustfmt.toml",
+    "**/.rustfmt.toml",
+    "**/clippy.toml",
+    "**/.clippy.toml",
+    "**/.cargo/**",
+    "**/.config/nextest.toml",
+    "**/.gitignore",
+    "**/.gitattributes",
+    EXCEPTIONS,
+    suites.SUITES,
 ))
 
 
@@ -89,7 +109,7 @@ def read_by_globs(files: Sequence[File], globs: Sequence[str]) -> str:
 def package_inputs(
     files: Sequence[File],
     packages: Sequence[Package],
-    suite_owned: Sequence[str],
+    suite_owned: Container[str],
 ) -> FrozenOrderedDict[str, str]:
     owners = FrozenOrderedDict(
         (file.path, owned(file.path, packages)) for file in files
@@ -108,7 +128,7 @@ def package_inputs(
             file
             for file in required(grouped, "")
             if not any_match(file.path, READ_BY_NO_CHECK)
-            and not any_match(file.path, suite_owned)
+            and file.path not in suite_owned
         )
     )
     return FrozenOrderedDict(
@@ -125,6 +145,51 @@ def package_inputs(
             )),
         )
         for package in packages
+    )
+
+
+def unresolved_rust_input(
+    file: File,
+    targets: Container[str],
+    packages: Sequence[Package],
+    shared: Sequence[str],
+) -> bool:
+    return file.mode not in {"100644", "100755"} and (
+        file.mode != "120000"
+        or file.path in targets
+        or bool(owned(file.path, packages))
+        or any_match(file.path, RUST_INPUTS)
+        or any_match(file.path, shared)
+        or not any_match(file.path, READ_BY_NO_CHECK)
+    )
+
+
+def rust_suite_files(
+    files: Sequence[File],
+    metadata: CargoMetadata,
+    packages: Sequence[Package],
+    globs: Sequence[str],
+    shared: Sequence[str],
+) -> FrozenOrderedSet[str]:
+    if not globs or not metadata.packages or not metadata.root:
+        return FrozenOrderedSet()
+    listed = FrozenOrderedSet(file.path for file in files)
+    targets = FrozenOrderedSet(
+        relative(target.source, metadata.root) if target.source else ""
+        for package in metadata.packages
+        for target in package.targets
+    )
+    if targets - listed or any(
+        unresolved_rust_input(file, targets, packages, shared) for file in files
+    ):
+        return FrozenOrderedSet()
+    return FrozenOrderedSet(
+        file.path
+        for file in files
+        if any_match(file.path, globs)
+        and file.path not in targets
+        and not any_match(file.path, RUST_INPUTS)
+        and not any_match(file.path, shared)
     )
 
 
@@ -266,13 +331,6 @@ def checks_of(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
     )
 
 
-def described(arguments: Sequence[str], inputs: Inputs) -> FrozenList[Package]:
-    metadata = option(arguments, "--metadata=")
-    if not metadata:
-        return FrozenList()
-    return workspace(read_metadata(inputs.texts.get(metadata)))
-
-
 @dataclass(frozen=True, slots=True)
 class Formatting:
     scopes: FrozenOrderedDict[str, str] = field(
@@ -330,18 +388,53 @@ def format_inputs(
     return Formatting(fingerprints, owners)
 
 
+@dataclass(frozen=True, slots=True)
+class ProjectFiles:
+    all: Sequence[File]
+    rust_inputs: Sequence[File]
+    shared: Sequence[str]
+    packages: Mapping[str, str]
+
+
+def project_files(
+    files: Sequence[File],
+    metadata: CargoMetadata,
+    packages: Sequence[Package],
+    loaded: suites.Suites,
+    inputs: Inputs,
+) -> ProjectFiles:
+    shared = FrozenList(
+        entry.path for entry in named(exceptions_in(inputs).entries)
+    )
+    exclusive = rust_suite_files(
+        files,
+        metadata,
+        packages,
+        FrozenList(glob for suite in loaded.entries for glob in suite.owns)
+        if not loaded.problems
+        else FrozenList(),
+        shared,
+    )
+    return ProjectFiles(
+        files,
+        FrozenList(
+            file
+            for file in files
+            if file.path not in exclusive or owned(file.path, packages)
+        ),
+        shared,
+        package_inputs(files, packages, exclusive),
+    )
+
+
 def project_records(
     arguments: Sequence[str],
     context: Context,
-    files: Sequence[File],
-    inputs: Inputs,
+    files: ProjectFiles,
     formatting: Mapping[str, str],
 ) -> FrozenList[UnitRecord]:
     sides = sides_of(arguments)
     paths = paths_of(arguments)
-    shared = FrozenList(
-        entry.path for entry in named(exceptions_in(inputs).entries)
-    )
     format_config = option(arguments, "--format-config-key=")
     return FrozenList((
         *(
@@ -353,11 +446,18 @@ def project_records(
                     context,
                     check,
                     PROJECT,
-                    digest((format_config, fingerprint(files)))
+                    digest((format_config, fingerprint(files.all)))
                     if check == "format" and format_config
-                    else read_by_globs(files, globs)
+                    else read_by_globs(files.all, globs)
                     if (globs := paths.get(check)) is not None
-                    else project_inputs(files, sides.sides.get(check), shared),
+                    else project_inputs(
+                        files.rust_inputs
+                        if context.language == "rust"
+                        and check in RUST_SUITE_SCOPED
+                        else files.all,
+                        sides.sides.get(check),
+                        files.shared,
+                    ),
                 ),
             )
             for check in checks_of(arguments, "--project=")
@@ -492,7 +592,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         option(arguments, "--input-key="),
     )
     files = listing(text(inputs.texts, listed))
-    packages = described(arguments, inputs)
+    metadata = read_metadata(inputs.texts.get(option(arguments, "--metadata=")))
+    packages = workspace(metadata)
     formatting = format_inputs(arguments, files, inputs)
     sides = sides_of(arguments)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
@@ -502,11 +603,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         FrozenList(package.name for package in packages),
         FrozenList(pins),
     )
-    scoped = package_inputs(
-        files,
-        packages,
-        FrozenList(glob for suite in loaded.entries for glob in suite.owns),
-    )
+    project = project_files(files, metadata, packages, loaded, inputs)
     chosen = FrozenList(
         (suite, triggers)
         for suite in loaded.entries
@@ -514,14 +611,14 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     stray = paths_problems(arguments)
     records: FrozenList[UnitRecord] = FrozenList((
-        *project_records(arguments, context, files, inputs, formatting.scopes),
+        *project_records(arguments, context, project, formatting.scopes),
         *source_candidates(
             arguments, context, files, text(inputs.texts, "tsconfig.json")
         ),
         *(
             ("unit", check, name, key(context, check, name, inputs))
             for check in checks_of(arguments, "--package=")
-            for name, inputs in scoped.items()
+            for name, inputs in project.packages.items()
         ),
         *(
             (
@@ -536,7 +633,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                         triggers,
                         suite.owns,
                         files,
-                        scoped,
+                        project.packages,
                         FrozenList(
                             f"{tool}={required(pins, tool)}"
                             for tool in suite.tools
