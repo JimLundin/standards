@@ -904,3 +904,52 @@ def test_core_reuses_the_fingerprint_of_an_unchanged_library(
         assert ("Checking fingerprint_fixture " in output) == should_compile, (
             output
         )
+
+
+NEXTEST_CARGO = """\
+#!/bin/bash
+case "$*" in
+*"nextest --version"*) echo "cargo-nextest ${NEXTEST_PIN}" ;;
+*nextest*)
+    if [[ " $* " == *" --status-level pass "* ]]; then
+        echo " TRY 1 FAIL [ 24.000s] fixture test_12"
+        echo " TRY 2 PASS [ 12.000s] ( 1/12) fixture test_12"
+        echo " TIMEOUT-PASS [ 11.000s] ( 2/12) fixture test_11"
+        echo " LEAK [ 10.000s] ( 3/12) fixture test_10"
+        for seconds in 2 7 1 6 5 4 8 3 9; do
+            printf '    PASS [  %s.000s] fixture test_%s\n' "$seconds" "$seconds"
+        done
+    fi
+    echo " Summary [ 36.000s] 12 tests run: 12 passed, 0 skipped"
+    echo "    PASS [  12.000s] fixture test_12"
+    ;;
+*metadata*) echo '{"workspace_root":".","packages":[]}' ;;
+*) echo "cargo fixture" ;;
+esac
+"""
+NEXTEST_DRIVER = """\
+PATH="$ROOT/bin:$PATH"
+exec bash "$STANDARDS/rust/check.sh" "$@"
+"""
+
+
+def test_step_lists_the_ten_slowest_nextest_tests(workspace: Workspace) -> None:
+    bin_dir = workspace.root / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    _ = cargo.write_text(NEXTEST_CARGO)
+    cargo.chmod(0o755)
+    (bin_dir / "cargo-nextest").symlink_to(cargo)
+    _ = (workspace.root / "driver.sh").write_text(NEXTEST_DRIVER)
+    _ = (workspace.project / "checks.toml").unlink()
+    pins = pins_of((STANDARDS / "tools.env").read_text())
+    run = workspace.run(
+        "step",
+        "--checks=test",
+        more=(LOCAL_TIERS, f"NEXTEST_PIN={required(pins, 'NEXTEST')}"),
+    )
+    assert run.status == 0, (run.lines, run.errors)
+    tests = ", ".join(
+        f"{seconds}.000s fixture test_{seconds}" for seconds in range(12, 2, -1)
+    )
+    assert outcome(run, "test") == (f"ok 12 passed; slowest tests: {tests}",)
