@@ -27,7 +27,6 @@ from checks.core.python_source import stale_lines
 from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.stale import Finding as ExceptionFinding
 from checks.core.stale import stale_issues
-from checks.core.typescript_config import oxlint_inspection_of
 from checks.core.typescript_measure import entries, records
 from checks.core.values import (
     Inputs,
@@ -204,16 +203,6 @@ def oxlint_inspection(path: str, shared: str, imports: str) -> Outcome:
     return Outcome(
         FrozenList((wrapper,)), writes=FrozenOrderedDict({wrapper: source})
     )
-
-
-def oxlint_validate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    (inspection,) = arguments
-    _ = oxlint_inspection_of(
-        required(inputs.texts, inspection),
-        "oxlint.config.ts",
-        "typescript/oxlint.config.ts",
-    )
-    return Outcome()
 
 
 def oxlint_layer_config(
@@ -807,7 +796,6 @@ COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
         "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
         "oxlint-config": (oxlint_request, oxlint_config),
-        "oxlint-validate": (named_config, oxlint_validate),
         "filter-mutmut": (filter_mutmut_request, filter_mutmut),
         "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),

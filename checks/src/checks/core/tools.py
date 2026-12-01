@@ -47,6 +47,7 @@ TOOLS = FrozenOrderedDict({
     "knip-config": (knip.request, knip.run),
     "knip-stale": (knip.stale_request, knip.stale),
     "mode": (script_mode.request, script_mode.run),
+    "oxlint-validate": (tool_config.with_named, policy.oxlint_validate),
     "passed": (attribution.request, attribution.run),
     "policy": (policy.request, policy.run),
     "purity": (purity.request, purity.run),

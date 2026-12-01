@@ -6,7 +6,13 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.clippy import clippy_config
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
-from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
+from checks.core.drift import (
+    DRIFT,
+    PROJECT_FILES,
+    STANDARD_FILES,
+    Snapshot,
+    oxlint_inspection_drift,
+)
 from checks.core.exceptions import (
     COMMENT,
     EXCEPTIONS,
@@ -124,6 +130,22 @@ def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
         )
         for path in options(arguments, "--ignored=")
     )
+
+
+def oxlint_validate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    (inspection,) = arguments
+    exceptions = exceptions_in(inputs)
+    issues = oxlint_inspection_drift(
+        "oxlint.config.ts",
+        "typescript/oxlint.config.ts",
+        required(inputs.texts, inspection),
+    )
+    lines = FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in issues
+        if not exceptions.covers(issue.rule, issue.path)
+    )
+    return Outcome(lines, int(bool(lines)))
 
 
 def stale_drift(
