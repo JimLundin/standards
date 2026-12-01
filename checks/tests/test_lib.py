@@ -304,6 +304,27 @@ def test_verify_misses_only_the_selected_units_and_the_suites(
     ] == [[".", "present"], ["absent-suite", "absent-suite"]]
 
 
+def test_verify_plan_selects_the_missing_check_and_suite(
+    workspace: Workspace,
+) -> None:
+    assert workspace.run("commit", "--checks=present").status == 0
+    run = workspace.run("commit", "--verify-plan")
+    assert run.status == 1
+    assert [line for line in run.lines if line.startswith("select ")] == [
+        "select check absent",
+        "select suite absent-suite",
+    ]
+    assert workspace.runs() == 1
+
+
+def test_verify_plan_rejects_errors_even_when_units_are_missing(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", "--verify-plan", "--suite=unknown")
+    assert run.status == 2
+    assert any(line.startswith("missing ") for line in run.lines)
+
+
 SUITE_PAIR = """\
 [[suite]]
 name = "first"
@@ -316,6 +337,32 @@ command = "echo second >>$MARKER"
 [[suite.when]]
 tier = "commit"
 """
+
+
+def test_a_suite_selection_runs_only_its_suites(workspace: Workspace) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    run = workspace.run("commit", "--checks=", "--suites=second")
+    assert run.status == 0
+    assert (workspace.root / "marker").read_text() == "second\n"
+
+
+def test_one_missing_pass_can_be_recorded_and_the_whole_tier_proven(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.project / "checks.toml").write_text(SUITE_PAIR)
+    assert (
+        workspace.run("commit", "--checks=present", "--suites=first").status
+        == 0
+    )
+    run = workspace.run("commit", "--verify-plan", only_present=True)
+    assert run.status == 1
+    assert [line for line in run.lines if line.startswith("select ")] == [
+        "select suite second"
+    ]
+    assert workspace.run("commit", "--checks=", "--suites=second").status == 0
+    verified = workspace.run("commit", "--verify-plan", only_present=True)
+    assert verified.status == 0
+    assert (workspace.root / "marker").read_text() == "ran\nfirst\nsecond\n"
 
 
 def test_a_named_suite_runs_alone_and_a_missing_one_fails(

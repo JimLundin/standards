@@ -9,16 +9,21 @@ REF = "refs/notes/checks"
 FETCHED = "refs/notes/origin/checks"
 UNION = "cat_sort_uniq"
 PUSH_ATTEMPTS = 3
+REF_ABSENT = 2
 
 
 def has_origin(directory: str) -> bool:
     return git(directory, "remote", "get-url", "origin").returncode == 0
 
 
-def lookup(directory: str) -> FrozenList[str]:
-    listed = git(directory, "notes", f"--ref={REF}").stdout
+def lookup(directory: str, *, strict: bool = False) -> FrozenList[str]:
+    listed = git(directory, "notes", f"--ref={REF}")
+    if strict:
+        listed.check_returncode()
     return FrozenList(
-        key for line in listed.splitlines() for _, key, *_ in (line.split(),)
+        key
+        for line in listed.stdout.splitlines()
+        for _, key, *_ in (line.split(),)
     )
 
 
@@ -34,13 +39,15 @@ def record(directory: str, passes: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def fetch(directory: str) -> bool:
+def fetch(directory: str, *, absent_ok: bool = False) -> bool:
     refspec = f"+{REF}:{FETCHED}"
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    return not has_origin(directory) or (
-        git(directory, "fetch", "origin", refspec).returncode == 0
-        and git(directory, *merge).returncode == 0
-    )
+    if has_origin(directory):
+        if git(directory, "fetch", "origin", refspec).returncode == 0:
+            return git(directory, *merge).returncode == 0
+        remote = ("ls-remote", "--exit-code", "origin", REF)
+        return absent_ok and git(directory, *remote).returncode == REF_ABSENT
+    return True
 
 
 def pushed(directory: str) -> bool:
@@ -60,11 +67,16 @@ def run(arguments: Sequence[str], directory: str) -> Outcome:
     command, *rest = arguments
     match command:
         case "lookup":
-            return Outcome(lookup(directory))
+            return Outcome(
+                lookup(directory, strict=tuple(rest) == ("--strict",))
+            )
         case "record":
             return Outcome(record(directory, rest))
         case "fetch":
-            return Outcome(status=0 if fetch(directory) else 1)
+            fetched = fetch(
+                directory, absent_ok=tuple(rest) == ("--if-present",)
+            )
+            return Outcome(status=0 if fetched else 1)
         case "push":
             return Outcome(status=0 if push(directory) else 1)
         case _:

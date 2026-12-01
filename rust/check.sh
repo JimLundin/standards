@@ -68,6 +68,11 @@ if "${cargo[@]}" metadata --no-deps --format-version 1 >"$logs/metadata.json"; t
 	described=("--metadata=$metadata")
 fi
 
+if [ -n "$verify_plan" ] && ((listed != 0)); then
+	echo "${layering:-cargo metadata failed}" >&2
+	exit 2
+fi
+
 tests=(test)
 test_options=(--quiet)
 if command -v cargo-nextest >/dev/null; then

@@ -174,6 +174,7 @@ def test_the_command_dispatches_to_each_operation(origin: Path) -> None:
 def test_a_failed_fetch_and_push_fail_the_command(origin: Path) -> None:
     project = clone(origin, "project")
     assert notes.run(("fetch",), project).status == 1
+    assert notes.run(("fetch", "--if-present"), project).status == 0
     hook(origin, REJECT)
     _ = notes.record(project, (FIRST, "python lint ."))
     assert notes.run(("push",), project).status == 1

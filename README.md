@@ -19,7 +19,7 @@ The `record-format` check flags direct file reads and writes that split or join 
 ## Running the checks
 
 ```bash
-python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]
+python/check.sh [commit|step|release] [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...] [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]
 rust/check.sh …
 typescript/check.sh …
 ```
@@ -37,6 +37,10 @@ A unit that can't run, such as one whose tool isn't installed, is skipped; in CI
 `--verify` runs nothing: it takes every unit key of the tier and fails each unit without a recorded pass, naming its scope and key. A queue runs it on the commit it is about to land.
 
 For each scope of a unit without a recorded pass, `--verify` also prints a line `missing <scope> <unit> <key>` to stdout, its fields split by single spaces and the key `-` where the scope has none. A queue reads these lines and no others, so they are the interface; the `FAIL` lines beside them are for people and may change.
+
+The composite action at `.github/actions/verify-tier` verifies a clean checkout of the requested commit. It uses `--verify-plan`, which returns 0 for a proven tier, 1 for missing passes and 2 for a verifier error. The action returns the names of the missing checks and suites for `--checks` and `--suites`. An empty selection runs none of that kind. After the selected units run, call the action with `require-passes: "true"` to verify the whole tier.
+
+Install the tools that determine unit keys before verification. The Rust gate needs the project's pinned toolchain for Cargo metadata and version checks. Install pinned nextest if the build uses it, since the test key includes the selected test command. The gate needs pinned uv and Python to compute keys and read the notes. Restore build caches and install the remaining check tools only when passes are missing.
 
 `--affected` runs nothing either: it prints, one a line, the packages whose units the tier would check, those without a recorded pass, which are the packages changed since their last pass and the packages that depend on them, and then the suites without a recorded pass. While iterating, check only those.
 
