@@ -2477,3 +2477,101 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
             verdict = required(run.units, unit)
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings
+
+
+CLOSED_PROGRAM = """\
+{
+  "compilerOptions": {
+    "types": [],
+    "noResolve": true,
+    "module": "esnext",
+    "libReplacement": false
+  },
+  "files": ["src/app.mts"]
+}
+"""
+OPEN_PROGRAM = '{"compilerOptions":{"types":[]},"include":["src"]}\n'
+
+
+@pytest.mark.parametrize(
+    ("test", "source", "config", "passes"),
+    [
+        (
+            "tests/private.test.ts",
+            "export const ready = true;\n",
+            CLOSED_PROGRAM,
+            True,
+        ),
+        (
+            "src/private.spec.ts",
+            "export {};\n",
+            CLOSED_PROGRAM.replace(
+                '["src/app.mts"]', '["src/app.mts", "src/private.spec.ts"]'
+            ),
+            False,
+        ),
+        (
+            "tests/private.spec.ts",
+            'import "../tests/private.spec.js";\n',
+            OPEN_PROGRAM,
+            False,
+        ),
+    ],
+)
+def test_measurement_reuses_a_pass_only_when_the_program_excludes_the_test(
+    tmp_path: Path, test: str, source: str, config: str, *, passes: bool
+) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    _ = git(project, "init", "-q")
+    cache = project / "node_modules" / ".cache" / "standards"
+    cache.mkdir(parents=True)
+    if passes:
+        install_witness_fixture(project)
+    write_project_file(project / ".gitignore", "node_modules/\n")
+    write_project_file(project / "tsconfig.json", config)
+    write_project_file(project / "src/app.mts", source)
+    test_before = (
+        "export const fixturePrivate = true;\n"
+        if passes
+        else "declare const fixturePrivate: string;\n"
+    )
+    write_project_file(project / test, test_before)
+    gate = Fixtures(tmp_path, project)
+    flags = () if passes else ("--checks=shell",)
+    first = gate.done("commit", project, *flags)
+    assert first.returncode == 0, first.stdout + first.stderr
+    write_project_file(project / test, "export const fixturePrivate = false;\n")
+    result = gate.done("commit", project, "--verify", "--checks=shell")
+    assert (result.returncode == 0) == passes, result.stdout + result.stderr
+
+
+def write_project_file(path: Path, text: str) -> None:
+    path.parent.mkdir(exist_ok=True, parents=True)
+    _ = path.write_text(text, encoding="utf-8")
+
+
+def install_witness_fixture(project: Path) -> None:
+    dependency = project.parent / "dependency"
+    write_project_file(
+        dependency / "package.json",
+        '{"name":"@types/proof-fixture","version":"1.0.0","types":"index.d.ts"}',
+    )
+    write_project_file(
+        dependency / "index.d.ts", "declare const ambient: string;\n"
+    )
+    _ = subprocess.run(
+        (
+            "npm",
+            "install",
+            "--no-audit",
+            "--no-fund",
+            "--ignore-scripts",
+            "--no-save",
+            "--no-package-lock",
+            "--install-links",
+            str(dependency),
+        ),
+        cwd=project,
+        check=True,
+    )

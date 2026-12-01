@@ -51,7 +51,10 @@ const projectCompiler = Effect.gen(function* open() {
         '{ "compilerOptions": { "module": "nodenext", "noEmit": true } }\n',
       );
       const map = yield* write(written, project);
-      return yield* measure(project, map, Effect.succeed(compiler));
+      return yield* measure(
+        { cwd: project, mapFile: map, testsFile: "" },
+        Effect.succeed(compiler),
+      );
     });
 });
 

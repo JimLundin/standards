@@ -355,6 +355,14 @@ unit_key_option() {
 	return 0
 }
 
+unit_source_available() {
+	return 1
+}
+
+unit_source_proof() {
+	return 1
+}
+
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
 	local index problem status=0 initial=${1:-} links_key
@@ -435,7 +443,10 @@ rekey() {
 }
 
 known() {
-	[ -n "$lookup" ] && [ -n "$keyed" ] && [ -n "${recorded[${keys["$1 $2"]:-none}]:-}" ]
+	[ -n "$lookup" ] && [ -n "$keyed" ] || return 1
+	[ -n "${recorded[${keys["$1 $2"]:-none}]:-}" ] ||
+		{ [ "$2" = . ] && [ -n "${recorded[${keys["$1 @sources"]:-none}]:-}" ] &&
+			unit_source_available; }
 }
 
 # Verifying, fails the unit named second for each of the check's scopes,
@@ -466,11 +477,12 @@ unproven() {
 # project or the standards changed while it ran, the keys are taken afresh,
 # and only scopes whose key still matches are recorded.
 remember() {
-	local check=$1 scope key mode_now current_input current_option
+	local check=$1 scope key mode_now current_input current_option source_before source_now
 	local -a passes=()
 	shift
 	[ -n "$keyed" ] && (($# > 0)) || return 0
 	local -A before=()
+	source_before=${keys["$check @sources"]:-}
 	for scope; do
 		before[$scope]=${keys["$check $scope"]:-}
 	done
@@ -504,6 +516,11 @@ remember() {
 		key=${keys["$check $scope"]:-}
 		[ -n "$key" ] && [ "$key" = "${before[$scope]}" ] || continue
 		passes+=("$key" "$language $check $scope")
+		source_now=${keys["$check @sources"]:-}
+		if [ "$scope" = . ] && [ -n "$source_now" ] &&
+			[ "$source_now" = "$source_before" ] && unit_source_proof; then
+			passes+=("$source_now" "$language $check @sources")
+		fi
 	done
 	((${#passes[@]} > 0)) || return 0
 	while read -r key; do
