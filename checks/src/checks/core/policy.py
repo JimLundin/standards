@@ -44,7 +44,9 @@ INLINE_TESTS = (
 INTEGRATION_TESTS = "**/tests/**"
 WRAPPED_TESTS = (
     "test-only module in a file under `tests/`, which cargo builds only for"
-    " tests; fix: drop its `#[cfg(test)]` and keep its tests"
+    " tests; fix: replace the wrapper with `#![cfg(test)]` at the top of the"
+    " file when its helpers need clippy's test allowances, or drop it and"
+    " keep the tests"
 )
 
 
