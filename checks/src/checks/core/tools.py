@@ -55,7 +55,7 @@ TOOLS = FrozenOrderedDict({
     "slop": (slop.request, slop.run),
     "structure": (python_source.request, structure.run),
     "typescript-api": (tool_config.with_named, typescript_api.run),
-    "typescript-entry": (tool_config.with_named, typescript_entry.run),
+    "typescript-entry": (typescript_entry.request, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
     "typescript-shell": (tool_config.with_named, rust_shell.typescript_run),
     "typescript-shell-share": (

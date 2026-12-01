@@ -2213,7 +2213,7 @@ createRoot(document.body).render(
         (
             "packages/shell/again.ts",
             RUN_AGAIN,
-            "packages/shell/main.ts:5: the project calls NodeRuntime.runMain 2 times",
+            "packages/shell/main.ts:5: packages/shell calls NodeRuntime.runMain 2 times",
         ),
         (
             "packages/ui/src/again.tsx",
@@ -2231,6 +2231,99 @@ def test_a_second_entry_point_fails_entry_naming_each(
     assert entry.outcome == "FAIL"
     assert first in entry.findings
     assert f"{path}:" in entry.findings
+
+
+@pytest.mark.parametrize(
+    ("path", "diagnostic"),
+    [
+        (
+            "packages/shell/main.ts",
+            "packages/shell requires one NodeRuntime.runMain",
+        ),
+        ("packages/ui/src/main.tsx", "packages/ui requires one createRoot"),
+    ],
+)
+def test_an_application_requires_an_entry_point(
+    fixtures: Fixtures, path: str, diagnostic: str
+) -> None:
+    run = fixtures.check("commit", unit="entry", files={path: "export {};\n"})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert diagnostic in entry.findings
+
+
+def test_two_runtime_starts_on_the_same_line_count_separately(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": RUN_AGAIN.rstrip()
+            + " NodeRuntime.runMain(Effect.void);\n"
+        },
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "calls NodeRuntime.runMain 2 times" in entry.findings
+
+
+def test_a_shell_library_does_not_require_a_runtime(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": "export {};\n",
+            "packages/shell/package.json": (
+                '{"name": "@fixture/shell", "type": "module", '
+                '"standards": {"layer": "shell", "library": true}}\n'
+            ),
+        },
+    )
+    assert required(run.units, "entry").outcome == "ok"
+
+
+def test_a_react_root_must_render_the_registry_provider(
+    fixtures: Fixtures,
+) -> None:
+    source = MOUNT_AGAIN.replace("<RegistryProvider>", "<>").replace(
+        "</RegistryProvider>", "</>"
+    )
+    run = fixtures.check(
+        "commit", unit="entry", files={"packages/ui/src/main.tsx": source}
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "render RegistryProvider" in entry.findings
+
+
+def test_only_the_mount_file_may_read_document(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            "packages/ui/src/main.tsx": MOUNT_AGAIN.replace(
+                "document.body", "Date.now() ? document.body : document.body"
+            ),
+            "packages/ui/src/other.ts": "export const body = document.body;\n",
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    restricted = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-globals)" in line
+    )
+    assert len(restricted) == 2
+    assert any(
+        "packages/ui/src/main.tsx" in line and "Date" in line
+        for line in restricted
+    )
+    assert any(
+        "packages/ui/src/other.ts" in line and "document" in line
+        for line in restricted
+    )
 
 
 # Each kind of export the core's API may not have, the class's through an alias.

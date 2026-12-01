@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core import typescript_layers
+from checks.core import typescript_entry, typescript_layers
 from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
@@ -23,6 +23,7 @@ from checks.core.exceptions import (
 from checks.core.package_json import load_package_json
 from checks.core.pyproject import load_pyproject
 from checks.core.sides import SIDES, collected, side_of, tests_of
+from checks.core.typescript_measure import entries, records
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -145,8 +146,12 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     placed = typescript_layers.placed(files, inputs.texts)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
+    measured = option(arguments, "--mounts=")
+    mounts = typescript_entry.mounts(
+        entries(records(inputs.texts.get(measured, "")))
+    )
     overrides = typescript_layers.ui_overrides(
-        root, placed.placements
+        root, placed.placements, mounts
     ) + "".join(oxlint_override(root, entry) for entry in exceptions.entries)
     text = (
         f"import config from {config};\n"
@@ -537,9 +542,11 @@ def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
 def oxlint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     files = operands(arguments)
     _, *sources = files or ("",)
+    measured = option(arguments, "--mounts=")
     return Request(
         FrozenList((
             EXCEPTIONS,
+            *((measured,) if measured else ()),
             *typescript_layers.manifests(sources),
             *sources,
         ))
