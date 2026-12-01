@@ -347,15 +347,10 @@ def core_rule(
     }
 
 
-def scoped(
-    root: str, files: Sequence[str], excluded: Sequence[str], rules: str
-) -> str:
-    anchored_files = json.dumps([f"{root}/{glob}" for glob in files])
-    anchored_excluded = json.dumps([
-        f"{root}/{glob}" for glob in (*excluded, *LINT_EXCLUSIONS)
-    ])
+def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
+    excluded_files = json.dumps([*excluded, *LINT_EXCLUSIONS])
     return (
-        f'\t\t{{"files": {anchored_files}, "excludeFiles": {anchored_excluded},'
+        f'\t\t{{"files": {json.dumps(list(files))}, "excludeFiles": {excluded_files},'
         f' "rules": {rules}}},\n'
     )
 
@@ -544,7 +539,6 @@ def adjusted(
 
 
 def import_overrides(
-    root: str,
     placed: Sequence[Placement],
     exceptions: Exceptions,
     texts: Mapping[str, str],
@@ -552,7 +546,6 @@ def import_overrides(
     packages = packages_of(placed)
     layers = "".join(
         scoped(
-            root,
             (folder_glob(package.folder),),
             nested_in(package, packages),
             imports(rule),
@@ -562,7 +555,6 @@ def import_overrides(
     )
     per_file = "".join(
         scoped(
-            root,
             files,
             (),
             imports(
@@ -579,16 +571,15 @@ def import_overrides(
 
 
 def ui_overrides(
-    root: str, placed: Sequence[Placement], mounts: Sequence[str] = ()
+    placed: Sequence[Placement], mounts: Sequence[str] = ()
 ) -> str:
     packages = packages_of(placed)
     return "".join(
         scoped(
-            root,
             (folder_glob(package.folder),),
             nested_in(package, packages),
             ui_bans(),
         )
         for package in packages
         if package.layer == Layer.UI
-    ) + (scoped(root, mounts, (), ui_bans(mount=True)) if mounts else "")
+    ) + (scoped(mounts, (), ui_bans(mount=True)) if mounts else "")

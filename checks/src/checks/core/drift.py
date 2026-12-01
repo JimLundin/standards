@@ -24,8 +24,18 @@ from checks.core.rust_config import (
     proptest_cases,
 )
 from checks.core.tool_config import StrykerConfig, stryker_config_of
-from checks.core.typescript_config import OxlintConfig, RuleSetting, TsConfig
-from checks.core.values import text
+from checks.core.typescript_config import (
+    OXLINT_RANKS,
+    OxlintConfig,
+    OxlintInspection,
+    RuleSetting,
+    Severity,
+    TsConfig,
+    checked_severities,
+    oxlint_config_of,
+    rule_severity,
+)
+from checks.core.values import required, text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -550,13 +560,8 @@ PRINTED_PLUGIN_NAMES = FrozenOrderedDict({
     "react_perf": "react-perf",
 })
 REACT_HOOKS_RULES = FrozenOrderedSet(("rules-of-hooks", "exhaustive-deps"))
-OXLINT_RANKS = FrozenOrderedDict({"allow": 0, "warn": 1, "deny": 2})
 RESTRICTED = FrozenList(("no-restricted-globals", "no-restricted-imports"))
 STANDARD_OXLINT = "#standards/oxlint"
-STANDARD_IMPORT = re.compile(
-    rf"""import\s+(\w+)\s+from\s+["']{STANDARD_OXLINT}["']"""
-)
-EXTENDS = re.compile(r"\bextends\s*:\s*\[([^\]]*)\]")
 
 
 def printed(configured: str) -> str:
@@ -574,11 +579,6 @@ def by_printed(rules: Mapping[str, RuleSetting]) -> Mapping[str, RuleSetting]:
     )
 
 
-def oxlint_level(value: RuleSetting | None) -> str:
-    setting = next(iter(value), None) if isinstance(value, list) else value
-    return setting if isinstance(setting, str) else "off"
-
-
 def weaker(
     path: str,
     key: str,
@@ -586,8 +586,11 @@ def weaker(
     project: Mapping[str, RuleSetting],
 ) -> Iterator[Issue]:
     for name, value in standard.items():
-        wanted, actual = oxlint_level(value), oxlint_level(project.get(name))
-        if OXLINT_RANKS.get(actual, 0) < OXLINT_RANKS.get(wanted, 0):
+        wanted, actual = (
+            rule_severity(value) or "off",
+            rule_severity(project.get(name)) or "off",
+        )
+        if required(OXLINT_RANKS, actual) < required(OXLINT_RANKS, wanted):
             label = f"{key}.{name}"
             yield drift(
                 path,
@@ -630,19 +633,11 @@ def restricted(value: RuleSetting | None) -> FrozenList[str]:
 
 def oxlint_overrides(
     config: OxlintConfig,
-) -> FrozenOrderedSet[tuple[str, str, str]]:
+) -> FrozenOrderedSet[tuple[str, str, Severity]]:
     return FrozenOrderedSet(
-        (",".join(override.files), rule, oxlint_level(value))
+        (",".join(override.files), rule, rule_severity(value) or "off")
         for override in config.overrides
         for rule, value in override.rules.items()
-    )
-
-
-def extends_standard(source: str) -> bool:
-    imported = STANDARD_IMPORT.search(source)
-    return imported is not None and any(
-        re.search(rf"\b{imported.group(1)}\b", found.group(1))
-        for found in EXTENDS.finditer(source)
     )
 
 
@@ -675,8 +670,8 @@ def oxlint_drift(
         )
         for files, rule, setting in oxlint_overrides(project)
         if (files, rule, setting) not in standard_overrides
-        and OXLINT_RANKS.get(setting, 0)
-        < OXLINT_RANKS.get(oxlint_level(wanted.get(rule)), 0)
+        and required(OXLINT_RANKS, setting)
+        < required(OXLINT_RANKS, rule_severity(wanted.get(rule)) or "off")
     )
     options = project.options
     yield from (
@@ -700,29 +695,38 @@ def oxlint_drift(
     )
 
 
-def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    path = "oxlint.config.ts"
-    source = snapshot.project.get(path)
-    standard_path = f"typescript/{path}"
-    if source is None:
-        return
-    if source != snapshot.standards.get(standard_path) and not extends_standard(
-        source
-    ):
+def oxlint_inspection_drift(
+    path: str, standard_path: str, inspection: str
+) -> Iterator[Issue]:
+    inspected = decode_json(inspection, OxlintInspection)
+    for config in inspected.standard:
+        checked_severities(config, standard_path)
+    for config in inspected.project:
+        checked_severities(config, path)
+    if not inspected.extends_standard:
         yield drift(
             path,
             "extends",
             f"{path} doesn't extend the standard's",
             f"import it from `{STANDARD_OXLINT}` and list it in `extends`",
         )
+
+
+def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
+    path = "oxlint.config.ts"
+    if path not in snapshot.project:
+        return
+    standard_path = f"typescript/{path}"
+    if inspection := snapshot.resolved.get(f"{path}#inspection"):
+        yield from oxlint_inspection_drift(path, standard_path, inspection)
     resolved = snapshot.resolved.get(path)
     if resolved is not None:
         standard = snapshot.resolved.get(standard_path)
         yield from oxlint_drift(
-            decode_json(standard, OxlintConfig)
+            oxlint_config_of(standard, standard_path)
             if standard is not None
             else OxlintConfig(),
-            decode_json(resolved, OxlintConfig),
+            oxlint_config_of(resolved, path),
         )
 
 

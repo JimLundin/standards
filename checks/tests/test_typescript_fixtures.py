@@ -1466,8 +1466,15 @@ export default config;
             'export default { rules: { "no-bitwise": "error" } };\n',
             "drift:extends",
         ),
+        (
+            """import standard from "#standards/oxlint";
+const different = { extends: [standard] };
+export default { rules: different.extends[0].rules };
+""",
+            "drift:extends",
+        ),
     ],
-    ids=["rule-off", "not-extending"],
+    ids=["rule-off", "not-extending", "mentions-standard"],
 )
 def test_a_weaker_oxlint_config_drifts(
     fixtures: Fixtures, config: str, rule: str
@@ -2832,3 +2839,104 @@ def test_mutation_reports_an_exception_when_every_mutant_is_killed(
     mutation = required(stale.units, "mutation")
     assert mutation.outcome == "FAIL", mutation.findings
     assert f"exceptions.toml ({path}, mutation)" in mutation.findings
+
+
+def test_oxlint_uses_the_projects_imports_plugins_and_paths(
+    fixtures: Fixtures,
+) -> None:
+    paths = ("selected.ts", "ordinary.ts", "ignored.ts")
+    root = "packages/core/src"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            "oxlint.config.ts": """import { config } from "./lint-settings.mjs";
+export default config;
+""",
+            "lint-settings.mjs": """import policy from "#standards/oxlint";
+export const config = {
+  extends: [policy],
+  jsPlugins: ["./local-lint.mjs"],
+  overrides: [{
+    files: ["packages/core/src/selected.ts", "packages/core/src/ignored.ts"],
+    rules: { "local/report": "error" },
+  }],
+  ignorePatterns: ["packages/core/src/ignored.ts"],
+};
+""",
+            "local-lint.mjs": """export default {
+  meta: { name: "local" },
+  rules: {
+    report: {
+      create: (context) => ({
+        Program: (node) => context.report({ node, message: "Local lint rule ran." }),
+      }),
+    },
+  },
+};
+""",
+            **{
+                f"{root}/{path}": "export const visible = true;\n"
+                for path in paths
+            },
+        },
+    )
+    run = fixtures.run("commit", project, "--checks=lint,exceptions")
+    lint = required(run.units, "lint")
+    drift = required(run.units, "exceptions")
+    assert lint.outcome == "FAIL"
+    reported = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "Local lint rule ran." in line
+    )
+    assert len(reported) == 1, lint.findings
+    (finding,) = reported
+    assert finding.startswith(f"{root}/selected.ts:"), finding
+    assert drift.outcome == "FAIL"
+    assert "drift:ignorePatterns:packages/core/src/ignored.ts" in drift.findings
+    assert "drift:extends" not in drift.findings
+    assert not git(project, "status", "--short", "--untracked-files=no")
+
+
+def test_oxlint_reports_an_unused_native_disable_as_an_error(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            "oxlint.config.ts": (
+                'import shared from "#standards/oxlint";\n'
+                'export default { extends: [shared], options: { reportUnusedDisableDirectives: "off" } };\n'
+            ),
+            "packages/core/src/stale.ts": (
+                "// oxlint-disable-next-line no-bitwise\n"
+                "export const visible = true;\n"
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert any(
+        "Unused oxlint-disable directive" in line and "[Error]" in line
+        for line in lint.findings.splitlines()
+    ), lint.findings
+
+
+def test_oxlint_drift_names_a_rule_with_unknown_severity(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="exceptions",
+        files={
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "no-bitwise": "mistyped" }'
+            )
+        },
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "oxlint.config.ts: rules.no-bitwise has unknown Oxlint severity" in (
+        exceptions.findings
+    )

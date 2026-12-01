@@ -188,10 +188,10 @@ def scope(override: Scope) -> tuple[FrozenList[str], FrozenList[str]]:
 
 
 TOOLING = (
-    "/work/**/*.test.{ts,tsx}",
-    "/work/**/test/**",
-    "/work/**/*.config.{ts,tsx,mts,js,mjs}",
-    "/work/**/vitest.setup.ts",
+    "**/*.test.{ts,tsx}",
+    "**/test/**",
+    "**/*.config.{ts,tsx,mts,js,mjs}",
+    "**/vitest.setup.ts",
 )
 NESTED = FrozenOrderedDict({
     "package.json": named("root"),
@@ -224,17 +224,17 @@ def test_each_package_restricts_imports_in_its_files_alone() -> None:
     scopes = FrozenList(map(scope, overrides(NESTED, *NESTED_FILES)))
     assert scopes == (
         (
-            ("/work/**",),
+            ("**",),
             (
-                "/work/packages/io/**",
-                "/work/packages/io/pure/**",
-                "/work/packages/app/**",
+                "packages/io/**",
+                "packages/io/pure/**",
+                "packages/app/**",
                 *TOOLING,
             ),
         ),
-        (("/work/packages/io/**",), ("/work/packages/io/pure/**", *TOOLING)),
-        (("/work/packages/io/pure/**",), TOOLING),
-        (("/work/packages/app/**",), TOOLING),
+        (("packages/io/**",), ("packages/io/pure/**", *TOOLING)),
+        (("packages/io/pure/**",), TOOLING),
+        (("packages/app/**",), TOOLING),
     )
 
 
@@ -320,7 +320,7 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
     config = required(outcome.writes, OXLINT_CONFIG)
     assert ui_bans(config) == (
         {
-            "files": ["/work/packages/app/**"],
+            "files": ["packages/app/**"],
             "excludeFiles": list(TOOLING),
             "rules": {
                 "no-restricted-globals": [
@@ -359,8 +359,8 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
     )
     config = required(outcome.writes, OXLINT_CONFIG)
     assert FrozenList(map(scope, ui_bans(config))) == (
-        (("/work/a/**",), TOOLING),
-        (("/work/b/**",), TOOLING),
+        (("a/**",), TOOLING),
+        (("b/**",), TOOLING),
     )
 
 
@@ -515,9 +515,9 @@ def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
         texts, *NESTED_FILES, "y.ts", "z.ts", "packages/app/d.ts"
     )
     assert len(layers) == len(NESTED)
-    assert scope(wider) == (("/work/y.ts", "/work/z.ts"), TOOLING)
+    assert scope(wider) == (("y.ts", "z.ts"), TOOLING)
     assert group(wider) == (*CORE_GROUP, "!@w/io", "!@w/io/**")
-    assert scope(excepted) == (("/work/x.ts",), TOOLING)
+    assert scope(excepted) == (("x.ts",), TOOLING)
     assert group(excepted) == (
         *CORE_GROUP,
         "!lodash",
@@ -547,7 +547,7 @@ def test_relative_imports_follow_the_targets_nearest_layer() -> None:
         "exceptions.toml": entry(importer, "purity:lodash"),
     }
     *_, relative = overrides(texts, *NESTED_FILES)
-    assert scope(relative) == (("/work/x.ts",), TOOLING)
+    assert scope(relative) == (("x.ts",), TOOLING)
     assert group(relative) == (
         *CORE_GROUP,
         "!lodash",

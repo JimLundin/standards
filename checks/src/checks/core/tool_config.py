@@ -175,11 +175,11 @@ PYTEST_HOOKS = FrozenOrderedDict({
 })
 
 
-def oxlint_override(project_root: str, entry: ExceptionEntry) -> str:
+def oxlint_override(entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = json.dumps([f"{project_root}/{entry.path}"]), json.dumps(rule)
+    files, key = json.dumps([entry.path]), json.dumps(rule)
 
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
@@ -191,17 +191,34 @@ def file_url(path: str) -> str:
     return f"file:///{drive}{colon}{quote(rest)}"
 
 
+def oxlint_inspection(path: str, shared: str, imports: str) -> Outcome:
+    folder, _, _ = shared.rpartition("/")
+    helper = file_url(f"{folder}/oxlint-inspection.config.mjs")
+    source = (
+        f"{imports}import {{ inspectConfig }} from {json.dumps(helper)};\n\n"
+        f"inspectConfig({json.dumps(path)}, config, standard);\n"
+        "export default config;\n"
+    )
+    wrapper = f"{path}.mjs"
+    return Outcome(
+        FrozenList((wrapper,)), writes=FrozenOrderedDict({wrapper: source})
+    )
+
+
 def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *files = operands(arguments)
-    root = posix(inputs.cwd)
     config = json.dumps(file_url(absolute(path, inputs.cwd)))
-    standard = json.dumps(
-        file_url(absolute(option(arguments, "--standard=") or path, inputs.cwd))
+    shared_path = absolute(option(arguments, "--standard=") or path, inputs.cwd)
+    standard = json.dumps(file_url(shared_path))
+    imports = (
+        f"import config from {config};\nimport standard from {standard};\n"
     )
+    if inspection := option(arguments, "--inspection="):
+        return oxlint_inspection(inspection, shared_path, imports)
+    untyped = " typeAware: false," if "--untyped" in arguments else ""
     options = (
-        "\toptions: { ...config.options, typeAware: false },\n"
-        if "--untyped" in arguments
-        else ""
+        "\toptions: { ...standard.options, ...config.options,"
+        f'{untyped} reportUnusedDisableDirectives: "error" }},\n'
     )
     audit = "--audit" in arguments
     exceptions = (
@@ -217,36 +234,37 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         entries(records(inputs.texts.get(measured, "")))
     )
     overrides = typescript_layers.ui_overrides(
-        root, placed.placements, mounts
-    ) + "".join(oxlint_override(root, entry) for entry in exceptions.entries)
+        placed.placements, mounts
+    ) + "".join(oxlint_override(entry) for entry in exceptions.entries)
     text = (
-        f"import config from {config};\n"
-        f"import standard from {standard};\n\n"
+        f"{imports}\n"
         "const restricted = (rule) =>\n"
         "\t(config.rules?.[rule] ?? standard.rules[rule]).slice(1);\n\n"
         "export default {\n"
-        "\textends: [config],\n"
+        "\t...config,\n"
         f"{options}"
-        f"\toverrides: [\n{overrides}\t],\n"
+        f"\toverrides: [\n\t\t...(config.overrides ?? []),\n{overrides}\t],\n"
         "};\n"
     )
     configs = FrozenOrderedDict({
         OXLINT_AUDIT if audit else OXLINT_CONFIG: text
     })
     imports = typescript_layers.import_overrides(
-        root, placed.placements, exceptions, inputs.texts
+        placed.placements, exceptions, inputs.texts
     )
     if imports:
         excepted = "".join(
-            oxlint_override(root, entry)
+            oxlint_override(entry)
             for entry in exceptions.entries
             if oxlint_rule(entry.rule)
             == f"eslint/{typescript_layers.IMPORT_RULE}"
         )
         configs |= {
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
+                f"import config from {config};\n\n"
                 "export default {\n"
                 '\tcategories: { correctness: "off" },\n'
+                "\tignorePatterns: config.ignorePatterns,\n"
                 f"\toverrides: [\n{imports}{excepted}\t],\n"
                 "};\n"
             )

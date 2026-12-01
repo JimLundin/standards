@@ -179,13 +179,29 @@ oxlint_install() {
 	tool_install oxlint "${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}" "$dependencies"
 }
 
+oxlint_node() {
+	node "$(native "$standards/oxlint-run.config.mjs")" "$(native "$run/oxlint.config.ts")" \
+		"$(native "$install/node_modules/oxlint/bin/oxlint")" "$@"
+}
+
 oxlint() {
-	node "$(native "$install/node_modules/oxlint/bin/oxlint")" "$@"
+	oxlint_node "" "" "$@"
+}
+
+oxlint_prepared() {
+	local generated=$1
+	shift
+	local virtual
+	# Oxlint uses this config path to resolve project globs.
+	virtual=$(native "$(pwd -P)/.standards-${run##*/}.config.mjs")
+	oxlint_node "$virtual" "$(native "$generated")" --config="$virtual" "$@"
 }
 
 oxlint_type_aware() {
+	local command=$1
+	shift
 	if [ ! -f tsconfig.json ]; then
-		OXLINT_TSGOLINT_PATH=$tsgolint oxlint "$@"
+		OXLINT_TSGOLINT_PATH=$tsgolint "$command" "$@"
 		return
 	fi
 
@@ -208,31 +224,33 @@ BASH
 	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
 		STANDARDS_CHECKS_PROJECT=$(native "$home/checks") \
 		STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
-		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") oxlint "$@"
+		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") "$command" "$@"
 }
 
 oxlint_run() {
 	oxlint_install || return 1
-	run=$(mktemp -d "$install/run.XXXXXX")
-	printf '{"type": "module", "imports": {"#standards/oxlint": "./oxlint.config.ts"}}\n' \
-		>"$run/package.json"
-	cp "$standards/oxlint.config.ts" "$run/oxlint.config.ts"
-	mkdir "$run/oxlint-plugins"
-	cp -r "$standards/oxlint-plugins/index.ts" "$standards/oxlint-plugins/rules" "$run/oxlint-plugins/"
+	run=$(mktemp -d "$install/run.XXXXXX") || return 1
+	if ! {
+		printf '{"type": "module"}\n' >"$run/package.json" &&
+			cp "$standards/oxlint.config.ts" "$standards/oxlint-inspection.config.mjs" "$run/" &&
+			mkdir "$run/oxlint-plugins" &&
+			cp -r "$standards/oxlint-plugins/index.ts" "$standards/oxlint-plugins/rules" "$run/oxlint-plugins/"
+	}; then
+		rm -rf "$run"
+		return 1
+	fi
 	oxlint_config=$run/oxlint.config.ts
 	if [ -z "$own" ] && [ -e oxlint.config.ts ]; then
-		mkdir "$run/project"
-		cp oxlint.config.ts "$run/project/oxlint.config.ts"
-		oxlint_config=$run/project/oxlint.config.ts
+		oxlint_config=$PWD/oxlint.config.ts
 	fi
 }
 
 oxlint_audit_report() {
 	local scope=$1 report=$2 config=$3 status=0
 	shift 3
-	oxlint --debug=files --no-error-on-unmatched-pattern --config="$(native "$config")" "$@" >"$scope" ||
+	oxlint_prepared "$config" --debug=files --no-error-on-unmatched-pattern "${scripts[@]}" >"$scope" ||
 		return 1
-	oxlint --format=json --no-error-on-unmatched-pattern --config="$(native "$config")" "$@" >"$report" ||
+	"$@" "$config" --format=json --no-error-on-unmatched-pattern "${scripts[@]}" >"$report" ||
 		status=$?
 	if ((status > 1)); then
 		cat "$report"
@@ -254,12 +272,12 @@ oxlint_audit() {
 		paths+=("--file=$path")
 	done
 	scope=("$(native "$logs/oxlint-audit.json")" "$(native "$logs/oxlint-audit-files")")
-	OXLINT_TSGOLINT_PATH=$tsgolint oxlint_audit_report \
-		"$logs/oxlint-audit-files" "$logs/oxlint-audit.json" "${configs[0]}" "${scripts[@]}" ||
+	oxlint_audit_report "$logs/oxlint-audit-files" "$logs/oxlint-audit.json" \
+		"${configs[0]}" oxlint_type_aware oxlint_prepared ||
 		return 1
 	if [ -n "${configs[1]:-}" ]; then
 		oxlint_audit_report "$logs/oxlint-audit-import-files" "$logs/oxlint-audit-imports.json" \
-			"${configs[1]}" "${scripts[@]}" || return 1
+			"${configs[1]}" oxlint_prepared || return 1
 		scope+=("$(native "$logs/oxlint-audit-imports.json")" "$(native "$logs/oxlint-audit-import-files")")
 	fi
 	if [ "${1:-}" = --untyped ]; then
@@ -294,11 +312,11 @@ oxlint_lint() {
 	fi
 
 	mapfile -t configs <<<"$generated"
-	oxlint_type_aware --format=unix --config="$(native "${configs[0]}")" \
+	oxlint_type_aware oxlint_prepared "${configs[0]}" --format=unix \
 		"${scripts[@]}"
 	status=$?
 	if [ -n "${configs[1]:-}" ]; then
-		oxlint --format=unix --no-error-on-unmatched-pattern --config="$(native "${configs[1]}")" \
+		oxlint_prepared "${configs[1]}" --format=unix --no-error-on-unmatched-pattern \
 			"${scripts[@]}" || import_status=$?
 	fi
 	oxlint_audit "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" \
@@ -310,19 +328,32 @@ oxlint_lint() {
 }
 
 oxlint_policy() {
-	local install run oxlint_config status
+	local install run oxlint_config generated findings status=0
 	local standard=$logs/oxlint.standard.json own_config=$logs/oxlint.project.json
+	local inspection=$logs/oxlint.inspection.json
 	if [ -n "$own" ] || [ ! -e oxlint.config.ts ]; then
 		policy
 		return
 	fi
 	oxlint_run || return 1
-	oxlint --print-config -c "$(native "$run/oxlint.config.ts")" >"$standard" &&
-		oxlint --print-config -c "$(native "$oxlint_config")" >"$own_config"
-	status=$?
+	if ! generated=$(checks oxlint-config "--inspection=$(native "$inspection")" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")"); then
+		printf '%s\n' "$generated"
+		rm -rf "$run"
+		return 1
+	fi
+	oxlint_prepared "$generated" --print-config >"$own_config" &&
+		oxlint --print-config -c "$(native "$run/oxlint.config.ts")" >"$standard" || status=$?
 	rm -rf "$run"
-	((status == 0)) || return "$status"
+	if ((status != 0)); then
+		# The evaluated JS can name invalid settings that Oxlint only reports by value.
+		if [ -f "$inspection" ] &&
+			! findings=$(policy "--resolved=oxlint.config.ts#inspection=$(native "$inspection")"); then
+			printf '%s\n' "$findings"
+		fi
+		return "$status"
+	fi
 	policy "--resolved=oxlint.config.ts=$(native "$own_config")" \
+		"--resolved=oxlint.config.ts#inspection=$(native "$inspection")" \
 		"--resolved=typescript/oxlint.config.ts=$(native "$standard")"
 }
 
