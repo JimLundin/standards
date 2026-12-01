@@ -18,7 +18,7 @@ pinned TS_MEASURE typescript-measure \
 
 versions=(
 	"--tool=format=${pins[OXFMT]}"
-	"--tool=lint=${pins[OXLINT]},${pins[OXLINT_TSGOLINT]},${pins[CLOUDFLARE_OXLINT_CONFIG]}"
+	"--tool=lint=${pins[OXLINT]},${pins[OXLINT_TSGOLINT]},${pins[CLOUDFLARE_OXLINT_CONFIG]},${pins[TYPESCRIPT]},${pins[EFFECT_TSGO]}"
 	"--tool=types=${pins[TYPESCRIPT]},${pins[EFFECT_TSGO]}"
 	"--tool=unused=${pins[KNIP]}"
 	"--tool=unused-tests=${pins[KNIP]}"
@@ -205,18 +205,31 @@ oxlint_type_aware() {
 		return
 	fi
 
-	local launcher=$run/tsgolint
+	local launcher=$run/tsgolint included= resolved=
+	if ! unit_source_available; then
+		included=$logs/compiler-files.txt
+		resolved=$logs/compiler-resolved.json
+		local merged
+		merged=$(native "$logs/tsconfig.json")
+		effect_compiler -p "$merged" --pretty false --listFilesOnly >"$included" &&
+			effect_compiler -p "$merged" --pretty false --showConfig >"$resolved" || {
+			cat "$included" "$resolved" 2>/dev/null
+			return 1
+		}
+		included=$(native "$included")
+		resolved=$(native "$resolved")
+	fi
 	if [[ $tsgolint == *.exe ]]; then
 		launcher+=.cmd
 		cat >"$launcher" <<'CMD'
-@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-overlay "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json | "%STANDARDS_TSGOLINT%" %*
+@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-run "%STANDARDS_TSGOLINT%" "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json "%STANDARDS_COMPILER_FILES%" "%STANDARDS_COMPILER_RESOLVED%" %*
 CMD
 	else
 		cat >"$launcher" <<'BASH'
 #!/usr/bin/env bash
-set -o pipefail
-uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
-	tsgolint-overlay "$STANDARDS_MERGED_TSCONFIG" tsconfig.json | "$STANDARDS_TSGOLINT" "$@"
+exec uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
+	tsgolint-run "$STANDARDS_TSGOLINT" "$STANDARDS_MERGED_TSCONFIG" tsconfig.json \
+	"$STANDARDS_COMPILER_FILES" "$STANDARDS_COMPILER_RESOLVED" "$@"
 BASH
 		chmod +x "$launcher" || return 1
 	fi
@@ -224,6 +237,7 @@ BASH
 	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
 		STANDARDS_CHECKS_PROJECT=$(native "$home/checks") \
 		STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
+		STANDARDS_COMPILER_FILES=$included STANDARDS_COMPILER_RESOLVED=$resolved \
 		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") "$command" "$@"
 }
 
@@ -476,12 +490,16 @@ entry() {
 		measure_inputs_unchanged
 }
 
-effect_types() {
+effect_compiler() {
 	local install dependencies
 	printf -v dependencies '{"@effect/tsgo":"%s","typescript":"%s"}' "${pins[EFFECT_TSGO]}" "${pins[TYPESCRIPT]}"
-	tool_install effect-tsgo "${pins[EFFECT_TSGO]}-${pins[TYPESCRIPT]}" "$dependencies" || return 1
+	tool_install effect-tsgo "${pins[EFFECT_TSGO]}-${pins[TYPESCRIPT]}" "$dependencies" >&2 || return 1
 	node "$(native "$install/node_modules/@effect/tsgo/dist/effect-tsgo.cjs")" \
-		"tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
+		"tsc@${pins[TYPESCRIPT]}" "$@"
+}
+
+effect_types() {
+	effect_compiler -p "$(native "$logs/tsconfig.json")"
 }
 
 exceptions_unit oxlint_policy

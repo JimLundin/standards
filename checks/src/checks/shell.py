@@ -1,10 +1,11 @@
 import sys
 from dataclasses import replace
 from pathlib import Path
+lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks import notes, unused
+from checks import notes, process, unused
 from checks.core.decoding import DecodeError
 from checks.core.exceptions import exceptions_in, mixed_unused
 from checks.core.shell_data import paths, projections, scalar_stream
@@ -101,6 +102,19 @@ def shell_paths(path: str) -> int:
     return 0
 
 
+def tsgolint(arguments: Sequence[str], command: Sequence[str]) -> int:
+    overlay = FrozenList(("tsgolint-overlay", *arguments))
+    try:
+        outcome = run(overlay, gather(overlay))
+    except DecodeError as error:
+        _ = sys.stderr.write(f"tsgolint-overlay: {error}\n")
+        return 1
+    for payload in outcome.lines:
+        if status := process.pipe(payload.encode(), *command):
+            return status
+    return outcome.status
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
     match tuple(arguments):
@@ -108,6 +122,21 @@ def main() -> int:
             return project_shell(kind, path, target)
         case ("shell-fields", "paths", path):
             return shell_paths(path)
+        case (
+            "tsgolint-run",
+            binary,
+            config,
+            original,
+            included,
+            resolved,
+            *flags,
+        ):
+            args = (
+                (config, original, included, resolved)
+                if included
+                else (config, original)
+            )
+            return tsgolint(args, (binary, *flags))
         case _:
             pass
     try:

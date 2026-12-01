@@ -1196,6 +1196,76 @@ export { first, present };
     assert types.findings.count("error TS377001") == 1
 
 
+def test_root_members_take_precedence_over_nearer_compiler_configs(
+    fixtures: Fixtures,
+) -> None:
+    root_source = "packages/core/src/indexed.ts"
+    shared_source = "packages/core/shared/values.ts"
+    separate_source = "packages/core/separate/indexed.ts"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            "tsconfig.json": """{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "paths": { "#values": ["./packages/core/shared/values.ts"] }
+  },
+  "include": ["packages/*/src", "packages/*/main.ts"]
+}
+""",
+            "packages/core/tsconfig.json": """{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": false },
+  "include": ["src", "shared", "separate"]
+}
+""",
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "typescript/no-unnecessary-condition": "error" }'
+            ),
+            "packages/core/src/tsconfig.json": (
+                '{"extends":"../tsconfig.json", "include":["."]}'
+            ),
+            shared_source: """type Values = ReadonlyArray<string>;
+
+const shared = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+
+export type { Values };
+export { shared };
+""",
+            root_source: """import type { Values } from "#values";
+
+const present = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+const first = (values: Values, index: number): string => values[index];
+
+export { first, present };
+""",
+            separate_source: """import type { Values } from "#values";
+
+export const present = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+""",
+        },
+    )
+    run = fixtures.run("commit", project, "--checks=lint,types", "--no-cache")
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert f"{separate_source}:4:3:" in lint.findings
+    assert "typescript(no-unnecessary-condition)" in lint.findings
+    assert f"{root_source}:" not in lint.findings
+    assert f"{shared_source}:" not in lint.findings
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert re.search(
+        rf"{re.escape(root_source)}\(.*error TS2322", types.findings
+    )
+    assert f"{separate_source}(" not in types.findings
+    assert "error TS2307" not in types.findings
+    assert not git(project, "diff", "--name-only")
+
+
 # Typescript/require-await accepts an async function that returns a promise
 # without awaiting it. Eslint's require-await, which doesn't, is off.
 RETURNED = """export const returned = async (
