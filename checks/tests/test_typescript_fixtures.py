@@ -2267,59 +2267,75 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
 
 @pytest.mark.parametrize("extends_ignored_config", (True, False))
 def test_measurement_verification_rejects_unkeyed_config_changes(
-    fixtures: Fixtures, *, extends_ignored_config: bool
+    tmp_path: Path, *, extends_ignored_config: bool
 ) -> None:
-    test = "packages/core/tests/witness.test.ts"
+    test = "packages/core/src/witness.test.ts"
     options_file = "local-options.json"
     nested_config = "packages/core/tsconfig.json"
-    config = '{"include":["packages/*/src","packages/*/main.ts"]}'
-    project = fixtures.project(
-        COMPLIANT,
-        {
-            ".gitignore": f"node_modules/\n/{options_file}\n/{nested_config}\n",
-            "tsconfig.json": (
-                f'{{"extends":"./{options_file}"}}'
-                if extends_ignored_config
-                else config
-            ),
-            test: "export const witness = 1;\n",
-        },
-    )
+    config = {
+        "compilerOptions": {"types": [], "module": "nodenext"},
+        "include": ["packages/core/src"],
+        "exclude": ["**/*.test.ts"],
+    }
+    project = tmp_path / "project"
+    project.mkdir()
+    _ = git(project, "init", "-q")
+    (project / "packages/core/src").mkdir(parents=True)
+    files = {
+        ".gitignore": f"/{options_file}\n/{nested_config}\n",
+        "tsconfig.json": (
+            f'{{"extends":"./{options_file}"}}'
+            if extends_ignored_config
+            else json.dumps(config)
+        ),
+        "packages/core/src/app.ts": "export const data = 1;\n",
+        test: "export const witness = 1;\n",
+    }
+    for path, contents in files.items():
+        _ = (project / path).write_text(contents, newline="\n")
     if extends_ignored_config:
-        _ = (project / options_file).write_text(config, newline="\n")
+        _ = (project / options_file).write_text(json.dumps(config), newline="\n")
+    gate = Fixtures(tmp_path, project)
     flags = ("--checks=api",)
-    initial = fixtures.run("commit", project, *flags)
+    initial = gate.run("commit", project, *flags)
     assert initial.status == 0, initial.failing()
 
+    _ = (project / test).write_text("export const witness = 2;\n", newline="\n")
     if extends_ignored_config:
         _ = (project / options_file).write_text(
-            json.dumps({"include": ["packages/*/src", "packages/*/main.ts", test]}),
+            json.dumps({**config, "exclude": []}),
             newline="\n",
         )
     else:
+        eligible = gate.run("step", project, *flags, "--verify")
+        assert eligible.status == 0, eligible.failing()
         _ = (project / nested_config).write_text(
-            '{"include":["src","tests"]}', newline="\n"
+            '{"include":["src"]}', newline="\n"
         )
-    _ = (project / test).write_text("export const witness = 2;\n", newline="\n")
-    verified = fixtures.run("step", project, *flags, "--verify")
+    verified = gate.run("step", project, *flags, "--verify")
     api = required(verified.units, "api")
     assert api.outcome == "FAIL"
     assert "no recorded pass" in api.summary
 
 
 def test_measurement_does_not_record_a_changed_source_snapshot(
-    fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    project = fixtures.project(
-        COMPLIANT,
-        {
-            "tsconfig.json": '{"include":["packages/*/src","packages/*/main.ts"]}',
-            "packages/core/tests/witness.test.ts": "export const witness = 1;\n",
-        },
+    project = tmp_path / "project"
+    (project / "src").mkdir(parents=True)
+    _ = git(project, "init", "-q")
+    _ = (project / "tsconfig.json").write_text(
+        '{"compilerOptions":{"types":[],"module":"nodenext"},"include":["src"]}',
+        newline="\n",
     )
+    _ = (project / "src/app.ts").write_text("export const data = 1;\n", newline="\n")
+    _ = (project / "witness.test.ts").write_text(
+        "export const witness = 1;\n", newline="\n"
+    )
+    gate = Fixtures(tmp_path, project)
     compiler = shutil.which("typescript-measure")
     assert compiler is not None
-    added = "packages/core/src/late.ts"
+    added = "src/late.ts"
     wrapper = tmp_path / "typescript-measure"
     _ = wrapper.write_text(
         "#!/usr/bin/env bash\n"
@@ -2337,14 +2353,14 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         context.setenv(
             "FIXTURE_LATE_SOURCE", required(UNDATA, "packages/core/src/callback.ts")
         )
-        _ = fixtures.run("commit", project, *flags)
+        _ = gate.run("commit", project, *flags)
     assert (project / added).is_file()
-    verified = fixtures.run("step", project, *flags, "--verify")
+    verified = gate.run("step", project, *flags, "--verify")
     for unit in ("api", "shell", "shell-share", "entry"):
         verdict = required(verified.units, unit)
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert "no recorded pass" in verdict.summary
-    rerun = fixtures.run("commit", project, "--checks=api")
+    rerun = gate.run("commit", project, "--checks=api")
     assert added in required(rerun.units, "api").findings
 
 
