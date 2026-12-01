@@ -18,19 +18,20 @@ INDEX = (
     "100644 a 0\tGLOSSARY.md\0"
     "100644 b 0\tdocs/guide.md\0"
     "100644 c 0\tdocs/figure.svg\0"
-    "100644 d 0\tother.md\0"
+    "100644 d 0\tother/README.md\0"
+    "100644 e 0\tother/GLOSSARY.md\0"
 )
 COMMAND = ("glossary", "index", "docs/")
 
 
-def inputs(markdown: str = "", svg: str = "") -> Inputs:
+def inputs(markdown: str = "", svg: str = "<svg/>") -> Inputs:
     return Inputs(
         FrozenOrderedDict({
             "index": INDEX,
             "GLOSSARY.md": GLOSSARY,
             "docs/guide.md": markdown,
             "docs/figure.svg": svg,
-            "other.md": "The factory.",
+            "other/README.md": "The factory.",
         })
     )
 
@@ -72,10 +73,7 @@ def test_corrected_docs_and_glossary_declarations_pass() -> None:
         "# Factory\n"
         "```\n"
     )
-    assert run(("glossary", "index"), inputs(markdown)).lines == (
-        'other.md:1: "factory"; fix: use "Core"',
-        "Found 1 issues",
-    )
+    assert run(("glossary", "index"), inputs(markdown)).status == 0
     assert run(COMMAND, inputs(markdown)).status == 0
 
 
@@ -112,3 +110,30 @@ def test_svg_locations_follow_multiline_tags() -> None:
             svg='<svg><text>Use the <tspan\n x="1">factory</tspan>.</text></svg>'
         ),
     ).lines == ('figure.svg:2: "factory"; fix: use "Core"', "Found 1 issues")
+
+
+def test_a_shared_glossary_checks_repository_docs_from_a_subproject() -> None:
+    repository = Inputs(
+        FrozenOrderedDict({
+            "index": INDEX + "100644 f 0\tREADME.md\0",
+            "GLOSSARY.md": GLOSSARY,
+            "README.md": "# Factory",
+            "docs/figure.svg": "<svg/>",
+            "other/README.md": "# Factory",
+            "other/GLOSSARY.md": "# Other",
+        })
+    )
+    assert run(COMMAND, repository).lines == (
+        '../README.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_malformed_svg_reports_its_location() -> None:
+    outcome = run(COMMAND, inputs(svg="<svg>\n<text>Factory</svg>"))
+
+    assert outcome.status == 1
+    assert outcome.lines == (
+        "figure.svg:2: invalid SVG XML (mismatched tag)",
+        "Found 1 issues",
+    )
