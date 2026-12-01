@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-module-state": "error" } as const;
@@ -32,28 +32,28 @@ export const all = (): number =>
 `;
 
 describe("no-module-state", () => {
-  it(
+  it.effect(
     "reports a module-level let and var",
     check(bindings, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`]);
     }),
   );
 
-  it(
+  it.effect(
     "reports a module-level mutable collection",
     check(collections, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`, `3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it(
+  it.effect(
     "doesn't report a let inside a function",
     check(local, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it(
+  it.effect(
     "doesn't report a module-level const of a readonly value",
     check(readonly, (found) => {
       expect(found).toStrictEqual([]);

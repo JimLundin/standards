@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = {
@@ -8,7 +8,7 @@ const rules = {
 const check = lintCases(rules);
 
 describe("no-nondeterminism", () => {
-  it(
+  it.effect(
     "reports each nondeterministic global",
     check(
       [
@@ -37,7 +37,7 @@ describe("no-nondeterminism", () => {
     ),
   );
 
-  it(
+  it.effect(
     "doesn't report a local binding named Date or crypto",
     check(
       [

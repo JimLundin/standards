@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/readonly-types": "error" } as const;
 const check = lintCases(rules);
 
 describe("readonly-types", () => {
-  it(
+  it.effect(
     "reports a mutable array, Map or Set in a type position",
     check(
       [
@@ -28,7 +28,7 @@ describe("readonly-types", () => {
     ),
   );
 
-  it(
+  it.effect(
     "doesn't report the readonly forms",
     check(
       [

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-try": "error" } as const;
@@ -21,7 +21,7 @@ export const cleaned = (run: () => number, done: () => void): number => {
 `;
 
 describe("no-try", () => {
-  it(
+  it.effect(
     "reports each try statement, with a catch or a finally",
     check(tried, (found) => {
       expect(found).toStrictEqual(["2 standards(no-try)", "9 standards(no-try)"]);

@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/readonly-members": "error" } as const;
 const check = lintCases(rules);
 
 describe("readonly-members", () => {
-  it(
+  it.effect(
     "reports a mutable class property and interface or type-literal member",
     check(
       [
@@ -29,7 +29,7 @@ describe("readonly-members", () => {
     ),
   );
 
-  it(
+  it.effect(
     "doesn't report readonly members",
     check(
       [

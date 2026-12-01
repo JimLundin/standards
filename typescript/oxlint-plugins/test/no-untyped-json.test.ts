@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rule = "standards/no-untyped-json";
@@ -7,7 +7,7 @@ const check = lintCases(rules);
 const finding = "standards(no-untyped-json)";
 
 describe("no-untyped-json", () => {
-  it(
+  it.effect(
     "reports reading the untyped parser through members and destructuring",
     check(
       [
@@ -28,7 +28,7 @@ describe("no-untyped-json", () => {
 });
 
 describe("request and response bodies", () => {
-  it(
+  it.effect(
     "reports decoding a known request or response as untyped JSON",
     check(
       [
@@ -49,7 +49,7 @@ describe("request and response bodies", () => {
     ),
   );
 
-  it(
+  it.effect(
     "allows schema decoding and unrelated methods",
     check(
       [
@@ -70,7 +70,7 @@ describe("request and response bodies", () => {
 });
 
 describe("untyped parser libraries", () => {
-  it(
+  it.effect(
     "reports parser imports, namespace access, default access and require aliases",
     check(
       [
@@ -100,7 +100,7 @@ describe("untyped parser libraries", () => {
 });
 
 describe("other library exports", () => {
-  it(
+  it.effect(
     "allows other exports and unrelated parser methods",
     check(
       [

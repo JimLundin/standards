@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-plain-class": "error" } as const;
@@ -39,35 +39,35 @@ export class Logger extends Effect.Service<Logger>()("Logger", {}) {}
 `;
 
 describe("no-plain-class", () => {
-  it(
+  it.effect(
     "reports a plain class and a class extending a local class",
     check(plain, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`, `3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it(
+  it.effect(
     "reports a class extending a lookalike not imported from effect",
     check(lookalike, (found) => {
       expect(found).toStrictEqual([`3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it(
+  it.effect(
     "doesn't report a class extending each allowed Effect base",
     check(allowed, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it(
+  it.effect(
     "resolves an aliased or namespace import from effect",
     check(renamed, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it(
+  it.effect(
     "reports a class extending an Effect constructor not allowed",
     check(unlisted, (found) => {
       expect(found).toStrictEqual([`3 ${finding}`, `4 ${finding}`]);

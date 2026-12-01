@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-throw": "error" } as const;
@@ -13,7 +13,7 @@ export const rethrow = (reason: unknown): never => {
 `;
 
 describe("no-throw", () => {
-  it(
+  it.effect(
     "reports each throw statement",
     check(thrown, (found) => {
       expect(found).toStrictEqual(["2 standards(no-throw)", "5 standards(no-throw)"]);

@@ -2,7 +2,7 @@ import type { BadArgument, PlatformError } from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { NodeServices } from "@effect/platform-node";
-import { beforeAll } from "vitest";
+import { beforeAll } from "@effect/vitest";
 
 const Label = Schema.Struct({ span: Schema.Struct({ line: Schema.Finite }) });
 const Diagnostic = Schema.Struct({
@@ -23,7 +23,10 @@ interface Example {
 }
 
 type Finding = typeof Diagnostic.Type;
-type Check = (source: string, assert: (findings: ReadonlyArray<string>) => void) => () => void;
+type Check = (
+  source: string,
+  assert: (findings: ReadonlyArray<string>) => void,
+) => () => Effect.Effect<void>;
 
 const settings = (rules: Rules): string =>
   JSON.stringify({
@@ -84,13 +87,14 @@ export const lintCases = (rules: Rules): Check => {
   return (source, assert) => {
     const name = `example-${sources.length}.ts`;
     sources = [...sources, { name, source }];
-    return () => {
-      const findings = diagnostics
-        .filter(({ filename }) => filename === name)
-        .flatMap(({ code, labels }) => labels.map(({ span }) => [span.line, code] as const))
-        .toSorted(([left], [right]) => left - right)
-        .map(([line, code]) => `${line} ${code}`);
-      assert(findings);
-    };
+    return () =>
+      Effect.sync(() => {
+        const findings = diagnostics
+          .filter(({ filename }) => filename === name)
+          .flatMap(({ code, labels }) => labels.map(({ span }) => [span.line, code] as const))
+          .toSorted(([left], [right]) => left - right)
+          .map(([line, code]) => `${line} ${code}`);
+        assert(findings);
+      });
   };
 };

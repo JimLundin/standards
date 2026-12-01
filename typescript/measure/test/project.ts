@@ -39,17 +39,17 @@ const write = (
 const projectCompiler = Effect.gen(function* open() {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const directory = yield* files.makeTempDirectoryScoped();
-  const modules = yield* path.fromFileUrl(new URL("../node_modules", import.meta.url));
-  yield* files.symlink(modules, path.join(directory, "node_modules"));
-  yield* files.writeFileString(
-    path.join(directory, "tsconfig.json"),
-    '{ "compilerOptions": { "module": "nodenext", "noEmit": true } }\n',
-  );
+  const scratch = yield* path.fromFileUrl(new URL("../.scratch/", import.meta.url));
+  yield* files.makeDirectory(scratch, { recursive: true });
+  const directory = yield* files.makeTempDirectoryScoped({ directory: scratch });
   const compiler = yield* compilerSession(directory);
   return (written: ReadonlyArray<Written>): ReturnType<typeof measure> =>
     Effect.gen(function* measureCase() {
       const project = yield* files.makeTempDirectory({ directory });
+      yield* files.writeFileString(
+        path.join(project, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "noEmit": true } }\n',
+      );
       const map = yield* write(written, project);
       return yield* measure(project, map, Effect.succeed(compiler));
     });
