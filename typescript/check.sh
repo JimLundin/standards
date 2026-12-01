@@ -122,17 +122,33 @@ done < <(project_files)
 
 mapfile -d '' -t scripts < <(project_files '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx')
 
+tool_install() {
+	local tool=$1 pin_key=$2 dependencies=$3 lock lock_hash
+	lock="$standards/$tool-install/package-lock.json"
+	lock_hash=$(sha256sum <"$lock") || return 1
+	install="$(cache_root)/$tool/$pin_key-${lock_hash:0:16}"
+	[ ! -d "$install" ] || return 0
+	(
+		local fresh move_error
+		mkdir -p "${install%/*}" &&
+			fresh=$(mktemp -d "$install.XXXXXX") || return 1
+		trap 'rm -rf -- "$fresh"' EXIT
+		printf '{"name":"standards-%s","private":true,"type":"module","dependencies":%s}\n' \
+			"$tool" "$dependencies" >"$fresh/package.json" &&
+			cp "$lock" "$fresh/package-lock.json" &&
+			npm ci --prefix "$(native "$fresh")" --no-audit --no-fund --loglevel=error || return 1
+		if ! move_error=$(mv -T -n -- "$fresh" "$install" 2>&1) && [ ! -d "$install" ]; then
+			printf '%s\n' "$move_error" >&2
+			return 1
+		fi
+	)
+}
+
 oxlint_install() {
-	local fresh lock=$standards/oxlint-install/package-lock.json
-	install="$(cache_root)/oxlint/${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}-$(sha256sum <"$lock" | cut -c1-16)"
-	[ ! -e "$install/node_modules/oxlint/package.json" ] || return 0
-	mkdir -p "${install%/*}"
-	fresh=$(mktemp -d "$install.XXXXXX")
-	printf '{"name": "standards-oxlint", "private": true, "type": "module", "dependencies": {"oxlint": "%s", "oxlint-tsgolint": "%s", "@cloudflare/oxlint-config": "%s"}}\n' \
-		"${pins[OXLINT]}" "${pins[OXLINT_TSGOLINT]}" "${pins[CLOUDFLARE_OXLINT_CONFIG]}" >"$fresh/package.json"
-	cp "$lock" "$fresh/package-lock.json"
-	npm ci --prefix "$(native "$fresh")" --no-audit --no-fund --loglevel=error || return 1
-	if [ -e "$install" ]; then rm -rf "$fresh"; else mv "$fresh" "$install"; fi
+	local dependencies
+	printf -v dependencies '{"oxlint":"%s","oxlint-tsgolint":"%s","@cloudflare/oxlint-config":"%s"}' \
+		"${pins[OXLINT]}" "${pins[OXLINT_TSGOLINT]}" "${pins[CLOUDFLARE_OXLINT_CONFIG]}"
+	tool_install oxlint "${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}" "$dependencies"
 }
 
 oxlint() {
@@ -207,7 +223,10 @@ oxlint_policy() {
 
 oxfmt_format() {
 	((${#formatted[@]} > 0)) || return 0
-	npx -y "oxfmt@${pins[OXFMT]}" --check --no-error-on-unmatched-pattern \
+	local install dependencies
+	printf -v dependencies '{"oxfmt":"%s"}' "${pins[OXFMT]}"
+	tool_install oxfmt "${pins[OXFMT]}" "$dependencies" || return 1
+	node "$(native "$install/node_modules/oxfmt/bin/oxfmt")" --check --no-error-on-unmatched-pattern \
 		"${oxfmt_config[@]}" "${formatted[@]}"
 }
 
@@ -251,6 +270,14 @@ entry() {
 	measured && checks typescript-entry "$(native "$logs/measure.jsonl")"
 }
 
+effect_types() {
+	local install dependencies
+	printf -v dependencies '{"@effect/tsgo":"%s","typescript":"%s"}' "${pins[EFFECT_TSGO]}" "${pins[TYPESCRIPT]}"
+	tool_install effect-tsgo "${pins[EFFECT_TSGO]}-${pins[TYPESCRIPT]}" "$dependencies" || return 1
+	node "$(native "$install/node_modules/@effect/tsgo/dist/effect-tsgo.cjs")" \
+		"tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
+}
+
 exceptions_unit oxlint_policy
 workflows_unit
 docs_unit doc-links
@@ -260,23 +287,23 @@ unit format "last 'Format issues found in above [0-9]+ files?|All matched files 
 	oxfmt_format
 unit lint "count '\[(Error|Warning)/' problems" \
 	oxlint_lint
-if [ -f tsconfig.json ]; then
 
+if [ -f tsconfig.json ]; then
 	printf '{"extends": ["%s", "%s"], "compilerOptions": {"typeRoots": ["%s"]}}\n' \
 		"$(native "$project/tsconfig.json")" \
 		"$(native "$standards/tsconfig.base.json")" \
 		"$(native "$project/node_modules/@types")" >"$logs/tsconfig.json"
-	unit types "count 'error TS' errors" \
-		npx -y -p "@effect/tsgo@${pins[EFFECT_TSGO]}" \
-		effect-tsgo "tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
+	unit types "count 'error TS' errors" effect_types
 fi
 
 knip_written() {
-	local config
+	local config install dependencies
+	printf -v dependencies '{"knip":"%s"}' "${pins[KNIP]}"
+	tool_install knip "${pins[KNIP]}" "$dependencies" || return 1
 	mkdir -p node_modules/.cache/standards
 	config=$(checks knip-config "$1") || return 1
 	shift
-	npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress \
+	node "$(native "$install/node_modules/knip/bin/knip.js")" --no-progress \
 		"$@" --config "$(native "$config")"
 }
 

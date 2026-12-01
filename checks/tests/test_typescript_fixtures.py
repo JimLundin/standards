@@ -11,7 +11,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 lazy from collections.abc import Mapping
 
@@ -20,6 +22,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.decoding import JsonValue, decode_json
 from checks.core.knip import KnipFields
+from checks.core.units import pins_of
 from checks.core.values import required
 from tests.helpers import STANDARDS
 from tests.test_lib import git
@@ -212,6 +215,58 @@ def test_the_compliant_tree_passes_with_workflows_skipped(
     run = fixtures.check(tier)
     assert_workflows_only_skipped(run)
     assert FrozenList(run.units) == units
+
+
+def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
+    fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shared = Fixtures(tmp_path, fixtures.installed)
+    first = shared.project(COMPLIANT, NO_FILES)
+    second = shared.project(COMPLIANT, NO_FILES)
+    selection = "--checks=format,types,unused,unused-tests"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        runs = (
+            pool.submit(shared.run, "step", first, selection, "--no-cache"),
+            pool.submit(shared.run, "step", second, selection, "--no-cache"),
+        )
+        for run in runs:
+            cold = run.result()
+            assert cold.status == 0, cold.failing()
+
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    for tool, names in (
+        ("oxfmt", ("OXFMT",)),
+        ("effect-tsgo", ("EFFECT_TSGO", "TYPESCRIPT")),
+        ("knip", ("KNIP",)),
+    ):
+        lock = TYPESCRIPT / f"{tool}-install" / "package-lock.json"
+        versions = tuple(required(pins, name) for name in names)
+        digest = sha256(lock.read_bytes()).hexdigest()[:16]
+        key = "-".join((*versions, digest))
+        (install,) = (tmp_path / "cache" / tool).iterdir()
+        assert install.name == key
+        assert FrozenOrderedSet(
+            path.name for path in install.iterdir()
+        ) == FrozenOrderedSet((
+            "node_modules",
+            "package-lock.json",
+            "package.json",
+        ))
+
+    for command in ("npm", "npx"):
+        blocked = tmp_path / command
+        _ = blocked.write_text("#!/usr/bin/env bash\nexit 99\n", newline="\n")
+        blocked.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+
+    warm = shared.run("step", first, selection, "--no-cache")
+    assert warm.status == 0, warm.failing()
+    assert FrozenList(warm.units) == (
+        "format",
+        "types",
+        "unused",
+        "unused-tests",
+    )
 
 
 INDEX = (FIXTURES / COMPLIANT / "packages/core/src/index.ts").read_text()
