@@ -22,20 +22,13 @@ class CompilerError extends Data.TaggedError("CompilerError")<{ readonly cause: 
 const compiled = <Value>(run: () => Value): Effect.Effect<Value, CompilerError> =>
   Effect.try({ catch: (cause) => new CompilerError({ cause }), try: run });
 
-const opened = (
-  project: string,
-  files: ReadonlyArray<string>,
-): Effect.Effect<Snapshot, CompilerError, Scope.Scope> =>
+const compilerSession = (project: string): Effect.Effect<Compiler, CompilerError, Scope.Scope> =>
   Effect.acquireRelease(
     compiled(() => new API({ cwd: project })),
     (compiler: Compiler) =>
       Effect.sync(() => {
         compiler.close();
       }),
-  ).pipe(
-    Effect.flatMap((compiler) =>
-      compiled(() => compiler.updateSnapshot({ openFiles: [...files] })),
-    ),
   );
 
 interface Target {
@@ -64,6 +57,7 @@ const measured = (
 const measure = (
   project: string,
   layers: string,
+  session: Effect.Effect<Compiler, CompilerError, Scope.Scope>,
 ): Effect.Effect<
   ReadonlyArray<string>,
   CompilerError | PlatformError | Schema.SchemaError,
@@ -78,12 +72,13 @@ const measure = (
       file: path.resolve(project, relative),
       placement: { layer, path: relative, root: folder },
     }));
-    const snapshot = yield* opened(
-      project,
-      targets.map(({ file }) => file),
-    );
-    const api = apiReader();
-    return targets.flatMap((target) => measured(api, snapshot, target));
+    const compiler = yield* session;
+    const files = targets.map(({ file }) => file);
+    return yield* compiled(() => {
+      using snapshot = compiler.updateSnapshot({ openFiles: files });
+      const api = apiReader();
+      return targets.flatMap((target) => measured(api, snapshot, target));
+    });
   }).pipe(Effect.scoped);
 
-export { measure };
+export { compilerSession, measure };

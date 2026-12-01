@@ -2,8 +2,8 @@
 import { Argument, Command } from "effect/cli";
 import { Console, Effect } from "effect";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { compilerSession, measure } from "./src/measure.ts";
 import manifest from "./package.json" with { type: "json" };
-import { measure } from "./src/measure.ts";
 
 const command = Command.make(
   "typescript-measure",
@@ -12,7 +12,9 @@ const command = Command.make(
     layers: Argument.File("layers", { mustExist: true }),
   },
   ({ directory, layers }) =>
-    Effect.flatMap(measure(directory, layers), (lines) => Console.log(lines.join("\n"))),
+    Effect.flatMap(measure(directory, layers, compilerSession(directory)), (lines) =>
+      Console.log(lines.join("\n")),
+    ),
 );
 
 NodeRuntime.runMain(
