@@ -30,10 +30,8 @@ from tests.test_lib import git
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
-# The standard's config files that a project copies to its root. Oxlint's
-# type-aware rules read the tsconfig.json there, which extends the
-# standard's. Oxlint, knip and vitest run on the standard's configs, as in a
-# project without its own.
+# The standard's config files that a project copies to its root. Oxlint,
+# knip and vitest run on the standard's configs, as in a project without its own.
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
@@ -1136,6 +1134,40 @@ def test_a_floating_effect_or_a_type_error_fails_types(
     assert types.outcome == "FAIL"
     assert f"{path}(" in types.findings
     assert diagnostic in types.findings
+
+
+def test_lint_and_types_use_the_standard_compiler_options(
+    fixtures: Fixtures,
+) -> None:
+    source = "packages/core/src/indexed.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint,types",
+        files={
+            "tsconfig.json": """{
+  // The project compiler option is overridden by the standard's config.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": false },
+  "include": ["packages/*/src", "packages/*/main.ts"],
+}
+""",
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "typescript/no-unnecessary-condition": "error" }'
+            ),
+            source: """const present = (values: ReadonlyArray<string>, index: number): boolean =>
+  values[index] !== undefined;
+const first = (values: ReadonlyArray<string>, index: number): string => values[index];
+export { first, present };
+""",
+            "packages/shell/src/floating.ts": FLOATING,
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert re.search(rf"{re.escape(source)}\(.*error TS2322", types.findings)
+    assert types.findings.count("error TS377001") == 1
 
 
 # Typescript/require-await accepts an async function that returns a promise
