@@ -7,6 +7,7 @@ from checks.core.decoding import DecodeError, decode_json
 type UnitRecord = (
     tuple[Literal["unit"], str, str, str]
     | tuple[Literal["package"], str]
+    | tuple[Literal["format-file"], str, str]
     | tuple[Literal["suite"], str, str]
     | tuple[Literal["problem"], str]
 )
@@ -32,7 +33,9 @@ def scalar_stream(values: FrozenList[str]) -> bytes:
     return "".join(f"{value}\0" for value in values).encode()
 
 
-def unit_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
+def unit_columns(
+    records: FrozenList[UnitRecord],
+) -> FrozenOrderedDict[str, FrozenList[str]]:
     checks: list[str] = []
     scopes: list[str] = []
     keys: list[str] = []
@@ -40,7 +43,7 @@ def unit_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
     suite_names: list[str] = []
     suite_commands: list[str] = []
     problems: list[str] = []
-    for record in unit_records(text):
+    for record in records:
         match record:
             case ("unit", check, scope, key):
                 checks.append(check)
@@ -53,6 +56,8 @@ def unit_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
                 suite_commands.append(command)
             case ("problem", problem):
                 problems.append(problem)
+            case ("format-file", _, _):
+                pass
     return FrozenOrderedDict({
         "checks": FrozenList(checks),
         "scopes": FrozenList(scopes),
@@ -61,6 +66,24 @@ def unit_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
         "suite-names": FrozenList(suite_names),
         "suite-commands": FrozenList(suite_commands),
         "problems": FrozenList(problems),
+    })
+
+
+def format_columns(
+    records: FrozenList[UnitRecord],
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    files: list[str] = []
+    scopes: list[str] = []
+    for record in records:
+        match record:
+            case ("format-file", path, scope):
+                files.append(path)
+                scopes.append(scope)
+            case _:
+                pass
+    return FrozenOrderedDict({
+        "format-files": FrozenList(files),
+        "format-scopes": FrozenList(scopes),
     })
 
 
@@ -78,7 +101,8 @@ def side_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
 def projections(kind: str, text: str) -> FrozenOrderedDict[str, bytes]:
     match kind:
         case "units":
-            columns = unit_columns(text)
+            records = unit_records(text)
+            columns = unit_columns(records) | format_columns(records)
         case "sides":
             columns = side_columns(text)
         case _:

@@ -71,8 +71,23 @@ if [[ -v STANDARDS_TYPESCRIPT_GENERATED ]]; then
 	}
 fi
 
+format_scope=()
+if [ -z "$own" ]; then
+	format_scope=(--typescript-format)
+fi
+
+unit_key_option() {
+	local fingerprint
+	local -a configs=()
+	[ ! -e .oxfmtrc.json ] || configs+=(.oxfmtrc.json)
+	[ ! -e .oxfmtrc.jsonc ] || configs+=(.oxfmtrc.jsonc)
+	((${#configs[@]} > 0)) || return 0
+	fingerprint=$(sha256sum -- "${configs[@]}" | sha256sum) || return 1
+	printf '%s\n' "--format-config-key=${fingerprint%% *}"
+}
+
 scan_versions
-units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
+units "--toolchain=$(node --version 2>&1)" "${versions[@]}" "${format_scope[@]}" \
 	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume || {
 	finish
 	exit "$?"
@@ -102,23 +117,6 @@ project_files() {
 if [ -n "$own" ]; then
 	mapfile -d '' -t tracked < <(project_files)
 fi
-
-oxfmt_config=()
-if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
-	oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
-fi
-formatted=()
-while IFS= read -r -d '' file; do
-	case $file in
-	package-lock.json | */package-lock.json | \
-		npm-shrinkwrap.json | */npm-shrinkwrap.json | \
-		pnpm-lock.yaml | */pnpm-lock.yaml | \
-		yarn.lock | */yarn.lock | \
-		bun.lock | */bun.lock | \
-		bun.lockb | */bun.lockb) ;;
-	*) formatted+=("$file") ;;
-	esac
-done < <(project_files)
 
 mapfile -d '' -t scripts < <(project_files '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx')
 
@@ -221,13 +219,59 @@ oxlint_policy() {
 		"--resolved=typescript/oxlint.config.ts=$(native "$standard")"
 }
 
+format_files() {
+	local file
+	while IFS= read -r -d '' file; do
+		case $file in
+		package-lock.json | */package-lock.json | \
+			npm-shrinkwrap.json | */npm-shrinkwrap.json | \
+			pnpm-lock.yaml | */pnpm-lock.yaml | \
+			yarn.lock | */yarn.lock | \
+			bun.lock | */bun.lock | \
+			bun.lockb | */bun.lockb) ;;
+		*) printf '%s\0' "$file" ;;
+		esac
+	done < <(project_files)
+}
+
 oxfmt_format() {
-	((${#formatted[@]} > 0)) || return 0
+	(($# > 0)) || return 0
 	local install dependencies
+	local -a oxfmt_config=()
+	if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
+		oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
+	fi
 	printf -v dependencies '{"oxfmt":"%s"}' "${pins[OXFMT]}"
 	tool_install oxfmt "${pins[OXFMT]}" "$dependencies" || return 1
 	node "$(native "$install/node_modules/oxfmt/bin/oxfmt")" --check --no-error-on-unmatched-pattern \
-		"${oxfmt_config[@]}" "${formatted[@]}"
+		"${oxfmt_config[@]}" "$@"
+}
+
+oxfmt_selected() {
+	local file index owner
+	local -a files=() paths=() scopes=()
+	local -A owners=() wanted=()
+	mapfile -d '' -t paths <"$logs/units/format-files"
+	mapfile -d '' -t scopes <"$logs/units/format-scopes"
+	for index in "${!paths[@]}"; do
+		owners["${paths[index]}"]=${scopes[index]}
+	done
+	for owner in "${selected[@]}"; do
+		wanted["$owner"]=1
+	done
+	while IFS= read -r -d '' file; do
+		owner=${owners["$file"]:-}
+		if [ -z "$owner" ] || [ -n "${wanted["$owner"]:-}" ]; then
+			files+=("$file")
+		fi
+	done < <(format_files)
+	oxfmt_format "${files[@]}"
+}
+
+oxfmt_project() {
+	local -a files=()
+	mapfile -d '' -t files < <(format_files)
+	oxfmt_format "${files[@]}"
 }
 
 cached_output() {
@@ -283,8 +327,12 @@ workflows_unit
 docs_unit doc-links
 docs_unit glossary
 mode_unit
-unit format "last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'" \
-	oxfmt_format
+format_summary="last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'"
+if [ -n "$keyed" ] && ((${#members[@]} > 0)); then
+	batch format "$format_summary" oxfmt_selected "${members[@]}"
+else
+	unit format "$format_summary" oxfmt_project
+fi
 unit lint "count '\[(Error|Warning)/' problems" \
 	oxlint_lint
 

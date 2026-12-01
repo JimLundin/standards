@@ -351,6 +351,10 @@ unit_input_key() {
 	return 0
 }
 
+unit_key_option() {
+	return 0
+}
+
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
 	local index problem status=0 initial=${1:-} links_key
@@ -363,6 +367,11 @@ rekey() {
 	}
 	if ! input_key=$(unit_input_key); then
 		failing units "could not fingerprint generated inputs; fix: regenerate the inputs"
+		keyed=
+		return 1
+	fi
+	if ! key_option=$(unit_key_option); then
+		failing units "could not fingerprint the check configuration"
 		keyed=
 		return 1
 	fi
@@ -401,7 +410,7 @@ rekey() {
 	fi
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" "--input-key=$input_key" \
-		"${unit_arguments[@]}" "${links_args[@]}" "${mode_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+		"${unit_arguments[@]}" ${key_option:+"$key_option"} "${links_args[@]}" "${mode_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
 	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
 		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
@@ -414,8 +423,8 @@ rekey() {
 	for index in "${!check_names[@]}"; do
 		keys["${check_names[index]} ${scopes[index]}"]=${unit_keys[index]}
 	done
+	mapfile -d '' -t members <"$logs/units/packages"
 	if [ -n "$initial" ]; then
-		mapfile -d '' -t members <"$logs/units/packages"
 		mapfile -d '' -t suite_names <"$logs/units/suite-names"
 		mapfile -d '' -t suite_commands <"$logs/units/suite-commands"
 		mapfile -d '' -t problems <"$logs/units/problems"
@@ -457,7 +466,7 @@ unproven() {
 # project or the standards changed while it ran, the keys are taken afresh,
 # and only scopes whose key still matches are recorded.
 remember() {
-	local check=$1 scope key mode_now current_input
+	local check=$1 scope key mode_now current_input current_option
 	local -a passes=()
 	shift
 	[ -n "$keyed" ] && (($# > 0)) || return 0
@@ -470,7 +479,12 @@ remember() {
 		keyed=
 		return 1
 	fi
-	if [ "$current_input" != "$input_key" ] ||
+	if ! current_option=$(unit_key_option); then
+		failing units "could not fingerprint the check configuration"
+		keyed=
+		return 1
+	fi
+	if [ "$current_input" != "$input_key" ] || [ "$current_option" != "$key_option" ] ||
 		! listing "$logs/listing-now" || ! cmp -s "$logs/listing" "$logs/listing-now" ||
 		[ "$(tree_of "$home")" != "$standards_tree" ]; then
 		rekey
@@ -518,7 +532,7 @@ unit() {
 # and the unrecorded packages without one are recorded. Listing the
 # affected packages, they are noted and nothing runs.
 batch() {
-	local check=$1 summary=$2 run=$3 scope status=0
+	local check=$1 summary=$2 run=$3 scope
 	local -a passing
 	shift 3
 	selected=()
@@ -542,13 +556,15 @@ batch() {
 	unproven "$check" "$check" "${selected[@]}" && return
 	step "$check" "$summary" "$run"
 	case $outcome in
-	skip) return ;;
-	FAIL) status=1 ;;
+	ok | flaky) remember "$check" "${selected[@]}" ;;
+	FAIL)
+		[ -f "$logs/metadata.json" ] || return 0
+		mapfile -t passing < <(checks passed "$check" 1 "$(native "$logs/$check.log")" \
+			"$(native "$logs/metadata.json")" "--artifacts=$(native "$logs/$check.jsonl")" \
+			"${selected[@]}")
+		remember "$check" "${passing[@]}"
+		;;
 	esac
-	mapfile -t passing < <(checks passed "$check" "$status" "$(native "$logs/$check.log")" \
-		"$(native "$logs/metadata.json")" "--artifacts=$(native "$logs/$check.jsonl")" \
-		"${selected[@]}")
-	remember "$check" "${passing[@]}"
 }
 
 # A suite runs with the pinned Python first on PATH, so its python3 is the

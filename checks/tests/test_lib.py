@@ -1341,3 +1341,112 @@ exec bash "$STANDARDS/typescript/check.sh" "$@"
     assert outcome(run, "test") == (
         f"ok Tests 12 passed | 1 skipped; slowest tests: {tests}",
     )
+
+
+def test_typescript_format_reuses_an_upstream_workspace_pass(
+    workspace: Workspace,
+) -> None:
+    project = workspace.project
+    (project / "checks.toml").unlink()
+    _ = (workspace.root / "driver.sh").write_text("""\
+npm() { return 0; }
+node() {
+    if [ "$1" = --version ]; then
+        echo "v$NODE_PIN"
+        return
+    fi
+    [[ $1 = */node_modules/oxfmt/bin/oxfmt ]] || return 2
+    shift
+    printf '%s\\n' "$@" >"$MARKER"
+    [ -z "${FORMAT_FAIL:-}" ] || return 1
+    [ -z "${FORMAT_ADD_CONFIG:-}" ] || printf '{}\n' >.oxfmtrc.json
+    [ -z "${FORMAT_REWRITE:-}" ] || echo '// rewritten during format' >>"$FORMAT_REWRITE"
+    echo "All matched files use the correct format"
+}
+export -f node npm
+exec bash "$STANDARDS/typescript/check.sh" "$@"
+""")
+    write(
+        project,
+        {
+            ".gitignore": ".oxfmtrc.json\n",
+            "package.json": '{"workspaces":["packages/*","packages/ui/widgets"]}',
+            "packages/core/package.json": '{"name":"@fixture/core"}',
+            "packages/core/index.ts": "export const upstream = 1;\n",
+            "packages/ui/package.json": '{"name":"@fixture/ui"}',
+            "packages/ui/index.ts": "export const leaf = 1;\n",
+            "packages/ui/widgets/package.json": '{"name":"@fixture/widgets"}',
+            "packages/ui/widgets/index.ts": "export const widget = 1;\n",
+            "index.ts": "export const root = 1;\n",
+        },
+    )
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    node = f"NODE_PIN={required(pins, 'NODE')}"
+    marker = workspace.root / "marker"
+
+    def gate(*arguments: str, more: Sequence[str] = ()) -> Run:
+        return workspace.run(
+            "commit", "--checks=format", *arguments, more=(node, *more)
+        )
+
+    first = gate()
+    assert first.status == 0, (first.lines, first.errors)
+    assert all(
+        file in marker.read_text().splitlines()
+        for file in (
+            "index.ts",
+            "packages/core/index.ts",
+            "packages/ui/index.ts",
+        )
+    )
+    _ = (project / "packages/ui/index.ts").write_text(
+        "export const leaf = 2;\n"
+    )
+    assert gate("--affected").lines == ("packages/ui",)
+    verify = gate("--verify")
+    assert verify.status == 1
+    assert tuple(
+        line.split()[:3] for line in verify.lines if line.startswith("missing ")
+    ) == (["missing", "packages/ui", "format"],)
+    assert gate(more=("FORMAT_FAIL=1",)).status == 1
+    assert gate("--affected").lines == ("packages/ui",)
+    assert (
+        gate(
+            more=(f"FORMAT_REWRITE={project / 'packages/ui/index.ts'}",)
+        ).status
+        == 0
+    )
+    assert gate("--affected").lines == ("packages/ui",)
+    assert gate().status == 0
+    assert tuple(
+        path for path in marker.read_text().splitlines() if path.endswith(".ts")
+    ) == ("packages/ui/index.ts",)
+    assert gate("--verify").status == 0
+
+    for file in ("packages/ui/.editorconfig", "packages/ui/styles.css"):
+        _ = (project / file).write_text("\n")
+        assert gate("--affected").lines == (
+            ".",
+            "packages/core",
+            "packages/ui",
+            "packages/ui/widgets",
+        )
+        assert gate().status == 0
+
+    _ = (project / "packages/ui/index.ts").write_text(
+        "export const leaf = 3;\n"
+    )
+    assert gate(more=("FORMAT_ADD_CONFIG=1",)).status == 0
+    fallback = gate("--verify")
+    assert tuple(
+        line.split()[:3]
+        for line in fallback.lines
+        if line.startswith("missing ")
+    ) == (["missing", ".", "format"],)
+    assert gate().status == 0
+    assert not any(
+        arg.startswith("--config=") for arg in marker.read_text().splitlines()
+    )
+    assert gate("--verify").status == 0
+    _ = (project / ".oxfmtrc.json").write_text('{"semi":false}')
+    assert gate("--verify").status == 1

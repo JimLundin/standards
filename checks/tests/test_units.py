@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -662,3 +662,37 @@ def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
 def test_a_record_requires_a_path(record: str) -> None:
     with pytest.raises(ValueError, match="Git index record has no path"):
         _ = parse_record(record)
+
+
+@pytest.mark.parametrize(
+    ("path", "manifest", "patterns"),
+    [
+        ("packages/.internal/package.json", '{"name":"ui"}', ["packages/*"]),
+        ("packages/node_modules/package.json", '{"name":"ui"}', ["packages/*"]),
+        ("packages/ui/package.json", '{"name":"core"}', ["packages/*"]),
+        ("packages/ui/package.json", '{"name":42}', ["packages/*"]),
+        ("packages/ui/package.json", "invalid", ["packages/*"]),
+        ("packages/ui/package.json", '{"name":"ui"}', ["packages/**"]),
+    ],
+)
+def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
+    path: str, manifest: str, patterns: Sequence[str]
+) -> None:
+    texts = FrozenOrderedDict({
+        "package.json": json.dumps({"workspaces": patterns}),
+        "packages/core/package.json": '{"name":"core"}',
+        path: manifest,
+    })
+    index = listing(FrozenOrderedDict((file, "a1") for file in texts))
+    result = run(
+        (
+            "typescript",
+            "commit",
+            "index",
+            "--project=format",
+            "--typescript-format",
+        ),
+        Inputs(texts | {"index": index}),
+    )
+    assert result.status == 0
+    assert tuple(keyed_from(result)) == ("format .",)
