@@ -139,10 +139,12 @@ import standard from "file:///std/oxlint.config.ts";
     + RESTRICTED
     + """
 export default {
-	extends: [config],
+	...config,
+	options: { ...standard.options, ...config.options, reportUnusedDisableDirectives: "error" },
 	overrides: [
-		{ files: ["/work/src/b.ts"], rules: { "eslint/no-bitwise": "off" } },
-		{ files: ["/work/**/*.test.ts"], rules: { "typescript/no-floating-promises": "off" } },
+		...(config.overrides ?? []),
+		{ files: ["src/b.ts"], rules: { "eslint/no-bitwise": "off" } },
+		{ files: ["**/*.test.ts"], rules: { "typescript/no-floating-promises": "off" } },
 	],
 };
 """
@@ -175,16 +177,16 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
     )
     (config,) = outcome.writes.values()
     assert (
-        '{ files: ["/work/a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
+        '{ files: ["a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
         in config
     )
     assert (
-        '{ files: ["/work/b.ts"], rules: { "@scope/plugin/a-rule": "off" } },'
+        '{ files: ["b.ts"], rules: { "@scope/plugin/a-rule": "off" } },'
         in config
     )
 
 
-def test_oxlint_config_anchors_globs_at_a_windows_project_root() -> None:
+def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
     texts = {"exceptions.toml": entry("*.ts", "lint/eslint/no-var")}
     outcome = run(
         ("oxlint-config", "conf/oxlint.config.ts"),
@@ -194,10 +196,7 @@ def test_oxlint_config_anchors_globs_at_a_windows_project_root() -> None:
     assert (
         'import config from "file:///C:/work/conf/oxlint.config.ts";' in config
     )
-    assert (
-        '{ files: ["C:/work/*.ts"], rules: { "eslint/no-var": "off" } },'
-        in config
-    )
+    assert '{ files: ["*.ts"], rules: { "eslint/no-var": "off" } },' in config
 
 
 def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
@@ -238,9 +237,10 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
         'import standard from "file:///std/oxlint.config.ts";\n\n'
         f"{RESTRICTED}\n"
         "export default {\n"
-        "\textends: [config],\n"
-        "\toptions: { ...config.options, typeAware: false },\n"
-        "\toverrides: [\n\t],\n"
+        "\t...config,\n"
+        "\toptions: { ...standard.options, ...config.options,"
+        ' typeAware: false, reportUnusedDisableDirectives: "error" },\n'
+        "\toverrides: [\n\t\t...(config.overrides ?? []),\n\t],\n"
         "};\n"
     )
 
@@ -253,7 +253,7 @@ def test_oxlint_config_turns_a_standards_plugin_rule_off() -> None:
         ("oxlint-config", "/std/oxlint.config.ts"), inputs(texts, cwd="/work")
     )
     (config,) = outcome.writes.values()
-    override = '{ files: ["/work/src/a.ts"], rules: { "standards/no-module-state": "off" } },'
+    override = '{ files: ["src/a.ts"], rules: { "standards/no-module-state": "off" } },'
     assert override in config
 
 
