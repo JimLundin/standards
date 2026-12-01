@@ -197,3 +197,19 @@ def test_every_core_library_is_named() -> None:
     assert run(("m.json", "d.jsonl"), inputs(texts)).lines == (
         "no_std: core wire",
     )
+
+
+def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
+    texts = {
+        "m.json": METADATA,
+        "d.jsonl": "",
+        CORE_ROOT: CLEAN,
+        "exceptions.toml": entry("core/**/*.rs", "box"),
+    }
+    completed = run((*ARGUMENTS, "--completed"), inputs(texts))
+    first, *_ = completed.lines
+    assert completed.status == 1
+    assert "exceptions.toml (core/**/*.rs, box)" in first
+    assert run(ARGUMENTS, inputs(texts)).status == 0
+    texts |= {"d.jsonl": diagnostic("use of a disallowed type `alloc::rc::Rc`")}
+    assert run((*ARGUMENTS, "--completed"), inputs(texts)).status == 0

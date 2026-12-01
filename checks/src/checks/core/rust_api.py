@@ -14,7 +14,16 @@ from checks.core.rustdoc import (
     UnsupportedFormat,
     read_crate,
 )
-from checks.core.values import Inputs, Outcome, Request, posix, summarized
+from checks.core.stale import Finding as ExceptionFinding
+from checks.core.stale import stale_issues
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    operands,
+    posix,
+    summarized,
+)
 
 ALLOWED = FrozenOrderedSet((
     "core::borrow::Borrow",
@@ -49,6 +58,7 @@ class Finding:
     path: str
     line: int
     message: str = ""
+    rule: str = ""
 
 
 def problems(item: Item, crate: Crate) -> Iterator[str]:
@@ -79,7 +89,7 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
     for item in crate.items:
         for message in dict.fromkeys(problems(item, crate)):
             yield Finding(
-                item.path, item.line, f"`{item.name}` {message}{ONLY_DATA}"
+                item.path, item.line, f"`{item.name}` {message}{ONLY_DATA}", API
             )
 
 
@@ -99,7 +109,7 @@ def documents(
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    metadata_path, *packages = arguments
+    metadata_path, *packages = operands(arguments)
     if metadata_path not in inputs.texts:
         return Request(FrozenList((EXCEPTIONS, metadata_path)))
     metadata = read_metadata(inputs.texts.get(metadata_path))
@@ -110,12 +120,29 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
-    metadata_path, *packages = arguments
+    metadata_path, *packages = operands(arguments)
     metadata = read_metadata(inputs.texts.get(metadata_path))
-    findings = FrozenOrderedSet(
-        finding
+    crates = FrozenList(
+        read_crate(inputs.texts.get(document))
         for document in documents(metadata, packages)
-        for finding in crate_findings(read_crate(inputs.texts.get(document)))
+    )
+    findings = FrozenOrderedSet(
+        finding for crate in crates for finding in crate_findings(crate)
+    )
+    stale = (
+        stale_issues(
+            FrozenList(
+                entry for entry in exceptions.entries if entry.rule == API
+            ),
+            FrozenList(
+                ExceptionFinding(finding.path, finding.rule)
+                for finding in findings
+            ),
+        )
+        if "--completed" in arguments
+        and crates
+        and all(isinstance(crate, Crate) for crate in crates)
+        else FrozenList()
     )
     return summarized(
         FrozenList(
@@ -123,6 +150,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             for finding in sorted(
                 findings, key=lambda f: (f.path, f.line, f.message)
             )
-            if not exceptions.covers(API, finding.path)
+            if not exceptions.covers(finding.rule, finding.path)
         )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
     )

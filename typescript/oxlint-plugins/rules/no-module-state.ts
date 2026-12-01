@@ -1,7 +1,7 @@
 import type { Context, ESTree, Rule } from "@oxlint/plugins";
 import { collections } from "./collections.ts";
 
-const readonlyTypes: ReadonlySet<string> = new Set([
+const readonlyTypes: ReadonlySet<unknown> = new Set<string>([
   "Readonly",
   "ReadonlyArray",
   "ReadonlyMap",
@@ -15,10 +15,10 @@ const atModuleLevel = (context: Context, node: ESTree.Node): boolean => {
 
 interface PossiblyNamed {
   readonly type: string;
-  readonly name?: string;
+  readonly name?: unknown;
 }
 
-const identifierName = ({ name }: PossiblyNamed): string => name ?? "";
+const identifierName = ({ name }: PossiblyNamed): unknown => name;
 
 const isReadonlyType = (annotation: ESTree.TSTypeAnnotation | null | undefined): boolean => {
   const type = annotation?.typeAnnotation;

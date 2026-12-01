@@ -17,13 +17,16 @@ from checks.core.cargo import (
     relative,
 )
 from checks.core.clippy import KEEP_PLAIN, POINTERS
-from checks.core.exceptions import BOX, EXCEPTIONS, Exceptions, exceptions_in
+from checks.core.exceptions import BOX, EXCEPTIONS, exceptions_in
 from checks.core.rust_api import Finding
+from checks.core.stale import Finding as ExceptionFinding
+from checks.core.stale import stale_issues
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
     normalized,
+    operands,
     summarized,
     text,
 )
@@ -131,10 +134,7 @@ def sourceless_at_target_root(where: Finding, target_root: str) -> Finding:
 
 
 def diagnostic_finding(
-    record: CompilerMessage,
-    sources: Sequence[str],
-    root: str,
-    exceptions: Exceptions,
+    record: CompilerMessage, sources: Sequence[str], root: str
 ) -> Finding | None:
     message = record.message
     where = primary(message, root)
@@ -148,30 +148,26 @@ def diagnostic_finding(
         )
     pointer = pointer_of(message)
     source = normalized(target)
-    if (
-        not pointer
-        or source not in sources
-        or exceptions.covers(BOX, where.path)
-    ):
+    if not pointer or source not in sources:
         return None
-    return replace(where, message=f"uses `{pointer}`; fix: {NO_POINTER}")
+    return replace(
+        where, message=f"uses `{pointer}`; fix: {NO_POINTER}", rule=BOX
+    )
 
 
 def diagnostic_findings(
-    text: str, found: Sequence[Library], root: str, exceptions: Exceptions
+    text: str, found: Sequence[Library], root: str
 ) -> Iterator[Finding]:
     sources = FrozenList(library.source for library in found)
     for record in cargo_records(text.splitlines()):
         if not isinstance(record, CompilerMessage):
             continue
-        if (
-            finding := diagnostic_finding(record, sources, root, exceptions)
-        ) is not None:
+        if (finding := diagnostic_finding(record, sources, root)) is not None:
             yield finding
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    metadata_path, diagnostics, *files = arguments
+    metadata_path, diagnostics, *files = operands(arguments)
     fixed = FrozenList((EXCEPTIONS, metadata_path, diagnostics))
     if metadata_path not in inputs.texts:
         return Request(fixed)
@@ -183,15 +179,29 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    metadata_path, diagnostics, *files = arguments
+    metadata_path, diagnostics, *files = operands(arguments)
     metadata = read_metadata(inputs.texts.get(metadata_path))
     found = libraries(metadata)
     root = metadata.root
-    findings = (
+    exceptions = exceptions_in(inputs)
+    findings = FrozenList((
         *source_findings(found, files, inputs.texts),
-        *diagnostic_findings(
-            text(inputs.texts, diagnostics), found, root, exceptions_in(inputs)
-        ),
+        *diagnostic_findings(text(inputs.texts, diagnostics), found, root),
+    ))
+    pointers = FrozenList(
+        ExceptionFinding(finding.path, BOX)
+        for finding in findings
+        if finding.rule == BOX
+    )
+    stale = (
+        stale_issues(
+            FrozenList(
+                entry for entry in exceptions.entries if entry.rule == BOX
+            ),
+            pointers,
+        )
+        if "--completed" in arguments and diagnostics in inputs.texts
+        else FrozenList()
     )
     names = " ".join(dict.fromkeys(library.name for library in found))
     return summarized(
@@ -201,6 +211,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 dict.fromkeys(findings),
                 key=lambda f: (f.path, f.line, f.message),
             )
-        ),
+            if not exceptions.covers(finding.rule, finding.path)
+        )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale),
         f"no_std: {names}" if names else "no libraries",
     )

@@ -1,19 +1,32 @@
-import type { Checker, NodeHandle, Project, Type } from "typescript/unstable/sync";
-import type { Kind, Syntax } from "@standards/measure-core";
-import type { CallExpression, Node, SourceFile } from "typescript/unstable/ast";
+import type {
+  CallExpression,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from "typescript/unstable/ast";
+import type { Checker, NodeHandle, Project } from "typescript/unstable/sync";
+import type { Kind, Location, Syntax } from "@standards/measure-core";
+import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
+import { Option, pipe } from "effect";
+import {
+  constantStart,
+  hasFlag,
+  isMountReceiver,
+  isRuntimeModule,
+  syntaxNode,
+} from "@standards/measure-core";
 import {
   isCallExpression,
   isIdentifier,
   isImportDeclaration,
-  isStringLiteral,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isStringLiteral,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { SignatureKind } from "typescript/unstable/sync";
-import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
-import { syntaxNode } from "@standards/measure-core";
 
+const EMPTY = 0;
 const LINE_BASE = 1;
 const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ImportClause,
@@ -25,7 +38,6 @@ const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
   [SyntaxKind.ArrowFunction, "closure"],
   [SyntaxKind.BarBarToken, "or"],
   [SyntaxKind.BinaryExpression, "binary"],
-  [SyntaxKind.CallExpression, "call"],
   [SyntaxKind.CaseBlock, "cases"],
   [SyntaxKind.CaseClause, "case"],
   [SyntaxKind.ClassDeclaration, "class"],
@@ -84,25 +96,22 @@ const imported = (checker: Checker, node: Node): boolean =>
 const localDeclaration = (
   declaration: NodeHandle | undefined,
   file: SourceFile,
-): Node | undefined => (declaration?.path === file.fileName ? declaration.resolve() : undefined);
+): Node | undefined =>
+  pipe(
+    Option.fromUndefinedOr(declaration),
+    Option.filter(({ path }) => path === file.fileName),
+    Option.map((local) => local.resolve()),
+    Option.getOrUndefined,
+  );
 
-const constantInitializer = (node: Node | undefined, file: SourceFile): number | undefined =>
-  node !== undefined &&
-  isVariableDeclaration(node) &&
-  (node.parent.flags & NodeFlags.Const) === NodeFlags.Const
-    ? node.initializer?.getStart(file)
-    : undefined;
-
-const localInitializerStart = (
-  checker: Checker,
-  file: SourceFile,
-  receiver: Node,
-): number | undefined => {
-  if (!isIdentifier(receiver)) {
+const constantInitializer = (node: Node | undefined, file: SourceFile): number | undefined => {
+  if (node === undefined || !isVariableDeclaration(node)) {
     return undefined;
   }
-  const declaration = checker.getSymbolAtLocation(receiver)?.valueDeclaration;
-  return constantInitializer(localDeclaration(declaration, file), file);
+  return constantStart(
+    hasFlag(node.parent.flags, NodeFlags.Const),
+    node.initializer?.getStart(file),
+  );
 };
 
 interface Conversion {
@@ -113,24 +122,19 @@ interface Conversion {
 
 const usesRuntime = ({ statements }: SourceFile): boolean =>
   statements
-    .filter(isImportDeclaration)
+    .filter((statement) => isImportDeclaration(statement))
     .map(({ moduleSpecifier }) => moduleSpecifier)
-    .filter(isStringLiteral)
-    .some(
-      ({ text }) =>
-        text === "@effect/platform-node" || text === "@effect/platform-node/NodeRuntime",
-    );
-
-const callable = (checker: Checker, result: Type | undefined): boolean =>
-  result !== undefined && checker.getSignaturesOfType(result, SignatureKind.Call).length > 0;
+    .filter((specifier) => isStringLiteral(specifier))
+    .some(({ text }) => isRuntimeModule(text));
 
 const returnsFunction = ({ checker, hasRuntime }: Conversion, node: CallExpression): boolean =>
-  hasRuntime && callable(checker, checker.getTypeAtLocation(node));
+  hasRuntime &&
+  Option.exists(
+    Option.fromUndefinedOr(checker.getTypeAtLocation(node)),
+    (type) => checker.getSignaturesOfType(type, SignatureKind.Call).length > EMPTY,
+  );
 
-const childrenFor = (node: Node): ReadonlyArray<Node> =>
-  isCallExpression(node) ? [node.expression, ...node.arguments] : childrenOf(node);
-
-const locationOf = ({ checker, file }: Conversion, node: Node) => {
+const locationOf = ({ checker, file }: Conversion, node: Node): Location => {
   const start = node.getStart(file);
   return {
     imported: imported(checker, node),
@@ -140,18 +144,22 @@ const locationOf = ({ checker, file }: Conversion, node: Node) => {
   };
 };
 
-const renderReceiver = ({ checker, file }: Conversion, node: Node): number | undefined =>
-  isPropertyAccessExpression(node) && node.name.text === "render"
-    ? localInitializerStart(checker, file, node.expression)
-    : undefined;
-
-const callReturnsFunction = (context: Conversion, node: Node): boolean =>
-  isCallExpression(node) && returnsFunction(context, node);
-
-const converted = (context: Conversion, node: Node): Syntax => {
-  if (isParenthesizedExpression(node)) {
-    return converted(context, node.expression);
+const renderReceiver = (
+  { checker, file }: Conversion,
+  { expression, name }: PropertyAccessExpression,
+): number | undefined => {
+  if (!isMountReceiver(isIdentifier(expression), name.text)) {
+    return undefined;
   }
+  const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
+  return constantInitializer(localDeclaration(declaration, file), file);
+};
+
+const withoutParentheses = (node: Node): Node =>
+  isParenthesizedExpression(node) ? withoutParentheses(node.expression) : node;
+
+const converted = (context: Conversion, source: Node): Syntax => {
+  const node = withoutParentheses(source);
   const at = locationOf(context, node);
   if (isPropertyAccessExpression(node)) {
     return {
@@ -161,10 +169,14 @@ const converted = (context: Conversion, node: Node): Syntax => {
       receiverStart: renderReceiver(context, node),
     };
   }
+  if (isCallExpression(node)) {
+    const children = [node.expression, ...node.arguments].map((child) => converted(context, child));
+    return syntaxNode("call", children, { ...at, returnsFunction: returnsFunction(context, node) });
+  }
   return syntaxNode(
     KINDS.get(node.kind),
-    childrenFor(node).map((child) => converted(context, child)),
-    { ...at, returnsFunction: callReturnsFunction(context, node) },
+    childrenOf(node).map((child) => converted(context, child)),
+    at,
   );
 };
 

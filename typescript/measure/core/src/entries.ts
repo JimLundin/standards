@@ -15,12 +15,24 @@ const RUN_MAIN: ReadonlyArray<Reference> = [
   { module: "@effect/platform-node", path: ["NodeRuntime", "runMain"] },
   { module: "@effect/platform-node/NodeRuntime", path: ["runMain"] },
 ];
-const ROOT: Reference = { module: "react-dom/client", path: ["createRoot"] };
-const PROVIDER: Reference = { module: "@effect/atom-react", path: ["RegistryProvider"] };
+const ROOT: Readonly<Reference> = { module: "react-dom/client", path: ["createRoot"] };
+const PROVIDER: Readonly<Reference> = { module: "@effect/atom-react", path: ["RegistryProvider"] };
 const PIPE: ReadonlyArray<Reference> = [
   { module: "effect", path: ["pipe"] },
   { module: "effect/Function", path: ["pipe"] },
 ];
+const EMPTY = 0;
+const MEMBER = 1;
+const RENDER = "render";
+
+const isMountReceiver = (identifier: boolean, member: string): boolean =>
+  identifier && member === RENDER;
+
+const constantStart = (constant: boolean, start: number | undefined): number | undefined =>
+  constant ? start : undefined;
+
+const isRuntimeModule = (module: string): boolean =>
+  RUN_MAIN.some((target) => target.module === module);
 
 type Identifies = (node: Syntax | undefined, targets: ReadonlyArray<Reference>) => boolean;
 
@@ -29,7 +41,7 @@ const pipeSteps = (
   args: ReadonlyArray<Syntax>,
   identifies: Identifies,
 ): ReadonlyArray<Syntax> => {
-  if (target?.kind === "property" && target.children[1].name === "pipe") {
+  if (target?.kind === "property" && target.children[MEMBER].name === "pipe") {
     return args;
   }
   const [, ...steps] = args;
@@ -43,8 +55,8 @@ const wrappedRoot = (node: Syntax, identifies: Identifies): number | undefined =
   }
   const [root, member] = target.children;
   const [opening] = element.children;
-  const provider = opening?.kind === "jsx-opening" ? opening.children[0] : opening;
-  if (member.name !== "render" || !identifies(provider, [PROVIDER])) {
+  const provider = opening?.kind === "jsx-opening" ? opening.children.at(EMPTY) : opening;
+  if (member.name !== RENDER || !identifies(provider, [PROVIDER])) {
     return undefined;
   }
   return root.kind === "call" ? root.start : target.receiverStart;
@@ -56,15 +68,17 @@ const calls = (node: Syntax): ReadonlyArray<Syntax> =>
     : [...node.children.flatMap(calls), ...(node.kind === "call" ? [node] : [])];
 
 const configuredRuntime = (node: Syntax, identifies: Identifies): boolean =>
-  node.kind === "call" && node.returnsFunction === true && identifies(node.children[0], RUN_MAIN);
+  node.kind === "call" &&
+  node.returnsFunction === true &&
+  identifies(node.children.at(EMPTY), RUN_MAIN);
 
 const runtimeSteps = (node: Syntax, identifies: Identifies): ReadonlyArray<Syntax> => {
   const [target, ...args] = node.children;
   const direct =
     target !== undefined &&
-    args.length > 0 &&
+    args.length > EMPTY &&
     (configuredRuntime(target, identifies) ||
-      (!node.returnsFunction && identifies(target, RUN_MAIN)));
+      (node.returnsFunction !== true && identifies(target, RUN_MAIN)));
   return [
     ...(direct ? [target] : []),
     ...pipeSteps(target, args, identifies).filter(
@@ -88,8 +102,8 @@ const entries = (file: Syntax): ReadonlyArray<Entry> => {
         {
           call: "createRoot",
           line: node.line,
-          start: node.start,
           provider: node.start !== undefined && wrapped.has(node.start),
+          start: node.start,
         },
       ];
     }
@@ -101,5 +115,5 @@ const entries = (file: Syntax): ReadonlyArray<Entry> => {
   });
 };
 
-export { entries };
+export { constantStart, entries, isMountReceiver, isRuntimeModule };
 export type { Entry };

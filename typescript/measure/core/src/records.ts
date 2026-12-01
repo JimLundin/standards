@@ -32,7 +32,7 @@ interface ApiRecord extends Placement {
 interface EntryRecord extends Placement {
   readonly entry: Entry["call"];
   readonly line: number;
-  readonly provider?: boolean;
+  readonly provider?: boolean | undefined;
   readonly start?: number | undefined;
 }
 
@@ -64,9 +64,9 @@ const entry = ({ layer, path, root }: Placement, found: Entry): string =>
     layer,
     line: found.line,
     path,
+    provider: found.call === "createRoot" ? found.provider : undefined,
     root,
     start: found.start,
-    ...(found.call === "createRoot" ? { provider: found.provider } : {}),
   } satisfies EntryRecord);
 
 const failure = ({ layer, path, root }: Placement, error: string): string =>

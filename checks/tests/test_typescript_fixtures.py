@@ -1666,7 +1666,7 @@ def test_a_core_purity_exception_cannot_allow_a_node_import(
         "commit",
         unit="lint",
         files={
-            path: NODE_IMPORTS[path].replace("node:fs", "fs"),
+            path: required(NODE_IMPORTS, path).replace("node:fs", "fs"),
             "exceptions.toml": (
                 f'[[exception]]\npath = "{path}"\nrule = "purity:fs"\n'
                 'reason = "a fixture"\n'

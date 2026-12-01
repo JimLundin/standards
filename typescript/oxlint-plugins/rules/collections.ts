@@ -1,4 +1,4 @@
-export const collections: ReadonlySet<string> = new Set([
+export const collections: ReadonlySet<unknown> = new Set<string>([
   "Array",
   "Map",
   "Set",
