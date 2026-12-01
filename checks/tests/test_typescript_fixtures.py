@@ -24,16 +24,14 @@ from checks.core.decoding import JsonValue, decode_json
 from checks.core.knip import KnipFields
 from checks.core.units import pins_of
 from checks.core.values import required
-from tests.helpers import STANDARDS
+from tests.helpers import STANDARDS, entry
 from tests.test_lib import git
 
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
-# The standard's config files that a project copies to its root. Oxlint's
-# type-aware rules read the tsconfig.json there, which extends the
-# standard's. Oxlint, knip and vitest run on the standard's configs, as in a
-# project without its own.
+# The standard's config files that a project copies to its root. Oxlint,
+# knip and vitest run on the standard's configs, as in a project without its own.
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
@@ -470,6 +468,32 @@ def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
     ) in unused_tests.findings
     assert "`wasm-pack`" not in unused_tests.findings
     assert "Unlisted binaries" not in unused_tests.findings
+
+
+@pytest.mark.parametrize("unused_package", [False, True])
+def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
+    fixtures: Fixtures, *, unused_package: bool
+) -> None:
+    project = fixtures.project(COMPLIANT, NO_FILES)
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    if unused_package:
+        path = project / "package.json"
+        manifest = decode_json(path.read_text(), dict[str, JsonValue])
+        dependencies = required(manifest, "devDependencies")
+        assert isinstance(dependencies, dict)
+        _ = path.write_text(
+            json.dumps({
+                **manifest,
+                "devDependencies": {**dependencies, "picocolors": "1.1.1"},
+            })
+        )
+    run = fixtures.run("step", project, "--checks=unused-tests")
+    unused = required(run.units, "unused-tests")
+    assert unused.outcome == ("FAIL" if unused_package else "ok"), (
+        unused.findings
+    )
+    assert "@stryker-mutator/" not in unused.findings
+    assert ("picocolors" in unused.findings) is unused_package
 
 
 def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
@@ -1138,6 +1162,110 @@ def test_a_floating_effect_or_a_type_error_fails_types(
     assert diagnostic in types.findings
 
 
+def test_lint_and_types_use_the_standard_compiler_options(
+    fixtures: Fixtures,
+) -> None:
+    source = "packages/core/src/indexed.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint,types",
+        files={
+            "tsconfig.json": """{
+  // The project compiler option is overridden by the standard's config.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": false },
+  "include": ["packages/*/src", "packages/*/main.ts"],
+}
+""",
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "typescript/no-unnecessary-condition": "error" }'
+            ),
+            source: """const present = (values: ReadonlyArray<string>, index: number): boolean =>
+  values[index] !== undefined;
+const first = (values: ReadonlyArray<string>, index: number): string => values[index];
+export { first, present };
+""",
+            "packages/shell/src/floating.ts": FLOATING,
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert re.search(rf"{re.escape(source)}\(.*error TS2322", types.findings)
+    assert types.findings.count("error TS377001") == 1
+
+
+def test_root_members_take_precedence_over_nearer_compiler_configs(
+    fixtures: Fixtures,
+) -> None:
+    root_source = "packages/core/src/indexed.ts"
+    shared_source = "packages/core/shared/values.ts"
+    separate_source = "packages/core/separate/indexed.ts"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            "tsconfig.json": """{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "paths": { "#values": ["./packages/core/shared/values.ts"] }
+  },
+  "include": ["packages/*/src", "packages/*/main.ts"]
+}
+""",
+            "packages/core/tsconfig.json": """{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": false },
+  "include": ["src", "shared", "separate"]
+}
+""",
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "typescript/no-unnecessary-condition": "error" }'
+            ),
+            "packages/core/src/tsconfig.json": (
+                '{"extends":"../tsconfig.json", "include":["."]}'
+            ),
+            shared_source: """type Values = ReadonlyArray<string>;
+
+const shared = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+
+export type { Values };
+export { shared };
+""",
+            root_source: """import type { Values } from "#values";
+
+const present = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+const first = (values: Values, index: number): string => values[index];
+
+export { first, present };
+""",
+            separate_source: """import type { Values } from "#values";
+
+export const present = (values: Values, index: number): boolean =>
+  values[index] !== undefined;
+""",
+        },
+    )
+    run = fixtures.run("commit", project, "--checks=lint,types", "--no-cache")
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert f"{separate_source}:4:3:" in lint.findings
+    assert "typescript(no-unnecessary-condition)" in lint.findings
+    assert f"{root_source}:" not in lint.findings
+    assert f"{shared_source}:" not in lint.findings
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert re.search(
+        rf"{re.escape(root_source)}\(.*error TS2322", types.findings
+    )
+    assert f"{separate_source}(" not in types.findings
+    assert "error TS2307" not in types.findings
+    assert not git(project, "diff", "--name-only")
+
+
 # Typescript/require-await accepts an async function that returns a promise
 # without awaiting it. Eslint's require-await, which doesn't, is off.
 RETURNED = """export const returned = async (
@@ -1309,6 +1437,41 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     assert "vitest test runner" in mutation.findings
 
 
+@pytest.mark.parametrize(
+    "case", ["covered", "uncovered", "excepted", "no-mutants"]
+)
+def test_release_enforces_the_fallback_stryker_threshold(
+    fixtures: Fixtures, case: str
+) -> None:
+    path = "packages/core/src/uncovered.ts"
+    source = (
+        "export type Name = string;\n"
+        if case == "no-mutants"
+        else "export const empty = (text: string) => text.length === 0;\n"
+    )
+    files = {path: source} if case != "covered" else {}
+    if case in {"excepted", "no-mutants"}:
+        files = {**files, "exceptions.toml": entry(path, "mutation")}
+    project = fixtures.project(COMPLIANT, files)
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    run = fixtures.run("release", project, "--checks=mutation")
+    mutation = required(run.units, "mutation")
+    fails = case in {"uncovered", "no-mutants"}
+    assert mutation.outcome == ("FAIL" if fails else "ok"), mutation.findings
+    assert run.status == int(fails)
+    threshold = (
+        "breaking threshold 100"
+        if case == "uncovered"
+        else "break threshold 100"
+    )
+    assert threshold in mutation.findings
+    if case == "no-mutants":
+        assert (
+            f"exceptions.toml ({path}, mutation): matches no finding"
+            in mutation.findings
+        )
+
+
 JS_MUTATION_CONFIG = """import base from "./mutation-options.json" with { type: "json" };
 
 export default {
@@ -1408,8 +1571,15 @@ export default config;
             'export default { rules: { "no-bitwise": "error" } };\n',
             "drift:extends",
         ),
+        (
+            """import standard from "#standards/oxlint";
+const different = { extends: [standard] };
+export default { rules: different.extends[0].rules };
+""",
+            "drift:extends",
+        ),
     ],
-    ids=["rule-off", "not-extending"],
+    ids=["rule-off", "not-extending", "mentions-standard"],
 )
 def test_a_weaker_oxlint_config_drifts(
     fixtures: Fixtures, config: str, rule: str
@@ -1591,6 +1761,27 @@ def test_a_node_import_fails_lint_in_source_config_and_test_files(
     assert findings.count("import(no-nodejs-modules)") == len(NODE_IMPORTS)
     for path in NODE_IMPORTS:
         assert path in findings, path
+
+
+def test_a_core_purity_exception_cannot_allow_a_node_import(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/read.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: required(NODE_IMPORTS, path).replace("node:fs", "fs"),
+            "exceptions.toml": (
+                f'[[exception]]\npath = "{path}"\nrule = "purity:fs"\n'
+                'reason = "a fixture"\n'
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "import(no-nodejs-modules)" in lint.findings
+    assert path in lint.findings
 
 
 def importing(module: str) -> str:
@@ -2192,7 +2383,7 @@ createRoot(document.body).render(
         (
             "packages/shell/again.ts",
             RUN_AGAIN,
-            "packages/shell/main.ts:5: the project calls NodeRuntime.runMain 2 times",
+            "packages/shell/main.ts:5: packages/shell calls NodeRuntime.runMain 2 times",
         ),
         (
             "packages/ui/src/again.tsx",
@@ -2212,8 +2403,159 @@ def test_a_second_entry_point_fails_entry_naming_each(
     assert f"{path}:" in entry.findings
 
 
+@pytest.mark.parametrize(
+    ("path", "diagnostic"),
+    [
+        (
+            "packages/shell/main.ts",
+            "packages/shell requires one NodeRuntime.runMain",
+        ),
+        ("packages/ui/src/main.tsx", "packages/ui requires one createRoot"),
+    ],
+)
+def test_an_application_requires_an_entry_point(
+    fixtures: Fixtures, path: str, diagnostic: str
+) -> None:
+    run = fixtures.check("commit", unit="entry", files={path: "export {};\n"})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert diagnostic in entry.findings
+
+
+def test_two_runtime_starts_on_the_same_line_count_separately(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": RUN_AGAIN.rstrip()
+            + " NodeRuntime.runMain(Effect.void);\n"
+        },
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "calls NodeRuntime.runMain 2 times" in entry.findings
+
+
+def test_a_shell_library_does_not_require_a_runtime(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": "export {};\n",
+            "packages/shell/package.json": (
+                '{"name": "@fixture/shell", "type": "module", '
+                '"standards": {"layer": "shell", "library": true}}\n'
+            ),
+        },
+    )
+    assert required(run.units, "entry").outcome == "ok"
+
+
+def test_a_react_root_must_render_the_registry_provider(
+    fixtures: Fixtures,
+) -> None:
+    source = MOUNT_AGAIN.replace("<RegistryProvider>", "<>").replace(
+        "</RegistryProvider>", "</>"
+    )
+    run = fixtures.check(
+        "commit", unit="entry", files={"packages/ui/src/main.tsx": source}
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "render RegistryProvider" in entry.findings
+
+
+def test_an_empty_registry_provider_cannot_enable_document(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/main.tsx"
+    source = """import { RegistryProvider as Provider } from "@effect/atom-react";
+import { createRoot as mount } from "react-dom/client";
+
+mount(globalThis.document.body).render(<Provider />);
+"""
+    run = fixtures.check("commit", unit="entry,lint", files={path: source})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "render RegistryProvider" in entry.findings
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert any(
+        path in line
+        and "document" in line
+        and "eslint(no-restricted-properties)" in line
+        for line in lint.findings.splitlines()
+    )
+
+
+def test_only_the_mount_file_may_read_document(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry,lint",
+        files={
+            "packages/ui/src/main.tsx": MOUNT_AGAIN.replace(
+                "document.body",
+                "Date.now() ? document.body : globalThis.document.body",
+            )
+            + "\nexport const size = globalThis.localStorage.length;\n",
+            "packages/ui/src/other.ts": (
+                "export const body = document.body ?? globalThis.document.body;\n"
+            ),
+        },
+    )
+    assert required(run.units, "entry").outcome == "ok"
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    restricted = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-" in line
+    )
+    assert len(restricted) == 4
+    assert any(
+        "packages/ui/src/main.tsx" in line and "Date" in line
+        for line in restricted
+    )
+    assert any(
+        "packages/ui/src/main.tsx" in line and "localStorage" in line
+        for line in restricted
+    )
+    assert (
+        sum(
+            "packages/ui/src/other.ts" in line and "document" in line
+            for line in restricted
+        )
+        == 2
+    )
+
+
+def test_a_root_can_render_the_registry_provider_with_create_element(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/main.tsx"
+    source = """import { RegistryProvider as Provider } from "@effect/atom-react";
+import { Welcome } from "./welcome.tsx";
+import { createElement as element } from "react";
+import { createRoot as mount } from "react-dom/client";
+
+mount(globalThis.document.body).render(element(Provider, {}, element(Welcome)));
+"""
+    run = fixtures.check("commit", unit="entry,lint", files={path: source})
+    assert required(run.units, "entry").outcome == "ok"
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+
+
 # Each kind of export the core's API may not have, the class's through an alias.
 UNDATA = FrozenOrderedDict({
+    "packages/core/src/payload.ts": (
+        "export interface Payload {\n"
+        "\treadonly bytes: Uint8Array;\n"
+        "\treadonly cause: Error;\n"
+        "}\n"
+    ),
     "packages/core/src/callback.ts": (
         "export const applied = (f: (n: number) => number): number => f(1);\n"
     ),
@@ -2253,11 +2595,13 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     run = fixtures.check("commit", unit="api", files=UNDATA)
     api = required(run.units, "api")
     assert api.outcome == "FAIL"
-    assert "Found 5 issues" in api.summary
+    assert "Found 7 issues" in api.summary
     for path in UNDATA:
         assert path in api.findings, path
     assert "`promised` reaches `Promise`" in api.findings
     assert "`one` reaches `Effect.Effect`" in api.findings
+    assert "`Payload` reaches `Uint8Array`" in api.findings
+    assert "`Payload` reaches `Error`" in api.findings
     excepted = fixtures.check(
         "commit", files={**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)}
     )
@@ -2575,3 +2919,299 @@ def install_witness_fixture(project: Path) -> None:
         cwd=project,
         check=True,
     )
+
+
+def test_lint_reports_a_purity_exception_after_its_import_is_removed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/purity.ts"
+    rule = "purity:react"
+    exception = entry(path, rule)
+    live = fixtures.check(
+        "commit",
+        unit="lint",
+        files={path: REACTED, "exceptions.toml": exception},
+    )
+    assert required(live.units, "lint").outcome == "ok"
+    clean = 'export const version = "42";\n'
+    stale = fixtures.check(
+        "commit", unit="lint", files={path: clean, "exceptions.toml": exception}
+    )
+    lint = required(stale.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert f"exceptions.toml ({path}, {rule})" in lint.findings
+    fixed = fixtures.check("commit", unit="lint", files={path: clean})
+    assert required(fixed.units, "lint").outcome == "ok"
+
+
+def test_knip_reports_an_unused_exception_after_its_finding_is_removed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/index.ts"
+    rule = "unused"
+    run = fixtures.check(
+        "step",
+        unit="unused-tests",
+        files={"exceptions.toml": entry(path, rule)},
+    )
+    unused = required(run.units, "unused-tests")
+    assert unused.outcome == "FAIL"
+    assert f"exceptions.toml ({path}, {rule})" in unused.findings
+
+
+def test_mutation_reports_an_exception_when_every_mutant_is_killed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/chosen.mjs"
+    test = "packages/core/src/chosen.test.mjs"
+    files = {
+        path: "export const chosen = (value) => value + 1;\n",
+        "exceptions.toml": entry(path, "mutation"),
+        "stryker.conf.json": json.dumps({
+            "mutate": [path],
+            "testRunner": "command",
+            "commandRunner": {"command": f"node --test {test}"},
+            "tsconfigFile": "",
+            "coverageAnalysis": "off",
+            "thresholds": {"break": 100},
+        }),
+    }
+    imported = 'import { chosen } from "./chosen.mjs";\n'
+    live = fixtures.check(
+        "release",
+        unit="mutation",
+        files={**files, test: imported + "chosen(3);\n"},
+    )
+    mutation = required(live.units, "mutation")
+    assert mutation.outcome == "ok", mutation.findings
+    stale = fixtures.check(
+        "release",
+        unit="mutation",
+        files={
+            **files,
+            test: imported
+            + 'import assert from "node:assert/strict";\nassert.equal(chosen(3), 4);\n',
+        },
+    )
+    mutation = required(stale.units, "mutation")
+    assert mutation.outcome == "FAIL", mutation.findings
+    assert f"exceptions.toml ({path}, mutation)" in mutation.findings
+
+
+def test_oxlint_uses_the_projects_imports_plugins_and_paths(
+    fixtures: Fixtures,
+) -> None:
+    paths = ("selected.ts", "ordinary.ts", "ignored.ts")
+    root = "packages/core/src"
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            "oxlint.config.ts": """import { config } from "./lint-settings.mjs";
+export default config;
+""",
+            "lint-settings.mjs": """import policy from "#standards/oxlint";
+export const config = {
+  extends: [policy],
+  jsPlugins: ["./local-lint.mjs"],
+  overrides: [{
+    files: ["packages/core/src/selected.ts", "packages/core/src/ignored.ts"],
+    rules: { "local/report": "error" },
+  }],
+  ignorePatterns: ["packages/core/src/ignored.ts"],
+};
+""",
+            "local-lint.mjs": """export default {
+  meta: { name: "local" },
+  rules: {
+    report: {
+      create: (context) => ({
+        Program: (node) => context.report({ node, message: "Local lint rule ran." }),
+      }),
+    },
+  },
+};
+""",
+            **{
+                f"{root}/{path}": "export const visible = true;\n"
+                for path in paths
+            },
+        },
+    )
+    run = fixtures.run("commit", project, "--checks=lint,exceptions")
+    lint = required(run.units, "lint")
+    drift = required(run.units, "exceptions")
+    assert lint.outcome == "FAIL"
+    reported = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "Local lint rule ran." in line
+    )
+    assert len(reported) == 1, lint.findings
+    (finding,) = reported
+    assert finding.startswith(f"{root}/selected.ts:"), finding
+    assert drift.outcome == "FAIL"
+    assert "drift:ignorePatterns:packages/core/src/ignored.ts" in drift.findings
+    assert "drift:extends" not in drift.findings
+    assert not git(project, "status", "--short", "--untracked-files=no")
+
+
+def test_oxlint_reports_an_unused_native_disable_as_an_error(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            "oxlint.config.ts": (
+                'import shared from "#standards/oxlint";\n'
+                'export default { extends: [shared], options: { reportUnusedDisableDirectives: "off" } };\n'
+            ),
+            "packages/core/src/stale.ts": (
+                "// oxlint-disable-next-line no-bitwise\n"
+                "export const visible = true;\n"
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert any(
+        "Unused oxlint-disable directive" in line and "[Error]" in line
+        for line in lint.findings.splitlines()
+    ), lint.findings
+
+
+def test_oxlint_drift_names_a_rule_with_unknown_severity(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="exceptions",
+        files={
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "no-bitwise": "mistyped" }'
+            )
+        },
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "oxlint.config.ts: rules.no-bitwise has unknown Oxlint severity" in (
+        exceptions.findings
+    )
+
+
+def test_untyped_lint_audit_uses_the_gate_config(tmp_path: Path) -> None:
+    path = "src/flags.mjs"
+    project = tmp_path / "project"
+    project.mkdir()
+    _ = git(project, "init", "-q")
+    write_project_file(project / ".gitignore", "node_modules/\n")
+    write_project_file(
+        project / ".oxlintrc.json", '{"rules":{"no-bitwise":"unknown"}}'
+    )
+    write_project_file(
+        project / path, "export const flags = (left, right) => left | right;\n"
+    )
+    write_project_file(
+        project / "exceptions.toml", entry(path, "lint/eslint/no-bitwise")
+    )
+    fixtures = Fixtures(tmp_path, project)
+    run = fixtures.run("commit", project, "--checks=lint", "--no-cache")
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+
+
+def test_ui_layer_bans_keep_the_effective_project_override(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/extra.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: (
+                "export const read = (): string => "
+                "console.constructor.name + document.title + "
+                "globalThis.console.constructor.name;\n"
+            ),
+            "oxlint.config.ts": """import shared from "#standards/oxlint";
+
+export default {
+  extends: [shared],
+  overrides: [
+    { files: ["packages/ui/src/extra.ts"], rules: {
+      "no-restricted-globals": ["error", { message: "Old project ban.", name: "console" }],
+    } },
+    { files: ["packages/ui/src/extra.ts"], rules: {
+      "no-restricted-globals": ["error", { message: "Current project ban.", name: "console" }],
+      "no-restricted-properties": ["error", {
+        message: "Project property ban.", object: "globalThis", property: "console",
+      }],
+    } },
+  ],
+};
+""",
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "Current project ban." in lint.findings
+    assert "'globalThis.console' is restricted" in lint.findings
+    assert "a browser global in a component" in lint.findings
+    assert "Old project ban." not in lint.findings
+
+
+def test_a_browser_global_finding_keeps_its_lint_exception_live(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/extra.ts"
+    rule = "lint/eslint/no-restricted-globals"
+    exception = entry(path, rule)
+    live = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: "export const title = (): string => document.title;\n",
+            "exceptions.toml": exception,
+        },
+    )
+    lint = required(live.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    stale = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: 'export const title = (): string => "Fixture";\n',
+            "exceptions.toml": exception,
+        },
+    )
+    lint = required(stale.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert (
+        f"exceptions.toml ({path}, {rule}): matches no finding" in lint.findings
+    )
+
+
+def test_failed_oxlint_config_loading_reports_the_failure_without_stale_drift(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="exceptions",
+        files={
+            "oxlint.config.ts": """import shared from "#standards/oxlint";
+
+export default {
+  extends: [shared],
+  jsPlugins: ["./missing-plugin.mjs"],
+  rules: { "no-bitwise": "warn" },
+};
+""",
+            "exceptions.toml": entry(
+                "oxlint.config.ts", "drift:rules.eslint/no-bitwise"
+            ),
+        },
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "missing-plugin.mjs" in exceptions.findings
+    assert "matches no drift" not in exceptions.findings

@@ -3,7 +3,7 @@ lazy from collections.abc import Iterator, Mapping
 
 from ordered import FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import RECORD_FORMAT, Exceptions, Issue
+from checks.core.exceptions import RECORD_FORMAT, Issue
 lazy from checks.core.comments import Source
 
 ADVICE = (
@@ -112,9 +112,7 @@ def untyped_calls(tree: ast.Module) -> Iterator[ast.Call]:
             yield call
 
 
-def issues(
-    sources: Mapping[str, Source], exceptions: Exceptions
-) -> Iterator[Issue]:
+def issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
             f"{path}:{call.lineno}",
@@ -123,7 +121,6 @@ def issues(
         )
         for path, source in sources.items()
         if isinstance(source.syntax, ast.Module)
-        and not exceptions.covers(RECORD_FORMAT, path)
         and ("TypeAdapter" in source.text or "msgspec" in source.text)
         for call in untyped_calls(source.syntax)
     )

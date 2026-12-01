@@ -45,10 +45,30 @@ else
 	finish
 	exit "$?"
 fi
+ruff_base=("${ruff_config[@]}")
 ruff_exceptions=$(checks ruff-config)
 if [ -n "$ruff_exceptions" ]; then
 	ruff_config+=(--config "$ruff_exceptions")
 fi
+
+lint_findings() {
+	local lint_status=0 probe_status=0 defaults
+	local -a ruff=(uvx -q "ruff@${pins[RUFF]}" check)
+	"${ruff[@]}" "${ruff_config[@]}" . || lint_status=$?
+	((lint_status < 2)) || return "$lint_status"
+	[ -f exceptions.toml ] || return "$lint_status"
+	defaults=$(checks ruff-config --without-exceptions) || return
+	if [ "$defaults" != "$ruff_exceptions" ]; then
+		"${ruff[@]}" "${ruff_base[@]}" --config "$defaults" --show-files . \
+			>"$logs/ruff-files" || return
+		"${ruff[@]}" "${ruff_base[@]}" --config "$defaults" --output-format=json . \
+			>"$logs/ruff-findings.json" || probe_status=$?
+		((probe_status < 2)) || return "$probe_status"
+		checks ruff-stale "$(native "$logs/ruff-files")" "${sources[@]}" \
+			<"$logs/ruff-findings.json" || return
+	fi
+	return "$lint_status"
+}
 
 mutants() {
 	plain "$1" | tr '\r' '\n' | grep -oE '(🎉|🙁) [0-9]+' | tail -2 |
@@ -60,9 +80,11 @@ mutants() {
 # the tests changed, so each run starts without the last one's mutants.
 mutate() {
 	rm -rf mutants
-	uv run --frozen -q mutmut run || return
 	local remaining
-	remaining=$(uv run --frozen -q mutmut results | checks filter-mutmut)
+	uv run --frozen -q mutmut run 2>&1 | tee "$logs/mutmut-run" || return
+	uv run --frozen -q mutmut results >"$logs/mutmut-results" || return
+	remaining=$(checks filter-mutmut "--run-log=$(native "$logs/mutmut-run")" "${source_files[@]}" \
+		<"$logs/mutmut-results") || return
 	echo "$remaining"
 	[ -z "$remaining" ]
 }
@@ -81,7 +103,9 @@ slop_findings() {
 	fi
 	uvx -q --from "ast-grep-cli==${pins[AST_GREP]}" ast-grep scan \
 		--config "$(native "$standards/slop/sgconfig.yml")" \
-		--json=stream --include-metadata -- "${sources[@]}" | checks slop
+		--json=stream --include-metadata -- "${sources[@]}" \
+		>"$logs/ast-grep-findings.jsonl" || return
+	checks slop "${sources[@]}" <"$logs/ast-grep-findings.jsonl"
 }
 
 covered() {
@@ -95,8 +119,8 @@ docs_unit glossary
 mode_unit
 unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
-unit lint "last 'Found [0-9]+ errors?|All checks passed'" \
-	uvx -q "ruff@${pins[RUFF]}" check "${ruff_config[@]}" .
+tools_of[lint]=uvx
+unit lint "last '[0-9]+ errors?|All checks passed|Found [0-9]+ issues'" lint_findings
 if [ -f uv.lock ]; then
 	environment=$(uv run --frozen -q python -c 'import sys; print(sys.executable)')
 	types_config=pyproject.toml

@@ -801,3 +801,12 @@ def test_measurement_source_keys_include_test_paths_and_other_inputs() -> None:
         measurement_keys(files, generated="new generated output"),
     )
     assert all(required(keys, "@sources") != before for keys in after)
+
+
+def test_mixed_unused_glob_keys_the_other_side_for_its_owner() -> None:
+    exceptions = (
+        '[[exception]]\npath = "pkg/*.py"\nrule = "unused"\nreason = "r"\n'
+    )
+    before = python_keys(exceptions=exceptions)
+    after = python_keys("tests/test_core.py", exceptions=exceptions)
+    assert changed_keys(before, after) == ("lint", "unused", "unused-tests")

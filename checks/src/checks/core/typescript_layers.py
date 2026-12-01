@@ -103,6 +103,7 @@ class Package:
     folder: str
     name: str
     layer: Layer
+    library: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +155,9 @@ def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Unknown(folder, json.dumps(value))
-    return Package(folder, data.get("name") or "", layer)
+    return Package(
+        folder, data.get("name") or "", layer, standards.get("library") is True
+    )
 
 
 def nearest(file: str, texts: Mapping[str, str]) -> str:
@@ -232,6 +235,14 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = placed(mapped(arguments), inputs.texts)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
+    if "--ui" in arguments:
+        return listing(
+            FrozenList(
+                placement.file
+                for placement in found.placements
+                if placement.package.layer == Layer.UI
+            )
+        )
     items = [
         Mapped(
             layer=placement.package.layer,
@@ -338,43 +349,48 @@ def core_rule(
     }
 
 
-def scoped(
-    root: str, files: Sequence[str], excluded: Sequence[str], rules: str
-) -> str:
-    anchored_files = json.dumps([f"{root}/{glob}" for glob in files])
-    anchored_excluded = json.dumps([
-        f"{root}/{glob}" for glob in (*excluded, *LINT_EXCLUSIONS)
-    ])
+def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
+    excluded_files = json.dumps([*excluded, *LINT_EXCLUSIONS])
     return (
-        f'\t\t{{"files": {anchored_files}, "excludeFiles": {anchored_excluded},'
+        f'\t\t{{"files": {json.dumps(list(files))}, "excludeFiles": {excluded_files},'
         f' "rules": {rules}}},\n'
     )
 
 
 IMPORT_RULE = "no-restricted-imports"
+GLOBAL_RULE = "no-restricted-globals"
+PROPERTY_RULE = "no-restricted-properties"
+LAYER_LINT_RULES = FrozenOrderedSet(
+    f"eslint/{rule}" for rule in (IMPORT_RULE, GLOBAL_RULE, PROPERTY_RULE)
+)
+UI_HOOK_RULES = json.dumps({"standards/no-react-effect-hook": ["error"]})
 
 
 def imports(rule: object) -> str:
     return json.dumps({IMPORT_RULE: ["error", rule]})
 
 
-def extended(rule: str, added: Sequence[object]) -> str:
-    name = json.dumps(rule)
-    listed = ", ".join(map(json.dumps, added))
-    return f'{name}: ["error", ...restricted({name}), {listed}]'
-
-
-def ui_bans() -> str:
-    globals_ = [{"message": IN_BROWSER, "name": name} for name in BROWSER]
-    properties = [
-        {"message": IN_BROWSER, "object": "globalThis", "property": name}
-        for name in BROWSER
-    ]
-    return (
-        f"{{{extended('no-restricted-globals', globals_)},"
-        f" {extended('no-restricted-properties', properties)},"
-        ' "standards/no-react-effect-hook": ["error"]}'
+def ui_bans(*, mount: bool = False) -> str:
+    browser = FrozenList(
+        name for name in BROWSER if not mount or name != "document"
     )
+    return json.dumps({
+        GLOBAL_RULE: [
+            "error",
+            *({"message": IN_BROWSER, "name": name} for name in browser),
+        ],
+        PROPERTY_RULE: [
+            "error",
+            *(
+                {
+                    "message": IN_BROWSER,
+                    "object": "globalThis",
+                    "property": name,
+                }
+                for name in browser
+            ),
+        ],
+    })
 
 
 def folder_glob(folder: str) -> str:
@@ -534,7 +550,6 @@ def adjusted(
 
 
 def import_overrides(
-    root: str,
     placed: Sequence[Placement],
     exceptions: Exceptions,
     texts: Mapping[str, str],
@@ -542,7 +557,6 @@ def import_overrides(
     packages = packages_of(placed)
     layers = "".join(
         scoped(
-            root,
             (folder_glob(package.folder),),
             nested_in(package, packages),
             imports(rule),
@@ -552,7 +566,6 @@ def import_overrides(
     )
     per_file = "".join(
         scoped(
-            root,
             files,
             (),
             imports(
@@ -568,15 +581,24 @@ def import_overrides(
     return layers + per_file
 
 
-def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
+def in_ui(placed: Sequence[Placement], rules: str) -> str:
     packages = packages_of(placed)
     return "".join(
         scoped(
-            root,
-            (folder_glob(package.folder),),
-            nested_in(package, packages),
-            ui_bans(),
+            (folder_glob(package.folder),), nested_in(package, packages), rules
         )
         for package in packages
         if package.layer == Layer.UI
     )
+
+
+def ui_overrides(
+    placed: Sequence[Placement], mounts: Sequence[str] = ()
+) -> str:
+    return in_ui(placed, ui_bans()) + (
+        scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
+    )
+
+
+def ui_hooks(placed: Sequence[Placement]) -> str:
+    return in_ui(placed, UI_HOOK_RULES)

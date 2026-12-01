@@ -872,6 +872,37 @@ def test_no_finding_left_after_the_excepted_files_passes(
     assert python_check(tmp_path, files) == ("ok 0 findings",)
 
 
+def test_vulture_glob_stays_live_while_either_side_has_a_finding(
+    tmp_path: Path,
+) -> None:
+    path = "tests/test_a.py"
+    files = {
+        "src/app/a.py": "",
+        path: "def _dead():\n    return 1\n",
+        "exceptions.toml": entry("**/*.py", "unused"),
+    }
+    live = python_run(
+        tmp_path,
+        files,
+        {},
+        arguments=("commit", "--checks=unused,unused-tests"),
+    )
+    assert live.status == 0
+    files |= {path: ""}
+    stale = python_run(
+        tmp_path,
+        files,
+        {},
+        arguments=("commit", "--checks=unused,unused-tests"),
+    )
+    assert stale.status == 1
+    *_, summary = stale.lines
+    _, _, directory = summary.rpartition("logs: ")
+    log = (Path(directory) / "unused.log").read_text()
+    assert "exceptions.toml (**/*.py, unused): matches no finding" in log
+    assert outcome(stale, "unused-tests") == ("ok 0 findings",)
+
+
 def test_a_project_s_vulture_config_does_not_relax_unused(
     tmp_path: Path,
 ) -> None:
@@ -1138,6 +1169,61 @@ def test_step_lists_the_ten_slowest_nextest_tests(workspace: Workspace) -> None:
         f"{seconds}.000s fixture test_{seconds}" for seconds in range(12, 2, -1)
     )
     assert outcome(run, "test") == (f"ok 12 passed; slowest tests: {tests}",)
+
+
+FLAKY_CARGO = """\
+#!/bin/bash
+case "$*" in
+*"nextest --version"*) echo "cargo-nextest ${NEXTEST_PIN}" ;;
+*"nextest list"*)
+    echo listed >>"$MARKER"
+    echo '{"rust-suites":{"fixture":{"status":"listed","testcases":{"test_old":{"filter-match":{"status":"matches"}}}}}}'
+    ;;
+*"nextest run"*)
+    case $TEST_RESULT in
+        failed) exit 1 ;;
+        flaky) echo " FLAKY 2/2 [ 0.010s] fixture test_old" ;;
+        *) echo " PASS [ 0.010s] fixture test_old" ;;
+    esac
+    echo " Summary [ 0.010s] 1 test run: 1 passed, 0 skipped"
+    ;;
+*metadata*) echo '{"workspace_root":".","packages":[]}' ;;
+*) echo "cargo fixture" ;;
+esac
+"""
+
+
+def test_rust_profile_checks_flaky_exceptions_only_after_nextest_completes(
+    workspace: Workspace,
+) -> None:
+    bin_dir = workspace.root / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    _ = cargo.write_text(FLAKY_CARGO)
+    cargo.chmod(0o755)
+    (bin_dir / "cargo-nextest").symlink_to(cargo)
+    _ = (workspace.root / "driver.sh").write_text(NEXTEST_DRIVER)
+    _ = (workspace.project / "checks.toml").unlink()
+    _ = (workspace.project / "exceptions.toml").write_text(
+        entry("test_old", "flaky")
+    )
+    pins = pins_of((STANDARDS / "tools.env").read_text())
+    settings = (LOCAL_TIERS, f"NEXTEST_PIN={required(pins, 'NEXTEST')}")
+    arguments = ("step", "--no-cache", "--checks=test")
+
+    failed = workspace.run(*arguments, more=(*settings, "TEST_RESULT=failed"))
+    assert failed.status == 1
+    assert workspace.runs() == 0
+    flaky = workspace.run(*arguments, more=(*settings, "TEST_RESULT=flaky"))
+    assert flaky.status == 0
+    assert "flaky" in next(iter(outcome(flaky, "test")))
+
+    clean = workspace.run(*arguments, more=(*settings, "TEST_RESULT=pass"))
+    assert clean.status == 1
+    assert outcome(clean, "test") == ("FAIL 1 passed; Found 1 issues",)
+    (workspace.project / "exceptions.toml").unlink()
+    fixed = workspace.run(*arguments, more=(*settings, "TEST_RESULT=pass"))
+    assert fixed.status == 0
 
 
 RUST_MANIFEST = """\
@@ -1582,3 +1668,27 @@ exec bash "$STANDARDS/typescript/check.sh" "$@"
     assert gate("--verify").status == 0
     _ = (project / ".oxfmtrc.json").write_text('{"semi":false}')
     assert gate("--verify").status == 1
+
+
+@pytest.mark.parametrize(
+    ("unit", "rule"),
+    [("lint", "unused-import"), ("slop", "slop:for-range-len")],
+)
+def test_a_failed_python_scanner_cannot_report_stale_exceptions(
+    tmp_path: Path, unit: str, rule: str
+) -> None:
+    write(
+        tmp_path, {"bin/uvx": "#!/bin/sh\necho 'scanner failed' >&2\nexit 2\n"}
+    )
+    (tmp_path / "bin/uvx").chmod(0o755)
+    files = {"a.py": "", "exceptions.toml": entry("a.py", rule)}
+    run = python_run(
+        tmp_path, files, {}, arguments=("commit", f"--checks={unit}")
+    )
+    (unit_summary,) = outcome(run, unit)
+    assert unit_summary.startswith("FAIL")
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    log = (Path(directory) / f"{unit}.log").read_text()
+    assert "scanner failed" in log
+    assert "matches no finding" not in log

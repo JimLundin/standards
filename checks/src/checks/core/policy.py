@@ -6,9 +6,17 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.clippy import clippy_config
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
-from checks.core.drift import DRIFT, PROJECT_FILES, STANDARD_FILES, Snapshot
+from checks.core.drift import (
+    DRIFT,
+    PROJECT_FILES,
+    STANDARD_FILES,
+    Snapshot,
+    oxlint_inspection_drift,
+)
 from checks.core.exceptions import (
+    COMMENT,
     EXCEPTIONS,
+    RECORD_FORMAT,
     Exceptions,
     Issue,
     exceptions_in,
@@ -19,6 +27,7 @@ from checks.core.exceptions import (
 )
 from checks.core.record_formats import record_format_issues
 from checks.core.rust_syntax import type_issues
+from checks.core.stale import Finding, stale_issues
 from checks.core.suppressions import suppressions, used_attributes
 from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
@@ -123,6 +132,22 @@ def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
     )
 
 
+def oxlint_validate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    (inspection,) = arguments
+    exceptions = exceptions_in(inputs)
+    issues = oxlint_inspection_drift(
+        "oxlint.config.ts",
+        "typescript/oxlint.config.ts",
+        required(inputs.texts, inspection),
+    )
+    lines = FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in issues
+        if not exceptions.covers(issue.rule, issue.path)
+    )
+    return Outcome(lines, int(bool(lines)))
+
+
 def stale_drift(
     language: str, exceptions: Exceptions, found: Sequence[Issue]
 ) -> FrozenList[Issue]:
@@ -160,6 +185,11 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     )
 
 
+def source_path(issue: Issue) -> str:
+    path, _, _ = issue.path.rpartition(":")
+    return path
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     language, standards, *_ = operands(arguments)
     snapshot = snapshot_of(arguments, inputs)
@@ -184,16 +214,45 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if language == "python"
         else ()
     )
+    source_issues = FrozenList((
+        *comment_issues(language, parsed),
+        *debug_tag_issues(parsed),
+        *record_format_issues(parsed),
+        *type_issues(parsed, banned_types),
+        *test_module_issues(parsed),
+        *(untyped_adapters(parsed) if language == "python" else ()),
+    ))
+    unchecked = FrozenList(
+        path
+        for path in snapshot.files
+        if is_source(language, path)
+        and (path not in parsed or not required(parsed, path).complete)
+    )
+    raw = FrozenList(
+        Finding(source_path(issue), issue.rule)
+        for issue in source_issues
+        if issue.rule
+    )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes, slop),
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
-        *comment_issues(language, parsed, exceptions),
-        *debug_tag_issues(parsed),
-        *record_format_issues(parsed, exceptions),
-        *type_issues(parsed, banned_types, exceptions),
-        *test_module_issues(parsed),
-        *(untyped_adapters(parsed, exceptions) if language == "python" else ()),
+        *(
+            issue
+            for issue in source_issues
+            if not issue.rule
+            or not exceptions.covers(issue.rule, source_path(issue))
+        ),
+        *stale_issues(
+            FrozenList(
+                entry
+                for entry in exceptions.entries
+                if entry.rule in {COMMENT, RECORD_FORMAT}
+                and any(matches(path, entry.path) for path in parsed)
+            ),
+            raw,
+            unchecked,
+        ),
         *drifted,
         *ignored(arguments),
     )

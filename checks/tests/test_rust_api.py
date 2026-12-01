@@ -115,15 +115,25 @@ DOC = "C:/work/target/doc/demo_core.json"
 
 
 def check(
-    index: Mapping[str, object], exceptions: str = "", version: int = 61
+    index: Mapping[str, object],
+    exceptions: str = "",
+    version: int = 61,
+    *,
+    completed: bool = True,
 ) -> FrozenList[str]:
     texts = FrozenOrderedDict({
         "m.json": METADATA,
         DOC: document(index, version),
         "exceptions.toml": exceptions,
     })
-    outcome = run(("m.json", "demo-core"), Inputs(texts))
-    assert_findings_name_the_fix(outcome)
+    arguments = (
+        ("m.json", "demo-core", "--completed")
+        if completed
+        else ("m.json", "demo-core")
+    )
+    outcome = run(arguments, Inputs(texts))
+    if not any(line.startswith("exceptions.toml (") for line in outcome.lines):
+        assert_findings_name_the_fix(outcome)
     return outcome.lines
 
 
@@ -337,3 +347,15 @@ def test_untested_format() -> None:
         "rustdoc.py:0: rustdoc JSON format 62 is untested; fix: check rustdoc.py against it and add 62 to FORMATS",
         "Found 1 issues",
     )
+
+
+def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
+    entries = entry("core/**/*.rs", "api") + entry("core/src/lib.rs", "api")
+    assert check(EXCEPTED_INDEX, entries) == ("All checks passed",)
+    broad, exact, summary = check({}, entries)
+    assert "exceptions.toml (core/**/*.rs, api)" in broad
+    assert "exceptions.toml (core/src/lib.rs, api)" in exact
+    assert summary == "Found 2 issues"
+    assert next(reversed(check({}, entries, version=62))) == "Found 1 issues"
+    assert check({}, entries, completed=False) == ("All checks passed",)
+    assert check({}) == ("All checks passed",)

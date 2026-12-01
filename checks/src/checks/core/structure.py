@@ -9,13 +9,13 @@ from checks.core.python_source import (
     Finding,
     Rule,
     Source,
+    completed,
     dotted,
     parameters,
-    reported,
     resolve,
     source,
 )
-from checks.core.values import Inputs, Outcome, required, summarized
+from checks.core.values import Inputs, Outcome, required
 
 if TYPE_CHECKING:
     from collections.abc import Container, Iterator, Sequence
@@ -308,7 +308,6 @@ def findings(module: Module, symbols: Container[str]) -> FrozenList[Finding]:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
     modules = FrozenList(
         parsed(path, required(inputs.texts, path)) for path in arguments
     )
@@ -317,12 +316,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for module in modules
         for definition in module.definitions
     )
-    return summarized(
-        FrozenList(
-            line
-            for module in modules
-            for line in reported(
-                module.path, findings(module, symbols), exceptions
-            )
-        )
+    found = FrozenOrderedDict(
+        (module.path, findings(module, symbols)) for module in modules
     )
+    return completed("structure", found, exceptions_in(inputs))

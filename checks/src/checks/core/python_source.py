@@ -5,11 +5,25 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.core.exceptions import EXCEPTIONS, Exceptions, python_finding_key
-from checks.core.values import Inputs, Request, posix
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    Exceptions,
+    kind,
+    python_finding_key,
+)
+from checks.core.stale import Finding as ExceptionFinding
+from checks.core.stale import stale_issues
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    matches,
+    posix,
+    summarized,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from checks.core.exceptions import ExceptionKey
 
@@ -56,6 +70,45 @@ def reported(
         describe(path, finding)
         for finding in sorted(findings, key=lambda f: (f.line, f.column))
         if not excepted(path, finding, exceptions)
+    )
+
+
+def stale_lines(
+    family: str,
+    paths: Sequence[str],
+    exceptions: Exceptions,
+    found: Sequence[ExceptionFinding],
+    unchecked: Sequence[str] = (),
+) -> FrozenList[str]:
+    entries = FrozenList(
+        entry
+        for entry in exceptions.entries
+        if kind("python", entry.rule) == family
+        and any(matches(path, entry.path) for path in paths)
+    )
+    return FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in stale_issues(entries, found, unchecked)
+    )
+
+
+def completed(
+    family: str, found: Mapping[str, Sequence[Finding]], exceptions: Exceptions
+) -> Outcome:
+    evidence = FrozenList(
+        ExceptionFinding(path, finding.key())
+        for path, findings in found.items()
+        for finding in findings
+    )
+    return summarized(
+        FrozenList((
+            *(
+                line
+                for path, findings in found.items()
+                for line in reported(path, findings, exceptions)
+            ),
+            *stale_lines(family, FrozenList(found), exceptions, evidence),
+        ))
     )
 
 

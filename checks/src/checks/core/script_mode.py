@@ -5,6 +5,7 @@ from ordered import FrozenList, FrozenOrderedSet
 
 from checks.core.exceptions import EXCEPTIONS, MODE, exceptions_in
 from checks.core.git_index import File, listing
+from checks.core.stale import Finding, stale_issues
 from checks.core.values import Inputs, Outcome, Request, summarized, text
 
 
@@ -55,10 +56,15 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         & tracked
     )
     exceptions = exceptions_in(inputs)
+    stale = stale_issues(
+        FrozenList(entry for entry in exceptions.entries if entry.rule == MODE),
+        FrozenList(Finding(path, MODE) for path in staged | unstaged),
+    )
     return summarized(
         FrozenList(
             finding(path, in_index=path in staged, in_worktree=path in unstaged)
             for path in staged | unstaged
             if not exceptions.covers(MODE, path)
         )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
     )

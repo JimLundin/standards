@@ -4,13 +4,14 @@ import { collections } from "./collections.ts";
 export const readonlyTypes: Readonly<Rule> = {
   create: (context) => ({
     TSArrayType: (node): void => {
-      const { parent } = node;
-      if (parent.type !== "TSTypeOperator" || parent.operator !== "readonly") {
+      const { operator }: { readonly type: string; readonly operator?: string } = node.parent;
+      if (operator !== "readonly") {
         context.report({ messageId: "mutable", node });
       }
     },
     TSTypeReference: (node): void => {
-      if (node.typeName.type === "Identifier" && collections.has(node.typeName.name)) {
+      const { name }: { readonly type: string; readonly name?: string } = node.typeName;
+      if (collections.has(name)) {
         context.report({ messageId: "mutable", node });
       }
     },

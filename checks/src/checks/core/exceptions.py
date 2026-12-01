@@ -14,7 +14,7 @@ from checks.core.decoding import (
     decode_yaml,
 )
 from checks.core.package_json import MANIFEST
-from checks.core.sides import language_of
+from checks.core.sides import SIDES, language_of, side_of
 from checks.core.values import Inputs, matches, within
 
 EXCEPTIONS = "exceptions.toml"
@@ -282,6 +282,24 @@ def load(text: str | None) -> Exceptions:
 def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
     return FrozenList(
         entry for entry in entries if entry.names and entry.rule == UNUSED
+    )
+
+
+def mixed_unused(
+    entries: Sequence[ExceptionEntry], paths: Sequence[str]
+) -> bool:
+    python = FrozenList(
+        (path, side_of(path)) for path in paths if language_of(path) == "python"
+    )
+    return any(
+        len(
+            FrozenOrderedSet(
+                side for path, side in python if matches(path, entry.path)
+            )
+        )
+        == len(SIDES)
+        for entry in entries
+        if entry.rule == UNUSED and not entry.names
     )
 
 

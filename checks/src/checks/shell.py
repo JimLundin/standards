@@ -1,14 +1,19 @@
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
+lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks import notes, unused
+from checks import notes, process, unused
 from checks.core.decoding import DecodeError
+from checks.core.exceptions import exceptions_in, mixed_unused
 from checks.core.shell_data import paths, projections, scalar_stream
+from checks.core.tool_config import filter_vulture
 from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome
+from checks.core.tsgolint import ScopeInputs, overlay
+from checks.core.values import Inputs, Outcome, operands, option
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -50,9 +55,19 @@ def vulture(arguments: FrozenList[str]) -> Outcome:
     inputs = collect(
         command, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
     )
+    paths = operands(arguments)
+    paired = option(arguments, "--side=") == "sources" and mixed_unused(
+        exceptions_in(inputs).entries, paths
+    )
+    other = (
+        unused.findings(FrozenList(("--side=tests", *paths)))
+        if paired
+        else None
+    )
     stdin = "".join(f"{line}\n" for line in found)
-    outcome = run(command, replace(inputs, stdin=stdin))
-    return replace(outcome, status=1 if outcome.lines else 0)
+    outcome = filter_vulture(arguments, replace(inputs, stdin=stdin), other)
+    failed = bool(outcome.lines) or (paired and other is None)
+    return replace(outcome, status=1 if failed else 0)
 
 
 def dispatch(arguments: FrozenList[str]) -> Outcome:
@@ -89,6 +104,38 @@ def shell_paths(path: str) -> int:
     return 0
 
 
+def compiler_scope(config: str) -> ScopeInputs | None:
+    included = os.environ.get("STANDARDS_COMPILER_FILES")
+    resolved = os.environ.get("STANDARDS_COMPILER_RESOLVED")
+    if included and resolved:
+        return ScopeInputs(
+            merged_path=config, included=included, resolved=resolved
+        )
+    if included or resolved:
+        message = "Compiler scope requires both the included files and resolved config"
+        raise DecodeError(message)
+    return None
+
+
+def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
+    try:
+        scope = compiler_scope(config)
+        evidence = (scope.included, scope.resolved) if scope else ()
+        inputs = Inputs(
+            texts=read(FrozenList((config, original, *evidence))),
+            cwd=str(Path.cwd()),
+            stdin=sys.stdin.read(),
+        )
+        outcome = overlay(config, original, scope, inputs)
+    except DecodeError as error:
+        _ = sys.stderr.write(f"tsgolint-run: {error}\n")
+        return 1
+    for payload in outcome.lines:
+        if status := process.pipe(payload.encode(), *command):
+            return status
+    return outcome.status
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
     match tuple(arguments):
@@ -96,6 +143,8 @@ def main() -> int:
             return project_shell(kind, path, target)
         case ("shell-fields", "paths", path):
             return shell_paths(path)
+        case ("tsgolint-run", binary, config, original, *flags):
+            return tsgolint(config, original, (binary, *flags))
         case _:
             pass
     try:

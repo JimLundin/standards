@@ -54,3 +54,10 @@ def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
     with pytest.raises(DecodeError, match="ActionlintError in line"):
         _ = run((), inputs({}, malformed))
+
+
+def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
+    excepting = entry(".github/workflows/ci.yml", "workflows/expression")
+    found = run((), inputs({"exceptions.toml": excepting}))
+    assert found.status == 1
+    assert "matches no finding" in next(iter(found.lines))

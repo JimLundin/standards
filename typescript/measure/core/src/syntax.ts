@@ -1,5 +1,6 @@
 type Kind =
   | "and"
+  | "array"
   | "binary"
   | "call"
   | "case"
@@ -10,6 +11,7 @@ type Kind =
   | "coalesce"
   | "conditional"
   | "constructor"
+  | "empty-child"
   | "export"
   | "function"
   | "identifier"
@@ -18,9 +20,18 @@ type Kind =
   | "loop"
   | "member"
   | "namespace"
+  | "object"
   | "or"
   | "other"
   | "property"
+  | "property-assignment"
+  | "jsx"
+  | "jsx-attribute"
+  | "jsx-attributes"
+  | "jsx-expression"
+  | "jsx-fragment"
+  | "jsx-opening"
+  | "jsx-text"
   | "specifier"
   | "string"
   | "switch"
@@ -30,10 +41,13 @@ interface Location {
   readonly name: string;
   readonly line: number;
   readonly imported: boolean;
+  readonly start?: number;
+  readonly returnsFunction?: boolean | undefined;
 }
 
 interface Property extends Location {
   readonly kind: "property";
+  readonly receiverStart?: number | undefined;
   readonly children: readonly [receiver: Syntax, member: Syntax];
 }
 
@@ -51,4 +65,4 @@ const syntaxNode = (
 ): Syntax => ({ ...location, children, kind: kind ?? "other" });
 
 export { syntaxNode };
-export type { Kind, Syntax };
+export type { Kind, Location, Syntax };

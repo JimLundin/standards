@@ -96,7 +96,8 @@ def outcome(
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     result = run(("m.json", "d.jsonl", "files.json"), Inputs(texts))
-    assert_findings_name_the_fix(result)
+    if not any(line.startswith("exceptions.toml (") for line in result.lines):
+        assert_findings_name_the_fix(result)
     return (
         result.lines,
         result.status,
@@ -111,7 +112,8 @@ def shared(
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     result = share_run(("m.json", "d.jsonl"), Inputs(texts))
-    assert_findings_name_the_fix(result)
+    if not any(line.startswith("exceptions.toml (") for line in result.lines):
+        assert_findings_name_the_fix(result)
     return result.lines, result.status
 
 
@@ -234,7 +236,7 @@ def test_a_shell_exception_lifts_the_function_limit_for_its_file_only() -> None:
 
 @pytest.mark.parametrize(
     "exceptions",
-    [entry("src/*.rs", "api"), entry("other.rs", "shell"), "", None],
+    [entry("src/*.rs", "api"), entry("Cargo.toml", "shell"), "", None],
 )
 def test_other_exceptions_leave_the_function_limit(
     exceptions: str | None,
@@ -559,3 +561,31 @@ def test_an_unmeasured_typescript_file_names_the_typescript_fix() -> None:
         "Found 1 issues",
     )
     assert status == 1
+
+
+def test_shell_finding_removal_makes_the_exception_stale() -> None:
+    entries = entry("src/*.rs", "shell")
+    _, live, _ = outcome(shell("src/main.rs", 1, 3), exceptions=entries)
+    assert live == 0
+    lines, status, _ = outcome(shell("src/main.rs", 1, 2), exceptions=entries)
+    assert status == 1
+    first, *_ = lines
+    assert "exceptions.toml (src/*.rs, shell)" in first
+    _, clean, _ = outcome(shell("src/main.rs", 1, 2))
+    assert clean == 0
+
+
+def test_shell_share_removal_makes_the_manifest_exception_stale() -> None:
+    entries = entry("Cargo.toml", "shell")
+    lines, status = shared(shell("src/main.rs", 1, 1), exceptions=entries)
+    assert status == 1
+    first, *_ = lines
+    assert "exceptions.toml (Cargo.toml, shell)" in first
+
+
+def test_incomplete_measurement_cannot_make_a_shell_exception_stale() -> None:
+    broken = failure(f"{ROOT}\\src\\missing.rs", "No such file")
+    entries = entry("src/missing.rs", "shell") + entry("src/other.rs", "shell")
+    _, local, _ = outcome(broken, exceptions=entries)
+    _, project = shared(broken, exceptions=entry("Cargo.toml", "shell"))
+    assert local == project == 0

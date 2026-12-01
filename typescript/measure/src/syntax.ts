@@ -1,10 +1,32 @@
-import type { Checker, Project } from "typescript/unstable/sync";
-import type { Kind, Syntax } from "@standards/measure-core";
-import type { Node, SourceFile } from "typescript/unstable/ast";
-import { isIdentifier, isPropertyAccessExpression } from "typescript/unstable/ast/is";
-import { SyntaxKind } from "typescript/unstable/ast";
-import { syntaxNode } from "@standards/measure-core";
+import type {
+  CallExpression,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from "typescript/unstable/ast";
+import type { Checker, NodeHandle, Project } from "typescript/unstable/sync";
+import type { Kind, Location, Syntax } from "@standards/measure-core";
+import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
+import { Option, pipe } from "effect";
+import {
+  constantStart,
+  hasFlag,
+  isMountReceiver,
+  isRuntimeModule,
+  syntaxNode,
+} from "@standards/measure-core";
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isVariableDeclaration,
+} from "typescript/unstable/ast/is";
+import { SignatureKind } from "typescript/unstable/sync";
 
+const EMPTY = 0;
 const LINE_BASE = 1;
 const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ImportClause,
@@ -13,10 +35,10 @@ const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
 ]);
 const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
   [SyntaxKind.AmpersandAmpersandToken, "and"],
+  [SyntaxKind.ArrayLiteralExpression, "array"],
   [SyntaxKind.ArrowFunction, "closure"],
   [SyntaxKind.BarBarToken, "or"],
   [SyntaxKind.BinaryExpression, "binary"],
-  [SyntaxKind.CallExpression, "call"],
   [SyntaxKind.CaseBlock, "cases"],
   [SyntaxKind.CaseClause, "case"],
   [SyntaxKind.ClassDeclaration, "class"],
@@ -26,6 +48,7 @@ const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
   [SyntaxKind.DefaultClause, "case"],
   [SyntaxKind.DoStatement, "loop"],
   [SyntaxKind.ExportAssignment, "export"],
+  [SyntaxKind.FalseKeyword, "empty-child"],
   [SyntaxKind.ForInStatement, "loop"],
   [SyntaxKind.ForOfStatement, "loop"],
   [SyntaxKind.ForStatement, "loop"],
@@ -37,15 +60,28 @@ const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
   [SyntaxKind.ImportClause, "clause"],
   [SyntaxKind.ImportDeclaration, "import"],
   [SyntaxKind.ImportSpecifier, "specifier"],
+  [SyntaxKind.JsxAttribute, "jsx-attribute"],
+  [SyntaxKind.JsxAttributes, "jsx-attributes"],
+  [SyntaxKind.JsxElement, "jsx"],
+  [SyntaxKind.JsxExpression, "jsx-expression"],
+  [SyntaxKind.JsxFragment, "jsx-fragment"],
+  [SyntaxKind.JsxOpeningElement, "jsx-opening"],
+  [SyntaxKind.JsxSelfClosingElement, "jsx"],
+  [SyntaxKind.JsxText, "jsx-text"],
   [SyntaxKind.MethodDeclaration, "member"],
   [SyntaxKind.NamespaceImport, "namespace"],
+  [SyntaxKind.NullKeyword, "empty-child"],
+  [SyntaxKind.ObjectLiteralExpression, "object"],
   [SyntaxKind.PrivateIdentifier, "identifier"],
+  [SyntaxKind.PropertyAssignment, "property-assignment"],
   [SyntaxKind.PropertyDeclaration, "member"],
   [SyntaxKind.QuestionQuestionToken, "coalesce"],
   [SyntaxKind.SetAccessor, "member"],
   [SyntaxKind.StringLiteral, "string"],
   [SyntaxKind.SwitchStatement, "switch"],
+  [SyntaxKind.TrueKeyword, "empty-child"],
   [SyntaxKind.VariableDeclaration, "variable"],
+  [SyntaxKind.VoidExpression, "empty-child"],
   [SyntaxKind.WhileStatement, "loop"],
 ]);
 
@@ -69,26 +105,94 @@ const imported = (checker: Checker, node: Node): boolean =>
           ?.declarations.some(({ kind }) => IMPORT_BINDINGS.has(kind)) === true,
     );
 
-const converted = (checker: Checker, file: SourceFile, node: Node): Syntax => {
-  const at = {
+const localDeclaration = (
+  declaration: NodeHandle | undefined,
+  file: SourceFile,
+): Node | undefined =>
+  pipe(
+    Option.fromUndefinedOr(declaration),
+    Option.filter(({ path }) => path === file.fileName),
+    Option.map((local) => local.resolve()),
+    Option.getOrUndefined,
+  );
+
+const constantInitializer = (node: Node | undefined, file: SourceFile): number | undefined => {
+  if (node === undefined || !isVariableDeclaration(node)) {
+    return undefined;
+  }
+  return constantStart(
+    hasFlag(node.parent.flags, NodeFlags.Const),
+    node.initializer?.getStart(file),
+  );
+};
+
+interface Conversion {
+  readonly checker: Checker;
+  readonly file: SourceFile;
+  readonly hasRuntime: boolean;
+}
+
+const usesRuntime = ({ statements }: SourceFile): boolean =>
+  statements
+    .filter((statement) => isImportDeclaration(statement))
+    .map(({ moduleSpecifier }) => moduleSpecifier)
+    .filter((specifier) => isStringLiteral(specifier))
+    .some(({ text }) => isRuntimeModule(text));
+
+const returnsFunction = ({ checker, hasRuntime }: Conversion, node: CallExpression): boolean =>
+  hasRuntime &&
+  Option.exists(
+    Option.fromUndefinedOr(checker.getTypeAtLocation(node)),
+    (type) => checker.getSignaturesOfType(type, SignatureKind.Call).length > EMPTY,
+  );
+
+const locationOf = ({ checker, file }: Conversion, node: Node): Location => {
+  const start = node.getStart(file);
+  return {
     imported: imported(checker, node),
-    line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + LINE_BASE,
+    line: file.getLineAndCharacterOfPosition(start).line + LINE_BASE,
     name: nameOf(node),
+    start,
   };
+};
+
+const renderReceiver = (
+  { checker, file }: Conversion,
+  { expression, name }: PropertyAccessExpression,
+): number | undefined => {
+  if (!isMountReceiver(isIdentifier(expression), name.text)) {
+    return undefined;
+  }
+  const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
+  return constantInitializer(localDeclaration(declaration, file), file);
+};
+
+const withoutParentheses = (node: Node): Node =>
+  isParenthesizedExpression(node) ? withoutParentheses(node.expression) : node;
+
+const converted = (context: Conversion, source: Node): Syntax => {
+  const node = withoutParentheses(source);
+  const at = locationOf(context, node);
   if (isPropertyAccessExpression(node)) {
     return {
       ...at,
-      children: [converted(checker, file, node.expression), converted(checker, file, node.name)],
+      children: [converted(context, node.expression), converted(context, node.name)],
       kind: "property",
+      receiverStart: renderReceiver(context, node),
     };
+  }
+  if (isCallExpression(node)) {
+    const children = [node.expression, ...node.arguments].map((child) => converted(context, child));
+    return syntaxNode("call", children, { ...at, returnsFunction: returnsFunction(context, node) });
   }
   return syntaxNode(
     KINDS.get(node.kind),
-    childrenOf(node).map((child) => converted(checker, file, child)),
+    childrenOf(node).map((child) => converted(context, child)),
     at,
   );
 };
 
-const syntaxOf = ({ checker }: Project, file: SourceFile): Syntax => converted(checker, file, file);
+const syntaxOf = ({ checker }: Project, file: SourceFile): Syntax =>
+  converted({ checker, file, hasRuntime: usesRuntime(file) }, file);
 
 export { syntaxOf };

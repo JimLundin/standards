@@ -6,7 +6,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.purity import core_modules, request, run
 from checks.core.python_source import source
 from checks.core.values import Inputs, Request
-from tests.helpers import assert_findings_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, entry
 
 ONLY_DATA = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -39,7 +39,9 @@ def findings(
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     outcome = run((path,), Inputs(texts))
-    assert_findings_name_the_fix(outcome)
+    assert_lines_name_the_fix(
+        line for line in outcome.lines[:-1] if line.startswith(f"{path}:")
+    )
     return FrozenList(
         line.removeprefix(f"{path}:") for line in outcome.lines[:-1]
     )
@@ -263,7 +265,12 @@ API = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 def codes(code: str, exceptions: str | None) -> FrozenList[str]:
     found = findings(code, "src/app/core/m.py", exceptions)
     return FrozenList(
-        code for _, code, _ in (line.split(maxsplit=2) for line in found)
+        code
+        for _, code, _ in (
+            line.split(maxsplit=2)
+            for line in found
+            if not line.startswith("exceptions.toml")
+        )
     )
 
 
@@ -373,3 +380,10 @@ def test_syntax_errors_name_the_file() -> None:
     with pytest.raises(SyntaxError) as error:
         _ = run(("src/app/core/m.py",), Inputs(texts))
     assert error.value.filename == "src/app/core/m.py"
+
+
+def test_completed_purity_reports_stale_exceptions() -> None:
+    found = findings("", exceptions=entry("**/*.py", "PUR001:attrs"))
+    assert any(
+        "exceptions.toml (**/*.py, PUR001:attrs)" in line for line in found
+    )

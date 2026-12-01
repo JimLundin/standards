@@ -111,3 +111,28 @@ def test_a_files_findings_list_its_unread_failure_then_its_lines_in_order() -> (
         f"{path}:3: `late` reaches `Promise`{ONLY_DATA}",
         "Found 3 issues",
     ))
+
+
+def test_an_api_glob_stays_live_until_its_last_finding_is_removed() -> None:
+    glob = "packages/core/src/*.ts"
+    path = "packages/core/src/a.ts"
+    exceptions = entry(glob, "api") + entry(path, "api")
+    live = {
+        RECORDS: reached(path, 3, "f", "reaches `Promise`"),
+        "exceptions.toml": exceptions,
+    }
+    assert run([RECORDS], inputs(live)).status == 0
+    stale = run([RECORDS], inputs({**live, RECORDS: counted(path)}))
+    assert stale.status == 1
+    assert any(glob in line for line in stale.lines)
+    assert any(path in line for line in stale.lines)
+    assert run([RECORDS], inputs({RECORDS: counted(path)})).status == 0
+
+
+def test_an_unmeasured_file_cannot_prove_an_api_exception_stale() -> None:
+    path = "packages/core/src/a.ts"
+    texts = {
+        RECORDS: unread(path, "core"),
+        "exceptions.toml": entry(path, "api"),
+    }
+    assert run([RECORDS], inputs(texts)).lines == ("All checks passed",)

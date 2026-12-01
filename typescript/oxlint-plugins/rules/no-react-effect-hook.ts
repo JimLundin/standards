@@ -1,52 +1,44 @@
-import type { ESTree, Rule, Scope, Variable } from "@oxlint/plugins";
+import type { Definition, ESTree, Rule } from "@oxlint/plugins";
+import { definitionOf } from "./bindings.ts";
 
-const lookup = (scope: Scope | null, name: string): Variable | undefined =>
-  scope === null ? undefined : (scope.set.get(name) ?? lookup(scope.upper, name));
+const isReactSpecifier = (specifier: ESTree.ImportDeclarationSpecifier): boolean =>
+  specifier.type !== "ImportSpecifier" ||
+  (specifier.importKind !== "type" &&
+    (specifier.imported.type === "Identifier"
+      ? specifier.imported.name
+      : specifier.imported.value) === "default");
 
-const isReact = (variable: Variable | undefined): boolean => {
-  const [definition] = variable?.defs ?? [];
+const isReact = (definition: Definition | undefined): boolean => {
   if (
-    definition?.type !== "ImportBinding" ||
-    definition.parent?.type !== "ImportDeclaration" ||
+    definition?.parent?.type !== "ImportDeclaration" ||
     definition.parent.importKind === "type" ||
     definition.parent.source.value !== "react"
   ) {
     return false;
   }
-  const { node } = definition;
-  return (
-    node.type === "ImportDefaultSpecifier" ||
-    node.type === "ImportNamespaceSpecifier" ||
-    (node.type === "ImportSpecifier" &&
-      node.importKind !== "type" &&
-      (node.imported.type === "Identifier" ? node.imported.name : node.imported.value) ===
-        "default")
+  return definition.parent.specifiers.some(
+    (specifier) => specifier === definition.node && isReactSpecifier(specifier),
   );
 };
 
-const propertyName = (property: ESTree.Node, computed: boolean): string | undefined => {
-  if (!computed && property.type === "Identifier") {
-    return property.name;
+type PropertyKey = string | boolean | number | bigint | RegExp | null;
+const propertyKey = ({ property, computed }: ESTree.MemberExpression): PropertyKey => {
+  if (property.type === "Literal") {
+    return property.value;
   }
-  return property.type === "Literal" && typeof property.value === "string"
-    ? property.value
-    : undefined;
+  return property.type === "Identifier" && !computed && property.name;
 };
 
 export const noReactEffectHook: Readonly<Rule> = {
   create(context) {
     return {
       MemberExpression(node): void {
-        const { object, property, computed } = node;
-        if (object.type !== "Identifier") {
-          return;
-        }
-        const name = propertyName(property, computed);
-        if (
-          (name === "useEffect" || name === "useLayoutEffect") &&
-          isReact(lookup(context.sourceCode.getScope(node), object.name))
-        ) {
-          context.report({ messageId: "inAtoms", node });
+        const name = propertyKey(node);
+        if (name === "useEffect" || name === "useLayoutEffect") {
+          const scope = context.sourceCode.getScope(node.object);
+          if (isReact(definitionOf(scope, node.object))) {
+            context.report({ messageId: "inAtoms", node });
+          }
         }
       },
     };

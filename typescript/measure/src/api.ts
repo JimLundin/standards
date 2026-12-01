@@ -1,17 +1,16 @@
 import type { Checker, Symbol as Named, Project, Type } from "typescript/unstable/sync";
 import type { Export, Look, Origin, Part, Placement, Plan, Shape } from "@standards/measure-core";
 import type { Node, SourceFile } from "typescript/unstable/ast";
+import { SignatureKind, SymbolFlags, TypeFlags } from "typescript/unstable/sync";
 import {
   apiRecords,
   declaredHere,
-  isAlias,
-  isMethod,
+  hasFlag,
   keepFields,
   partsOf,
   plan,
   readsMembers,
 } from "@standards/measure-core";
-import { SignatureKind } from "typescript/unstable/sync";
 import { SyntaxKind } from "typescript/unstable/ast";
 import { isClassDeclaration } from "typescript/unstable/ast/is";
 
@@ -43,12 +42,16 @@ const originOf = (symbol: Named): Origin => ({
 const originsOf = (type: Type): ReadonlyArray<Origin> =>
   defined([type.getAliasSymbol(), type.getSymbol()]).map((symbol) => originOf(symbol));
 
+const isMethod = (flags: number): boolean => hasFlag(flags, SymbolFlags.Method);
+
 const lookOf = (checker: Checker, type: Type): Look => ({
   calls: checker.getSignaturesOfType(type, SignatureKind.Call).length,
+  classSymbol: hasFlag(type.getSymbol()?.flags ?? NO_FLAGS, SymbolFlags.Class),
   constructs: checker.getSignaturesOfType(type, SignatureKind.Construct).length,
-  flags: type.flags,
   origins: originsOf(type),
-  symbolFlags: type.getSymbol()?.flags ?? NO_FLAGS,
+  structured: [TypeFlags.Object, TypeFlags.UnionOrIntersection].some((mask) =>
+    hasFlag(type.flags, mask),
+  ),
   tuple: checker.isTupleType(type),
 });
 
@@ -147,7 +150,7 @@ const lineOf = (project: Project, file: SourceFile, symbol: Named): number =>
     .at(FIRST) ?? LINE_BASE;
 
 const targetOf = (checker: Checker, symbol: Named): Named =>
-  isAlias(symbol.flags) ? checker.getAliasedSymbol(symbol) : symbol;
+  hasFlag(symbol.flags, SymbolFlags.Alias) ? checker.getAliasedSymbol(symbol) : symbol;
 
 const exportsOf = (project: Project) => {
   const { checker } = project;
@@ -173,7 +176,13 @@ const exportsOf = (project: Project) => {
         line: lineOf(project, file, symbol),
         name: symbol.name,
         nested,
-        roots: partsOf(target.flags)
+        roots: partsOf({
+          classSymbol: hasFlag(target.flags, SymbolFlags.Class),
+          type: [SymbolFlags.Interface, SymbolFlags.TypeAlias].some((mask) =>
+            hasFlag(target.flags, mask),
+          ),
+          value: hasFlag(target.flags, SymbolFlags.Value),
+        })
           .flatMap((part) => PARTS[part](checker, target))
           .map((type) => inspect(type, "top")),
         top,

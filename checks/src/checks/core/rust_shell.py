@@ -15,11 +15,13 @@ from checks.core.cargo import (
 )
 from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
+from checks.core.stale import Finding, stale_issues
 from checks.core.typescript_layers import OUTER_LAYERS, Layer
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
+    matches,
     operands,
     summarized,
     text,
@@ -189,6 +191,16 @@ def decisions(items: Sequence[Function]) -> int:
     return sum(item.decisions for item in items)
 
 
+def complex_functions(
+    items: Sequence[Function | Failure],
+) -> FrozenList[Function]:
+    return FrozenList(
+        item
+        for item in shell_functions(functions(items))
+        if item.decisions > LIMIT
+    )
+
+
 def findings(
     items: Sequence[Function | Failure], exceptions: Exceptions
 ) -> FrozenList[str]:
@@ -197,12 +209,17 @@ def findings(
         for item in failures(items)
         if not exceptions.covers(SHELL, item.path)
     )
-    complex_functions = FrozenList(
+    over_limit = FrozenList(
         f"{item.path}:{item.line}: {item.role} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}"
-        for item in shell_functions(functions(items))
-        if item.decisions > LIMIT and not exceptions.covers(SHELL, item.path)
+        for item in complex_functions(items)
+        if not exceptions.covers(SHELL, item.path)
     )
-    return unmeasured + complex_functions
+    return unmeasured + over_limit
+
+
+def excessive_share(items: Sequence[Function]) -> bool:
+    total = decisions(items)
+    return total >= FLOOR and decisions(shell_functions(items)) > SHARE * total
 
 
 def share_findings(
@@ -214,9 +231,7 @@ def share_findings(
         (
             f"{manifest}: {SHARED} {shell} of {total} decisions (limit {SHARE:.0%}){MOVE}",
         )
-        if total >= FLOOR
-        and shell > SHARE * total
-        and not exceptions.covers(SHELL, manifest)
+        if excessive_share(items) and not exceptions.covers(SHELL, manifest)
         else ()
     )
 
@@ -265,31 +280,55 @@ def measures_of(
     )
 
 
-def shared_verdict(
-    items: Sequence[Function | Failure], inputs: Inputs, manifest: str
-) -> Outcome:
+def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    items = measures_of(arguments, inputs)
     measured_functions = functions(items)
     return summarized(
-        share_findings(measured_functions, exceptions_in(inputs), manifest),
+        share_findings(measured_functions, exceptions_in(inputs), CARGO)
+        + rust_stale(arguments, inputs, items, share=True),
         passing(measured_functions),
     )
 
 
-def verdict(items: Sequence[Function | Failure], inputs: Inputs) -> Outcome:
-    return summarized(
-        findings(items, exceptions_in(inputs)), passing(functions(items))
+def rust_stale(
+    arguments: Sequence[str],
+    inputs: Inputs,
+    items: Sequence[Function | Failure],
+    *,
+    share: bool,
+) -> FrozenList[str]:
+    metadata, measures, *_ = arguments
+    if (
+        failures(items)
+        or metadata not in inputs.texts
+        or measures not in inputs.texts
+    ):
+        return FrozenList()
+    entries = FrozenList(
+        entry
+        for entry in exceptions_in(inputs).entries
+        if entry.rule == SHELL and matches(CARGO, entry.path) == share
     )
-
-
-def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return shared_verdict(measures_of(arguments, inputs), inputs, CARGO)
+    found = FrozenList(
+        Finding(item.path, SHELL) for item in complex_functions(items)
+    )
+    if share and excessive_share(functions(items)):
+        found += (Finding(CARGO, SHELL),)
+    return FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in stale_issues(entries, found)
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     _, _, files = arguments
     items = measures_of(arguments, inputs)
     return replace(
-        verdict(items, inputs),
+        summarized(
+            findings(items, exceptions_in(inputs))
+            + rust_stale(arguments, inputs, items, share=False),
+            passing(functions(items)),
+        ),
         writes=FrozenOrderedDict({
             files: json.dumps(shell_files(functions(items)))
         }),
@@ -303,11 +342,47 @@ def typescript_measures(
     return typescript_records(text(inputs.texts, measures))
 
 
+def typescript_stale(
+    items: Sequence[Function | Failure], exceptions: Exceptions, *, share: bool
+) -> FrozenList[str]:
+    entries = FrozenList(
+        entry
+        for entry in exceptions.entries
+        if entry.rule == SHELL and entry.covers(SHELL, PACKAGE) == share
+    )
+    if not entries:
+        return FrozenList()
+    found = FrozenList(
+        Finding(item.path, SHELL) for item in complex_functions(items)
+    )
+    unchecked = FrozenList(item.path for item in failures(items))
+    if share:
+        if unchecked:
+            unchecked += (PACKAGE,)
+        if excessive_share(functions(items)):
+            found += (Finding(PACKAGE, SHELL),)
+    return FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in stale_issues(entries, found, unchecked)
+    )
+
+
 def typescript_share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return shared_verdict(
-        typescript_measures(arguments, inputs), inputs, PACKAGE
+    items = typescript_measures(arguments, inputs)
+    exceptions = exceptions_in(inputs)
+    measured = functions(items)
+    return summarized(
+        share_findings(measured, exceptions, PACKAGE)
+        + typescript_stale(items, exceptions, share=True),
+        passing(measured),
     )
 
 
 def typescript_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return verdict(typescript_measures(arguments, inputs), inputs)
+    items = typescript_measures(arguments, inputs)
+    exceptions = exceptions_in(inputs)
+    return summarized(
+        findings(items, exceptions)
+        + typescript_stale(items, exceptions, share=False),
+        passing(functions(items)),
+    )

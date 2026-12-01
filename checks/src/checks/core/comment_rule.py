@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.comments import UNSAFE
-from checks.core.exceptions import COMMENT, Exceptions, Issue
+from checks.core.exceptions import COMMENT, Issue
 from checks.core.suppressions import is_suppression
 from checks.core.values import required
 
@@ -110,7 +110,7 @@ def failure(language: str, comment: Comment) -> str:
 def file_issues(language: str, file: str, source: Source) -> Iterator[Issue]:
     allowed = FrozenOrderedSet(kept(language, source.text, source.comments))
     yield from (
-        Issue(f"{file}:{comment.line}", failure(language, comment))
+        Issue(f"{file}:{comment.line}", failure(language, comment), COMMENT)
         for comment in source.comments
         if comment not in allowed
     )
@@ -133,10 +133,9 @@ def tag_issues(file: str, source: Source) -> Iterator[Issue]:
 
 
 def comment_issues(
-    language: str, sources: Mapping[str, Source], exceptions: Exceptions
+    language: str, sources: Mapping[str, Source]
 ) -> Iterator[Issue]:
     for file, source in sources.items():
         if language == "typescript":
             yield from tag_issues(file, source)
-        if not exceptions.covers(COMMENT, file):
-            yield from file_issues(language, file, source)
+        yield from file_issues(language, file, source)

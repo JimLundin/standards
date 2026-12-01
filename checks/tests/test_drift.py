@@ -665,11 +665,12 @@ NOT_EXTENDED = (
 
 
 def oxlint_drift_of(
-    source: str, project: Mapping[str, object]
+    source: str, project: Mapping[str, object], *, extends: bool = True
 ) -> FrozenList[Issue]:
     files = {OXLINT: source, "vitest.config.ts": KEPT_RUNS}
     resolved = {
         OXLINT: json.dumps(dict(project)),
+        f"{OXLINT}#inspection": json.dumps({"extendsStandard": extends}),
         "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
     }
     return FrozenList(
@@ -754,7 +755,9 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
         "ignorePatterns": ["gen/**"],
     }
     restricted = "rules.eslint/no-restricted"
-    assert oxlint_drift_of(STANDARD_OXLINT_SOURCE + "\n", weak) == issues(
+    assert oxlint_drift_of(
+        STANDARD_OXLINT_SOURCE + "\n", weak, extends=False
+    ) == issues(
         NOT_EXTENDED,
         (
             OXLINT,
@@ -904,15 +907,15 @@ def test_an_oxlint_config_importing_the_standard_must_extend_it() -> None:
         'import other from "./other.ts";\n\n'
         "export default { extends: [other], rules: standard.rules };\n"
     )
-    assert oxlint_drift_of(source, STANDARD_OXLINT) == issues(NOT_EXTENDED)
+    assert oxlint_drift_of(source, STANDARD_OXLINT, extends=False) == issues(
+        NOT_EXTENDED
+    )
 
 
-def test_an_oxlint_config_left_unresolved_is_checked_for_extends_alone() -> (
-    None
-):
+def test_an_unresolved_oxlint_config_has_no_evidence_of_drift() -> None:
     project = {OXLINT: "export default {};\n", "vitest.config.ts": KEPT_RUNS}
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues(NOT_EXTENDED)
+    assert tuple(found) == ()
 
 
 def test_a_project_without_a_vitest_config_runs_the_standard_s() -> None:
@@ -1161,3 +1164,34 @@ def test_rust_lint_the_standard_allows_is_drift_when_stricter(
 def test_rust_project_allowing_the_doc_lints_has_no_drift() -> None:
     project = {"Cargo.toml": DOC_LINTS_ALLOWED}
     assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == ()
+
+
+@pytest.mark.parametrize(
+    ("stage", "config", "setting"),
+    [
+        ("project", {"rules": {"no-console": "mistyped"}}, "rules.no-console"),
+        ("standard", {"categories": {"style": "mistyped"}}, "categories.style"),
+        (
+            "project",
+            {
+                "overrides": [
+                    {"files": ["src/**"], "rules": {"no-console": ["mistyped"]}}
+                ]
+            },
+            r"overrides\[0\].rules.no-console",
+        ),
+    ],
+)
+def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
+    stage: str, config: Mapping[str, object], setting: str
+) -> None:
+    inspection = {"extendsStandard": True, stage: [config]}
+    resolved = {f"{OXLINT}#inspection": json.dumps(inspection)}
+    with pytest.raises(ValueError, match=setting):
+        _ = tuple(
+            typescript_drift(
+                snapshot(
+                    {OXLINT: EXTENDING}, TYPESCRIPT_STANDARDS, (), resolved
+                )
+            )
+        )

@@ -128,25 +128,19 @@ def test_globs() -> None:
     assert lines(run(("globs", "api"), inputs(texts))) == ("[]",)
 
 
-RESTRICTED = """const restricted = (rule) =>
-	(config.rules?.[rule] ?? standard.rules[rule]).slice(1);
-"""
-OXLINT_CONFIG = (
-    """import config from "file:///std/oxlint.config.ts";
+OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
 
-"""
-    + RESTRICTED
-    + """
 export default {
-	extends: [config],
+	...config,
+	options: { ...standard.options, ...config.options, reportUnusedDisableDirectives: "error" },
 	overrides: [
-		{ files: ["/work/src/b.ts"], rules: { "eslint/no-bitwise": "off" } },
-		{ files: ["/work/**/*.test.ts"], rules: { "typescript/no-floating-promises": "off" } },
+		...(config.overrides ?? []),
+		{ files: ["src/b.ts"], rules: { "eslint/no-bitwise": "off" } },
+		{ files: ["**/*.test.ts"], rules: { "typescript/no-floating-promises": "off" } },
 	],
 };
 """
-)
 
 
 def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
@@ -175,16 +169,16 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
     )
     (config,) = outcome.writes.values()
     assert (
-        '{ files: ["/work/a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
+        '{ files: ["a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
         in config
     )
     assert (
-        '{ files: ["/work/b.ts"], rules: { "@scope/plugin/a-rule": "off" } },'
+        '{ files: ["b.ts"], rules: { "@scope/plugin/a-rule": "off" } },'
         in config
     )
 
 
-def test_oxlint_config_anchors_globs_at_a_windows_project_root() -> None:
+def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
     texts = {"exceptions.toml": entry("*.ts", "lint/eslint/no-var")}
     outcome = run(
         ("oxlint-config", "conf/oxlint.config.ts"),
@@ -194,10 +188,7 @@ def test_oxlint_config_anchors_globs_at_a_windows_project_root() -> None:
     assert (
         'import config from "file:///C:/work/conf/oxlint.config.ts";' in config
     )
-    assert (
-        '{ files: ["C:/work/*.ts"], rules: { "eslint/no-var": "off" } },'
-        in config
-    )
+    assert '{ files: ["*.ts"], rules: { "eslint/no-var": "off" } },' in config
 
 
 def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
@@ -210,7 +201,7 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
     )
 
 
-def test_oxlint_config_reads_restrictions_from_the_standard_named() -> None:
+def test_oxlint_config_imports_the_standard_named() -> None:
     outcome = run(
         (
             "oxlint-config",
@@ -236,11 +227,11 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     assert config == (
         'import config from "file:///std/oxlint.config.ts";\n'
         'import standard from "file:///std/oxlint.config.ts";\n\n'
-        f"{RESTRICTED}\n"
         "export default {\n"
-        "\textends: [config],\n"
-        "\toptions: { ...config.options, typeAware: false },\n"
-        "\toverrides: [\n\t],\n"
+        "\t...config,\n"
+        "\toptions: { ...standard.options, ...config.options,"
+        ' typeAware: false, reportUnusedDisableDirectives: "error" },\n'
+        "\toverrides: [\n\t\t...(config.overrides ?? []),\n\t],\n"
         "};\n"
     )
 
@@ -253,7 +244,7 @@ def test_oxlint_config_turns_a_standards_plugin_rule_off() -> None:
         ("oxlint-config", "/std/oxlint.config.ts"), inputs(texts, cwd="/work")
     )
     (config,) = outcome.writes.values()
-    override = '{ files: ["/work/src/a.ts"], rules: { "standards/no-module-state": "off" } },'
+    override = '{ files: ["src/a.ts"], rules: { "standards/no-module-state": "off" } },'
     assert override in config
 
 
@@ -580,6 +571,7 @@ def test_stryker_mutate_is_empty_without_mutation_exceptions() -> None:
 def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     texts = {
         "stryker.json": json.dumps({
+            "testRunner": "vitest",
             "mutate": ["src/**"],
             "vitest": {"related": False},
         })
@@ -593,19 +585,37 @@ def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     assert decode_json(
         required(outcome.writes, written), dict[str, JsonValue]
     ) == {
+        "testRunner": "vitest",
         "mutate": ["src/**"],
         "vitest": {"related": False, "configFile": "cache/vitest.config.ts"},
     }
 
 
 def test_stryker_config_adds_the_vitest_table_a_config_lacks() -> None:
-    texts = {"stryker.json": json.dumps({"mutate": ["src/**"]})}
+    texts = {
+        "stryker.json": json.dumps({
+            "testRunner": "vitest",
+            "mutate": ["src/**"],
+        })
+    }
     outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
     (config,) = outcome.writes.values()
     assert decode_json(config, dict[str, JsonValue]) == {
+        "testRunner": "vitest",
         "mutate": ["src/**"],
         "vitest": {"configFile": "v.ts"},
     }
+
+
+def test_command_runner_does_not_receive_the_vitest_runner_config() -> None:
+    texts = {
+        "stryker.json": json.dumps({
+            "commandRunner": {"command": "vitest run"},
+            "mutate": ["rules/**"],
+        })
+    }
+    outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
+    assert not outcome.writes
 
 
 def test_globs_lists_the_paths_an_exception_of_the_rule_covers() -> None:
@@ -676,3 +686,68 @@ def test_stryker_mutate_rejects_an_invalid_layer_map() -> None:
         _ = run(
             ("stryker-mutate", "stryker.json", "layers.json"), inputs(texts)
         )
+
+
+def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
+    texts = {
+        "exceptions.toml": (
+            entry("src/**", "F")
+            + entry("src/a.py", "unused-import")
+            + entry("src/a.py", "E501")
+            + entry("src/skipped.py", "unused-import")
+        ),
+        "files": "/work/src/a.py\n",
+    }
+    found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
+    command = ("ruff-stale", "files", "src/a.py", "src/skipped.py")
+    outcome = run(command, inputs(texts, stdin=found, cwd="/work"))
+    assert outcome.status == 1
+    (stale, summary) = outcome.lines
+    assert "exceptions.toml (src/a.py, E501)" in stale
+    assert summary == "Found 1 issues"
+    clean = run(command, inputs({"files": "/work/src/a.py\n"}, stdin="[]"))
+    assert clean.status == 0
+
+
+def test_vulture_stale_broad_entries_require_a_completed_scope() -> None:
+    texts = {
+        "exceptions.toml": entry("src/**", "unused")
+        + entry("src/a.py", "unused")
+        + entry("**/*.py", "unused"),
+        "src/a.py": "def live():\n    return 1\n",
+        "tests/test_a.py": "def test_live():\n    live()\n",
+    }
+    command = (
+        "filter-vulture",
+        "--side=sources",
+        "src/a.py",
+        "tests/test_a.py",
+    )
+    live = "src/a.py:1: unused function 'live' (60% confidence)\n"
+    assert lines(run(command, inputs(texts, stdin=live))) == ()
+    found = lines(run(command, inputs(texts)))
+    first, second = found
+    assert "exceptions.toml (src/**, unused)" in first
+    assert "exceptions.toml (src/a.py, unused)" in second
+
+
+def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
+    None
+):
+    path = "pkg/main.py"
+    texts = {
+        "exceptions.toml": (
+            entry(path, "mutation")
+            + entry("pkg/*.py", "mutation")
+            + entry("pkg/skipped.py", "mutation")
+        ),
+        f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}',
+    }
+    command = ("filter-mutmut", path, "pkg/skipped.py")
+    found = "    pkg.main.x__mutmut_1: survived\n"
+    assert run(command, inputs(texts, stdin=found)).lines == ()
+    stale = run(command, inputs(texts))
+    (line,) = stale.lines
+    assert line.startswith(f"exceptions.toml ({path}, mutation):")
+    unchecked = "    pkg.main.x__mutmut_1: not checked\n"
+    assert run(command, inputs(texts, stdin=unchecked)).lines == ()
