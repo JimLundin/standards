@@ -10,7 +10,7 @@ export const readonlyTypes: Readonly<Rule> = {
       }
     },
     TSTypeReference: (node): void => {
-      const { name = "" }: { readonly type: string; readonly name?: string } = node.typeName;
+      const { name }: { readonly type: string; readonly name?: string } = node.typeName;
       if (collections.has(name)) {
         context.report({ messageId: "mutable", node });
       }
