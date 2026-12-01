@@ -281,15 +281,18 @@ def test_a_knip_tag_fails_beside_the_comment_it_sits_in() -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "exceptions"),
     [
-        "/** @publicly @param b */\nexport const b = 1;\n",
-        'export const b = "@public";\n',
+        (
+            "/** @publicly @param b */\nexport const b = 1;\n",
+            entry("a.ts", "comment"),
+        ),
+        ('export const b = "@public";\n', ""),
     ],
     ids=["other-tag", "string"],
 )
-def test_text_that_is_no_knip_tag_passes(text: str) -> None:
-    texts = {"exceptions.toml": entry("a.ts", "comment"), "a.ts": text}
+def test_text_that_is_no_knip_tag_passes(text: str, exceptions: str) -> None:
+    texts = {"exceptions.toml": exceptions, "a.ts": text}
     assert checked("typescript", texts) == ("All checks passed",)
 
 
