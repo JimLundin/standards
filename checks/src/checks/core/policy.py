@@ -1,3 +1,4 @@
+import re
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
     from checks.core.comments import Source
 
+DEBUG_TAG = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 INLINE_TESTS = (
     "inline test module; fix: move its tests to `tests/` to test the public"
     " API, or to a file of their own, such as `tests.rs`, declared with"
@@ -135,6 +137,18 @@ def stale_drift(
     )
 
 
+def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{line}",
+            f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
+        )
+        for file, source in sources.items()
+        for line, text in enumerate(source.text.splitlines(), start=1)
+        for tag in DEBUG_TAG.finditer(text)
+    )
+
+
 def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
@@ -175,6 +189,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *stale_drift(language, exceptions, found),
         *suppressions(language, parsed, exceptions),
         *comment_issues(language, parsed, exceptions),
+        *debug_tag_issues(parsed),
         *record_format_issues(parsed, exceptions),
         *type_issues(parsed, banned_types, exceptions),
         *test_module_issues(parsed),

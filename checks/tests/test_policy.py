@@ -47,6 +47,31 @@ def test_policy_passes_a_clean_project() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
+@pytest.mark.parametrize(
+    ("language", "file", "probe"),
+    [
+        ("python", "a.py", 'print("{tag}")'),
+        ("rust", "tests/a.rs", 'fn probe() {{ eprintln!("{tag}"); }}'),
+        ("typescript", "a.ts", 'console.debug("{tag}");'),
+    ],
+)
+def test_policy_reports_leftover_debug_probes(
+    language: str, file: str, probe: str
+) -> None:
+    probe_id = "a1F2"
+    tag = f"[DEBUG-{probe_id}]"
+    text = "\n".join(probe.format(tag=value) for value in ("[DEBUG-123]", tag))
+    outcome = run(
+        (language, STD, file, "README.md"),
+        inputs({file: text, "README.md": tag}),
+    )
+    assert lines(outcome) == (
+        f"{file}:2: leftover debug tag {tag}; fix: remove the temporary instrumentation",
+        "Found 1 issues",
+    )
+    assert outcome.status == 1
+
+
 def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() -> (
     None
 ):
