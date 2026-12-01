@@ -8,7 +8,6 @@
   "disableTypeChecks": false,
   "mutate": ["rules/**/*.ts"],
   "ignorePatterns": ["/tsconfig.json"],
-  "incremental": true,
   "concurrency": 2,
   "thresholds": {
     "high": 100,

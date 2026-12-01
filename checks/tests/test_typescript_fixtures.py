@@ -1367,6 +1367,29 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     assert "vitest test runner" in mutation.findings
 
 
+@pytest.mark.parametrize("uncovered", [False, True])
+def test_release_enforces_the_fallback_stryker_threshold(
+    fixtures: Fixtures, *, uncovered: bool
+) -> None:
+    files = (
+        {
+            "packages/core/src/uncovered.ts": "export const empty = (text: string) => text.length === 0;\n"
+        }
+        if uncovered
+        else NO_FILES
+    )
+    project = fixtures.project(COMPLIANT, files)
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    run = fixtures.run("release", project, "--checks=mutation")
+    mutation = required(run.units, "mutation")
+    assert mutation.outcome == ("FAIL" if uncovered else "ok"), (
+        mutation.findings
+    )
+    assert run.status == int(uncovered)
+    threshold = "breaking threshold 100" if uncovered else "break threshold 100"
+    assert threshold in mutation.findings
+
+
 JS_MUTATION_CONFIG = """import base from "./mutation-options.json" with { type: "json" };
 
 export default {
