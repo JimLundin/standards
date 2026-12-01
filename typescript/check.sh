@@ -615,20 +615,22 @@ if [ -f package.json ] && at_least step; then
 fi
 
 mutation_audit() {
-	local audit_globs config report=$logs/stryker-audit.json audit_log=$logs/stryker-audit.log
+	local audit_globs config report=$logs/stryker-audit.json audit_log=$logs/stryker-audit.log scope=$logs/stryker-audit.json.files.json
 	audit_globs=$(checks typescript-audit-globs mutation) || return 1
 	[ -n "$audit_globs" ] || return 0
-	rm -f "$report" || return 1
+	rm -f "$report" "$scope" || return 1
+	cp "$standards/stryker-scope.config.mjs" node_modules/.cache/standards/ || return 1
 	config=$(checks stryker-config "$(native "$stryker_config")" "$vitest_config" \
 		"$(native "$logs/layers.json")" "--audit=$(native "$report")") || {
 		printf '%s\n' "$config"
 		return 1
 	}
-	if ! npx --no-install stryker run "$(native "$config")" --logLevel debug --fileLogLevel off >"$audit_log" 2>&1; then
+	if ! npx --no-install stryker run "$(native "$config")" --logLevel info --fileLogLevel off >"$audit_log" 2>&1 ||
+		[ ! -s "$report" ] || [ ! -s "$scope" ]; then
 		cat "$audit_log"
 		return 1
 	fi
-	checks typescript-mutation-stale "$(native "$report")" "$(native "$audit_log")" "$(native "$logs/layers.json")"
+	checks typescript-mutation-stale "$(native "$report")" "$(native "$scope")" "$(native "$logs/layers.json")"
 }
 
 mutation_run() {

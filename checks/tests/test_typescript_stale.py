@@ -114,7 +114,7 @@ def test_surviving_mutants_keep_a_mutation_exception_live() -> None:
     args = ("typescript-mutation-stale", MAIN, MAIN_FILES, f"--file={PATH}")
     texts = {
         EXCEPTIONS: entry(GLOB, "mutation"),
-        MAIN_FILES: f"ProjectReader Files to mutate: {json.dumps([PATH])}",
+        MAIN_FILES: json.dumps([PATH]),
     }
     for status in ("Survived", "NoCoverage", "Killed"):
         report = json.dumps({
@@ -131,16 +131,13 @@ def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate
     texts = {
         EXCEPTIONS: entry(PATH, "mutation"),
         MAIN: '{"files":{}}',
-        MAIN_FILES: "ProjectReader Files to mutate: []",
+        MAIN_FILES: "[]",
     }
     assert run(args, inputs(texts)).status == 0
     done = run(
         args,
         inputs(
-            {
-                **texts,
-                MAIN_FILES: f"ProjectReader Files to mutate: {json.dumps([f'/project/{PATH}'])}",
-            },
+            {**texts, MAIN_FILES: json.dumps([f"/project/{PATH}"])},
             cwd="/project",
         ),
     )

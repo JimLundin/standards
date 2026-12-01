@@ -7,3 +7,8 @@ reason = "The Oxlint config loader writes the evaluated settings for the drift u
 path = "oxlint-run.config.mjs"
 rule = "lint/import/no-nodejs-modules"
 reason = "The Oxlint launcher uses Node's module hooks to resolve the shared and generated configs."
+
+[[exception]]
+path = "stryker-scope.config.mjs"
+rule = "lint/import/no-nodejs-modules"
+reason = "The Stryker reporter writes the selected mutation files for the stale exception check."

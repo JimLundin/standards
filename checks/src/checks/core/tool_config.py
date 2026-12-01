@@ -683,7 +683,14 @@ def stryker_wrapper(
         else ""
     )
     audit = (
-        f', reporters: ["json"], thresholds: {{ ...config?.thresholds, break: null }}, jsonReporter: {{ fileName: {json.dumps(audit_report)} }}, incremental: false'
+        ", "
+        + ", ".join((
+            'reporters: ["json", "standards-mutation-scope"]',
+            'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
+            "thresholds: { ...config?.thresholds, break: null }",
+            f"jsonReporter: {{ fileName: {json.dumps(audit_report)} }}",
+            "incremental: false",
+        ))
         if audit_report
         else ""
     )

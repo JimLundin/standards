@@ -39,9 +39,6 @@ from checks.core.values import (
 RULE = re.compile(r"([^()]+)\(([^()]+)\)")
 IMPORT = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
 RESTRICTED = f"lint/eslint/{IMPORT_RULE}"
-MUTATE_SCOPE = re.compile(
-    r"Files to mutate: (\[\n(?:[ \t][^\n]*\n)*\]|\[[^\n]*\])"
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,13 +244,10 @@ class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(log: str, cwd: str) -> FrozenOrderedSet[str]:
-    found = MUTATE_SCOPE.search(log)
-    if found is None:
-        return FrozenOrderedSet()
+def mutation_scope(source: str, cwd: str) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         normalized(path).removeprefix(f"{normalized(cwd)}/")
-        for path in decode_json(found.group(1), list[str])
+        for path in decode_json(source, list[str])
     )
 
 
