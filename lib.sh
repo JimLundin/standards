@@ -77,6 +77,12 @@ summed() {
 		awk '{ n[$2] += $1 } END { for (k in n) { printf "%s%d %s", s, n[k], k; s = ", " } }'
 }
 
+slowest_ten() {
+	LC_ALL=C sort -nr -k1,1 |
+		awk 'NR <= 10 { printf "%s%s", (NR == 1 ? "" : ", "), $0 }
+		     END { if (NR) print "" }'
+}
+
 totals() {
 	plain "$1" | awk '/^Total/ { printf "%s files, %s code, %s comments, %s complexity", $2, $6, $5, $7 }'
 }

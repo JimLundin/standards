@@ -324,6 +324,15 @@ vitest_run() {
 	npx --no-install vitest run ${vitest_config:+--config="$vitest_config"} "$@"
 }
 
+vitest_summary() {
+	local counts slowest=
+	counts=$(last 'Tests +[0-9]+ [a-z]+( \| [0-9]+ [a-z]+)*' "$1")
+	if [ "$outcome" != FAIL ]; then
+		slowest=$(plain "$1" | sed -nE 's/^ *✓ (.+) ([0-9]+ms)$/\2 \1/p' | slowest_ten)
+	fi
+	echo "${counts}${slowest:+; slowest tests: $slowest}"
+}
+
 if [ -f package.json ] && at_least step; then
 	test_check=test
 	mode=fast
@@ -332,7 +341,7 @@ if [ -f package.json ] && at_least step; then
 		mode=full
 	fi
 	if dry || [ -e node_modules/vitest ]; then
-		unit "$test_check" "last 'Tests +[0-9]+ [a-z]+( \| [0-9]+ [a-z]+)*'" \
+		unit "$test_check" vitest_summary \
 			vitest_run --mode "$mode" --reporter=verbose
 	else
 		reported skipped "$test_check" "vitest not installed" "install it with npm install -D vitest"
