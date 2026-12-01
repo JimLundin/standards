@@ -8,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import decode_json
 from checks.core.units import pins_of
@@ -582,6 +582,138 @@ def test_step_runs_where_local_tiers_are_allowed_or_in_ci(
     assert outcome(run, "step-suite") == ("ok",)
 
 
+def planned(run: Run, unit: str) -> FrozenList[str]:
+    return FrozenList(
+        " ".join(line.split()[2:])
+        for line in run.lines
+        if line.split()[:2] == ["plan:", unit]
+    )
+
+
+def test_step_prints_its_plan_before_its_first_unit(stepped: Workspace) -> None:
+    run = stepped.run("step", only_present=True, more=(LOCAL_TIERS,))
+    assert run.status == 0
+    assert planned(run, "present") == (
+        "run no recorded duration; budget 1h 00m",
+    )
+    plan = "plan: step runs 2 units, none with a recorded duration"
+    assert run.lines.index(plan) < run.lines.index(
+        "present              ok    "
+    )
+    again = stepped.run("step", only_present=True, more=(LOCAL_TIERS,))
+    assert planned(again, "present") == ("ok passed (recorded)",)
+    assert "plan: step runs nothing" in again.lines
+    assert stepped.runs() == 1
+
+
+@pytest.mark.parametrize(
+    ("seconds", "took", "budget"),
+    [
+        (45, "45s", "10m 00s"),
+        (200, "3m 20s", "13m 20s"),
+        (4000, "1h 06m", "1h 00m"),
+    ],
+)
+def test_a_plan_gives_each_unit_its_last_duration_and_budget(
+    stepped: Workspace, seconds: int, took: str, budget: str
+) -> None:
+    assert stepped.run("commit", only_present=True).status == 0
+    (durations,) = (stepped.root / "cache" / "durations").iterdir()
+    _ = durations.write_text(f"{seconds}\tpresent\n")
+    run = stepped.run("commit", "--plan", "--no-cache", only_present=True)
+    assert run.status == 0
+    assert planned(run, "present") == (
+        f"run last took {took}; budget {budget}",
+    )
+    *_, total = run.lines
+    assert total == f"plan: commit runs 1 unit, about {took}"
+    assert stepped.runs() == 1
+
+
+def test_commit_prints_no_plan_unless_asked(workspace: Workspace) -> None:
+    run = workspace.run("commit", only_present=True)
+    assert not any(line.startswith("plan:") for line in run.lines)
+    both = workspace.run("commit", "--plan", "--verify", only_present=True)
+    assert both.status == 2
+    assert "--plan is a dry run of its own" in both.errors
+
+
+def test_step_stops_before_its_first_unit_when_a_tool_is_missing(
+    stepped: Workspace,
+) -> None:
+    run = stepped.run("step", more=(LOCAL_TIERS,))
+    assert run.status == 2
+    missing = f"FAIL {MISSING} not installed; fix: install {MISSING}, as step skips no unit"
+    assert planned(run, "absent") == (missing,)
+    assert_names_the_fix(missing.removeprefix("FAIL "))
+    assert outcome(run, "present") == ()
+    assert (
+        "step stops before its first unit; fix: install the tools" in run.errors
+    )
+    assert stepped.runs() == 0
+
+
+BARE_DRIVER = """\
+set -uo pipefail
+source "$STANDARDS/lib.sh"
+arguments "$@"
+cd "$project" || exit 2
+begin python
+units --toolchain=fixture --project=present
+{unit}
+finish
+"""
+
+
+def with_unit(workspace: Workspace, unit: str) -> Workspace:
+    _ = (workspace.root / "driver.sh").write_text(BARE_DRIVER.format(unit=unit))
+    _ = (workspace.project / "checks.toml").unlink()
+    return workspace
+
+
+def test_a_unit_past_its_budget_fails_and_leaves_no_process(
+    workspace: Workspace,
+) -> None:
+    slow = "unit present ending bash -c 'sleep 300 & echo $! >\"$ROOT/child\"; wait'"
+    run = with_unit(workspace, slow).run(
+        "commit", more=("STANDARDS_UNIT_BUDGET=1",)
+    )
+    assert run.status == 1
+    (failure,) = outcome(run, "present")
+    assert failure.startswith("FAIL over budget: ")
+    assert " of 1s; log: " in failure
+    assert failure.endswith("/present.log")
+    child = (workspace.root / "child").read_text().strip()
+    state = subprocess.run(
+        ("ps", "-o", "stat=", "-p", child),
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    assert state[:1] in {"", "Z"}
+    assert not (workspace.root / "cache" / "durations").exists()
+
+
+def test_a_budget_that_is_no_number_of_seconds_stops_the_run(
+    workspace: Workspace,
+) -> None:
+    run = workspace.run("commit", more=("STANDARDS_UNIT_BUDGET=soon",))
+    assert run.status == 2
+    assert_names_the_fix(run.errors)
+
+
+def test_a_failed_unit_without_a_summary_reports_its_last_line(
+    workspace: Workspace,
+) -> None:
+    broken = (
+        "unit present \"last 'never printed'\" bash -c"
+        " 'echo \"error: no such command: machete\" >&2; exit 101'"
+    )
+    run = with_unit(workspace, broken).run("commit")
+    assert run.status == 1
+    assert outcome(run, "present") == ("FAIL error: no such command: machete",)
+
+
 def test_dry_runs_of_step_need_no_allowance(stepped: Workspace) -> None:
     allowed = stepped.run("step", only_present=True, more=(LOCAL_TIERS,))
     assert allowed.status == 0
@@ -837,6 +969,59 @@ def python_check(
     untracked: Mapping[str, str] | None = None,
 ) -> FrozenList[str]:
     return outcome(python_run(tmp_path, files, untracked or {}), "unused")
+
+
+UV_RECORDING_MUTMUT = """\
+#!/usr/bin/env bash
+case " $* " in
+*" mutmut run "*) shift 5; echo "$*" >>"$MUTMUT_RUNS"; echo "🎉 1 🙁 0" ;;
+*" mutmut results "*) ;;
+*) exec "$REAL_UV" "$@" ;;
+esac
+"""
+MODULES = FrozenOrderedDict({
+    "pyproject.toml": '[project]\nname = "pkg"\nversion = "0"\nrequires-python = ">=3.15"\n',
+    "src/pkg/__init__.py": "",
+    "src/pkg/a.py": "A = 1\n",
+    "src/pkg/b.py": "B = 1\n",
+    "tests/test_pkg.py": "import pkg\n",
+    "README.md": "# pkg\n",
+})
+EVERY_MODULE = "pkg.x_* pkg.xǁ* pkg.a.x_* pkg.a.xǁ* pkg.b.x_* pkg.b.xǁ*"
+
+
+def test_release_mutates_only_the_modules_without_a_recorded_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "mutmut-runs"
+    monkeypatch.setenv("MUTMUT_RUNS", str(runs))
+    monkeypatch.setenv("REAL_UV", which("uv") or "")
+    monkeypatch.setenv("STANDARDS_LOCAL_TIERS", "1")
+    write(tmp_path, {"bin/uv": UV_RECORDING_MUTMUT})
+    (tmp_path / "bin/uv").chmod(0o755)
+    write(tmp_path / "project", MODULES)
+    _ = subprocess.run(
+        ("uv", "lock", "-q"), cwd=tmp_path / "project", check=True
+    )
+
+    def mutated(edits: Mapping[str, str]) -> str:
+        _ = runs.write_text("")
+        run = python_run(
+            tmp_path,
+            {**MODULES, **edits},
+            {},
+            arguments=("release", "--checks=mutation"),
+        )
+        assert run.status == 0, run.lines
+        return runs.read_text()
+
+    assert mutated({}) == f"{EVERY_MODULE}\n"
+    assert not mutated({})
+    changed = {"src/pkg/a.py": "A = 2\n"}
+    assert mutated(changed) == "pkg.a.x_* pkg.a.xǁ*\n"
+    assert not mutated({**changed, "README.md": "# docs\n"})
+    tested = {**changed, "tests/test_pkg.py": "import pkg.a\n"}
+    assert mutated(tested) == f"{EVERY_MODULE}\n"
 
 
 def test_a_unit_outside_the_selection_prints_no_line(tmp_path: Path) -> None:

@@ -1,4 +1,9 @@
 home=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# The script that sourced this one and where it was started, to run it again
+# for its plan.
+invoked=$(cd "$(dirname "${BASH_SOURCE[-1]}")" && pwd)/$(basename "${BASH_SOURCE[-1]}")
+launched=$PWD
+given=()
 failed=()
 tier=commit
 project=.
@@ -9,6 +14,15 @@ verify_error=
 verified=
 plan_fields=()
 affected=
+plan=
+missing=0
+planned_units=0
+planned_seconds=0
+planned_unknown=0
+budget_multiple=4
+budget_floor=600
+budget_ceiling=${STANDARDS_UNIT_BUDGET:-3600}
+durations=
 picked=
 only_suite=
 picked_suites=
@@ -25,7 +39,9 @@ selected=()
 tracked=()
 suite_names=()
 suite_commands=()
-declare -A keys=() recorded=() affected_packages=()
+declare -A keys=() recorded=() affected_packages=() lasted=() install_of=()
+# What a batch calls its scopes.
+noun=packages
 # The tool a unit needs to run, where its command is a function of the
 # script; any other unit needs its command.
 declare -A tools_of=()
@@ -37,7 +53,9 @@ native() {
 # Listing the affected packages, which alone go to stdout, the lines go to
 # stderr.
 line() {
-	if [ -n "$affected" ]; then
+	if [ -n "$plan" ]; then
+		printf 'plan: %-20s %-5s %s\n' "$1" "$2" "$3"
+	elif [ -n "$affected" ]; then
 		printf '%-20s %-5s %s\n' "$1" "$2" "$3" | tee -a "$logs/summary.txt" >&2
 	else
 		printf '%-20s %-5s %s\n' "$1" "$2" "$3" | tee -a "$logs/summary.txt"
@@ -94,52 +112,181 @@ in_ci() {
 }
 
 # A unit that can't run, such as one whose tool isn't installed, is skipped,
-# naming what's wrong second and the fix third; in CI it fails, so CI passes
-# no tree with a unit it didn't run.
+# naming what's wrong second and the fix third. In CI it fails, so CI passes
+# no tree with a unit it didn't run, and so it does at step and release,
+# which prove a landing wherever they run.
 skipped() {
 	if in_ci; then
+		missing=$((missing + 1))
 		failing "$1" "$2; fix: $3 in CI, which runs every unit"
+	elif at_least step; then
+		missing=$((missing + 1))
+		failing "$1" "$2; fix: $3, as $tier skips no unit"
 	else
 		line "$1" skip "$2; fix: $3, or leave the unit to CI, which runs every unit"
 	fi
 }
 
-# Whether the run runs nothing: it verifies or lists the affected packages.
+# Whether the run runs nothing: it verifies, lists the affected packages or
+# prints its plan.
 dry() {
-	[ -n "$verify$affected" ]
+	[ -n "$verify$affected$plan" ]
 }
 
-# Whether the unit named second can run its tool, skipping it if not. A dry
-# run runs no tool, so needs none.
+# Whether the run needs no tool: a dry run runs none, but the plan reports
+# the ones the run it plans would miss.
+tool_free() {
+	dry && [ -z "$plan" ]
+}
+
+# Whether the unit named second can run its tool, skipping it if not.
 needs() {
-	if dry || command -v "$1" >/dev/null; then
+	if tool_free || command -v "$1" >/dev/null; then
 		return 0
 	fi
-	skipped "$2" "$1 not installed" "install $1"
+	skipped "$2" "$1 not installed" "${install_of[$1]:-install $1}"
 	return 1
+}
+
+span() {
+	if (($1 >= 3600)); then
+		printf '%dh %02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
+	elif (($1 >= 60)); then
+		printf '%dm %02ds\n' $(($1 / 60)) $(($1 % 60))
+	else
+		printf '%ds\n' "$1"
+	fi
+}
+
+# The seconds a unit may run: a multiple of its last passing run on this
+# machine, no less than the floor, and no more than the ceiling, which is
+# also the budget of a unit with no recorded duration.
+budget_of() {
+	local budget=$budget_ceiling last=${lasted[$1]:-}
+	if [ -n "$last" ]; then
+		budget=$((last * budget_multiple))
+		((budget >= budget_floor)) || budget=$budget_floor
+		((budget <= budget_ceiling)) || budget=$budget_ceiling
+	fi
+	echo "$budget"
+}
+
+# Records how long a unit's passing run took, for the next plan and budget.
+took() {
+	local name
+	lasted[$1]=$2
+	[ -n "$durations" ] && mkdir -p "${durations%/*}" || return 0
+	for name in "${!lasted[@]}"; do
+		printf '%s\t%s\n' "${lasted[$name]}" "$name"
+	done >"$durations.$$" && mv -f "$durations.$$" "$durations"
+}
+
+# Prints a process and its descendants.
+family() {
+	ps -e -o pid= -o ppid= 2>/dev/null | awk -v root="$1" '
+		{ parent[$1] = $2 }
+		END {
+			kept[root] = 1
+			do {
+				grew = 0
+				for (pid in parent) {
+					if (!(pid in kept) && (parent[pid] in kept)) {
+						kept[pid] = 1
+						grew = 1
+					}
+				}
+			} while (grew)
+			for (pid in kept) print pid
+		}'
+}
+
+# Past the budget, marks the unit over it and ends its processes. It runs in
+# the background, so its trap is its own.
+watchdog() {
+	local budget=$1 unit=$2 marker=$3 sleeper members
+	trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM
+	sleep "$budget" &
+	sleeper=$!
+	wait "$sleeper" && kill -0 "$$" 2>/dev/null || exit 0
+	trap - TERM
+	: >"$marker"
+	mapfile -t members < <(family "$unit")
+	kill -TERM "${members[@]}" 2>/dev/null
+	for _ in 1 2 3 4 5; do
+		kill -0 "${members[@]}" 2>/dev/null || exit 0
+		sleep 1
+	done
+	kill -KILL "${members[@]}" 2>/dev/null
+	exit 0
+}
+
+# Runs a command, its output in the log named second, for at most the seconds
+# named first.
+bounded() {
+	local budget=$1 log=$2 unit watch status=0
+	shift 2
+	rm -f "$log.over"
+	("$@") >"$log" 2>&1 &
+	unit=$!
+	watchdog "$budget" "$unit" "$log.over" </dev/null >/dev/null 2>&1 &
+	watch=$!
+	trap 'kill -TERM "$watch" $(family "$unit") 2>/dev/null; exit 130' INT TERM
+	wait "$unit" || status=$?
+	trap - INT TERM
+	[ -e "$log.over" ] || kill -TERM "$watch" 2>/dev/null
+	wait "$watch" 2>/dev/null
+	return "$status"
 }
 
 # A step passes as flaky when a test listed as flaky failed and passed on
 # its retry; nextest marks each such test FLAKY. Its result is left in
 # `outcome`, and `suffix`, when set, is added to its summary.
 step() {
-	local name=$1 summary=$2 log
+	local name=$1 summary=$2 log budget started elapsed said
 	shift 2
 	if ! needs "${tools_of[$name]:-$1}" "$name"; then
 		outcome=skip
 		return
 	fi
+	budget=$(budget_of "$name")
+	if [ -n "$plan" ]; then
+		outcome=planned
+		planned_units=$((planned_units + 1))
+		if [ -n "${lasted[$name]:-}" ]; then
+			planned_seconds=$((planned_seconds + lasted[$name]))
+			said="last took $(span "${lasted[$name]}")"
+		else
+			planned_unknown=$((planned_unknown + 1))
+			said="no recorded duration"
+		fi
+		line "$name" run "$said; budget $(span "$budget")${suffix:+; $suffix}"
+		suffix=
+		return
+	fi
 	log="$logs/$name.log"
 	outcome=ok
-	("$@") >"$log" 2>&1 || {
+	started=$SECONDS
+	bounded "$budget" "$log" "$@" || {
 		outcome=FAIL
 		failed+=("$name")
 	}
+	elapsed=$((SECONDS - started))
+	if [ -e "$log.over" ]; then
+		line "$name" FAIL "over budget: $(span "$elapsed") of $(span "$budget"); log: $(native "$log")"
+		suffix=
+		return
+	fi
 	if [ "$outcome" = ok ] && plain "$log" | grep -qE '^ *FLAKY '; then
 		outcome=flaky
 	fi
-	line "$name" "$outcome" "$(eval "$summary \"\$log\"")${suffix:+; $suffix}"
+	said=$(eval "$summary \"\$log\"")
+	# A command that couldn't start matches no summary; its error is the reason.
+	if [ "$outcome" = FAIL ] && [ -z "$said" ]; then
+		said=$(ending "$log")
+	fi
+	line "$name" "$outcome" "$said${suffix:+; $suffix}"
 	suffix=
+	[ "$outcome" = FAIL ] || took "$name" "$elapsed"
 }
 
 cached_output() {
@@ -193,6 +340,7 @@ plan_result() {
 
 arguments() {
 	local option
+	given=("$@")
 	for option; do
 		[[ $option == --verify-plan ]] || continue
 		exec {plan_output}>&1 >&2
@@ -206,6 +354,7 @@ arguments() {
 		--verify) verify=1 ;;
 		--verify-plan) verify=1; verify_plan=1 ;;
 		--affected) affected=1 ;;
+		--plan) plan=1 ;;
 		--checks=*) picked=",${1#--checks=}," ;;
 		--suite=*) only_suite=${1#--suite=} ;;
 		--suites=*) picked_suites=",${1#--suites=}," ;;
@@ -217,7 +366,7 @@ arguments() {
 			fi
 			;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...] [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--verify-plan|--affected|--plan] [--checks=NAME,...] [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -230,6 +379,14 @@ arguments() {
 	fi
 	if [ -n "$verify" ] && [ -n "$affected" ]; then
 		echo "--verify and --affected are two dry runs; pick one" >&2
+		exit 2
+	fi
+	if [ -n "$plan" ] && [ -n "$verify$affected" ]; then
+		echo "--plan is a dry run of its own; drop --verify or --affected" >&2
+		exit 2
+	fi
+	if ! [[ $budget_ceiling =~ ^[1-9][0-9]*$ ]]; then
+		echo "STANDARDS_UNIT_BUDGET is $budget_ceiling; fix: give the seconds a unit may run" >&2
 		exit 2
 	fi
 	if at_least step && ! dry && ! in_ci && [ "${STANDARDS_LOCAL_TIERS:-}" != 1 ]; then
@@ -329,12 +486,27 @@ export UV_PYTHON=${pins[PYTHON]}
 pinned() {
 	local name=$1 probe=$2 install=$3 found pin
 	shift 3
-	command -v "$probe" >/dev/null || return 0
 	pin=${pins[$name]}
+	install_of[$probe]="run ${install//\{\}/$pin}"
+	command -v "$probe" >/dev/null || return 0
 	found=$("$@" 2>&1 | head -1)
 	[[ " $found " =~ [^0-9.]${pin//./\.}[^0-9.] ]] && return 0
 	echo "$found is not $name=$pin from $(native "$home/tools.env"); install it with: ${install//\{\}/$pin}" >&2
 	exit 2
+}
+
+# Reads the durations of this project's units on this machine, kept by the
+# repository it is a part of, so every worktree of one shares them.
+remembered() {
+	local place seconds name
+	place=$(git config --get remote.origin.url 2>/dev/null) ||
+		place=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || place=$PWD
+	place+=" $(git rev-parse --show-prefix 2>/dev/null) $language"
+	durations="$(cache_root)/durations/$(printf '%s' "$place" | sha256sum | cut -c1-32)"
+	[ -f "$durations" ] || return 0
+	while IFS=$'\t' read -r seconds name; do
+		[[ $seconds =~ ^[0-9]+$ ]] && [ -n "$name" ] && lasted[$name]=$seconds
+	done <"$durations"
 }
 
 begin() {
@@ -347,10 +519,18 @@ begin() {
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	if [ -n "$verify_plan" ]; then
+	if [ -n "${STANDARDS_PASSES_FETCHED:-}" ]; then
+		:
+	elif [ -n "$verify_plan" ]; then
 		checks notes fetch --if-present || { echo "could not fetch recorded passes" >&2; exit 2; }
 	else
 		checks notes fetch
+	fi
+	remembered
+	# Step and release say what they will run, and stop here when a tool is
+	# missing, before their first unit.
+	if at_least step && ! dry; then
+		(cd "$launched" && STANDARDS_PASSES_FETCHED=1 bash "$invoked" "${given[@]}" --plan) || exit
 	fi
 	[ -n "$lookup" ] || return 0
 	local key passes options=()
@@ -375,7 +555,7 @@ units() {
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
 		case $argument in
-		--project=* | --package=*) known+="${argument#*=}," ;;
+		--project=* | --package=* | --module=*) known+="${argument#*=}," ;;
 		esac
 	done
 	[ -z "$picked" ] || IFS=, read -r -a names <<<"${picked:1:-1}"
@@ -600,7 +780,7 @@ batch() {
 		return
 	fi
 	if (($# > 0)) && ((${#selected[@]} == 0)); then
-		line "$check" ok "passed (recorded): $# packages"
+		line "$check" ok "passed (recorded): $# $noun"
 		return
 	fi
 	if ((${#selected[@]} < $#)); then
@@ -809,6 +989,19 @@ finish() {
 	suites
 	if [ -n "$wrote" ] && ! checks notes push; then
 		line notes - "passes not pushed to origin"
+	fi
+	if [ -n "$plan" ]; then
+		local units="$planned_units units" estimate
+		((planned_units != 1)) || units="1 unit"
+		estimate="$units, about $(span "$planned_seconds")"
+		((planned_unknown == 0)) || estimate+=", not counting $planned_unknown with no recorded duration"
+		((planned_unknown < planned_units)) || estimate="$units, none with a recorded duration"
+		((planned_units > 0)) || estimate="nothing"
+		echo "plan: $tier runs $estimate"
+		rm -rf "$logs"
+		((missing == 0)) && return 0
+		echo "$tier stops before its first unit; fix: install the tools its plan names" >&2
+		return 2
 	fi
 	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
 	verified=1

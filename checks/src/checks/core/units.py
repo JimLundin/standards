@@ -252,6 +252,35 @@ def source_candidate_inputs(files: Sequence[File]) -> str:
     )
 
 
+def module_records(
+    arguments: Sequence[str], context: Context, files: Sequence[File]
+) -> FrozenList[UnitRecord]:
+    modules = FrozenList(
+        file
+        for file in files
+        if language_of(file.path) == context.language
+        and side_of(file.path) == "sources"
+    )
+    shared = fingerprint(
+        FrozenList(
+            file
+            for file in files
+            if file not in modules
+            and not any_match(file.path, READ_BY_NO_CHECK)
+        )
+    )
+    return FrozenList(
+        (
+            "unit",
+            check,
+            module.path,
+            key(context, check, module.path, digest((shared, module.blob))),
+        )
+        for check in checks_of(arguments, "--module=")
+        for module in modules
+    )
+
+
 def paths_of(
     arguments: Sequence[str],
 ) -> FrozenOrderedDict[str, FrozenList[str]]:
@@ -631,6 +660,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         *source_candidates(
             arguments, context, files, text(inputs.texts, "tsconfig.json")
         ),
+        *module_records(arguments, context, files),
         *(
             ("unit", check, name, key(context, check, name, inputs))
             for check in checks_of(arguments, "--package=")
