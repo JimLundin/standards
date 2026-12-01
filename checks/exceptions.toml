@@ -232,3 +232,9 @@ path = "src/checks/core/glossary.py"
 rule = "unused"
 names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
 reason = "Expat invokes these callbacks internally as it reads XML elements and text"
+
+[[exception]]
+path = "src/checks/core/cargo.py"
+rule = "unused"
+names = ["closure"]
+reason = "project tools import closure as the published Cargo graph query, as the README names it"
