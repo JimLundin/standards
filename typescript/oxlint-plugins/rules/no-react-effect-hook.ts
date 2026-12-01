@@ -16,7 +16,6 @@ const isReact = (variable: Variable | undefined): boolean => {
   ) {
     return false;
   }
-  // The scope manager pairs an import declaration with the specifier that defines the binding.
   const specifier = node as ESTree.ImportDeclarationSpecifier;
   switch (specifier.type) {
     case "ImportDefaultSpecifier":

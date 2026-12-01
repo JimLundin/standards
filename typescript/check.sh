@@ -230,13 +230,13 @@ BASH
 oxlint_run() {
 	oxlint_install || return 1
 	run=$(mktemp -d "$install/run.XXXXXX") || return 1
+	trap 'rm -rf -- "$run"' EXIT
 	if ! {
 		printf '{"type": "module"}\n' >"$run/package.json" &&
 			cp "$standards/oxlint.config.ts" "$standards/oxlint-inspection.config.mjs" "$run/" &&
 			mkdir "$run/oxlint-plugins" &&
 			cp -r "$standards/oxlint-plugins/index.ts" "$standards/oxlint-plugins/rules" "$run/oxlint-plugins/"
 	}; then
-		rm -rf "$run"
 		return 1
 	fi
 	oxlint_config=$run/oxlint.config.ts
@@ -290,7 +290,7 @@ oxlint_audit() {
 	checks typescript-lint-stale "${scope[@]}" "${paths[@]}"
 }
 
-oxlint_lint() {
+oxlint_lint() (
 	local install run oxlint_config generated configs=() tsgolint untyped=() mounts=() status import_status=0 audit_status=0 ui
 	((${#scripts[@]} > 0)) || return 0
 	oxlint_run || return 1
@@ -310,7 +310,6 @@ oxlint_lint() {
 	mkdir -p node_modules/.cache/standards
 	if ! generated=$(checks oxlint-config "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
 		printf '%s\n' "$generated"
-		rm -rf "$run"
 		return 1
 	fi
 
@@ -324,13 +323,12 @@ oxlint_lint() {
 	fi
 	oxlint_audit "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" \
 		"$(native "$oxlint_config")" "${scripts[@]}" || audit_status=$?
-	rm -rf "$run"
 	((status == 0)) || return "$status"
 	((import_status == 0)) || return "$import_status"
 	return "$audit_status"
-}
+)
 
-oxlint_policy() {
+oxlint_policy() (
 	local install run oxlint_config generated findings status=0
 	local standard=$logs/oxlint.standard.json own_config=$logs/oxlint.project.json
 	local inspection=$logs/oxlint.inspection.json
@@ -341,12 +339,10 @@ oxlint_policy() {
 	oxlint_run || return 1
 	if ! generated=$(checks oxlint-config "--inspection=$(native "$inspection")" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")"); then
 		printf '%s\n' "$generated"
-		rm -rf "$run"
 		return 1
 	fi
 	oxlint_prepared "$generated" --print-config >"$own_config" &&
 		oxlint --print-config -c "$(native "$run/oxlint.config.ts")" >"$standard" || status=$?
-	rm -rf "$run"
 	if ((status != 0)); then
 		# The evaluated JS can name invalid settings that Oxlint only reports by value.
 		if [ -f "$inspection" ] &&
@@ -358,7 +354,7 @@ oxlint_policy() {
 	policy "--resolved=oxlint.config.ts=$(native "$own_config")" \
 		"--resolved=oxlint.config.ts#inspection=$(native "$inspection")" \
 		"--resolved=typescript/oxlint.config.ts=$(native "$standard")"
-}
+)
 
 format_files() {
 	local file

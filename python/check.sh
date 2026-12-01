@@ -103,7 +103,8 @@ slop_findings() {
 	fi
 	uvx -q --from "ast-grep-cli==${pins[AST_GREP]}" ast-grep scan \
 		--config "$(native "$standards/slop/sgconfig.yml")" \
-		--json=stream --include-metadata -- "${sources[@]}" 		>"$logs/ast-grep-findings.jsonl" || return
+		--json=stream --include-metadata -- "${sources[@]}" \
+		>"$logs/ast-grep-findings.jsonl" || return
 	checks slop "${sources[@]}" <"$logs/ast-grep-findings.jsonl"
 }
 
