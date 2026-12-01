@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from ordered import FrozenList
 
 from checks.core.exceptions import API, exceptions_in
+from checks.core.stale import Finding, stale_issues
 from checks.core.typescript_layers import Layer
 from checks.core.typescript_measure import Failure, Reached, records
 from checks.core.values import Inputs, Outcome, operands, summarized, text
@@ -35,6 +36,15 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
     (measures,) = operands(arguments)
     items = judged(records(text(inputs.texts, measures)))
+    stale = stale_issues(
+        FrozenList(entry for entry in exceptions.entries if entry.rule == API),
+        FrozenList(
+            Finding(item.path, API)
+            for item in items
+            if isinstance(item, Reached)
+        ),
+        FrozenList(item.path for item in items if isinstance(item, Failure)),
+    )
     return summarized(
         FrozenList(
             finding(item)
@@ -47,4 +57,5 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             )
             if not exceptions.covers(API, item.path)
         )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
     )

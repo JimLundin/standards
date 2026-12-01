@@ -24,7 +24,7 @@ from checks.core.decoding import JsonValue, decode_json
 from checks.core.knip import KnipFields
 from checks.core.units import pins_of
 from checks.core.values import required
-from tests.helpers import STANDARDS
+from tests.helpers import STANDARDS, entry
 from tests.test_lib import git
 
 TYPESCRIPT = STANDARDS / "typescript"
@@ -2575,3 +2575,80 @@ def install_witness_fixture(project: Path) -> None:
         cwd=project,
         check=True,
     )
+
+
+def test_lint_reports_a_purity_exception_after_its_import_is_removed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/purity.ts"
+    rule = "purity:react"
+    exception = entry(path, rule)
+    live = fixtures.check(
+        "commit",
+        unit="lint",
+        files={path: REACTED, "exceptions.toml": exception},
+    )
+    assert required(live.units, "lint").outcome == "ok"
+    clean = 'export const version = "42";\n'
+    stale = fixtures.check(
+        "commit", unit="lint", files={path: clean, "exceptions.toml": exception}
+    )
+    lint = required(stale.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert f"exceptions.toml ({path}, {rule})" in lint.findings
+    fixed = fixtures.check("commit", unit="lint", files={path: clean})
+    assert required(fixed.units, "lint").outcome == "ok"
+
+
+def test_knip_reports_an_unused_exception_after_its_finding_is_removed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/index.ts"
+    rule = "unused"
+    run = fixtures.check(
+        "step",
+        unit="unused-tests",
+        files={"exceptions.toml": entry(path, rule)},
+    )
+    unused = required(run.units, "unused-tests")
+    assert unused.outcome == "FAIL"
+    assert f"exceptions.toml ({path}, {rule})" in unused.findings
+
+
+def test_mutation_reports_an_exception_when_every_mutant_is_killed(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/chosen.mjs"
+    test = "packages/core/src/chosen.test.mjs"
+    files = {
+        path: "export const chosen = (value) => value + 1;\n",
+        "exceptions.toml": entry(path, "mutation"),
+        "stryker.conf.json": json.dumps({
+            "mutate": [path],
+            "testRunner": "command",
+            "commandRunner": {"command": f"node --test {test}"},
+            "tsconfigFile": "",
+            "coverageAnalysis": "off",
+            "thresholds": {"break": 100},
+        }),
+    }
+    imported = 'import { chosen } from "./chosen.mjs";\n'
+    live = fixtures.check(
+        "release",
+        unit="mutation",
+        files={**files, test: imported + "chosen(3);\n"},
+    )
+    mutation = required(live.units, "mutation")
+    assert mutation.outcome == "ok", mutation.findings
+    stale = fixtures.check(
+        "release",
+        unit="mutation",
+        files={
+            **files,
+            test: imported
+            + 'import assert from "node:assert/strict";\nassert.equal(chosen(3), 4);\n',
+        },
+    )
+    mutation = required(stale.units, "mutation")
+    assert mutation.outcome == "FAIL", mutation.findings
+    assert f"exceptions.toml ({path}, mutation)" in mutation.findings

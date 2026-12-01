@@ -25,6 +25,7 @@ from checks.core import (
     typescript_api,
     typescript_entry,
     typescript_layers,
+    typescript_stale,
     units,
     verification,
     workflows,
@@ -57,6 +58,19 @@ TOOLS = FrozenOrderedDict({
     "typescript-api": (tool_config.with_named, typescript_api.run),
     "typescript-entry": (tool_config.with_named, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
+    "typescript-audit-globs": (
+        tool_config.exceptions_only,
+        typescript_stale.globs,
+    ),
+    "typescript-lint-stale": (
+        typescript_stale.lint_request,
+        typescript_stale.lint,
+    ),
+    "typescript-knip-stale": (tool_config.with_named, typescript_stale.knip),
+    "typescript-mutation-stale": (
+        tool_config.with_named,
+        typescript_stale.mutation,
+    ),
     "typescript-shell": (tool_config.with_named, rust_shell.typescript_run),
     "typescript-shell-share": (
         tool_config.with_named,

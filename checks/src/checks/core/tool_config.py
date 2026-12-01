@@ -15,6 +15,7 @@ from checks.core.exceptions import (
     MUTATION,
     UNUSED,
     ExceptionEntry,
+    Exceptions,
     exceptions_in,
     kind,
     named,
@@ -96,6 +97,8 @@ def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+OXLINT_AUDIT = "node_modules/.cache/standards/oxlint.audit.mjs"
+OXLINT_AUDIT_IMPORTS = "node_modules/.cache/standards/oxlint.audit-imports.mjs"
 OXLINT_IMPORTS = "node_modules/.cache/standards/oxlint.imports.mjs"
 PYTEST_HOOKS = FrozenOrderedDict({
     "function": FrozenOrderedSet((
@@ -141,7 +144,12 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if "--untyped" in arguments
         else ""
     )
-    exceptions = exceptions_in(inputs)
+    audit = "--audit" in arguments
+    exceptions = (
+        Exceptions(FrozenList(), FrozenList())
+        if audit
+        else exceptions_in(inputs)
+    )
     placed = typescript_layers.placed(files, inputs.texts)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
@@ -159,7 +167,9 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         f"\toverrides: [\n{overrides}\t],\n"
         "};\n"
     )
-    configs = FrozenOrderedDict({OXLINT_CONFIG: text})
+    configs = FrozenOrderedDict({
+        OXLINT_AUDIT if audit else OXLINT_CONFIG: text
+    })
     imports = typescript_layers.import_overrides(
         root, placed.placements, exceptions, inputs.texts
     )
@@ -171,7 +181,7 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             == f"eslint/{typescript_layers.IMPORT_RULE}"
         )
         configs |= {
-            OXLINT_IMPORTS: (
+            (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
                 "export default {\n"
                 '\tcategories: { correctness: "off" },\n'
                 f"\toverrides: [\n{imports}{excepted}\t],\n"
@@ -442,17 +452,15 @@ def stryker_config_of(
 
 
 def mutation_exclusions(
-    inputs: Inputs, layer_map: str | None
+    inputs: Inputs, layer_map: str | None, *, audit: bool = False
 ) -> FrozenList[str]:
     outer_files = (
         typescript_layers.outer_files(text(inputs.texts, layer_map), layer_map)
         if layer_map is not None
         else ()
     )
-    return FrozenList(
-        f"!{glob}"
-        for glob in (*exceptions_in(inputs).paths(MUTATION), *outer_files)
-    )
+    exceptions = () if audit else exceptions_in(inputs).paths(MUTATION)
+    return FrozenList(f"!{glob}" for glob in (*exceptions, *outer_files))
 
 
 def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -467,10 +475,15 @@ def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
 
 STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
+STRYKER_AUDIT_CONFIG = "node_modules/.cache/standards/stryker.audit.mjs"
 
 
 def stryker_wrapper(
-    path: str, excluded: Sequence[str], vitest_config: str, cwd: str
+    path: str,
+    excluded: Sequence[str],
+    vitest_config: str,
+    cwd: str,
+    audit_report: str = "",
 ) -> Outcome:
     json_config = path.endswith(".json")
     config = json.dumps(file_url(absolute(path, cwd)))
@@ -480,6 +493,12 @@ def stryker_wrapper(
         if json_config and vitest_config
         else ""
     )
+    audit = (
+        f', reporters: ["json"], thresholds: {{ ...config?.thresholds, break: null }}, jsonReporter: {{ fileName: {json.dumps(audit_report)} }}, incremental: false'
+        if audit_report
+        else ""
+    )
+    written = STRYKER_AUDIT_CONFIG if audit_report else STRYKER_JS_CONFIG
     source = (
         f"import config from {config}{import_attributes};\n"
         'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
@@ -487,18 +506,25 @@ def stryker_wrapper(
         "const configured = config?.mutate;\n"
         "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
         'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
-        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest} }}\n"
+        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest}{audit} }}\n"
         "  : config;\n"
     )
     return Outcome(
-        FrozenList((STRYKER_JS_CONFIG,)),
-        writes=FrozenOrderedDict({STRYKER_JS_CONFIG: source}),
+        FrozenList((written,)), writes=FrozenOrderedDict({written: source})
     )
 
 
 def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, vitest_config, *maps = arguments
+    path, vitest_config, *maps = operands(arguments)
     layer_map = next(iter(maps), None)
+    if audit_report := option(arguments, "--audit="):
+        return stryker_wrapper(
+            path,
+            mutation_exclusions(inputs, layer_map, audit=True),
+            vitest_config,
+            inputs.cwd,
+            audit_report,
+        )
     if layer_map is not None and (
         excluded := mutation_exclusions(inputs, layer_map)
     ):
