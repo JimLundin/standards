@@ -1367,26 +1367,23 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     assert "vitest test runner" in mutation.findings
 
 
-@pytest.mark.parametrize("uncovered", [False, True])
+@pytest.mark.parametrize("case", ["covered", "uncovered", "excepted"])
 def test_release_enforces_the_fallback_stryker_threshold(
-    fixtures: Fixtures, *, uncovered: bool
+    fixtures: Fixtures, case: str
 ) -> None:
-    files = (
-        {
-            "packages/core/src/uncovered.ts": "export const empty = (text: string) => text.length === 0;\n"
-        }
-        if uncovered
-        else NO_FILES
-    )
+    path = "packages/core/src/uncovered.ts"
+    source = "export const empty = (text: string) => text.length === 0;\n"
+    files = {path: source} if case != "covered" else {}
+    if case == "excepted":
+        files = {**files, "exceptions.toml": entry(path, "mutation")}
     project = fixtures.project(COMPLIANT, files)
     _ = git(project, "rm", "-q", "stryker.config.json")
     run = fixtures.run("release", project, "--checks=mutation")
     mutation = required(run.units, "mutation")
-    assert mutation.outcome == ("FAIL" if uncovered else "ok"), (
-        mutation.findings
-    )
-    assert run.status == int(uncovered)
-    threshold = "breaking threshold 100" if uncovered else "break threshold 100"
+    fails = case == "uncovered"
+    assert mutation.outcome == ("FAIL" if fails else "ok"), mutation.findings
+    assert run.status == int(fails)
+    threshold = "breaking threshold 100" if fails else "break threshold 100"
     assert threshold in mutation.findings
 
 
