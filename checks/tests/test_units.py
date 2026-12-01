@@ -39,6 +39,12 @@ FILES = FrozenOrderedDict({
     "crates/app/src/main.rs": "e1",
     "crates/app/tests-e2e/scenarios/hosts.ts": "e2",
     "tools/e2e.sh": "a7",
+    "web/package.json": "f1",
+    "web/tsconfig.json": "f2",
+    "web/src/app.ts": "f3",
+    "web/public/icon.png": "f4",
+    "fixtures/replay.json": "f5",
+    "crates/app/web/data.json": "f6",
 })
 PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES = """
@@ -60,10 +66,11 @@ packages = ["client"]
 name = "browser"
 command = "tools/e2e.sh"
 tools = ["NODE"]
+owns = ["web/**", "crates/app/web/**"]
 [[suite.when]]
 tier = "step"
 packages = ["app"]
-paths = ["tools/e2e.sh"]
+paths = ["tools/e2e.sh", "fixtures/**"]
 [[suite.when]]
 tier = "release"
 """
@@ -275,6 +282,43 @@ def test_files_outside_every_package_rerun_every_package() -> None:
     assert rerun("Cargo.lock") == rerun("rust-toolchain.toml")
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "web/package.json",
+        "web/tsconfig.json",
+        "web/src/app.ts",
+        "web/public/icon.png",
+    ],
+)
+def test_a_suite_owned_typescript_edit_leaves_rust_package_keys_unchanged(
+    path: str,
+) -> None:
+    assert rerun(path, tier="step") == (*PROJECT_UNITS, "suite browser")
+
+
+def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
+    None
+):
+    assert rerun("crates/app/web/data.json", tier="step") == (
+        *PROJECT_UNITS,
+        "lint app",
+        "test app",
+        "suite browser",
+    )
+
+
+def test_a_shared_fixture_remains_a_rust_input_even_when_a_suite_reads_it() -> (
+    None
+):
+    assert rerun("fixtures/replay.json", tier="step") == (
+        *PROJECT_UNITS,
+        *PACKAGE_UNITS,
+        "suite wasm",
+        "suite browser",
+    )
+
+
 def test_a_fixture_in_a_crate_reruns_only_that_crate() -> None:
     assert rerun("crates/home/src/flow/test-flow.toml") == (
         *PROJECT_UNITS,
@@ -359,7 +403,11 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
         File(path, f"100644 {blob:0<40}") for path, blob in FILES.items()
     )
     whole = fingerprint(files)
-    scoped = package_inputs(files, workspace(read_metadata(METADATA)))
+    scoped = package_inputs(
+        files,
+        workspace(read_metadata(METADATA)),
+        ("web/**", "crates/app/web/**"),
+    )
     keys = keyed()
     assert keys.get("lint app", "") == key(
         context, "lint", "app", scoped.get("app", "")

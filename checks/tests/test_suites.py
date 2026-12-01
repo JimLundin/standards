@@ -92,7 +92,11 @@ def test_load_reports_invalid_toml() -> None:
         ),
         (
             '[[suite]]\nname = "a"\ncommand = "b"\nextra = 1\n',
-            "checks.toml: suite 1 has unknown keys: extra; fix: remove them, keeping `name`, `command`, `tools`, `when`",
+            "checks.toml: suite 1 has unknown keys: extra; fix: remove them, keeping `name`, `command`, `tools`, `owns`, `when`",
+        ),
+        (
+            '[[suite]]\nname = "a"\ncommand = "b"\nowns = ""\n[[suite.when]]\ntier = "step"\n',
+            'checks.toml: suite 1 owns must be a list of strings; fix: write it as a list of non-empty strings, such as `owns = ["web/**"]`',
         ),
         (
             '[[suite]]\nname = "A b"\ncommand = "b"\n[[suite.when]]\ntier = "step"\n',
@@ -195,7 +199,7 @@ def test_every_problem_of_a_suite_is_reported() -> None:
     )
     assert load(text, "rust", PACKAGES).problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[suite]]",
-        "checks.toml: suite 1 has unknown keys: how, why; fix: remove them, keeping `name`, `command`, `tools`, `when`",
+        "checks.toml: suite 1 has unknown keys: how, why; fix: remove them, keeping `name`, `command`, `tools`, `owns`, `when`",
         'checks.toml: suite 2 has no name of lowercase letters, digits and -; fix: set `name`, such as `name = "ip-scrub"`',
         "checks.toml: suite 2 has no command; fix: set `command` to the line that runs the suite",
         "checks.toml: suite 2 has no [[suite.when]]; fix: add a [[suite.when]] with a `tier` of `commit` or `step` or `release`",

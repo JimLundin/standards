@@ -82,7 +82,9 @@ def read_by_globs(files: Sequence[File], globs: Sequence[str]) -> str:
 
 
 def package_inputs(
-    files: Sequence[File], packages: Sequence[Package]
+    files: Sequence[File],
+    packages: Sequence[Package],
+    suite_owned: Sequence[str],
 ) -> FrozenOrderedDict[str, str]:
     owners = FrozenOrderedDict(
         (file.path, owned(file.path, packages)) for file in files
@@ -101,6 +103,7 @@ def package_inputs(
             file
             for file in required(grouped, "")
             if not any_match(file.path, READ_BY_NO_CHECK)
+            and not any_match(file.path, suite_owned)
         )
     )
     return FrozenOrderedDict(
@@ -126,13 +129,17 @@ def pins_of(text: str) -> FrozenOrderedDict[str, str]:
 
 def suite_inputs(
     triggers: Sequence[suites.Trigger],
+    suite_owned: Sequence[str],
     files: Sequence[File],
     packages: Mapping[str, str],
     tools: Sequence[str],
 ) -> str:
     if any(not trigger.paths and not trigger.packages for trigger in triggers):
         return digest((fingerprint(files), *tools))
-    globs = FrozenList(glob for trigger in triggers for glob in trigger.paths)
+    globs = FrozenList((
+        *suite_owned,
+        *(glob for trigger in triggers for glob in trigger.paths),
+    ))
     named = FrozenList(
         name for trigger in triggers for name in trigger.packages
     )
@@ -283,13 +290,17 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     shared = FrozenList(
         entry.path for entry in named(exceptions_in(inputs).entries)
     )
-    scoped = package_inputs(files, packages)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
     loaded = suites.load(
         inputs.texts.get(suites.SUITES),
         language,
         FrozenList(package.name for package in packages),
         FrozenList(pins),
+    )
+    scoped = package_inputs(
+        files,
+        packages,
+        FrozenList(glob for suite in loaded.entries for glob in suite.owns),
     )
     chosen = FrozenList(
         (suite, triggers)
@@ -329,6 +340,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                     suite.name,
                     suite_inputs(
                         triggers,
+                        suite.owns,
                         files,
                         scoped,
                         FrozenList(

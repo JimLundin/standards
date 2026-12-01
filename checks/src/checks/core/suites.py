@@ -14,7 +14,7 @@ from checks.core.decoding import (
 
 SUITES = "checks.toml"
 TIERS = FrozenList(("commit", "step", "release"))
-SUITE_KEYS = FrozenOrderedSet(("name", "command", "tools", "when"))
+SUITE_KEYS = FrozenOrderedSet(("name", "command", "tools", "owns", "when"))
 WHEN_KEYS = FrozenOrderedSet(("tier", "paths", "packages"))
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 TIER_NAMES = " or ".join(f"`{tier}`" for tier in TIERS)
@@ -39,6 +39,7 @@ class Suite:
     command: str
     triggers: FrozenList[Trigger]
     tools: FrozenList[str] = field(default_factory=FrozenList)
+    owns: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +151,8 @@ def suite_problems(
         )
     yield from command_problems(where, command)
     yield from tool_problems(where, fields.get("tools", ()), pinned)
+    if texts(fields.get("owns", ())) is None:
+        yield f'{where} owns {STRINGS}, such as `owns = ["web/**"]`'
     whens = fields.get("when") or ()
     if not whens:
         yield (
@@ -172,6 +175,7 @@ def parse_suite(fields: SuiteFields) -> Suite:
             if when is not None
         ),
         texts(fields.get("tools")) or FrozenList(),
+        texts(fields.get("owns")) or FrozenList(),
     )
 
 
@@ -186,6 +190,7 @@ class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
     command: Recoverable[str]
     when: Recoverable[Sequence[Recoverable[TriggerFields]]]
     tools: Recoverable[Sequence[str]]
+    owns: Recoverable[Sequence[str]]
 
 
 class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
