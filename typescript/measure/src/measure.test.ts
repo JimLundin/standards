@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "@effect/vitest";
-import { sharedProject } from "#project-fixture";
+import { sharedProject } from "#test/project";
 
 const project = sharedProject();
 

@@ -1,7 +1,7 @@
-import { DIAMOND_DEPTH, dataSource, diamondSource } from "./test/api-sources.ts";
+import { DIAMOND_DEPTH, dataSource, diamondSource } from "#test/api-sources";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { sharedProject } from "#project-fixture";
+import { sharedProject } from "#test/project";
 
 const project = sharedProject();
 
@@ -56,6 +56,9 @@ export class Task {
   constructor(run: () => number) {}
 }
 export const made = Task;
+export class Deferred {
+  readonly work: () => void = () => {};
+}
 `,
 );
 
@@ -170,6 +173,7 @@ describe("what a core export reaches that isn't data", () => {
         ["iterated", 5, "reaches `Iterable`"],
         ["Runner", 6, "is a class with methods, `run`, `stop`"],
         ["made", 15, "reaches a function type, `() => number`"],
+        ["Deferred", 16, "reaches a function type, `() => void`"],
       ]),
   );
 });
