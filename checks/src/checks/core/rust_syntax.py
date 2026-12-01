@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 
     from checks.core.clippy import ClippyBan
     from checks.core.comments import Source, SyntaxNode
-    from checks.core.exceptions import Exceptions
 
 
 def path_of(node: SyntaxNode) -> str:
@@ -86,9 +85,7 @@ def explain_ban(ban: ClippyBan) -> str:
 
 
 def type_issues(
-    sources: Mapping[str, Source],
-    bans: Sequence[ClippyBan],
-    exceptions: Exceptions,
+    sources: Mapping[str, Source], bans: Sequence[ClippyBan]
 ) -> Iterator[Issue]:
     messages = FrozenOrderedDict(
         (ban.path, explain_ban(ban))
@@ -100,7 +97,6 @@ def type_issues(
             file.endswith(".rs")
             and source.syntax is not None
             and not isinstance(source.syntax, ast.Module)
-            and not exceptions.covers(RECORD_FORMAT, file)
         ):
             yield from (
                 Issue(

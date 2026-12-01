@@ -71,6 +71,12 @@ class Source:
         default=None, compare=False, repr=False
     )
 
+    @property
+    def complete(self) -> bool:
+        return isinstance(self.syntax, ast.Module) or (
+            self.syntax is not None and not self.syntax.has_error
+        )
+
 
 def is_source(language: str, file: str) -> bool:
     return file.endswith(tuple(SOURCES.get(language, FrozenList())))

@@ -1,8 +1,8 @@
 from checks.core.clippy import clippy_config
 from checks.core.comments import rust_source
-from checks.core.exceptions import load
+from checks.core.policy import run
 from checks.core.rust_syntax import type_issues
-from tests.helpers import entry
+from tests.helpers import entry, inputs
 
 BANS = clippy_config(
     'disallowed-types = [{ path = "serde_json::Value", reason = "fix: use a declared type" }]'
@@ -21,7 +21,7 @@ fn packet() {
 }
 """
     )
-    issues = tuple(type_issues({"src/lib.rs": source}, BANS, load(None)))
+    issues = tuple(type_issues({"src/lib.rs": source}, BANS))
     assert tuple(issue.path for issue in issues) == (
         "src/lib.rs:1",
         "src/lib.rs:4",
@@ -33,11 +33,17 @@ fn packet() {
 
 
 def test_required_external_value_has_a_file_scoped_exception() -> None:
-    source = rust_source("fn packet() { let _ = serde_json::Value::Null; }")
-    exceptions = load(
-        entry("vendor.rs", "record-format", "vendor requires raw JSON")
+    source = "fn packet() { let _ = serde_json::Value::Null; }"
+    result = run(
+        ("rust", "/std", "vendor.rs", "internal.rs"),
+        inputs({
+            "vendor.rs": source,
+            "internal.rs": source,
+            "exceptions.toml": entry("vendor.rs", "record-format"),
+            "/std/rust/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
+        }),
     )
-    findings = type_issues(
-        {"vendor.rs": source, "internal.rs": source}, BANS, exceptions
-    )
-    assert tuple(issue.path for issue in findings) == ("internal.rs:1",)
+    assert result.status == 1
+    diagnostic, summary = result.lines
+    assert diagnostic.startswith("internal.rs:1:")
+    assert summary == "Found 1 issues"

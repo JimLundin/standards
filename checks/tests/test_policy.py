@@ -650,3 +650,25 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
         f"exceptions.toml (src/a.py, slop:bogus.rule): {UNKNOWN_PYTHON}",
         "Found 2 issues",
     )
+
+
+@pytest.mark.parametrize(
+    ("language", "path", "source"),
+    [
+        ("python", "a.py", "x = 1"),
+        ("rust", "a.rs", "fn f() {}"),
+        ("typescript", "a.ts", "export const x = 1;"),
+    ],
+)
+@pytest.mark.parametrize("rule", ["comment", "record-format"])
+def test_clean_source_reports_its_stale_policy_exception(
+    language: str, path: str, source: str, rule: str
+) -> None:
+    outcome = run(
+        (language, STD, path),
+        inputs({"exceptions.toml": entry(path, rule), path: source}),
+    )
+    assert outcome.lines == (
+        f"exceptions.toml ({path}, {rule}): matches no finding; fix: remove the entry",
+        "Found 1 issues",
+    )

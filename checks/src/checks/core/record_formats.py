@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from checks.core.comments import Source, SyntaxNode
-    from checks.core.exceptions import Exceptions
 
 WRITES = FrozenOrderedSet((
     "std::fs::write",
@@ -262,19 +261,16 @@ def lines(source: Source) -> Iterator[int]:
         )
 
 
-def record_format_issues(
-    sources: Mapping[str, Source], exceptions: Exceptions
-) -> Iterator[Issue]:
+def record_format_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, source in sources.items():
-        if not exceptions.covers(RECORD_FORMAT, file):
-            yield from (
-                Issue(
-                    f"{file}:{line}",
-                    (
-                        "[record-format] handwritten delimited file record;"
-                        " fix: use a codec with a declared record type"
-                    ),
-                    RECORD_FORMAT,
-                )
-                for line in sorted(FrozenOrderedSet(lines(source)))
+        yield from (
+            Issue(
+                f"{file}:{line}",
+                (
+                    "[record-format] handwritten delimited file record;"
+                    " fix: use a codec with a declared record type"
+                ),
+                RECORD_FORMAT,
             )
+            for line in sorted(FrozenOrderedSet(lines(source)))
+        )
