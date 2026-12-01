@@ -105,6 +105,7 @@ class MetadataPayload:
     workspace_root: str = ""
     target_directory: str | None = None
     packages: Sequence[PackagePayload] = ()
+    workspace_members: Sequence[str] = ()
     resolve: ResolvePayload | None = None
 
 
@@ -144,6 +145,7 @@ class CargoMetadata:
     graph: FrozenOrderedDict[str, Resolved] = field(
         default_factory=FrozenOrderedDict
     )
+    members: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
 def package_of(payload: PackagePayload) -> CargoPackage:
@@ -228,6 +230,7 @@ def read_metadata(source: str | None) -> CargoMetadata:
         payload.target_directory,
         FrozenList(map(package_of, payload.packages)),
         graph_of(payload),
+        FrozenOrderedSet(payload.workspace_members),
     )
 
 
@@ -240,7 +243,7 @@ def closure(
     roots = FrozenOrderedSet(
         node.id
         for node in graph.values()
-        if node.path is not None and node.name in names
+        if node.id in metadata.members and node.name in names
     )
     reached = reach(
         roots,

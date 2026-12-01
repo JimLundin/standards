@@ -184,6 +184,9 @@ SERDE = FrozenOrderedDict((
 RESOLVED = read_metadata(
     json.dumps({
         "workspace_root": "/work",
+        "workspace_members": [
+            local_id(name) for name in ("app", "model", "vectors", "generate")
+        ],
         "packages": [
             local("app"),
             local("model"),
@@ -274,3 +277,24 @@ def test_a_resolved_node_without_its_package_is_rejected() -> None:
         _ = read_metadata(
             json.dumps({"packages": [], "resolve": {"nodes": [node("lost")]}})
         )
+
+
+def test_only_workspace_members_root_a_closure() -> None:
+    outside = {
+        "name": "app",
+        "id": "path+file:///vendor/app#0.1.0",
+        "version": "0.1.0",
+        "source": None,
+        "manifest_path": "/vendor/app/Cargo.toml",
+    }
+    metadata = read_metadata(
+        json.dumps({
+            "workspace_root": "/work",
+            "workspace_members": [],
+            "packages": [outside],
+            "resolve": {"nodes": [node("path+file:///vendor/app#0.1.0")]},
+        })
+    )
+    assert not closure(
+        metadata, FrozenOrderedSet(("app",)), FrozenOrderedSet(("normal",))
+    )
