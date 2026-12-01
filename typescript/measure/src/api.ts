@@ -72,6 +72,9 @@ const signaturePartsOf = (checker: Checker, type: Type): ReadonlyArray<Type> =>
       defined([
         ...checker.getTypeOfSymbol(signature.getParameters()),
         checker.getReturnTypeOfSignature(signature),
+        ...signature
+          .getTypeParameters()
+          .map((parameter) => checker.getConstraintOfTypeParameter(parameter)),
       ]),
     );
 

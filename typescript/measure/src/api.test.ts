@@ -160,6 +160,17 @@ export const got = (map: ReadonlyMap<number>): number => 1;
 
 const reexported = inCore("reexported", `export { callback } from "./effectful.ts";\n`);
 
+const callableBounds = inCore(
+  "callable-bounds",
+  `export interface Callback { (): Callback; }
+export interface Constrained { <T extends (() => number)>(arg: T): T; }
+export interface Control { (): () => number; }
+export interface Constructed { new <T extends (() => string)>(): { readonly value: string }; }
+export interface RecursiveData { readonly next: RecursiveData | undefined; }
+export interface DataBound { <T extends RecursiveData>(arg: T): T; }
+`,
+);
+
 const diamond = inCore("diamond", diamondSource);
 
 describe("what a core export reaches that isn't data", () => {
@@ -179,6 +190,15 @@ describe("what a core export reaches that isn't data", () => {
 });
 
 describe("what a core export reaches through TypeScript's types", () => {
+  it.effect("reports recursive callbacks and callable bounds while accepting recursive data", () =>
+    reports(callableBounds, [
+      ["Callback", 1, "reaches a function type, `Callback`"],
+      ["Constrained", 2, "reaches a function type, `() => number`"],
+      ["Control", 3, "reaches a function type, `() => number`"],
+      ["Constructed", 4, "reaches a function type, `() => string`"],
+    ]),
+  );
+
   it.effect("reports each of TypeScript's iterators and promise-likes", () =>
     reports(
       iterators,
