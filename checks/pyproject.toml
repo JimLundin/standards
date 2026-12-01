@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "The tools behind the standards' check scripts"
 requires-python = ">=3.15"
 dependencies = [
+    "markdown-it-py",
     "ordered",
     "pydantic>=2.13",
     "pyyaml>=6.0.3",

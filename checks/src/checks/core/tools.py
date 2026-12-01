@@ -6,6 +6,7 @@ from ordered import FrozenOrderedDict
 from checks.core import (
     attribution,
     clippy,
+    doc_links,
     immutability,
     knip,
     policy,
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
 TOOLS = FrozenOrderedDict({
     "clippy-config": (clippy.request, clippy.run),
     "core-libraries": (rust_layers.request, rust_layers.run),
+    "doc-links": (doc_links.request, doc_links.run),
     "immutability": (python_source.request, immutability.run),
     "knip-config": (knip.request, knip.run),
     "knip-stale": (knip.stale_request, knip.stale),

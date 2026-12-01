@@ -24,7 +24,7 @@ rust/check.sh …
 typescript/check.sh …
 ```
 
-- `commit`, the default, runs the exceptions, workflows, format, lint, type and structure checks.
+- `commit`, the default, runs the exceptions, workflows, doc links, format, lint, type and structure checks.
 - `step` adds the tests, and in TypeScript the dead-code check of the tests.
 - `release` adds mutation testing, thorough property tests, slow and ignored tests with their coverage, one unit, duplication and volume.
 
@@ -75,11 +75,13 @@ The process and git helpers return a `CompletedProcess[str]` with captured stdou
 
 A tier runs as units, each a check over a scope:
 
-- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, format, shell share and release checks of the whole project;
+- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, doc links, format, shell share and release checks of the whole project;
 - in Python and TypeScript, each check of the project, where dead code is two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
 - each suite in `checks.toml`.
 
 `--checks=NAME,...` runs only the named checks of the tier, such as `--checks=lint,test`, and then every suite. A name outside the tier, such as `test` at `commit`, runs nothing, so one selection serves every tier, and a name that is no check of the language stops the run before its first unit. `release` runs its tests as `test-release`, with their coverage, so a selection that covers `release` names `test-release` beside `test`. `--checks=` with no names runs the suites alone. A check outside the selection doesn't run, isn't recorded and prints no line, so `--verify` prints no `missing` line for it and `--affected` doesn't list its packages. The selection is part of the command: CI and a local run must pass the same one, or the local run proves less than CI asks for. `--suite=NAME` runs only that suite of the tier's, and fails when the tier has no suite of that name; with `--checks=` it runs that suite alone, as a CI job on a runner of its own would.
+
+The `doc-links` unit runs at `commit` and above in every language. It checks relative links in the selected project's Markdown. A link can point to a file or directory elsewhere in the same Git worktree. A fragment on a Markdown file must match a heading anchor.
 
 The standard decides which files are tests, in `checks.core.sides`. In every language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python, `tests.rs` or `*_tests.rs` in Rust and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`), Rust file (`.rs`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
 

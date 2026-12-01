@@ -220,6 +220,7 @@ entry() {
 
 exceptions_unit oxlint_policy
 workflows_unit
+doc_links_unit
 unit format "last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'" \
 	oxfmt_format
 unit lint "count '\[(Error|Warning)/' problems" \
