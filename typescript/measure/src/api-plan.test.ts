@@ -28,14 +28,12 @@ const readDeclaration = (declaration: string): Plan =>
       calls: 0,
       constructs: 0,
       flags: TypeFlags.Object,
-      id: 1,
       origins: [
         { name: "Declaration", path: `/project/node_modules/effect/dist/${declaration}.d.ts` },
       ],
       symbolFlags: 0,
       tuple: false,
     },
-    [],
     false,
   );
 

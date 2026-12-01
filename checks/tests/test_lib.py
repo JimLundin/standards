@@ -1239,3 +1239,79 @@ def test_a_nested_gate_catches_an_unstaged_mode_drop_at_the_root(
     assert outcome(nested.run("commit", "--checks=mode"), "mode") == (
         "FAIL Found 1 issues",
     )
+
+
+TYPESCRIPT_MEASURE_STUB = """\
+#!/bin/bash
+if [ "${1:-}" = "--version" ]; then
+    echo "typescript-measure v${TS_MEASURE_PIN}"
+    exit 0
+fi
+echo measure >>"$MARKER"
+printf '%s\\n' \
+    '{"decisions":0,"function":"main","layer":"shell","line":1,"path":"src/main.ts","root":"."}' \
+    '{"entry":"runMain","layer":"shell","line":1,"path":"src/main.ts","root":"."}'
+"""
+TYPESCRIPT_DRIVER = """\
+PATH="$ROOT/bin:$PATH"
+uv() {
+    case " $* " in *" -m checks typescript-layers "*) echo layers >>"$MARKER" ;; esac
+    command uv "$@"
+}
+npx() {
+    [ "$1 $2 $3" = "--no-install stryker run" ] || return 1
+    echo mutation >>"$MARKER"
+}
+node() { echo "v$NODE_PIN"; }
+export -f uv npx node
+exec bash "$STANDARDS/typescript/check.sh" "$@"
+"""
+
+
+def test_typescript_measure_runs_once_for_measure_units_and_skips_when_recorded(
+    workspace: Workspace,
+) -> None:
+    bin_dir = workspace.root / "bin"
+    bin_dir.mkdir()
+    measure_stub = bin_dir / "typescript-measure"
+    _ = measure_stub.write_text(TYPESCRIPT_MEASURE_STUB)
+    measure_stub.chmod(0o755)
+    _ = (workspace.root / "driver.sh").write_text(TYPESCRIPT_DRIVER)
+    _ = (workspace.project / "checks.toml").unlink()
+    write(
+        workspace.project,
+        {
+            ".gitignore": "node_modules/\n",
+            "package.json": json.dumps({
+                "name": "fixture",
+                "private": True,
+                "standards": {"layer": "shell"},
+            }),
+            "src/main.ts": "export const main = (): number => 1;\n",
+        },
+    )
+    _ = git(workspace.project, "add", "-A")
+    _ = git(workspace.project, "commit", "-q", "-m", "typescript")
+    (workspace.project / "node_modules/@stryker-mutator/core").mkdir(
+        parents=True
+    )
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    more = (
+        f"TS_MEASURE_PIN={required(pins, 'TS_MEASURE')}",
+        f"NODE_PIN={required(pins, 'NODE')}",
+        LOCAL_TIERS,
+    )
+    units = "--checks=api,shell,shell-share,entry"
+    first = workspace.run("release", f"{units},mutation", more=more)
+    assert first.status == 0, (first.lines, first.errors)
+    marker = workspace.root / "marker"
+    calls = ["layers", "measure", "mutation"]
+    assert marker.read_text().splitlines() == calls
+    recorded = workspace.run("commit", units, more=more)
+    assert recorded.status == 0, (recorded.lines, recorded.errors)
+    assert marker.read_text().splitlines() == calls
+    mutation = workspace.run(
+        "release", "--no-cache", "--checks=mutation", more=more
+    )
+    assert mutation.status == 0, (mutation.lines, mutation.errors)
+    assert marker.read_text().splitlines() == [*calls, "layers", "mutation"]

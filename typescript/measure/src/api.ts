@@ -6,6 +6,7 @@ import {
   declaredHere,
   isAlias,
   isMethod,
+  keepFields,
   partsOf,
   plan,
   readsMembers,
@@ -19,21 +20,14 @@ const FIRST = 0;
 const NO_FLAGS = 0;
 const DATA: Readonly<Shape> = { kind: "data" };
 
-interface Reader {
-  readonly project: Project;
-  readonly checker: Checker;
-  readonly inside: ReadonlyArray<number>;
-  readonly top: boolean;
-}
-
 interface Looked {
   readonly type: Type;
   readonly look: Look;
 }
 
-type Recurse = (reader: Reader, type: Type) => Shape;
+type Recurse = (type: Type) => number;
 
-type ReadOf = (reader: Reader, looked: Looked, recurse: Recurse) => Shape;
+type ReadOf = (project: Project, looked: Looked, recurse: Recurse) => Shape;
 
 const defined = <Value>(values: ReadonlyArray<Value | undefined>): ReadonlyArray<Value> =>
   values.filter((value) => value !== undefined);
@@ -53,16 +47,9 @@ const lookOf = (checker: Checker, type: Type): Look => ({
   calls: checker.getSignaturesOfType(type, SignatureKind.Call).length,
   constructs: checker.getSignaturesOfType(type, SignatureKind.Construct).length,
   flags: type.flags,
-  id: type.id,
   origins: originsOf(type),
   symbolFlags: type.getSymbol()?.flags ?? NO_FLAGS,
   tuple: checker.isTupleType(type),
-});
-
-const within = (reader: Reader, type: Type): Reader => ({
-  ...reader,
-  inside: [...reader.inside, type.id],
-  top: false,
 });
 
 const argumentsOf = (checker: Checker, type: Type): ReadonlyArray<Type> => [
@@ -96,67 +83,59 @@ const heritageOf = (project: Project, symbol: Named): ReadonlyArray<Node> =>
       clause.token === SyntaxKind.ExtendsKeyword ? clause.types.map((type) => type.expression) : [],
     );
 
-const classOf = (reader: Reader, symbol: Named, recurse: Recurse): Shape => {
-  const { checker } = reader;
+const classOf = (project: Project, symbol: Named, recurse: Recurse): Shape => {
+  const { checker } = project;
   const bases = defined(
-    heritageOf(reader.project, symbol).map((node) => checker.getTypeAtLocation(node)),
+    heritageOf(project, symbol).map((node) => checker.getTypeAtLocation(node)),
   ).flatMap((type) => originsOf(type));
   const instance = checker.getDeclaredTypeOfSymbol(symbol);
   const properties = readsMembers(bases) ? checker.getPropertiesOfType(instance) : [];
   const fields = properties.filter((property) => !isMethod(property.flags));
+  const methods = properties
+    .filter((property) => isMethod(property.flags))
+    .map((property) => property.name);
   return {
     bases,
     kind: "class",
-    members: defined(checker.getTypeOfSymbol(fields)).map((type) =>
-      recurse(within(reader, instance), type),
+    members: defined(checker.getTypeOfSymbol(keepFields(fields, methods))).map((type) =>
+      recurse(type),
     ),
-    methods: properties
-      .filter((property) => isMethod(property.flags))
-      .map((property) => property.name),
+    methods,
   };
 };
 
 const READERS: Readonly<Record<Plan, ReadOf>> = {
-  arguments: (reader, { type }, recurse) => ({
-    arguments: argumentsOf(reader.checker, type).map((part) => recurse(within(reader, type), part)),
+  arguments: (project, { type }, recurse) => ({
+    arguments: argumentsOf(project.checker, type).map((part) => recurse(part)),
     kind: "type",
     members: [],
   }),
-  class: (reader, { type }, recurse) =>
+  class: (project, { type }, recurse) =>
     defined([type.getSymbol()])
-      .map((symbol) => classOf(reader, symbol, recurse))
+      .map((symbol) => classOf(project, symbol, recurse))
       .at(FIRST) ?? DATA,
   data: () => DATA,
-  function: (reader, { type }) => ({
+  function: (project, { type }) => ({
     kind: "function",
     parts: [],
-    text: reader.checker.typeToString(type),
+    text: project.checker.typeToString(type),
   }),
-  members: (reader, { type }, recurse) => ({
-    arguments: argumentsOf(reader.checker, type).map((part) => recurse(within(reader, type), part)),
+  members: (project, { type }, recurse) => ({
+    arguments: argumentsOf(project.checker, type).map((part) => recurse(part)),
     kind: "type",
-    members: membersOf(reader.checker, type).map((member) => recurse(within(reader, type), member)),
+    members: membersOf(project.checker, type).map((member) => recurse(member)),
   }),
-  named: (_reader, { look }) => ({ kind: "named", origins: look.origins }),
-  signatures: (reader, { type }, recurse) => ({
+  named: (_project, { look }) => ({ kind: "named", origins: look.origins }),
+  signatures: (project, { type }, recurse) => ({
     kind: "function",
-    parts: signaturePartsOf(reader.checker, type).map((part) =>
-      recurse(within(reader, type), part),
-    ),
-    text: reader.checker.typeToString(type),
+    parts: signaturePartsOf(project.checker, type).map((part) => recurse(part)),
+    text: project.checker.typeToString(type),
   }),
 };
 
-const shapeOf = (reader: Reader, type: Type): Shape => {
-  const look = lookOf(reader.checker, type);
-  return READERS[plan(look, reader.inside, reader.top)](reader, { look, type }, shapeOf);
-};
-
-const PARTS: Readonly<Record<Part, (reader: Reader, symbol: Named) => ReadonlyArray<Shape>>> = {
-  class: (reader, symbol) => [classOf(reader, symbol, shapeOf)],
-  type: (reader, symbol) => [shapeOf(reader, reader.checker.getDeclaredTypeOfSymbol(symbol))],
-  value: (reader, symbol) =>
-    defined([reader.checker.getTypeOfSymbol(symbol)]).map((type) => shapeOf(reader, type)),
+const PARTS: Readonly<Record<Part, (checker: Checker, symbol: Named) => ReadonlyArray<Type>>> = {
+  type: (checker, symbol) => [checker.getDeclaredTypeOfSymbol(symbol)],
+  value: (checker, symbol) => defined([checker.getTypeOfSymbol(symbol)]),
 };
 
 const lineOf = (project: Project, file: SourceFile, symbol: Named): number =>
@@ -167,28 +146,46 @@ const lineOf = (project: Project, file: SourceFile, symbol: Named): number =>
 const targetOf = (checker: Checker, symbol: Named): Named =>
   isAlias(symbol.flags) ? checker.getAliasedSymbol(symbol) : symbol;
 
-const exportsOf = (project: Project, file: SourceFile): ReadonlyArray<Export> => {
+const exportsOf = (project: Project) => {
   const { checker } = project;
-  const reader = { checker, inside: [], project, top: true };
-  return defined([checker.getSymbolAtLocation(file)])
-    .flatMap((module) => checker.getExportsOfModule(module))
-    .flatMap((symbol) => {
-      const target = targetOf(checker, symbol);
-      return declaredHere(file.fileName, originOf(target).path)
-        ? [
-            {
-              line: lineOf(project, file, symbol),
-              name: symbol.name,
-              shapes: partsOf(target.flags).flatMap((part) => PARTS[part](reader, target)),
-            },
-          ]
-        : [];
-    });
+  const nested: Record<number, Shape> = {};
+  const top: Record<number, Shape> = {};
+  const graph = { nested, top };
+  const inspect = (type: Type, level: keyof typeof graph): number => {
+    const shapes = graph[level];
+    if (shapes[type.id] === undefined) {
+      shapes[type.id] = DATA;
+      const look = lookOf(checker, type);
+      const read = READERS[plan(look, level === "top")];
+      shapes[type.id] = read(project, { look, type }, (child) => inspect(child, "nested"));
+    }
+    return type.id;
+  };
+  return (file: SourceFile): ReadonlyArray<Export> =>
+    defined([checker.getSymbolAtLocation(file)])
+      .flatMap((module) => checker.getExportsOfModule(module))
+      .map((symbol) => ({ symbol, target: targetOf(checker, symbol) }))
+      .filter(({ target }) => declaredHere(file.fileName, originOf(target).path))
+      .map(({ symbol, target }) => ({
+        line: lineOf(project, file, symbol),
+        name: symbol.name,
+        nested,
+        roots: partsOf(target.flags)
+          .flatMap((part) => PARTS[part](checker, target))
+          .map((type) => inspect(type, "top")),
+        top,
+      }));
 };
 
-const api = (project: Project, file: SourceFile, placement: Placement): ReadonlyArray<string> =>
-  placement.layer === "core"
-    ? exportsOf(project, file).flatMap((found) => apiRecords(placement, found))
-    : [];
+const apiReader = () => {
+  const readers = new WeakMap<Project, ReturnType<typeof exportsOf>>();
+  return (project: Project, file: SourceFile, placement: Placement): ReadonlyArray<string> => {
+    if (placement.layer !== "core") {
+      return [];
+    }
+    const read = readers.getOrInsertComputed(project, exportsOf);
+    return read(file).flatMap((found) => apiRecords(placement, found));
+  };
+};
 
-export { api };
+export { apiReader };

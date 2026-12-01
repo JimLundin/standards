@@ -211,36 +211,44 @@ oxfmt_format() {
 		"${oxfmt_config[@]}" "${formatted[@]}"
 }
 
+cached_output() {
+	local path=$1 result
+	shift
+	if [ ! -f "$path.status" ]; then
+		"$@" >"$path" 2>"$path.stderr"
+		printf '%s\n' "$?" >"$path.status"
+	fi
+	read -r result <"$path.status" || return 1
+	cat "$path.stderr" >&2
+	if ((result != 0)); then
+		cat "$path" >&2
+	fi
+	return "$result"
+}
+
 layer_map() {
-	checks typescript-layers --code "${scripts[@]}" >"$logs/layers.json" || {
-		cat "$logs/layers.json"
-		return 1
-	}
+	cached_output "$logs/layers.json" checks typescript-layers --code "${scripts[@]}"
 }
 
 measured() {
 	layer_map || return
-	typescript-measure . "$(native "$logs/layers.json")" >"$1"
+	cached_output "$logs/measure.jsonl" typescript-measure . "$(native "$logs/layers.json")"
 }
 
 api() {
-	measured "$logs/api.jsonl" || return
-	checks typescript-api "$(native "$logs/api.jsonl")"
+	measured && checks typescript-api "$(native "$logs/measure.jsonl")"
 }
 
 shell() {
-	measured "$logs/decisions.jsonl" || return
-	checks typescript-shell "$(native "$logs/decisions.jsonl")"
+	measured && checks typescript-shell "$(native "$logs/measure.jsonl")"
 }
 
 shell_share() {
-	measured "$logs/share.jsonl" || return
-	checks typescript-shell-share "$(native "$logs/share.jsonl")"
+	measured && checks typescript-shell-share "$(native "$logs/measure.jsonl")"
 }
 
 entry() {
-	measured "$logs/entry.jsonl" || return
-	checks typescript-entry "$(native "$logs/entry.jsonl")"
+	measured && checks typescript-entry "$(native "$logs/measure.jsonl")"
 }
 
 exceptions_unit oxlint_policy
