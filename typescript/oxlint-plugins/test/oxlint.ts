@@ -74,7 +74,7 @@ const lint = (
     return (yield* Schema.decodeEffect(Report)(output)).diagnostics;
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-export const lintCases = (rules: Rules): Check => {
+const lintCases = (rules: Rules): Check => {
   let sources: ReadonlyArray<Example> = [];
   let diagnostics: ReadonlyArray<Finding> = [];
   beforeAll(() =>
@@ -98,3 +98,5 @@ export const lintCases = (rules: Rules): Check => {
       });
   };
 };
+
+export { lintCases, oxlint };

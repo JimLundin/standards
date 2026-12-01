@@ -475,8 +475,10 @@ def stryker_wrapper(
     json_config = path.endswith(".json")
     config = json.dumps(file_url(absolute(path, cwd)))
     import_attributes = ' with { type: "json" }' if json_config else ""
+    vitest_path = json.dumps(vitest_config)
+    vitest_options = f"{{ ...config.vitest, configFile: {vitest_path} }}"
     vitest = (
-        f", vitest: {{ ...config?.vitest, configFile: {json.dumps(vitest_config)} }}"
+        f', ...(config?.testRunner === "vitest" ? {{ vitest: {vitest_options} }} : {{}})'
         if json_config and vitest_config
         else ""
     )
@@ -506,6 +508,8 @@ def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     if not vitest_config or not path.endswith(".json"):
         return Outcome()
     config = stryker_config_of(inputs.texts.get(path), path=path)
+    if config.fields.get("testRunner") != "vitest":
+        return Outcome()
     copy = {
         **config.fields,
         "vitest": {**config.vitest, "configFile": vitest_config},
