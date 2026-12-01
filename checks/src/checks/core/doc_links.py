@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from unicodedata import category
 from urllib.parse import unquote, urlsplit
 
-from markdown_it import MarkdownIt
+from markdown_it import MarkdownIt, rules_inline
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.git_index import listing
@@ -15,6 +15,8 @@ from checks.core.values import Inputs, Request, normalized, summarized, text
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from markdown_it.parser_inline import RuleFuncInlineType
+    from markdown_it.rules_inline import StateInline
     from markdown_it.token import Token
 
     from checks.core.values import Outcome
@@ -59,8 +61,41 @@ def is_markdown(path: str) -> bool:
     return path.lower().endswith((".md", ".markdown"))
 
 
+SOURCE_BREAK = "source_break"
+
+
+def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
+    def apply(state: StateInline, silent: bool) -> bool:
+        start = state.pos
+        previous = len(state.tokens)
+        matched = rule(state, silent)
+        if matched and not silent:
+            represented = sum(
+                1
+                if token.type in {"softbreak", "hardbreak"}
+                else len(token.content)
+                if token.type == SOURCE_BREAK
+                else 0
+                for token in state.tokens[previous:]
+            )
+            skipped = state.src.count("\n", start, state.pos) - represented
+            if skipped > 0:
+                state.push(SOURCE_BREAK, "", 0).content = "\n" * skipped
+        return matched
+
+    return apply
+
+
 def parse(source: str) -> FrozenList[Token]:
-    return FrozenList(MarkdownIt().parse(source))
+    parser = MarkdownIt()
+    for name, rule in (
+        ("backticks", rules_inline.backtick),
+        ("link", rules_inline.link),
+        ("image", rules_inline.image),
+        ("html_inline", rules_inline.html_inline),
+    ):
+        parser.inline.ruler.at(name, source_breaks(rule))
+    return FrozenList(parser.parse(source))
 
 
 def destinations(tokens: Sequence[Token]) -> FrozenList[str]:

@@ -309,7 +309,7 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local argument name names=() known=,
-	unit_arguments=("$@" --project=workflows,doc-links "--paths=workflows=.github/**,exceptions.toml"
+	unit_arguments=("$@" --project=workflows,doc-links,glossary "--paths=workflows=.github/**,exceptions.toml"
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
 		case $argument in
@@ -339,7 +339,8 @@ rekey() {
 	doc_links_index=
 	doc_links_prefix=
 	doc_links_root="$PWD"
-	if chosen doc-links && doc_links_prefix=$(git rev-parse --show-prefix 2>/dev/null); then
+	if { chosen doc-links || chosen glossary; } &&
+		doc_links_prefix=$(git rev-parse --show-prefix 2>/dev/null); then
 		if [ -n "$keyed" ] && [ -z "$doc_links_prefix" ]; then
 			doc_links_index="$logs/listing"
 		else
@@ -347,9 +348,14 @@ rekey() {
 			doc_links_index="$logs/doc-links-listing"
 			if doc_links_listing "$doc_links_index"; then
 				read -r links_key _ < <(sha256sum <"$doc_links_index")
-				links_args=("--tool=doc-links=$doc_links_prefix:$links_key")
+				links_args=("--tool=doc-links=$doc_links_prefix:$links_key" "--tool=glossary=$doc_links_prefix:$links_key")
 			else
-				failing doc-links "could not list the files of the Git worktree"
+				local check
+				for check in doc-links glossary; do
+					if chosen "$check"; then
+						failing "$check" "could not list the files of the Git worktree"
+					fi
+				done
 				doc_links_index=
 			fi
 		fi
@@ -417,7 +423,8 @@ remember() {
 		[ "$(tree_of "$home")" != "$standards_tree" ]; then
 		rekey
 	fi
-	if [ "$check" = doc-links ] && [ -n "$doc_links_prefix" ] &&
+	if { [ "$check" = doc-links ] || [ "$check" = glossary ]; } &&
+		[ -n "$doc_links_prefix" ] &&
 		{ ! doc_links_listing "$logs/doc-links-listing-now" ||
 			! cmp -s "$doc_links_index" "$logs/doc-links-listing-now"; }; then
 		rekey
@@ -568,19 +575,20 @@ doc_links_listing() {
 	staged "$doc_links_root" ls-files -s -z -- . >"$1"
 }
 
-doc_links_run() (
+docs_run() (
 	cd "$doc_links_root" || return
-	checks doc-links "$(native "$doc_links_index")" "$doc_links_prefix"
+	checks "$1" "$(native "$doc_links_index")" "$doc_links_prefix"
 )
 
-doc_links_unit() {
-	chosen doc-links || return 0
+docs_unit() {
+	local check=$1
+	chosen "$check" || return 0
 	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-		reported line doc-links skip "no Git worktree"
+		reported line "$check" skip "no Git worktree"
 		return
 	fi
 	[ -f "$doc_links_index" ] || return 0
-	unit doc-links "last 'Found [0-9]+ issues|All checks passed'" doc_links_run
+	unit "$check" "last 'Found [0-9]+ issues|All checks passed'" docs_run "$check"
 }
 
 workflows_unit() {

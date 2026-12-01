@@ -90,7 +90,8 @@ covered() {
 
 exceptions_unit
 workflows_unit
-doc_links_unit
+docs_unit doc-links
+docs_unit glossary
 unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
 unit lint "last 'Found [0-9]+ errors?|All checks passed'" \

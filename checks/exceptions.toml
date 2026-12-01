@@ -201,3 +201,34 @@ reason = "Callers catch DecodeError separately from other ValueErrors to report 
 path = "src/checks/core/doc_links.py"
 rule = "PUR001:markdown_it"
 reason = "the Markdown parser decodes in-memory text into tokens without file I/O"
+
+[[exception]]
+path = "src/checks/core/doc_links.py"
+rule = "PUR001:markdown_it.parser_inline"
+reason = "the type describes a Markdown parser callback that receives in-memory tokens"
+
+[[exception]]
+path = "src/checks/core/doc_links.py"
+rule = "PUR001:markdown_it.rules_inline"
+reason = "the rules parse spans of in-memory Markdown and track source line breaks"
+
+[[exception]]
+path = "src/checks/core/doc_links.py"
+rule = "boolean-type-hint-positional-argument"
+reason = "markdown-it passes its lookahead flag positionally to inline rule callbacks"
+
+[[exception]]
+path = "src/checks/core/glossary.py"
+rule = "PUR001:markdown_it.token"
+reason = "the token type describes in-memory Markdown parser output"
+
+[[exception]]
+path = "src/checks/core/glossary.py"
+rule = "PUR001:xml.parsers"
+reason = "Expat decodes the supplied SVG string without reading a path or resolving external entities"
+
+[[exception]]
+path = "src/checks/core/glossary.py"
+rule = "unused"
+names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
+reason = "Expat invokes these callbacks internally as it reads XML elements and text"

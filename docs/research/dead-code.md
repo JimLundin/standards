@@ -15,7 +15,7 @@ Limits:
 
 Alternatives:
 
-- [deadcode](https://github.com/albertas/deadcode) 2.7.0 works on the same model. It tells same-named definitions apart only when a use resolves through an import, and attribute loads still keep every definition of that name alive.
+- [deadcode](https://github.com/albertas/deadcode) 2.7.0 also resolves imports to find uses. It tells same-named definitions apart only when a use resolves through an import, and attribute loads still keep every definition of that name alive.
 - [skylos](https://github.com/duriantaco/skylos) 5.8.0 only stops test functions from being reported. Whether it discounts uses from tests is unconfirmed.
 - basedpyright's `reportUnusedFunction` covers underscore-private names only ([config docs](https://docs.basedpyright.com/latest/configuration/config-files/)).
 
@@ -25,7 +25,7 @@ knip's [production mode](https://knip.dev/features/production-mode) leaves the t
 
 In the probe, `--production` reported an export, an exported type and an enum member that only a test used, and the default run reported none of them.
 
-knip 6.0.0 dropped class-member checks along with TypeScript's JS language service ([blog](https://knip.dev/blog/knip-v6)). It never covered interface properties or the properties of exported object literals, and the probe confirmed it misses all three.
+knip 6.0.0 dropped class-member checks along with TypeScript's JS language service ([blog](https://knip.dev/blog/knip-v6)). It never covered properties declared in an `interface` or the properties of exported object literals, and the probe confirmed it misses all three.
 
 `noUnusedLocals` flags only `private` and `#` members.
 

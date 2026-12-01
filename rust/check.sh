@@ -242,7 +242,8 @@ tested() {
 
 exceptions_unit
 workflows_unit
-doc_links_unit
+docs_unit doc-links
+docs_unit glossary
 unit format "count '^Diff in' differences" "${cargo[@]}" fmt --check "${format[@]}"
 batch lint "last '[0-9]+ previous errors?|Finished'" lint "${members[@]}"
 if ((listed != 0)); then
