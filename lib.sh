@@ -12,6 +12,8 @@ suffix=
 keyed=
 wrote=
 standards_tree=
+duplication_base=
+duplication_commit=
 unit_arguments=()
 members=()
 selected=()
@@ -154,8 +156,15 @@ arguments() {
 		--affected) affected=1 ;;
 		--checks=*) picked=",${1#--checks=}," ;;
 		--suite=*) only_suite=${1#--suite=} ;;
+		--duplication-base=*)
+			duplication_base=${1#--duplication-base=}
+			if [ -z "$duplication_base" ]; then
+				echo "--duplication-base needs a git revision" >&2
+				exit 2
+			fi
+			;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -276,6 +285,11 @@ pinned() {
 }
 
 begin() {
+	if [ -n "$duplication_base" ] &&
+		! duplication_commit=$(git rev-parse --verify --end-of-options "$duplication_base^{commit}" 2>/dev/null); then
+		echo "--duplication-base cannot resolve $duplication_base to a git commit" >&2
+		exit 2
+	fi
 	language=$1
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
@@ -485,12 +499,14 @@ suites() {
 	fi
 }
 
-# A release adds a version of scc to the keys of the volume unit and of
-# jscpd to the duplication unit's.
-release_versions() {
-	full || return 0
-	pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
-	versions+=("--tool=duplication=${pins[JSCPD]}" "--tool=volume=${pins[SCC]}")
+scan_versions() {
+	if [ -n "$duplication_commit" ] || full; then
+		versions+=("--tool=duplication=${pins[JSCPD]}${duplication_commit:+ $duplication_commit}")
+	fi
+	if full; then
+		pinned SCC scc "go install github.com/boyter/scc/v4@v{}" scc --version
+		versions+=("--tool=volume=${pins[SCC]}")
+	fi
 }
 
 policy() {
@@ -535,14 +551,18 @@ workflows_unit() {
 		actionlint_run
 }
 
-# The duplication and volume units of a release, over jscpd's formats and
-# the file extensions of the language.
-release_units() {
-	unit duplication "last '[0-9]+ exact clones with [^ ]+ duplicated lines'" \
-		npx -y "jscpd@${pins[JSCPD]}" --config "$(native "$home/jscpd.json")" \
-		--format "$1" --silent .
-	unit volume totals scc --exclude-dir .git,mutants,mutants.out,mutants.out.old,.stryker-tmp \
-		--include-ext "$2" --no-cocomo .
+scan_units() {
+	local -a detector=(npx -y "jscpd@${pins[JSCPD]}" --config "$(native "$home/jscpd.json")" --format "$1")
+	if [ -n "$duplication_commit" ]; then
+		unit duplication "last 'Found [0-9]+ clones( \([0-9]+ new\))?'" \
+			"${detector[@]}" --baseline-from-ref "$duplication_commit" --fail-on-new-clones=0 --no-tips .
+	elif full; then
+		unit duplication "last '[0-9]+ exact clones with [^ ]+ duplicated lines'" "${detector[@]}" --silent .
+	fi
+	if full; then
+		unit volume totals scc --exclude-dir .git,mutants,mutants.out,mutants.out.old,.stryker-tmp \
+			--include-ext "$2" --no-cocomo .
+	fi
 }
 
 # Prints the packages, in the workspace's order, that a package check of the

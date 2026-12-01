@@ -19,7 +19,7 @@ The `record-format` check flags direct file reads and writes that split or join 
 ## Running the checks
 
 ```bash
-python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [project]
+python/check.sh [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]
 rust/check.sh …
 typescript/check.sh …
 ```
@@ -27,6 +27,8 @@ typescript/check.sh …
 - `commit`, the default, runs the exceptions, workflows, format, lint, type and structure checks.
 - `step` adds the tests, and in TypeScript the dead-code check of the tests.
 - `release` adds mutation testing, thorough property tests, slow and ignored tests with their coverage, one unit, duplication and volume.
+
+Pass `--duplication-base=REV` to run duplication at any tier. For example, `python/check.sh commit --checks=duplication --duplication-base=origin/main` fails if jscpd finds clones absent from the base commit. It marks new clones in the duplication log. Fetch the base revision before running the check. The duplication cache key includes the resolved commit, and `--verify` uses the same key.
 
 `step` and `release` run only in CI. On a machine the owner allows them on, set `STANDARDS_LOCAL_TIERS=1`; anywhere else either tier stops before its first unit and names the variable. `--verify` and `--affected` run nothing, so they need neither.
 
