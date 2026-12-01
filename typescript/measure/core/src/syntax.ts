@@ -56,4 +56,4 @@ const syntaxNode = (
 ): Syntax => ({ ...location, children, kind: kind ?? "other" });
 
 export { syntaxNode };
-export type { Kind, Syntax };
+export type { Kind, Location, Syntax };

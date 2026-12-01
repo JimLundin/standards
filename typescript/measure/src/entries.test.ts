@@ -18,7 +18,7 @@ const measured = (placed: Placed, source: string): Effect.Effect<ReadonlyArray<s
   Effect.map(project([{ ...placed, source }]), (lines) =>
     lines
       .filter((line) => line.startsWith('{"entry"'))
-      .map((line) => line.replace(/,"start":\d+/, "")),
+      .map((line) => line.replace(/,"start":\d+/u, "")),
   );
 
 type Entered = readonly [string, number, boolean?];
@@ -36,8 +36,8 @@ const entries = (
           layer: placed.layer,
           line,
           path: placed.path,
-          root: placed.root,
           provider,
+          root: placed.root,
         }),
       ),
     );

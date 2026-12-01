@@ -156,7 +156,7 @@ def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
     if layer is None:
         return Unknown(folder, json.dumps(value))
     return Package(
-        folder, data.get("name") or "", layer, standards.get("library", False)
+        folder, data.get("name") or "", layer, standards.get("library") is True
     )
 
 
@@ -237,9 +237,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         return Outcome(issues, 1)
     if "--ui" in arguments:
         return listing(
-            placement.file
-            for placement in found.placements
-            if placement.package.layer == Layer.UI
+            FrozenList(
+                placement.file
+                for placement in found.placements
+                if placement.package.layer == Layer.UI
+            )
         )
     items = [
         Mapped(

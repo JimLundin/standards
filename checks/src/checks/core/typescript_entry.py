@@ -89,6 +89,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         package = package_at(inputs.texts, folder)
         if isinstance(package, Package):
             match package.layer:
+                case Layer.CORE:
+                    continue
                 case Layer.SHELL:
                     issues.extend(
                         runtime(package, in_package(items, package, RUN_MAIN))
