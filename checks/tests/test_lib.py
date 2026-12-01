@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass
+from shutil import which
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
@@ -846,3 +847,60 @@ def test_a_vulture_error_fails_the_unused_unit(tmp_path: Path) -> None:
         "exceptions.toml": entry("app/**", "unused"),
     }
     assert python_check(tmp_path, files) == ("FAIL 0 findings",)
+
+
+def test_core_reuses_the_fingerprint_of_an_unchanged_library(
+    tmp_path: Path,
+) -> None:
+    if which("rustup") is None:
+        pytest.skip("rustup isn't installed")
+    target = subprocess.run(
+        ("rustup", "target", "list", "--toolchain", "nightly", "--installed"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if "wasm32v1-none" not in target.stdout.splitlines():
+        pytest.skip("the nightly wasm32v1-none target isn't installed")
+    project = tmp_path / "project"
+    write(
+        project,
+        {
+            "Cargo.toml": (
+                '[package]\nname = "fingerprint_fixture"\nversion = "0.1.0"\n'
+                'edition = "2024"\n'
+            ),
+            "src/lib.rs": "#![no_std]\npub const VALUE: u32 = 1;\n",
+            ".gitignore": "target/\n",
+        },
+    )
+    _ = git(project, "init", "-q")
+    command = (
+        "bash",
+        str(STANDARDS / "rust/check.sh"),
+        "commit",
+        "--no-cache",
+        "--checks=core",
+        str(project),
+    )
+    for name, should_compile in (("first", True), ("second", False)):
+        logs = tmp_path / name
+        logs.mkdir()
+        result = subprocess.run(
+            (
+                "env",
+                f"STANDARDS_CACHE={tmp_path / 'cache'}",
+                f"TMPDIR={logs}",
+                "CARGO_TERM_COLOR=never",
+                *command,
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        (log,) = logs.glob("*/core.log")
+        output = log.read_text()
+        assert ("Checking fingerprint_fixture " in output) == should_compile, (
+            output
+        )

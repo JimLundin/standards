@@ -113,32 +113,39 @@ units "--toolchain=$("${cargo[@]}" -V 2>&1; "${cargo[@]/cargo/rustc}" -V 2>&1)" 
 	--project=exceptions,format,shell-share,doctest,mutation,unused-dependencies,duplication,volume \
 	--package=lint,core,api,shell,test,test-release
 
-configure_clippy() {
-	local layer=$1
-	mkdir -p "$logs/$layer"
+configure_clippy() (
+	local layer=$1 directory=$2 work
+	mkdir -p "$directory" || return
+	work=$(mktemp -d "$directory/.XXXXXX") || return
+	trap 'rm -rf -- "$work"' EXIT
 	checks clippy-config "$(native "$clippy_config")" "$(native "$standards/clippy.toml")" \
-		"$(native "$logs/$layer/clippy.toml")" "$layer"
-}
+		"$(native "$work/clippy.toml")" "$layer" || return
+	cmp -s "$work/clippy.toml" "$directory/clippy.toml" ||
+		mv -f "$work/clippy.toml" "$directory/clippy.toml"
+)
 
 # The package checks run over the whole workspace, so that cargo resolves
 # features once and rebuilds only what changed; `-p` would resolve each
 # selection's features apart. Their findings are credited to packages by
 # file, and cargo's messages of what it built say which packages it reached.
 lint() {
-	configure_clippy lint || return
+	configure_clippy lint "$logs/lint" || return
 	CLIPPY_CONF_DIR=$(native "$logs/lint") "${cargo[@]}" clippy --workspace --keep-going --all-targets \
 		--message-format=json-render-diagnostics -- "${lints[@]}" >"$logs/lint.jsonl"
 }
 
 core() {
-	local output status=0 packages=() library files
+	local output status=0 packages=() library files checkout key config
 	for library in "${libraries[@]}"; do
 		packages+=(-p "$library")
 	done
 	# Lints only report here, so one library's findings don't stop its
 	# dependents from building; rust-core decides which of them fail.
-	configure_clippy core || return
-	output=$(CLIPPY_CONF_DIR=$(native "$logs/core") "${cargo[@]}" clippy --keep-going --lib \
+	checkout=$(pwd -P) || return
+	key=$(printf '%s' "$checkout" | sha256sum) || return
+	config="$(cache_root)/clippy/${key%% *}/core"
+	configure_clippy core "$config" || return
+	output=$(CLIPPY_CONF_DIR=$(native "$config") "${cargo[@]}" clippy --keep-going --lib \
 		--target "$core_target" --all-features --message-format=json \
 		"${packages[@]}" -- --cap-lints warn 2>&1 >"$logs/core.jsonl") || status=$?
 	echo "$output"
