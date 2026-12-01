@@ -80,8 +80,8 @@ class Fixtures:
     ) -> Checked:
         return self.run(tier, self.project(tree, files))
 
-    def run(self, tier: str, project: Path) -> Checked:
-        done = self.done(tier, project)
+    def run(self, tier: str, project: Path, *flags: str) -> Checked:
+        done = self.done(tier, project, *flags)
         return checked(done.returncode, done.stdout)
 
     def done(
@@ -2277,3 +2277,29 @@ def test_disabling_the_untyped_json_rule_drifts(fixtures: Fixtures) -> None:
     exceptions = required(run.units, "exceptions")
     assert exceptions.outcome == "FAIL"
     assert "drift:rules.standards/no-untyped-json" in exceptions.findings
+
+
+def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass(
+    fixtures: Fixtures,
+) -> None:
+    project = fixtures.project(COMPLIANT, NO_FILES)
+    flags = ("--checks=format,lint,api",)
+    baseline = fixtures.run("commit", project, *flags)
+    assert baseline.status == 0, baseline.failing()
+
+    broken = "packages/core/src/broken.ts"
+    _ = (project / broken).write_text(
+        "export let broken = (f: (n: number) => number): number =>  f(1)\n",
+        newline="\n",
+    )
+    untracked = fixtures.run("commit", project, *flags)
+    _ = git(project, "add", "-A")
+    _ = git(project, "commit", "-qm", "Commit the broken file")
+    committed = fixtures.run("commit", project, *flags)
+
+    for run in (untracked, committed):
+        assert run.status == 1
+        for unit in ("format", "lint", "api"):
+            verdict = required(run.units, unit)
+            assert verdict.outcome == "FAIL"
+            assert broken in verdict.findings

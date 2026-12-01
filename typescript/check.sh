@@ -7,12 +7,9 @@ arguments "$@"
 cd "$project" || exit 2
 begin typescript
 
-foreign=()
 own=
 if [ "$(pwd -P)" = "$(cd "$standards" && pwd -P)" ]; then
 	own=1
-	foreign=(':!fixtures/' ':!oxlint-plugins/' ':!measure/')
-	mapfile -t tracked < <(git ls-files -- . "${foreign[@]}")
 fi
 pinned NODE node "nvm install {}, or another way to put Node {} on PATH" node --version
 pinned TS_MEASURE typescript-measure \
@@ -58,14 +55,47 @@ units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
 
 project=$(pwd)
 
+project_files() {
+	local entry path pattern
+	while IFS= read -r -d '' entry; do
+		path=${entry#*$'\t'}
+		if [ -n "$own" ]; then
+			case $path in
+			fixtures/* | oxlint-plugins/* | measure/*) continue ;;
+			esac
+		fi
+		for pattern in "${@:-*}"; do
+			case $path in
+			$pattern)
+				printf '%s\0' "$path"
+				break
+				;;
+			esac
+		done
+	done <"$logs/listing"
+}
+if [ -n "$own" ]; then
+	mapfile -d '' -t tracked < <(project_files)
+fi
+
 oxfmt_config=()
 if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
 	oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
 fi
-mapfile -t formatted < <(git ls-files -- . "${foreign[@]}" |
-	grep -vE '(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$')
+formatted=()
+while IFS= read -r -d '' file; do
+	case $file in
+	package-lock.json | */package-lock.json | \
+		npm-shrinkwrap.json | */npm-shrinkwrap.json | \
+		pnpm-lock.yaml | */pnpm-lock.yaml | \
+		yarn.lock | */yarn.lock | \
+		bun.lock | */bun.lock | \
+		bun.lockb | */bun.lockb) ;;
+	*) formatted+=("$file") ;;
+	esac
+done < <(project_files)
 
-mapfile -d '' -t scripts < <(git ls-files -z -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx' "${foreign[@]}")
+mapfile -d '' -t scripts < <(project_files '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx')
 
 oxlint_install() {
 	local fresh lock=$standards/oxlint-install/package-lock.json
