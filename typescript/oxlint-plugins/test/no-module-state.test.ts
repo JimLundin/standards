@@ -113,7 +113,9 @@ describe("no-module-state", () => {
       ]);
     }),
   );
+});
 
+describe("no-module-state annotations and constructors", () => {
   it.effect(
     "accepts ambient declarations and loop bindings without initializers",
     check(declarations, (found) => {

@@ -18,40 +18,32 @@ interface PossiblyNamed {
   readonly name?: unknown;
 }
 
-const identifierName = ({ name }: PossiblyNamed): unknown => name;
+const hasName = ({ name }: PossiblyNamed, names: ReadonlySet<unknown>): boolean => names.has(name);
+
+const isConstName = ({ name }: PossiblyNamed): boolean => name === "const";
 
 const isReadonlyType = (annotation: ESTree.TSTypeAnnotation | null | undefined): boolean => {
   const type = annotation?.typeAnnotation;
   if (type?.type === "TSTypeOperator") {
     return type.operator === "readonly";
   }
-  return type?.type === "TSTypeReference" && readonlyTypes.has(identifierName(type.typeName));
+  return type?.type === "TSTypeReference" && hasName(type.typeName, readonlyTypes);
 };
 
 const isMutable = (context: Context, value: ESTree.Expression | null): boolean => {
-  switch (value?.type) {
-    case "ArrayExpression":
-    case "ObjectExpression": {
-      return true;
-    }
-    case "NewExpression": {
-      return (
-        collections.has(identifierName(value.callee)) &&
-        context.sourceCode.isGlobalReference(value.callee)
-      );
-    }
-    case "TSAsExpression": {
-      const { typeAnnotation } = value;
-      const constant =
-        typeAnnotation.type === "TSTypeReference" &&
-        identifierName(typeAnnotation.typeName) === "const";
-      return !constant && isMutable(context, value.expression);
-    }
-    case "TSSatisfiesExpression": {
-      return isMutable(context, value.expression);
-    }
+  if (value?.type === "ArrayExpression" || value?.type === "ObjectExpression") {
+    return true;
   }
-  return false;
+  if (value?.type === "NewExpression") {
+    return hasName(value.callee, collections) && context.sourceCode.isGlobalReference(value.callee);
+  }
+  if (value?.type === "TSAsExpression") {
+    const { typeAnnotation } = value;
+    const constant =
+      typeAnnotation.type === "TSTypeReference" && isConstName(typeAnnotation.typeName);
+    return !constant && isMutable(context, value.expression);
+  }
+  return value?.type === "TSSatisfiesExpression" && isMutable(context, value.expression);
 };
 
 export const noModuleState: Readonly<Rule> = {
