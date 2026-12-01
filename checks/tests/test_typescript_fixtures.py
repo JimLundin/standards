@@ -2265,6 +2265,122 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     assert required(excepted.units, "api").outcome == "ok"
 
 
+@pytest.mark.parametrize("extends_ignored_config", (True, False))
+def test_measurement_verification_rejects_unkeyed_config_changes(
+    tmp_path: Path, *, extends_ignored_config: bool
+) -> None:
+    test = "packages/core/src/witness.test.ts"
+    options_file = "local-options.json"
+    nested_config = "packages/core/tsconfig.json"
+    config = {
+        "compilerOptions": {
+            "types": [],
+            "module": "esnext",
+            "noResolve": True,
+            "libReplacement": False,
+        },
+        "files": ["packages/core/src/app.ts"],
+    }
+    project = tmp_path / "project"
+    project.mkdir()
+    _ = git(project, "init", "-q")
+    (project / "packages/core/src").mkdir(parents=True)
+    files = {
+        ".gitignore": f"/{options_file}\n/{nested_config}\n",
+        "tsconfig.json": (
+            f'{{"extends":"./{options_file}"}}'
+            if extends_ignored_config
+            else json.dumps(config)
+        ),
+        "packages/core/src/app.ts": "export const data = 1;\n",
+        test: "export const witness = 1;\n",
+    }
+    for path, contents in files.items():
+        _ = (project / path).write_text(contents, newline="\n")
+    if extends_ignored_config:
+        _ = (project / options_file).write_text(
+            json.dumps(config), newline="\n"
+        )
+    gate = Fixtures(tmp_path, project)
+    flags = ("--checks=api",)
+    initial = gate.run("commit", project, *flags)
+    assert initial.status == 0, initial.failing()
+
+    _ = (project / test).write_text("export const witness = 2;\n", newline="\n")
+    if extends_ignored_config:
+        _ = (project / options_file).write_text(
+            json.dumps({**config, "files": ["packages/core/src/app.ts", test]}),
+            newline="\n",
+        )
+    else:
+        eligible = gate.run("step", project, *flags, "--verify")
+        assert eligible.status == 0, eligible.failing()
+        _ = (project / nested_config).write_text(
+            '{"include":["src"]}', newline="\n"
+        )
+    verified = gate.run("step", project, *flags, "--verify")
+    api = required(verified.units, "api")
+    assert api.outcome == "FAIL"
+    assert "no recorded pass" in api.summary
+
+
+def test_measurement_does_not_record_a_changed_source_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "project"
+    (project / "src").mkdir(parents=True)
+    _ = git(project, "init", "-q")
+    _ = (project / "tsconfig.json").write_text(
+        json.dumps({
+            "compilerOptions": {
+                "types": [],
+                "module": "esnext",
+                "noResolve": True,
+                "libReplacement": False,
+            },
+            "files": ["src/app.ts"],
+        }),
+        newline="\n",
+    )
+    _ = (project / "src/app.ts").write_text(
+        "export const data = 1;\n", newline="\n"
+    )
+    _ = (project / "witness.test.ts").write_text(
+        "export const witness = 1;\n", newline="\n"
+    )
+    gate = Fixtures(tmp_path, project)
+    compiler = shutil.which("typescript-measure")
+    assert compiler is not None
+    added = "src/late.ts"
+    wrapper = tmp_path / "typescript-measure"
+    _ = wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" != --version ]; then\n'
+        f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}\n'
+        "fi\n"
+        'exec "$FIXTURE_MEASURE" "$@"\n',
+        newline="\n",
+    )
+    wrapper.chmod(0o755)
+    flags = ("--checks=api,shell,shell-share,entry",)
+    with monkeypatch.context() as context:
+        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+        context.setenv("FIXTURE_MEASURE", compiler)
+        context.setenv(
+            "FIXTURE_LATE_SOURCE",
+            required(UNDATA, "packages/core/src/callback.ts"),
+        )
+        _ = gate.run("commit", project, *flags)
+    assert (project / added).is_file()
+    verified = gate.run("step", project, *flags, "--verify")
+    for unit in ("api", "shell", "shell-share", "entry"):
+        verdict = required(verified.units, unit)
+        assert verdict.outcome == "FAIL", (unit, verdict)
+        assert "no recorded pass" in verdict.summary
+    rerun = gate.run("commit", project, "--checks=api")
+    assert added in required(rerun.units, "api").findings
+
+
 def repin(project: Path, package: str, version: str) -> None:
     """Sets an installed package's version, writing a new file in place of
     the one linked to the shared install."""
