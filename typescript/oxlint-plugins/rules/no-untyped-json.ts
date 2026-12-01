@@ -1,60 +1,37 @@
 import type { ESTree, Rule, SourceCode, Variable } from "@oxlint/plugins";
 
-type Source =
-  | "global"
-  | "json"
-  | "fetch"
-  | "require"
-  | "body-class"
-  | "body"
-  | "body-promise"
-  | `module:${string}`;
+import { globals, moduleSource, parsers } from "./untyped-json-sources.ts";
+import type { Source } from "./untyped-json-sources.ts";
 
-const csvMethods = ["parse", "parseFile", "parseStream", "parseString"] as const;
-const v8Methods = ["DefaultDeserializer", "Deserializer", "deserialize"] as const;
-
-const parsers: ReadonlyMap<string, ReadonlyArray<string>> = new Map<string, ReadonlyArray<string>>([
-  ["module:@fast-csv/parse", csvMethods],
-  ["module:csv-parse", ["parse"]],
-  ["module:csv-parse/sync", ["parse"]],
-  ["module:fast-csv", csvMethods],
-  ["module:js-yaml", ["load", "loadAll", "safeLoad", "safeLoadAll"]],
-  ["module:json5", ["parse"]],
-  ["module:node:v8", v8Methods],
-  ["module:papaparse", ["parse"]],
-  ["module:v8", v8Methods],
-  ["module:yaml", ["parse"]],
-]);
-
-const globals: ReadonlyMap<string, Source> = new Map([
-  ["globalThis", "global"],
-  ["window", "global"],
-  ["self", "global"],
-  ["global", "global"],
-  ["JSON", "json"],
-  ["fetch", "fetch"],
-  ["require", "require"],
-  ["Response", "body-class"],
-  ["Request", "body-class"],
-]);
+const FIRST = 0;
 
 const propertyName = (key: ESTree.Node, computed: boolean): string | undefined => {
-  if (!computed && key.type === "Identifier") {
-    return key.name;
+  switch (key.type) {
+    case "Identifier": {
+      return computed ? undefined : key.name;
+    }
+    case "Literal": {
+      return String(key.value);
+    }
+    default:
   }
-  return key.type === "Literal" && typeof key.value === "string" ? key.value : undefined;
+  return undefined;
 };
 
-const moduleSource = (node: ESTree.Node | undefined): Source | undefined => {
-  const name = node === undefined ? undefined : propertyName(node, true);
-  const source = `module:${name}` as const;
-  return parsers.has(source) ? source : undefined;
-};
+const moduleExpression = (node: ESTree.Node | undefined): Source | undefined =>
+  node === undefined ? undefined : moduleSource(propertyName(node, true));
 
-const importedSource = (node: ESTree.Node): Source | undefined =>
-  node.parent?.type === "ImportDeclaration" && node.parent.importKind !== "type"
-    ? moduleSource(node.parent.source)
-    : undefined;
+type ImportBinding = ESTree.ImportDeclaration["specifiers"][number];
+
+const importedSource = ({ parent }: ImportBinding): Source | undefined => {
+  switch (parent.type) {
+    case "ImportDeclaration": {
+      return parent.importKind === "type" ? undefined : moduleSource(parent.source.value);
+    }
+    default:
+  }
+  return undefined;
+};
 
 const moduleBinding = (node: ESTree.Node): Source | undefined => {
   if (
@@ -71,10 +48,10 @@ const propertySource = (
   object: Source | undefined,
   name: string | undefined,
 ): Source | undefined => {
-  if (object === "global" && name !== undefined) {
+  if (object === "global") {
     return globals.get(name);
   }
-  return name === "default" && object?.startsWith("module:") === true ? object : undefined;
+  return name === "default" && parsers.has(object) ? object : undefined;
 };
 
 type Identifier = ESTree.Node & { readonly name: string };
@@ -88,22 +65,43 @@ const binding = (code: SourceCode, node: Identifier): Variable | undefined => {
   }
 };
 
-const bodyType = (code: SourceCode, type: ESTree.TSType | undefined): boolean => {
+const rootName = (name: ESTree.TSQualifiedName["left"]): string | undefined => {
+  switch (name.type) {
+    case "Identifier": {
+      return name.name;
+    }
+    default:
+  }
+  return undefined;
+};
+
+const bodyType = (code: SourceCode, type: ESTree.TSType | undefined): Source | undefined => {
   if (type?.type !== "TSTypeReference") {
-    return false;
+    return undefined;
   }
   const name = type.typeName;
-  if (name.type === "Identifier") {
-    const [definition] = binding(code, name)?.defs ?? [];
-    return globals.get(name.name) === "body-class" && definition === undefined;
+  switch (name.type) {
+    case "Identifier": {
+      const definition = binding(code, name)?.defs.at(FIRST);
+      return globals.get(name.name) === "body-class" && definition === undefined
+        ? "body"
+        : undefined;
+    }
+    case "TSQualifiedName": {
+      return rootName(name.left) === "globalThis" && globals.get(name.right.name) === "body-class"
+        ? "body"
+        : undefined;
+    }
+    default:
   }
-  return (
-    name.type === "TSQualifiedName" &&
-    name.left.type === "Identifier" &&
-    name.left.name === "globalThis" &&
-    globals.get(name.right.name) === "body-class"
-  );
+  return undefined;
 };
+
+type Pattern = Extract<ESTree.Node, { readonly type: "ObjectPattern" }>;
+type Property = Extract<Pattern["properties"][number], { readonly type: "Property" }>;
+
+const propertiesOf = (pattern: Pattern): ReadonlyArray<Property> =>
+  pattern.properties.filter((entry) => entry.type === "Property");
 
 const extractedSource = (
   pattern: ESTree.Node,
@@ -116,45 +114,52 @@ const extractedSource = (
   if (pattern.type !== "ObjectPattern") {
     return undefined;
   }
-  for (const entry of pattern.properties) {
-    if (entry.type === "Property" && entry.value === name) {
-      return propertySource(source, propertyName(entry.key, entry.computed));
-    }
-  }
-  return undefined;
+  const entry = propertiesOf(pattern).find((property) => property.value === name);
+  return entry === undefined
+    ? undefined
+    : propertySource(source, propertyName(entry.key, entry.computed));
 };
 
 interface Lookup {
   readonly code: SourceCode;
-  readonly seen: ReadonlyArray<Variable>;
+  readonly seen: ReadonlySet<Variable>;
 }
 
 type ReadSource = (node: ESTree.Node | null, lookup: Lookup) => Source | undefined;
 
-const identifierSource = (
+const boundSource = (
   read: ReadSource,
-  node: Identifier,
+  variable: Variable,
   { code, seen }: Lookup,
 ): Source | undefined => {
-  const variable = binding(code, node);
-  const [definition] = variable?.defs ?? [];
-  if (variable === undefined || definition === undefined) {
-    return globals.get(node.name);
+  const definition = variable.defs.at(FIRST);
+  if (definition === undefined) {
+    return globals.get(variable.name);
   }
-  if (seen.includes(variable) || variable.references.some((ref) => ref.isWrite() && !ref.init)) {
+  if (seen.has(variable) || variable.references.some((ref) => ref.isWrite() && !ref.init)) {
     return undefined;
   }
-  if (bodyType(code, definition.name.typeAnnotation?.typeAnnotation)) {
-    return "body";
+  const typed = bodyType(code, definition.name.typeAnnotation?.typeAnnotation);
+  if (typed !== undefined) {
+    return typed;
   }
   const declaration = definition.node;
   return declaration.type === "VariableDeclarator"
     ? extractedSource(
         declaration.id,
         definition.name,
-        read(declaration.init, { code, seen: [...seen, variable] }),
+        read(declaration.init, { code, seen: new Set([...seen, variable]) }),
       )
     : moduleBinding(declaration);
+};
+
+const identifierSource = (
+  read: ReadSource,
+  node: Identifier,
+  lookup: Lookup,
+): Source | undefined => {
+  const variable = binding(lookup.code, node);
+  return variable === undefined ? globals.get(node.name) : boundSource(read, variable, lookup);
 };
 
 const memberCallSource = (
@@ -179,7 +184,7 @@ const callSource = (
   const source = read(callee, lookup);
   if (source === "require") {
     const [requested] = node.arguments;
-    return moduleSource(requested);
+    return moduleExpression(requested);
   }
   if (source === "fetch") {
     return "body-promise";
@@ -212,16 +217,13 @@ const sourceOf = (node: ESTree.Node | null, lookup: Lookup): Source | undefined 
       );
     }
     case "ChainExpression":
-    case "ParenthesizedExpression":
     case "TSNonNullExpression":
     case "TSSatisfiesExpression": {
       return sourceOf(node.expression, lookup);
     }
     case "TSAsExpression":
     case "TSTypeAssertion": {
-      return bodyType(lookup.code, node.typeAnnotation)
-        ? "body"
-        : sourceOf(node.expression, lookup);
+      return bodyType(lookup.code, node.typeAnnotation) ?? sourceOf(node.expression, lookup);
     }
     case "AwaitExpression": {
       const source = sourceOf(node.argument, lookup);
@@ -232,16 +234,15 @@ const sourceOf = (node: ESTree.Node | null, lookup: Lookup): Source | undefined 
       return invokedSource(sourceOf, node, lookup);
     }
     case "ImportExpression": {
-      return moduleSource(node.source);
+      return moduleExpression(node.source);
     }
-    default: {
-      return undefined;
-    }
+    default:
   }
+  return undefined;
 };
 
 const message = (source: Source | undefined, name: string | undefined): string | undefined => {
-  if (source !== undefined && name !== undefined && parsers.get(source)?.includes(name) === true) {
+  if (parsers.get(source)?.includes(name) === true) {
     return "Decode this payload with a declared schema at the boundary.";
   }
   const decoder =
@@ -257,7 +258,7 @@ const message = (source: Source | undefined, name: string | undefined): string |
 export const noUntypedJson: Readonly<Rule> = {
   create(context) {
     const read = (node: ESTree.Node | null): Source | undefined =>
-      sourceOf(node, { code: context.sourceCode, seen: [] });
+      sourceOf(node, { code: context.sourceCode, seen: new Set() });
     const report = (
       node: ESTree.Node,
       source: Source | undefined,
@@ -269,15 +270,13 @@ export const noUntypedJson: Readonly<Rule> = {
       }
     };
     const pattern = (node: ESTree.Node, source: Source | undefined): void => {
-      if (node.type !== "ObjectPattern" || source === undefined) {
+      if (node.type !== "ObjectPattern") {
         return;
       }
-      for (const entry of node.properties) {
-        if (entry.type === "Property") {
-          const name = propertyName(entry.key, entry.computed);
-          report(entry, source, name);
-          pattern(entry.value, propertySource(source, name));
-        }
+      for (const entry of propertiesOf(node)) {
+        const name = propertyName(entry.key, entry.computed);
+        report(entry, source, name);
+        pattern(entry.value, propertySource(source, name));
       }
     };
     return {
