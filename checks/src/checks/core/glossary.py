@@ -17,11 +17,10 @@ from checks.core.doc_links import (
 from checks.core.values import Inputs, Request, summarized, text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Container, Iterator, Mapping, Sequence
 
     from markdown_it.token import Token
 
-    from checks.core.doc_links import Scope
     from checks.core.values import Outcome
 
 AVOID = re.compile(r"^_Avoid_:[ \t]*(.*)$")
@@ -53,34 +52,31 @@ def label_at(parts: Sequence[tuple[int, str]]) -> Label:
     )
 
 
-def glossary_path(scope: Scope) -> str:
-    project = PurePosixPath(scope.prefix)
+def glossary_path(directory: PurePosixPath, files: Container[str]) -> str:
     return next(
         (
             path
-            for directory in (project, *project.parents)
-            if (path := str(directory / "GLOSSARY.md")) in scope.files
+            for ancestor in (directory, *directory.parents)
+            if (path := str(ancestor / "GLOSSARY.md")) in files
         ),
         "",
     )
 
 
-def sources(scope: Scope) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet((
-        *scope.sources,
-        *(
-            path
-            for path in scope.files
-            if path.startswith(scope.prefix) and path.lower().endswith(".svg")
-        ),
-    ))
+def sources(files: FrozenOrderedSet[str], glossary: str) -> FrozenList[str]:
+    return FrozenList(
+        path
+        for path in files
+        if (is_markdown(path) or path.lower().endswith(".svg"))
+        and glossary_path(PurePosixPath(path).parent, files) == glossary
+    )
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     scope = scope_of(arguments, inputs)
-    glossary = glossary_path(scope)
+    glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
     return Request(
-        FrozenList(FrozenOrderedSet((scope.index, glossary, *sources(scope))))
+        FrozenList((scope.index, *sources(scope.files, glossary)))
         if glossary
         else FrozenList((scope.index,))
     )
@@ -189,10 +185,7 @@ def svg_labels(source: str) -> FrozenList[Label]:
     parser.EndElementHandler = close_element
     parser.CharacterDataHandler = characters
     final_chunk = True
-    try:
-        _ = parser.Parse(source, final_chunk)
-    except expat.ExpatError:
-        return FrozenList()
+    _ = parser.Parse(source, final_chunk)
     return FrozenList(labels)
 
 
@@ -226,9 +219,33 @@ def findings(
         yield f'{path}:{line}: "{used}"; fix: use "{replacement}"'
 
 
+def document_findings(
+    path: str,
+    source: str,
+    tokens: Sequence[Token],
+    glossary: Sequence[Term],
+    protections: Sequence[re.Pattern[str]],
+) -> Iterator[str]:
+    try:
+        labels = (
+            markdown_labels(tokens, is_glossary=True)
+            if tokens
+            else markdown_labels(parse(source), is_glossary=False)
+            if is_markdown(path)
+            else svg_labels(source)
+        )
+    except expat.ExpatError as error:
+        reason = expat.ErrorString(error.code)
+        yield f"{path}:{error.lineno}: invalid SVG XML ({reason})"
+        return
+    for label in labels:
+        yield from findings(path, label, glossary, protections)
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     scope = scope_of(arguments, inputs)
-    glossary_pathname = glossary_path(scope)
+    project = PurePosixPath(scope.prefix)
+    glossary_pathname = glossary_path(project, scope.files)
     if not glossary_pathname:
         return summarized(())
     glossary_tokens = parse(text(inputs.texts, glossary_pathname))
@@ -242,19 +259,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope)
-                for label in (
-                    markdown_labels(glossary_tokens, is_glossary=True)
-                    if path == glossary_pathname
-                    else markdown_labels(
-                        parse(text(inputs.texts, path)), is_glossary=False
-                    )
-                    if is_markdown(path)
-                    else svg_labels(text(inputs.texts, path))
-                )
-                for finding in findings(
-                    path.removeprefix(scope.prefix),
-                    label,
+                for path in sources(scope.files, glossary_pathname)
+                for finding in document_findings(
+                    str(PurePosixPath(path).relative_to(project, walk_up=True)),
+                    text(inputs.texts, path),
+                    glossary_tokens if path == glossary_pathname else (),
                     glossary,
                     protections,
                 )
