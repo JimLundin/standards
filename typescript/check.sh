@@ -183,6 +183,34 @@ oxlint() {
 	node "$(native "$install/node_modules/oxlint/bin/oxlint")" "$@"
 }
 
+oxlint_type_aware() {
+	if [ ! -f tsconfig.json ]; then
+		OXLINT_TSGOLINT_PATH=$tsgolint oxlint "$@"
+		return
+	fi
+
+	local launcher=$run/tsgolint
+	if [[ $tsgolint == *.exe ]]; then
+		launcher+=.cmd
+		cat >"$launcher" <<'CMD'
+@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-overlay "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json | "%STANDARDS_TSGOLINT%" %*
+CMD
+	else
+		cat >"$launcher" <<'BASH'
+#!/usr/bin/env bash
+set -o pipefail
+uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
+	tsgolint-overlay "$STANDARDS_MERGED_TSCONFIG" tsconfig.json | "$STANDARDS_TSGOLINT" "$@"
+BASH
+		chmod +x "$launcher" || return 1
+	fi
+
+	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
+		STANDARDS_CHECKS_PROJECT=$(native "$home/checks") \
+		STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
+		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") oxlint "$@"
+}
+
 oxlint_run() {
 	oxlint_install || return 1
 	run=$(mktemp -d "$install/run.XXXXXX")
@@ -218,7 +246,7 @@ oxlint_lint() {
 	fi
 
 	mapfile -t configs <<<"$generated"
-	OXLINT_TSGOLINT_PATH=$tsgolint oxlint --format=unix --config="$(native "${configs[0]}")" \
+	oxlint_type_aware --format=unix --config="$(native "${configs[0]}")" \
 		"${scripts[@]}"
 	status=$?
 	if [ -n "${configs[1]:-}" ]; then
@@ -379,14 +407,17 @@ if [ -n "$keyed" ] && ((${#members[@]} > 0)); then
 else
 	unit format "$format_summary" oxfmt_project
 fi
+if [ -f tsconfig.json ]; then
+	compiler_project=$(pwd -P)
+	checks compiler-config \
+		"$(native "$compiler_project/tsconfig.json")" \
+		"$(native "$standards/tsconfig.base.json")" \
+		"$(native "$compiler_project/node_modules/@types")" >"$logs/tsconfig.json" || exit 1
+fi
 unit lint "count '\[(Error|Warning)/' problems" \
 	oxlint_lint
 
 if [ -f tsconfig.json ]; then
-	printf '{"extends": ["%s", "%s"], "compilerOptions": {"typeRoots": ["%s"]}}\n' \
-		"$(native "$project/tsconfig.json")" \
-		"$(native "$standards/tsconfig.base.json")" \
-		"$(native "$project/node_modules/@types")" >"$logs/tsconfig.json"
 	unit types "count 'error TS' errors" effect_types
 fi
 
