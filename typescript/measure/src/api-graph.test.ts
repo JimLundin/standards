@@ -12,7 +12,7 @@ describe("exported type graphs", () => {
     }),
   );
 
-  it.effect("stops at missing shapes and at a recursive reference to the root signature", () =>
+  it.effect("skips missing shapes and reports the root signature reached as a callback", () =>
     Effect.sync(() => {
       const signature = { kind: "function", parts: [1, 2], text: "() => Self" } as const;
       const records = apiRecords(placement, {
@@ -22,7 +22,16 @@ describe("exported type graphs", () => {
         roots: [1],
         top: { 1: signature },
       });
-      expect(records).toStrictEqual([]);
+      expect(records).toStrictEqual([
+        JSON.stringify({
+          api: "reaches a function type, `() => Self`",
+          export: "Self",
+          layer: placement.layer,
+          line: 1,
+          path: placement.path,
+          root: placement.root,
+        }),
+      ]);
     }),
   );
 });

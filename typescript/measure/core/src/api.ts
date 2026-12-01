@@ -244,7 +244,7 @@ const reached = (shape: Shape | undefined, top: boolean, inner: Judge): Readonly
 const problems = ({ roots, top, nested }: Export): ReadonlyArray<string> => [
   ...new Set(
     roots.flatMap((root) => {
-      const seen = new Set([root]);
+      const seen = new Set<number>();
       const inner = (id: number): ReadonlyArray<string> => {
         if (seen.has(id)) {
           return [];
