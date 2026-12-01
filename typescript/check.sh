@@ -328,7 +328,7 @@ oxlint_lint() (
 	return "$audit_status"
 )
 
-oxlint_policy() {
+oxlint_policy() (
 	local install run oxlint_config generated status=0
 	local standard=$logs/oxlint.standard.json own_config=$logs/oxlint.project.json
 	local inspection=$logs/oxlint.inspection.json
