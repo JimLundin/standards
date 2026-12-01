@@ -9,6 +9,7 @@ const Diagnostic = Schema.Struct({
   code: Schema.String,
   filename: Schema.String,
   labels: Schema.Array(Label),
+  message: Schema.String,
 });
 const Report = Schema.fromJsonString(Schema.Struct({ diagnostics: Schema.Array(Diagnostic) }));
 
@@ -74,7 +75,11 @@ const lint = (
     return (yield* Schema.decodeEffect(Report)(output)).diagnostics;
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-export const lintCases = (rules: Rules): Check => {
+interface CheckOptions {
+  readonly messages?: boolean;
+}
+
+export const lintCases = (rules: Rules, { messages = false }: CheckOptions = {}): Check => {
   let sources: ReadonlyArray<Example> = [];
   let diagnostics: ReadonlyArray<Finding> = [];
   beforeAll(() =>
@@ -91,9 +96,13 @@ export const lintCases = (rules: Rules): Check => {
       Effect.sync(() => {
         const findings = diagnostics
           .filter(({ filename }) => filename === name)
-          .flatMap(({ code, labels }) => labels.map(({ span }) => [span.line, code] as const))
+          .flatMap(({ code, labels, message }) =>
+            labels.map(({ span }) => [span.line, code, message] as const),
+          )
           .toSorted(([left], [right]) => left - right)
-          .map(([line, code]) => `${line} ${code}`);
+          .map(([line, code, message]) =>
+            messages ? `${line} ${code} ${message}` : `${line} ${code}`,
+          );
         assert(findings);
       });
   };
