@@ -368,19 +368,14 @@ def typescript_stale(
     )
     if not entries:
         return FrozenList()
-    measured = functions(items)
     found = FrozenList(
-        Finding(item.path, SHELL)
-        for item in shell_functions(measured)
-        if item.decisions > LIMIT
+        Finding(item.path, SHELL) for item in complex_functions(items)
     )
     unchecked = FrozenList(item.path for item in failures(items))
     if share:
         if unchecked:
             unchecked += (PACKAGE,)
-        if share_findings(
-            measured, Exceptions(FrozenList(), FrozenList()), PACKAGE
-        ):
+        if excessive_share(functions(items)):
             found += (Finding(PACKAGE, SHELL),)
     return FrozenList(
         f"{issue.path}: {issue.message}"

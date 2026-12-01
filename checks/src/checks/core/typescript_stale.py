@@ -75,7 +75,7 @@ def lint_findings(
         yield Finding(path, rule)
         if rule == RESTRICTED and item.get("help") == CORE:
             module = IMPORT.search(item["message"])
-            if module is not None:
+            if module is not None and not module.group(1).startswith("."):
                 yield from (
                     Finding(path, entry.rule)
                     for entry in entries
