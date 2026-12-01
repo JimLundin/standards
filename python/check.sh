@@ -24,7 +24,7 @@ if [ ! -f pyproject.toml ] || [ ! -f uv.lock ]; then
 	exit 2
 fi
 begin python
-uv lock --check || exit 2
+environment=$(uv run --locked -q python -c 'import sys; print(sys.executable)') || exit 2
 
 # A check's key holds the pinned version of the tool it runs.
 versions=(
@@ -38,7 +38,7 @@ versions=(
 )
 scan_versions
 # The Python uv resolves for the project, at the pin, as every check runs it.
-python=$(uv run --frozen -q python -V) || exit 2
+python=$("$environment" -V) || exit 2
 units "--toolchain=$(uv --version 2>&1) $python" "${versions[@]}" \
 	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,mutation,duplication,volume \
 	--side=unused=sources --side=unused-tests=tests
@@ -112,7 +112,6 @@ unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
 unit lint "last 'Found [0-9]+ errors?|All checks passed'" \
 	uvx -q "ruff@${pins[RUFF]}" check "${ruff_config[@]}" .
-environment=$(uv run --frozen -q python -c 'import sys; print(sys.executable)') || exit 2
 types_config=pyproject.toml
 if ! grep -qs '^\[tool\.basedpyright\]' pyproject.toml; then
 	# extraPaths makes the project's own package resolve as local code.
