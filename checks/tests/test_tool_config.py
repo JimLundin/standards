@@ -128,16 +128,9 @@ def test_globs() -> None:
     assert lines(run(("globs", "api"), inputs(texts))) == ("[]",)
 
 
-RESTRICTED = """const restricted = (rule) =>
-	(config.rules?.[rule] ?? standard.rules[rule]).slice(1);
-"""
-OXLINT_CONFIG = (
-    """import config from "file:///std/oxlint.config.ts";
+OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
 
-"""
-    + RESTRICTED
-    + """
 export default {
 	...config,
 	options: { ...standard.options, ...config.options, reportUnusedDisableDirectives: "error" },
@@ -148,7 +141,6 @@ export default {
 	],
 };
 """
-)
 
 
 def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
@@ -209,7 +201,7 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
     )
 
 
-def test_oxlint_config_reads_restrictions_from_the_standard_named() -> None:
+def test_oxlint_config_imports_the_standard_named() -> None:
     outcome = run(
         (
             "oxlint-config",
@@ -235,7 +227,6 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     assert config == (
         'import config from "file:///std/oxlint.config.ts";\n'
         'import standard from "file:///std/oxlint.config.ts";\n\n'
-        f"{RESTRICTED}\n"
         "export default {\n"
         "\t...config,\n"
         "\toptions: { ...standard.options, ...config.options,"

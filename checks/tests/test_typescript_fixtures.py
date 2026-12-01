@@ -3048,3 +3048,100 @@ def test_untyped_lint_audit_uses_the_gate_config(tmp_path: Path) -> None:
     run = fixtures.run("commit", project, "--checks=lint", "--no-cache")
     lint = required(run.units, "lint")
     assert lint.outcome == "ok", lint.findings
+
+
+def test_ui_layer_bans_keep_the_effective_project_override(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/extra.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: (
+                "export const read = (): string => "
+                "console.constructor.name + document.title + "
+                "globalThis.console.constructor.name;\n"
+            ),
+            "oxlint.config.ts": """import shared from "#standards/oxlint";
+
+export default {
+  extends: [shared],
+  overrides: [
+    { files: ["packages/ui/src/extra.ts"], rules: {
+      "no-restricted-globals": ["error", { message: "Old project ban.", name: "console" }],
+    } },
+    { files: ["packages/ui/src/extra.ts"], rules: {
+      "no-restricted-globals": ["error", { message: "Current project ban.", name: "console" }],
+      "no-restricted-properties": ["error", {
+        message: "Project property ban.", object: "globalThis", property: "console",
+      }],
+    } },
+  ],
+};
+""",
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "Current project ban." in lint.findings
+    assert "'globalThis.console' is restricted" in lint.findings
+    assert "a browser global in a component" in lint.findings
+    assert "Old project ban." not in lint.findings
+
+
+def test_a_browser_global_finding_keeps_its_lint_exception_live(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/extra.ts"
+    rule = "lint/eslint/no-restricted-globals"
+    exception = entry(path, rule)
+    live = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: "export const title = (): string => document.title;\n",
+            "exceptions.toml": exception,
+        },
+    )
+    lint = required(live.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    stale = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: 'export const title = (): string => "Fixture";\n',
+            "exceptions.toml": exception,
+        },
+    )
+    lint = required(stale.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert (
+        f"exceptions.toml ({path}, {rule}): matches no finding" in lint.findings
+    )
+
+
+def test_failed_oxlint_config_loading_reports_the_failure_without_stale_drift(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="exceptions",
+        files={
+            "oxlint.config.ts": """import shared from "#standards/oxlint";
+
+export default {
+  extends: [shared],
+  jsPlugins: ["./missing-plugin.mjs"],
+  rules: { "no-bitwise": "warn" },
+};
+""",
+            "exceptions.toml": entry(
+                "oxlint.config.ts", "drift:rules.eslint/no-bitwise"
+            ),
+        },
+    )
+    exceptions = required(run.units, "exceptions")
+    assert exceptions.outcome == "FAIL"
+    assert "missing-plugin.mjs" in exceptions.findings
+    assert "matches no drift" not in exceptions.findings

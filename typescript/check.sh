@@ -328,8 +328,8 @@ oxlint_lint() (
 	return "$audit_status"
 )
 
-oxlint_policy() (
-	local install run oxlint_config generated findings status=0
+oxlint_policy() {
+	local install run oxlint_config generated status=0
 	local standard=$logs/oxlint.standard.json own_config=$logs/oxlint.project.json
 	local inspection=$logs/oxlint.inspection.json
 	if [ -n "$own" ] || [ ! -e oxlint.config.ts ]; then
@@ -341,13 +341,19 @@ oxlint_policy() (
 		printf '%s\n' "$generated"
 		return 1
 	fi
-	oxlint_prepared "$generated" --print-config >"$own_config" &&
-		oxlint --print-config -c "$(native "$run/oxlint.config.ts")" >"$standard" || status=$?
+	if oxlint_prepared "$generated" --print-config >"$own_config"; then
+		oxlint --print-config -c "$(native "$run/oxlint.config.ts")" >"$standard" || {
+			status=$?
+			cat "$standard"
+		}
+	else
+		status=$?
+		cat "$own_config"
+	fi
 	if ((status != 0)); then
-		# The evaluated JS can name invalid settings that Oxlint only reports by value.
-		if [ -f "$inspection" ] &&
-			! findings=$(policy "--resolved=oxlint.config.ts#inspection=$(native "$inspection")"); then
-			printf '%s\n' "$findings"
+		# Oxlint may report a severity value without naming its setting.
+		if [ -f "$inspection" ]; then
+			checks oxlint-validate "$(native "$inspection")"
 		fi
 		return "$status"
 	fi

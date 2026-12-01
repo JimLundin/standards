@@ -100,6 +100,17 @@ def reject_severity(path: str, setting: str, value: JsonValue) -> None:
     raise DecodeError(message)
 
 
+def oxlint_inspection_of(
+    text: str, path: str, standard_path: str
+) -> OxlintInspection:
+    inspected = decode_json(text, OxlintInspection)
+    for config in inspected.standard:
+        checked_severities(config, standard_path)
+    for config in inspected.project:
+        checked_severities(config, path)
+    return inspected
+
+
 def oxlint_config_of(text: str, path: str) -> OxlintConfig:
     config = decode_json(text, OxlintConfig)
     checked_severities(config, path)

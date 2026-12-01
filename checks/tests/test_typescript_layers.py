@@ -1,5 +1,4 @@
 import json
-import re
 from typing import TypedDict
 lazy from collections.abc import Mapping, Sequence
 
@@ -297,14 +296,11 @@ IN_BROWSER = (
     "a browser global in a component: reach it in an atom over"
     " @effect/platform-browser"
 )
-EXTENDS = re.compile(r'\.\.\.restricted\("([a-z-]+)"\), ')
 
 
 def ui_bans(config: str) -> FrozenList[UiOverride]:
     return FrozenList(
-        decode_json(
-            EXTENDS.sub(r'"\1", ', line.strip().removesuffix(",")), UiOverride
-        )
+        decode_json(line.strip().removesuffix(","), UiOverride)
         for line in config.splitlines()
         if "no-restricted-globals" in line
     )
@@ -317,7 +313,12 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
         ("oxlint-config", "/std/oxlint.config.ts", *NESTED_FILES),
         inputs(NESTED, cwd="/work"),
     )
-    config = required(outcome.writes, OXLINT_CONFIG)
+    config = required(outcome.writes, OXLINT_IMPORTS)
+    hooks_config = required(outcome.writes, OXLINT_CONFIG)
+    assert any(
+        "standards/no-react-effect-hook" in line and "packages/app/**" in line
+        for line in hooks_config.splitlines()
+    )
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],
@@ -325,14 +326,12 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
             "rules": {
                 "no-restricted-globals": [
                     "error",
-                    "no-restricted-globals",
                     {"message": IN_BROWSER, "name": "window"},
                     {"message": IN_BROWSER, "name": "document"},
                     {"message": IN_BROWSER, "name": "localStorage"},
                 ],
                 "no-restricted-properties": [
                     "error",
-                    "no-restricted-properties",
                     *(
                         {
                             "message": IN_BROWSER,
@@ -342,7 +341,6 @@ def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
                         for name in ("window", "document", "localStorage")
                     ),
                 ],
-                "standards/no-react-effect-hook": ["error"],
             },
         },
     )
@@ -357,7 +355,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         ("oxlint-config", "/std/oxlint.config.ts", "a/x.tsx", "b/y.tsx"),
         inputs(texts, cwd="/work"),
     )
-    config = required(outcome.writes, OXLINT_CONFIG)
+    config = required(outcome.writes, OXLINT_IMPORTS)
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("a/**",), TOOLING),
         (("b/**",), TOOLING),

@@ -15,11 +15,13 @@ from checks.core.exceptions import (
     Issue,
     exceptions_in,
     kind,
+    oxlint_rule,
 )
 from checks.core.stale import Finding, stale_issues
 from checks.core.typescript_layers import (
     CORE,
     IMPORT_RULE,
+    LAYER_LINT_RULES,
     Layer,
     Mapped,
     within,
@@ -155,23 +157,22 @@ def lint(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     imported, unchecked_imports = lint_report(
         import_report, import_scope, files, inputs
     )
-    standard = FrozenList(entry for entry in entries if not import_entry(entry))
-    import_entries = FrozenList(
-        entry for entry in entries if import_entry(entry)
-    )
+    standard = FrozenList(entry for entry in entries if not layer_entry(entry))
+    layer_entries = FrozenList(entry for entry in entries if layer_entry(entry))
     return result(
         stale_issues(standard, found, unchecked)
         + stale_issues(
-            import_entries,
-            found + FrozenList(lint_findings(imported, import_entries)),
+            layer_entries,
+            found + FrozenList(lint_findings(imported, layer_entries)),
             unchecked + unchecked_imports,
         )
     )
 
 
-def import_entry(entry: ExceptionEntry) -> bool:
+def layer_entry(entry: ExceptionEntry) -> bool:
     return (
-        entry.rule == RESTRICTED or kind("typescript", entry.rule) == "purity"
+        oxlint_rule(entry.rule) in LAYER_LINT_RULES
+        or kind("typescript", entry.rule) == "purity"
     )
 
 
@@ -181,7 +182,7 @@ def audited_entries(family: str, inputs: Inputs) -> FrozenList[ExceptionEntry]:
         return FrozenList(
             entry
             for entry in entries
-            if kind("typescript", entry.rule) == "oxlint" or import_entry(entry)
+            if kind("typescript", entry.rule) == "oxlint" or layer_entry(entry)
         )
     return FrozenList(
         entry for entry in entries if entry.rule == family and not entry.names

@@ -10,7 +10,6 @@ from checks.core.clippy import clippy_config
 from checks.core.decoding import (
     DecodeError,
     JsonValue,
-    decode_json,
     decode_jsonc,
     decode_toml,
 )
@@ -27,12 +26,11 @@ from checks.core.tool_config import StrykerConfig, stryker_config_of
 from checks.core.typescript_config import (
     OXLINT_RANKS,
     OxlintConfig,
-    OxlintInspection,
     RuleSetting,
     Severity,
     TsConfig,
-    checked_severities,
     oxlint_config_of,
+    oxlint_inspection_of,
     rule_severity,
 )
 from checks.core.values import required, text
@@ -698,11 +696,7 @@ def oxlint_drift(
 def oxlint_inspection_drift(
     path: str, standard_path: str, inspection: str
 ) -> Iterator[Issue]:
-    inspected = decode_json(inspection, OxlintInspection)
-    for config in inspected.standard:
-        checked_severities(config, standard_path)
-    for config in inspected.project:
-        checked_severities(config, path)
+    inspected = oxlint_inspection_of(inspection, path, standard_path)
     if not inspected.extends_standard:
         yield drift(
             path,
