@@ -26,6 +26,7 @@ from checks.core import (
     typescript_entry,
     typescript_layers,
     units,
+    verification,
     workflows,
 )
 from checks.core.values import required
@@ -62,6 +63,7 @@ TOOLS = FrozenOrderedDict({
         rust_shell.typescript_share_run,
     ),
     "units": (units.request, units.run),
+    "verify-plan": (tool_config.with_stdin, verification.run),
     "workflows": (tool_config.with_stdin, workflows.run),
     **tool_config.COMMANDS,
 })

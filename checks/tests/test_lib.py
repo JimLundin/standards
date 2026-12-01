@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass
+from shlex import join, quote
 from shutil import which
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
@@ -9,8 +10,10 @@ lazy from pathlib import Path
 import pytest
 from ordered import FrozenList
 
+from checks.core.decoding import decode_json
 from checks.core.units import pins_of
 from checks.core.values import required
+from checks.core.verification import VerificationPlan
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 
 MISSING = "no-such-tool-of-the-standards"
@@ -296,20 +299,6 @@ def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     assert workspace.runs() == 1
 
 
-def test_verify_prints_a_missing_line_for_each_unit_without_a_recorded_pass(
-    workspace: Workspace,
-) -> None:
-    _ = (workspace.project / "checks.toml").unlink()
-    _ = workspace.run("commit")
-    run = workspace.run("commit", "--verify")
-    missing = [line for line in run.lines if line.startswith("missing ")]
-    (absent,) = missing
-    word, scope, unit, key = absent.split(" ")
-    assert (word, scope, unit) == ("missing", ".", "absent")
-    assert len(key) == 40
-    assert f"{int(key, 16):040x}" == key
-
-
 def test_verify_passes_a_tree_whose_every_unit_passed(
     workspace: Workspace,
 ) -> None:
@@ -352,13 +341,11 @@ def test_a_selection_naming_no_check_stops_before_any_unit(
 def test_verify_misses_only_the_selected_units_and_the_suites(
     workspace: Workspace,
 ) -> None:
-    run = workspace.run("commit", "--verify", "--checks=present")
+    run = workspace.run("commit", "--verify-plan", "--checks=present")
     assert run.status == 1
-    assert [
-        line.split(" ")[1:3]
-        for line in run.lines
-        if line.startswith("missing ")
-    ] == [[".", "present"], ["absent-suite", "absent-suite"]]
+    plan = verification(run)
+    assert plan.checks == ["present"]
+    assert plan.suites == ["absent-suite"]
 
 
 def test_verify_plan_selects_the_missing_check_and_suite(
@@ -367,19 +354,112 @@ def test_verify_plan_selects_the_missing_check_and_suite(
     assert workspace.run("commit", "--checks=present").status == 0
     run = workspace.run("commit", "--verify-plan")
     assert run.status == 1
-    assert [line for line in run.lines if line.startswith("select ")] == [
-        "select check absent",
-        "select suite absent-suite",
-    ]
+    plan = verification(run)
+    assert plan.status == "missing"
+    assert plan.checks == ["absent"]
+    assert plan.suites == ["absent-suite"]
+    check, suite = plan.missing
+    assert (check.scope, check.unit) == (".", "absent")
+    assert (suite.scope, suite.unit) == ("absent-suite", "absent-suite")
+    assert f"{int(check.key, 16):040x}" == check.key
+    assert "no recorded pass of" in run.errors
     assert workspace.runs() == 1
 
 
+@pytest.mark.parametrize("flags", [("--suite=unknown",), ("--no-cache",)])
 def test_verify_plan_rejects_errors_even_when_units_are_missing(
-    workspace: Workspace,
+    workspace: Workspace, flags: Sequence[str]
 ) -> None:
-    run = workspace.run("commit", "--verify-plan", "--suite=unknown")
+    run = workspace.run("commit", "--verify-plan", *flags)
     assert run.status == 2
-    assert any(line.startswith("missing ") for line in run.lines)
+    assert verification(run) == VerificationPlan(
+        status="error", missing=[], checks=[], suites=[]
+    )
+
+
+def verification(run: Run) -> VerificationPlan:
+    return decode_json("\n".join(run.lines), VerificationPlan)
+
+
+def run_verify_action(
+    workspace: Workspace, script: str
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    verifier = workspace.root / "verify.sh"
+    _ = verifier.write_text("#!/usr/bin/env bash\n" + script)
+    verifier.chmod(0o755)
+    output = workspace.root / "action-output"
+    _ = output.write_text("")
+    run = subprocess.run(
+        ("bash", STANDARDS / ".github/actions/verify-tier/verify.sh"),
+        cwd=workspace.project,
+        env={
+            **os.environ,
+            "CHECK_TIER": "commit",
+            "CHECK_SCRIPT": str(verifier),
+            "EXPECTED_COMMIT": git(
+                workspace.project, "rev-parse", "HEAD"
+            ).strip(),
+            "GITHUB_OUTPUT": str(output),
+            "REQUIRE_PASSES": "false",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run, output.read_text()
+
+
+@pytest.mark.parametrize(
+    ("selection", "status", "output"),
+    [
+        (("", ""), 0, "missing=false\nchecks=\nsuites=\n"),
+        (("absent", ""), 0, "missing=true\nchecks=absent\nsuites=\n"),
+        (
+            ("", "absent-suite"),
+            0,
+            "missing=true\nchecks=\nsuites=absent-suite\n",
+        ),
+        (("unknown", ""), 2, ""),
+    ],
+)
+def test_verify_tier_action_uses_the_plan_from_the_gate(
+    workspace: Workspace, selection: tuple[str, str], status: int, output: str
+) -> None:
+    checks, suites = selection
+    command = join(
+        workspace.command((f"--checks={checks}", f"--suites={suites}"))[:-1]
+    )
+    script = f"""\
+echo 'select check stray-summary-text' >&2
+exec {command} "$@" {quote(str(workspace.project))}
+"""
+    run, found = run_verify_action(workspace, script)
+    assert run.returncode == status, run.stderr
+    assert found == output
+    assert "select check stray-summary-text" in run.stderr
+
+
+@pytest.mark.parametrize(
+    ("payload", "status"),
+    [
+        ("the verifier returned no JSON", 0),
+        ('{"status":"proven","missing":[],"checks":[],"suites":[]}', 1),
+        (
+            '{"status":"missing","missing":[],"checks":["format"],"suites":[]}',
+            1,
+        ),
+        ('{"status":"proven","missing":[],"checks":[]}', 0),
+    ],
+)
+def test_verify_tier_action_rejects_malformed_plans(
+    workspace: Workspace, payload: str, status: int
+) -> None:
+    run, output = run_verify_action(
+        workspace, f"printf '%s\\n' {quote(payload)}\nexit {status}\n"
+    )
+    assert run.returncode == 2
+    assert not output
+    assert "Invalid verification plan" in run.stderr
 
 
 SUITE_PAIR = """\
@@ -413,12 +493,13 @@ def test_one_missing_pass_can_be_recorded_and_the_whole_tier_proven(
     )
     run = workspace.run("commit", "--verify-plan", only_present=True)
     assert run.status == 1
-    assert [line for line in run.lines if line.startswith("select ")] == [
-        "select suite second"
-    ]
+    assert verification(run).suites == ["second"]
     assert workspace.run("commit", "--checks=", "--suites=second").status == 0
     verified = workspace.run("commit", "--verify-plan", only_present=True)
     assert verified.status == 0
+    assert verification(verified) == VerificationPlan(
+        status="proven", missing=[], checks=[], suites=[]
+    )
     assert (workspace.root / "marker").read_text() == "ran\nfirst\nsecond\n"
 
 
@@ -1403,11 +1484,10 @@ exec bash "$STANDARDS/typescript/check.sh" "$@"
         "export const leaf = 2;\n"
     )
     assert gate("--affected").lines == ("packages/ui",)
-    verify = gate("--verify")
+    verify = gate("--verify-plan")
     assert verify.status == 1
-    assert tuple(
-        line.split()[:3] for line in verify.lines if line.startswith("missing ")
-    ) == (["missing", "packages/ui", "format"],)
+    (missing,) = verification(verify).missing
+    assert (missing.scope, missing.unit) == ("packages/ui", "format")
     assert gate(more=("FORMAT_FAIL=1",)).status == 1
     assert gate("--affected").lines == ("packages/ui",)
     assert (
@@ -1437,12 +1517,10 @@ exec bash "$STANDARDS/typescript/check.sh" "$@"
         "export const leaf = 3;\n"
     )
     assert gate(more=("FORMAT_ADD_CONFIG=1",)).status == 0
-    fallback = gate("--verify")
-    assert tuple(
-        line.split()[:3]
-        for line in fallback.lines
-        if line.startswith("missing ")
-    ) == (["missing", ".", "format"],)
+    fallback = gate("--verify-plan")
+    assert fallback.status == 1
+    (missing,) = verification(fallback).missing
+    assert (missing.scope, missing.unit) == (".", "format")
     assert gate().status == 0
     assert not any(
         arg.startswith("--config=") for arg in marker.read_text().splitlines()
