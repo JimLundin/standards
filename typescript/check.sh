@@ -281,7 +281,10 @@ oxlint_audit() {
 		scope+=("$(native "$logs/oxlint-audit-imports.json")" "$(native "$logs/oxlint-audit-import-files")")
 	fi
 	if [ "${1:-}" = --untyped ]; then
-		oxlint --rules --format=json >"$rules" || return 1
+		if ! oxlint_prepared "${configs[0]}" --rules --format=json >"$rules"; then
+			cat "$rules"
+			return 1
+		fi
 		paths+=("--untyped-rules=$(native "$rules")")
 	fi
 	checks typescript-lint-stale "${scope[@]}" "${paths[@]}"

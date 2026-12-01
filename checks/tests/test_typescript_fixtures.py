@@ -2960,3 +2960,24 @@ def test_oxlint_drift_names_a_rule_with_unknown_severity(
     assert "oxlint.config.ts: rules.no-bitwise has unknown Oxlint severity" in (
         exceptions.findings
     )
+
+
+def test_untyped_lint_audit_uses_the_gate_config(tmp_path: Path) -> None:
+    path = "src/flags.mjs"
+    project = tmp_path / "project"
+    project.mkdir()
+    _ = git(project, "init", "-q")
+    write_project_file(project / ".gitignore", "node_modules/\n")
+    write_project_file(
+        project / ".oxlintrc.json", '{"rules":{"no-bitwise":"unknown"}}'
+    )
+    write_project_file(
+        project / path, "export const flags = (left, right) => left | right;\n"
+    )
+    write_project_file(
+        project / "exceptions.toml", entry(path, "lint/eslint/no-bitwise")
+    )
+    fixtures = Fixtures(tmp_path, project)
+    run = fixtures.run("commit", project, "--checks=lint", "--no-cache")
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
