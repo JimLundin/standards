@@ -2382,33 +2382,85 @@ def test_a_react_root_must_render_the_registry_provider(
     assert "render RegistryProvider" in entry.findings
 
 
+def test_an_empty_registry_provider_cannot_enable_document(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/main.tsx"
+    source = """import { RegistryProvider as Provider } from "@effect/atom-react";
+import { createRoot as mount } from "react-dom/client";
+
+mount(globalThis.document.body).render(<Provider />);
+"""
+    run = fixtures.check("commit", unit="entry,lint", files={path: source})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "render RegistryProvider" in entry.findings
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert any(
+        path in line
+        and "document" in line
+        and "eslint(no-restricted-properties)" in line
+        for line in lint.findings.splitlines()
+    )
+
+
 def test_only_the_mount_file_may_read_document(fixtures: Fixtures) -> None:
     run = fixtures.check(
         "commit",
-        unit="lint",
+        unit="entry,lint",
         files={
             "packages/ui/src/main.tsx": MOUNT_AGAIN.replace(
-                "document.body", "Date.now() ? document.body : document.body"
+                "document.body",
+                "Date.now() ? document.body : globalThis.document.body",
+            )
+            + "\nexport const size = globalThis.localStorage.length;\n",
+            "packages/ui/src/other.ts": (
+                "export const body = document.body ?? globalThis.document.body;\n"
             ),
-            "packages/ui/src/other.ts": "export const body = document.body;\n",
         },
     )
+    assert required(run.units, "entry").outcome == "ok"
     lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     restricted = FrozenList(
         line
         for line in lint.findings.splitlines()
-        if "eslint(no-restricted-globals)" in line
+        if "eslint(no-restricted-" in line
     )
-    assert len(restricted) == 2
+    assert len(restricted) == 4
     assert any(
         "packages/ui/src/main.tsx" in line and "Date" in line
         for line in restricted
     )
     assert any(
-        "packages/ui/src/other.ts" in line and "document" in line
+        "packages/ui/src/main.tsx" in line and "localStorage" in line
         for line in restricted
     )
+    assert (
+        sum(
+            "packages/ui/src/other.ts" in line and "document" in line
+            for line in restricted
+        )
+        == 2
+    )
+
+
+def test_a_root_can_render_the_registry_provider_with_create_element(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/ui/src/main.tsx"
+    source = """import { RegistryProvider as Provider } from "@effect/atom-react";
+import { Welcome } from "./welcome.tsx";
+import { createElement as element } from "react";
+import { createRoot as mount } from "react-dom/client";
+
+mount(globalThis.document.body).render(element(Provider, {}, element(Welcome)));
+"""
+    run = fixtures.check("commit", unit="entry,lint", files={path: source})
+    assert required(run.units, "entry").outcome == "ok"
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
 
 
 # Each kind of export the core's API may not have, the class's through an alias.

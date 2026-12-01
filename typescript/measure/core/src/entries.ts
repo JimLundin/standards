@@ -15,6 +15,7 @@ const RUN_MAIN: ReadonlyArray<Reference> = [
   { module: "@effect/platform-node", path: ["NodeRuntime", "runMain"] },
   { module: "@effect/platform-node/NodeRuntime", path: ["runMain"] },
 ];
+const CREATE_ELEMENT: Readonly<Reference> = { module: "react", path: ["createElement"] };
 const ROOT: Readonly<Reference> = { module: "react-dom/client", path: ["createRoot"] };
 const PROVIDER: Readonly<Reference> = { module: "@effect/atom-react", path: ["RegistryProvider"] };
 const PIPE: ReadonlyArray<Reference> = [
@@ -48,15 +49,112 @@ const pipeSteps = (
   return identifies(target, PIPE) ? steps : [];
 };
 
+const JSX_CHILDREN: ReadonlySet<Syntax["kind"]> = new Set([
+  "jsx",
+  "jsx-expression",
+  "jsx-fragment",
+  "jsx-text",
+]);
+
+const jsxChildren = (nodes: ReadonlyArray<Syntax>): ReadonlyArray<Syntax> =>
+  nodes.filter(({ kind }) => JSX_CHILDREN.has(kind));
+
+const rendersValue = (value: Syntax | undefined): boolean => {
+  switch (value?.kind) {
+    case undefined:
+    case "empty-child": {
+      return false;
+    }
+    case "identifier": {
+      return value.name !== "undefined";
+    }
+    case "array": {
+      return value.children.some((child) => rendersValue(child));
+    }
+    case "jsx-text":
+    case "string": {
+      return value.name.trim() !== "";
+    }
+    case "jsx-expression": {
+      const [expression] = value.children;
+      return rendersValue(expression);
+    }
+    case "jsx-fragment": {
+      return jsxChildren(value.children).some((child) => rendersValue(child));
+    }
+    default: {
+      return true;
+    }
+  }
+};
+
+const childrenProp = ({ kind, children }: Syntax): boolean => {
+  const [name, value] = children;
+  return (
+    (kind === "jsx-attribute" || kind === "property-assignment") &&
+    name?.name === "children" &&
+    rendersValue(value)
+  );
+};
+
+const jsxProvider = (element: Syntax, identifies: Identifies): boolean => {
+  const [first, ...nested] = element.children;
+  const opening = first?.kind === "jsx-opening" ? first.children : element.children;
+  const [tag] = opening;
+  if (!identifies(tag, [PROVIDER])) {
+    return false;
+  }
+  const children = jsxChildren(nested).filter((child) => {
+    switch (child.kind) {
+      case "jsx-text": {
+        return child.name.trim() !== "";
+      }
+      case "jsx-expression": {
+        return child.children.length > EMPTY;
+      }
+      default: {
+        return true;
+      }
+    }
+  });
+  if (children.length > EMPTY) {
+    return children.some((child) => rendersValue(child));
+  }
+  const props = opening.find((child) => child.kind === "jsx-attributes");
+  return props?.children.some((child) => childrenProp(child)) === true;
+};
+
+const createdProvider = (element: Syntax, identifies: Identifies): boolean => {
+  const [create, tag, props, ...children] = element.children;
+  if (!identifies(create, [CREATE_ELEMENT]) || !identifies(tag, [PROVIDER])) {
+    return false;
+  }
+  return children.length > EMPTY
+    ? children.some((child) => rendersValue(child))
+    : props?.kind === "object" && props.children.some((child) => childrenProp(child));
+};
+
+const hasProvider = (element: Syntax, identifies: Identifies): boolean => {
+  switch (element.kind) {
+    case "jsx": {
+      return jsxProvider(element, identifies);
+    }
+    case "call": {
+      return createdProvider(element, identifies);
+    }
+    default: {
+      return false;
+    }
+  }
+};
+
 const wrappedRoot = (node: Syntax, identifies: Identifies): number | undefined => {
   const [target, element] = node.children;
-  if (node.kind !== "call" || target?.kind !== "property" || element?.kind !== "jsx") {
+  if (node.kind !== "call" || target?.kind !== "property" || element === undefined) {
     return undefined;
   }
   const [root, member] = target.children;
-  const [opening] = element.children;
-  const provider = opening?.kind === "jsx-opening" ? opening.children.at(EMPTY) : opening;
-  if (member.name !== RENDER || !identifies(provider, [PROVIDER])) {
+  if (member.name !== RENDER || !hasProvider(element, identifies)) {
     return undefined;
   }
   return root.kind === "call" ? root.start : target.receiverStart;

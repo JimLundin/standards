@@ -371,11 +371,13 @@ def extended(rule: str, added: Sequence[object]) -> str:
 
 
 def ui_bans(*, mount: bool = False) -> str:
-    browser = (name for name in BROWSER if not mount or name != "document")
+    browser = FrozenList(
+        name for name in BROWSER if not mount or name != "document"
+    )
     globals_ = [{"message": IN_BROWSER, "name": name} for name in browser]
     properties = [
         {"message": IN_BROWSER, "object": "globalThis", "property": name}
-        for name in BROWSER
+        for name in browser
     ]
     return (
         f"{{{extended('no-restricted-globals', globals_)},"
