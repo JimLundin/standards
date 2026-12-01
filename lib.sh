@@ -200,28 +200,31 @@ cache_root() {
 	fi
 }
 
-# Runs a git command in a directory against an index of the standards' own,
-# holding its tracked files and untracked files that are not ignored, as they
-# are on disk, so the real index is untouched. The index is kept in the cache
-# so that its stat data stays fresh where another git wrote the real index
-# (WSL reading a Windows checkout), and a private copy is used while it is
-# busy.
-staged() {
-	local directory=$1 real kept index
+staged() (
+	local directory=$1 real kept work index
+	local refresh=(git -C "$directory" add -A -- .)
+	local ignored=(ls-files --cached --ignored --exclude-standard -z -- .)
 	shift
 	real=$(git -C "$directory" rev-parse --path-format=absolute --git-path index 2>/dev/null) || return
 	kept="$(cache_root)/index/$(printf '%s' "$real" | sha256sum | cut -c1-32)"
-	mkdir -p "${kept%/*}"
-	[ -f "$kept" ] || cp "$real" "$kept" 2>/dev/null
-	for index in "$kept" "$(mktemp "$logs/index.XXXXXX")"; do
-		[ "$index" = "$kept" ] || cp "$real" "$index" 2>/dev/null || rm -f "$index"
-		if GIT_INDEX_FILE=$(native "$index") git -C "$directory" add -A -- . >/dev/null 2>&1; then
-			GIT_INDEX_FILE=$(native "$index") git -C "$directory" "$@"
-			return
-		fi
-	done
-	return 1
-}
+	mkdir -p "${kept%/*}" || return
+	work=$(mktemp -d "$kept.XXXXXX") || return
+	trap 'rm -rf "$work"' EXIT
+	git -C "$directory" "${ignored[@]}" >"$work/tracked" || return
+	index="$work/index"
+	export GIT_INDEX_FILE
+	GIT_INDEX_FILE=$(native "$index") || return
+	if ! { cp "$kept" "$index" 2>/dev/null &&
+		git -C "$directory" "${ignored[@]}" >"$work/cached" &&
+		cmp -s "$work/tracked" "$work/cached" &&
+		"${refresh[@]}" >/dev/null 2>&1; }; then
+		rm -f "$index" || return
+		if [ -f "$real" ]; then cp "$real" "$index" || return; fi
+		"${refresh[@]}" >/dev/null || return
+	fi
+	git -C "$directory" "$@" || return
+	if [ -f "$index" ]; then mv -f "$index" "$kept"; fi
+)
 
 tree_of() {
 	local prefix

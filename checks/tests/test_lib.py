@@ -198,6 +198,30 @@ def test_a_pass_is_recorded_and_pushed_to_origin(workspace: Workspace) -> None:
     assert len(workspace.pushed().splitlines()) == 1
 
 
+def test_a_newly_ignored_build_file_leaves_the_listing_and_unit_key(
+    workspace: Workspace,
+) -> None:
+    target = workspace.project / "target"
+    target.mkdir()
+    generated = target / "generated"
+    _ = generated.write_text("first build")
+    tracked = target / "tracked"
+    _ = tracked.write_text("source")
+    _ = git(workspace.project, "add", "target/tracked")
+    assert workspace.run("commit", only_present=True).status == 0
+    _ = (workspace.project / ".gitignore").write_text("target/\n")
+    run = workspace.run("commit", only_present=True)
+    assert outcome(run, "present") == ("ok",)
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    listing = (Path(directory) / "listing").read_bytes()
+    assert b"\ttarget/generated\0" not in listing
+    assert b"\ttarget/tracked\0" in listing
+    _ = generated.write_text("next build")
+    again = workspace.run("commit", only_present=True)
+    assert outcome(again, "present") == ("ok passed (recorded)",)
+
+
 def test_verify_refuses_a_unit_without_a_recorded_pass_and_runs_nothing(
     workspace: Workspace,
 ) -> None:
