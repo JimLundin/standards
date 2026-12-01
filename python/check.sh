@@ -6,7 +6,25 @@ source "$standards/../lib.sh"
 config="$standards/pyproject.toml"
 arguments "$@"
 cd "$project" || exit 2
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	python_source=$(git ls-files --cached --others --exclude-standard -z -- '*.py' '*.pyw' |
+		while IFS= read -r -d '' path; do
+			[ ! -f "$path" ] || printf x
+		done) || exit 2
+else
+	python_source=$(find . \( -name .venv -o -name .git \) -prune -o \
+		-type f \( -name '*.py' -o -name '*.pyw' \) -print -quit) || exit 2
+fi
+if [ -z "$python_source" ]; then
+	echo "Skipping Python profile: no Python files in $PWD" >&2
+	exit 0
+fi
+if [ ! -f pyproject.toml ] || [ ! -f uv.lock ]; then
+	echo "Python profiles require pyproject.toml and uv.lock in $PWD; fix: declare the uv project here and run uv lock" >&2
+	exit 2
+fi
 begin python
+uv lock --check || exit 2
 
 # A check's key holds the pinned version of the tool it runs.
 versions=(
@@ -20,17 +38,14 @@ versions=(
 )
 scan_versions
 # The Python uv resolves for the project, at the pin, as every check runs it.
-python=$(uv run --no-project -q python -V 2>&1)
-if [ -f uv.lock ]; then
-	python=$(uv run --frozen -q python -V 2>&1)
-fi
+python=$(uv run --frozen -q python -V) || exit 2
 units "--toolchain=$(uv --version 2>&1) $python" "${versions[@]}" \
 	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,mutation,duplication,volume \
 	--side=unused=sources --side=unused-tests=tests
 
 ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
-	ruff_config=()
+	ruff_config=(--config pyproject.toml)
 fi
 sources=()
 source_files=()
@@ -59,10 +74,10 @@ mutants() {
 # mutmut keeps a mutant's result while its function is unchanged, even when
 # the tests changed, so each run starts without the last one's mutants.
 mutate() {
-	rm -rf mutants
+	rm -rf mutants || return
 	uv run --frozen -q mutmut run || return
 	local remaining
-	remaining=$(uv run --frozen -q mutmut results | checks filter-mutmut)
+	remaining=$(uv run --frozen -q mutmut results | checks filter-mutmut) || return
 	echo "$remaining"
 	[ -z "$remaining" ]
 }
@@ -97,35 +112,28 @@ unit format "last '[0-9]+ files? (would be reformatted|already formatted).*'" \
 	uvx -q "ruff@${pins[RUFF]}" format "${ruff_config[@]}" --check .
 unit lint "last 'Found [0-9]+ errors?|All checks passed'" \
 	uvx -q "ruff@${pins[RUFF]}" check "${ruff_config[@]}" .
-if [ -f uv.lock ]; then
-	environment=$(uv run --frozen -q python -c 'import sys; print(sys.executable)')
-	types_config=pyproject.toml
-	if ! grep -qs '^\[tool\.basedpyright\]' pyproject.toml; then
-		# extraPaths makes the project's own package resolve as local code.
-		types_config=$(native "$logs")
-		checks basedpyright-config \
-			"$(native "$config")" "$(native "$PWD/src")" "$(native "$PWD")" \
-			>"$logs/pyrightconfig.json" || exit 2
+environment=$(uv run --frozen -q python -c 'import sys; print(sys.executable)') || exit 2
+types_config=pyproject.toml
+if ! grep -qs '^\[tool\.basedpyright\]' pyproject.toml; then
+	# extraPaths makes the project's own package resolve as local code.
+	types_config=$(native "$logs")
+	checks basedpyright-config \
+		"$(native "$config")" "$(native "$PWD/src")" "$(native "$PWD")" \
+		>"$logs/pyrightconfig.json" || exit 2
+fi
+unit types "last '[0-9]+ errors?, [0-9]+ warnings?'" \
+	uvx -q "basedpyright@${pins[BASEDPYRIGHT]}" --project "$types_config" \
+	--pythonpath "$environment" "${sources[@]}"
+if full; then
+	thorough=(-m "")
+	if grep -rqsE --include=conftest.py 'register_profile\(\s*"full"' .; then
+		thorough+=(--hypothesis-profile=full)
 	fi
-	unit types "last '[0-9]+ errors?, [0-9]+ warnings?'" \
-		uvx -q "basedpyright@${pins[BASEDPYRIGHT]}" --project "$types_config" \
-		--pythonpath "$environment" "${sources[@]}"
-	if full; then
-		thorough=(-m "")
-		if grep -rqsE --include=conftest.py 'register_profile\(\s*"full"' .; then
-			thorough+=(--hypothesis-profile=full)
-		fi
-		tools_of[test-release]=uv
-		unit test-release covered measured
-	elif at_least step; then
-		unit test "summed 'passed|failed|errors?'" \
-			uv run --frozen -q python -m pytest -q
-	fi
-else
-	reported line types skip "no uv.lock"
-	if at_least step; then
-		reported line test skip "no uv.lock"
-	fi
+	tools_of[test-release]=uv
+	unit test-release covered measured
+elif at_least step; then
+	unit test "summed 'passed|failed|errors?'" \
+		uv run --frozen -q python -m pytest -q
 fi
 unit immutability "last 'Found [0-9]+ issues|All checks passed'" \
 	checks immutability "${sources[@]}"
@@ -144,19 +152,11 @@ if ((${#test_files[@]} > 0)); then
 		checks vulture --side=tests "${sources[@]}"
 fi
 if grep -qs "tool.importlinter" pyproject.toml || [ -f .importlinter ]; then
-	imports=(uvx -q --from "import-linter==${pins[IMPORT_LINTER]}" lint-imports)
-	if [ -f uv.lock ]; then
-		# Windows application control can block venv entry-point launchers.
-		imports=(uv run --frozen -q python -c
-			'from importlinter.cli import lint_imports_command
-lint_imports_command()')
-	fi
-	unit imports "last 'Contracts: .*|Could not find .*'" "${imports[@]}"
+	unit imports "last 'Contracts: .*|Could not find .*'" uv run --frozen -q python -c 'from importlinter.cli import lint_imports_command
+lint_imports_command()'
 fi
 if full; then
-	if [ ! -f uv.lock ]; then
-		reported line mutation skip "no uv.lock"
-	elif ! dry && ! uv run --frozen -q python -c 'import os; os.fork' 2>/dev/null; then
+	if ! dry && ! uv run --frozen -q python -c 'import os; os.fork' 2>/dev/null; then
 		reported skipped mutation "mutmut needs os.fork" "run it on Linux, macOS or WSL"
 	else
 		unit mutation mutants mutate

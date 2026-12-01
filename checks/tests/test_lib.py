@@ -726,7 +726,16 @@ def python_run(
     arguments: Sequence[str] = ("commit", "--no-cache"),
 ) -> Run:
     project = tmp_path / checkout
-    write(project, files)
+    manifest = '[project]\nname = "fixture"\nversion = "0.1.0"\nrequires-python = ">=3.15"\n'
+    write(
+        project,
+        {**files, "pyproject.toml": manifest + files.get("pyproject.toml", "")},
+    )
+    _ = subprocess.run(
+        ("uv", "lock", "--offline", "--project", str(project)),
+        capture_output=True,
+        check=True,
+    )
     _ = git(project, "init", "-q")
     _ = git(project, "add", "-A")
     write(project, untracked)
@@ -756,6 +765,68 @@ def python_check(
     untracked: Mapping[str, str] | None = None,
 ) -> FrozenList[str]:
     return outcome(python_run(tmp_path, files, untracked or {}), "unused")
+
+
+def test_a_project_without_python_skips_uv(tmp_path: Path) -> None:
+    _ = git(tmp_path, "init", "-q")
+    write(tmp_path, {".gitignore": "generated/\n", "generated/example.py": ""})
+    run = subprocess.run(
+        ("bash", str(STANDARDS / "python/check.sh"), "commit", "--verify-plan"),
+        cwd=tmp_path,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0
+    assert b"no Python files" in run.stderr
+
+
+def test_verify_requires_a_current_uv_lock(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    run = python_run(
+        tmp_path, {"app.py": ""}, {}, arguments=("commit", "--checks=lint")
+    )
+    assert run.status == 0
+    lock = project / "uv.lock"
+    _ = lock.write_text(
+        lock.read_text().replace('version = "0.1.0"', 'version = "0.0.1"')
+    )
+    verify = (
+        "bash",
+        str(STANDARDS / "python/check.sh"),
+        "commit",
+        "--verify-plan",
+        "--checks=lint",
+    )
+    stale = subprocess.run(
+        verify, cwd=project, capture_output=True, check=False
+    )
+    assert stale.returncode == 2
+    lock.unlink()
+    missing = subprocess.run(
+        verify, cwd=project, capture_output=True, check=False
+    )
+    assert missing.returncode == 2
+    assert b"uv lock" in missing.stderr
+
+
+def test_mutation_fails_if_mutmut_cannot_read_its_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STANDARDS_LOCAL_TIERS", "1")
+    uv = """#!/bin/sh
+case "$*" in
+    "run --frozen -q mutmut run") exit 0 ;;
+    "run --frozen -q mutmut results") exit 17 ;;
+esac
+exec "$(PATH=${PATH#*:} command -v uv)" "$@"
+"""
+    write(tmp_path, {"bin/uv": uv})
+    (tmp_path / "bin/uv").chmod(0o755)
+    run = python_run(
+        tmp_path, {"app.py": ""}, {}, arguments=("release", "--checks=mutation")
+    )
+    assert run.status == 1
+    assert outcome(run, "mutation") == ("FAIL",)
 
 
 def test_a_unit_outside_the_selection_prints_no_line(tmp_path: Path) -> None:
@@ -814,7 +885,7 @@ def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
     (tmp_path / "bin/uvx").chmod(0o755)
     run = python_run(
         tmp_path,
-        {".github/workflows/ci.yml": "on: push\n"},
+        {"app.py": "", ".github/workflows/ci.yml": "on: push\n"},
         {},
         arguments=("commit", "--no-cache", "--checks=workflows"),
     )
@@ -825,7 +896,7 @@ def test_an_unfetched_actionlint_fails_workflows_naming_its_url(
 
 
 def test_a_project_without_workflows_skips_workflows(tmp_path: Path) -> None:
-    run = python_run(tmp_path, {"README.md": "x\n"}, {})
+    run = python_run(tmp_path, {"app.py": ""}, {})
     assert outcome(run, "workflows") == (
         "skip no workflows in .github/workflows",
     )

@@ -38,3 +38,6 @@ The comment check already rejects standalone decorative section banners.
 It intentionally keeps the whole opening license header, including any
 separator lines. The section-banner-comment rule was dropped because it
 could still flag those lines in a license header.
+
+Basedpyright reports explicit Any in generic arguments and callable return
+types. It replaces generic-with-any and callable-any-return.

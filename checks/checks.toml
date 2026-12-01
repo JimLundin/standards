@@ -4,3 +4,28 @@ command = ". ../tools.env && uvx -q --from \"ast-grep-cli==$AST_GREP\" ast-grep 
 tools = ["AST_GREP"]
 [[suite.when]]
 tier = "commit"
+
+# typescript/check.sh on the fixture workspaces, whose npm install needs Node
+# and the network, so it stays out of commit.
+[[suite]]
+name = "typescript-fixtures"
+command = "uv run --frozen -q python -m pytest -q tests/test_typescript_fixtures.py"
+tools = ["NODE"]
+[[suite.when]]
+tier = "step"
+
+[[suite]]
+name = "duplication-fixtures"
+command = "uv run --frozen -q python -m pytest -q tests/test_duplication_fixtures.py"
+tools = ["NODE", "JSCPD"]
+[[suite.when]]
+tier = "step"
+
+# The workflows unit on fixture workflows, which fetches its tools, so it
+# stays out of commit.
+[[suite]]
+name = "workflow-fixtures"
+command = "uv run --frozen -q python -m pytest -q tests/test_workflow_fixtures.py"
+tools = ["ACTIONLINT", "SHELLCHECK"]
+[[suite.when]]
+tier = "step"

@@ -67,7 +67,7 @@ def verdicts(
             outcome(
                 python_run(
                     tmp_path,
-                    files,
+                    {"app.py": "", **files},
                     {},
                     checkout,
                     ("commit", "--no-cache", "--checks=workflows"),

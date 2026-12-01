@@ -166,6 +166,8 @@ A shebang and Rust's `#[expect(..., reason = "...")]` are not comments. A suppre
 
 ## Python
 
+Projects opt into the Python standard by declaring the Python profile. The gate skips a profile directory with no Python files. A profile directory with Python code uses uv. Commit `pyproject.toml` and `uv.lock` in the directory the profile checks. Run `uv lock` after changing dependencies. The gate checks the lock with `uv lock --check` before it accepts a recorded pass. Basedpyright checks explicit `Any`, including generic arguments and callable return types, with `reportExplicitAny`.
+
 Access mapping and sequence elements through named fields, unpacking, iteration or a lookup that handles a missing key. The `IMM007` rule forbids raw element subscripts such as `settings[key]`, `items[0]` and `pair[-1]` in source and tests. This applies to reads, writes and deletions. Type parameters such as `Mapping[str, int]` and range slices such as `items[1:]` are valid.
 
 **Layers and purity.** An exhaustive import-linter layers contract puts the core at the bottom, so it imports nothing else of the app. The purity check holds the core to pure standard modules, no effectful builtins such as `open`, `input` or `eval`, and a public API that takes only data: no `Callable`, `Iterable`, `IO`, `type[...]`, `Protocol` or ABC of its own, and no `async`. A pure third-party package takes a `PUR001:<module>` exception.
