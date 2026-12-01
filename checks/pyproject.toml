@@ -38,7 +38,7 @@ root_package = "checks"
 name = "core is the bottom layer"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "unused", "notes", "git", "core"]
+layers = ["(__main__)", "shell", "unused", "notes", "git", "process", "core"]
 exhaustive = true
 
 [tool.pytest]

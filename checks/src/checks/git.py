@@ -1,6 +1,7 @@
-import subprocess
-
 from ordered import FrozenList
+
+from checks.process import run
+lazy from checks.process import ProcessResult
 
 IDENTITY = FrozenList((
     "-c",
@@ -10,10 +11,5 @@ IDENTITY = FrozenList((
 ))
 
 
-def git(directory: str, *arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ("git", "-C", directory, *IDENTITY, *arguments),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def git(directory: str, *arguments: str) -> ProcessResult:
+    return run("git", "-C", directory, *IDENTITY, *arguments)
