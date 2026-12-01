@@ -55,7 +55,6 @@ def test_tools_dispatch_to_each_tool() -> None:
         "sides",
         "slop",
         "structure",
-        "tsgolint-overlay",
         "typescript-api",
         "typescript-entry",
         "typescript-layers",
