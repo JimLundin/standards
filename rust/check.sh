@@ -45,16 +45,6 @@ if [ ! -e .cargo/mutants.toml ]; then
 		mutation+=(--profile test)
 	fi
 fi
-if checks globs mutation >"$logs/mutation-globs.json" &&
-	checks shell-fields paths "$(native "$logs/mutation-globs.json")" >"$logs/mutation-globs.fields"; then
-	while IFS= read -r -d '' glob; do
-		mutation+=(--exclude "$glob")
-	done <"$logs/mutation-globs.fields"
-else
-	failing mutation "could not read the mutation exclusions"
-	finish
-	exit "$?"
-fi
 core_target=wasm32v1-none
 
 measure_in_worktree=
@@ -82,12 +72,14 @@ fi
 
 tests=(test)
 test_options=(--quiet)
+nextest_config=()
 if command -v cargo-nextest >/dev/null; then
 	tests=(nextest run)
 	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass)
 	checks nextest-config >"$logs/nextest.toml"
 	if [ -s "$logs/nextest.toml" ]; then
-		test_options+=(--tool-config-file "standards:$(native "$logs/nextest.toml")")
+		nextest_config=(--tool-config-file "standards:$(native "$logs/nextest.toml")")
+		test_options+=("${nextest_config[@]}" --final-status-level flaky)
 	fi
 	mutation+=(--test-tool nextest)
 	if full; then
@@ -149,7 +141,7 @@ lint() {
 }
 
 core() {
-	local output status=0 packages=() library files checkout key config
+	local output status=0 packages=() library files checkout key config completed=()
 	for library in "${libraries[@]}"; do
 		packages+=(-p "$library")
 	done
@@ -168,7 +160,10 @@ core() {
 		return "$status"
 	fi
 	mapfile -t files < <(listed)
-	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${files[@]}" || status=1
+	if ((status == 0)); then
+		completed=(--completed)
+	fi
+	checks rust-core "$metadata" "$(native "$logs/core.jsonl")" "${completed[@]}" "${files[@]}" || status=1
 	if grep -q 'could not compile' <<<"$output"; then
 		echo "uses std: $(grep -oE 'could not compile `[^`]+`' <<<"$output" |
 			cut -d'`' -f2 | sort -u | paste -sd ' ' -)"
@@ -177,7 +172,7 @@ core() {
 }
 
 api() {
-	local library status=0 documented=()
+	local library status=0 documented=() completed=()
 	for library in "${libraries[@]}"; do
 		if "${cargo[@]}" rustdoc -q --lib -p "$library" -- -Zunstable-options \
 			--output-format json --document-hidden-items; then
@@ -188,7 +183,10 @@ api() {
 		fi
 	done
 	if ((${#documented[@]} > 0)); then
-		checks rust-api "$metadata" "${documented[@]}" || status=1
+		if ((status == 0)); then
+			completed=(--completed)
+		fi
+		checks rust-api "$metadata" "${completed[@]}" "${documented[@]}" || status=1
 	fi
 	return "$status"
 }
@@ -260,7 +258,50 @@ run_tests() {
 	for package in "${selected[@]}"; do
 		expression+="${expression:+ | }package(=$package)"
 	done
-	"${cargo[@]}" "${tests[@]}" --workspace ${expression:+-E "$expression"} "${test_options[@]}"
+	if [ ! -s "$logs/nextest.toml" ]; then
+		"${cargo[@]}" "${tests[@]}" --workspace ${expression:+-E "$expression"} "${test_options[@]}"
+		return
+	fi
+	"${cargo[@]}" "${tests[@]}" --workspace ${expression:+-E "$expression"} "${test_options[@]}" \
+		2>&1 | tee "$logs/nextest-run.log" || return
+	flaky_exceptions
+}
+
+flaky_exceptions() {
+	local glob report reports=()
+	checks globs flaky >"$logs/flaky-globs.json" &&
+		checks shell-fields paths "$(native "$logs/flaky-globs.json")" >"$logs/flaky-globs.fields" ||
+		return
+	local -A seen=()
+	while IFS= read -r -d '' glob; do
+		[ -z "${seen[$glob]:-}" ] || continue
+		seen[$glob]=1
+		report="$logs/flaky-${#reports[@]}.json"
+		"${cargo[@]}" nextest list --workspace --run-ignored all --ignore-default-filter \
+			"${nextest_config[@]}" --message-format json -E "test(#$glob)" >"$report" || return
+		reports+=("$glob" "$(native "$report")")
+	done <"$logs/flaky-globs.fields"
+	checks rust-flaky "$(native "$logs/nextest-run.log")" "${reports[@]}"
+}
+
+run_mutation() {
+	local status=0 directory
+	checks globs mutation >"$logs/mutation-globs.json" || return
+	if [ "$(cat "$logs/mutation-globs.json")" = '[]' ]; then
+		PROPTEST_CASES=32 "${cargo[@]}" mutants "${mutation[@]}"
+		return
+	fi
+	directory=$(mktemp -d "$logs/mutation.XXXXXX") || return
+	PROPTEST_CASES=32 "${cargo[@]}" mutants "${mutation[@]}" \
+		--output "$(native "$directory")" || status=$?
+	case $status in
+		0 | 2 | 3) ;;
+		*) return "$status" ;;
+	esac
+	"${cargo[@]}" mutants --workspace --no-config --list --json >"$directory/eligible.json" || return
+	checks rust-mutation "$(native "$directory/mutants.out/mutants.json")" \
+		"$(native "$directory/mutants.out/outcomes.json")" "--eligible=$(native "$directory/eligible.json")" \
+		"${shell_mutation_exclusions[@]}"
 }
 
 slowest_tests() {
@@ -270,14 +311,15 @@ slowest_tests() {
 }
 
 tested() {
-	local counts flaky slowest=
+	local counts flaky stale slowest=
 	if [ "$outcome" != FAIL ] && [ "${tests[0]}" = nextest ]; then
 		slowest=$(slowest_tests "$1")
 	fi
 	counts=$(plain "$1" | grep -E '^ *Summary \[' | tail -1 |
 		grep -oE '[0-9]+ (passed|failed|flaky|timed out)' | paste -sd ',' - | sed 's/,/, /g')
 	flaky=$(plain "$1" | sed -nE 's/^ *FLAKY [0-9]+\/[0-9]+ \[[^]]*\] +//p' | sort -u | paste -sd ',' - | sed 's/,/, /g')
-	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}${slowest:+; slowest tests: $slowest}"
+	stale=$(last '^Found [0-9]+ issues' "$1")
+	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}${slowest:+; slowest tests: $slowest}${stale:+; $stale}"
 }
 
 exceptions_unit
@@ -312,10 +354,12 @@ if full; then
 	if chosen mutation && ! dry && [ ! -f "$logs/shell-files.json" ] && command -v rust-decisions >/dev/null; then
 		shell >/dev/null 2>&1
 	fi
+	shell_mutation_exclusions=()
 	if [ -f "$logs/shell-files.json" ]; then
 		if checks shell-fields paths "$(native "$logs/shell-files.json")" >"$logs/shell-files.fields"; then
 			while IFS= read -r -d '' file; do
 				mutation+=(--exclude "$file")
+				shell_mutation_exclusions+=("$file")
 			done <"$logs/shell-files.fields"
 		else
 			failing mutation "could not read the shell files"
@@ -324,8 +368,7 @@ if full; then
 		fi
 	fi
 	tools_of[mutation]=cargo-mutants
-	unit mutation "last '[0-9]+ mutants tested.*|No mutants found.*'" \
-		env PROPTEST_CASES=32 "${cargo[@]}" mutants "${mutation[@]}"
+	unit mutation "last 'Found [0-9]+ issues|[0-9]+ mutants? tested.*|No mutants found.*'" run_mutation
 	unit unused-dependencies "last '(didn.t find any|found the following) unused dependencies'" cargo machete
 fi
 scan_units rust rs

@@ -17,6 +17,7 @@ from checks.core import (
     rust_core,
     rust_layers,
     rust_shell,
+    rust_test_evidence,
     script_mode,
     sides,
     slop,
@@ -48,6 +49,14 @@ TOOLS = FrozenOrderedDict({
     "purity": (purity.request, purity.run),
     "rust-api": (rust_api.request, rust_api.run),
     "rust-core": (rust_core.request, rust_core.run),
+    "rust-flaky": (
+        rust_test_evidence.flaky_request,
+        rust_test_evidence.flaky_run,
+    ),
+    "rust-mutation": (
+        rust_test_evidence.mutation_request,
+        rust_test_evidence.mutation_run,
+    ),
     "rust-roots": (rust_shell.roots_request, rust_shell.roots),
     "rust-shell": (rust_shell.request, rust_shell.run),
     "rust-shell-share": (rust_shell.request, rust_shell.share_run),
