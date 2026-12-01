@@ -2265,14 +2265,14 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     assert required(excepted.units, "api").outcome == "ok"
 
 
-@pytest.mark.parametrize("extends_ignored_config", (True, False))
+@pytest.mark.parametrize("extends_ignored_config", [True, False])
 def test_measurement_verification_rejects_unkeyed_config_changes(
     tmp_path: Path, *, extends_ignored_config: bool
 ) -> None:
     test = "packages/core/src/witness.test.ts"
     options_file = "local-options.json"
     nested_config = "packages/core/tsconfig.json"
-    config = {
+    config: dict[str, JsonValue] = {
         "compilerOptions": {
             "types": [],
             "module": "esnext",
@@ -2354,11 +2354,14 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
     added = "src/late.ts"
     wrapper = tmp_path / "typescript-measure"
     _ = wrapper.write_text(
-        "#!/usr/bin/env bash\n"
-        'if [ "$1" != --version ]; then\n'
-        f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}\n'
-        "fi\n"
-        'exec "$FIXTURE_MEASURE" "$@"\n',
+        "\n".join((
+            "#!/usr/bin/env bash",
+            'if [ "$1" != --version ]; then',
+            f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}',
+            "fi",
+            'exec "$FIXTURE_MEASURE" "$@"',
+            "",
+        )),
         newline="\n",
     )
     wrapper.chmod(0o755)
