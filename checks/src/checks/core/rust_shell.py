@@ -358,11 +358,47 @@ def typescript_measures(
     return typescript_records(text(inputs.texts, measures))
 
 
+def typescript_stale(
+    items: Sequence[Function | Failure], exceptions: Exceptions, *, share: bool
+) -> FrozenList[str]:
+    entries = FrozenList(
+        entry
+        for entry in exceptions.entries
+        if entry.rule == SHELL and entry.covers(SHELL, PACKAGE) == share
+    )
+    if not entries:
+        return FrozenList()
+    found = FrozenList(
+        Finding(item.path, SHELL) for item in complex_functions(items)
+    )
+    unchecked = FrozenList(item.path for item in failures(items))
+    if share:
+        if unchecked:
+            unchecked += (PACKAGE,)
+        if excessive_share(functions(items)):
+            found += (Finding(PACKAGE, SHELL),)
+    return FrozenList(
+        f"{issue.path}: {issue.message}"
+        for issue in stale_issues(entries, found, unchecked)
+    )
+
+
 def typescript_share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return shared_verdict(
-        typescript_measures(arguments, inputs), inputs, PACKAGE
+    items = typescript_measures(arguments, inputs)
+    exceptions = exceptions_in(inputs)
+    measured = functions(items)
+    return summarized(
+        share_findings(measured, exceptions, PACKAGE)
+        + typescript_stale(items, exceptions, share=True),
+        passing(measured),
     )
 
 
 def typescript_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    return verdict(typescript_measures(arguments, inputs), inputs)
+    items = typescript_measures(arguments, inputs)
+    exceptions = exceptions_in(inputs)
+    return summarized(
+        findings(items, exceptions)
+        + typescript_stale(items, exceptions, share=False),
+        passing(functions(items)),
+    )

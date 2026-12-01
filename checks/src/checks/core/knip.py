@@ -37,6 +37,7 @@ from checks.core.values import (
     Request,
     listing,
     matches,
+    operands,
     required,
 )
 
@@ -46,6 +47,8 @@ CACHE = "node_modules/.cache/standards"
 WRITTEN = FrozenOrderedDict({
     "production": f"{CACHE}/knip.json",
     "tests": f"{CACHE}/knip-tests.json",
+    "production-audit": f"{CACHE}/knip-audit.json",
+    "tests-audit": f"{CACHE}/knip-tests-audit.json",
 })
 ENTRY = "entry"
 WORKSPACES = "workspaces"
@@ -260,8 +263,12 @@ def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
     }
 
 
-def tests_config(inputs: Inputs) -> Mapping[str, JsonValue]:
-    exceptions = exceptions_in(inputs)
+def tests_config(inputs: Inputs, *, audit: bool) -> Mapping[str, JsonValue]:
+    exceptions = (
+        Exceptions(FrozenList(), FrozenList())
+        if audit
+        else exceptions_in(inputs)
+    )
     config = ignored(config_of(inputs.texts), exceptions)
     items = named_items(exceptions)
     if not items:
@@ -308,9 +315,15 @@ def declared_entries(
     }
 
 
-def production_config(inputs: Inputs) -> Mapping[str, JsonValue]:
+def production_config(
+    inputs: Inputs, *, audit: bool
+) -> Mapping[str, JsonValue]:
     config = config_of(inputs.texts)
-    exceptions = exceptions_in(inputs)
+    exceptions = (
+        Exceptions(FrozenList(), FrozenList())
+        if audit
+        else exceptions_in(inputs)
+    )
     return {
         **{
             key: value
@@ -356,9 +369,10 @@ def with_fallback_stryker(
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    mode, *paths = arguments
-    written = required(WRITTEN, mode)
-    config = required(CONFIGURED, mode)(inputs)
+    mode, *paths = operands(arguments)
+    audit = "--audit" in arguments
+    written = required(WRITTEN, f"{mode}-audit" if audit else mode)
+    config = required(CONFIGURED, mode)(inputs, audit=audit)
     if (fallback := next(iter(paths), None)) is not None:
         config = with_fallback_stryker(config, fallback)
     return Outcome(
