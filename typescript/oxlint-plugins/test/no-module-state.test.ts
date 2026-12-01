@@ -1,8 +1,8 @@
-import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { findings } from "./oxlint.ts";
+import { describe, expect, it } from "vitest";
+import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-module-state": "error" } as const;
+const check = lintCases(rules);
 const finding = "standards(no-module-state)";
 
 const bindings = `let count = 0;
@@ -32,26 +32,30 @@ export const all = (): number =>
 `;
 
 describe("no-module-state", () => {
-  it.effect("reports a module-level let and var", () =>
-    Effect.map(findings(rules, bindings), (found) => {
+  it(
+    "reports a module-level let and var",
+    check(bindings, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`]);
     }),
   );
 
-  it.effect("reports a module-level mutable collection", () =>
-    Effect.map(findings(rules, collections), (found) => {
+  it(
+    "reports a module-level mutable collection",
+    check(collections, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`, `3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it.effect("doesn't report a let inside a function", () =>
-    Effect.map(findings(rules, local), (found) => {
+  it(
+    "doesn't report a let inside a function",
+    check(local, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it.effect("doesn't report a module-level const of a readonly value", () =>
-    Effect.map(findings(rules, readonly), (found) => {
+  it(
+    "doesn't report a module-level const of a readonly value",
+    check(readonly, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
