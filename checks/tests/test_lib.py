@@ -1095,3 +1095,90 @@ def test_crate_cfg_test_in_tests_lets_an_unwrapping_helper_pass_lint(
     assert guarded.status == 0, guarded.lines
     assert outcome(guarded, "exceptions") == ("ok All checks passed",)
     assert outcome(guarded, "lint") == ("ok Finished",)
+
+
+MODE_DRIVER = """\
+set -uo pipefail
+source "$STANDARDS/lib.sh"
+arguments "$@"
+cd "$project" || exit 2
+begin python
+units --toolchain=fixture
+mode_unit
+finish
+"""
+
+
+def test_a_staged_script_mode_change_invalidates_its_pass(
+    workspace: Workspace,
+) -> None:
+    project = workspace.project
+    _ = (project / "checks.toml").unlink()
+    _ = (workspace.root / "driver.sh").write_text(MODE_DRIVER, newline="\n")
+    write(
+        project,
+        {
+            "launch now": "#!/bin/sh\n",
+            "lib.rs": "#![no_std]\n",
+            "example.txt": "A shell script begins with\n#!/bin/sh\n",
+        },
+    )
+    (project / "launch now").chmod(0o755)
+    _ = git(project, "add", "--", "launch now", "lib.rs", "example.txt")
+    write(project, {"untracked": "#!/bin/sh\n"})
+    assert outcome(workspace.run("commit", "--checks=mode"), "mode") == (
+        "ok All checks passed",
+    )
+    assert workspace.run("commit", "--checks=mode", "--verify").status == 0
+
+    _ = git(project, "update-index", "--chmod=-x", "launch now")
+    assert workspace.run("commit", "--checks=mode", "--verify").status == 1
+    write(project, {"launch now": "Unstaged work\n"})
+    failed = workspace.run("commit", "--checks=mode")
+    assert failed.status == 1
+    *_, summary = failed.lines
+    _, _, directory = summary.rpartition("logs: ")
+    assert (
+        "git update-index --chmod=+x -- 'launch now'"
+        in (Path(directory) / "mode.log").read_text()
+    )
+    write(project, {"exceptions.toml": entry("launch now", "mode")})
+    assert workspace.run("commit", "--checks=mode").status == 0
+
+    _ = (project / "exceptions.toml").unlink()
+    write(project, {"launch now": "#!/bin/sh\n"})
+    _ = git(project, "update-index", "--chmod=+x", "--", "launch now")
+    assert workspace.run("commit", "--checks=mode").status == 0
+
+
+def test_a_nested_gate_catches_an_unstaged_mode_drop_at_the_root(
+    workspace: Workspace,
+) -> None:
+    _ = (workspace.root / "driver.sh").write_text(MODE_DRIVER, newline="\n")
+    write(
+        workspace.project,
+        {"tools/run": "#!/bin/sh\n", "package/README.md": "# Package\n"},
+    )
+    _ = git(workspace.project, "config", "core.fileMode", "true")
+    script = workspace.project / "tools/run"
+    script.chmod(0o755)
+    _ = git(workspace.project, "add", "--", "tools/run", "package/README.md")
+    nested = Workspace(workspace.root, workspace.project / "package")
+    assert nested.run("commit", "--checks=mode").status == 0
+    script.chmod(0o644)
+    assert nested.run("commit", "--checks=mode", "--verify").status == 1
+    failed = nested.run("commit", "--checks=mode")
+    assert outcome(failed, "mode") == ("FAIL Found 1 issues",)
+    *_, summary = failed.lines
+    _, _, directory = summary.rpartition("logs: ")
+    assert "chmod +x -- tools/run" in (Path(directory) / "mode.log").read_text()
+    script.chmod(0o755)
+    assert nested.run("commit", "--checks=mode").status == 0
+
+    _ = git(workspace.project, "config", "core.fileMode", "false")
+    script.chmod(0o644)
+    assert nested.run("commit", "--checks=mode").status == 0
+    _ = git(workspace.project, "update-index", "--chmod=-x", "--", "tools/run")
+    assert outcome(nested.run("commit", "--checks=mode"), "mode") == (
+        "FAIL Found 1 issues",
+    )

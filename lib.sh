@@ -323,7 +323,8 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local argument name names=() known=,
-	unit_arguments=("$@" --project=workflows,doc-links "--paths=workflows=.github/**,exceptions.toml"
+	unit_arguments=("$@" --project=workflows,doc-links,mode "--paths=workflows=.github/**,exceptions.toml"
+		--paths=mode=exceptions.toml
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
 		case $argument in
@@ -343,7 +344,7 @@ units() {
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
 	local index problem status=0 initial=${1:-} links_key
-	local -a check_names=() scopes=() unit_keys=() problems=() links_args=()
+	local -a check_names=() scopes=() unit_keys=() problems=() links_args=() mode_args=()
 	keyed=1
 	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
@@ -368,9 +369,18 @@ rekey() {
 			fi
 		fi
 	fi
+	mode_root=
+	mode_key=
+	if chosen mode && mode_root=$(git rev-parse --show-toplevel 2>/dev/null); then
+		if mode_key=$(mode_snapshot "$logs/mode" "$doc_links_index"); then
+			mode_args=("--tool=mode=$mode_key")
+		else
+			failing mode "could not list the files of the Git worktree and index"
+		fi
+	fi
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
-		"${unit_arguments[@]}" "${links_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+		"${unit_arguments[@]}" "${links_args[@]}" "${mode_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
 	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
 		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
@@ -426,7 +436,7 @@ unproven() {
 # project or the standards changed while it ran, the keys are taken afresh,
 # and only scopes whose key still matches are recorded.
 remember() {
-	local check=$1 scope key
+	local check=$1 scope key mode_now
 	local -a passes=()
 	shift
 	[ -n "$keyed" ] && (($# > 0)) || return 0
@@ -441,6 +451,11 @@ remember() {
 	if [ "$check" = doc-links ] && [ -n "$doc_links_prefix" ] &&
 		{ ! doc_links_listing "$logs/doc-links-listing-now" ||
 			! cmp -s "$doc_links_index" "$logs/doc-links-listing-now"; }; then
+		rekey
+	fi
+	if [ "$check" = mode ] &&
+		{ ! mode_now=$(mode_snapshot "$logs/mode-now") ||
+			[ "$mode_key" != "$mode_now" ]; }; then
 		rekey
 	fi
 	for scope; do
@@ -603,6 +618,55 @@ doc_links_unit() {
 	fi
 	[ -f "$doc_links_index" ] || return 0
 	unit doc-links "last 'Found [0-9]+ issues|All checks passed'" doc_links_run
+}
+
+mode_snapshot() (
+	local snapshot=$1 shared=${2:-} exceptions=missing
+	cd "$mode_root" || return
+	git ls-files -s -z -- . >"$snapshot.index" || return
+	: >"$snapshot.worktree" || return
+	if [ "$(git config --type=bool --get core.fileMode)" != false ]; then
+		if [ -n "$shared" ]; then
+			cp "$shared" "$snapshot.worktree" || return
+		else
+			staged . ls-files -s -z -- . >"$snapshot.worktree" || return
+		fi
+	fi
+	if [ -f exceptions.toml ]; then
+		exceptions=$(git hash-object --no-filters exceptions.toml) || return
+	fi
+	local index worktree
+	read -r index _ < <(sha256sum <"$snapshot.index")
+	read -r worktree _ < <(sha256sum <"$snapshot.worktree")
+	printf '%s:%s:%s\n' "$index" "$worktree" "$exceptions"
+)
+
+mode_scan() {
+	local output=$1 status=0
+	shift
+	"$@" grep --cached --no-full-name --no-recurse-submodules --no-color -G -z -n -o -m1 --text -e '^#!/' -- . >"$output" || status=$?
+	((status <= 1))
+}
+
+mode_run() (
+	cd "$mode_root" || return
+	mode_scan "$logs/mode.index-shebangs" git || return
+	: >"$logs/mode.worktree-shebangs" || return
+	if [ -s "$logs/mode.worktree" ]; then
+		mode_scan "$logs/mode.worktree-shebangs" staged . || return
+	fi
+	checks mode "$(native "$logs/mode.index")" "$(native "$logs/mode.index-shebangs")" \
+		"$(native "$logs/mode.worktree")" "$(native "$logs/mode.worktree-shebangs")"
+)
+
+mode_unit() {
+	chosen mode || return 0
+	if [ -z "$mode_root" ]; then
+		reported line mode skip "no Git worktree"
+		return
+	fi
+	[ -n "$mode_key" ] || return 0
+	unit mode "last 'Found [0-9]+ issues|All checks passed'" mode_run
 }
 
 workflows_unit() {
