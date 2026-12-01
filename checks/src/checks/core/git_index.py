@@ -8,6 +8,11 @@ class File:
     path: str
     blob: str
 
+    @property
+    def mode(self) -> str:
+        mode, _, _ = self.blob.partition(" ")
+        return mode
+
 
 def parse_record(record: str) -> File:
     stat, _, path = record.partition("\t")
