@@ -953,3 +953,98 @@ def test_step_lists_the_ten_slowest_nextest_tests(workspace: Workspace) -> None:
         f"{seconds}.000s fixture test_{seconds}" for seconds in range(12, 2, -1)
     )
     assert outcome(run, "test") == (f"ok 12 passed; slowest tests: {tests}",)
+
+
+RUST_MANIFEST = """\
+[package]
+name = "fixture"
+version = "0.1.0"
+edition = "2024"
+description = "Fixture crate"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/JimLundin/standards"
+readme = false
+keywords = ["testing"]
+categories = ["development-tools"]
+publish = false
+"""
+RUST_LIBRARY = """\
+#[must_use]
+pub const fn answer() -> i32 {
+    7
+}
+"""
+UNWRAPPING_INTEGRATION_TEST = """\
+fn parsed(value: Option<i32>) -> i32 {
+    value.unwrap()
+}
+
+#[test]
+fn unwrapping_helper_runs() {
+    assert_eq!(parsed(Some(fixture::answer())), 7);
+}
+"""
+
+
+def rust_run(
+    tmp_path: Path, checkout: str, files: Mapping[str, str], *arguments: str
+) -> Run:
+    project = tmp_path / checkout
+    write(project, files)
+    _ = git(project, "init", "-q")
+    _ = git(project, "add", "-A")
+    done = subprocess.run(
+        ("bash", str(STANDARDS / "rust/check.sh"), *arguments),
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "STANDARDS_CACHE": str(tmp_path / "cache")},
+    )
+    return Run(done.returncode, FrozenList(done.stdout.splitlines()), "")
+
+
+def test_crate_cfg_test_in_tests_lets_an_unwrapping_helper_pass_lint(
+    tmp_path: Path,
+) -> None:
+    clippy = (
+        f"{(STANDARDS / 'rust/clippy.toml').read_text(encoding='utf-8')}\n"
+        "allow-unwrap-in-tests = true\n"
+    )
+    base = {
+        "Cargo.toml": RUST_MANIFEST,
+        "clippy.toml": clippy,
+        "src/lib.rs": RUST_LIBRARY,
+    }
+    flags = ("commit", "--no-cache", "--checks=exceptions,lint")
+    wrapped_body = "\n".join(
+        f"    {line}" if line else ""
+        for line in UNWRAPPING_INTEGRATION_TEST.splitlines()
+    )
+    wrapped = rust_run(
+        tmp_path,
+        "wrapped",
+        {
+            **base,
+            "tests/integration.rs": (
+                f"#[cfg(test)]\nmod integration {{\n{wrapped_body}\n}}\n"
+            ),
+        },
+        *flags,
+    )
+    assert outcome(wrapped, "exceptions") == ("FAIL Found 1 issues",)
+
+    guarded = rust_run(
+        tmp_path,
+        "guarded",
+        {
+            **base,
+            "tests/integration.rs": (
+                f"#![cfg(test)]\n\n{UNWRAPPING_INTEGRATION_TEST}"
+            ),
+        },
+        *flags,
+    )
+    assert guarded.status == 0, guarded.lines
+    assert outcome(guarded, "exceptions") == ("ok All checks passed",)
+    assert outcome(guarded, "lint") == ("ok Finished",)

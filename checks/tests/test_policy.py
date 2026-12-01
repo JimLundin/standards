@@ -6,7 +6,13 @@ from ordered import FrozenList
 
 from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
+from tests.helpers import (
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+    entry,
+    inputs,
+    lines,
+)
 
 STD = "C:/standards"
 NEEDS = (
@@ -128,10 +134,18 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
 def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     text = "#[cfg(test)]\nmod vectors {}\n"
     outcome = run(("rust", STD, "tests/a.rs"), inputs({"tests/a.rs": text}))
+    assert_names_the_fix(WRAPPED_TESTS)
+    assert "#![cfg(test)]" in WRAPPED_TESTS
+    assert "drop" in WRAPPED_TESTS
     assert lines(outcome) == (
         f"tests/a.rs:2: {WRAPPED_TESTS}",
         "Found 1 issues",
     )
+    file_level = "#![cfg(test)]\n\n#[test]\nfn vectors() {}\n"
+    passed = run(
+        ("rust", STD, "tests/a.rs"), inputs({"tests/a.rs": file_level})
+    )
+    assert lines(passed) == ("All checks passed",)
 
 
 def test_flaky_tests_are_named_not_tracked_paths() -> None:
