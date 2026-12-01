@@ -1,3 +1,4 @@
+import { DIAMOND_DEPTH, dataSource, diamondSource } from "./test/api-sources.ts";
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
@@ -117,38 +118,7 @@ export const pulled = (xs: AsyncIterable<number>): number => 1;
 `,
 );
 
-const data = inCore(
-  "data",
-  `import { Data, Option, Schema } from "effect";
-export class Person extends Schema.Class<Person>("Person")({ name: Schema.String }) {
-  greet(): string {
-    return this.name;
-  }
-}
-export class Missing extends Data.TaggedError("Missing")<{ readonly id: string }> {}
-export const maybe = (name: string): Option.Option<string> => Option.some(name);
-export const indexed: ReadonlyMap<string, ReadonlyArray<number>> = new Map();
-export const Greeting = Schema.Struct({ name: Schema.String });
-export type Greeting = typeof Greeting.Type;
-export const pair: readonly [number, string] = [1, "a"];
-export const named: Readonly<Record<string, number>> = {};
-export const counts: Array<number> = [];
-export const tags: ReadonlySet<string> = new Set();
-export const identity = <A>(a: A): A => a;
-export const greeted = (person: Person, missing: Missing): string => person.greet() + missing.id;
-export type Shade = "light" | "dark";
-export enum Colour {
-  Red,
-}
-export interface Tree {
-  readonly children: ReadonlyArray<Tree>;
-  readonly parent: Tree | undefined;
-}
-export class Chain {
-  readonly next: Chain | undefined = undefined;
-}
-`,
-);
+const data = inCore("data", dataSource);
 
 const readonlyData = inCore(
   "readonly-data",
@@ -209,6 +179,8 @@ export const got = (map: ReadonlyMap<number>): number => 1;
 );
 
 const reexported = inCore("reexported", `export { callback } from "./effectful.ts";\n`);
+
+const diamond = inCore("diamond", diamondSource);
 
 describe("what a core export reaches that isn't data", () => {
   it.effect(
@@ -290,5 +262,15 @@ describe("what a core export may reach", () => {
 
   it.effect("judges only the core's files", () =>
     reports({ ...effectful, layer: "shell", path: "packages/shell/src/effectful.ts" }, []),
+  );
+
+  it.effect(
+    "visits shared types in a diamond once without skipping siblings of method classes",
+    () =>
+      reports(diamond, [
+        ["Root", DIAMOND_DEPTH + 2, "reaches a function type, `() => number`"],
+        ["MethodAndShared", DIAMOND_DEPTH + 5, "reaches a class with methods, `act`"],
+        ["MethodAndShared", DIAMOND_DEPTH + 5, "reaches a function type, `() => string`"],
+      ]),
   );
 });

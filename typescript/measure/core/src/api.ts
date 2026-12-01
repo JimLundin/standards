@@ -6,27 +6,28 @@ interface Origin {
 type Shape =
   | { readonly kind: "data" }
   | { readonly kind: "named"; readonly origins: ReadonlyArray<Origin> }
-  | { readonly kind: "function"; readonly text: string; readonly parts: ReadonlyArray<Shape> }
+  | { readonly kind: "function"; readonly text: string; readonly parts: ReadonlyArray<number> }
   | {
       readonly kind: "class";
       readonly bases: ReadonlyArray<Origin>;
       readonly methods: ReadonlyArray<string>;
-      readonly members: ReadonlyArray<Shape>;
+      readonly members: ReadonlyArray<number>;
     }
   | {
       readonly kind: "type";
-      readonly arguments: ReadonlyArray<Shape>;
-      readonly members: ReadonlyArray<Shape>;
+      readonly arguments: ReadonlyArray<number>;
+      readonly members: ReadonlyArray<number>;
     };
 
 interface Export {
   readonly name: string;
   readonly line: number;
-  readonly shapes: ReadonlyArray<Shape>;
+  readonly roots: ReadonlyArray<number>;
+  readonly top: Readonly<Record<number, Shape>>;
+  readonly nested: Readonly<Record<number, Shape>>;
 }
 
 interface Look {
-  readonly id: number;
   readonly flags: number;
   readonly symbolFlags: number;
   readonly origins: ReadonlyArray<Origin>;
@@ -39,7 +40,7 @@ type Reading = "none" | "arguments" | "all";
 
 type Plan = "data" | "named" | "arguments" | "function" | "signatures" | "class" | "members";
 
-type Part = "class" | "value" | "type";
+type Part = "value" | "type";
 
 const OBJECT = 1_048_576;
 const UNION = 134_217_728;
@@ -163,8 +164,8 @@ const structured = (look: Look, top: boolean): Plan => {
   return top ? "signatures" : "function";
 };
 
-const plan = (look: Look, inside: ReadonlyArray<number>, top: boolean): Plan => {
-  if (!flagged(look.flags, STRUCTURED) || inside.includes(look.id)) {
+const plan = (look: Look, top: boolean): Plan => {
+  if (!flagged(look.flags, STRUCTURED)) {
     return "data";
   }
   if (isInstance(look)) {
@@ -174,9 +175,14 @@ const plan = (look: Look, inside: ReadonlyArray<number>, top: boolean): Plan => 
   return read === "members" ? structured(look, top) : read;
 };
 
+const keepFields = <Field>(
+  properties: ReadonlyArray<Field>,
+  methods: ReadonlyArray<string>,
+): ReadonlyArray<Field> => (methods.length === NONE ? properties : []);
+
 const partsOf = (flags: number): ReadonlyArray<Part> => {
   if (flagged(flags, [CLASS])) {
-    return ["class"];
+    return ["type"];
   }
   const value: ReadonlyArray<Part> = flagged(flags, [VALUE]) ? ["value"] : [];
   const type: ReadonlyArray<Part> = flagged(flags, [INTERFACE, TYPE_ALIAS]) ? ["type"] : [];
@@ -198,7 +204,7 @@ const found = (origins: ReadonlyArray<Origin>): ReadonlyArray<string> =>
     return named === "" ? [] : [`reaches ${named}`];
   });
 
-type Judge = (shape: Shape) => ReadonlyArray<string>;
+type Judge = (id: number) => ReadonlyArray<string>;
 
 const classReached = (
   { bases, methods, members }: Extract<Shape, { readonly kind: "class" }>,
@@ -213,9 +219,8 @@ const classReached = (
     : members.flatMap((member) => inner(member));
 };
 
-const reached = (shape: Shape, top: boolean): ReadonlyArray<string> => {
-  const inner = (part: Shape): ReadonlyArray<string> => reached(part, false);
-  switch (shape.kind) {
+const reached = (shape: Shape | undefined, top: boolean, inner: Judge): ReadonlyArray<string> => {
+  switch (shape?.kind) {
     case "function": {
       return top
         ? shape.parts.flatMap((part) => inner(part))
@@ -236,9 +241,21 @@ const reached = (shape: Shape, top: boolean): ReadonlyArray<string> => {
   }
 };
 
-const problems = ({ shapes }: Export): ReadonlyArray<string> => [
-  ...new Set(shapes.flatMap((shape) => reached(shape, true))),
+const problems = ({ roots, top, nested }: Export): ReadonlyArray<string> => [
+  ...new Set(
+    roots.flatMap((root) => {
+      const seen = new Set([root]);
+      const inner = (id: number): ReadonlyArray<string> => {
+        if (seen.has(id)) {
+          return [];
+        }
+        seen.add(id);
+        return reached(nested[id], false, inner);
+      };
+      return reached(top[root], true, inner);
+    }),
+  ),
 ];
 
-export { declaredHere, isAlias, isMethod, partsOf, plan, problems, readsMembers };
+export { declaredHere, isAlias, isMethod, keepFields, partsOf, plan, problems, readsMembers };
 export type { Export, Look, Origin, Part, Plan, Shape };

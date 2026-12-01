@@ -12,7 +12,7 @@ import { API } from "typescript/unstable/sync";
 import type { Placement } from "@standards/measure-core";
 import type { PlatformError } from "effect/PlatformError";
 import type { Scope } from "effect";
-import { api } from "./api.ts";
+import { apiReader } from "./api.ts";
 import { syntaxOf } from "./syntax.ts";
 
 const ABSENT = "not in the project";
@@ -38,10 +38,15 @@ const opened = (
     ),
   );
 
+interface Target {
+  readonly file: string;
+  readonly placement: Placement;
+}
+
 const measured = (
+  api: ReturnType<typeof apiReader>,
   snapshot: Snapshot,
-  file: string,
-  placement: Placement,
+  { file, placement }: Target,
 ): ReadonlyArray<string> => {
   const project = snapshot.getDefaultProjectForFile(file);
   const source = project?.program.getSourceFile(file);
@@ -77,7 +82,8 @@ const measure = (
       project,
       targets.map(({ file }) => file),
     );
-    return targets.flatMap(({ file, placement }) => measured(snapshot, file, placement));
+    const api = apiReader();
+    return targets.flatMap((target) => measured(api, snapshot, target));
   }).pipe(Effect.scoped);
 
 export { measure };
