@@ -2265,6 +2265,89 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     assert required(excepted.units, "api").outcome == "ok"
 
 
+@pytest.mark.parametrize("extends_ignored_config", (True, False))
+def test_measurement_verification_rejects_unkeyed_config_changes(
+    fixtures: Fixtures, *, extends_ignored_config: bool
+) -> None:
+    test = "packages/core/tests/witness.test.ts"
+    options_file = "local-options.json"
+    nested_config = "packages/core/tsconfig.json"
+    config = '{"include":["packages/*/src","packages/*/main.ts"]}'
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            ".gitignore": f"node_modules/\n/{options_file}\n/{nested_config}\n",
+            "tsconfig.json": (
+                f'{{"extends":"./{options_file}"}}'
+                if extends_ignored_config
+                else config
+            ),
+            test: "export const witness = 1;\n",
+        },
+    )
+    if extends_ignored_config:
+        _ = (project / options_file).write_text(config, newline="\n")
+    flags = ("--checks=api",)
+    initial = fixtures.run("commit", project, *flags)
+    assert initial.status == 0, initial.failing()
+
+    if extends_ignored_config:
+        _ = (project / options_file).write_text(
+            json.dumps({"include": ["packages/*/src", "packages/*/main.ts", test]}),
+            newline="\n",
+        )
+    else:
+        _ = (project / nested_config).write_text(
+            '{"include":["src","tests"]}', newline="\n"
+        )
+    _ = (project / test).write_text("export const witness = 2;\n", newline="\n")
+    verified = fixtures.run("step", project, *flags, "--verify")
+    api = required(verified.units, "api")
+    assert api.outcome == "FAIL"
+    assert "no recorded pass" in api.summary
+
+
+def test_measurement_does_not_record_a_changed_source_snapshot(
+    fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = fixtures.project(
+        COMPLIANT,
+        {
+            "tsconfig.json": '{"include":["packages/*/src","packages/*/main.ts"]}',
+            "packages/core/tests/witness.test.ts": "export const witness = 1;\n",
+        },
+    )
+    compiler = shutil.which("typescript-measure")
+    assert compiler is not None
+    added = "packages/core/src/late.ts"
+    wrapper = tmp_path / "typescript-measure"
+    _ = wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" != --version ]; then\n'
+        f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}\n'
+        "fi\n"
+        'exec "$FIXTURE_MEASURE" "$@"\n',
+        newline="\n",
+    )
+    wrapper.chmod(0o755)
+    flags = ("--checks=api,shell,shell-share,entry",)
+    with monkeypatch.context() as context:
+        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+        context.setenv("FIXTURE_MEASURE", compiler)
+        context.setenv(
+            "FIXTURE_LATE_SOURCE", required(UNDATA, "packages/core/src/callback.ts")
+        )
+        _ = fixtures.run("commit", project, *flags)
+    assert (project / added).is_file()
+    verified = fixtures.run("step", project, *flags, "--verify")
+    for unit in ("api", "shell", "shell-share", "entry"):
+        verdict = required(verified.units, unit)
+        assert verdict.outcome == "FAIL", (unit, verdict)
+        assert "no recorded pass" in verdict.summary
+    rerun = fixtures.run("commit", project, "--checks=api")
+    assert added in required(rerun.units, "api").findings
+
+
 def repin(project: Path, package: str, version: str) -> None:
     """Sets an installed package's version, writing a new file in place of
     the one linked to the shared install."""
