@@ -83,10 +83,14 @@ describe("no-plain-class import and member resolution", () => {
       `import { "Schema" as Shape } from "effect";
 export const person = () => class extends Shape.Class("Person")({}) {};
 `,
-      (found) => expect(found).toStrictEqual([]),
+      (found) => {
+        expect(found).toStrictEqual([]);
+      },
     ),
   );
+});
 
+describe("no-plain-class unsupported bases", () => {
   it.effect(
     "reports unsupported import forms and shadowed Effect imports",
     check(
@@ -108,10 +112,11 @@ class DefaultSubpath extends SchemaSubpathDefault.Class("Seven")({}) {}
 import { Schema as SchemaSubpathNamed } from "effect/Schema";
 class NamedSubpath extends SchemaSubpathNamed.Class("Eight")({}) {}
 `,
-      (found) =>
+      (found) => {
         expect(found).toStrictEqual(
           [6, 7, 8, 9, 11, 13, 15, 17].map((line) => `${line} ${finding}`),
-        ),
+        );
+      },
     ),
   );
 
@@ -128,7 +133,9 @@ class Outer extends Schema.Class("Outer")({}) {
   nested = class extends Schema.#Class {};
 }
 `,
-      (found) => expect(found).toStrictEqual([3, 4, 5, 8].map((line) => `${line} ${finding}`)),
+      (found) => {
+        expect(found).toStrictEqual([3, 4, 5, 8].map((line) => `${line} ${finding}`));
+      },
     ),
   );
 });

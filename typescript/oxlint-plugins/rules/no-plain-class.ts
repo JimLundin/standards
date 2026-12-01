@@ -1,4 +1,5 @@
-import type { Context, ESTree, Rule, Scope, Variable } from "@oxlint/plugins";
+import type { Context, Definition, ESTree, Rule } from "@oxlint/plugins";
+import { definitionOf } from "./bindings.ts";
 
 const bases: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["Context", new Set(["Service"])],
@@ -6,22 +7,10 @@ const bases: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["Schema", new Set(["Class", "TaggedClass", "TaggedError"])],
 ]);
 
-const lookup = (scope: Scope | null, name: string): Variable | undefined =>
-  scope === null ? undefined : (scope.set.get(name) ?? lookup(scope.upper, name));
-
 const named = (name: ESTree.IdentifierName | ESTree.StringLiteral): string =>
   name.type === "Identifier" ? name.name : name.value;
 
-const effectBases = (variable: Variable | undefined): ReadonlySet<string> | undefined => {
-  const definition = variable?.defs[0];
-  if (definition === undefined) {
-    return undefined;
-  }
-  const { node, parent } = definition;
-  if (parent?.type !== "ImportDeclaration") {
-    return undefined;
-  }
-  const source = parent.source.value;
+const importedBases = (node: ESTree.Node, source: string): ReadonlySet<string> | undefined => {
   if (node.type === "ImportSpecifier" && source === "effect") {
     return bases.get(named(node.imported));
   }
@@ -29,6 +18,13 @@ const effectBases = (variable: Variable | undefined): ReadonlySet<string> | unde
     return bases.get(source.slice("effect/".length));
   }
   return undefined;
+};
+
+const effectBases = (definition: Definition | undefined): ReadonlySet<string> | undefined => {
+  if (definition?.parent?.type !== "ImportDeclaration") {
+    return undefined;
+  }
+  return importedBases(definition.node, definition.parent.source.value);
 };
 
 const constructorOf = (base: ESTree.Expression): ESTree.Expression =>
@@ -42,15 +38,8 @@ const isEffectBase = (context: Context, node: ESTree.Class): boolean => {
   if (base.type !== "MemberExpression" || base.computed || base.property.type !== "Identifier") {
     return false;
   }
-  switch (base.object.type) {
-    case "Identifier":
-      return (
-        effectBases(lookup(context.sourceCode.getScope(node), base.object.name))?.has(
-          base.property.name,
-        ) === true
-      );
-  }
-  return false;
+  const scope = context.sourceCode.getScope(base.object);
+  return effectBases(definitionOf(scope, base.object))?.has(base.property.name) === true;
 };
 
 export const noPlainClass: Readonly<Rule> = {

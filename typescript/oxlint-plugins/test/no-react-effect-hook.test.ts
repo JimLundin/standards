@@ -16,10 +16,14 @@ ReactNamespace.useLayoutEffect(() => {});
 const effect = ReactAlias["useEffect"];
 function nested() { return ReactStringAlias["useLayoutEffect"]; }
 `,
-      (found) => expect(found).toStrictEqual([4, 5, 6, 7].map((line) => `${line} ${finding}`)),
+      (found) => {
+        expect(found).toStrictEqual([4, 5, 6, 7].map((line) => `${line} ${finding}`));
+      },
     ),
   );
+});
 
+describe("no-react-effect-hook allowed access", () => {
   it.effect(
     "allows other members, variable keys and nonidentifier receivers",
     check(
@@ -35,7 +39,9 @@ class Container {
   read() { return React.#useEffect; }
 }
 `,
-      (found) => expect(found).toStrictEqual([]),
+      (found) => {
+        expect(found).toStrictEqual([]);
+      },
     ),
   );
 
@@ -44,7 +50,7 @@ class Container {
     check(
       `import React from "react";
 import OtherReact from "other-react";
-import { useState as Named } from "react";
+import Mixed, { useState as Named } from "react";
 import type TypeReact from "react";
 import { type default as TypeAlias } from "react";
 OtherReact.useEffect;
@@ -56,7 +62,9 @@ const LocalReact = { useEffect: () => {} };
 LocalReact.useEffect;
 function shadowed(React: { useEffect: () => void }) { React.useEffect(); }
 `,
-      (found) => expect(found).toStrictEqual([]),
+      (found) => {
+        expect(found).toStrictEqual([]);
+      },
     ),
   );
 });
