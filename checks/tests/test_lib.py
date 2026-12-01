@@ -199,6 +199,63 @@ def test_a_pass_is_recorded_and_pushed_to_origin(workspace: Workspace) -> None:
     assert len(workspace.pushed().splitlines()) == 1
 
 
+def test_typescript_passes_follow_ignored_generated_inputs(
+    workspace: Workspace,
+) -> None:
+    node = which("node")
+    pin = required(pins_of((STANDARDS / "tools.env").read_text()), "NODE")
+    if (
+        node is None
+        or subprocess.check_output((node, "--version"), text=True).strip()
+        != f"v{pin}"
+    ):
+        pytest.skip("the pinned Node is not installed")
+    project = workspace.project
+    (project / "checks.toml").unlink()
+    _ = (project / ".gitignore").write_text("/generated/\n")
+    generated = project / "generated"
+    generated.mkdir()
+    declaration = generated / "value.d.ts"
+    _ = declaration.write_text("export type Value = 1\n")
+
+    def check() -> Run:
+        done = subprocess.run(
+            (
+                "bash",
+                str(STANDARDS / "typescript/check.sh"),
+                "commit",
+                "--checks=exceptions",
+                str(project),
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+            env={
+                **os.environ,
+                "STANDARDS_CACHE": str(workspace.root / "cache"),
+                "STANDARDS_TYPESCRIPT_GENERATED": "generated",
+            },
+        )
+        return Run(
+            done.returncode, FrozenList(done.stdout.splitlines()), done.stderr
+        )
+
+    recorded = ("ok passed (recorded)",)
+    fresh = ("ok All checks passed",)
+    assert outcome(check(), "exceptions") == fresh
+    assert outcome(check(), "exceptions") == recorded
+    _ = declaration.write_text("export type Value = 2\n")
+    assert outcome(check(), "exceptions") == fresh
+    _ = declaration.rename(generated / "renamed.d.ts")
+    assert outcome(check(), "exceptions") == fresh
+    (generated / "renamed.d.ts").unlink()
+    failed = check()
+    assert failed.status != 0
+    assert outcome(failed, "units") == (
+        "FAIL could not fingerprint generated inputs; fix: regenerate the inputs",
+    )
+
+
 def test_a_newly_ignored_build_file_leaves_the_listing_and_unit_key(
     workspace: Workspace,
 ) -> None:

@@ -341,6 +341,10 @@ units() {
 	rekey initial
 }
 
+unit_input_key() {
+	return 0
+}
+
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
 	local index problem status=0 initial=${1:-} links_key
@@ -351,6 +355,11 @@ rekey() {
 		keyed=
 		: >"$logs/listing"
 	}
+	if ! input_key=$(unit_input_key); then
+		failing units "could not fingerprint generated inputs; fix: regenerate the inputs"
+		keyed=
+		return 1
+	fi
 	doc_links_index=
 	doc_links_prefix=
 	doc_links_root="$PWD"
@@ -385,7 +394,7 @@ rekey() {
 		fi
 	fi
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
-		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
+		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" "--input-key=$input_key" \
 		"${unit_arguments[@]}" "${links_args[@]}" "${mode_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
 	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
 		"$(native "$logs/units")" 2>>"$logs/units.log"; then
@@ -442,7 +451,7 @@ unproven() {
 # project or the standards changed while it ran, the keys are taken afresh,
 # and only scopes whose key still matches are recorded.
 remember() {
-	local check=$1 scope key mode_now
+	local check=$1 scope key mode_now current_input
 	local -a passes=()
 	shift
 	[ -n "$keyed" ] && (($# > 0)) || return 0
@@ -450,7 +459,13 @@ remember() {
 	for scope; do
 		before[$scope]=${keys["$check $scope"]:-}
 	done
-	if ! listing "$logs/listing-now" || ! cmp -s "$logs/listing" "$logs/listing-now" ||
+	if ! current_input=$(unit_input_key); then
+		failing units "could not fingerprint generated inputs; fix: regenerate the inputs"
+		keyed=
+		return 1
+	fi
+	if [ "$current_input" != "$input_key" ] ||
+		! listing "$logs/listing-now" || ! cmp -s "$logs/listing" "$logs/listing-now" ||
 		[ "$(tree_of "$home")" != "$standards_tree" ]; then
 		rekey
 	fi

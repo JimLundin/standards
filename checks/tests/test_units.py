@@ -428,6 +428,21 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
 
 
+def test_a_generated_input_changes_every_typescript_key() -> None:
+    arguments = (
+        "typescript",
+        "step",
+        "l",
+        "--project=lint,test",
+        "--paths=lint=*.ts",
+    )
+    direct = keyed_from(run(arguments, Inputs()))
+    generated = keyed_from(run((*arguments, "--input-key=first"), Inputs()))
+    changed = keyed_from(run((*arguments, "--input-key=second"), Inputs()))
+    assert changed_keys(direct, generated) == ("lint .", "test .")
+    assert changed_keys(generated, changed) == ("lint .", "test .")
+
+
 def test_a_tool_s_version_may_hold_an_equals_sign() -> None:
     arguments = ("python", "step", "l", "--project=lint", "--tool=lint=a=b")
     (record,) = records(run(arguments, Inputs()))

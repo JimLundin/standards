@@ -51,6 +51,7 @@ class Context:
     tools: Mapping[str, str] = field(
         default_factory=FrozenOrderedDict[str, str]
     )
+    input_key: str = ""
 
 
 def digest(fields: Sequence[str]) -> str:
@@ -62,7 +63,8 @@ def key(context: Context, check: str, scope: str, inputs: str) -> str:
         version for name, version in context.tools.items() if name == check
     )
     fields = (context.language, check, scope, context.standards)
-    return digest((*fields, context.toolchain, *tool, inputs))[
+    extra = (context.input_key,) if context.input_key else ()
+    return digest((*fields, context.toolchain, *tool, inputs, *extra))[
         :SHA1_OBJECT_NAME_LENGTH
     ]
 
@@ -281,6 +283,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 tool.partition("=") for tool in options(arguments, "--tool=")
             )
         ),
+        option(arguments, "--input-key="),
     )
     files = listing(text(inputs.texts, listed))
     packages = described(arguments, inputs)
