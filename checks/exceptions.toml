@@ -201,3 +201,8 @@ reason = "Rustdoc has separate record types for item kinds, trait bounds, functi
 path = "src/checks/core/decoding.py"
 rule = "slop:empty-exception-subclass"
 reason = "Callers catch DecodeError separately from other ValueErrors to report a malformed payload without exposing its contents."
+
+[[exception]]
+path = "src/checks/core/doc_links.py"
+rule = "PUR001:markdown_it"
+reason = "the Markdown parser decodes in-memory text into tokens without file I/O"

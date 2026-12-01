@@ -295,7 +295,7 @@ begin() {
 # suites. Out of git, every unit runs and none is recorded.
 units() {
 	local argument name names=() known=,
-	unit_arguments=("$@" --project=workflows "--paths=workflows=.github/**,exceptions.toml"
+	unit_arguments=("$@" --project=workflows,doc-links "--paths=workflows=.github/**,exceptions.toml"
 		"--tool=workflows=${pins[ACTIONLINT]},${pins[SHELLCHECK]}")
 	for argument in "${unit_arguments[@]}"; do
 		case $argument in
@@ -314,17 +314,35 @@ units() {
 
 # Takes every unit's key afresh from the project as it is now.
 rekey() {
-	local index problem status=0 initial=${1:-}
-	local -a check_names=() scopes=() unit_keys=() problems=()
+	local index problem status=0 initial=${1:-} links_key
+	local -a check_names=() scopes=() unit_keys=() problems=() links_args=()
 	keyed=1
 	keys=()
 	standards_tree=$(tree_of "$home") && listing "$logs/listing" || {
 		keyed=
 		: >"$logs/listing"
 	}
+	doc_links_index=
+	doc_links_prefix=
+	doc_links_root="$PWD"
+	if chosen doc-links && doc_links_prefix=$(git rev-parse --show-prefix 2>/dev/null); then
+		if [ -n "$keyed" ] && [ -z "$doc_links_prefix" ]; then
+			doc_links_index="$logs/listing"
+		else
+			doc_links_root=$(git rev-parse --show-toplevel)
+			doc_links_index="$logs/doc-links-listing"
+			if doc_links_listing "$doc_links_index"; then
+				read -r links_key _ < <(sha256sum <"$doc_links_index")
+				links_args=("--tool=doc-links=$doc_links_prefix:$links_key")
+			else
+				failing doc-links "could not list the files of the Git worktree"
+				doc_links_index=
+			fi
+		fi
+	fi
 	checks units "$language" "$tier" "$(native "$logs/listing")" \
 		"--standards=$standards_tree" "--pins=$(native "$home/tools.env")" \
-		"${unit_arguments[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
+		"${unit_arguments[@]}" "${links_args[@]}" >"$logs/units.json" 2>"$logs/units.log" || status=$?
 	if ((status > 1)) || ! checks shell-project units "$(native "$logs/units.json")" \
 		"$(native "$logs/units")" 2>>"$logs/units.log"; then
 		failing units "the units check failed; fix: read $(native "$logs/units.log")"
@@ -383,6 +401,11 @@ remember() {
 	done
 	if ! listing "$logs/listing-now" || ! cmp -s "$logs/listing" "$logs/listing-now" ||
 		[ "$(tree_of "$home")" != "$standards_tree" ]; then
+		rekey
+	fi
+	if [ "$check" = doc-links ] && [ -n "$doc_links_prefix" ] &&
+		{ ! doc_links_listing "$logs/doc-links-listing-now" ||
+			! cmp -s "$doc_links_index" "$logs/doc-links-listing-now"; }; then
 		rekey
 	fi
 	for scope; do
@@ -523,6 +546,25 @@ actionlint_run() {
 		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
 	((status <= 1)) || return "$status"
 	checks workflows <"$logs/actionlint.jsonl"
+}
+
+doc_links_listing() {
+	staged "$doc_links_root" ls-files -s -z -- . >"$1"
+}
+
+doc_links_run() (
+	cd "$doc_links_root" || return
+	checks doc-links "$(native "$doc_links_index")" "$doc_links_prefix"
+)
+
+doc_links_unit() {
+	chosen doc-links || return 0
+	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+		reported line doc-links skip "no Git worktree"
+		return
+	fi
+	[ -f "$doc_links_index" ] || return 0
+	unit doc-links "last 'Found [0-9]+ issues|All checks passed'" doc_links_run
 }
 
 workflows_unit() {
