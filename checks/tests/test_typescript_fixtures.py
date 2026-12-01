@@ -2298,7 +2298,9 @@ def test_measurement_verification_rejects_unkeyed_config_changes(
     for path, contents in files.items():
         _ = (project / path).write_text(contents, newline="\n")
     if extends_ignored_config:
-        _ = (project / options_file).write_text(json.dumps(config), newline="\n")
+        _ = (project / options_file).write_text(
+            json.dumps(config), newline="\n"
+        )
     gate = Fixtures(tmp_path, project)
     flags = ("--checks=api",)
     initial = gate.run("commit", project, *flags)
@@ -2340,7 +2342,9 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         }),
         newline="\n",
     )
-    _ = (project / "src/app.ts").write_text("export const data = 1;\n", newline="\n")
+    _ = (project / "src/app.ts").write_text(
+        "export const data = 1;\n", newline="\n"
+    )
     _ = (project / "witness.test.ts").write_text(
         "export const witness = 1;\n", newline="\n"
     )
@@ -2363,7 +2367,8 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
         context.setenv("FIXTURE_MEASURE", compiler)
         context.setenv(
-            "FIXTURE_LATE_SOURCE", required(UNDATA, "packages/core/src/callback.ts")
+            "FIXTURE_LATE_SOURCE",
+            required(UNDATA, "packages/core/src/callback.ts"),
         )
         _ = gate.run("commit", project, *flags)
     assert (project / added).is_file()
