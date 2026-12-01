@@ -80,10 +80,14 @@ The process and git helpers return a `CompletedProcess[str]` with captured stdou
 A tier runs as units, each a check over a scope:
 
 - in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, doc links, glossary, script modes, format, shell share and release checks of the whole project;
-- in Python and TypeScript, each check of the project, where dead code is two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
+- in Python and TypeScript, each check of the project, with package scopes for the default TypeScript formatter where the gate can determine ownership. Dead code has two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
 - each suite in `checks.toml`.
 
 `--checks=NAME,...` runs only the named checks of the tier, such as `--checks=lint,test`, and then every suite. A name outside the tier, such as `test` at `commit`, runs nothing, so one selection serves every tier, and a name that is no check of the language stops the run before its first unit. `release` runs its tests as `test-release`, with their coverage, so a selection that covers `release` names `test-release` beside `test`. `--checks=` with no names runs the suites alone. A check outside the selection doesn't run, isn't recorded and prints no line, so `--verify` prints no `missing` line for it and `--affected` doesn't list its packages. The selection is part of the command: CI and a local run must pass the same one, or the local run proves less than CI asks for. `--suite=NAME` runs only that suite of the tier's, and fails when the tier has no suite of that name; with `--checks=` it runs that suite alone, as a CI job on a runner of its own would.
+
+In an npm workspace using the default oxfmt configuration, each TypeScript or JavaScript file belongs to its deepest matching workspace package. The formatter checks root scripts separately. Non-script inputs contribute to every format key. Custom formatter configurations and workspace patterns the gate cannot resolve use a single workspace pass.
+
+The TypeScript measurement checks can reuse a pass after a test-only edit when the compiler proved that the test was outside its program. This applies to a standalone project whose tsconfig lists its files explicitly, uses `module: "esnext"`, `noResolve: true`, `libReplacement: false` and `types: []`, and has no inherited config or project references. Changes to file membership, shared inputs or declared generated inputs invalidate that pass. Other projects use full-input measurement passes. Knip, lint, types and Vitest keep workspace-wide keys.
 
 The `doc-links` unit runs at `commit` and above in every language. It checks relative links in the selected project's Markdown. A link can point to a file or directory elsewhere in the same Git worktree. A fragment on a Markdown file must match a heading anchor.
 

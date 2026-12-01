@@ -35,9 +35,12 @@ def test_tools_dispatch_to_each_tool() -> None:
     assert tuple(TOOLS) == (
         "clippy-config",
         "core-libraries",
+        "doc-links",
+        "glossary",
         "immutability",
         "knip-config",
         "knip-stale",
+        "mode",
         "passed",
         "policy",
         "purity",
