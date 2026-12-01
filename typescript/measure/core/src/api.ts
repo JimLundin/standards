@@ -28,11 +28,11 @@ interface Export {
 }
 
 interface Look {
-  readonly flags: number;
-  readonly symbolFlags: number;
-  readonly origins: ReadonlyArray<Origin>;
   readonly calls: number;
+  readonly classSymbol: boolean;
   readonly constructs: number;
+  readonly origins: ReadonlyArray<Origin>;
+  readonly structured: boolean;
   readonly tuple: boolean;
 }
 
@@ -42,20 +42,11 @@ type Plan = "data" | "named" | "arguments" | "function" | "signatures" | "class"
 
 type Part = "value" | "type";
 
-const OBJECT = 1_048_576;
-const UNION = 134_217_728;
-const INTERSECTION = 268_435_456;
-const CLASS = 32;
-const INTERFACE = 64;
-const TYPE_ALIAS = 524_288;
-const VALUE = 111_551;
-const METHOD = 8192;
-const ALIAS = 2_097_152;
-const STRUCTURED: ReadonlyArray<number> = [OBJECT, UNION, INTERSECTION];
-const FLAGS = 32;
 const BINARY = 2;
+const FLAG_WIDTH = 32;
+const SET = 1;
 const BITS: ReadonlyArray<number> = Array.from(
-  { length: FLAGS },
+  { length: FLAG_WIDTH },
   (_unused, index) => BINARY ** index,
 );
 const NONE = 0;
@@ -102,6 +93,8 @@ const LIB_NOT_DATA: ReadonlySet<string> = new Set([
   "AsyncIterableIterator",
   "AsyncIterator",
   "AsyncIteratorObject",
+  "Error",
+  "ErrorConstructor",
   "Generator",
   "Iterable",
   "IterableIterator",
@@ -111,12 +104,14 @@ const LIB_NOT_DATA: ReadonlySet<string> = new Set([
   "Promise",
   "PromiseLike",
   "SetIterator",
+  "Uint8Array",
+  "Uint8ArrayConstructor",
 ]);
 
-const isSet = (flags: number, bit: number): boolean => Math.floor(flags / bit) % BINARY === NEXT;
+const isSet = (flags: number, bit: number): boolean => Math.floor(flags / bit) % BINARY === SET;
 
-const flagged = (flags: number, masks: ReadonlyArray<number>): boolean =>
-  masks.some((mask) => BITS.some((bit) => isSet(mask, bit) && isSet(flags, bit)));
+const hasFlag = (flags: number, mask: number): boolean =>
+  BITS.some((bit) => isSet(mask, bit) && isSet(flags, bit));
 
 const moduleOf = (path: string): string => {
   const within = path.slice(path.lastIndexOf(PACKAGES) + PACKAGES.length);
@@ -135,7 +130,9 @@ const notData = ({ name, path }: Origin): string => {
   if (NOT_DATA.has(module)) {
     return `\`${module.slice(module.lastIndexOf("/") + NEXT)}.${name}\``;
   }
-  return module.startsWith(LIBRARY) && LIB_NOT_DATA.has(name) ? `\`${name}\`` : "";
+  return module.startsWith(LIBRARY) && LIB_NOT_DATA.has(name)
+    ? `\`${name.replace(/Constructor$/u, "")}\``
+    : "";
 };
 
 const reading = (origins: ReadonlyArray<Origin>): Reading => {
@@ -151,9 +148,6 @@ const READS: Readonly<Record<Reading, Plan>> = {
   none: "named",
 };
 
-const isInstance = ({ symbolFlags, constructs }: Look): boolean =>
-  flagged(symbolFlags, [CLASS]) && constructs === NONE;
-
 const structured = (look: Look, top: boolean): Plan => {
   if (look.tuple) {
     return "arguments";
@@ -165,10 +159,10 @@ const structured = (look: Look, top: boolean): Plan => {
 };
 
 const plan = (look: Look, top: boolean): Plan => {
-  if (!flagged(look.flags, STRUCTURED)) {
+  if (!look.structured) {
     return "data";
   }
-  if (isInstance(look)) {
+  if (look.classSymbol && look.constructs === NONE) {
     return "class";
   }
   const read = READS[reading(look.origins)];
@@ -180,18 +174,20 @@ const keepFields = <Field>(
   methods: ReadonlyArray<string>,
 ): ReadonlyArray<Field> => (methods.length === NONE ? properties : []);
 
-const partsOf = (flags: number): ReadonlyArray<Part> => {
-  if (flagged(flags, [CLASS])) {
+interface ExportParts {
+  readonly classSymbol: boolean;
+  readonly type: boolean;
+  readonly value: boolean;
+}
+
+const partsOf = ({ classSymbol, type, value }: ExportParts): ReadonlyArray<Part> => {
+  if (classSymbol) {
     return ["type"];
   }
-  const value: ReadonlyArray<Part> = flagged(flags, [VALUE]) ? ["value"] : [];
-  const type: ReadonlyArray<Part> = flagged(flags, [INTERFACE, TYPE_ALIAS]) ? ["type"] : [];
-  return [...value, ...type];
+  const valueParts: ReadonlyArray<Part> = value ? ["value"] : [];
+  const typeParts: ReadonlyArray<Part> = type ? ["type"] : [];
+  return [...valueParts, ...typeParts];
 };
-
-const isAlias = (flags: number): boolean => flagged(flags, [ALIAS]);
-
-const isMethod = (flags: number): boolean => flagged(flags, [METHOD]);
 
 const readsMembers = (bases: ReadonlyArray<Origin>): boolean => reading(bases) === "all";
 
@@ -257,5 +253,5 @@ const problems = ({ roots, top, nested }: Export): ReadonlyArray<string> => [
   ),
 ];
 
-export { declaredHere, isAlias, isMethod, keepFields, partsOf, plan, problems, readsMembers };
+export { declaredHere, hasFlag, keepFields, partsOf, plan, problems, readsMembers };
 export type { Export, Look, Origin, Part, Plan, Shape };

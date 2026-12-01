@@ -43,4 +43,28 @@ export class Chain {
 }
 `;
 
-export { DIAMOND_DEPTH, dataSource, diamondSource };
+const restrictedSource = `type Bytes = Uint8Array;
+export interface Packet { readonly body: Bytes; }
+export const handle = (failure: Error): string => failure.message;
+export class Fault extends Error {}
+`;
+
+const lookalikeSource = `interface Promise {
+  readonly value: number;
+}
+interface ReadonlyMap<A> {
+  readonly get: () => A;
+}
+export const kept = (promise: Promise): number => promise.value;
+export const got = (map: ReadonlyMap<number>): number => 1;
+interface Error {
+  readonly code: number;
+}
+interface Uint8Array {
+  readonly bytes: ReadonlyArray<number>;
+}
+export const local = (failure: Error, bytes: Uint8Array): number =>
+  failure.code + bytes.bytes.length;
+`;
+
+export { DIAMOND_DEPTH, dataSource, diamondSource, lookalikeSource, restrictedSource };
