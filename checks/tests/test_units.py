@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -16,7 +16,7 @@ from checks.core.units import (
     request,
     run,
 )
-from checks.core.values import Inputs, Outcome, Request
+from checks.core.values import Inputs, Outcome, Request, required
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({
@@ -586,7 +586,13 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
         "--project=lint,workflows",
         "--paths=workflows=.github/**,exceptions.toml",
     )
-    texts = FrozenOrderedDict({"listing": listing(files)})
+    texts = FrozenOrderedDict({
+        "listing": listing(files),
+        "tsconfig.json": (
+            '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
+            '"module":"esnext","libReplacement":false}}'
+        ),
+    })
     return FrozenOrderedDict(
         (check, key)
         for kind, *fields in records(run(arguments, Inputs(texts)))
@@ -662,3 +668,83 @@ def test_paths_for_a_check_outside_the_project_checks_are_a_problem() -> None:
 def test_a_record_requires_a_path(record: str) -> None:
     with pytest.raises(ValueError, match="Git index record has no path"):
         _ = parse_record(record)
+
+
+@pytest.mark.parametrize(
+    ("path", "manifest", "patterns"),
+    [
+        ("packages/.internal/package.json", '{"name":"ui"}', ["packages/*"]),
+        ("packages/node_modules/package.json", '{"name":"ui"}', ["packages/*"]),
+        ("packages/ui/package.json", '{"name":"core"}', ["packages/*"]),
+        ("packages/ui/package.json", '{"name":42}', ["packages/*"]),
+        ("packages/ui/package.json", "invalid", ["packages/*"]),
+        ("packages/ui/package.json", '{"name":"ui"}', ["packages/**"]),
+    ],
+)
+def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
+    path: str, manifest: str, patterns: Sequence[str]
+) -> None:
+    texts = FrozenOrderedDict({
+        "package.json": json.dumps({"workspaces": patterns}),
+        "packages/core/package.json": '{"name":"core"}',
+        path: manifest,
+    })
+    index = listing(FrozenOrderedDict((file, "a1") for file in texts))
+    result = run(
+        (
+            "typescript",
+            "commit",
+            "index",
+            "--project=format",
+            "--typescript-format",
+        ),
+        Inputs(texts | {"index": index}),
+    )
+    assert result.status == 0
+    assert tuple(keyed_from(result)) == ("format .",)
+
+
+def measurement_keys(
+    files: Mapping[str, str], *, generated: str = ""
+) -> FrozenOrderedDict[str, str]:
+    arguments = (
+        "typescript",
+        "commit",
+        "listing",
+        "--project=api",
+        "--source-candidate=api",
+        f"--input-key={generated}",
+    )
+    texts = FrozenOrderedDict({
+        "listing": listing(files),
+        "tsconfig.json": (
+            '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
+            '"module":"esnext","libReplacement":false}}'
+        ),
+    })
+    return FrozenOrderedDict(
+        (scope, unit_key)
+        for kind, *fields in records(run(arguments, Inputs(texts)))
+        if kind == "unit"
+        for _, scope, unit_key in (fields,)
+    )
+
+
+def test_an_isolated_test_edit_only_changes_the_full_measurement_key() -> None:
+    files = {"app.ts": "a1", "app.spec.ts": "a2", "tsconfig.json": "a3"}
+    before = measurement_keys(files)
+    after = measurement_keys({**files, "app.spec.ts": "b2"})
+    assert required(before, ".") != required(after, ".")
+    assert required(before, "@sources") == required(after, "@sources")
+
+
+def test_measurement_source_keys_include_test_paths_and_other_inputs() -> None:
+    files = {"app.ts": "a1", "app.spec.ts": "a2", "tsconfig.json": "a3"}
+    before = required(measurement_keys(files), "@sources")
+    after = (
+        measurement_keys({**files, "another.spec.ts": "a4"}),
+        measurement_keys({**files, "app.ts": "b1"}),
+        measurement_keys({**files, "tsconfig.json": "b3"}),
+        measurement_keys(files, generated="new generated output"),
+    )
+    assert all(required(keys, "@sources") != before for keys in after)

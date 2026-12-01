@@ -1,8 +1,9 @@
-import { DIAMOND_DEPTH, dataSource, diamondSource } from "./test/api-sources.ts";
-import { Effect, FileSystem, Path } from "effect";
+import { DIAMOND_DEPTH, dataSource, diamondSource } from "#test/api-sources";
 import { describe, expect, it } from "@effect/vitest";
-import { NodeServices } from "@effect/platform-node";
-import { measure } from "./measure.ts";
+import { Effect } from "effect";
+import { sharedProject } from "#test/project";
+
+const project = sharedProject();
 
 interface Written {
   readonly layer: string;
@@ -23,31 +24,7 @@ const inCore = (name: string, source: string): Written => ({
 });
 
 const judged = (written: ReadonlyArray<Written>): Effect.Effect<ReadonlyArray<string>, unknown> =>
-  Effect.gen(function* write() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const project = yield* fileSystem.makeTempDirectoryScoped();
-    yield* fileSystem.symlink(path.resolve("node_modules"), path.join(project, "node_modules"));
-    yield* fileSystem.writeFileString(
-      path.join(project, "tsconfig.json"),
-      '{ "compilerOptions": { "module": "nodenext", "noEmit": true } }\n',
-    );
-    yield* Effect.forEach(written, (file) => {
-      const target = path.join(project, file.path);
-      return fileSystem
-        .makeDirectory(path.dirname(target), { recursive: true })
-        .pipe(Effect.andThen(fileSystem.writeFileString(target, file.source)));
-    });
-    const map = path.join(project, "layers.json");
-    yield* fileSystem.writeFileString(
-      map,
-      JSON.stringify(
-        written.map(({ layer, path: relative, root }) => ({ folder: root, layer, path: relative })),
-      ),
-    );
-    const lines = yield* measure(project, map);
-    return lines.filter((line) => line.startsWith('{"api":'));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+  Effect.map(project(written), (lines) => lines.filter((line) => line.startsWith('{"api":')));
 
 const reports = (
   written: Written,
@@ -79,6 +56,9 @@ export class Task {
   constructor(run: () => number) {}
 }
 export const made = Task;
+export class Deferred {
+  readonly work: () => void = () => {};
+}
 `,
 );
 
@@ -193,6 +173,7 @@ describe("what a core export reaches that isn't data", () => {
         ["iterated", 5, "reaches `Iterable`"],
         ["Runner", 6, "is a class with methods, `run`, `stop`"],
         ["made", 15, "reaches a function type, `() => number`"],
+        ["Deferred", 16, "reaches a function type, `() => void`"],
       ]),
   );
 });

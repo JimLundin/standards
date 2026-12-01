@@ -1,7 +1,8 @@
-import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "@effect/vitest";
-import { NodeServices } from "@effect/platform-node";
-import { measure } from "./measure.ts";
+import { Effect } from "effect";
+import { sharedProject } from "#test/project";
+
+const project = sharedProject();
 
 interface Placed {
   readonly layer: string;
@@ -14,21 +15,9 @@ const shell = "packages/shell";
 const inShell = (path: string): Placed => ({ layer: "shell", path, root: shell });
 
 const measured = (placed: Placed, source: string): Effect.Effect<ReadonlyArray<string>, unknown> =>
-  Effect.gen(function* write() {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const project = yield* fileSystem.makeTempDirectoryScoped();
-    const file = path.join(project, placed.path);
-    const map = path.join(project, "layers.json");
-    yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fileSystem.writeFileString(file, source);
-    yield* fileSystem.writeFileString(
-      map,
-      JSON.stringify([{ folder: placed.root, layer: placed.layer, path: placed.path }]),
-    );
-    const lines = yield* measure(project, map);
-    return lines.filter((line) => line.startsWith('{"entry"'));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+  Effect.map(project([{ ...placed, source }]), (lines) =>
+    lines.filter((line) => line.startsWith('{"entry"')),
+  );
 
 type Entered = readonly [string, number];
 

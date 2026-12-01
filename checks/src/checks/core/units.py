@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core import suites
+from checks.core import suites, typescript_format
 from checks.core.cargo import (
     Package,
     dependencies,
@@ -14,9 +14,11 @@ from checks.core.cargo import (
     read_metadata,
     workspace,
 )
+from checks.core.decoding import DecodeError, JsonValue, decode_jsonc
 from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
 from checks.core.git_index import File, listing
-from checks.core.sides import OTHER, SIDES, Side, side_of
+from checks.core.package_json import MANIFEST
+from checks.core.sides import OTHER, SIDES, Side, language_of, side_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -32,6 +34,7 @@ lazy from checks.core.shell_data import UnitRecord
 
 VERSION = "1"
 PROJECT = "."
+SOURCE_CANDIDATE = "@sources"
 SHA1_OBJECT_NAME_LENGTH = 40
 PIN = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
 READ_BY_NO_CHECK = FrozenList((
@@ -167,6 +170,18 @@ def project_inputs(
     )
 
 
+def source_candidate_inputs(files: Sequence[File]) -> str:
+    return digest(
+        FrozenList(
+            file.mode + " " + file.path
+            if language_of(file.path) == "typescript"
+            and side_of(file.path) == "tests"
+            else file.blob + " " + file.path
+            for file in files
+        )
+    )
+
+
 def paths_of(
     arguments: Sequence[str],
 ) -> FrozenOrderedDict[str, FrozenList[str]]:
@@ -258,7 +273,121 @@ def described(arguments: Sequence[str], inputs: Inputs) -> FrozenList[Package]:
     return workspace(read_metadata(inputs.texts.get(metadata)))
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+@dataclass(frozen=True, slots=True)
+class Formatting:
+    scopes: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+    owners: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+
+
+def format_scoping(arguments: Sequence[str]) -> bool:
+    return "--typescript-format" in arguments and not option(
+        arguments, "--format-config-key="
+    )
+
+
+def format_inputs(
+    arguments: Sequence[str], files: Sequence[File], inputs: Inputs
+) -> Formatting:
+    if not format_scoping(arguments):
+        return Formatting()
+    scopes = typescript_format.scopes(files, inputs.texts)
+    if not scopes:
+        return Formatting()
+    scripts = FrozenList(
+        file
+        for file in files
+        if typescript_format.independently_formatted(file.path)
+    )
+    owners = FrozenOrderedDict(
+        (file.path, typescript_format.owner(file.path, scopes))
+        for file in scripts
+    )
+    common = fingerprint(
+        FrozenList(file for file in files if file.path not in owners)
+    )
+    fingerprints = FrozenOrderedDict(
+        (
+            scope,
+            digest((
+                "workspace format",
+                common,
+                fingerprint(
+                    FrozenList(
+                        file
+                        for file in scripts
+                        if owners.get(file.path) == scope
+                    )
+                ),
+            )),
+        )
+        for scope in (PROJECT, *scopes)
+        if scope != PROJECT or PROJECT in owners.values()
+    )
+    return Formatting(fingerprints, owners)
+
+
+def project_records(
+    arguments: Sequence[str],
+    context: Context,
+    files: Sequence[File],
+    inputs: Inputs,
+    formatting: Mapping[str, str],
+) -> FrozenList[UnitRecord]:
+    sides = sides_of(arguments)
+    paths = paths_of(arguments)
+    shared = FrozenList(
+        entry.path for entry in named(exceptions_in(inputs).entries)
+    )
+    format_config = option(arguments, "--format-config-key=")
+    return FrozenList((
+        *(
+            (
+                "unit",
+                check,
+                PROJECT,
+                key(
+                    context,
+                    check,
+                    PROJECT,
+                    digest((format_config, fingerprint(files)))
+                    if check == "format" and format_config
+                    else read_by_globs(files, globs)
+                    if (globs := paths.get(check)) is not None
+                    else project_inputs(files, sides.sides.get(check), shared),
+                ),
+            )
+            for check in checks_of(arguments, "--project=")
+            if check != "format" or not formatting
+        ),
+        *(
+            ("unit", "format", scope, key(context, "format", scope, digest))
+            for scope, digest in formatting.items()
+        ),
+    ))
+
+
+def format_manifests(
+    arguments: Sequence[str], inputs: Inputs, listed: str
+) -> FrozenList[str]:
+    if not format_scoping(arguments):
+        return FrozenList()
+    files = listing(text(inputs.texts, listed))
+    if not any(
+        file.path == MANIFEST and file.mode in {"100644", "100755"}
+        for file in files
+    ):
+        return FrozenList()
+    return FrozenList((
+        MANIFEST,
+        *typescript_format.member_manifests(files, inputs.texts.get(MANIFEST)),
+    ))
+
+
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     _, _, listed, *_ = operands(arguments)
     return Request(
         FrozenList((
@@ -267,7 +396,84 @@ def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
             EXCEPTIONS,
             *options(arguments, "--metadata="),
             *options(arguments, "--pins="),
+            *format_manifests(arguments, inputs, listed),
+            *("tsconfig.json",)
+            * bool(options(arguments, "--source-candidate=")),
         ))
+    )
+
+
+REDIRECTED_RESOLUTION = FrozenOrderedSet((
+    "baseUrl",
+    "paths",
+    "plugins",
+    "rootDirs",
+    "typeRoots",
+))
+
+
+def closed_resolution(compiler: JsonValue) -> bool:
+    return (
+        isinstance(compiler, dict)
+        and compiler.get("noResolve") is True
+        and compiler.get("types") == []
+        and compiler.get("module") == "esnext"
+        and compiler.get("libReplacement") is False
+        and not any(name in compiler for name in REDIRECTED_RESOLUTION)
+    )
+
+
+def standalone_config(source: str, files: Sequence[File]) -> bool:
+    try:
+        config = decode_jsonc(source, dict[str, JsonValue])
+    except DecodeError:
+        return False
+    configured = config.get("files")
+    listed = FrozenOrderedSet(file.path for file in files)
+    return (
+        "extends" not in config
+        and "references" not in config
+        and config.get("include", []) == []
+        and isinstance(configured, list)
+        and bool(configured)
+        and all(isinstance(path, str) and path in listed for path in configured)
+        and closed_resolution(config.get("compilerOptions"))
+    )
+
+
+def source_candidates(
+    arguments: Sequence[str],
+    context: Context,
+    files: Sequence[File],
+    config: str,
+) -> FrozenList[UnitRecord]:
+    candidates = checks_of(arguments, "--source-candidate=")
+    if (
+        not candidates
+        or context.language != "typescript"
+        or not standalone_config(config, files)
+        or not any(file.path == "tsconfig.json" for file in files)
+        or any(
+            file.mode not in {"100644", "100755"}
+            or "node_modules" in file.path.split("/")
+            for file in files
+        )
+    ):
+        return FrozenList()
+    projects = checks_of(arguments, "--project=")
+    inputs = digest((
+        option(arguments, "--source-host="),
+        source_candidate_inputs(files),
+    ))
+    return FrozenList(
+        (
+            "unit",
+            check,
+            SOURCE_CANDIDATE,
+            key(context, check, SOURCE_CANDIDATE, inputs),
+        )
+        for check in candidates
+        if check in projects
     )
 
 
@@ -287,12 +493,8 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     files = listing(text(inputs.texts, listed))
     packages = described(arguments, inputs)
+    formatting = format_inputs(arguments, files, inputs)
     sides = sides_of(arguments)
-    paths = paths_of(arguments)
-    stray = paths_problems(arguments)
-    shared = FrozenList(
-        entry.path for entry in named(exceptions_in(inputs).entries)
-    )
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
     loaded = suites.load(
         inputs.texts.get(suites.SUITES),
@@ -310,22 +512,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for suite in loaded.entries
         if (triggers := suites.active(suite, tier))
     )
+    stray = paths_problems(arguments)
     records: FrozenList[UnitRecord] = FrozenList((
-        *(
-            (
-                "unit",
-                check,
-                PROJECT,
-                key(
-                    context,
-                    check,
-                    PROJECT,
-                    read_by_globs(files, globs)
-                    if (globs := paths.get(check)) is not None
-                    else project_inputs(files, sides.sides.get(check), shared),
-                ),
-            )
-            for check in checks_of(arguments, "--project=")
+        *project_records(arguments, context, files, inputs, formatting.scopes),
+        *source_candidates(
+            arguments, context, files, text(inputs.texts, "tsconfig.json")
         ),
         *(
             ("unit", check, name, key(context, check, name, inputs))
@@ -356,6 +547,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             for suite, triggers in chosen
         ),
         *(("package", package.name) for package in packages),
+        *(("package", scope) for scope in formatting.scopes),
+        *(
+            ("format-file", path, scope)
+            for path, scope in formatting.owners.items()
+        ),
         *(("suite", suite.name, suite.command) for suite, _ in chosen),
         *(("problem", problem) for problem in loaded.problems),
         *(("problem", problem) for problem in sides.problems),

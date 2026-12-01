@@ -11,6 +11,7 @@ from checks.core.comments import node_text, typescript_syntax
 from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import TYPESCRIPT_PURITY, Exceptions
 from checks.core.package_json import MANIFEST, load_package_json
+from checks.core.sides import tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -66,12 +67,9 @@ CONTRACTS = FrozenOrderedDict({
     )),
     "effect/rpc": FrozenList(("Rpc", "RpcGroup", "RpcMiddleware", "RpcSchema")),
 })
-TOOLING = FrozenList((
-    "**/*.test.{ts,tsx}",
-    "**/test/**",
-    "**/*.config.{ts,tsx,mts,js,mjs}",
-    "**/vitest.setup.ts",
-))
+TOOLING = FrozenList(("**/*.config.{ts,tsx,mts,js,mjs}", "**/vitest.setup.ts"))
+CODE_EXCLUSIONS = tests_of("typescript") + TOOLING
+LINT_EXCLUSIONS = FrozenList(("**/*.test.{ts,tsx}", "**/test/**", *TOOLING))
 CORE = (
     "the core imports only core packages, Effect's pure data modules and"
     " HTTP API and RPC definitions; another module takes a purity:<module>"
@@ -214,7 +212,7 @@ def alternatives(glob: str) -> FrozenList[str]:
 def tooling(file: str) -> bool:
     return any(
         matches(file, glob)
-        for pattern in TOOLING
+        for pattern in CODE_EXCLUSIONS
         for glob in alternatives(pattern)
     )
 
@@ -345,7 +343,7 @@ def scoped(
 ) -> str:
     anchored_files = json.dumps([f"{root}/{glob}" for glob in files])
     anchored_excluded = json.dumps([
-        f"{root}/{glob}" for glob in (*excluded, *TOOLING)
+        f"{root}/{glob}" for glob in (*excluded, *LINT_EXCLUSIONS)
     ])
     return (
         f'\t\t{{"files": {anchored_files}, "excludeFiles": {anchored_excluded},'

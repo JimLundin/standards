@@ -71,14 +71,59 @@ if [[ -v STANDARDS_TYPESCRIPT_GENERATED ]]; then
 	}
 fi
 
+format_scope=()
+if [ -z "$own" ]; then
+	format_scope=(--typescript-format)
+fi
+
+unit_key_option() {
+	local fingerprint
+	local -a configs=()
+	[ ! -e .oxfmtrc.json ] || configs+=(.oxfmtrc.json)
+	[ ! -e .oxfmtrc.jsonc ] || configs+=(.oxfmtrc.jsonc)
+	((${#configs[@]} > 0)) || return 0
+	fingerprint=$(sha256sum -- "${configs[@]}" | sha256sum) || return 1
+	printf '%s\n' "--format-config-key=${fingerprint%% *}"
+}
+
+source_workspace() {
+	local configs
+	configs=$(find . \( -name .git -o -name node_modules \) -prune -o \( -iname tsconfig.json -o -iname jsconfig.json \) -print) &&
+		[ "$configs" = ./tsconfig.json ]
+}
+
+source_workspace_checked=
+unit_source_available() {
+	if [ -z "$source_workspace_checked" ]; then
+		source_workspace_checked=no
+		if source_workspace; then
+			source_workspace_checked=yes
+		fi
+	fi
+	[ "$source_workspace_checked" = yes ]
+}
+
+source_units=()
+if [ -f tsconfig.json ] &&
+	source_host=$(node -p 'process.platform + "-" + process.arch'); then
+	source_case=sensitive
+	[ ! -e TSCONFIG.JSON ] || source_case=insensitive
+	source_units=(--source-candidate=api,shell,shell-share,entry
+		"--source-host=$source_host:$source_case")
+fi
+
 scan_versions
 units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
-	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume || {
+	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume \
+	"${format_scope[@]}" "${source_units[@]}" || {
 	finish
 	exit "$?"
 }
 
 project=$(pwd)
+cp "$logs/listing" "$logs/measure-listing"
+measure_input_key=$input_key
+measure_standards=$standards_tree
 
 project_files() {
 	local entry path pattern
@@ -103,36 +148,35 @@ if [ -n "$own" ]; then
 	mapfile -d '' -t tracked < <(project_files)
 fi
 
-oxfmt_config=()
-if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
-	oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
-fi
-formatted=()
-while IFS= read -r -d '' file; do
-	case $file in
-	package-lock.json | */package-lock.json | \
-		npm-shrinkwrap.json | */npm-shrinkwrap.json | \
-		pnpm-lock.yaml | */pnpm-lock.yaml | \
-		yarn.lock | */yarn.lock | \
-		bun.lock | */bun.lock | \
-		bun.lockb | */bun.lockb) ;;
-	*) formatted+=("$file") ;;
-	esac
-done < <(project_files)
-
 mapfile -d '' -t scripts < <(project_files '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx')
 
+tool_install() {
+	local tool=$1 pin_key=$2 dependencies=$3 lock lock_hash
+	lock="$standards/$tool-install/package-lock.json"
+	lock_hash=$(sha256sum <"$lock") || return 1
+	install="$(cache_root)/$tool/$pin_key-${lock_hash:0:16}"
+	[ ! -d "$install" ] || return 0
+	(
+		local fresh move_error
+		mkdir -p "${install%/*}" &&
+			fresh=$(mktemp -d "$install.XXXXXX") || return 1
+		trap 'rm -rf -- "$fresh"' EXIT
+		printf '{"name":"standards-%s","private":true,"type":"module","dependencies":%s}\n' \
+			"$tool" "$dependencies" >"$fresh/package.json" &&
+			cp "$lock" "$fresh/package-lock.json" &&
+			npm ci --prefix "$(native "$fresh")" --no-audit --no-fund --loglevel=error || return 1
+		if ! move_error=$(mv -T -n -- "$fresh" "$install" 2>&1) && [ ! -d "$install" ]; then
+			printf '%s\n' "$move_error" >&2
+			return 1
+		fi
+	)
+}
+
 oxlint_install() {
-	local fresh lock=$standards/oxlint-install/package-lock.json
-	install="$(cache_root)/oxlint/${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}-$(sha256sum <"$lock" | cut -c1-16)"
-	[ ! -e "$install/node_modules/oxlint/package.json" ] || return 0
-	mkdir -p "${install%/*}"
-	fresh=$(mktemp -d "$install.XXXXXX")
-	printf '{"name": "standards-oxlint", "private": true, "type": "module", "dependencies": {"oxlint": "%s", "oxlint-tsgolint": "%s", "@cloudflare/oxlint-config": "%s"}}\n' \
-		"${pins[OXLINT]}" "${pins[OXLINT_TSGOLINT]}" "${pins[CLOUDFLARE_OXLINT_CONFIG]}" >"$fresh/package.json"
-	cp "$lock" "$fresh/package-lock.json"
-	npm ci --prefix "$(native "$fresh")" --no-audit --no-fund --loglevel=error || return 1
-	if [ -e "$install" ]; then rm -rf "$fresh"; else mv "$fresh" "$install"; fi
+	local dependencies
+	printf -v dependencies '{"oxlint":"%s","oxlint-tsgolint":"%s","@cloudflare/oxlint-config":"%s"}' \
+		"${pins[OXLINT]}" "${pins[OXLINT_TSGOLINT]}" "${pins[CLOUDFLARE_OXLINT_CONFIG]}"
+	tool_install oxlint "${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}" "$dependencies"
 }
 
 oxlint() {
@@ -205,10 +249,59 @@ oxlint_policy() {
 		"--resolved=typescript/oxlint.config.ts=$(native "$standard")"
 }
 
+format_files() {
+	local file
+	while IFS= read -r -d '' file; do
+		case $file in
+		package-lock.json | */package-lock.json | \
+			npm-shrinkwrap.json | */npm-shrinkwrap.json | \
+			pnpm-lock.yaml | */pnpm-lock.yaml | \
+			yarn.lock | */yarn.lock | \
+			bun.lock | */bun.lock | \
+			bun.lockb | */bun.lockb) ;;
+		*) printf '%s\0' "$file" ;;
+		esac
+	done < <(project_files)
+}
+
 oxfmt_format() {
-	((${#formatted[@]} > 0)) || return 0
-	npx -y "oxfmt@${pins[OXFMT]}" --check --no-error-on-unmatched-pattern \
-		"${oxfmt_config[@]}" "${formatted[@]}"
+	(($# > 0)) || return 0
+	local install dependencies
+	local -a oxfmt_config=()
+	if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
+		oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
+	fi
+	printf -v dependencies '{"oxfmt":"%s"}' "${pins[OXFMT]}"
+	tool_install oxfmt "${pins[OXFMT]}" "$dependencies" || return 1
+	node "$(native "$install/node_modules/oxfmt/bin/oxfmt")" --check --no-error-on-unmatched-pattern \
+		"${oxfmt_config[@]}" "$@"
+}
+
+oxfmt_selected() {
+	local file index owner
+	local -a files=() paths=() scopes=()
+	local -A owners=() wanted=()
+	mapfile -d '' -t paths <"$logs/units/format-files"
+	mapfile -d '' -t scopes <"$logs/units/format-scopes"
+	for index in "${!paths[@]}"; do
+		owners["${paths[index]}"]=${scopes[index]}
+	done
+	for owner in "${selected[@]}"; do
+		wanted["$owner"]=1
+	done
+	while IFS= read -r -d '' file; do
+		owner=${owners["$file"]:-}
+		if [ -z "$owner" ] || [ -n "${wanted["$owner"]:-}" ]; then
+			files+=("$file")
+		fi
+	done < <(format_files)
+	oxfmt_format "${files[@]}"
+}
+
+oxfmt_project() {
+	local -a files=()
+	mapfile -d '' -t files < <(format_files)
+	oxfmt_format "${files[@]}"
 }
 
 cached_output() {
@@ -226,29 +319,68 @@ cached_output() {
 	return "$result"
 }
 
+measure_inputs_unchanged() {
+	[ "$input_key" = "$measure_input_key" ] &&
+		[ "$standards_tree" = "$measure_standards" ] &&
+		cmp -s "$logs/measure-listing" "$logs/listing" &&
+		return 0
+	echo "measurement inputs changed since the check began; rerun the check" >&2
+	return 1
+}
+
 layer_map() {
-	cached_output "$logs/layers.json" checks typescript-layers --code "${scripts[@]}"
+	measure_inputs_unchanged &&
+		cached_output "$logs/layers.json" checks typescript-layers --code "${scripts[@]}"
+}
+
+measure_run() {
+	local -a proof=()
+	if [ -n "${keys["api @sources"]:-}" ] && unit_source_available &&
+		checks sides "$(native "$logs/measure-listing")" typescript >"$logs/measure-sides.json" &&
+		checks shell-project sides "$(native "$logs/measure-sides.json")" "$(native "$logs/measure-sides")" &&
+		[ -s "$logs/measure-sides/tests" ]; then
+		project_files >"$logs/measure-sides/listed"
+		proof=("$(native "$logs/measure-sides/tests")")
+	fi
+	typescript-measure . "$(native "$logs/layers.json")" "${proof[@]}"
+}
+
+unit_source_proof() {
+	[ -f "$logs/measure-sides/tests.outside-program" ] &&
+		[ "$input_key" = "$measure_input_key" ] &&
+		[ "$standards_tree" = "$measure_standards" ] &&
+		cmp -s "$logs/listing" "$logs/measure-listing" &&
+		source_workspace
 }
 
 measured() {
 	layer_map || return
-	cached_output "$logs/measure.jsonl" typescript-measure . "$(native "$logs/layers.json")"
+	cached_output "$logs/measure.jsonl" measure_run &&
+		measure_inputs_unchanged
 }
 
 api() {
-	measured && checks typescript-api "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-api "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 shell() {
-	measured && checks typescript-shell "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-shell "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 shell_share() {
-	measured && checks typescript-shell-share "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-shell-share "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
 }
 
 entry() {
-	measured && checks typescript-entry "$(native "$logs/measure.jsonl")"
+	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
+}
+
+effect_types() {
+	local install dependencies
+	printf -v dependencies '{"@effect/tsgo":"%s","typescript":"%s"}' "${pins[EFFECT_TSGO]}" "${pins[TYPESCRIPT]}"
+	tool_install effect-tsgo "${pins[EFFECT_TSGO]}-${pins[TYPESCRIPT]}" "$dependencies" || return 1
+	node "$(native "$install/node_modules/@effect/tsgo/dist/effect-tsgo.cjs")" \
+		"tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
 }
 
 exceptions_unit oxlint_policy
@@ -256,27 +388,31 @@ workflows_unit
 docs_unit doc-links
 docs_unit glossary
 mode_unit
-unit format "last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'" \
-	oxfmt_format
+format_summary="last 'Format issues found in above [0-9]+ files?|All matched files use the correct format|No files found'"
+if [ -n "$keyed" ] && ((${#members[@]} > 0)); then
+	batch format "$format_summary" oxfmt_selected "${members[@]}"
+else
+	unit format "$format_summary" oxfmt_project
+fi
 unit lint "count '\[(Error|Warning)/' problems" \
 	oxlint_lint
-if [ -f tsconfig.json ]; then
 
+if [ -f tsconfig.json ]; then
 	printf '{"extends": ["%s", "%s"], "compilerOptions": {"typeRoots": ["%s"]}}\n' \
 		"$(native "$project/tsconfig.json")" \
 		"$(native "$standards/tsconfig.base.json")" \
 		"$(native "$project/node_modules/@types")" >"$logs/tsconfig.json"
-	unit types "count 'error TS' errors" \
-		npx -y -p "@effect/tsgo@${pins[EFFECT_TSGO]}" \
-		effect-tsgo "tsc@${pins[TYPESCRIPT]}" -p "$(native "$logs/tsconfig.json")"
+	unit types "count 'error TS' errors" effect_types
 fi
 
 knip_written() {
-	local config
+	local config install dependencies
+	printf -v dependencies '{"knip":"%s"}' "${pins[KNIP]}"
+	tool_install knip "${pins[KNIP]}" "$dependencies" || return 1
 	mkdir -p node_modules/.cache/standards
 	config=$(checks knip-config "$1") || return 1
 	shift
-	npx -y -p "node@${pins[NODE]}" -p "knip@${pins[KNIP]}" knip --no-progress \
+	node "$(native "$install/node_modules/knip/bin/knip.js")" --no-progress \
 		"$@" --config "$(native "$config")"
 }
 
@@ -324,6 +460,15 @@ vitest_run() {
 	npx --no-install vitest run ${vitest_config:+--config="$vitest_config"} "$@"
 }
 
+vitest_summary() {
+	local counts slowest=
+	counts=$(last 'Tests +[0-9]+ [a-z]+( \| [0-9]+ [a-z]+)*' "$1")
+	if [ "$outcome" != FAIL ]; then
+		slowest=$(plain "$1" | sed -nE 's/^ *✓ (.+) ([0-9]+ms)$/\2 \1/p' | slowest_ten)
+	fi
+	echo "${counts}${slowest:+; slowest tests: $slowest}"
+}
+
 if [ -f package.json ] && at_least step; then
 	test_check=test
 	mode=fast
@@ -332,7 +477,7 @@ if [ -f package.json ] && at_least step; then
 		mode=full
 	fi
 	if dry || [ -e node_modules/vitest ]; then
-		unit "$test_check" "last 'Tests +[0-9]+ [a-z]+( \| [0-9]+ [a-z]+)*'" \
+		unit "$test_check" vitest_summary \
 			vitest_run --mode "$mode" --reporter=verbose
 	else
 		reported skipped "$test_check" "vitest not installed" "install it with npm install -D vitest"

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { findings } from "./oxlint.ts";
+import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/no-plain-class": "error" } as const;
+const check = lintCases(rules);
 const finding = "standards(no-plain-class)";
 
 const plain = `export class Counter {}
@@ -39,32 +39,37 @@ export class Logger extends Effect.Service<Logger>()("Logger", {}) {}
 `;
 
 describe("no-plain-class", () => {
-  it.effect("reports a plain class and a class extending a local class", () =>
-    Effect.map(findings(rules, plain), (found) => {
+  it.effect(
+    "reports a plain class and a class extending a local class",
+    check(plain, (found) => {
       expect(found).toStrictEqual([`1 ${finding}`, `2 ${finding}`, `3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it.effect("reports a class extending a lookalike not imported from effect", () =>
-    Effect.map(findings(rules, lookalike), (found) => {
+  it.effect(
+    "reports a class extending a lookalike not imported from effect",
+    check(lookalike, (found) => {
       expect(found).toStrictEqual([`3 ${finding}`, `4 ${finding}`]);
     }),
   );
 
-  it.effect("doesn't report a class extending each allowed Effect base", () =>
-    Effect.map(findings(rules, allowed), (found) => {
+  it.effect(
+    "doesn't report a class extending each allowed Effect base",
+    check(allowed, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it.effect("resolves an aliased or namespace import from effect", () =>
-    Effect.map(findings(rules, renamed), (found) => {
+  it.effect(
+    "resolves an aliased or namespace import from effect",
+    check(renamed, (found) => {
       expect(found).toStrictEqual([]);
     }),
   );
 
-  it.effect("reports a class extending an Effect constructor not allowed", () =>
-    Effect.map(findings(rules, unlisted), (found) => {
+  it.effect(
+    "reports a class extending an Effect constructor not allowed",
+    check(unlisted, (found) => {
       expect(found).toStrictEqual([`3 ${finding}`, `4 ${finding}`]);
     }),
   );

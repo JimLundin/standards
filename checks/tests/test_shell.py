@@ -35,9 +35,12 @@ def test_tools_dispatch_to_each_tool() -> None:
     assert tuple(TOOLS) == (
         "clippy-config",
         "core-libraries",
+        "doc-links",
+        "glossary",
         "immutability",
         "knip-config",
         "knip-stale",
+        "mode",
         "passed",
         "policy",
         "purity",
@@ -228,6 +231,7 @@ def test_shell_projects_units_without_joining_fields(
         json.dumps([
             ("unit", "lint", scope, "abc"),
             ("package", scope),
+            ("format-file", f"{scope}/main.ts", scope),
             ("unit", "suite", "demo", "xyz"),
             ("suite", "demo", command),
             ("problem", "first line\nsecond line"),
@@ -241,6 +245,10 @@ def test_shell_projects_units_without_joining_fields(
     assert (project / "scopes").read_bytes() == f"{scope}\0demo\0".encode()
     assert (project / "keys").read_bytes() == b"abc\0xyz\0"
     assert (project / "packages").read_bytes() == f"{scope}\0".encode()
+    assert (
+        project / "format-files"
+    ).read_bytes() == f"{scope}/main.ts\0".encode()
+    assert (project / "format-scopes").read_bytes() == f"{scope}\0".encode()
     assert (project / "suite-names").read_bytes() == b"demo\0"
     assert (project / "suite-commands").read_bytes() == f"{command}\0".encode()
     assert (project / "problems").read_bytes() == b"first line\nsecond line\0"
