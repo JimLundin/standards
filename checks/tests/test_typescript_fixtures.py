@@ -1593,6 +1593,27 @@ def test_a_node_import_fails_lint_in_source_config_and_test_files(
         assert path in findings, path
 
 
+def test_a_core_purity_exception_cannot_allow_a_node_import(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/read.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: NODE_IMPORTS[path].replace("node:fs", "fs"),
+            "exceptions.toml": (
+                f'[[exception]]\npath = "{path}"\nrule = "purity:fs"\n'
+                'reason = "a fixture"\n'
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "import(no-nodejs-modules)" in lint.findings
+    assert path in lint.findings
+
+
 def importing(module: str) -> str:
     return f'import {{ greet }} from "{module}";\n\nexport const greeting = greet;\n'
 
@@ -2214,6 +2235,12 @@ def test_a_second_entry_point_fails_entry_naming_each(
 
 # Each kind of export the core's API may not have, the class's through an alias.
 UNDATA = FrozenOrderedDict({
+    "packages/core/src/payload.ts": (
+        "export interface Payload {\n"
+        "\treadonly bytes: Uint8Array;\n"
+        "\treadonly cause: Error;\n"
+        "}\n"
+    ),
     "packages/core/src/callback.ts": (
         "export const applied = (f: (n: number) => number): number => f(1);\n"
     ),
@@ -2253,11 +2280,13 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     run = fixtures.check("commit", unit="api", files=UNDATA)
     api = required(run.units, "api")
     assert api.outcome == "FAIL"
-    assert "Found 5 issues" in api.summary
+    assert "Found 7 issues" in api.summary
     for path in UNDATA:
         assert path in api.findings, path
     assert "`promised` reaches `Promise`" in api.findings
     assert "`one` reaches `Effect.Effect`" in api.findings
+    assert "`Payload` reaches `Uint8Array`" in api.findings
+    assert "`Payload` reaches `Error`" in api.findings
     excepted = fixtures.check(
         "commit", files={**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)}
     )
