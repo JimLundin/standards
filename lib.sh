@@ -695,6 +695,9 @@ actionlint_run() {
 		-format '{{range $err := .}}{{json $err}}\n{{end}}' \
 		"${workflow_files[@]}" >"$logs/actionlint.jsonl" || status=$?
 	((status <= 1)) || return "$status"
+	if ((status == 1)) && [ ! -s "$logs/actionlint.jsonl" ]; then
+		return "$status"
+	fi
 	checks workflows <"$logs/actionlint.jsonl"
 }
 
