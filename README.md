@@ -8,13 +8,13 @@ Each config file can be copied to its usual place in a project, and the scripts 
 
 ## Serialized data
 
-Every language uses a declared type for data it stores or exchanges. JSON is the minimum format for a protocol the project owns. Encode the declared fields with a serializer. Decode each payload at the boundary and reject malformed data, missing required fields and values of the wrong type before passing it to the application. A schema-based format such as Protocol Buffers also meets this standard.
+Every language uses a declared type for data it stores or exchanges. JSON is the minimum format for a protocol the project owns. Encode the declared fields with a serializer. Decode each incoming payload and reject malformed data, missing required fields and values of the wrong type before passing it to the application. A schema-based format such as Protocol Buffers also meets this standard.
 
-For example, send `{"path":"logs/a:b","line":12}` as a record with a string path and an integer line. Joining those fields with a colon loses the boundary when the path contains a colon. A reader of a format another tool specifies validates the fields it consumes against that tool's contract.
+For example, send `{"path":"logs/a:b","line":12}` as a record with a string path and an integer line. Joining those fields with a colon makes it impossible to tell where the path ends when it contains a colon. A reader of a format another tool specifies validates the fields it consumes against that tool's contract.
 
 At commit, the Python lint rejects raw decoders such as `json.loads`. Use a schema decoder such as Pydantic with strict field types. In Rust, serialize and deserialize a declared Serde type. The Rust gate rejects `serde_json::Value` and `json!`. In TypeScript and JavaScript, `standards/no-untyped-json` reports raw JSON parsing, known Fetch body readers, and common untyped YAML, JSON5, V8 and CSV decoders. Read the response as text and decode it with Effect Schema's `Schema.fromJsonString`.
 
-The `record-format` check flags direct file reads and writes that split or join fields with literal delimiters. A boundary that must read an external tool's delimiter-separated format can name that contract in a file-scoped `record-format` exception.
+The `record-format` check flags direct file reads and writes that split or join fields with literal delimiters. A reader that must handle an external tool's delimiter-separated format can name that contract in a file-scoped `record-format` exception.
 
 ## Running the checks
 
@@ -24,7 +24,7 @@ rust/check.sh …
 typescript/check.sh …
 ```
 
-- `commit`, the default, runs the exceptions, workflows, doc links, script modes, format, lint, type and structure checks.
+- `commit`, the default, runs the exceptions, workflows, doc links, glossary, script modes, format, lint, type and structure checks.
 - `step` adds the tests, and in TypeScript the dead-code check of the tests.
 - `release` adds mutation testing, thorough property tests, slow and ignored tests with their coverage, one unit, duplication and volume.
 
@@ -36,7 +36,7 @@ A unit that can't run, such as one whose tool isn't installed, is skipped; in CI
 
 `--verify` runs nothing: it takes every unit key of the tier and fails each unit without a recorded pass, naming its scope and key. A queue runs it on the commit it is about to land.
 
-For each scope of a unit without a recorded pass, `--verify` also prints a line `missing <scope> <unit> <key>` to stdout, its fields split by single spaces and the key `-` where the scope has none. A queue reads these lines and no others, so they are the interface; the `FAIL` lines beside them are for people and may change.
+For each scope of a unit without a recorded pass, `--verify` also prints a line `missing <scope> <unit> <key>` to stdout, its fields split by single spaces and the key `-` where the scope has none. A queue reads these lines and no others, so they are the contract; the `FAIL` lines beside them are for people and may change.
 
 The composite action at `.github/actions/verify-tier` verifies a clean checkout of the requested commit. It uses `--verify-plan`, which returns 0 for a proven tier, 1 for missing passes and 2 for a verifier error. The action returns the names of the missing checks and suites for `--checks` and `--suites`. An empty selection runs none of that kind. After the selected units run, call the action with `require-passes: "true"` to verify the whole tier.
 
@@ -79,7 +79,7 @@ The process and git helpers return a `CompletedProcess[str]` with captured stdou
 
 A tier runs as units, each a check over a scope:
 
-- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, doc links, script modes, format, shell share and release checks of the whole project;
+- in Rust, the lint, `no_std` core, API, shell and test checks of each package, and the exceptions, workflows, doc links, glossary, script modes, format, shell share and release checks of the whole project;
 - in Python and TypeScript, each check of the project, where dead code is two units, `unused` and `unused-tests`: in Python over the source files and over the test files, and in TypeScript knip's production run at `commit` and its default run at `step`;
 - each suite in `checks.toml`.
 
@@ -88,6 +88,8 @@ A tier runs as units, each a check over a scope:
 The `doc-links` unit runs at `commit` and above in every language. It checks relative links in the selected project's Markdown. A link can point to a file or directory elsewhere in the same Git worktree. A fragment on a Markdown file must match a heading anchor.
 
 The `mode` unit runs at `commit` and above in every language. It checks the whole Git worktree, including scripts outside a selected package. A tracked file whose content begins with `#!/` must have mode `100755` in the index and an execute bit in the working tree. With `core.fileMode=false`, the unit checks the index. Run the command in the finding from the repository root. If a script must keep its shebang and run only through an interpreter, add a `mode` exception to the repository root's `exceptions.toml`.
+
+The `glossary` unit runs at `commit` and above in every language. It uses the project's `GLOSSARY.md`, or the nearest ancestor glossary in the Git worktree. Write `_Avoid_:` below a `**Term**:` entry or term heading and list the synonyms separated by commas. The unit reports each synonym it finds in Markdown prose or SVG text, with the file, line and preferred term. It matches whole words and phrases regardless of case. Code, link destinations and the glossary's own `_Avoid_` lines are skipped.
 
 The standard decides which files are tests, in `checks.core.sides`. In every language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python, `tests.rs` or `*_tests.rs` in Rust and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`), Rust file (`.rs`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
 
@@ -185,7 +187,7 @@ Access mapping and sequence elements through named fields, unpacking, iteration 
 
 **UI.** By ADR 0002 every effect of a `ui` package runs in an atom of `effect/reactivity`, over the services of `@effect/platform-browser`, and its components only read atoms, as with `useAtomValue` of `@effect/atom-react`; `useState` stays for transient view state. Each `ui` package's import override also bans `useEffect` and `useLayoutEffect` of `react`, and a second override bans the globals `window`, `document` and `localStorage`, the same read off `globalThis`, and `useEffect` and `useLayoutEffect` read off a `React` default or namespace import, beside the bans of every layer, which it extends, since an override replaces a rule's options. The app's entry point, which mounts it with `createRoot` on the document, takes a `lint/eslint/no-restricted-globals` exception.
 
-**Data-only API.** The core's API carries only data, as Rust's `api` check holds a library's: every export of a core file, read by the type checker so that no alias, interface or generic argument hides it, takes and returns only readonly records, arrays, tuples, `ReadonlyMap` and `ReadonlySet`, primitives, and the types of Effect's `Schema`, `Data`, `Option` and `Result` modules and of the HTTP API and RPC definitions, whose type arguments are held to the same terms. It may not reach a function type, `Promise`, `Iterable`, `Iterator`, an async iterable or a generator, a type of Effect's `Effect`, `Stream`, `Layer` or `Context` modules, or a class with methods other than a `Schema` or `Data` class; an exported function's own signature is the export, and only its parameters and returns are judged. The `api` unit runs `typescript-measure` over the layer map of the project's code and fails on each such thing an export reaches, at the line of the export. An export is judged in the file that declares it, so a re-export of another of the project's files is judged there, and one of a dependency where it's re-exported. A file that needs more takes an `api` exception.
+**Data-only API.** The core's API carries only data, as Rust's `api` check holds a library's: every export of a core file, read by the type checker so that no alias, `interface` or generic argument hides it, takes and returns only readonly records, arrays, tuples, `ReadonlyMap` and `ReadonlySet`, primitives, and the types of Effect's `Schema`, `Data`, `Option` and `Result` modules and of the HTTP API and RPC definitions, whose type arguments are held to the same terms. It may not reach a function type, `Promise`, `Iterable`, `Iterator`, an async iterable or a generator, a type of Effect's `Effect`, `Stream`, `Layer` or `Context` modules, or a class with methods other than a `Schema` or `Data` class; an exported function's own signature is the export, and only its parameters and returns are judged. The `api` unit runs `typescript-measure` over the layer map of the project's code and fails on each such thing an export reaches, at the line of the export. An export is judged in the file that declares it, so a re-export of another of the project's files is judged there, and one of a dependency where it's re-exported. A file that needs more takes an `api` exception.
 
 **Thin shell and thin components.** These are Rust's numbers: no function or component of a `shell` or `ui` package may make more than 2 decisions, and once a project makes 20 decisions, the shell and the UI together may make at most 25% of them; logic beyond them moves to core functions, and for the UI to core view models. The `shell` and `shell-share` units run `typescript-measure` over the layer map of the project's code, which `checks typescript-layers --code` writes without its tests and tool configs, and judge its records with `rust_shell`'s findings and share, taking the shell's side from each record's `layer` and naming a function of a `ui` package a component. `checks` reads the records of `typescript-measure` in one place, `typescript_measure`, for the `shell`, `shell-share`, `entry` and `api` units. A file takes a `shell` exception for the first rule and `package.json` for the second; `shell-share`, like Rust's, is a unit of the whole project. Mutation testing skips shell and UI files and paths covered by `mutation` exceptions. The `mutation` unit fails when the layer map cannot be written. When it has paths to skip, it gives Stryker a config that loads the selected JSON or JavaScript config and appends negations to the configured or default `mutate` array.
 

@@ -4,5 +4,5 @@ TypeScript gains a third layer, `ui`, for React packages: it imports the core an
 
 ## Options rejected
 
-- Leaving UI out of the standard: every project that follows it ships a React frontend, so that would exempt most of its TypeScript.
+- Leaving UI out of the standard: every project that follows it ships a React UI, so that would exempt most of its TypeScript.
 - Treating UI as shell: the shell's runtime is Node's, and the UI's state and effects need React's lifecycle, which atoms bridge.
