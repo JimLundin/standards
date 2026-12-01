@@ -118,7 +118,10 @@ def test_an_exception_drops_the_findings_in_its_paths() -> None:
 
 def test_an_exception_for_another_rule_drops_nothing() -> None:
     sources = {"a.py": WRAPPER}
-    assert findings(sources, entry("a.py", "STR002")) == (f"a.py:1:1: {WRAPS}",)
+    assert findings(sources, entry("a.py", "STR002")) == (
+        f"a.py:1:1: {WRAPS}",
+        "exceptions.toml (a.py, STR002): matches no finding; fix: remove the entry",
+    )
 
 
 ELIF_CHAIN = """\
@@ -248,3 +251,13 @@ def test_a_wrapper_exception_only_covers_its_named_function() -> None:
     assert findings({"a.py": source}, entry("a.py", "STR001:f")) == (
         "a.py:4:1: STR001 `sibling` adds no behaviour; inline it",
     )
+
+
+def test_completed_structure_reports_stale_exceptions() -> None:
+    entries = entry("*.py", "STR001") + entry("a.py", "STR001:f")
+    assert findings({"a.py": WRAPPER, "b.py": TARGET}, entries) == ()
+    found = findings({"a.py": TARGET, "b.py": TARGET}, entries)
+    assert len(found) == 2
+    assert any("exceptions.toml (*.py, STR001)" in line for line in found)
+    assert any("exceptions.toml (a.py, STR001:f)" in line for line in found)
+    assert findings({"a.py": TARGET, "b.py": TARGET}) == ()

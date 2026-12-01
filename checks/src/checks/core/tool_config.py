@@ -22,7 +22,10 @@ from checks.core.exceptions import (
 )
 from checks.core.package_json import load_package_json
 from checks.core.pyproject import load_pyproject
+from checks.core.python_source import stale_lines
 from checks.core.sides import SIDES, collected, side_of, tests_of
+from checks.core.stale import Finding as ExceptionFinding
+from checks.core.stale import stale_issues
 from checks.core.typescript_measure import entries, records
 from checks.core.values import (
     Inputs,
@@ -31,10 +34,12 @@ from checks.core.values import (
     absolute,
     listing,
     matches,
+    normalized,
     operands,
     option,
     posix,
     required,
+    summarized,
     text,
 )
 
@@ -49,11 +54,16 @@ TEST_IGNORES = FrozenList((
 ))
 
 
-def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
+def ruff_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
         (glob, TEST_IGNORES) for glob in tests_of("python")
     )
-    for entry in exceptions_in(inputs).entries:
+    entries = (
+        ()
+        if "--without-exceptions" in arguments
+        else exceptions_in(inputs).entries
+    )
+    for entry in entries:
         if kind("python", entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
             rules |= {entry.path: FrozenList((*known, entry.rule))}
@@ -62,6 +72,54 @@ def ruff_config(_: Sequence[str], inputs: Inputs) -> Outcome:
         for path, names in rules.items()
     )
     return listing((f"lint.extend-per-file-ignores = {{{pairs}}}",))
+
+
+class RuffFinding(TypedDict):
+    code: str | None
+    name: str | None
+    filename: str
+
+
+def ruff_stale_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    files, *_ = arguments
+    return Request(FrozenList((EXCEPTIONS, files)), stdin=True)
+
+
+def ruff_path(path: str, cwd: str) -> str:
+    return normalized(absolute(path, cwd)).removeprefix(f"{normalized(cwd)}/")
+
+
+def ruff_stale(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    listing_path, *tracked = arguments
+    scanned = FrozenOrderedSet(
+        ruff_path(path, inputs.cwd)
+        for path in required(inputs.texts, listing_path).splitlines()
+    )
+    found = decode_json(inputs.stdin, list[RuffFinding])
+    invalid = FrozenOrderedSet(
+        ruff_path(item.get("filename"), inputs.cwd)
+        for item in found
+        if item.get("code") in {None, "invalid-syntax"}
+    )
+    checked = FrozenList(path for path in scanned if path not in invalid)
+    unchecked = FrozenList(
+        path for path in (*tracked, *invalid) if path not in checked
+    )
+    exceptions = exceptions_in(inputs)
+    selectors = FrozenOrderedSet(
+        entry.rule
+        for entry in exceptions.entries
+        if kind("python", entry.rule) == "ruff"
+    )
+    evidence = FrozenList(
+        ExceptionFinding(ruff_path(item.get("filename"), inputs.cwd), rule)
+        for item in found
+        if (code := item.get("code")) and code != "invalid-syntax"
+        for rule in selectors
+        if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
+    )
+    stale = stale_lines("ruff", checked, exceptions, evidence, unchecked)
+    return summarized(stale) if stale else Outcome()
 
 
 def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
@@ -195,18 +253,91 @@ def module_files(module: str) -> FrozenList[str]:
     )
 
 
-def filter_mutmut(_: Sequence[str], inputs: Inputs) -> Outcome:
+@dataclass(frozen=True, slots=True)
+class MutmutMetadata:
+    exit_code_by_key: Mapping[str, int | None]
+
+
+def mutant_metadata(path: str) -> str:
+    return f"mutants/{path}.meta"
+
+
+def filter_mutmut_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    report = option(arguments, "--run-log=")
+    return Request(
+        FrozenList((
+            EXCEPTIONS,
+            *filter(None, (report,)),
+            *map(mutant_metadata, operands(arguments)),
+        )),
+        stdin=True,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MutmutResult:
+    line: str
+    paths: FrozenList[str]
+    incomplete: bool
+
+
+def mutant_result(line: str, paths: Mapping[str, str]) -> MutmutResult:
+    key, _, status = line.strip().partition(": ")
+    file = paths.get(key)
+    module, _, _ = key.rpartition(".")
+    owned = FrozenList((file,)) if file else module_files(module)
+    incomplete = status in {
+        "not checked",
+        "check was interrupted by user",
+        "skipped",
+    }
+    return MutmutResult(line, owned, incomplete)
+
+
+def filter_mutmut(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
+    paths = operands(arguments)
+    metadata = FrozenOrderedDict(
+        (path, decode_json(data, MutmutMetadata).exit_code_by_key)
+        for path in paths
+        if (data := inputs.texts.get(mutant_metadata(path))) is not None
+    )
+    by_key = FrozenOrderedDict(
+        (key, path) for path, keys in metadata.items() for key in keys
+    )
+    found = FrozenList(
+        mutant_result(line, by_key) for line in inputs.stdin.splitlines()
+    )
+    kept = FrozenList(
+        result.line
+        for result in found
+        if not any(exceptions.covers(MUTATION, file) for file in result.paths)
+    )
+    run_log = text(inputs.texts, option(arguments, "--run-log="))
+    unchecked = FrozenList((
+        *(
+            path
+            for path in paths
+            if path not in metadata
+            or f"Unsupported syntax in {path} (" in run_log
+        ),
+        *(
+            path
+            for result in found
+            if result.incomplete
+            for path in result.paths
+        ),
+    ))
+    evidence = FrozenList(
+        ExceptionFinding(path, MUTATION)
+        for result in found
+        if not result.incomplete
+        for path in result.paths
+    )
     return listing(
-        FrozenList(
-            line
-            for line in inputs.stdin.splitlines()
-            if not any(
-                exceptions.covers(MUTATION, file)
-                for file in module_files(
-                    next(iter(line.strip().rsplit(".", 1)))
-                )
-            )
+        kept
+        + stale_lines(
+            MUTATION, FrozenList(metadata), exceptions, evidence, unchecked
         )
     )
 
@@ -371,19 +502,51 @@ def stale(
     )
 
 
-def filter_vulture(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    entries = exceptions_in(inputs).entries
-    findings = FrozenList(
-        finding_of(line, inputs.texts) for line in inputs.stdin.splitlines()
+def vulture_findings(
+    lines: Sequence[str], inputs: Inputs
+) -> FrozenList[Finding]:
+    return FrozenList(
+        finding
+        for line in lines
+        if not run_by_pytest(finding := finding_of(line, inputs.texts))
     )
+
+
+def filter_vulture(
+    arguments: Sequence[str], inputs: Inputs, other: Sequence[str] | None = None
+) -> Outcome:
+    entries = exceptions_in(inputs).entries
+    findings = vulture_findings(inputs.stdin.splitlines(), inputs)
+    complete = findings + vulture_findings(other or (), inputs)
     kept = FrozenList(
         finding.line
         for finding in findings
-        if not run_by_pytest(finding)
-        and not any(drops(entry, finding) for entry in entries)
+        if not any(drops(entry, finding) for entry in entries)
+    )
+    side = SIDES.get(option(arguments, "--side="))
+    paths = FrozenList(posix(path) for path in operands(arguments))
+    checked = FrozenList(path for path in paths if side_of(path) == side)
+    unchecked = FrozenList(
+        path for path in paths if side_of(path) != side and other is None
+    )
+    broad = FrozenList(
+        entry
+        for entry in entries
+        if entry.rule == UNUSED
+        and not entry.names
+        and any(matches(path, entry.path) for path in checked)
+    )
+    stale_broad = stale_issues(
+        broad,
+        FrozenList(
+            ExceptionFinding(finding.file, UNUSED, finding.item)
+            for finding in complete
+        ),
+        unchecked,
     )
     return listing(
         kept
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale_broad)
         + FrozenList(
             line
             for entry in named(entries)
@@ -566,11 +729,12 @@ type Step[T] = Callable[[Sequence[str], Inputs], T]
 COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
     FrozenOrderedDict({
         "ruff-config": (exceptions_only, ruff_config),
+        "ruff-stale": (ruff_stale_request, ruff_stale),
         "basedpyright-config": (named_config, basedpyright_config),
         "installed-version": (named_config, installed_version),
         "globs": (exceptions_only, globs),
         "oxlint-config": (oxlint_request, oxlint_config),
-        "filter-mutmut": (with_stdin, filter_mutmut),
+        "filter-mutmut": (filter_mutmut_request, filter_mutmut),
         "filter-vulture": (filter_vulture_request, filter_vulture),
         "stryker-mutate": (with_named, stryker_mutate),
         "stryker-config": (with_named, stryker_config),

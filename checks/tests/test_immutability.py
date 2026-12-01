@@ -4,7 +4,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.immutability import run
 from checks.core.python_source import request
 from checks.core.values import Inputs, Request
-from tests.helpers import assert_findings_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, entry
 
 MUTABLE = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
@@ -22,7 +22,9 @@ def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
     outcome = run(("m.py",), Inputs(texts))
-    assert_findings_name_the_fix(outcome)
+    assert_lines_name_the_fix(
+        line for line in outcome.lines[:-1] if line.startswith("m.py:")
+    )
     return FrozenList(line.removeprefix("m.py:") for line in outcome.lines[:-1])
 
 
@@ -256,14 +258,7 @@ def test_an_exception_covers_its_rule_in_matching_paths() -> None:
 
 
 @pytest.mark.parametrize(
-    "exceptions",
-    [
-        entry("other.py", "IMM004"),
-        entry("m.py", "IMM005"),
-        "",
-        "[[exception]\n",
-        None,
-    ],
+    "exceptions", [entry("other.py", "IMM004"), "", "[[exception]\n", None]
 )
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
@@ -399,3 +394,8 @@ def test_element_access_for_typed_and_shadowed_receivers(
     assert findings(source) == (
         f"{where}: IMM007 raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
     )
+
+
+def test_completed_immutability_reports_stale_exceptions() -> None:
+    found = findings("value = ()\n", entry("*.py", "IMM003"))
+    assert any("exceptions.toml (*.py, IMM003)" in line for line in found)

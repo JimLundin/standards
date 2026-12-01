@@ -8,12 +8,12 @@ from checks.core.exceptions import exceptions_in
 from checks.core.python_source import (
     Finding,
     Rule,
+    completed,
     name_of,
     parameters,
-    reported,
     unquoted,
 )
-from checks.core.values import Inputs, Outcome, required, summarized
+from checks.core.values import Inputs, Outcome, required
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -309,14 +309,8 @@ def findings(tree: ast.Module) -> FrozenList[Finding]:
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    return summarized(
-        FrozenList(
-            line
-            for path in arguments
-            for tree in (
-                ast.parse(required(inputs.texts, path), filename=path),
-            )
-            for line in reported(path, findings(tree), exceptions)
-        )
+    found = FrozenOrderedDict(
+        (path, findings(ast.parse(required(inputs.texts, path), filename=path)))
+        for path in arguments
     )
+    return completed("immutability", found, exceptions_in(inputs))

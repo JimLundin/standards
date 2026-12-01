@@ -17,7 +17,12 @@ from checks.core.cargo import (
     workspace,
 )
 from checks.core.decoding import DecodeError, JsonValue, decode_jsonc
-from checks.core.exceptions import EXCEPTIONS, exceptions_in, named
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    exceptions_in,
+    mixed_unused,
+    named,
+)
 from checks.core.git_index import File, listing
 from checks.core.package_json import MANIFEST
 from checks.core.sides import OTHER, SIDES, Side, language_of, side_of
@@ -393,7 +398,15 @@ class ProjectFiles:
     all: Sequence[File]
     rust_inputs: Sequence[File]
     shared: Sequence[str]
+    paired_unused: bool
     packages: Mapping[str, str]
+
+    def side_for(self, check: str, sides: Sides) -> Side | None:
+        return (
+            None
+            if check == "unused" and self.paired_unused
+            else sides.sides.get(check)
+        )
 
 
 def project_files(
@@ -403,8 +416,10 @@ def project_files(
     loaded: suites.Suites,
     inputs: Inputs,
 ) -> ProjectFiles:
-    shared = FrozenList(
-        entry.path for entry in named(exceptions_in(inputs).entries)
+    entries = exceptions_in(inputs).entries
+    shared = FrozenList(entry.path for entry in named(entries))
+    paired_unused = mixed_unused(
+        entries, FrozenList(file.path for file in files)
     )
     exclusive = rust_suite_files(
         files,
@@ -423,6 +438,7 @@ def project_files(
             if file.path not in exclusive or owned(file.path, packages)
         ),
         shared,
+        paired_unused,
         package_inputs(files, packages, exclusive),
     )
 
@@ -455,7 +471,7 @@ def project_records(
                         if context.language == "rust"
                         and check in RUST_SUITE_SCOPED
                         else files.all,
-                        sides.sides.get(check),
+                        files.side_for(check, sides),
                         files.shared,
                     ),
                 ),
