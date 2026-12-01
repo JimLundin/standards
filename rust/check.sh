@@ -53,7 +53,7 @@ if checks globs mutation >"$logs/mutation-globs.json" &&
 else
 	failing mutation "could not read the mutation exclusions"
 	finish
-	exit 1
+	exit "$?"
 fi
 core_target=wasm32v1-none
 
@@ -285,7 +285,7 @@ if full; then
 		else
 			failing mutation "could not read the shell files"
 			finish
-			exit 1
+			exit "$?"
 		fi
 	fi
 	tools_of[mutation]=cargo-mutants
