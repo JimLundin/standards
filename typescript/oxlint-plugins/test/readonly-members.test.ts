@@ -2,11 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { lintCases } from "./oxlint.ts";
 
 const rules = { "standards/readonly-members": "error" } as const;
-const check = lintCases(rules);
+const check = lintCases(rules, { messages: true });
+const finding =
+  "standards(readonly-members) Mutable property: mark it readonly and return a new value instead.";
 
 describe("readonly-members", () => {
   it.effect(
-    "reports a mutable class property and interface or type-literal member",
+    "reports mutable class properties and type members",
     check(
       [
         "export class Counter {",
@@ -16,14 +18,18 @@ describe("readonly-members", () => {
         "}",
         "export interface Point { x: number }",
         "export type Pair = { left: string };",
+        "export abstract class Shape {",
+        "\tabstract size: number;",
+        "}",
         "",
       ].join("\n"),
       (found) => {
         expect(found).toStrictEqual([
-          "2 standards(readonly-members)",
-          "3 standards(readonly-members)",
-          "6 standards(readonly-members)",
-          "7 standards(readonly-members)",
+          `2 ${finding}`,
+          `3 ${finding}`,
+          `6 ${finding}`,
+          `7 ${finding}`,
+          `9 ${finding}`,
         ]);
       },
     ),
@@ -40,6 +46,7 @@ describe("readonly-members", () => {
         "}",
         "export interface Point { readonly x: number; read(): number }",
         "export type Pair = { readonly left: string };",
+        "export abstract class Shape { abstract readonly size: number; }",
         "",
       ].join("\n"),
       (found) => {
