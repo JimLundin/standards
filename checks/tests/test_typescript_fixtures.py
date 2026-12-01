@@ -251,7 +251,7 @@ def test_the_compliant_tree_passes_with_workflows_skipped(
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    shared = Fixtures(tmp_path, fixtures.installed)
+    shared = Fixtures(tmp_path, fixtures.template)
     first = shared.project(COMPLIANT, NO_FILES)
     second = shared.project(COMPLIANT, NO_FILES)
     selection = "--checks=format,types,unused,unused-tests"
