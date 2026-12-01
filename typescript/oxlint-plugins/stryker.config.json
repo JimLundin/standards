@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "commandRunner": {
+    "command": "node node_modules/vitest/vitest.mjs run --exclude test/version.test.ts --maxWorkers=1 --no-isolate"
+  },
+  "coverageAnalysis": "off",
+  "tsconfigFile": "",
+  "disableTypeChecks": false,
+  "mutate": ["rules/**/*.ts"],
+  "ignorePatterns": ["/tsconfig.json"],
+  "incremental": true,
+  "concurrency": 2,
+  "thresholds": {
+    "high": 100,
+    "low": 100,
+    "break": 100
+  },
+  "reporters": ["clear-text", "progress", "json"]
+}

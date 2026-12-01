@@ -22,6 +22,7 @@ from checks.core import (
     slop,
     structure,
     tool_config,
+    tsgolint,
     typescript_api,
     typescript_entry,
     typescript_layers,
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 
 TOOLS = FrozenOrderedDict({
     "clippy-config": (clippy.request, clippy.run),
+    "compiler-config": (tsgolint.merged_request, tsgolint.merged),
     "core-libraries": (rust_layers.request, rust_layers.run),
     "doc-links": (doc_links.request, doc_links.run),
     "glossary": (glossary.request, glossary.run),
@@ -55,8 +57,9 @@ TOOLS = FrozenOrderedDict({
     "sides": (sides.request, sides.run),
     "slop": (slop.request, slop.run),
     "structure": (python_source.request, structure.run),
+    "tsgolint-overlay": (tsgolint.request, tsgolint.overlay),
     "typescript-api": (tool_config.with_named, typescript_api.run),
-    "typescript-entry": (tool_config.with_named, typescript_entry.run),
+    "typescript-entry": (typescript_entry.request, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
     "typescript-audit-globs": (
         tool_config.exceptions_only,

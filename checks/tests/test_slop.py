@@ -159,3 +159,24 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
     )
     *_, summary = outcome.lines
     assert summary == "Found 2 issues"
+
+
+def test_a_slop_exception_needs_a_finding_at_the_file_threshold() -> None:
+    path = "src/a.py"
+    rule = f"slop:{SENTINEL}"
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/*.py", rule) + entry(path, rule)
+    })
+    one = f"{finding(path, 2)}\n"
+    live = run((path,), Inputs(texts, f"{one}{finding(path, 9)}\n"))
+    assert live.status == 0
+    stale = run((path,), Inputs(texts, one))
+    assert stale.status == 1
+    assert tuple(
+        label
+        for label, _, _ in (line.partition(": ") for line in stale.lines[:-1])
+    ) == (
+        f"exceptions.toml (src/*.py, {rule})",
+        f"exceptions.toml ({path}, {rule})",
+    )
+    assert run(("other.py",), Inputs(texts)).status == 0

@@ -872,6 +872,37 @@ def test_no_finding_left_after_the_excepted_files_passes(
     assert python_check(tmp_path, files) == ("ok 0 findings",)
 
 
+def test_vulture_glob_stays_live_while_either_side_has_a_finding(
+    tmp_path: Path,
+) -> None:
+    path = "tests/test_a.py"
+    files = {
+        "src/app/a.py": "",
+        path: "def _dead():\n    return 1\n",
+        "exceptions.toml": entry("**/*.py", "unused"),
+    }
+    live = python_run(
+        tmp_path,
+        files,
+        {},
+        arguments=("commit", "--checks=unused,unused-tests"),
+    )
+    assert live.status == 0
+    files |= {path: ""}
+    stale = python_run(
+        tmp_path,
+        files,
+        {},
+        arguments=("commit", "--checks=unused,unused-tests"),
+    )
+    assert stale.status == 1
+    *_, summary = stale.lines
+    _, _, directory = summary.rpartition("logs: ")
+    log = (Path(directory) / "unused.log").read_text()
+    assert "exceptions.toml (**/*.py, unused): matches no finding" in log
+    assert outcome(stale, "unused-tests") == ("ok 0 findings",)
+
+
 def test_a_project_s_vulture_config_does_not_relax_unused(
     tmp_path: Path,
 ) -> None:
@@ -1582,3 +1613,27 @@ exec bash "$STANDARDS/typescript/check.sh" "$@"
     assert gate("--verify").status == 0
     _ = (project / ".oxfmtrc.json").write_text('{"semi":false}')
     assert gate("--verify").status == 1
+
+
+@pytest.mark.parametrize(
+    ("unit", "rule"),
+    [("lint", "unused-import"), ("slop", "slop:for-range-len")],
+)
+def test_a_failed_python_scanner_cannot_report_stale_exceptions(
+    tmp_path: Path, unit: str, rule: str
+) -> None:
+    write(
+        tmp_path, {"bin/uvx": "#!/bin/sh\necho 'scanner failed' >&2\nexit 2\n"}
+    )
+    (tmp_path / "bin/uvx").chmod(0o755)
+    files = {"a.py": "", "exceptions.toml": entry("a.py", rule)}
+    run = python_run(
+        tmp_path, files, {}, arguments=("commit", f"--checks={unit}")
+    )
+    (unit_summary,) = outcome(run, unit)
+    assert unit_summary.startswith("FAIL")
+    *_, summary = run.lines
+    _, _, directory = summary.rpartition("logs: ")
+    log = (Path(directory) / f"{unit}.log").read_text()
+    assert "scanner failed" in log
+    assert "matches no finding" not in log

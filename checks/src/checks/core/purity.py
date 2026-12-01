@@ -4,26 +4,19 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import EXCEPTIONS, Exceptions, exceptions_in
+from checks.core.exceptions import EXCEPTIONS, exceptions_in
 from checks.core.pyproject import load_pyproject
 from checks.core.python_source import (
     Finding,
     Source,
+    completed,
     name_of,
     parameters,
-    reported,
     resolve,
     source,
     unquoted,
 )
-from checks.core.values import (
-    Inputs,
-    Outcome,
-    Request,
-    required,
-    summarized,
-    within,
-)
+from checks.core.values import Inputs, Outcome, Request, required, within
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -300,20 +293,22 @@ def api_findings(
 
 
 def check(
-    trees: Mapping[str, ast.Module],
-    cores: Sequence[str],
-    exceptions: Exceptions,
-) -> Iterator[str]:
+    trees: Mapping[str, ast.Module], cores: Sequence[str]
+) -> FrozenOrderedDict[str, FrozenList[Finding]]:
     local_ports = FrozenOrderedSet(
         name for tree in trees.values() for name in ports(tree)
     )
-    for path, tree in trees.items():
-        findings = (
-            *import_findings(tree, source(path), cores),
-            *builtin_findings(tree),
-            *api_findings(tree, local_ports),
+    return FrozenOrderedDict(
+        (
+            path,
+            FrozenList((
+                *import_findings(tree, source(path), cores),
+                *builtin_findings(tree),
+                *api_findings(tree, local_ports),
+            )),
         )
-        yield from reported(path, findings, exceptions)
+        for path, tree in trees.items()
+    )
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
@@ -327,4 +322,4 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for path in arguments
         if within(source(path).module, cores)
     )
-    return summarized(FrozenList(check(trees, cores, exceptions_in(inputs))))
+    return completed("purity", check(trees, cores), exceptions_in(inputs))

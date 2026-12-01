@@ -31,6 +31,8 @@ class Entry:
     path: str
     line: int
     entry: str
+    provider: bool = False
+    start: int = 0
 
 
 @closed_record

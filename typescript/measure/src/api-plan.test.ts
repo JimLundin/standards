@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { Plan } from "@standards/measure-core";
-import { TypeFlags } from "typescript/unstable/sync";
 import { plan } from "@standards/measure-core";
 
 const pureEffectDeclarations = [
@@ -26,12 +25,12 @@ const readDeclaration = (declaration: string): Plan =>
   plan(
     {
       calls: 0,
+      classSymbol: false,
       constructs: 0,
-      flags: TypeFlags.Object,
       origins: [
         { name: "Declaration", path: `/project/node_modules/effect/dist/${declaration}.d.ts` },
       ],
-      symbolFlags: 0,
+      structured: true,
       tuple: false,
     },
     false,

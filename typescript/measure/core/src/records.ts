@@ -32,6 +32,8 @@ interface ApiRecord extends Placement {
 interface EntryRecord extends Placement {
   readonly entry: Entry["call"];
   readonly line: number;
+  readonly provider?: boolean;
+  readonly start?: number | undefined;
 }
 
 interface FailureRecord extends Placement {
@@ -56,8 +58,16 @@ const apiRecords = ({ layer, path, root }: Placement, found: Export): ReadonlyAr
     } satisfies ApiRecord),
   );
 
-const entry = ({ layer, path, root }: Placement, { call, line }: Entry): string =>
-  JSON.stringify({ entry: call, layer, line, path, root } satisfies EntryRecord);
+const entry = ({ layer, path, root }: Placement, found: Entry): string =>
+  JSON.stringify({
+    entry: found.call,
+    layer,
+    line: found.line,
+    path,
+    root,
+    start: found.start,
+    ...(found.call === "createRoot" ? { provider: found.provider } : {}),
+  } satisfies EntryRecord);
 
 const failure = ({ layer, path, root }: Placement, error: string): string =>
   JSON.stringify({ error, layer, path, root } satisfies FailureRecord);

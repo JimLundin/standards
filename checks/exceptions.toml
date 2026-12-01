@@ -167,6 +167,20 @@ names = [
 reason = "the TOML decoder reads these schema fields by name and Vulture cannot see that access"
 
 [[exception]]
+path = "src/checks/core/tsgolint.py"
+rule = "unused"
+names = [
+    "CompilerOptions.typeRoots",
+    "FileRules.file_paths",
+    "HeadlessPayload.report_semantic",
+    "HeadlessPayload.report_syntactic",
+    "HeadlessPayload.source_overrides",
+    "MergedConfig.compilerOptions",
+    "MergedConfig.extends",
+]
+reason = "the tsgolint adapter validates and encodes these JSON fields by name"
+
+[[exception]]
 path = "tests/test_typescript_layers.py"
 rule = "unused"
 names = [
@@ -232,3 +246,9 @@ path = "src/checks/core/glossary.py"
 rule = "unused"
 names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
 reason = "Expat invokes these callbacks internally as it reads XML elements and text"
+
+[[exception]]
+path = "src/checks/core/cargo.py"
+rule = "unused"
+names = ["closure"]
+reason = "project tools import closure as the published Cargo graph query, as the README names it"

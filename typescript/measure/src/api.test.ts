@@ -1,4 +1,10 @@
-import { DIAMOND_DEPTH, dataSource, diamondSource } from "#test/api-sources";
+import {
+  DIAMOND_DEPTH,
+  dataSource,
+  diamondSource,
+  lookalikeSource,
+  restrictedSource,
+} from "#test/api-sources";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { sharedProject } from "#test/project";
@@ -145,18 +151,8 @@ const iterators = inCore(
   ).join(""),
 );
 
-const lookalikes = inCore(
-  "lookalikes",
-  `interface Promise {
-  readonly value: number;
-}
-interface ReadonlyMap<A> {
-  readonly get: () => A;
-}
-export const kept = (promise: Promise): number => promise.value;
-export const got = (map: ReadonlyMap<number>): number => 1;
-`,
-);
+const restricted = inCore("restricted", restrictedSource);
+const lookalikes = inCore("lookalikes", lookalikeSource);
 
 const reexported = inCore("reexported", `export { callback } from "./effectful.ts";\n`);
 
@@ -236,6 +232,16 @@ describe("what a core export reaches through TypeScript's types", () => {
       ["layer", 3, "reaches `Layer.Layer`"],
       ["Clock", 4, "reaches `Context.ServiceClass`"],
       ["pulled", 5, "reaches `AsyncIterable`"],
+    ]),
+  );
+});
+
+describe("restricted library types", () => {
+  it.effect("names restricted library types at core boundaries", () =>
+    reports(restricted, [
+      ["Packet", 2, "reaches `Uint8Array`"],
+      ["handle", 3, "reaches `Error`"],
+      ["Fault", 4, "reaches `Error`"],
     ]),
   );
 });

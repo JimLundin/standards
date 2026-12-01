@@ -183,6 +183,34 @@ oxlint() {
 	node "$(native "$install/node_modules/oxlint/bin/oxlint")" "$@"
 }
 
+oxlint_type_aware() {
+	if [ ! -f tsconfig.json ]; then
+		OXLINT_TSGOLINT_PATH=$tsgolint oxlint "$@"
+		return
+	fi
+
+	local launcher=$run/tsgolint
+	if [[ $tsgolint == *.exe ]]; then
+		launcher+=.cmd
+		cat >"$launcher" <<'CMD'
+@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-overlay "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json | "%STANDARDS_TSGOLINT%" %*
+CMD
+	else
+		cat >"$launcher" <<'BASH'
+#!/usr/bin/env bash
+set -o pipefail
+uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
+	tsgolint-overlay "$STANDARDS_MERGED_TSCONFIG" tsconfig.json | "$STANDARDS_TSGOLINT" "$@"
+BASH
+		chmod +x "$launcher" || return 1
+	fi
+
+	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
+		STANDARDS_CHECKS_PROJECT=$(native "$home/checks") \
+		STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
+		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") oxlint "$@"
+}
+
 oxlint_run() {
 	oxlint_install || return 1
 	run=$(mktemp -d "$install/run.XXXXXX")
@@ -242,7 +270,7 @@ oxlint_audit() {
 }
 
 oxlint_lint() {
-	local install run oxlint_config generated configs=() tsgolint untyped=() status import_status=0 audit_status=0
+	local install run oxlint_config generated configs=() tsgolint untyped=() mounts=() status import_status=0 audit_status=0 ui
 	((${#scripts[@]} > 0)) || return 0
 	oxlint_run || return 1
 	tsgolint=$(cd "$install" && node -p \
@@ -251,23 +279,29 @@ oxlint_lint() {
 
 	if [ ! -f tsconfig.json ]; then
 		untyped=(--untyped)
+	else
+		ui=$(checks typescript-layers --code --ui "${scripts[@]}") || return 1
+		if [ -n "$ui" ]; then
+			measured || return 1
+			mounts=("--mounts=$(native "$logs/measure.jsonl")")
+		fi
 	fi
 	mkdir -p node_modules/.cache/standards
-	if ! generated=$(checks oxlint-config "${untyped[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
+	if ! generated=$(checks oxlint-config "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" "$(native "$oxlint_config")" "${scripts[@]}"); then
 		printf '%s\n' "$generated"
 		rm -rf "$run"
 		return 1
 	fi
 
 	mapfile -t configs <<<"$generated"
-	OXLINT_TSGOLINT_PATH=$tsgolint oxlint --format=unix --config="$(native "${configs[0]}")" \
+	oxlint_type_aware --format=unix --config="$(native "${configs[0]}")" \
 		"${scripts[@]}"
 	status=$?
 	if [ -n "${configs[1]:-}" ]; then
 		oxlint --format=unix --no-error-on-unmatched-pattern --config="$(native "${configs[1]}")" \
 			"${scripts[@]}" || import_status=$?
 	fi
-	oxlint_audit "${untyped[@]}" "--standard=$(native "$run/oxlint.config.ts")" \
+	oxlint_audit "${untyped[@]}" "${mounts[@]}" "--standard=$(native "$run/oxlint.config.ts")" \
 		"$(native "$oxlint_config")" "${scripts[@]}" || audit_status=$?
 	rm -rf "$run"
 	((status == 0)) || return "$status"
@@ -400,7 +434,10 @@ shell_share() {
 }
 
 entry() {
-	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" && measure_inputs_unchanged
+	local -a manifests=()
+	mapfile -d "" -t manifests < <(project_files package.json "*/package.json")
+	measured && checks typescript-entry "$(native "$logs/measure.jsonl")" "${manifests[@]}" &&
+		measure_inputs_unchanged
 }
 
 effect_types() {
@@ -422,19 +459,26 @@ if [ -n "$keyed" ] && ((${#members[@]} > 0)); then
 else
 	unit format "$format_summary" oxfmt_project
 fi
+if [ -f tsconfig.json ]; then
+	compiler_project=$(pwd -P)
+	checks compiler-config \
+		"$(native "$compiler_project/tsconfig.json")" \
+		"$(native "$standards/tsconfig.base.json")" \
+		"$(native "$compiler_project/node_modules/@types")" >"$logs/tsconfig.json" || exit 1
+fi
 unit lint "count '\[(Error|Warning)/|^exceptions\.toml \(' problems" \
 	oxlint_lint
 
 if [ -f tsconfig.json ]; then
-	printf '{"extends": ["%s", "%s"], "compilerOptions": {"typeRoots": ["%s"]}}\n' \
-		"$(native "$project/tsconfig.json")" \
-		"$(native "$standards/tsconfig.base.json")" \
-		"$(native "$project/node_modules/@types")" >"$logs/tsconfig.json"
 	unit types "count 'error TS' errors" effect_types
 fi
 
+project_stryker_config() {
+	existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs}
+}
+
 knip_written() {
-	local config install dependencies mode=$1
+	local config install dependencies fallback= mode=$1
 	local -a audit=()
 	shift
 	if [ "${1:-}" = --audit ]; then
@@ -444,7 +488,11 @@ knip_written() {
 	printf -v dependencies '{"knip":"%s"}' "${pins[KNIP]}"
 	tool_install knip "${pins[KNIP]}" "$dependencies" || return 1
 	mkdir -p node_modules/.cache/standards
-	config=$(checks knip-config "$mode" "${audit[@]}") || return 1
+	if ! project_stryker_config >/dev/null && [ -e node_modules/@stryker-mutator/core ]; then
+		fallback=node_modules/.cache/standards/stryker-fallback.json
+		cp "$standards/stryker.config.json" "$fallback" || return 1
+	fi
+	config=$(checks knip-config "$mode" ${fallback:+"$fallback"} "${audit[@]}") || return 1
 	node "$(native "$install/node_modules/knip/bin/knip.js")" --no-progress \
 		"$@" --config "$(native "$config")"
 }
@@ -573,7 +621,7 @@ mutation_run() {
 
 if full; then
 
-	stryker_config=$(existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs})
+	stryker_config=$(project_stryker_config)
 	stryker_given=
 	if [ -z "$stryker_config" ]; then
 		stryker_config=$standards/stryker.config.json

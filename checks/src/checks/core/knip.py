@@ -354,11 +354,27 @@ def request(_: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)))
 
 
+def with_fallback_stryker(
+    config: Mapping[str, JsonValue], path: str
+) -> Mapping[str, JsonValue]:
+    plugin: JsonValue = {"config": [path]}
+    if WORKSPACES not in config:
+        return {**config, "stryker": plugin}
+    workspaces = json_table(config.get(WORKSPACES))
+    root = json_table(workspaces.get(ROOT))
+    return {
+        **config,
+        WORKSPACES: {**workspaces, ROOT: {**root, "stryker": plugin}},
+    }
+
+
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    mode, *_ = operands(arguments)
+    mode, *paths = operands(arguments)
     audit = "--audit" in arguments
     written = required(WRITTEN, f"{mode}-audit" if audit else mode)
     config = required(CONFIGURED, mode)(inputs, audit=audit)
+    if (fallback := next(iter(paths), None)) is not None:
+        config = with_fallback_stryker(config, fallback)
     return Outcome(
         FrozenList((written,)),
         writes=FrozenOrderedDict({written: json.dumps(config)}),

@@ -21,6 +21,8 @@ type Kind =
   | "or"
   | "other"
   | "property"
+  | "jsx"
+  | "jsx-opening"
   | "specifier"
   | "string"
   | "switch"
@@ -30,10 +32,13 @@ interface Location {
   readonly name: string;
   readonly line: number;
   readonly imported: boolean;
+  readonly start?: number;
+  readonly returnsFunction?: boolean | undefined;
 }
 
 interface Property extends Location {
   readonly kind: "property";
+  readonly receiverStart?: number | undefined;
   readonly children: readonly [receiver: Syntax, member: Syntax];
 }
 

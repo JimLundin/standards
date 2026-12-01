@@ -6,8 +6,9 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList
 
 from checks.core.decoding import DecodeError, decode_json
-from checks.core.exceptions import EXCEPTIONS, SLOP, Exceptions, exceptions_in
-from checks.core.python_source import Finding, describe, excepted
+from checks.core.exceptions import EXCEPTIONS, SLOP, exceptions_in
+from checks.core.python_source import Finding, describe, excepted, stale_lines
+from checks.core.stale import Finding as ExceptionFinding
 from checks.core.values import Inputs, Outcome, Request, posix, summarized
 
 
@@ -63,16 +64,11 @@ def parse_match(line: str, number: int) -> Match:
     )
 
 
-def matches(stdin: str, exceptions: Exceptions) -> FrozenList[Match]:
-    parsed = (
+def matches(stdin: str) -> FrozenList[Match]:
+    return FrozenList(
         parse_match(line, number)
         for number, line in enumerate(stdin.splitlines(), 1)
         if line.strip()
-    )
-    return FrozenList(
-        match
-        for match in parsed
-        if not excepted(match.path, match.finding, exceptions)
     )
 
 
@@ -99,8 +95,19 @@ def request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS,)), stdin=True)
 
 
-def run(_arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    found = matches(inputs.stdin, exceptions_in(inputs))
+def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    exceptions = exceptions_in(inputs)
+    found = at_threshold(matches(inputs.stdin))
+    evidence = FrozenList(
+        ExceptionFinding(match.path, match.finding.key()) for match in found
+    )
     return summarized(
-        FrozenList(describe(m.path, m.finding) for m in at_threshold(found))
+        FrozenList((
+            *(
+                describe(match.path, match.finding)
+                for match in found
+                if not excepted(match.path, match.finding, exceptions)
+            ),
+            *stale_lines(SLOP, arguments, exceptions, evidence),
+        ))
     )

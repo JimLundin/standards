@@ -30,10 +30,8 @@ from tests.test_lib import git
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
-# The standard's config files that a project copies to its root. Oxlint's
-# type-aware rules read the tsconfig.json there, which extends the
-# standard's. Oxlint, knip and vitest run on the standard's configs, as in a
-# project without its own.
+# The standard's config files that a project copies to its root. Oxlint,
+# knip and vitest run on the standard's configs, as in a project without its own.
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
@@ -470,6 +468,32 @@ def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
     ) in unused_tests.findings
     assert "`wasm-pack`" not in unused_tests.findings
     assert "Unlisted binaries" not in unused_tests.findings
+
+
+@pytest.mark.parametrize("unused_package", [False, True])
+def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
+    fixtures: Fixtures, *, unused_package: bool
+) -> None:
+    project = fixtures.project(COMPLIANT, NO_FILES)
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    if unused_package:
+        path = project / "package.json"
+        manifest = decode_json(path.read_text(), dict[str, JsonValue])
+        dependencies = required(manifest, "devDependencies")
+        assert isinstance(dependencies, dict)
+        _ = path.write_text(
+            json.dumps({
+                **manifest,
+                "devDependencies": {**dependencies, "picocolors": "1.1.1"},
+            })
+        )
+    run = fixtures.run("step", project, "--checks=unused-tests")
+    unused = required(run.units, "unused-tests")
+    assert unused.outcome == ("FAIL" if unused_package else "ok"), (
+        unused.findings
+    )
+    assert "@stryker-mutator/" not in unused.findings
+    assert ("picocolors" in unused.findings) is unused_package
 
 
 def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
@@ -1138,6 +1162,40 @@ def test_a_floating_effect_or_a_type_error_fails_types(
     assert diagnostic in types.findings
 
 
+def test_lint_and_types_use_the_standard_compiler_options(
+    fixtures: Fixtures,
+) -> None:
+    source = "packages/core/src/indexed.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint,types",
+        files={
+            "tsconfig.json": """{
+  // The project compiler option is overridden by the standard's config.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": false },
+  "include": ["packages/*/src", "packages/*/main.ts"],
+}
+""",
+            "oxlint.config.ts": EXTENDING.replace(
+                "{rules}", '{ "typescript/no-unnecessary-condition": "error" }'
+            ),
+            source: """const present = (values: ReadonlyArray<string>, index: number): boolean =>
+  values[index] !== undefined;
+const first = (values: ReadonlyArray<string>, index: number): string => values[index];
+export { first, present };
+""",
+            "packages/shell/src/floating.ts": FLOATING,
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "ok", lint.findings
+    types = required(run.units, "types")
+    assert types.outcome == "FAIL"
+    assert re.search(rf"{re.escape(source)}\(.*error TS2322", types.findings)
+    assert types.findings.count("error TS377001") == 1
+
+
 # Typescript/require-await accepts an async function that returns a promise
 # without awaiting it. Eslint's require-await, which doesn't, is off.
 RETURNED = """export const returned = async (
@@ -1591,6 +1649,27 @@ def test_a_node_import_fails_lint_in_source_config_and_test_files(
     assert findings.count("import(no-nodejs-modules)") == len(NODE_IMPORTS)
     for path in NODE_IMPORTS:
         assert path in findings, path
+
+
+def test_a_core_purity_exception_cannot_allow_a_node_import(
+    fixtures: Fixtures,
+) -> None:
+    path = "packages/core/src/read.ts"
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            path: NODE_IMPORTS[path].replace("node:fs", "fs"),
+            "exceptions.toml": (
+                f'[[exception]]\npath = "{path}"\nrule = "purity:fs"\n'
+                'reason = "a fixture"\n'
+            ),
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    assert "import(no-nodejs-modules)" in lint.findings
+    assert path in lint.findings
 
 
 def importing(module: str) -> str:
@@ -2192,7 +2271,7 @@ createRoot(document.body).render(
         (
             "packages/shell/again.ts",
             RUN_AGAIN,
-            "packages/shell/main.ts:5: the project calls NodeRuntime.runMain 2 times",
+            "packages/shell/main.ts:5: packages/shell calls NodeRuntime.runMain 2 times",
         ),
         (
             "packages/ui/src/again.tsx",
@@ -2212,8 +2291,107 @@ def test_a_second_entry_point_fails_entry_naming_each(
     assert f"{path}:" in entry.findings
 
 
+@pytest.mark.parametrize(
+    ("path", "diagnostic"),
+    [
+        (
+            "packages/shell/main.ts",
+            "packages/shell requires one NodeRuntime.runMain",
+        ),
+        ("packages/ui/src/main.tsx", "packages/ui requires one createRoot"),
+    ],
+)
+def test_an_application_requires_an_entry_point(
+    fixtures: Fixtures, path: str, diagnostic: str
+) -> None:
+    run = fixtures.check("commit", unit="entry", files={path: "export {};\n"})
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert diagnostic in entry.findings
+
+
+def test_two_runtime_starts_on_the_same_line_count_separately(
+    fixtures: Fixtures,
+) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": RUN_AGAIN.rstrip()
+            + " NodeRuntime.runMain(Effect.void);\n"
+        },
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "calls NodeRuntime.runMain 2 times" in entry.findings
+
+
+def test_a_shell_library_does_not_require_a_runtime(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="entry",
+        files={
+            "packages/shell/main.ts": "export {};\n",
+            "packages/shell/package.json": (
+                '{"name": "@fixture/shell", "type": "module", '
+                '"standards": {"layer": "shell", "library": true}}\n'
+            ),
+        },
+    )
+    assert required(run.units, "entry").outcome == "ok"
+
+
+def test_a_react_root_must_render_the_registry_provider(
+    fixtures: Fixtures,
+) -> None:
+    source = MOUNT_AGAIN.replace("<RegistryProvider>", "<>").replace(
+        "</RegistryProvider>", "</>"
+    )
+    run = fixtures.check(
+        "commit", unit="entry", files={"packages/ui/src/main.tsx": source}
+    )
+    entry = required(run.units, "entry")
+    assert entry.outcome == "FAIL"
+    assert "render RegistryProvider" in entry.findings
+
+
+def test_only_the_mount_file_may_read_document(fixtures: Fixtures) -> None:
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            "packages/ui/src/main.tsx": MOUNT_AGAIN.replace(
+                "document.body", "Date.now() ? document.body : document.body"
+            ),
+            "packages/ui/src/other.ts": "export const body = document.body;\n",
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == "FAIL"
+    restricted = FrozenList(
+        line
+        for line in lint.findings.splitlines()
+        if "eslint(no-restricted-globals)" in line
+    )
+    assert len(restricted) == 2
+    assert any(
+        "packages/ui/src/main.tsx" in line and "Date" in line
+        for line in restricted
+    )
+    assert any(
+        "packages/ui/src/other.ts" in line and "document" in line
+        for line in restricted
+    )
+
+
 # Each kind of export the core's API may not have, the class's through an alias.
 UNDATA = FrozenOrderedDict({
+    "packages/core/src/payload.ts": (
+        "export interface Payload {\n"
+        "\treadonly bytes: Uint8Array;\n"
+        "\treadonly cause: Error;\n"
+        "}\n"
+    ),
     "packages/core/src/callback.ts": (
         "export const applied = (f: (n: number) => number): number => f(1);\n"
     ),
@@ -2253,11 +2431,13 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted(
     run = fixtures.check("commit", unit="api", files=UNDATA)
     api = required(run.units, "api")
     assert api.outcome == "FAIL"
-    assert "Found 5 issues" in api.summary
+    assert "Found 7 issues" in api.summary
     for path in UNDATA:
         assert path in api.findings, path
     assert "`promised` reaches `Promise`" in api.findings
     assert "`one` reaches `Effect.Effect`" in api.findings
+    assert "`Payload` reaches `Uint8Array`" in api.findings
+    assert "`Payload` reaches `Error`" in api.findings
     excepted = fixtures.check(
         "commit", files={**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)}
     )

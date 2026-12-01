@@ -2,35 +2,102 @@ import { bindings, refersTo, resolved } from "./imports.ts";
 import type { Reference } from "./imports.ts";
 import type { Syntax } from "./syntax.ts";
 
-type Call = "createRoot" | "runMain";
+type Entry =
+  | { readonly call: "runMain"; readonly line: number; readonly start?: number | undefined }
+  | {
+      readonly call: "createRoot";
+      readonly line: number;
+      readonly start?: number | undefined;
+      readonly provider: boolean;
+    };
 
-interface Entry {
-  readonly call: Call;
-  readonly line: number;
-}
-
-const ENTRIES: ReadonlyArray<readonly [Call, Reference]> = [
-  ["runMain", { module: "@effect/platform-node", path: ["NodeRuntime", "runMain"] }],
-  ["runMain", { module: "@effect/platform-node/NodeRuntime", path: ["runMain"] }],
-  ["createRoot", { module: "react-dom/client", path: ["createRoot"] }],
+const RUN_MAIN: ReadonlyArray<Reference> = [
+  { module: "@effect/platform-node", path: ["NodeRuntime", "runMain"] },
+  { module: "@effect/platform-node/NodeRuntime", path: ["runMain"] },
+];
+const ROOT: Reference = { module: "react-dom/client", path: ["createRoot"] };
+const PROVIDER: Reference = { module: "@effect/atom-react", path: ["RegistryProvider"] };
+const PIPE: ReadonlyArray<Reference> = [
+  { module: "effect", path: ["pipe"] },
+  { module: "effect/Function", path: ["pipe"] },
 ];
 
-const expressions = (node: Syntax): ReadonlyArray<Syntax> => [
-  node,
-  ...node.children
-    .filter((child) => child.kind !== "import")
-    .flatMap((child) => expressions(child)),
-];
+type Identifies = (node: Syntax | undefined, targets: ReadonlyArray<Reference>) => boolean;
+
+const pipeSteps = (
+  target: Syntax | undefined,
+  args: ReadonlyArray<Syntax>,
+  identifies: Identifies,
+): ReadonlyArray<Syntax> => {
+  if (target?.kind === "property" && target.children[1].name === "pipe") {
+    return args;
+  }
+  const [, ...steps] = args;
+  return identifies(target, PIPE) ? steps : [];
+};
+
+const wrappedRoot = (node: Syntax, identifies: Identifies): number | undefined => {
+  const [target, element] = node.children;
+  if (node.kind !== "call" || target?.kind !== "property" || element?.kind !== "jsx") {
+    return undefined;
+  }
+  const [root, member] = target.children;
+  const [opening] = element.children;
+  const provider = opening?.kind === "jsx-opening" ? opening.children[0] : opening;
+  if (member.name !== "render" || !identifies(provider, [PROVIDER])) {
+    return undefined;
+  }
+  return root.kind === "call" ? root.start : target.receiverStart;
+};
+
+const calls = (node: Syntax): ReadonlyArray<Syntax> =>
+  node.kind === "import"
+    ? []
+    : [...node.children.flatMap(calls), ...(node.kind === "call" ? [node] : [])];
+
+const configuredRuntime = (node: Syntax, identifies: Identifies): boolean =>
+  node.kind === "call" && node.returnsFunction === true && identifies(node.children[0], RUN_MAIN);
+
+const runtimeSteps = (node: Syntax, identifies: Identifies): ReadonlyArray<Syntax> => {
+  const [target, ...args] = node.children;
+  const direct =
+    target !== undefined &&
+    args.length > 0 &&
+    (configuredRuntime(target, identifies) ||
+      (!node.returnsFunction && identifies(target, RUN_MAIN)));
+  return [
+    ...(direct ? [target] : []),
+    ...pipeSteps(target, args, identifies).filter(
+      (step) => identifies(step, RUN_MAIN) || configuredRuntime(step, identifies),
+    ),
+  ];
+};
 
 const entries = (file: Syntax): ReadonlyArray<Entry> => {
   const known = bindings(file);
-  return expressions(file).flatMap((node) => {
-    const reference = resolved(known, node);
-    return reference === undefined
-      ? []
-      : ENTRIES.flatMap(([call, entry]) =>
-          refersTo(reference, entry) ? [{ call, line: node.line }] : [],
-        );
+  const identifies: Identifies = (node, targets) => {
+    const reference = node === undefined ? undefined : resolved(known, node);
+    return reference !== undefined && targets.some((target) => refersTo(reference, target));
+  };
+  const invocations = calls(file);
+  const wrapped = new Set(invocations.map((node) => wrappedRoot(node, identifies)));
+  return invocations.flatMap((node): ReadonlyArray<Entry> => {
+    const [target] = node.children;
+    if (identifies(target, [ROOT])) {
+      return [
+        {
+          call: "createRoot",
+          line: node.line,
+          start: node.start,
+          provider: node.start !== undefined && wrapped.has(node.start),
+        },
+      ];
+    }
+    return runtimeSteps(node, identifies).map((step) => ({
+      call: "runMain",
+      line: step.line,
+      start: step.start,
+    }));
   });
 };
 

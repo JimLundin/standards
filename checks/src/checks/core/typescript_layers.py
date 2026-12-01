@@ -103,6 +103,7 @@ class Package:
     folder: str
     name: str
     layer: Layer
+    library: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +155,9 @@ def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Unknown(folder, json.dumps(value))
-    return Package(folder, data.get("name") or "", layer)
+    return Package(
+        folder, data.get("name") or "", layer, standards.get("library", False)
+    )
 
 
 def nearest(file: str, texts: Mapping[str, str]) -> str:
@@ -232,6 +235,12 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = placed(mapped(arguments), inputs.texts)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
+    if "--ui" in arguments:
+        return listing(
+            placement.file
+            for placement in found.placements
+            if placement.package.layer == Layer.UI
+        )
     items = [
         Mapped(
             layer=placement.package.layer,
@@ -364,8 +373,9 @@ def extended(rule: str, added: Sequence[object]) -> str:
     return f'{name}: ["error", ...restricted({name}), {listed}]'
 
 
-def ui_bans() -> str:
-    globals_ = [{"message": IN_BROWSER, "name": name} for name in BROWSER]
+def ui_bans(*, mount: bool = False) -> str:
+    browser = (name for name in BROWSER if not mount or name != "document")
+    globals_ = [{"message": IN_BROWSER, "name": name} for name in browser]
     properties = [
         {"message": IN_BROWSER, "object": "globalThis", "property": name}
         for name in BROWSER
@@ -568,7 +578,9 @@ def import_overrides(
     return layers + per_file
 
 
-def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
+def ui_overrides(
+    root: str, placed: Sequence[Placement], mounts: Sequence[str] = ()
+) -> str:
     packages = packages_of(placed)
     return "".join(
         scoped(
@@ -579,4 +591,4 @@ def ui_overrides(root: str, placed: Sequence[Placement]) -> str:
         )
         for package in packages
         if package.layer == Layer.UI
-    )
+    ) + (scoped(root, mounts, (), ui_bans(mount=True)) if mounts else "")
