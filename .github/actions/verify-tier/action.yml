@@ -1,0 +1,43 @@
+name: Verify the commit's recorded passes
+description: Report which standards checks and project suites still need to run
+
+inputs:
+  directory:
+    description: Path to the Git checkout from the workspace
+    required: true
+  commit:
+    description: Exact commit to verify
+    required: true
+  tier:
+    description: Standards tier to verify
+    required: true
+  script:
+    description: Gate executable relative to the checkout, or an absolute path
+    required: true
+  require-passes:
+    description: Fail if any pass is missing
+    default: "false"
+
+outputs:
+  missing:
+    description: Whether any unit lacks a recorded pass
+    value: ${{ steps.verify.outputs.missing }}
+  checks:
+    description: Comma-separated check names without a recorded pass
+    value: ${{ steps.verify.outputs.checks }}
+  suites:
+    description: Comma-separated suite names without a recorded pass
+    value: ${{ steps.verify.outputs.suites }}
+
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        CHECK_SCRIPT: ${{ inputs.script }}
+        CHECK_TIER: ${{ inputs.tier }}
+        EXPECTED_COMMIT: ${{ inputs.commit }}
+        REQUIRE_PASSES: ${{ inputs.require-passes }}
+      run: bash "$GITHUB_ACTION_PATH/verify.sh"

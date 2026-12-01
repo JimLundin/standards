@@ -4,9 +4,12 @@ tier=commit
 project=.
 lookup=1
 verify=
+verify_plan=
+verify_error=
 affected=
 picked=
 only_suite=
+picked_suites=
 outcome=
 suffix=
 keyed=
@@ -40,6 +43,7 @@ line() {
 }
 
 failing() {
+	verify_error=1
 	line "$1" FAIL "$2"
 	failed+=("$1")
 }
@@ -153,9 +157,11 @@ arguments() {
 		commit | step | release) tier=$1 ;;
 		--no-cache) lookup= ;;
 		--verify) verify=1 ;;
+		--verify-plan) verify=1; verify_plan=1 ;;
 		--affected) affected=1 ;;
 		--checks=*) picked=",${1#--checks=}," ;;
 		--suite=*) only_suite=${1#--suite=} ;;
+		--suites=*) picked_suites=",${1#--suites=}," ;;
 		--duplication-base=*)
 			duplication_base=${1#--duplication-base=}
 			if [ -z "$duplication_base" ]; then
@@ -164,7 +170,7 @@ arguments() {
 			fi
 			;;
 		-*)
-			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--affected] [--checks=NAME,...] [--suite=NAME] [--duplication-base=REV] [project]" >&2
+			echo "unknown option $1; use [commit|step|release] [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...] [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]" >&2
 			exit 2
 			;;
 		*) project=$1 ;;
@@ -294,12 +300,20 @@ begin() {
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	checks notes fetch
+	if [ -n "$verify_plan" ]; then
+		checks notes fetch --if-present || { echo "could not fetch recorded passes" >&2; exit 2; }
+	else
+		checks notes fetch
+	fi
 	[ -n "$lookup" ] || return 0
-	local key
+	local key passes options=()
+	if [ -n "$verify_plan" ]; then options+=(--strict); fi
+	passes=$(checks notes lookup "${options[@]}") || {
+		[ -z "$verify_plan" ] || { echo "could not read recorded passes" >&2; exit 2; }
+	}
 	while read -r key; do
-		recorded[$key]=1
-	done < <(checks notes lookup)
+		[ -z "$key" ] || recorded[$key]=1
+	done <<<"$passes"
 }
 
 # Keys each unit of the run, a check over a scope: the project (`.`), a
@@ -389,12 +403,19 @@ known() {
 # Each such scope also gets a line `missing <scope> <unit> <key>`, with `-`
 # for an absent key, which the README names as the interface a queue reads.
 unproven() {
-	local check=$1 name=$2 scope key
+	local check=$1 name=$2 scope key kind=check
 	shift 2
 	[ -n "$verify" ] || return 1
 	(($# > 0)) || return 0
+	if [ -n "$verify_plan" ]; then
+		[ "$check" != suite ] || kind=suite
+		printf 'select %s %s\n' "$kind" "$name"
+	fi
 	for scope; do
 		key=${keys["$check $scope"]:-}
+		if [ -n "$verify_plan" ] && [ -z "$key" ]; then
+			failing "$name" "could not determine the key of $scope"
+		fi
 		line "$name" FAIL "no recorded pass of $scope under ${key:-no key}"
 		printf 'missing %s %s %s\n' "$scope" "$name" "${key:--}"
 	done
@@ -496,6 +517,7 @@ suites() {
 	fi
 	for index in "${!suite_names[@]}"; do
 		name=${suite_names[index]}
+		[ -z "$picked_suites" ] || [[ $picked_suites == *",$name,"* ]] || continue
 		[ -z "$only_suite" ] || [ "$name" = "$only_suite" ] || continue
 		found=1
 		if known suite "$name"; then
@@ -624,5 +646,6 @@ finish() {
 		line notes - "passes not pushed to origin"
 	fi
 	[ -n "$affected" ] || echo "tier: $tier, logs: $(native "$logs")"
+	if [ -n "$verify_plan" ] && [ -n "$verify_error" ]; then return 2; fi
 	((${#failed[@]} == 0))
 }
