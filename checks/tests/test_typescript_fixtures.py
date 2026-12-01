@@ -2273,9 +2273,13 @@ def test_measurement_verification_rejects_unkeyed_config_changes(
     options_file = "local-options.json"
     nested_config = "packages/core/tsconfig.json"
     config = {
-        "compilerOptions": {"types": [], "module": "nodenext"},
-        "include": ["packages/core/src"],
-        "exclude": ["**/*.test.ts"],
+        "compilerOptions": {
+            "types": [],
+            "module": "esnext",
+            "noResolve": True,
+            "libReplacement": False,
+        },
+        "files": ["packages/core/src/app.ts"],
     }
     project = tmp_path / "project"
     project.mkdir()
@@ -2303,7 +2307,7 @@ def test_measurement_verification_rejects_unkeyed_config_changes(
     _ = (project / test).write_text("export const witness = 2;\n", newline="\n")
     if extends_ignored_config:
         _ = (project / options_file).write_text(
-            json.dumps({**config, "exclude": []}),
+            json.dumps({**config, "files": ["packages/core/src/app.ts", test]}),
             newline="\n",
         )
     else:
@@ -2325,7 +2329,15 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
     (project / "src").mkdir(parents=True)
     _ = git(project, "init", "-q")
     _ = (project / "tsconfig.json").write_text(
-        '{"compilerOptions":{"types":[],"module":"nodenext"},"include":["src"]}',
+        json.dumps({
+            "compilerOptions": {
+                "types": [],
+                "module": "esnext",
+                "noResolve": True,
+                "libReplacement": False,
+            },
+            "files": ["src/app.ts"],
+        }),
         newline="\n",
     )
     _ = (project / "src/app.ts").write_text("export const data = 1;\n", newline="\n")
