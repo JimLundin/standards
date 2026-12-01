@@ -72,7 +72,7 @@ tests=(test)
 test_options=(--quiet)
 if command -v cargo-nextest >/dev/null; then
 	tests=(nextest run)
-	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar)
+	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass)
 	checks nextest-config >"$logs/nextest.toml"
 	if [ -s "$logs/nextest.toml" ]; then
 		test_options+=(--tool-config-file "standards:$(native "$logs/nextest.toml")")
@@ -214,12 +214,23 @@ run_tests() {
 	"${cargo[@]}" "${tests[@]}" --workspace ${expression:+-E "$expression"} "${test_options[@]}"
 }
 
+slowest_tests() {
+	plain "$1" |
+		sed -nE '/^ *Summary \[/,$d; s/^ *(TRY [0-9]+ )?(PASS|LEAK|TIMEOUT-PASS) +\[ *([0-9]+\.[0-9]+s)\] +(\( *[0-9]+\/[0-9]+\) +)?(.+)$/\3 \5/p' |
+		LC_ALL=C sort -nr -k1,1 |
+		awk 'NR <= 10 { printf "%s%s", (NR == 1 ? "" : ", "), $0 }
+		     END { if (NR) print "" }'
+}
+
 tested() {
-	local counts flaky
+	local counts flaky slowest=
+	if [ "$outcome" != FAIL ] && [ "${tests[0]}" = nextest ]; then
+		slowest=$(slowest_tests "$1")
+	fi
 	counts=$(plain "$1" | grep -E '^ *Summary \[' | tail -1 |
 		grep -oE '[0-9]+ (passed|failed|flaky|timed out)' | paste -sd ',' - | sed 's/,/, /g')
 	flaky=$(plain "$1" | sed -nE 's/^ *FLAKY [0-9]+\/[0-9]+ \[[^]]*\] +//p' | sort -u | paste -sd ',' - | sed 's/,/, /g')
-	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}"
+	echo "${counts:-$(summed 'passed|failed' "$1")}${flaky:+ ($flaky)}${slowest:+; slowest tests: $slowest}"
 }
 
 exceptions_unit
