@@ -25,8 +25,8 @@ if [ -f uv.lock ]; then
 	python=$(uv run --frozen -q python -V 2>&1)
 fi
 units "--toolchain=$(uv --version 2>&1) $python" "${versions[@]}" \
-	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,mutation,duplication,volume \
-	--side=unused=sources --side=unused-tests=tests
+	--project=exceptions,format,lint,types,test,test-release,immutability,purity,slop,structure,unused,unused-tests,imports,duplication,volume \
+	--module=mutation --side=unused=sources --side=unused-tests=tests
 
 ruff_config=(--config "$config")
 if grep -qs '^\[tool\.ruff' pyproject.toml; then
@@ -71,19 +71,47 @@ lint_findings() {
 }
 
 mutants() {
-	plain "$1" | tr '\r' '\n' | grep -oE '(🎉|🙁) [0-9]+' | tail -2 |
+	local found
+	found=$(plain "$1" | tr '\r' '\n' | grep -oE '(🎉|🙁) [0-9]+' | tail -2 |
 		sed 's/🎉/killed/; s/🙁/survived/' |
-		awk '{ printf "%s%s %s", s, $2, $1; s = ", " }'
+		awk '{ printf "%s%s %s", s, $2, $1; s = ", " }')
+	echo "${found:-$(ending "$1")}"
 }
 
-# mutmut keeps a mutant's result while its function is unchanged, even when
-# the tests changed, so each run starts without the last one's mutants.
+# The start of the names mutmut gives a module's mutants: it drops a leading
+# src and a package's __init__.
+mutants_of() {
+	local module=${1%.py*}
+	module=${module#src/}
+	module=${module%/__init__}
+	echo "${module//\//.}.x"
+}
+
+# Mutation is a unit a module, so a run mutates the modules in `selected`,
+# those without a recorded pass. mutmut keeps a mutant's result while its
+# function is unchanged, even when the tests changed, so each run starts
+# without the last one's mutants; the keys decide what a run reuses.
 mutate() {
 	rm -rf mutants
-	local remaining
-	uv run --frozen -q mutmut run 2>&1 | tee "$logs/mutmut-run" || return
-	uv run --frozen -q mutmut results >"$logs/mutmut-results" || return
-	remaining=$(checks filter-mutmut "--run-log=$(native "$logs/mutmut-run")" "${source_files[@]}" \
+	local remaining module name status=0
+	local -a named=()
+	: >"$logs/mutmut-modules"
+	for module in "${selected[@]}"; do
+		name=$(mutants_of "$module")
+		named+=("${name}_*" "${name}ǁ*")
+		printf '%s\n' "${name}_" "${name}ǁ" >>"$logs/mutmut-modules"
+	done
+	uv run --frozen -q mutmut run "${named[@]}" 2>&1 | tee "$logs/mutmut-run" || status=$?
+	if ((status != 0)); then
+		grep -q 'Filtered for specific mutants, but nothing matches' "$logs/mutmut-run" || return "$status"
+		echo "no mutants in ${#selected[@]} modules"
+		return 0
+	fi
+	uv run --frozen -q mutmut results >"$logs/mutmut-results-all" || return
+	awk 'NR == FNR { starts[$0]; next }
+	     { for (start in starts) if (index($1, start) == 1) { print; next } }' \
+		"$logs/mutmut-modules" "$logs/mutmut-results-all" >"$logs/mutmut-results"
+	remaining=$(checks filter-mutmut "--run-log=$(native "$logs/mutmut-run")" "${selected[@]}" \
 		<"$logs/mutmut-results") || return
 	echo "$remaining"
 	[ -z "$remaining" ]
@@ -182,8 +210,9 @@ if full; then
 		reported line mutation skip "no uv.lock"
 	elif ! dry && ! uv run --frozen -q python -c 'import os; os.fork' 2>/dev/null; then
 		reported skipped mutation "mutmut needs os.fork" "run it on Linux, macOS or WSL"
-	else
-		unit mutation mutants mutate
+	elif ((${#source_files[@]} > 0)); then
+		noun=modules
+		batch mutation mutants mutate "${source_files[@]}"
 	fi
 fi
 scan_units python py,pyw

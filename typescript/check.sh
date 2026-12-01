@@ -629,7 +629,7 @@ if [ -f package.json ] && at_least step; then
 		test_check=test-release
 		mode=full
 	fi
-	if dry || [ -e node_modules/vitest ]; then
+	if tool_free || [ -e node_modules/vitest ]; then
 		unit "$test_check" vitest_summary \
 			vitest_run --mode "$mode" --reporter=verbose
 	else
@@ -682,7 +682,7 @@ if full; then
 		stryker_config=$standards/stryker.config.json
 		stryker_given=$stryker_config
 	fi
-	if dry || [ -e node_modules/@stryker-mutator/core ]; then
+	if tool_free || [ -e node_modules/@stryker-mutator/core ]; then
 		unit mutation "last 'mutation score (of )?[0-9.]+|Found [0-9]+ issues'" mutation_run
 	else
 		reported skipped mutation "@stryker-mutator/core not installed" "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner"
