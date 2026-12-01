@@ -430,12 +430,20 @@ if [ -f tsconfig.json ]; then
 	unit types "count 'error TS' errors" effect_types
 fi
 
+project_stryker_config() {
+	existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs}
+}
+
 knip_written() {
-	local config install dependencies
+	local config install dependencies fallback=
 	printf -v dependencies '{"knip":"%s"}' "${pins[KNIP]}"
 	tool_install knip "${pins[KNIP]}" "$dependencies" || return 1
 	mkdir -p node_modules/.cache/standards
-	config=$(checks knip-config "$1") || return 1
+	if ! project_stryker_config >/dev/null && [ -e node_modules/@stryker-mutator/core ]; then
+		fallback=node_modules/.cache/standards/stryker-fallback.json
+		cp "$standards/stryker.config.json" "$fallback" || return 1
+	fi
+	config=$(checks knip-config "$1" ${fallback:+"$fallback"}) || return 1
 	shift
 	node "$(native "$install/node_modules/knip/bin/knip.js")" --no-progress \
 		"$@" --config "$(native "$config")"
@@ -524,7 +532,7 @@ mutation_run() {
 
 if full; then
 
-	stryker_config=$(existing stryker.{conf,config}.{json,js,mjs,cjs} .stryker.{conf,config}.{json,js,mjs,cjs})
+	stryker_config=$(project_stryker_config)
 	stryker_given=
 	if [ -z "$stryker_config" ]; then
 		stryker_config=$standards/stryker.config.json

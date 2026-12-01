@@ -470,6 +470,32 @@ def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale(
     assert "Unlisted binaries" not in unused_tests.findings
 
 
+@pytest.mark.parametrize("unused_package", [False, True])
+def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
+    fixtures: Fixtures, *, unused_package: bool
+) -> None:
+    project = fixtures.project(COMPLIANT, NO_FILES)
+    _ = git(project, "rm", "-q", "stryker.config.json")
+    if unused_package:
+        path = project / "package.json"
+        manifest = decode_json(path.read_text(), dict[str, JsonValue])
+        dependencies = required(manifest, "devDependencies")
+        assert isinstance(dependencies, dict)
+        _ = path.write_text(
+            json.dumps({
+                **manifest,
+                "devDependencies": {**dependencies, "picocolors": "1.1.1"},
+            })
+        )
+    run = fixtures.run("step", project, "--checks=unused-tests")
+    unused = required(run.units, "unused-tests")
+    assert unused.outcome == ("FAIL" if unused_package else "ok"), (
+        unused.findings
+    )
+    assert "@stryker-mutator/" not in unused.findings
+    assert ("picocolors" in unused.findings) is unused_package
+
+
 def test_unused_tests_does_not_run_at_commit(fixtures: Fixtures) -> None:
     run = fixtures.check("commit", files=HELPER)
     assert "unused" in run.units

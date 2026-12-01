@@ -79,7 +79,7 @@ interface CheckOptions {
   readonly messages?: boolean;
 }
 
-export const lintCases = (rules: Rules, { messages = false }: CheckOptions = {}): Check => {
+const lintCases = (rules: Rules, { messages = false }: CheckOptions = {}): Check => {
   let sources: ReadonlyArray<Example> = [];
   let diagnostics: ReadonlyArray<Finding> = [];
   beforeAll(() =>
@@ -107,3 +107,5 @@ export const lintCases = (rules: Rules, { messages = false }: CheckOptions = {})
       });
   };
 };
+
+export { lintCases, oxlint };

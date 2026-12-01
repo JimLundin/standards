@@ -580,6 +580,7 @@ def test_stryker_mutate_is_empty_without_mutation_exceptions() -> None:
 def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     texts = {
         "stryker.json": json.dumps({
+            "testRunner": "vitest",
             "mutate": ["src/**"],
             "vitest": {"related": False},
         })
@@ -593,19 +594,37 @@ def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     assert decode_json(
         required(outcome.writes, written), dict[str, JsonValue]
     ) == {
+        "testRunner": "vitest",
         "mutate": ["src/**"],
         "vitest": {"related": False, "configFile": "cache/vitest.config.ts"},
     }
 
 
 def test_stryker_config_adds_the_vitest_table_a_config_lacks() -> None:
-    texts = {"stryker.json": json.dumps({"mutate": ["src/**"]})}
+    texts = {
+        "stryker.json": json.dumps({
+            "testRunner": "vitest",
+            "mutate": ["src/**"],
+        })
+    }
     outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
     (config,) = outcome.writes.values()
     assert decode_json(config, dict[str, JsonValue]) == {
+        "testRunner": "vitest",
         "mutate": ["src/**"],
         "vitest": {"configFile": "v.ts"},
     }
+
+
+def test_command_runner_does_not_receive_the_vitest_runner_config() -> None:
+    texts = {
+        "stryker.json": json.dumps({
+            "commandRunner": {"command": "vitest run"},
+            "mutate": ["rules/**"],
+        })
+    }
+    outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
+    assert not outcome.writes
 
 
 def test_globs_lists_the_paths_an_exception_of_the_rule_covers() -> None:
