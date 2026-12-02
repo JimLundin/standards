@@ -10,6 +10,7 @@ from checks.base.decoding import (
     decode_json,
     decode_toml,
 )
+from checks.base.values import Finding as Reported
 from checks.base.values import Inputs, Outcome, Request, matches, required
 from checks.commands import request, run
 from checks.rules.python.pyproject import Ruff
@@ -260,6 +261,9 @@ def test_filter_mutmut_drops_excepted_modules() -> None:
     )
     outcome = run(("filter-mutmut",), inputs(texts, stdin=stdin))
     assert lines(outcome) == ("app.core.z__mutmut_3: survived",)
+    assert outcome.findings == (
+        Reported("mutation", "app.core.z__mutmut_3: survived"),
+    )
 
 
 def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
@@ -731,6 +735,18 @@ def test_vulture_stale_broad_entries_require_a_completed_scope() -> None:
     assert "exceptions.toml (src/a.py, unused)" in second
 
 
+def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
+    path = "pkg/main.py"
+    texts = {
+        f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}'
+    }
+    found = "\n    pkg.main.x__mutmut_1: survived\n"
+    outcome = run(("filter-mutmut", path), inputs(texts, stdin=found))
+    assert outcome.findings == (
+        Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
+    )
+
+
 def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
     None
 ):
@@ -749,5 +765,6 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
     stale = run(command, inputs(texts))
     (line,) = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
+    assert stale.findings == (Reported("mutation", line, "exceptions.toml"),)
     unchecked = "    pkg.main.x__mutmut_1: not checked\n"
     assert run(command, inputs(texts, stdin=unchecked)).lines == ()

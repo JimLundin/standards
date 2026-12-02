@@ -1,7 +1,8 @@
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NotRequired, TypedDict
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -40,6 +41,8 @@ from checks.rules.python import immutability, purity, python_source, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.repository.tool_config import (
     basedpyright_config,
+    filter_mutmut,
+    filter_mutmut_request,
     filter_vulture,
     filter_vulture_request,
     ruff_config,
@@ -48,7 +51,14 @@ from checks.rules.repository.tool_config import (
     ruff_stale_request,
 )
 from checks.runtime import unused
-from checks.runtime.process import NOT_STARTED, appended, captured, printed
+from checks.runtime.markup import XmlElement, decode_xml
+from checks.runtime.process import (
+    NOT_STARTED,
+    appended,
+    captured,
+    printed,
+    removed,
+)
 from checks.runtime.runner import log_of
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan.declaration import Context
@@ -59,6 +69,15 @@ PYPROJECT = "pyproject.toml"
 CONTRACTS = ".importlinter"
 WITHOUT_EXCEPTIONS = "--without-exceptions"
 NO_LOCK = Verdict("skipped", "no uv.lock")
+NO_UV = Verdict("skipped", "uv not installed", "install uv")
+NO_FORK = Verdict(
+    "skipped", "mutmut needs os.fork", "run it on Linux, macOS or WSL"
+)
+UV_RUN = FrozenList(("uv", "run", "--frozen", "-q"))
+FORK = "import os; os.fork"
+FULL_PROFILE = re.compile(r'register_profile\(\s*"full"')
+CONFTEST = "conftest.py"
+FAILURES = FrozenOrderedSet(("failure", "error"))
 IMPORTS = (
     "from importlinter.cli import lint_imports_command\nlint_imports_command()"
 )
@@ -402,6 +421,160 @@ def types(context: Context, files: Sequence[str]) -> Unit:
     )
 
 
+def thorough(context: Context) -> FrozenList[str]:
+    taken = context.snapshot
+    conftests = FrozenList(
+        found
+        for entry in (project(taken) if taken else ())
+        if PurePosixPath(entry.path).name == CONFTEST
+        and (found := Path(context.project, entry.path)).is_file()
+    )
+    profiled = any(
+        FULL_PROFILE.search(line)
+        for found in conftests
+        for line in found.read_bytes().decode(errors="replace").splitlines()
+    )
+    return FrozenList((
+        "-m",
+        "",
+        *(("--hypothesis-profile=full",) if profiled else ()),
+    ))
+
+
+def testcases(element: XmlElement) -> FrozenList[XmlElement]:
+    return FrozenList((
+        *((element,) if element.tag == "testcase" else ()),
+        *(case for child in element.children for case in testcases(child)),
+    ))
+
+
+def failed_case(cwd: str, case: XmlElement, outcome: XmlElement) -> Finding:
+    found = case.attributes
+    test = "::".join(filter(None, (found.get("classname"), found.get("name"))))
+    line = found.get("line")
+    return Finding(
+        f"pytest:{outcome.tag}",
+        f"{test}: {outcome.attributes.get('message', '')}",
+        ruff_path(file, cwd) if (file := found.get("file")) else None,
+        int(line) + 1 if line and line.isdigit() else None,
+    )
+
+
+def failures(cwd: str, report: str) -> FrozenList[Finding]:
+    return FrozenList(
+        failed_case(cwd, case, outcome)
+        for case in testcases(decode_xml(report))
+        for outcome in case.children
+        if outcome.tag in FAILURES
+    )
+
+
+def pytested(
+    context: Context,
+    check: str,
+    runner: Sequence[str],
+    arguments: Sequence[str],
+) -> Verdict | None:
+    report = Path(context.logs, f"{check}.xml")
+    report.unlink(missing_ok=True)
+    status = executed(
+        context,
+        check,
+        (
+            *UV_RUN,
+            "python",
+            "-m",
+            *runner,
+            "pytest",
+            "-q",
+            *arguments,
+            f"--junitxml={report.as_posix()}",
+            "-o",
+            "junit_family=xunit1",
+        ),
+    )
+    if status == NOT_STARTED:
+        return NO_UV
+    try:
+        found = (
+            failures(
+                context.project, report.read_bytes().decode(errors="replace")
+            )
+            if status and report.is_file()
+            else FrozenList[Finding]()
+        )
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    return Verdict("failed", findings=found) if status else None
+
+
+def tested(context: Context, _: Sequence[str]) -> Verdict:
+    return pytested(context, "test", (), ()) or Verdict("passed")
+
+
+def measured(context: Context, _: Sequence[str]) -> Verdict:
+    ran = pytested(
+        context, "test-release", ("coverage", "run", "-m"), thorough(context)
+    )
+    if ran is not None:
+        return ran
+    status = executed(
+        context, "test-release", (*UV_RUN, "python", "-m", "coverage", "report")
+    )
+    return Verdict("passed" if status == 0 else "failed")
+
+
+def tests(context: Context) -> FrozenList[Unit]:
+    if not locked(context):
+        return FrozenList((Unit("test", "step", "project", NO_LOCK),))
+    return FrozenList((
+        Unit("test", "step", "project", tested, last="step"),
+        Unit("test-release", "release", "project", measured),
+    ))
+
+
+def survived(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    outcome = filter_mutmut(arguments, inputs)
+    return replace(outcome, status=1 if outcome.lines else 0)
+
+
+def mutated(
+    sources: Sequence[str], context: Context, _packages: Sequence[str]
+) -> Verdict:
+    probe = executed(context, "mutation", (*UV_RUN, "python", "-c", FORK))
+    if probe == NOT_STARTED:
+        return NO_UV
+    if probe:
+        return NO_FORK
+    removed(Path(context.project, "mutants").as_posix())
+    run_log = Path(context.logs, "mutmut-run")
+    status = appended((*UV_RUN, "mutmut", "run"), context.project, str(run_log))
+    with Path(log_of(context, "mutation")).open("ab") as log:
+        _ = log.write(run_log.read_bytes())
+    if status or into(
+        context, "mutation", "mutmut-results", (*UV_RUN, "mutmut", "results")
+    ):
+        return Verdict("failed")
+    return ruled(
+        context,
+        "mutation",
+        (filter_mutmut_request, survived),
+        (f"--run-log={run_log.as_posix()}", *sources),
+        Inputs(
+            stdin=logged_text(context, "mutmut-results"), cwd=context.project
+        ),
+    )
+
+
+def mutation(context: Context, sources: Sequence[str]) -> Unit:
+    return Unit(
+        "mutation",
+        "release",
+        "project",
+        partial(mutated, sources) if locked(context) else NO_LOCK,
+    )
+
+
 def checked(
     check: str, files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
@@ -581,6 +754,7 @@ def units(context: Context) -> FrozenList[Unit]:
             tools=FrozenList(("RUFF",)),
         ),
         types(context, found.files),
+        *tests(context),
         rule("immutability", found.files),
         rule("purity", found.files),
         Unit(
@@ -593,6 +767,7 @@ def units(context: Context) -> FrozenList[Unit]:
         rule("structure", found.files),
         *unused_units(found),
         *imports(context),
+        mutation(context, found.sources),
         duplication(context, "python"),
         volume("py,pyw"),
     ))

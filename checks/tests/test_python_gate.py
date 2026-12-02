@@ -8,7 +8,7 @@ from ordered import FrozenList
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Finding, required
 from checks.cli import GATES
-from checks.gates.python import GATE, NO_LOCK, units
+from checks.gates.python import GATE, NO_FORK, NO_LOCK, NO_UV, units
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
@@ -30,8 +30,43 @@ exit "${STATUS:-0}"
 """
 UV = """\
 #!/bin/sh
-echo /usr/bin/python3
+printf '%s\\n' "$*" >>"$UV_CALLS"
+case "$*" in
+*sys.executable*) echo /usr/bin/python3; exit 0 ;;
+*os.fork*) exit "${FORK_STATUS:-0}" ;;
+*"mutmut run"*) echo "mutmut ran"; exit "${MUTMUT_STATUS:-0}" ;;
+*"mutmut results"*) printf '%s' "$RESULTS"; exit 0 ;;
+*"coverage report"*) exit "${REPORT_STATUS:-0}" ;;
+esac
+for argument; do
+	case $argument in
+	--junitxml=*) [ "$REPORT" = none ] ||
+		printf '%s' "$REPORT" >"${argument#--junitxml=}" ;;
+	esac
+done
+exit "${TEST_STATUS:-0}"
 """
+JUNIT = """\
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest">
+<testcase classname="tests.test_a" name="test_passes" file="tests/test_a.py" line="0"/>
+<testcase classname="tests.test_a" name="test_fails" file="tests/test_a.py" line="4">
+<failure message="assert 1 == 2">trace</failure></testcase>
+<testcase classname="" name="tests.test_b"><error message="collection failure"/></testcase>
+</testsuite></testsuites>
+"""
+FAILED = Verdict(
+    "failed",
+    findings=FrozenList((
+        Finding(
+            "pytest:failure",
+            "tests.test_a::test_fails: assert 1 == 2",
+            "tests/test_a.py",
+            5,
+        ),
+        Finding("pytest:error", "tests.test_b: collection failure"),
+    )),
+)
 STATIC = (
     "exceptions",
     "workflows",
@@ -41,6 +76,8 @@ STATIC = (
     "format",
     "lint",
     "types",
+    "test",
+    "test-release",
     "immutability",
     "purity",
     "slop",
@@ -48,6 +85,7 @@ STATIC = (
     "unused",
     "unused-tests",
     "imports",
+    "mutation",
     "duplication",
     "volume",
 )
@@ -68,7 +106,8 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (folder / "uv").chmod(0o755)
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
-    for name in ("SHOWN", "FOUND", "PROBED"):
+    monkeypatch.setenv("UV_CALLS", str(root.parent / "uv-calls"))
+    for name in ("SHOWN", "FOUND", "PROBED", "REPORT", "RESULTS"):
         monkeypatch.setenv(name, "")
     return root
 
@@ -137,6 +176,18 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     imports = unit(context(root), "imports").run
     assert isinstance(imports, Command)
     assert imports.argv[:3] == ("uv", "run", "--frozen")
+    tiers = {
+        found.check: (found.tier, found.last)
+        for found in declared
+        if (found.tier, found.last) != ("commit", "release")
+    }
+    assert tiers == {
+        "test": ("step", "step"),
+        "test-release": ("release", "release"),
+        "mutation": ("release", "release"),
+        "duplication": ("release", "release"),
+        "volume": ("release", "release"),
+    }
 
 
 def test_a_project_without_a_lock_tests_or_contracts_declares_less(
@@ -148,6 +199,10 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
     assert "unused" in names
     assert "unused-tests" not in names
     assert unit(given, "types").run == NO_LOCK
+    assert unit(given, "test").run == NO_LOCK
+    assert unit(given, "test").last == "release"
+    assert unit(given, "mutation").run == NO_LOCK
+    assert "test-release" not in names
     imports = unit(given, "imports").run
     assert isinstance(imports, Command)
     pin = required(PINS, "IMPORT_LINTER")
@@ -399,3 +454,108 @@ def test_unused_reports_what_vulture_found_on_its_side(root: Path) -> None:
     assert (found.rule, found.path, found.line) == ("unused", "src/a.py", 1)
     assert "forgotten" in found.message
     assert ran(given, "unused-tests") == Verdict("passed")
+
+
+def uv_calls(project: Path) -> FrozenList[str]:
+    return FrozenList(
+        (project.parent / "uv-calls").read_text(encoding="utf-8").splitlines()
+    )
+
+
+def test_test_reports_the_failures_of_the_junit_report(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"tests/test_a.py": "", "uv.lock": ""})
+    monkeypatch.setenv("REPORT", JUNIT)
+    monkeypatch.setenv("TEST_STATUS", "1")
+    given = context(tools)
+    assert ran(given, "test") == FAILED
+    (call,) = uv_calls(tools)
+    report = Path(given.logs, "test.xml").as_posix()
+    assert call == (
+        "run --frozen -q python -m pytest -q"
+        f" --junitxml={report} -o junit_family=xunit1"
+    )
+    monkeypatch.setenv("TEST_STATUS", "0")
+    assert ran(given, "test") == Verdict("passed")
+
+
+def test_test_fails_when_the_junit_report_cannot_be_read(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"tests/test_a.py": "", "uv.lock": ""})
+    monkeypatch.setenv("REPORT", "<testsuites>")
+    monkeypatch.setenv("TEST_STATUS", "2")
+    given = context(tools)
+    assert ran(given, "test") == Verdict("failed")
+    assert "test: Invalid XML" in log(given, "test")
+    monkeypatch.setenv("REPORT", "none")
+    assert ran(given, "test") == Verdict("failed")
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert ran(given, "test") == NO_UV
+
+
+def test_test_release_measures_coverage_under_the_full_profile(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conftest = 'settings.register_profile(  "full", max_examples=1000)\n'
+    write(tools, {"uv.lock": "", "tests/conftest.py": conftest})
+    given = context(tools)
+    assert ran(given, "test-release") == Verdict("passed")
+    measure, report = uv_calls(tools)
+    junit = Path(given.logs, "test-release.xml").as_posix()
+    assert measure == (
+        "run --frozen -q python -m coverage run -m pytest -q -m "
+        f" --hypothesis-profile=full --junitxml={junit} -o junit_family=xunit1"
+    )
+    assert report == "run --frozen -q python -m coverage report"
+    monkeypatch.setenv("REPORT_STATUS", "2")
+    assert ran(given, "test-release") == Verdict("failed")
+
+
+def test_test_release_reports_failures_without_a_coverage_report(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"uv.lock": "", "tests/conftest.py": "import pytest\n"})
+    monkeypatch.setenv("REPORT", JUNIT)
+    monkeypatch.setenv("TEST_STATUS", "1")
+    assert ran(context(tools), "test-release") == FAILED
+    (measure,) = uv_calls(tools)
+    assert " -m  --junitxml=" in measure
+
+
+def test_mutation_reports_the_mutants_that_survived(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"uv.lock": "", "src/app/core.py": "", "mutants/old": ""})
+    monkeypatch.setenv("RESULTS", "    app.core.f__mutmut_1: survived\n")
+    given = context(tools)
+    assert ran(given, "mutation") == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding("mutation", "app.core.f__mutmut_1: survived"),
+        )),
+    )
+    assert not (tools / "mutants").exists()
+    assert uv_calls(tools) == (
+        "run --frozen -q python -c import os; os.fork",
+        "run --frozen -q mutmut run",
+        "run --frozen -q mutmut results",
+    )
+    assert "mutmut ran" in log(given, "mutation")
+    assert "app.core.f__mutmut_1: survived" in log(given, "mutation")
+    monkeypatch.setenv("RESULTS", "")
+    assert ran(given, "mutation") == Verdict("passed")
+
+
+def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"uv.lock": "", "src/a.py": ""})
+    given = context(tools)
+    monkeypatch.setenv("MUTMUT_STATUS", "1")
+    assert ran(given, "mutation") == Verdict("failed")
+    monkeypatch.setenv("FORK_STATUS", "1")
+    assert ran(given, "mutation") == NO_FORK
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert ran(given, "mutation") == NO_UV

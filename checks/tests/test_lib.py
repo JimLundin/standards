@@ -1901,13 +1901,15 @@ def python_keys(
     )
 
 
-def static(part: str) -> FrozenList[tuple[str, str]]:
+def static(part: str, tier: Tier) -> FrozenList[tuple[str, str]]:
+    release = tier == "release"
     return FrozenList(
         (check, ".")
         for check in (
             "format",
             "lint",
             "types",
+            *(("test-release",) if release else ()),
             "immutability",
             "purity",
             "slop",
@@ -1915,6 +1917,7 @@ def static(part: str) -> FrozenList[tuple[str, str]]:
             "unused",
             "unused-tests",
             *(("imports",) if part == "checks" else ()),
+            *(("mutation",) if release else ()),
         )
     )
 
@@ -1937,7 +1940,7 @@ def test_each_unit_keys_a_part_as_the_bash_gate_does(
     release = python_keys(project, "release", None, tmp_path)
     assert FrozenList(release) == (
         *shared,
-        *static(part),
+        *static(part, "release"),
         ("duplication", "."),
         ("volume", "."),
     )
@@ -1947,14 +1950,19 @@ def test_each_unit_keys_a_part_as_the_bash_gate_does(
         FrozenOrderedSet((
             ("workflows", "."),
             ("test", "."),
-            ("test-release", "."),
-            ("mutation", "."),
             ("imports", "."),
             ("suite", "python-slop-rules"),
         ))
     )
+    step = python_keys(project, "step", None, tmp_path)
+    assert ("test", ".") in step
+    assert step.items() <= bash_keys(project, "step", None).items()
     based = python_keys(project, "commit", head, tmp_path)
-    assert FrozenList(based) == (*shared, *static(part), ("duplication", "."))
+    assert FrozenList(based) == (
+        *shared,
+        *static(part, "commit"),
+        ("duplication", "."),
+    )
     assert based.items() <= bash_keys(project, "commit", "HEAD").items()
     assert required(based, ("duplication", ".")) != required(
         release, ("duplication", ".")

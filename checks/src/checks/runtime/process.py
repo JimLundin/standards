@@ -24,6 +24,10 @@ def present(program: str, environment: Mapping[str, str]) -> bool:
     return shutil.which(program, path=environment.get("PATH")) is not None
 
 
+def removed(path: str) -> None:
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def logged(command: Command, log: str) -> int:
     with Path(log).open("wb") as output:
         try:

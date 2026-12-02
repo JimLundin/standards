@@ -104,19 +104,6 @@ def stale_line(issue: Issue) -> str:
     return f"{issue.path}: {issue.message}"
 
 
-def stale_lines(
-    family: str,
-    paths: Sequence[str],
-    exceptions: Exceptions,
-    found: Sequence[ExceptionFinding],
-    unchecked: Sequence[str] = (),
-) -> FrozenList[str]:
-    return FrozenList(
-        stale_line(issue)
-        for issue in stale_found(family, paths, exceptions, found, unchecked)
-    )
-
-
 def stale_finding(family: str, issue: Issue) -> Reported:
     return Reported(family, stale_line(issue), EXCEPTIONS)
 

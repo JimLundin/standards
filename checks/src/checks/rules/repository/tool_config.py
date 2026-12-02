@@ -42,8 +42,9 @@ from checks.base.values import (
 from checks.rules.python.pyproject import load_pyproject
 from checks.rules.python.python_source import (
     concluded,
+    stale_finding,
     stale_found,
-    stale_lines,
+    stale_line,
 )
 from checks.rules.typescript import typescript_entry, typescript_layers
 from checks.rules.typescript.typescript_measure import entries, records
@@ -316,6 +317,7 @@ def filter_mutmut_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
 @dataclass(frozen=True, slots=True)
 class MutmutResult:
     line: str
+    file: str | None
     paths: FrozenList[str]
     incomplete: bool
 
@@ -330,7 +332,7 @@ def mutant_result(line: str, paths: Mapping[str, str]) -> MutmutResult:
         "check was interrupted by user",
         "skipped",
     }
-    return MutmutResult(line, owned, incomplete)
+    return MutmutResult(line, file, owned, incomplete)
 
 
 def filter_mutmut(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -348,7 +350,7 @@ def filter_mutmut(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         mutant_result(line, by_key) for line in inputs.stdin.splitlines()
     )
     kept = FrozenList(
-        result.line
+        result
         for result in found
         if not any(exceptions.covers(MUTATION, file) for file in result.paths)
     )
@@ -373,11 +375,23 @@ def filter_mutmut(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if not result.incomplete
         for path in result.paths
     )
-    return listing(
-        kept
-        + stale_lines(
-            MUTATION, FrozenList(metadata), exceptions, evidence, unchecked
-        )
+    stale = stale_found(
+        MUTATION, FrozenList(metadata), exceptions, evidence, unchecked
+    )
+    outcome = listing((
+        *(result.line for result in kept),
+        *(stale_line(issue) for issue in stale),
+    ))
+    return replace(
+        outcome,
+        findings=FrozenList((
+            *(
+                Reported(MUTATION, result.line.strip(), result.file)
+                for result in kept
+                if result.line.strip()
+            ),
+            *(stale_finding(MUTATION, issue) for issue in stale),
+        )),
     )
 
 
