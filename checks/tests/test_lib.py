@@ -2009,6 +2009,8 @@ RUST_DECLARED = FrozenOrderedSet((
     "lint",
     "core",
     "api",
+    "shell",
+    "shell-share",
 ))
 
 
@@ -2089,34 +2091,69 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         ("mode", "."),
         ("format", "."),
         ("lint", "rust-decisions"),
+        ("shell", "rust-decisions"),
+        ("shell-share", "."),
     )
     assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
     first = python_gate(project, "--verify-plan")
     assert first == declared_only(bash_gate(project, "--verify-plan"))
     assert (first.status, first.plan().checks) == (
         1,
-        ["doc-links", "exceptions", "format", "glossary", "lint", "mode"],
+        [
+            "doc-links",
+            "exceptions",
+            "format",
+            "glossary",
+            "lint",
+            "mode",
+            "shell",
+            "shell-share",
+        ],
     )
     ran = python_gate(project, "--checks=exceptions,doc-links,glossary")
     assert ran.status == 0
     assert bash_gate(project, "--checks=mode,format").status == 0
     second = python_gate(project, "--verify-plan")
     assert second == declared_only(bash_gate(project, "--verify-plan"))
-    assert second.plan().checks == ["lint"]
+    assert second.plan().checks == ["lint", "shell", "shell-share"]
     repo = repository(str(project))
     assert repo is not None
     _ = notes.record(
         repo,
         (
-            (
-                required(keys, ("lint", "rust-decisions")),
-                "rust lint rust-decisions",
-            ),
+            (required(keys, (check, scope)), f"rust {check} {scope}")
+            for check, scope in (
+                ("lint", "rust-decisions"),
+                ("shell", "rust-decisions"),
+                ("shell-share", "."),
+            )
         ),
     )
     third = python_gate(project, "--verify-plan")
     assert third == declared_only(bash_gate(project, "--verify-plan"))
     assert (third.status, third.plan().status) == (0, "proven")
+
+
+@pytest.mark.skipif(
+    which("rust-decisions") is None, reason="rust-decisions isn't installed"
+)
+def test_each_rust_gate_proves_the_shell_units_the_other_ran(
+    tmp_path: Path,
+) -> None:
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / "rust/measure"
+    shells = ("--checks=shell,shell-share", "--verify-plan")
+    assert python_gate(project, *shells).plan().checks == [
+        "shell",
+        "shell-share",
+    ]
+    assert python_gate(project, "--checks=shell").status == 0
+    assert bash_gate(project, "--checks=shell-share").status == 0
+    python_answer = python_gate(project, *shells)
+    assert python_answer == bash_gate(project, *shells)
+    assert (python_answer.status, python_answer.plan().status) == (0, "proven")
 
 
 LIBRARY_WORKSPACE = FrozenOrderedDict({
@@ -2148,11 +2185,14 @@ def test_the_rust_gate_keys_core_and_api_of_libraries_as_the_bash_gate_does(
     logs = tmp_path / "logs"
     logs.mkdir()
     keys = rust_keys(project, logs)
-    assert FrozenList(keys)[-4:] == (
+    assert FrozenList(keys)[-7:] == (
         ("lint", "kernel"),
         ("lint", "app"),
         ("core", "kernel"),
         ("api", "kernel"),
+        ("shell", "kernel"),
+        ("shell", "app"),
+        ("shell-share", "."),
     )
     assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
     assert python_gate(project, "--verify-plan") == declared_only(

@@ -13,6 +13,7 @@ from checks.gates.rust import (
     CORE_TARGET,
     GATE,
     NO_CARGO,
+    NO_DECIDER,
     NO_LIBRARIES,
     UNDESCRIBED,
     UNLISTED,
@@ -63,6 +64,8 @@ ORDER = (
     "lint",
     "core",
     "api",
+    "shell",
+    "shell-share",
 )
 
 
@@ -233,13 +236,18 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     scopes = {found.check: found.scope for found in units}
     assert scopes == {
         **dict.fromkeys(ORDER[:6], "project"),
-        **dict.fromkeys(ORDER[6:], "packages"),
+        **dict.fromkeys(ORDER[6:10], "packages"),
+        "shell-share": "project",
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
+    assert unit(given, "shell").packages == ()
     assert all(found.tier == "commit" for found in units)
-    assert not any(found.tools for found in units if found.check in ORDER[5:])
+    assert not any(found.tools for found in units if found.check in ORDER[5:9])
+    for check in ORDER[9:]:
+        assert unit(given, check).tools == ("RUST_DECISIONS",)
+    assert unit(given, "shell-share").inputs is unit(given, "format").inputs
 
 
 def test_core_and_api_report_the_libraries_they_cannot_check(
@@ -694,3 +702,123 @@ def test_core_and_api_check_a_real_workspace(
     verdict = ran(context(root), "core", ("kernel",))
     assert verdict.status == "failed"
     assert "doesn't declare `#![no_std]`" in log(given, "core")
+
+
+DECIDER = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$DECISION_CALLS"
+for root; do
+	printf '{"path":"%s","root":"%s","line":1,"function":"main",' "$root" "$root"
+	printf '"decisions":%s}\\n' "${DECISIONS:-1}"
+done
+echo "measured the roots" >&2
+[ -z "${REWRITE:-}" ] || echo changed >>"$REWRITE"
+exit "${DECIDE_STATUS:-0}"
+"""
+
+
+@pytest.fixture
+def decider(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    stub = tools.parent / "bin/rust-decisions"
+    _ = stub.write_text(DECIDER, encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("DECISION_CALLS", str(tools.parent / "decisions"))
+    for name in ("DECISIONS", "REWRITE", "DECIDE_STATUS"):
+        monkeypatch.delenv(name, raising=False)
+    return tools
+
+
+def shell_files(given: Context) -> Path:
+    return Path(given.logs, "shell-files.json")
+
+
+def test_shell_and_shell_share_share_one_measurement_of_every_root(
+    decider: Path,
+) -> None:
+    given = context(decider)
+    assert ran(given, "shell", ("core", "app")) == Verdict("passed")
+    assert ran(given, "shell-share") == Verdict("passed")
+    assert recorded(decider, "decisions") == (
+        f"{decider}/core/src/lib.rs {decider}/app/src/main.rs",
+    )
+    for check in ("shell", "shell-share"):
+        assert log(given, check) == (
+            "measured the roots\nshell makes 1 of 2 decisions\n"
+        )
+    assert shell_files(given).read_text(encoding="utf-8") == (
+        '["app/src/main.rs"]'
+    )
+    assert not Path(given.logs, "shell-files-pending.json").exists()
+
+
+def test_shell_credits_the_packages_without_findings(
+    decider: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DECISIONS", "3")
+    given = context(decider)
+    assert ran(given, "shell", ("core", "app")) == Verdict(
+        "failed", passed=FrozenList(("core",))
+    )
+    assert "app/src/main.rs:1: the shell function `main` makes 3" in log(
+        given, "shell"
+    )
+    assert shell_files(given).is_file()
+    assert ran(given, "shell-share") == Verdict("passed")
+
+
+def test_a_failed_measurement_fails_both_units_and_credits_nothing(
+    decider: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DECIDE_STATUS", "1")
+    given = context(decider)
+    assert ran(given, "shell", ("core", "app")) == Verdict("failed")
+    assert ran(given, "shell-share") == Verdict("failed")
+    assert len(recorded(decider, "decisions")) == 1
+    assert '"decisions":1}' in log(given, "shell-share")
+    assert not shell_files(given).exists()
+
+
+def test_inputs_changed_while_measuring_fail_the_unit(
+    decider: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(decider)
+    monkeypatch.setenv("REWRITE", str(decider / "app/src/main.rs"))
+    changed = Verdict(
+        "failed",
+        "measurement inputs changed since the check began",
+        "rerun the check",
+    )
+    assert ran(given, "shell", ("core", "app")) == changed
+    changed_line = f"error: {changed.reason}; {changed.fix}\n"
+    assert log(given, "shell").endswith(changed_line)
+    assert not shell_files(given).exists()
+    monkeypatch.delenv("REWRITE")
+    assert ran(given, "shell-share") == changed
+    assert len(recorded(decider, "decisions")) == 1
+    fresh = context(decider)
+    assert ran(fresh, "shell-share") == Verdict("passed")
+    assert len(recorded(decider, "decisions")) == 2
+
+
+def test_shell_measures_each_time_outside_a_worktree(decider: Path) -> None:
+    outside = Context(
+        str(decider), str(STANDARDS), PINS, None, str(decider.parent / "logs")
+    )
+    assert ran(outside, "shell") == Verdict("passed")
+    assert ran(outside, "shell-share") == Verdict("passed")
+    assert len(recorded(decider, "decisions")) == 2
+
+
+def test_shell_units_skip_without_rust_decisions_and_fail_bad_metadata(
+    decider: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(decider)
+    monkeypatch.setenv("METADATA", "not json")
+    for check in ("shell", "shell-share"):
+        verdict = ran(given, check)
+        assert verdict.status == "failed"
+        assert log(given, check).startswith(f"{check}: ")
+    (decider.parent / "bin/rust-decisions").unlink()
+    assert ran(given, "shell") == NO_DECIDER
+    assert ran(given, "shell-share") == NO_DECIDER
+    assert not recorded(decider, "decisions")

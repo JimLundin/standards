@@ -125,6 +125,8 @@ def ruled(
         outcome = run(arguments, inputs)
     except DecodeError as error:
         return undecoded(context, check, error)
+    for path, text in outcome.writes.items():
+        _ = Path(given.cwd, path).write_bytes(text.encode())
     return told(context, check, outcome)
 
 

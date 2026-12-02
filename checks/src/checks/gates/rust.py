@@ -14,6 +14,8 @@ from checks.base.git_index import project
 from checks.base.values import Finding, Inputs
 from checks.gates.shared import (
     SCC,
+    Prepare,
+    Rule,
     docs,
     exceptions,
     files,
@@ -28,6 +30,7 @@ from checks.plan import units
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.suites import SUITES, load
 from checks.plan.tools import Tool
+from checks.rules.repository import rust_shell
 from checks.rules.rust import rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import (
@@ -40,6 +43,7 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
+from checks.runtime.git import worktree
 from checks.runtime.process import (
     NOT_STARTED,
     appended,
@@ -87,6 +91,22 @@ UNDESCRIBED = Verdict(
     "no libraries, as cargo metadata failed",
     "make cargo metadata pass",
 )
+DECIDER = "rust-decisions"
+DECISIONS = "decisions.jsonl"
+SHELL_FILES = "shell-files.json"
+PENDING = "shell-files-pending.json"
+NO_DECIDER = Verdict(
+    "skipped", f"{DECIDER} not installed", f"install {DECIDER}"
+)
+CHANGED = "measurement inputs changed since the check began"
+RERUN = "rerun the check"
+MEASURED = Verdict("failed", CHANGED, RERUN)
+
+
+@dataclass(frozen=True, slots=True)
+class Trees:
+    project: str | None
+    standards: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,7 +233,7 @@ def project_files(context: Context) -> units.ProjectFiles | None:
     )
 
 
-def format_inputs(context: Context) -> str | None:
+def suite_scoped_inputs(context: Context) -> str | None:
     found = project_files(context)
     return (
         units.project_inputs(found.rust_inputs, None, found.shared)
@@ -546,6 +566,136 @@ def apis(
     return outcome_of(context, "api", checked, selected, completed=completed)
 
 
+def tree(directory: str) -> str | None:
+    taken = worktree(directory)
+    return taken.tree if taken else None
+
+
+def trees(context: Context) -> Trees:
+    return Trees(tree(context.project), tree(context.standards))
+
+
+def began(context: Context) -> Trees | None:
+    return trees(context) if context.snapshot else None
+
+
+def drifted(context: Context, since: Trees | None) -> bool:
+    taken = context.snapshot
+    return (
+        taken is not None and since is not None and since.project != taken.tree
+    )
+
+
+def moved(context: Context, since: Trees | None) -> bool:
+    return since is not None and trees(context) != since
+
+
+def changed(context: Context, check: str) -> Verdict:
+    with Path(log_of(context, check)).open("ab") as log:
+        _ = log.write(f"error: {CHANGED}; {RERUN}\n".encode())
+    return MEASURED
+
+
+def named(since: Trees) -> FrozenList[str]:
+    return FrozenList((str(since.project), str(since.standards)))
+
+
+def stamp(status: int, since: Trees) -> str:
+    return "".join(f"{line}\n" for line in (str(status), *named(since)))
+
+
+def cached(stamped: Path, since: Trees | None) -> int | None:
+    if since is None or not stamped.is_file():
+        return None
+    match logged_text(str(stamped)).splitlines():
+        case [status, *measured] if FrozenList(measured) == named(since):
+            return int(status)
+        case _:
+            return None
+
+
+def remeasured(context: Context, since: Trees | None) -> int:
+    records = Path(context.logs, DECISIONS)
+    stamped = Path(context.logs, f"{DECISIONS}.status")
+    kept = cached(stamped, since)
+    if kept is not None:
+        return kept
+    metadata = read_metadata(logged_text(metadata_path(context)) or None)
+    status = captured(
+        (DECIDER, *rust_shell.targets(metadata)),
+        context.project,
+        str(records),
+        f"{records}.stderr",
+    )
+    if since is not None:
+        _ = stamped.write_bytes(stamp(status, since).encode())
+    return status
+
+
+def measure(context: Context, check: str, since: Trees | None) -> int:
+    records = Path(context.logs, DECISIONS)
+    status = remeasured(context, since)
+    with Path(log_of(context, check)).open("ab") as log:
+        _ = log.write(Path(f"{records}.stderr").read_bytes())
+        if status:
+            _ = log.write(records.read_bytes())
+    return status
+
+
+def decided(
+    context: Context,
+    check: str,
+    rule: tuple[Prepare, Rule],
+    extra: Sequence[str] = (),
+) -> Verdict:
+    since = began(context)
+    if drifted(context, since):
+        return changed(context, check)
+    try:
+        status = measure(context, check, since)
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    if status:
+        return Verdict("failed")
+    records = Path(context.logs, DECISIONS).as_posix()
+    checked = ruled(
+        context,
+        check,
+        rule,
+        (metadata_path(context), records, *extra),
+        Inputs(cwd=context.project),
+    )
+    if moved(context, since):
+        return changed(context, check)
+    return checked
+
+
+def shell(context: Context, selected: Sequence[str]) -> Verdict:
+    if not present(DECIDER, inherited()):
+        return NO_DECIDER
+    pending = Path(context.logs, PENDING)
+    pending.unlink(missing_ok=True)
+    checked = decided(
+        context,
+        "shell",
+        (rust_shell.request, rust_shell.run),
+        (pending.as_posix(),),
+    )
+    if checked == MEASURED:
+        return checked
+    if pending.is_file():
+        _ = pending.replace(Path(context.logs, SHELL_FILES))
+    return outcome_of(context, "shell", checked, selected, completed=True)
+
+
+def shell_share(context: Context, _: Sequence[str]) -> Verdict:
+    if not present(DECIDER, inherited()):
+        return NO_DECIDER
+    return decided(
+        context, "shell-share", (rust_shell.request, rust_shell.share_run)
+    )
+
+
 def libraries_units(layered: Layers) -> FrozenList[Unit]:
     if layered.problem is not None:
         return FrozenList((
@@ -583,10 +733,25 @@ def declared(context: Context) -> FrozenList[Unit]:
             "commit",
             "project",
             formatting(context),
-            inputs=format_inputs,
+            inputs=suite_scoped_inputs,
         ),
         Unit("lint", "commit", "packages", linted),
         *libraries_units(layers(context)),
+        Unit(
+            "shell",
+            "commit",
+            "packages",
+            shell,
+            tools=FrozenList(("RUST_DECISIONS",)),
+        ),
+        Unit(
+            "shell-share",
+            "commit",
+            "project",
+            shell_share,
+            tools=FrozenList(("RUST_DECISIONS",)),
+            inputs=suite_scoped_inputs,
+        ),
     ))
 
 
