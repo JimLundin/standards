@@ -342,7 +342,6 @@ def affected(project: Project, planned: Plan) -> FrozenList[str]:
     packages = FrozenOrderedSet(
         scoped.scope
         for check in planned.checks
-        if check.declared.scope == "packages"
         for scoped in check.scopes
         if scoped.action == "run"
     )
