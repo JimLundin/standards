@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 lazy from collections.abc import Sequence
 
+import pygit2
 import pytest
 from ordered import FrozenList
 
@@ -797,6 +798,32 @@ def test_inputs_changed_while_measuring_fail_the_unit(
     assert len(recorded(decider, "decisions")) == 1
     fresh = context(decider)
     assert ran(fresh, "shell-share") == Verdict("passed")
+    assert len(recorded(decider, "decisions")) == 2
+
+
+def test_standards_changed_while_measuring_fail_the_unit(
+    decider: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    standards = decider.parent / "standards"
+    _ = pygit2.init_repository(str(standards))
+    write(standards, {"tools.env": "RUST_DECISIONS=0.2.1\n"})
+    given = Context(
+        str(decider),
+        str(standards),
+        PINS,
+        worktree(str(decider)),
+        str(decider.parent / "logs"),
+    )
+    monkeypatch.setenv("REWRITE", str(standards / "tools.env"))
+    shell = ran(given, "shell", ("core", "app"))
+    assert (shell.status, shell.reason, shell.passed) == (
+        "failed",
+        "measurement inputs changed since the check began",
+        (),
+    )
+    assert not shell_files(given).exists()
+    monkeypatch.delenv("REWRITE")
+    assert ran(given, "shell-share") == Verdict("passed")
     assert len(recorded(decider, "decisions")) == 2
 
 
