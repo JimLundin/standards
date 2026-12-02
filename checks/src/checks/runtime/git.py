@@ -1,31 +1,77 @@
+import re
 from pathlib import Path
 from typing import cast
 lazy from collections.abc import Iterable, Sequence
 
+import pygit2
 from ordered import FrozenList, FrozenOrderedSet
-lazy import pygit2
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes
 from checks.runtime.process import run
 lazy from checks.runtime.process import ProcessResult
 
-IDENTITY = FrozenList((
-    "-c",
-    "user.name=standards",
-    "-c",
-    "user.email=checks@standards.invalid",
-))
-SHEBANG = b"#!/"
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-
+type Repository = pygit2.Repository
 type Sides = tuple[
     pygit2.IndexEntry | None, pygit2.IndexEntry | None, pygit2.IndexEntry | None
 ]
 
+NAME = "standards"
+EMAIL = "checks@standards.invalid"
+IDENTITY = FrozenList(("-c", f"user.name={NAME}", "-c", f"user.email={EMAIL}"))
+OID = re.compile(r"[0-9a-f]{40}")
+UNWRITABLE = (pygit2.GitError, OSError)
+FORCE = True
+SHEBANG = b"#!/"
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 def git(directory: str, *arguments: str) -> ProcessResult:
     return run("git", "-C", directory, *IDENTITY, *arguments)
+
+
+def repository(directory: str) -> Repository | None:
+    found = pygit2.discover_repository(directory)
+    return pygit2.Repository(found) if found else None
+
+
+def top(repo: Repository) -> str:
+    return repo.path if repo.is_bare else repo.workdir
+
+
+def has_remote(repo: Repository, name: str) -> bool:
+    return name in repo.remotes.names()
+
+
+def paths(tree: pygit2.Tree, prefix: str = "") -> FrozenList[str]:
+    return FrozenList(
+        path
+        for entry in tree
+        for path in (
+            paths(entry, f"{prefix}{entry.name}")
+            if isinstance(entry, pygit2.Tree)
+            else (f"{prefix}{entry.name}",)
+        )
+    )
+
+
+def annotated(repo: Repository, ref: str) -> FrozenList[str] | None:
+    try:
+        tree = repo.revparse_single(ref).peel(pygit2.Tree)
+    except KeyError:
+        return FrozenList()
+    except pygit2.GitError:
+        return None
+    return FrozenList(path for path in paths(tree) if OID.fullmatch(path))
+
+
+def annotate(repo: Repository, ref: str, key: str, message: str) -> bool:
+    who = pygit2.Signature(NAME, EMAIL)
+    try:
+        _ = repo.create_note(message, who, who, key, ref, FORCE)
+    except UNWRITABLE:
+        return False
+    return True
 
 
 def entry(item: pygit2.IndexEntry, stage: int = 0) -> Entry:
@@ -58,10 +104,10 @@ def entries(index: pygit2.Index) -> FrozenList[Entry]:
     )
 
 
-def untracked_repositories(repository: pygit2.Repository) -> FrozenList[str]:
+def untracked_repositories(repo: Repository) -> FrozenList[str]:
     return FrozenList(
         path.removesuffix("/")
-        for path, status in repository.status(untracked_files="all").items()
+        for path, status in repo.status(untracked_files="all").items()
         if status == FileStatus.WT_NEW and path.endswith("/")
     )
 
@@ -76,41 +122,37 @@ def commit_of(folder: Path) -> pygit2.Oid | None:
     return inner.revparse_single("HEAD").id
 
 
-def add_folder(
-    repository: pygit2.Repository, index: pygit2.Index, path: str
-) -> None:
-    folder = Path(repository.workdir, path)
+def add_folder(repo: Repository, index: pygit2.Index, path: str) -> None:
+    folder = Path(repo.workdir, path)
     commit = commit_of(folder)
     if commit is not None:
         index.add(pygit2.IndexEntry(path, commit, FileMode.COMMIT))
         return
     for name in sorted(child.name for child in folder.iterdir()):
         if name != ".git":
-            add_path(repository, index, f"{path}/{name}")
+            add_path(repo, index, f"{path}/{name}")
 
 
-def add_path(
-    repository: pygit2.Repository, index: pygit2.Index, path: str
-) -> None:
-    found = Path(repository.workdir, path)
-    if repository.path_is_ignored(path):
+def add_path(repo: Repository, index: pygit2.Index, path: str) -> None:
+    found = Path(repo.workdir, path)
+    if repo.path_is_ignored(path):
         return
     if found.is_dir() and not found.is_symlink():
-        add_folder(repository, index, path)
+        add_folder(repo, index, path)
     else:
         index.add(path)
 
 
-def add_links(repository: pygit2.Repository, index: pygit2.Index) -> None:
-    for path in untracked_repositories(repository):
-        add_path(repository, index, path)
+def add_links(repo: Repository, index: pygit2.Index) -> None:
+    for path in untracked_repositories(repo):
+        add_path(repo, index, path)
 
 
-def add_worktree(repository: pygit2.Repository, index: pygit2.Index) -> None:
+def add_worktree(repo: Repository, index: pygit2.Index) -> None:
     try:
         index.add_all()
     except pygit2.GitError:
-        add_links(repository, index)
+        add_links(repo, index)
         index.add_all()
 
 
@@ -120,58 +162,53 @@ def prefix_of(root: str, directory: str) -> str:
 
 
 def tree_of(
-    repository: pygit2.Repository,
-    top: str,
+    repo: Repository,
+    whole: str,
     worktree: Sequence[Entry],
     prefix: str,
 ) -> str:
     if not prefix:
-        return top
+        return whole
     if not any(listed.path.startswith(prefix) for listed in worktree):
         return EMPTY_TREE
     folder = prefix.removesuffix("/")
-    return str(repository.revparse_single(f"{top}:{folder}").id)
+    return str(repo.revparse_single(f"{whole}:{folder}").id)
 
 
-def ignored(
-    repository: pygit2.Repository, tracked: Iterable[Entry]
-) -> FrozenList[str]:
+def ignored(repo: Repository, tracked: Iterable[Entry]) -> FrozenList[str]:
     return FrozenList(
         path
         for path in FrozenOrderedSet(listed.path for listed in tracked)
-        if repository.path_is_ignored(path)
+        if repo.path_is_ignored(path)
     )
 
 
 def snapshot(directory: str) -> Snapshot | None:
-    found = pygit2.discover_repository(directory)
-    if found is None:
+    repo = repository(directory)
+    if repo is None or repo.is_bare:
         return None
-    repository = pygit2.Repository(str(found))
-    if repository.is_bare:
-        return None
-    root = Path(repository.workdir).as_posix()
+    root = Path(repo.workdir).as_posix()
     prefix = prefix_of(root, directory)
-    index = repository.index
+    index = repo.index
     before = entries(index)
-    add_worktree(repository, index)
+    add_worktree(repo, index)
     worktree = entries(index)
-    top = str(index.write_tree())
+    whole = str(index.write_tree())
     return Snapshot(
         root,
         prefix,
-        tree_of(repository, top, worktree, prefix),
+        tree_of(repo, whole, worktree, prefix),
         before,
         worktree,
-        ignored(repository, before),
+        ignored(repo, before),
     )
 
 
 def scripts(root: str, among: Iterable[Entry]) -> FrozenOrderedSet[str]:
-    repository = pygit2.Repository(root)
+    repo = pygit2.Repository(root)
     return FrozenOrderedSet(
         listed.path
         for listed in among
-        for blob in (repository.get(listed.blob),)
+        for blob in (repo.get(listed.blob),)
         if isinstance(blob, pygit2.Blob) and blob.data.startswith(SHEBANG)
     )

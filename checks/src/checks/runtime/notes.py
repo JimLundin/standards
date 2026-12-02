@@ -1,87 +1,131 @@
-lazy from collections.abc import Sequence
+import re
+from dataclasses import dataclass, field
+lazy from collections.abc import Iterable, Sequence
 
 from ordered import FrozenList
 
 from checks.base.values import Outcome
-from checks.runtime.git import git
+from checks.runtime.git import (
+    annotate,
+    annotated,
+    git,
+    has_remote,
+    repository,
+    top,
+)
+lazy from checks.runtime.git import Repository
 
 REF = "refs/notes/checks"
 FETCHED = "refs/notes/origin/checks"
+REFSPEC = f"+{REF}:{FETCHED}"
 UNION = "cat_sort_uniq"
 PUSH_ATTEMPTS = 3
 REF_ABSENT = 2
+KEY = re.compile(r"[0-9a-fA-F]{40}")
+USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
 
 
-def has_origin(directory: str) -> bool:
-    return git(directory, "remote", "get-url", "origin").returncode == 0
+@dataclass(frozen=True, slots=True)
+class Failure:
+    operation: str
+    diagnostic: str
 
 
-def lookup(directory: str, *, strict: bool = False) -> FrozenList[str]:
-    listed = git(directory, "notes", f"--ref={REF}")
-    if strict:
-        listed.check_returncode()
+@dataclass(frozen=True, slots=True)
+class Reply:
+    outcome: Outcome = field(default_factory=Outcome)
+    diagnostic: str = ""
+
+
+def redacted(diagnostic: str) -> str:
+    return USERINFO.sub("", diagnostic).strip()
+
+
+def attempt(
+    repo: Repository, operation: str, *arguments: str
+) -> Failure | None:
+    done = git(top(repo), *arguments)
+    if done.returncode == 0:
+        return None
+    return Failure(f"git {operation}", redacted(done.stderr))
+
+
+def has_origin(repo: Repository) -> bool:
+    return has_remote(repo, "origin")
+
+
+def lookup(repo: Repository) -> FrozenList[str] | None:
+    return annotated(repo, REF)
+
+
+def record(
+    repo: Repository, passes: Iterable[tuple[str, str]]
+) -> FrozenList[str]:
     return FrozenList(
         key
-        for line in listed.stdout.splitlines()
-        for _, key, *_ in (line.split(),)
+        for key, message in passes
+        if KEY.fullmatch(key) and annotate(repo, REF, key, f"{message}\n")
     )
 
 
-def record(directory: str, passes: Sequence[str]) -> FrozenList[str]:
-    keys, messages = passes[::2], passes[1::2]
-    return FrozenList(
-        key
-        for key, message in zip(keys, messages, strict=True)
-        if git(
-            directory, "notes", f"--ref={REF}", "add", "-f", "-m", message, key
-        ).returncode
-        == 0
-    )
+def absent(repo: Repository) -> bool:
+    probe = git(top(repo), "ls-remote", "--exit-code", "origin", REF)
+    return probe.returncode == REF_ABSENT
 
 
-def fetch(directory: str, *, absent_ok: bool = False) -> bool:
-    refspec = f"+{REF}:{FETCHED}"
-    merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    if has_origin(directory):
-        if git(directory, "fetch", "origin", refspec).returncode == 0:
-            return git(directory, *merge).returncode == 0
-        remote = ("ls-remote", "--exit-code", "origin", REF)
-        return absent_ok and git(directory, *remote).returncode == REF_ABSENT
-    return True
+def fetch(repo: Repository, *, absent_ok: bool = False) -> Failure | None:
+    if not has_origin(repo):
+        return None
+    failed = attempt(repo, "fetch", "fetch", "origin", REFSPEC)
+    if failed is None:
+        merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
+        return attempt(repo, "notes merge", *merge)
+    return None if absent_ok and absent(repo) else failed
 
 
-def pushed(directory: str) -> bool:
-    landed = git(directory, "push", "origin", REF).returncode == 0
-    if not landed:
-        _ = fetch(directory)
-    return landed
+def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
+    if not has_origin(repo):
+        return None
+    failed = attempt(repo, "push", "push", "origin", REF)
+    if failed is None:
+        return None
+    _ = fetch(repo)
+    return push(repo, attempts - 1) if attempts > 1 else failed
 
 
-def push(directory: str) -> bool:
-    return not has_origin(directory) or any(
-        pushed(directory) for _ in range(PUSH_ATTEMPTS)
-    )
+def looked_up(repo: Repository | None, *, strict: bool) -> Reply:
+    keys = lookup(repo) if repo else None
+    if keys is None:
+        return Reply(Outcome(status=1 if strict else 0))
+    return Reply(Outcome(keys))
 
 
-def run(arguments: Sequence[str], directory: str) -> Outcome:
+def fetched(repo: Repository, *, absent_ok: bool) -> Reply:
+    failed = fetch(repo, absent_ok=absent_ok)
+    if failed is None:
+        return Reply()
+    told = f"{failed.operation} failed: {failed.diagnostic}\n"
+    return Reply(Outcome(status=1), told if absent_ok else "")
+
+
+def run(arguments: Sequence[str], directory: str) -> Reply:
     command, *rest = arguments
+    repo = repository(directory)
     match command:
         case "lookup":
-            return Outcome(
-                lookup(directory, strict=tuple(rest) == ("--strict",))
-            )
+            return looked_up(repo, strict=tuple(rest) == ("--strict",))
         case "record":
-            return Outcome(record(directory, rest))
+            passes = zip(rest[::2], rest[1::2], strict=True)
+            kept = record(repo, passes) if repo else FrozenList[str]()
+            return Reply(Outcome(kept))
         case "fetch":
-            fetched = fetch(
-                directory, absent_ok=tuple(rest) == ("--if-present",)
-            )
-            return Outcome(status=0 if fetched else 1)
+            if_present = tuple(rest) == ("--if-present",)
+            return fetched(repo, absent_ok=if_present) if repo else Reply()
         case "push":
-            return Outcome(status=0 if push(directory) else 1)
+            return Reply(Outcome(status=1 if repo and push(repo) else 0))
         case _:
             unknown = (
                 f"unknown notes command {command}; fix: use `lookup`, `record`,"
                 " `fetch` or `push`"
             )
-            return Outcome(FrozenList((unknown,)), 2)
+            return Reply(Outcome(FrozenList((unknown,)), 2))

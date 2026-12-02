@@ -152,6 +152,16 @@ def test_main_runs_the_notes_in_the_working_directory(
     assert (status, out) == (0, f"{key}\n")
     status, out = invoke(monkeypatch, capsysbinary, "notes", "lookup")
     assert (status, out) == (0, f"{key}\n")
+    assert (
+        git.git(str(project), "remote", "add", "origin", "gone").returncode == 0
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["checks", "notes", "fetch", "--if-present"]
+    )
+    assert main() == 1
+    out, err = capsysbinary.readouterr()
+    assert not out
+    assert err.startswith(b"git fetch failed: fatal: 'gone' does not appear")
 
 
 def test_main_reads_stdin_only_when_asked(
