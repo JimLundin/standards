@@ -1,0 +1,402 @@
+import sys
+from pathlib import Path
+lazy from collections.abc import Mapping
+
+import pytest
+from ordered import FrozenList
+
+from checks.base.values import required
+from checks.cli import gate, gate_tools, main
+from checks.gates import python, rust, typescript
+from checks.gates.shared import SCC
+from checks.plan.arguments import Arguments
+from checks.plan.tools import Tool, decode_pins
+from checks.runtime import pins as runtime_pins
+from checks.runtime.git import git
+from checks.runtime.pins import (
+    RUNTIME,
+    installed,
+    read_pins,
+    standards,
+    unpinned,
+)
+from checks.runtime.process import run
+from checks.runtime.revision import commit
+from tests.helpers import STANDARDS
+lazy from checks.plan.arguments import Language, Tier
+lazy from checks.plan.tools import Pins
+lazy from checks.runtime.process import ProcessResult
+
+STUB = "runner not yet implemented (#269)"
+REFUSAL = (
+    "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner"
+    " allows"
+)
+MEASURE = (
+    "npm ci --prefix /s/typescript/measure && npm install -g"
+    " /s/typescript/measure"
+)
+STRYKER = (
+    "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
+)
+ABSENT = FrozenList(("no-such-program-of-checks",))
+
+
+def printing(text: str, status: int = 0) -> FrozenList[str]:
+    script = f"import sys; sys.stderr.write({text!r}); sys.exit({status})"
+    return FrozenList((sys.executable, "-c", script))
+
+
+def arguments(language: Language, tier: Tier) -> Arguments:
+    return Arguments(
+        language=language,
+        tier=tier,
+        project=".",
+        mode="run",
+        lookup=True,
+        checks=None,
+        suite=None,
+        suites=None,
+        duplication_base=None,
+    )
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UV_PYTHON", "unset")
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("STANDARDS_LOCAL_TIERS", raising=False)
+    return tmp_path
+
+
+def at_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = " ".join(read_pins(STANDARDS).versions.values())
+
+    def probe(*_: str) -> ProcessResult:
+        return run(*printing(versions))
+
+    monkeypatch.setattr(runtime_pins, "run", probe)
+
+
+def rejected(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
+    with pytest.raises(SystemExit) as raised:
+        _ = gate(argv)
+    assert raised.value.code == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    *_, last = captured.err.splitlines()
+    return last
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (
+            ("python", "--verify", "--no-cache"),
+            "--verify reads the recorded passes, which --no-cache ignores",
+        ),
+        (
+            ("python", "--no-cache", "--verify-plan"),
+            "--verify reads the recorded passes, which --no-cache ignores",
+        ),
+        (
+            ("rust", "--verify", "--affected"),
+            "--verify and --affected are two dry runs; pick one",
+        ),
+        (
+            ("typescript", "--duplication-base="),
+            "--duplication-base needs a git revision",
+        ),
+        (
+            ("python", "--duplication-base=HEAD"),
+            "--duplication-base cannot resolve HEAD to a git commit",
+        ),
+        (("python", "step"), f"step {REFUSAL}"),
+        (("python", "release", "--no-cache"), f"release {REFUSAL}"),
+        (("python", "commit", "step"), "more than one tier: commit step"),
+        (("python", "a", "b"), "more than one project: a b"),
+        (("python", "absent"), "absent is no project folder"),
+        (("python", "--unknown"), "unrecognized arguments: --unknown"),
+        (("python", "--ver"), "unrecognized arguments: --ver"),
+    ],
+)
+@pytest.mark.usefixtures("project")
+def test_each_rejection_exits_2_with_its_message(
+    capsys: pytest.CaptureFixture[str], argv: FrozenList[str], message: str
+) -> None:
+    assert rejected(capsys, *argv) == f"checks gate: error: {message}"
+
+
+@pytest.mark.usefixtures("project")
+def test_a_language_outside_the_three_is_rejected(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert "invalid choice: 'go'" in rejected(capsys, "go")
+    assert "language" in rejected(capsys)
+
+
+def test_a_revision_that_resolves_is_accepted(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    at_pins(monkeypatch)
+    _ = git(str(project), "init", "-q")
+    _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
+    assert gate(("python", "--duplication-base=HEAD")) == 2
+    assert capsys.readouterr().err.endswith(f"{STUB}\n")
+
+
+@pytest.mark.parametrize(
+    ("argv", "environment"),
+    [
+        (("step",), {"CI": "true"}),
+        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}),
+        (("step", "--verify"), {}),
+        (("--verify-plan", "release"), {}),
+        (("release", "--affected"), {}),
+    ],
+)
+@pytest.mark.usefixtures("project")
+def test_step_and_release_run_in_ci_with_the_switch_or_dry(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: FrozenList[str],
+    environment: Mapping[str, str],
+) -> None:
+    at_pins(monkeypatch)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    assert gate(("python", *argv)) == 2
+    assert capsys.readouterr().err.endswith(f"{STUB}\n")
+
+
+def test_the_gate_enters_the_project_and_reads_every_flag(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    at_pins(monkeypatch)
+    (project / "part").mkdir()
+    status = gate((
+        "--checks=lint,test",
+        "rust",
+        "--suites=",
+        "part",
+        "--suite=one",
+        "--no-cache",
+    ))
+    assert status == 2
+    assert Path.cwd() == project / "part"
+    assert capsys.readouterr().err == (
+        "checks gate rust commit ('run', False, FrozenList(('lint', 'test')),"
+        f" 'one', FrozenList(())): {STUB}\n"
+    )
+
+
+@pytest.mark.usefixtures("project")
+def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def probe(*_: str) -> ProcessResult:
+        return run(*printing("uv 0.0.1 (old)\nmore\n"))
+
+    monkeypatch.setattr(runtime_pins, "run", probe)
+    pin = required(read_pins(STANDARDS).versions, "UV")
+    assert gate(("python",)) == 2
+    assert capsys.readouterr().err == (
+        f"uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
+        f" install it with: uv self update {pin}\n"
+    )
+
+
+@pytest.mark.usefixtures("project")
+def test_the_probes_run_with_uv_python_at_the_pin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = "import os; print(os.environ['UV_PYTHON'])"
+
+    def probe(*_: str) -> ProcessResult:
+        return run(sys.executable, "-c", script)
+
+    monkeypatch.setattr(runtime_pins, "run", probe)
+    pins = read_pins(STANDARDS)
+    assert gate(("python",)) == 2
+    assert capsys.readouterr().err.startswith(f"{pins.python} is not UV=")
+
+
+@pytest.mark.usefixtures("project")
+def test_tools_env_without_python_stops_the_gate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def without_python(_: Path) -> Pins:
+        return decode_pins("UV=1\n")
+
+    monkeypatch.setattr("checks.cli.read_pins", without_python)
+    assert gate(("python",)) == 2
+    assert capsys.readouterr().err.startswith(
+        "checks gate: tools.env pins no PYTHON"
+    )
+
+
+@pytest.mark.usefixtures("project")
+def test_main_hands_gate_its_arguments(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["checks", "gate", "python", "--nope"])
+    with pytest.raises(SystemExit) as raised:
+        _ = main()
+    assert raised.value.code == 2
+    assert "unrecognized arguments: --nope" in capsys.readouterr().err
+
+
+def test_the_standards_are_the_folder_holding_tools_env() -> None:
+    pins = read_pins(STANDARDS)
+    assert standards() == STANDARDS
+    assert pins.python == pins.versions.get("PYTHON")
+
+
+def test_a_probe_gives_the_first_line_the_tool_prints() -> None:
+    tool = Tool("UV", printing("tool 1.2.3\nbuilt today\n"), "install")
+    silent = Tool("UV", printing(""), "install")
+    assert FrozenList((installed(tool), installed(silent))) == (
+        "tool 1.2.3",
+        "",
+    )
+
+
+def test_a_tool_that_cannot_start_or_fails_is_not_installed() -> None:
+    failing = Tool("UV", printing("error: no such command", 101), "install")
+    assert installed(Tool("UV", ABSENT, "install")) is None
+    assert installed(failing) is None
+
+
+def test_the_first_installed_tool_off_its_pin_is_reported() -> None:
+    pins = decode_pins("PYTHON=3.15.2\nUV=0.13.8\nNODE=26.13.1\n")
+    declared = FrozenList((
+        Tool("UV", ABSENT, "install uv"),
+        Tool("PYTHON", printing("Python 3.15.2"), "install python {}"),
+        Tool("NODE", printing("v22.0.0"), "install node {}"),
+        Tool("UV", printing("uv 0.1.0"), "install uv {}"),
+    ))
+    home = Path("standards")
+    assert unpinned(declared[:2], pins, home) is None
+    assert unpinned(declared, pins, home) == (
+        f"v22.0.0 is not NODE=26.13.1 from {home / 'tools.env'}; install it"
+        " with: install node 26.13.1"
+    )
+
+
+def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
+    directory = str(tmp_path)
+    _ = git(directory, "init", "-q")
+    assert commit(directory, "HEAD") is None
+    _ = git(directory, "commit", "-q", "--allow-empty", "-m", "first")
+    head = git(directory, "rev-parse", "HEAD").stdout.strip()
+    assert commit(directory, "HEAD") == head
+    assert commit(directory, head[:12]) == head
+    assert commit(directory, "HEAD^{tree}") is None
+    assert commit(directory, "--all") is None
+
+
+def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
+    return FrozenList(
+        tool.pin for tool in gate_tools(arguments(language, tier), STANDARDS)
+    )
+
+
+def test_each_gate_checks_the_pins_its_tier_runs() -> None:
+    assert pins_checked("python", "commit") == ("UV", "PYTHON")
+    assert pins_checked("python", "step") == ("UV", "PYTHON")
+    assert pins_checked("python", "release") == ("UV", "PYTHON", "SCC")
+    commit_rust = ("UV", "PYTHON", "NEXTEST", "SCCACHE", "RUST_DECISIONS")
+    assert pins_checked("rust", "commit") == commit_rust
+    assert pins_checked("rust", "step") == commit_rust
+    assert pins_checked("rust", "release") == (
+        *commit_rust,
+        "CARGO_MUTANTS",
+        "CARGO_MACHETE",
+        "SCC",
+    )
+    step_typescript = (
+        "UV",
+        "PYTHON",
+        "NODE",
+        "TS_MEASURE",
+        "VITEST",
+        "EFFECT",
+        "EFFECT",
+    )
+    assert pins_checked("typescript", "commit") == step_typescript[:4]
+    assert pins_checked("typescript", "step") == step_typescript
+    assert pins_checked("typescript", "release") == (
+        *step_typescript,
+        "STRYKER",
+        "SCC",
+    )
+
+
+def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
+    versions = read_pins(STANDARDS).versions
+    declared = FrozenList((
+        *RUNTIME,
+        *python.tools("home"),
+        *rust.tools("home"),
+        *typescript.tools("home"),
+    ))
+    assert all(tool.pin in versions for tool in declared)
+    assert all(tool.version and tool.install for tool in declared)
+
+
+def test_the_gates_name_the_command_that_installs_each_tool() -> None:
+    assert python.tools("/s") == FrozenList((SCC,))
+    assert FrozenList(tool.install for tool in RUNTIME) == (
+        "uv self update {}",
+        "uv python install {}",
+    )
+    assert FrozenList(tool.install for tool in rust.tools("/s")) == (
+        "cargo install --locked cargo-nextest@{}",
+        "cargo install --locked sccache@{}",
+        "cargo install --locked --path /s/rust/measure",
+        "cargo install --locked cargo-mutants@{}",
+        "cargo install --locked cargo-machete@{}",
+        "go install github.com/boyter/scc/v4@v{}",
+    )
+    assert FrozenList(tool.install for tool in typescript.tools("/s")) == (
+        "nvm install {}, or another way to put Node {} on PATH",
+        MEASURE,
+        "npm install -D vitest@{} @vitest/coverage-v8@{}",
+        "npm install effect@{} && npm install -D @effect/vitest@{}",
+        "npm install effect@{} && npm install -D @effect/vitest@{}",
+        STRYKER,
+        "go install github.com/boyter/scc/v4@v{}",
+    )
+
+
+def test_the_gates_probe_each_tool_for_its_version() -> None:
+    assert FrozenList(tool.version for tool in RUNTIME) == (
+        ("uv", "--version"),
+        ("uv", "run", "--no-project", "-q", "python", "-V"),
+    )
+    assert FrozenList(tool.version for tool in rust.tools("/s")) == (
+        ("cargo", "nextest", "--version"),
+        ("sccache", "--version"),
+        ("rust-decisions", "--version"),
+        ("cargo", "mutants", "--version"),
+        ("cargo", "machete", "--version"),
+        ("scc", "--version"),
+    )
+    vitest = "require('./node_modules/vitest/package.json')"
+    effect = "require('./node_modules/effect/package.json')"
+    bridge = "require('./node_modules/@effect/vitest/package.json')"
+    stryker = "require('./node_modules/@stryker-mutator/core/package.json')"
+    assert FrozenList(tool.version for tool in typescript.tools("/s")) == (
+        ("node", "--version"),
+        ("typescript-measure", "--version"),
+        ("node", "-p", f"{vitest}.version"),
+        ("node", "-p", f"{bridge} && {effect}.version"),
+        ("node", "-p", f"{bridge}.version"),
+        ("node", "-p", f"{stryker}.version"),
+        ("scc", "--version"),
+    )

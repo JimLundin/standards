@@ -1,19 +1,28 @@
+import json
 import os
 import sys
+from argparse import ArgumentParser
 from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError
+from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import exceptions_in, mixed_unused
 from checks.base.shell_data import paths, projections, scalar_stream
 from checks.base.values import Inputs, Outcome, operands, option
 from checks.commands import request, run
+from checks.gates import python, rust, typescript
+from checks.plan.arguments import Flags, arguments_of, refusal, rejection
+from checks.plan.tools import due
 from checks.rules.repository.tool_config import filter_vulture
 from checks.rules.typescript.tsgolint import ScopeInputs, overlay
 from checks.runtime import notes, process, unused
+from checks.runtime.pins import RUNTIME, read_pins, standards, unpinned
+from checks.runtime.revision import commit
+lazy from checks.plan.arguments import Arguments
+lazy from checks.plan.tools import Tool
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -142,9 +151,90 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     return outcome.status
 
 
+GATE_USAGE = (
+    "checks gate {python,rust,typescript} [commit|step|release]"
+    " [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...]"
+    " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
+)
+
+
+def gate_parser() -> ArgumentParser:
+    parser = ArgumentParser(
+        prog="checks gate", usage=GATE_USAGE, allow_abbrev=False
+    )
+    _ = parser.add_argument(
+        "language", choices=("python", "rust", "typescript")
+    )
+    _ = parser.add_argument("words", nargs="*")
+    for flag in ("--no-cache", "--verify", "--verify-plan", "--affected"):
+        _ = parser.add_argument(flag, action="store_true")
+    _ = parser.add_argument("--checks", metavar="NAME,...")
+    _ = parser.add_argument("--suite", metavar="NAME")
+    _ = parser.add_argument("--suites", metavar="NAME,...")
+    _ = parser.add_argument("--duplication-base", metavar="REV")
+    return parser
+
+
+def gate_arguments(argv: Sequence[str]) -> Arguments:
+    parser = gate_parser()
+    parsed = vars(parser.parse_intermixed_args(argv))
+    flags = decode_json(json.dumps(parsed), Flags)
+    if message := rejection(flags):
+        parser.error(message)
+    arguments = arguments_of(flags)
+    if message := refusal(arguments, os.environ):
+        parser.error(message)
+    if not Path(arguments.project).is_dir():
+        parser.error(f"{arguments.project} is no project folder")
+    base = arguments.duplication_base
+    if base is not None and commit(arguments.project, base) is None:
+        parser.error(
+            f"--duplication-base cannot resolve {base} to a git commit"
+        )
+    return arguments
+
+
+def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
+    match arguments.language:
+        case "python":
+            declared = python.tools(home.as_posix())
+        case "rust":
+            declared = rust.tools(home.as_posix())
+        case "typescript":
+            declared = typescript.tools(home.as_posix())
+    return due(FrozenList((*RUNTIME, *declared)), arguments.tier)
+
+
+def gate(argv: Sequence[str]) -> int:
+    arguments = gate_arguments(argv)
+    home = standards()
+    try:
+        pins = read_pins(home)
+    except DecodeError as error:
+        _ = sys.stderr.write(f"checks gate: {error}\n")
+        return 2
+    os.environ.update(UV_PYTHON=pins.python)
+    os.chdir(arguments.project)
+    if message := unpinned(gate_tools(arguments, home), pins, home):
+        _ = sys.stderr.write(f"{message}\n")
+        return 2
+    selection = (
+        arguments.mode,
+        arguments.lookup,
+        arguments.checks,
+        arguments.suite,
+        arguments.suites,
+    )
+    command = f"checks gate {arguments.language} {arguments.tier} {selection}"
+    _ = sys.stderr.write(f"{command}: runner not yet implemented (#269)\n")
+    return 2
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
     match tuple(arguments):
+        case ("gate", *rest):
+            return gate(rest)
         case ("shell-project", kind, path, target):
             return project_shell(kind, path, target)
         case ("shell-fields", "paths", path):

@@ -174,7 +174,6 @@ reason = "ast-grep supplies ruleId in JSON, and the typed decoder reads it by it
 path = "src/checks/rules/rust/rust_config.py"
 rule = "unused"
 names = [
-    "CargoLints.rust",
     "CargoEnvValue.force",
     "MutantsConfig.exclude_globs",
     "MutantsConfig.exclude_re",
