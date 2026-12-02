@@ -245,11 +245,6 @@ def host(pins: Pins) -> Host:
 
 
 def undeclared(arguments: Arguments) -> str | None:
-    if arguments.mode in {"verify-plan", "affected"}:
-        return (
-            f"--{arguments.mode} is not yet read by checks gate (#270);"
-            f" fix: run {arguments.language}/check.sh --{arguments.mode}"
-        )
     if arguments.language not in GATES:
         return (
             f"the {arguments.language} gate is not yet declared; fix: run"

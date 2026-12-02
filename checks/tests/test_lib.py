@@ -8,13 +8,21 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import decode_json
+from checks.base.shell_data import unit_records
 from checks.base.values import required
+from checks.plan.declaration import Command, Context, Unit, Verdict
+from checks.plan.selection import Passes, Project, Selection, plan
+from checks.plan.suites import SUITES as SUITES_FILE
+from checks.plan.suites import load
 from checks.plan.units import pins_of
-from checks.plan.verification import VerificationPlan
+from checks.plan.verification import VerificationPlan, exit_code, projected
+from checks.runtime import notes, stream
+from checks.runtime.git import repository
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
+from tests.test_selection import keyed
 
 MISSING = "no-such-tool-of-the-standards"
 SKIPPED = (
@@ -1706,3 +1714,148 @@ def test_a_failed_python_scanner_cannot_report_stale_exceptions(
     log = (Path(directory) / f"{unit}.log").read_text()
     assert "scanner failed" in log
     assert "matches no finding" not in log
+
+
+NOTHING = Command(FrozenList(("true",)))
+PYTHON_GATE = FrozenList((
+    Unit("exceptions", "commit", "project", NOTHING),
+    Unit(
+        "workflows",
+        "commit",
+        "project",
+        Verdict("skipped", "no workflows in .github/workflows"),
+    ),
+    Unit("doc-links", "commit", "project", NOTHING),
+    Unit("glossary", "commit", "project", NOTHING),
+    Unit("mode", "commit", "project", NOTHING),
+    Unit("format", "commit", "project", NOTHING),
+    Unit("lint", "commit", "project", NOTHING),
+    Unit("types", "commit", "project", NOTHING),
+    Unit("test", "step", "project", NOTHING, "step"),
+    Unit("test-release", "release", "project", NOTHING),
+    Unit("immutability", "commit", "project", NOTHING),
+    Unit("purity", "commit", "project", NOTHING),
+    Unit("slop", "commit", "project", NOTHING),
+    Unit("structure", "commit", "project", NOTHING),
+    Unit("unused", "commit", "project", NOTHING),
+    Unit("unused-tests", "commit", "project", NOTHING),
+    Unit("imports", "commit", "project", NOTHING),
+    Unit("mutation", "release", "project", NOTHING),
+    Unit("duplication", "release", "project", NOTHING),
+    Unit("volume", "release", "project", NOTHING),
+))
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    status: int
+    stdout: str
+
+    def plan(self) -> VerificationPlan:
+        return decode_json(self.stdout, VerificationPlan)
+
+
+@dataclass(frozen=True, slots=True)
+class Answers:
+    bash: Answer
+    python: Answer
+    keys: FrozenOrderedDict[tuple[str, str], str]
+
+
+def answers(project: Path) -> Answers:
+    done = subprocess.run(
+        (
+            "env",
+            "-u",
+            "CI",
+            str(STANDARDS / "python/check.sh"),
+            "commit",
+            "--verify-plan",
+            str(project),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    _, _, logs = done.stderr.strip().rpartition("logs: ")
+    keys = FrozenOrderedDict(
+        keyed(unit_records(Path(logs, "units.json").read_text("utf-8")))
+    )
+    repo = repository(str(project))
+    assert repo is not None
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    within = Project(
+        "python",
+        FrozenList(),
+        load(
+            (project / SUITES_FILE).read_text(encoding="utf-8"),
+            "python",
+            FrozenList(),
+            FrozenList(pins),
+        ),
+        Context(str(project), str(STANDARDS), pins, None, logs),
+    )
+    found = plan(
+        Selection("commit", "verify-plan"),
+        within,
+        PYTHON_GATE,
+        Passes(keys, FrozenOrderedSet(notes.lookup(repo) or ())),
+    )
+    answer = projected(
+        FrozenList(
+            result
+            for unit in (*found.checks, *found.suites)
+            for result in unit.results
+        ),
+        found.errors,
+    )
+    written: list[str] = []
+    stream.answer(written.append, answer)
+    return Answers(
+        Answer(done.returncode, done.stdout),
+        Answer(exit_code(answer.status), "".join(written)),
+        keys,
+    )
+
+
+def test_the_planner_answers_verify_plan_as_the_bash_gate_does_from_its_keys(
+    tmp_path: Path,
+) -> None:
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / "checks"
+    repo = repository(str(project))
+    assert repo is not None
+    first = answers(project)
+    assert first.python == first.bash
+    assert first.bash.status == 1
+    assert first.bash.plan().suites == ["python-slop-rules"]
+    assert "workflows" not in first.bash.plan().checks
+    left = FrozenOrderedSet((("lint", "."), ("suite", "python-slop-rules")))
+    _ = notes.record(
+        repo,
+        (
+            (key, f"python {check} {scope}")
+            for (check, scope), key in first.keys.items()
+            if (check, scope) not in left
+        ),
+    )
+    second = answers(project)
+    assert second.python == second.bash
+    assert second.keys == first.keys
+    assert (second.bash.plan().checks, second.bash.plan().suites) == (
+        ["lint"],
+        ["python-slop-rules"],
+    )
+    _ = notes.record(
+        repo,
+        (
+            (key, f"python {check} {scope}")
+            for (check, scope), key in first.keys.items()
+            if (check, scope) in left
+        ),
+    )
+    third = answers(project)
+    assert third.python == third.bash
+    assert (third.bash.status, third.bash.plan().status) == (0, "proven")

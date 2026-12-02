@@ -11,8 +11,11 @@ from checks.base.decoding import DecodeError, closed_record, decode_json
 from checks.base.values import Inputs, Outcome
 from checks.plan.suites import NAME
 from checks.plan.units import SHA1_OBJECT_NAME_LENGTH
+lazy from checks.plan.results import Kind, UnitResult
 
 type Status = Literal["proven", "missing", "error"]
+STATUSES: FrozenList[Status] = FrozenList(("proven", "missing", "error"))
+NO_KEY = "-"
 KEY = re.compile(rf"-|[0-9A-Fa-f]{{{SHA1_OBJECT_NAME_LENGTH}}}")
 
 
@@ -60,6 +63,46 @@ def emit(status: Status, records: str) -> VerificationPlan:
             )
         ),
     )
+
+
+def named(unproven: Sequence[UnitResult], kind: Kind) -> FrozenList[str]:
+    return FrozenList(
+        sorted(
+            FrozenOrderedSet(
+                result.unit for result in unproven if result.kind == kind
+            )
+        )
+    )
+
+
+def projected(
+    results: Sequence[UnitResult], errors: Sequence[str]
+) -> VerificationPlan:
+    unproven = FrozenList(
+        result for result in results if result.status == "unproven"
+    )
+    if errors or not unproven:
+        return VerificationPlan(
+            status="error" if errors else "proven",
+            missing=(),
+            checks=(),
+            suites=(),
+        )
+    return VerificationPlan(
+        status="missing",
+        missing=tuple(
+            MissingPass(
+                scope=result.scope, unit=result.unit, key=result.key or NO_KEY
+            )
+            for result in unproven
+        ),
+        checks=tuple(named(unproven, "check")),
+        suites=tuple(named(unproven, "suite")),
+    )
+
+
+def exit_code(status: Status) -> int:
+    return STATUSES.index(status)
 
 
 def valid_record(record: MissingPass) -> bool:

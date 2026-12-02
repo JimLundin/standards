@@ -287,6 +287,27 @@ def unkeyed(
     )
 
 
+def undecided(
+    planned: Sequence[Planned[Unit] | Planned[Suite]],
+) -> FrozenList[str]:
+    return FrozenList(
+        (
+            f"{result.unit} failed without running, so no recorded pass can"
+            f" prove it: {result.reason or 'no reason given'}; fix:"
+            f" {result.fix or 'repair what the unit names, then verify again'}"
+        )
+        for unit in planned
+        for result in unit.results
+        if result.status == "failed"
+    )
+
+
+def unplanned(
+    planned: Sequence[Planned[Unit] | Planned[Suite]],
+) -> FrozenList[str]:
+    return unkeyed(planned) + undecided(planned)
+
+
 def plan(
     selection: Selection,
     project: Project,
@@ -311,7 +332,26 @@ def plan(
         for suite in chosen_suites(selection, project)
     )
     if selection.mode == "verify-plan" and (
-        errors := unkeyed((*checks, *suites))
+        errors := unplanned((*checks, *suites))
     ):
         return Plan(errors=errors)
     return Plan(checks, suites)
+
+
+def affected(project: Project, planned: Plan) -> FrozenList[str]:
+    packages = FrozenOrderedSet(
+        scoped.scope
+        for check in planned.checks
+        if check.declared.scope == "packages"
+        for scoped in check.scopes
+        if scoped.action == "run"
+    )
+    return FrozenList((
+        *(member for member in project.members if member in packages),
+        *(
+            scoped.scope
+            for suite in planned.suites
+            for scoped in suite.scopes
+            if scoped.action == "run"
+        ),
+    ))

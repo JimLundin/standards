@@ -10,22 +10,28 @@ from checks.plan.results import RunResult, UnitResult, exit_code, run_status
 from checks.plan.selection import (
     SUITE,
     Passes,
+    Plan,
     Scoped,
+    affected,
     chosen,
     chosen_suites,
     declared_status,
+    plan,
     planned_check,
     planned_suite,
     selection_errors,
 )
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
+from checks.plan.verification import exit_code as plan_exit_code
+from checks.plan.verification import projected
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.process import SHELL
-from checks.runtime.stream import emit
+from checks.runtime.stream import answer, emit
 lazy from checks.plan.declaration import Context, Sources, Step, Unit
 lazy from checks.plan.results import Kind, Status
+lazy from checks.plan.selection import Selection
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed, Run
@@ -35,6 +41,14 @@ type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
 PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
 UNPUSHED = "passes not pushed to origin"
+UNFETCHED = (
+    "could not fetch recorded passes; fix: give this checkout access to"
+    " origin's refs/notes/checks"
+)
+UNREAD = (
+    "could not read recorded passes; fix: verify in a Git worktree whose"
+    " refs/notes/checks is a notes ref"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +70,12 @@ class Session:
     declared: Declared
     repo: Repository | None
     recorded: FrozenOrderedSet[str]
+
+
+@dataclass(frozen=True, slots=True)
+class Lookup:
+    keys: FrozenList[str] | None = field(default_factory=FrozenList)
+    fetched: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,15 +328,28 @@ def through(session: Session, state: State) -> State:
     return after
 
 
-def fetched(
-    repo: Repository | None, host: Host, *, lookup: bool
-) -> Sequence[str]:
+def fetched(repo: Repository | None, host: Host, *, lookup: bool) -> Lookup:
     if repo is None:
-        return ()
+        return Lookup(None)
     failed = notes.fetch(repo, absent_ok=True)
     if failed is not None:
         _ = host.tell(f"{failed.operation} failed: {failed.diagnostic}\n")
-    return (notes.lookup(repo) or ()) if lookup else ()
+    return Lookup(
+        notes.lookup(repo) if lookup else FrozenList(), fetched=failed is None
+    )
+
+
+def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
+    if selection.mode != "verify-plan":
+        return FrozenList()
+    return FrozenList(
+        message
+        for missing, message in (
+            (not found.fetched, UNFETCHED),
+            (found.keys is None, UNREAD),
+        )
+        if missing
+    )
 
 
 def finished(session: Session, state: State) -> int:
@@ -337,20 +370,67 @@ def finished(session: Session, state: State) -> int:
     return exit_code(status)
 
 
+def surveyed(session: Session, state: State) -> Plan:
+    if state.errors:
+        return Plan(errors=state.errors)
+    return plan(
+        session.run.selection,
+        state.keyed.project,
+        session.declared.units,
+        passes(session, state),
+    )
+
+
+def warned(session: Session, errors: Sequence[str]) -> None:
+    for error in errors:
+        _ = session.host.tell(f"{error}\n")
+
+
+def dry(session: Session, state: State) -> int:
+    planned = surveyed(session, state)
+    results = FrozenList(
+        result
+        for unit in (*planned.checks, *planned.suites)
+        for result in unit.results
+    )
+    match session.run.selection.mode:
+        case "verify-plan":
+            warned(session, planned.errors)
+            answered = projected(results, planned.errors)
+            answer(session.host.write, answered)
+            return plan_exit_code(answered.status)
+        case "affected":
+            warned(session, planned.errors)
+            for name in affected(state.keyed.project, planned):
+                _ = session.host.write(f"{name}\n")
+            return exit_code("error" if planned.errors else "passed")
+        case _:
+            checked = replace(state, errors=planned.errors)
+            return finished(session, reported(session, checked, results))
+
+
+def carried(session: Session, state: State) -> State:
+    errors = state.errors + selection_errors(
+        session.run.selection, state.keyed.project, session.declared.units
+    )
+    if errors:
+        return replace(state, errors=errors)
+    return through(session, state)
+
+
 def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
-    recorded = fetched(repo, host, lookup=started.selection.lookup)
+    found = fetched(repo, host, lookup=started.selection.lookup)
     context = context_of(started)
     session = Session(
         started,
         host,
         declared(started, context),
         repo,
-        FrozenOrderedSet(recorded),
+        FrozenOrderedSet(found.keys or ()),
     )
     initial = keyed(started, session.declared, context)
-    errors = initial.errors + selection_errors(
-        started.selection, initial.project, session.declared.units
-    )
-    state = State(initial, errors)
-    return finished(session, state if errors else through(session, state))
+    state = State(initial, unread(found, started.selection) + initial.errors)
+    if started.selection.mode == "run":
+        return finished(session, carried(session, state))
+    return dry(session, state)

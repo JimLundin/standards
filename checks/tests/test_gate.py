@@ -166,8 +166,8 @@ def test_a_revision_that_resolves_is_accepted(
         (("step",), {"CI": "true"}, UNDECLARED),
         (("release",), {"STANDARDS_LOCAL_TIERS": "1"}, UNDECLARED),
         (("step", "--verify"), {}, UNDECLARED),
-        (("--verify-plan", "release"), {}, "--verify-plan is not yet read"),
-        (("release", "--affected"), {}, "--affected is not yet read"),
+        (("--verify-plan", "release"), {}, UNDECLARED),
+        (("release", "--affected"), {}, UNDECLARED),
     ],
 )
 @pytest.mark.usefixtures("project")
@@ -488,3 +488,19 @@ def test_the_gates_probe_each_tool_for_its_version() -> None:
         ("node", "-p", f"{stryker}.version"),
         ("scc", "--version"),
     )
+
+
+@pytest.mark.usefixtures("project")
+def test_the_gate_plans_and_lists_without_running(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    declare(monkeypatch, Unit("lint", "commit", "project", Command(ABSENT)))
+    assert gate(("rust", "--verify-plan")) == 2
+    captured = capsys.readouterr()
+    assert captured.out == (
+        '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
+    )
+    assert_names_the_fix(captured.err)
+    assert gate(("rust", "--affected", "release")) == 0
+    listed = capsys.readouterr()
+    assert (listed.out, listed.err) == ("", "")

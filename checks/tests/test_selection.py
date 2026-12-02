@@ -15,7 +15,14 @@ from checks.plan.declaration import (
     Verdict,
 )
 from checks.plan.results import Finding, Kind, Status, Tier, UnitResult
-from checks.plan.selection import Passes, Plan, Project, Selection, plan
+from checks.plan.selection import (
+    Passes,
+    Plan,
+    Project,
+    Selection,
+    affected,
+    plan,
+)
 from checks.plan.suites import Suite, Suites, Trigger, load
 from tests.helpers import assert_lines_name_the_fix, inputs
 
@@ -586,6 +593,37 @@ def test_affected_marks_what_a_run_would_check_and_runs_nothing() -> None:
         ("b", "b", None, "run"),
     )
     assert running(found) == ()
+    assert affected(within, found) == ("proto", "client", "app", "b")
+    assert results(found) == (
+        result("lint", "proto", "k1", "recorded"),
+        result("lint", "app", "k3", "recorded"),
+        result("a", "a", "k6", "recorded", "suite"),
+    )
+
+
+def test_affected_lists_packages_in_workspace_order_and_then_suites() -> None:
+    keys = {
+        ("format", "."): "k0",
+        ("lint", "proto"): "k1",
+        ("lint", "client"): "k2",
+        ("lint", "app"): "k3",
+        ("core", "app"): "k4",
+        ("core", "proto"): "k5",
+        ("suite", "a"): "k6",
+        ("suite", "b"): "k7",
+    }
+    units = (unit("format"), batch("core", "app", "proto"), batch("lint"))
+    within = project(suite("a"), suite("b"))
+    proven = passes(keys, ("k1", "k2", "k3", "k5", "k6"))
+    found = planned(AFFECTED, units, proven, within)
+    assert affected(within, found) == ("app", "b")
+    stale = planned(AFFECTED, units, passes(keys, ("k2", "k4", "k7")), within)
+    assert affected(within, stale) == ("proto", "app", "a")
+    everything = passes(keys, ("k1", "k2", "k3", "k4", "k5", "k6", "k7"))
+    assert affected(within, planned(AFFECTED, units, everything, within)) == ()
+    only_checks = replace(AFFECTED, checks=FrozenList(("format",)))
+    unlisted = planned(only_checks, units, passes(keys), within)
+    assert affected(within, unlisted) == ("a", "b")
 
 
 def test_affected_of_a_package_check_of_no_package_runs_nothing() -> None:
@@ -593,6 +631,40 @@ def test_affected_of_a_package_check_of_no_package_runs_nothing() -> None:
     found = planned(AFFECTED, (batch("lint"),), passes({}), empty)
     assert actions(found) == ()
     assert running(found) == ()
+    assert affected(empty, found) == ()
+
+
+def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
+    None
+):
+    units = (
+        unit("lint"),
+        Unit("core", "commit", "project", Verdict("failed", "no metadata")),
+        Unit("fork", "commit", "project", Verdict("skipped", "none", "use it")),
+        Unit("bare", "commit", "project", Verdict("failed")),
+    )
+    proof = passes({("lint", "."): "k1"})
+    unprovable = "failed without running, so no recorded pass can prove it:"
+    repair = "fix: repair what the unit names, then verify again"
+    core = f"core {unprovable} no metadata; {repair}"
+    fork = f"fork {unprovable} none; fix: use it"
+    bare = f"bare {unprovable} no reason given; {repair}"
+    assert planned(VERIFY_PLAN, units[:1], proof).errors == ()
+    assert planned(VERIFY_PLAN, units, proof).errors == (core, bare)
+    found = planned(replace(VERIFY_PLAN, ci=True), units, proof)
+    assert found == Plan(errors=FrozenList((core, fork, bare)))
+    verified = planned(replace(VERIFY, ci=True), units, proof)
+    assert verified.errors == ()
+    assert FrozenList(told.status for told in results(verified)) == (
+        "unproven",
+        "failed",
+        "failed",
+        "failed",
+    )
+    unkeyed = planned(replace(VERIFY_PLAN, ci=True), units, passes({}))
+    first, *rest = unkeyed.errors
+    assert first.startswith("could not determine the key of . for lint")
+    assert FrozenList(rest) == found.errors
 
 
 def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:

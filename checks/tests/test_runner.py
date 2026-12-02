@@ -12,17 +12,19 @@ from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import decode_json
 from checks.base.git_index import project
+from checks.base.values import required
 from checks.plan.declaration import Command, Sources, Unit, Verdict
 from checks.plan.results import Finding, RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import digest
+from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import Run
 from checks.runtime.process import NOT_STARTED, logged, present, resolved
-from checks.runtime.runner import UNPUSHED, Host, run
+from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.helpers import assert_lines_name_the_fix
 from tests.test_attribution import NEXTEST, SELECTED
 from tests.test_keys import NAMED, TSCONFIG
@@ -849,3 +851,169 @@ def test_the_shell_resolves_its_builtins_as_well_as_programs() -> None:
         assert resolved(known, environment)
     assert not resolved(ABSENT, environment)
     assert not resolved("bash", FrozenOrderedDict({"PATH": ""}))
+
+
+PLAN = Selection("commit", "verify-plan")
+AFFECTED = Selection("commit", "affected")
+ERROR = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
+
+
+@dataclass(frozen=True, slots=True)
+class Dry:
+    status: int
+    stdout: str
+    stderr: str
+
+    def plan(self) -> VerificationPlan:
+        (line,) = self.stdout.splitlines()
+        return decode_json(line, VerificationPlan)
+
+
+def dry(
+    work: Path, gate: FakeGate | Sequence[Unit], selection: Selection
+) -> Dry:
+    given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
+    status = run(started(work, given, selection), host(work))
+    return Dry(status, gone(work / "stdout"), gone(work / "stderr"))
+
+
+def workspace() -> FakeGate:
+    return FakeGate(
+        FrozenList((
+            unit("format"),
+            batch("lint", remaining),
+            Unit("types", "commit", "project", Verdict("skipped", "no lock")),
+            unit("test", FAIL),
+        )),
+        folders=FrozenList(("a", "b")),
+    )
+
+
+def test_a_verification_plan_names_what_has_no_recorded_pass(
+    work: Path,
+) -> None:
+    write(work / "project/checks.toml", SUITE)
+    gate = workspace()
+    first = dry(work, gate, PLAN)
+    assert first.status == 1
+    assert not first.stderr
+    assert not calls(work)
+    assert not recorded(work)
+    plan = first.plan()
+    assert first.stdout.startswith('{"status": "missing", "missing": [{"scope"')
+    assert FrozenList(
+        (missing.unit, missing.scope) for missing in plan.missing
+    ) == (
+        ("format", "."),
+        ("lint", "a"),
+        ("lint", "b"),
+        ("test", "."),
+        ("scrub", "scrub"),
+    )
+    assert (plan.checks, plan.suites) == (["format", "lint", "test"], ["scrub"])
+    ran = gated(work, gate)
+    keys = FrozenOrderedDict(
+        ((told.unit, told.scope), told.key or "") for told in ran.units
+    )
+    assert FrozenList(plan.missing) == FrozenList(
+        MissingPass(scope, name, key)
+        for (name, scope), key in keys.items()
+        if name != "types"
+    )
+    again = dry(work, gate, PLAN)
+    assert again.status == 1
+    assert again.plan() == VerificationPlan(
+        "missing",
+        [
+            MissingPass("a", "lint", required(keys, ("lint", "a"))),
+            MissingPass(".", "test", required(keys, ("test", "."))),
+        ],
+        ["lint", "test"],
+        [],
+    )
+    picked = replace(PLAN, checks=FrozenList(("format",)))
+    proven = dry(work, gate, picked)
+    assert (proven.status, proven.stderr) == (0, "")
+    assert proven.stdout == (
+        '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
+    )
+
+
+def test_a_plan_that_cannot_be_made_is_an_error_told_on_stderr(
+    work: Path,
+) -> None:
+    unknown = replace(PLAN, checks=FrozenList(("lnt",)))
+    found = dry(work, (unit("lint"),), unknown)
+    assert (found.status, found.stdout) == (2, ERROR)
+    assert found.stderr.startswith("--checks names lnt, which is no check")
+    assert_lines_name_the_fix(found.stderr.splitlines())
+    unprintable = FakeGate(FrozenList((unit("lint"),)), inputs=None)
+    lost = dry(work, unprintable, PLAN)
+    assert (lost.status, lost.stdout) == (2, ERROR)
+    assert_lines_name_the_fix(lost.stderr.splitlines())
+    failed = Unit("core", "commit", "project", Verdict("failed", "no metadata"))
+    declared = dry(work, (failed,), PLAN)
+    assert (declared.status, declared.stdout) == (2, ERROR)
+    assert declared.stderr.startswith("core failed without running")
+    assert not calls(work)
+
+
+def test_a_plan_needs_recorded_passes_it_can_fetch_and_read(
+    work: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    assert_lines_name_the_fix((UNFETCHED, UNREAD))
+    plain = tmp_path_factory.mktemp("plain")
+    for folder in ("home", "project", "logs"):
+        (plain / folder).mkdir()
+    outside = dry(plain, (), PLAN)
+    assert outside == Dry(2, ERROR, f"{UNREAD}\n")
+    assert dry(plain, (), AFFECTED) == Dry(0, "", "")
+    repo = repository(str(work / "project"))
+    assert repo is not None
+    blob = repo.create_blob(b"no notes")
+    _ = repo.references.create(notes.REF, blob)
+    unreadable = dry(work, (), PLAN)
+    assert unreadable == Dry(2, ERROR, f"{UNREAD}\n")
+    verified = gated(work, (unit("lint"),), Selection("commit", "verify"))
+    assert (verified.status, verified.run.errors) == (1, [])
+    repo.references.delete(notes.REF)
+    _ = repo.remotes.create("origin", str(work / "missing.git"))
+    unfetched = dry(work, (), PLAN)
+    assert (unfetched.status, unfetched.stdout) == (2, ERROR)
+    assert unfetched.stderr.startswith("git fetch failed: ")
+    assert unfetched.stderr.endswith(f"\n{UNFETCHED}\n")
+    _ = pygit2.init_repository(str(work / "missing.git"), bare=True)
+    assert dry(work, (), PLAN) == Dry(
+        0,
+        '{"status": "proven", "missing": [], "checks": [], "suites": []}\n',
+        "",
+    )
+
+
+def test_affected_lists_the_packages_and_suites_a_run_would_check(
+    work: Path,
+) -> None:
+    write(work / "project/checks.toml", SUITE)
+    gate = workspace()
+    first = dry(work, gate, AFFECTED)
+    assert first == Dry(0, "a\nb\nscrub\n", "")
+    assert not calls(work)
+    assert not recorded(work)
+    _ = gated(work, gate)
+    assert dry(work, gate, AFFECTED) == Dry(0, "a\n", "")
+    write(work / "project/b/lib.py", "B = 2\n")
+    assert dry(work, gate, AFFECTED) == Dry(0, "a\nb\nscrub\n", "")
+    unknown = replace(AFFECTED, suite="scrb")
+    refused = dry(work, gate, unknown)
+    assert (refused.status, refused.stdout) == (2, "")
+    assert refused.stderr.startswith("--suite names scrb, which is no suite")
+
+
+def test_verifying_an_unknown_check_ends_the_run_as_an_error(
+    work: Path,
+) -> None:
+    unknown = Selection("commit", "verify", checks=FrozenList(("lnt",)))
+    found = gated(work, (unit("lint"),), unknown)
+    assert not found.units
+    assert (found.status, found.run.status) == (2, "error")
+    assert_lines_name_the_fix(found.run.errors)
