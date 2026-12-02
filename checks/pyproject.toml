@@ -39,7 +39,7 @@ root_package = "checks"
 name = "the shell is above the core"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "cli", "(gates)", "runtime", "commands : plan : rules : base"]
+layers = ["(__main__)", "cli", "gates", "runtime", "commands : plan : rules : base"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -54,6 +54,17 @@ type = "layers"
 containers = ["checks.rules"]
 layers = ["repository", "python | rust | typescript | docs"]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "language gates are independent"
+type = "independence"
+modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
+
+[[tool.importlinter.contracts]]
+name = "the shared gate imports no language gate"
+type = "forbidden"
+source_modules = ["checks.gates.shared"]
+forbidden_modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
 
 [tool.pytest]
 strict = true
