@@ -21,11 +21,11 @@ from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import Run
-from checks.runtime.process import NOT_STARTED, logged, present
+from checks.runtime.process import NOT_STARTED, logged, present, resolved
 from checks.runtime.runner import UNPUSHED, Host, run
 from tests.helpers import assert_lines_name_the_fix
 from tests.test_attribution import NEXTEST, SELECTED
-from tests.test_keys import TSCONFIG
+from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -120,13 +120,18 @@ def fake_runner(command: Command, log: str) -> int:
     return 1 if program == "fail" else 0
 
 
+def installed(program: str, _: object) -> bool:
+    return program != ABSENT
+
+
 def host(tmp_path: Path, **environment: str) -> Host:
     ticks = count()
     return Host(
         environment=FrozenOrderedDict({"PATH": "/usr/bin", **environment}),
         python="/pinned/bin",
         clock=lambda: float(next(ticks)),
-        present=lambda program: program != ABSENT,
+        present=installed,
+        resolved=installed,
         execute=fake_runner,
         write=partial(appended, tmp_path / "stdout"),
         tell=partial(appended, tmp_path / "stderr"),
@@ -261,7 +266,7 @@ def test_a_recorded_pass_is_not_run_again(work: Path) -> None:
 def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
     command = Command(
         FrozenList(("pass", "--quiet")),
-        FrozenOrderedDict({"EXTRA": "more"}),
+        FrozenOrderedDict({"EXTRA": "more", "LANG": "C"}),
         "a",
     )
     seen = FrozenList[Command]()
@@ -273,7 +278,7 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
 
     status = run(
         started(work, FakeGate(FrozenList((unit("lint", command),)))),
-        replace(host(work, HOME="/home/me"), execute=keeping),
+        replace(host(work, HOME="/home/me", LANG="sv"), execute=keeping),
     )
     assert status == 0
     (given,) = seen
@@ -282,6 +287,7 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
     assert given.env == {
         "PATH": "/usr/bin",
         "HOME": "/home/me",
+        "LANG": "C",
         "EXTRA": "more",
     }
     assert read(work / "logs/lint.log") == "pass --quiet\n/usr/bin\nmore\n"
@@ -408,7 +414,9 @@ def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
         "test", "1", Evidence(NEXTEST), selected, read_metadata(METADATA)
     )
     finding = Finding("test", "client::wire tests::encodes failed")
-    return Verdict("failed", findings=FrozenList((finding,)), passed=credited)
+    return Verdict(
+        "failed", "2 tests failed", "fix them", FrozenList((finding,)), credited
+    )
 
 
 def test_a_failed_batch_credits_the_packages_attribution_clears(
@@ -426,6 +434,8 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     )
     proto, client, _, app = found.units
     assert not proto.findings
+    assert (proto.reason, proto.fix) == (None, None)
+    assert (client.reason, client.fix) == ("2 tests failed", "fix them")
     assert tuple(client.findings) == (
         Finding("test", "client::wire tests::encodes failed"),
     )
@@ -464,6 +474,33 @@ def test_a_package_check_runs_over_the_packages_without_a_pass(
     (result,) = found.units
     assert (result.scope, result.key, result.status) == (".", None, "passed")
     assert not recorded(work)
+
+
+def remaining(_: Context, selected: FrozenList[str]) -> Verdict:
+    rest = FrozenList(selected[1:])
+    return Verdict("failed", passed=rest) if rest else Verdict("passed")
+
+
+def test_a_package_with_a_recorded_pass_is_left_out_of_the_next_run(
+    work: Path,
+) -> None:
+    folders = FrozenList(("a", "b"))
+    failing = FakeGate(FrozenList((batch("lint", remaining),)), folders=folders)
+    assert gated(work, failing).statuses() == (
+        ("lint", "a", "failed"),
+        ("lint", "b", "passed"),
+    )
+    again = gated(work, failing)
+    assert again.statuses() == (
+        ("lint", "b", "recorded"),
+        ("lint", "a", "passed"),
+    )
+    recorded_b, ran_a = again.units
+    assert (recorded_b.log, ran_a.log) == (None, str(work / "logs/lint.log"))
+    assert FrozenList(sorted(recorded(work).values())) == (
+        "python lint a",
+        "python lint b",
+    )
 
 
 def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
@@ -542,6 +579,51 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
     assert not recorded(work)
 
 
+def test_a_unit_the_run_leaves_out_is_not_keyed(work: Path) -> None:
+    write(work / "project/broken", "")
+    mutation = Unit("mutation", "release", "project", FAIL, version=breaking)
+    unpicked = Unit("types", "commit", "project", FAIL, version=breaking)
+    found = gated(
+        work,
+        (unit("lint"), mutation, unpicked),
+        Selection("commit", checks=FrozenList(("lint",))),
+    )
+    assert found.statuses() == (("lint", ".", "passed"),)
+    assert (found.status, found.run.errors) == (0, [])
+    assert len(recorded(work)) == 1
+
+
+def test_a_file_an_exception_names_is_read_by_both_sides(work: Path) -> None:
+    write(work / "project/exceptions.toml", NAMED)
+    write(work / "project/tests/test_core.py", "helper = 1\n")
+    write(work / "project/tests/test_other.py", "other = 1\n")
+    unused = Unit("unused", "commit", "project", PASS, side="sources")
+    verify = Selection("commit", "verify")
+    assert gated(work, (unused,)).statuses() == (("unused", ".", "passed"),)
+    write(work / "project/tests/test_other.py", "other = 2\n")
+    assert gated(work, (unused,), verify).statuses() == (
+        ("unused", ".", "recorded"),
+    )
+    write(work / "project/tests/test_core.py", "helper = 2\n")
+    assert gated(work, (unused,), verify).statuses() == (
+        ("unused", ".", "unproven"),
+    )
+
+
+def test_a_suite_is_keyed_and_recorded_at_the_tier_that_runs_it(
+    work: Path,
+) -> None:
+    write(work / "project/checks.toml", SUITE.replace("commit", "step"))
+    assert not gated(work, ()).units
+    found = gated(work, (), Selection("step"))
+    (scrub,) = found.units
+    assert scrub.status == "passed"
+    assert recorded(work) == {scrub.key: "python suite scrub"}
+    assert gated(work, (), Selection("step")).statuses() == (
+        ("scrub", "scrub", "recorded"),
+    )
+
+
 def test_out_of_git_every_unit_runs_and_none_is_keyed(tmp_path: Path) -> None:
     for folder in ("home", "project", "logs"):
         (tmp_path / folder).mkdir()
@@ -602,6 +684,45 @@ def test_a_suite_whose_program_is_missing_is_skipped(work: Path) -> None:
     write(work / "project/checks.toml", SUITE.replace(" scrub --check", ""))
     assert gated(work, ()).statuses() == (("scrub", "scrub", "passed"),)
     assert calls(work) == ("bash",)
+
+
+def test_a_suite_program_is_resolved_by_the_shell_on_the_suite_path(
+    work: Path,
+) -> None:
+    write(work / "project/checks.toml", SUITE)
+    asked = FrozenList[tuple[str, str]]()
+
+    def resolving(
+        program: str, environment: FrozenOrderedDict[str, str]
+    ) -> bool:
+        nonlocal asked
+        asked += ((program, environment.get("PATH", "")),)
+        return True
+
+    def only_bash(program: str, _: object) -> bool:
+        return program == "bash"
+
+    given = replace(host(work), present=only_bash, resolved=resolving)
+    assert run(started(work, FakeGate(FrozenList())), given) == 0
+    assert told(work, 0).statuses() == (("scrub", "scrub", "passed"),)
+    assert asked == (("scrub", f"/pinned/bin{os.pathsep}/usr/bin"),)
+
+
+def test_a_suite_is_skipped_on_a_machine_without_the_shell(work: Path) -> None:
+    write(work / "project/checks.toml", SUITE)
+
+    def no_bash(program: str, _: object) -> bool:
+        return program != "bash"
+
+    given = replace(host(work), present=no_bash)
+    assert run(started(work, FakeGate(FrozenList())), given) == 0
+    (scrub,) = told(work, 0).units
+    assert (scrub.status, scrub.reason, scrub.fix) == (
+        "skipped",
+        "bash not installed",
+        "install bash",
+    )
+    assert not calls(work)
 
 
 def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
@@ -707,5 +828,24 @@ def test_a_logged_command_writes_both_streams_to_its_log(
     missing = replace(command, argv=FrozenList((ABSENT,)))
     assert logged(missing, str(log)) == NOT_STARTED
     assert ABSENT in read(log)
-    assert present(sys.executable)
-    assert not present(ABSENT)
+
+
+def test_a_program_is_looked_for_along_the_path_it_would_run_with(
+    tmp_path: Path,
+) -> None:
+    here = FrozenOrderedDict({"PATH": str(Path(sys.executable).parent)})
+    elsewhere = FrozenOrderedDict({"PATH": str(tmp_path)})
+    name = Path(sys.executable).name
+    assert present(name, here)
+    assert not present(name, elsewhere)
+    assert present(sys.executable, FrozenOrderedDict())
+    assert not present(ABSENT, here)
+
+
+def test_the_shell_resolves_its_builtins_as_well_as_programs() -> None:
+    path = os.pathsep.join(os.get_exec_path())
+    environment = FrozenOrderedDict({"PATH": path})
+    for known in (".", "cd", "bash"):
+        assert resolved(known, environment)
+    assert not resolved(ABSENT, environment)
+    assert not resolved("bash", FrozenOrderedDict({"PATH": ""}))

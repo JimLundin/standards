@@ -22,6 +22,7 @@ from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
+from checks.runtime.process import SHELL
 from checks.runtime.stream import emit
 lazy from checks.plan.declaration import Context, Sources, Step, Unit
 lazy from checks.plan.results import Kind, Status
@@ -30,9 +31,9 @@ lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed, Run
 
 type Keys = FrozenOrderedDict[tuple[str, str], str]
+type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
 PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
-SHELL = "bash"
 UNPUSHED = "passes not pushed to origin"
 
 
@@ -41,7 +42,8 @@ class Host:
     environment: FrozenOrderedDict[str, str]
     python: str | None
     clock: Callable[[], float]
-    present: Callable[[str], bool]
+    present: Probe
+    resolved: Probe
     execute: Callable[[Command, str], int]
     write: Callable[[str], object]
     tell: Callable[[str], object]
@@ -53,12 +55,12 @@ class Session:
     host: Host
     declared: Declared
     repo: Repository | None
+    recorded: FrozenOrderedSet[str]
 
 
 @dataclass(frozen=True, slots=True)
 class State:
     keyed: Keyed
-    recorded: FrozenOrderedSet[str]
     errors: FrozenList[str]
     statuses: FrozenList[Status] = field(default_factory=FrozenList)
     wrote: bool = False
@@ -85,11 +87,15 @@ def log_of(context: Context, name: str) -> str:
 
 
 def commanded(
-    host: Host, context: Context, name: str, command: Command, program: str
+    host: Host,
+    context: Context,
+    name: str,
+    command: Command,
+    missing: str | None,
 ) -> Ran:
-    if not host.present(program):
+    if missing is not None:
         return Ran(
-            Verdict("skipped", f"{program} not installed", f"install {program}")
+            Verdict("skipped", f"{missing} not installed", f"install {missing}")
         )
     log = log_of(context, name)
     started = host.clock()
@@ -121,7 +127,8 @@ def executed(
                 env=host.environment | command.env,
                 cwd=str(Path(context.project, command.cwd)),
             )
-            return commanded(host, context, unit.check, placed, program)
+            missing = None if host.present(program, placed.env) else program
+            return commanded(host, context, unit.check, placed, missing)
         case Verdict() as verdict:
             return Ran(verdict)
         case step:
@@ -142,6 +149,12 @@ def suite_command(host: Host, context: Context, suite: Suite) -> Command:
 
 def program_of(command: str) -> str:
     return next((word for word in command.split() if "=" not in word), SHELL)
+
+
+def missing_of(host: Host, command: Command, program: str) -> str | None:
+    if not host.present(SHELL, command.env):
+        return SHELL
+    return None if host.resolved(program, command.env) else program
 
 
 def result(
@@ -211,7 +224,6 @@ def remembered(
     return replace(
         state,
         keyed=fresh,
-        recorded=state.recorded | FrozenOrderedSet(kept),
         errors=state.errors + fresh.errors,
         wrote=state.wrote or bool(kept),
     )
@@ -242,12 +254,7 @@ def concluded(
 
 
 def passes(session: Session, state: State) -> Passes:
-    recorded = (
-        state.recorded
-        if session.run.selection.lookup
-        else FrozenOrderedSet[str]()
-    )
-    return Passes(state.keyed.keys, recorded)
+    return Passes(state.keyed.keys, session.recorded)
 
 
 def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
@@ -284,13 +291,9 @@ def suited(session: Session, state: State, suite: Suite) -> State:
     told = reported(session, state, planned.results)
     if planned.selected is None:
         return told
-    ran = commanded(
-        session.host,
-        project.context,
-        suite.name,
-        suite_command(session.host, project.context, suite),
-        program_of(suite.command),
-    )
+    command = suite_command(session.host, project.context, suite)
+    missing = missing_of(session.host, command, program_of(suite.command))
+    ran = commanded(session.host, project.context, suite.name, command, missing)
     reached = Reached("suite", suite.name, SUITE, planned.scopes)
     return concluded(session, told, reached, ran)
 
@@ -338,10 +341,16 @@ def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
     recorded = fetched(repo, host, lookup=started.selection.lookup)
     context = context_of(started)
-    session = Session(started, host, declared(started, context), repo)
+    session = Session(
+        started,
+        host,
+        declared(started, context),
+        repo,
+        FrozenOrderedSet(recorded),
+    )
     initial = keyed(started, session.declared, context)
     errors = initial.errors + selection_errors(
         started.selection, initial.project, session.declared.units
     )
-    state = State(initial, FrozenOrderedSet(recorded), errors)
+    state = State(initial, errors)
     return finished(session, state if errors else through(session, state))
