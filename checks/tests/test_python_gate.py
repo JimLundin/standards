@@ -516,7 +516,14 @@ def test_test_release_measures_coverage_under_the_full_profile(
 def test_test_release_reports_failures_without_a_coverage_report(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write(tools, {"uv.lock": "", "tests/conftest.py": "import pytest\n"})
+    write(
+        tools,
+        {
+            "uv.lock": "",
+            "tests/conftest.py": "import pytest\n",
+            "tests/profiles_conftest.py": 'register_profile("full")\n',
+        },
+    )
     monkeypatch.setenv("REPORT", JUNIT)
     monkeypatch.setenv("TEST_STATUS", "1")
     assert ran(context(tools), "test-release") == FAILED
