@@ -42,7 +42,8 @@ lazy from checks.plan.declaration import Gate
 lazy from checks.plan.tools import Pins, Tool
 
 GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict({
-    "python": python.GATE
+    "python": python.GATE,
+    "rust": rust.GATE,
 })
 
 

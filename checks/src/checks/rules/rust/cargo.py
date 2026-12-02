@@ -344,6 +344,7 @@ class Diagnostic:
     level: str
     code: DiagnosticCode | None = None
     spans: Sequence[DiagnosticSpan] = ()
+    rendered: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

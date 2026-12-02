@@ -1,13 +1,20 @@
+import os
 import shutil
 import subprocess
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
+
+from ordered import FrozenOrderedDict
 
 lazy from checks.plan.declaration import Command
 
 type ProcessResult = subprocess.CompletedProcess[str]
 
 NOT_STARTED = 127
+
+
+def inherited() -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(os.environ)
 
 
 def run(*arguments: str) -> ProcessResult:
@@ -44,7 +51,12 @@ def logged(command: Command, log: str) -> int:
             return NOT_STARTED
 
 
-def appended(argv: Sequence[str], cwd: str, log: str) -> int:
+def appended(
+    argv: Sequence[str],
+    cwd: str,
+    log: str,
+    env: Mapping[str, str] | None = None,
+) -> int:
     with Path(log).open("ab") as output:
         try:
             return subprocess.run(
@@ -52,6 +64,7 @@ def appended(argv: Sequence[str], cwd: str, log: str) -> int:
                 stdout=output,
                 stderr=subprocess.STDOUT,
                 cwd=cwd,
+                env=env,
                 check=False,
             ).returncode
         except OSError as error:
@@ -59,11 +72,22 @@ def appended(argv: Sequence[str], cwd: str, log: str) -> int:
             return NOT_STARTED
 
 
-def captured(argv: Sequence[str], cwd: str, output: str, log: str) -> int:
+def captured(
+    argv: Sequence[str],
+    cwd: str,
+    output: str,
+    log: str,
+    env: Mapping[str, str] | None = None,
+) -> int:
     with Path(output).open("wb") as printed, Path(log).open("ab") as errors:
         try:
             return subprocess.run(
-                argv, stdout=printed, stderr=errors, cwd=cwd, check=False
+                argv,
+                stdout=printed,
+                stderr=errors,
+                cwd=cwd,
+                env=env,
+                check=False,
             ).returncode
         except OSError as error:
             _ = errors.write(f"{error}\n".encode())

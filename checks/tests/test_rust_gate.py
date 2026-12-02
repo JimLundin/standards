@@ -1,0 +1,621 @@
+import hashlib
+import json
+from pathlib import Path
+lazy from collections.abc import Sequence
+
+import pytest
+from ordered import FrozenList
+
+from checks.base.values import Finding, required
+from checks.cli import GATES
+from checks.gates.rust import (
+    BANS,
+    CORE_TARGET,
+    GATE,
+    NO_CARGO,
+    NO_LIBRARIES,
+    UNDESCRIBED,
+    UNLISTED,
+    declared,
+    lints,
+)
+from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.units import pins_of
+from checks.rules.rust.rustdoc import FORMATS
+from checks.runtime.git import worktree
+from checks.runtime.process import printed
+from tests.helpers import STANDARDS
+from tests.test_shared import repository, write
+lazy from checks.plan.declaration import Step, Unit
+
+PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+CARGO = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+printf '%s %s\\n' "${RUSTC_WRAPPER:-none}" "${CLIPPY_CONF_DIR:-none}" \\
+	>>"$ENVIRONMENTS"
+case "$*" in
+*-V) echo "cargo 1.99.0-nightly" ;;
+*metadata*) printf '%s' "$METADATA"; exit "${METADATA_STATUS:-0}" ;;
+*clippy*) printf '%s' "$MESSAGES"; printf '%s' "$ERRORS" >&2
+	exit "${CLIPPY_STATUS:-0}" ;;
+*rustdoc*) exit "${RUSTDOC_STATUS:-0}" ;;
+esac
+"""
+RUSTC = """\
+#!/bin/sh
+printf '%s\\n' "rustc $*" >>"$CALLS"
+echo "rustc 1.99.0-nightly"
+"""
+SCCACHE = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$SCCACHE_CALLS"
+"""
+NO_STD = "#![no_std]\n"
+ORDER = (
+    "exceptions",
+    "workflows",
+    "doc-links",
+    "glossary",
+    "mode",
+    "format",
+    "lint",
+    "core",
+    "api",
+)
+
+
+def package(
+    root: Path,
+    name: str,
+    kind: str,
+    dependencies: Sequence[str] = (),
+    layer: str | None = None,
+) -> dict[str, object]:
+    source = "lib" if kind == "lib" else "main"
+    return {
+        "name": name,
+        "id": name,
+        "manifest_path": f"{root}/{name}/Cargo.toml",
+        "targets": [
+            {
+                "name": name,
+                "kind": [kind],
+                "src_path": f"{root}/{name}/src/{source}.rs",
+            }
+        ],
+        "dependencies": [
+            {"path": f"{root}/{dependency}"} for dependency in dependencies
+        ],
+        "metadata": {"standards": {"layer": layer}} if layer else None,
+    }
+
+
+def metadata(root: Path, *, library: bool = True, layered: str = "app") -> str:
+    packages = (
+        package(
+            root, "core", "lib", layer="shell" if layered == "core" else None
+        ),
+        package(
+            root, "app", "bin", ("core",), "shell" if layered == "app" else None
+        ),
+    )
+    return json.dumps({
+        "workspace_root": str(root),
+        "target_directory": f"{root}/target",
+        "packages": list(packages if library else packages[1:]),
+    })
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    work = repository(tmp_path, monkeypatch)
+    monkeypatch.chdir(work)
+    write(
+        work,
+        {
+            "Cargo.toml": '[workspace]\nmembers = ["core", "app"]\n',
+            "core/Cargo.toml": '[package]\nname = "core"\n',
+            "core/src/lib.rs": NO_STD,
+            "app/Cargo.toml": '[package]\nname = "app"\n',
+            "app/src/main.rs": "fn main() {}\n",
+        },
+    )
+    return work
+
+
+@pytest.fixture
+def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = root.parent / "bin"
+    write(folder, {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE})
+    for name in ("cargo", "rustc", "sccache"):
+        (folder / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    for name in ("CALLS", "ENVIRONMENTS", "SCCACHE_CALLS"):
+        monkeypatch.setenv(name, str(root.parent / name.lower()))
+    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    monkeypatch.setenv("METADATA", metadata(root))
+    monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
+    for name in ("MESSAGES", "ERRORS"):
+        monkeypatch.setenv(name, "")
+    return root
+
+
+def context(project: Path) -> Context:
+    return Context(
+        str(project),
+        str(STANDARDS),
+        PINS,
+        worktree(str(project)),
+        str(project.parent / "logs"),
+    )
+
+
+def unit(given: Context, check: str) -> Unit:
+    return next(found for found in declared(given) if found.check == check)
+
+
+def stepped(given: Context, check: str) -> Step:
+    match unit(given, check).run:
+        case Command() | Verdict() as declared_run:
+            raise AssertionError(declared_run)
+        case step:
+            for name in ("calls", "environments"):
+                Path(given.project).parent.joinpath(name).unlink(
+                    missing_ok=True
+                )
+            return step
+
+
+def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
+    match unit(given, check).run:
+        case Verdict() as verdict:
+            return verdict
+        case _:
+            return stepped(given, check)(given, FrozenList(selected))
+
+
+def recorded(project: Path, name: str) -> FrozenList[str]:
+    found = project.parent / name
+    if not found.is_file():
+        return FrozenList()
+    return FrozenList(found.read_text(encoding="utf-8").splitlines())
+
+
+def log(given: Context, check: str) -> str:
+    return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
+
+
+def message(
+    root: Path,
+    text: str,
+    *,
+    code: str | None = "clippy::unwrap_used",
+    file: str | None = "app/src/main.rs",
+    level: str = "error",
+) -> str:
+    return json.dumps({
+        "reason": "compiler-message",
+        "target": {"src_path": f"{root}/app/src/main.rs"},
+        "message": {
+            "level": level,
+            "message": text,
+            "code": {"code": code} if code else None,
+            "spans": [{"file_name": file, "line_start": 3, "is_primary": True}]
+            if file
+            else [],
+            "rendered": f"{level}: {text}\n  --> {file}:3:5\n\n"
+            if file
+            else f"{level}: {text}\n\n",
+        },
+    })
+
+
+def artifact(root: Path, name: str) -> str:
+    return json.dumps({
+        "reason": "compiler-artifact",
+        "manifest_path": f"{root}/{name}/Cargo.toml",
+    })
+
+
+def test_the_rust_gate_is_declared() -> None:
+    assert required(GATES, "rust") is GATE
+    assert GATE.language == "rust"
+
+
+def test_the_gate_declares_its_units_in_the_bash_gate_order(
+    tools: Path,
+) -> None:
+    given = context(tools)
+    units = declared(given)
+    assert tuple(found.check for found in units) == ORDER
+    scopes = {found.check: found.scope for found in units}
+    assert scopes == {
+        **dict.fromkeys(ORDER[:6], "project"),
+        **dict.fromkeys(ORDER[6:], "packages"),
+    }
+    assert unit(given, "lint").packages == ()
+    assert unit(given, "core").packages == ("core",)
+    assert unit(given, "api").packages == ("core",)
+    assert all(found.tier == "commit" for found in units)
+    assert not any(found.tools for found in units if found.check in ORDER[5:])
+
+
+def test_core_and_api_report_the_libraries_they_cannot_check(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(tools)
+    monkeypatch.setenv("METADATA", metadata(tools, library=False))
+    assert ran(given, "core") == NO_LIBRARIES
+    assert ran(given, "api") == NO_LIBRARIES
+    monkeypatch.setenv("METADATA_STATUS", "101")
+    assert ran(given, "core") == Verdict("failed", UNLISTED)
+    assert ran(given, "api") == UNDESCRIBED
+    monkeypatch.delenv("METADATA_STATUS")
+    monkeypatch.setenv("METADATA", metadata(tools, layered="core"))
+    core = ran(given, "core")
+    assert core.status == "failed"
+    assert core.reason is not None
+    assert "app/Cargo.toml: has binaries but no no_std library" in core.reason
+    assert ran(given, "api") == UNDESCRIBED
+    monkeypatch.setenv("METADATA", "not json")
+    core = ran(given, "core")
+    assert core.reason is not None
+    assert core.reason.startswith("core-libraries: ")
+
+
+def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
+    tools: Path,
+) -> None:
+    given = context(tools)
+    assert GATE.toolchain(given) == (
+        "cargo 1.99.0-nightly\nrustc 1.99.0-nightly"
+    )
+    assert recorded(tools, "calls") == ("+nightly -V", "rustc +nightly -V")
+    write(tools, {"rust-toolchain.toml": ""})
+    _ = GATE.toolchain(given)
+    assert recorded(tools, "calls")[2:] == ("-V", "rustc -V")
+    generated = GATE.generated(given)
+    assert generated is not None
+    assert not generated
+
+
+def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
+    tools: Path,
+) -> None:
+    before = GATE.packages(context(tools))
+    assert tuple(before) == ("core", "app")
+    write(tools, {"app/src/main.rs": "fn main() { }\n"})
+    app = GATE.packages(context(tools))
+    assert required(app, "core") == required(before, "core")
+    assert required(app, "app") != required(before, "app")
+    write(tools, {"core/src/lib.rs": "#![no_std]\n\n"})
+    core = GATE.packages(context(tools))
+    assert required(core, "core") != required(app, "core")
+    assert required(core, "app") != required(app, "app")
+
+
+def test_packages_and_format_inputs_need_metadata_and_a_worktree(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(tools)
+    inputs = unit(given, "format").inputs
+    assert inputs is not None
+    assert inputs(given)
+    monkeypatch.setenv("METADATA", "not json")
+    monkeypatch.setenv("METADATA_STATUS", "0")
+    assert not GATE.packages(given)
+    assert inputs(given) is None
+    monkeypatch.setenv("METADATA_STATUS", "101")
+    assert not GATE.packages(given)
+    assert inputs(given)
+    outside = Context(
+        str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
+    )
+    assert not GATE.packages(outside)
+
+
+def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
+    write(
+        tools,
+        {
+            "checks.toml": (
+                '[[suite]]\nname = "docs"\ncommand = ["true"]\n'
+                'owns = ["docs/**"]\n[[suite.when]]\ntier = "commit"\n'
+            ),
+            "docs/a.txt": "a\n",
+        },
+    )
+    given = context(tools)
+    inputs = unit(given, "format").inputs
+    assert inputs is not None
+    before = inputs(given)
+    write(tools, {"docs/a.txt": "b\n"})
+    assert inputs(context(tools)) == before
+    write(tools, {"app/notes.txt": "b\n"})
+    assert inputs(context(tools)) != before
+
+
+def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
+    tools: Path,
+) -> None:
+    given = context(tools)
+    config = (STANDARDS / "rust/rustfmt.toml").as_posix()
+    assert unit(given, "format").run == Command(
+        FrozenList((
+            "cargo",
+            "+nightly",
+            "fmt",
+            "--check",
+            "--",
+            "--config-path",
+            config,
+        ))
+    )
+    write(tools, {".rustfmt.toml": "", "rust-toolchain": ""})
+    assert unit(given, "format").run == Command(
+        FrozenList(("cargo", "fmt", "--check"))
+    )
+
+
+def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
+    root: Path,
+) -> None:
+    given = context(root)
+    found = lints(given)
+    assert found[:6] == (
+        "-D",
+        "warnings",
+        "-D",
+        "unsafe_code",
+        "-D",
+        "clippy::all",
+    )
+    assert found[-4:] == (
+        "-A",
+        "clippy::missing_errors_doc",
+        "-A",
+        "clippy::missing_panics_doc",
+    )
+    assert len(found) % 2 == 0
+    write(root, {"Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"})
+    assert lints(given) == BANS
+    write(root, {"Cargo.toml": "[lints]\nworkspace = true\n"})
+    assert lints(given) == BANS
+    write(root, {"Cargo.toml": "not toml ["})
+    assert lints(given) == found
+
+
+def test_lint_reports_clippy_findings_from_its_json_messages(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unwrapped = message(tools, "used `unwrap()`")
+    monkeypatch.setenv(
+        "MESSAGES",
+        "\n".join((
+            artifact(tools, "core"),
+            unwrapped,
+            unwrapped,
+            message(tools, "aborting due to 1 previous error", file=None),
+            message(tools, "unused", code=None, level="warning"),
+            message(tools, "noted", level="note"),
+        )),
+    )
+    monkeypatch.setenv(
+        "ERRORS", "error: could not compile `app` (bin) due to 1 error\n"
+    )
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    given = context(tools)
+    assert ran(given, "lint", ("core", "app")) == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "clippy::unwrap_used", "used `unwrap()`", "app/src/main.rs", 3
+            ),
+            Finding("rustc", "unused", "app/src/main.rs", 3),
+        )),
+        passed=FrozenList(("core",)),
+    )
+    written = log(given, "lint")
+    assert (
+        written.count("error: used `unwrap()`\n  --> app/src/main.rs:3:5") == 1
+    )
+    assert "could not compile `app`" in written
+    (call,) = recorded(tools, "calls")
+    clippy = (
+        "+nightly clippy --workspace --keep-going --all-targets"
+        " --message-format=json -- -D warnings"
+    )
+    assert call.startswith(clippy)
+    folder = Path(given.logs, "lint")
+    assert recorded(tools, "environments") == (f"sccache {folder.as_posix()}",)
+    assert recorded(tools, "sccache_calls") == ("--start-server",)
+    config = (folder / "clippy.toml").read_text(encoding="utf-8")
+    assert "disallowed-types" in config
+
+
+def test_lint_passes_with_the_wrapper_the_caller_set(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RUSTC_WRAPPER", "other")
+    given = context(tools)
+    assert ran(given, "lint", ("core",)) == Verdict("passed")
+    (environment,) = recorded(tools, "environments")
+    assert environment.startswith("other ")
+    assert not recorded(tools, "sccache_calls")
+    monkeypatch.setenv("MESSAGES", "{not json")
+    assert ran(given, "lint") == Verdict("passed")
+    monkeypatch.setenv("MESSAGES", '{"reason": "compiler-message"}')
+    verdict = ran(given, "lint")
+    assert verdict.status == "failed"
+    assert log(given, "lint").startswith("lint: ")
+
+
+def test_lint_runs_cargo_without_sccache_and_skips_without_cargo(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tools.parent / "bin/sccache").unlink()
+    given = context(tools)
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    assert ran(given, "lint", ("core",)) == Verdict("failed")
+    (environment,) = recorded(tools, "environments")
+    assert environment.startswith("none ")
+    step = stepped(given, "lint")
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert step(given, FrozenList()) == NO_CARGO
+
+
+def test_lint_uses_the_clippy_config_the_project_keeps(tools: Path) -> None:
+    write(tools, {"clippy.toml": 'msrv = "1.80"\n'})
+    given = context(tools)
+    assert ran(given, "lint") == Verdict("passed")
+    config = Path(given.logs, "lint/clippy.toml").read_text(encoding="utf-8")
+    assert 'msrv = "1.80"' in config
+    write(tools, {"clippy.toml": "not toml ["})
+    verdict = ran(given, "lint")
+    assert verdict.status == "failed"
+    assert log(given, "lint").startswith("lint: ")
+
+
+def core_folder(project: Path) -> Path:
+    checkout = hashlib.sha256(project.resolve().as_posix().encode()).hexdigest()
+    return project.parent / "cache/clippy" / checkout / "core"
+
+
+def test_core_builds_the_libraries_for_the_no_std_target(tools: Path) -> None:
+    given = context(tools)
+    assert ran(given, "core", ("core",)) == Verdict("passed")
+    *_, call = recorded(tools, "calls")
+    assert call == (
+        f"+nightly clippy --keep-going --lib --target {CORE_TARGET}"
+        " --all-features --message-format=json -p core -- --cap-lints warn"
+    )
+    folder = core_folder(tools)
+    *_, environment = recorded(tools, "environments")
+    assert environment == f"sccache {folder.as_posix()}"
+    assert "alloc::rc::Rc" in (folder / "clippy.toml").read_text("utf-8")
+    assert log(given, "core").endswith("no_std: core\n")
+    write(tools, {"core/src/lib.rs": "pub fn f() {}\n"})
+    verdict = ran(context(tools), "core", ("core",))
+    assert verdict.status == "failed"
+    assert verdict.passed == ()
+    assert "doesn't declare `#![no_std]`" in log(given, "core")
+
+
+def test_core_names_the_target_to_install(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    monkeypatch.setenv(
+        "ERRORS", f"note: the `{CORE_TARGET}` target may not be installed\n"
+    )
+    given = context(tools)
+    fix = f"rustup target add {CORE_TARGET}"
+    assert ran(given, "core", ("core",)) == Verdict(
+        "failed", f"the {CORE_TARGET} target may not be installed", fix
+    )
+    assert log(given, "core").endswith(f"{fix}\n")
+    step = stepped(given, "core")
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert step(given, FrozenList()) == NO_CARGO
+
+
+def test_core_credits_the_libraries_that_built(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {".clippy.toml": "not toml ["})
+    given = context(tools)
+    verdict = ran(given, "core", ("core",))
+    assert verdict.status == "failed"
+    assert log(given, "core").startswith("core: ")
+    (tools / ".clippy.toml").unlink()
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    monkeypatch.setenv("MESSAGES", artifact(tools, "core"))
+    monkeypatch.setenv("ERRORS", "error: could not compile `app` (bin)\n")
+    assert ran(context(tools), "core", ("core", "app")) == Verdict(
+        "failed", passed=FrozenList(("core",))
+    )
+
+
+def documented(project: Path, version: int) -> None:
+    write(
+        project,
+        {
+            "target/doc/core.json": json.dumps({
+                "format_version": version,
+                "index": {},
+                "paths": {},
+            })
+        },
+    )
+
+
+def test_api_documents_each_library_as_rustdoc_json(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (version,) = FORMATS
+    documented(tools, version)
+    given = context(tools)
+    assert ran(given, "api", ("core",)) == Verdict("passed")
+    *_, call = recorded(tools, "calls")
+    assert call == (
+        "+nightly rustdoc -q --lib -p core -- -Zunstable-options"
+        " --output-format json --document-hidden-items"
+    )
+    *_, environment = recorded(tools, "environments")
+    assert environment == "sccache none"
+    documented(tools, 0)
+    verdict = ran(given, "api", ("core",))
+    assert verdict.status == "failed"
+    assert "rustdoc JSON format 0 is untested" in log(given, "api")
+    monkeypatch.setenv("RUSTDOC_STATUS", "1")
+    assert ran(given, "api", ("core",)) == Verdict("failed")
+    assert log(given, "api").endswith("error: could not document `core`\n")
+    step = stepped(given, "api")
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert step(given, FrozenList()) == NO_CARGO
+
+
+def installed() -> bool:
+    listed = printed(
+        ("rustup", "target", "list", "--toolchain", "nightly", "--installed"),
+        ".",
+    )
+    return CORE_TARGET in listed.splitlines()
+
+
+@pytest.mark.skipif(
+    not installed(), reason=f"nightly with {CORE_TARGET} isn't installed"
+)
+def test_core_and_api_check_a_real_workspace(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    write(
+        root,
+        {
+            "Cargo.toml": (
+                '[workspace]\nmembers = ["core", "app"]\nresolver = "3"\n'
+            ),
+            "core/Cargo.toml": (
+                '[package]\nname = "kernel"\nversion = "0.1.0"\n'
+                'edition = "2024"\n'
+            ),
+            "core/src/lib.rs": f"{NO_STD}pub const fn one() -> u8 {{ 1 }}\n",
+            "app/Cargo.toml": (
+                '[package]\nname = "app"\nversion = "0.1.0"\n'
+                'edition = "2024"\n[package.metadata.standards]\n'
+                'layer = "shell"\n[dependencies]\n'
+                'kernel = { path = "../core" }\n'
+            ),
+            ".gitignore": "target\n",
+        },
+    )
+    given = context(root)
+    assert unit(given, "core").packages == ("kernel",)
+    assert ran(given, "core", ("kernel",)) == Verdict("passed")
+    assert ran(given, "api", ("kernel",)) == Verdict("passed")
+    write(root, {"core/src/lib.rs": "extern crate std;\npub fn f() {}\n"})
+    verdict = ran(context(root), "core", ("kernel",))
+    assert verdict.status == "failed"
+    assert "doesn't declare `#![no_std]`" in log(given, "core")

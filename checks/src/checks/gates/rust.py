@@ -1,8 +1,98 @@
-from ordered import FrozenList
+import os
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+lazy from collections.abc import Sequence
 
-from checks.gates.shared import SCC
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.base.decoding import DecodeError, decode_toml
+from checks.base.exceptions import EXCEPTIONS
+from checks.base.git_index import project
+from checks.base.values import Finding, Inputs
+from checks.gates.shared import (
+    SCC,
+    docs,
+    exceptions,
+    files,
+    mode,
+    read,
+    ruled,
+    sha256,
+    undecoded,
+    workflow,
+)
+from checks.plan import units
+from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.suites import SUITES, load
 from checks.plan.tools import Tool
+from checks.rules.rust import rust_api, rust_core, rust_layers
+from checks.rules.rust.attribution import Evidence, passed
+from checks.rules.rust.cargo import (
+    CompilerMessage,
+    DiagnosticSpan,
+    cargo_records,
+    read_metadata,
+    relative,
+    workspace,
+)
+from checks.rules.rust.clippy import clippy_config, rendered
+from checks.rules.rust.rust_config import CargoLints, CargoManifest
+from checks.runtime.process import (
+    NOT_STARTED,
+    appended,
+    captured,
+    inherited,
+    present,
+    printed,
+    run,
+)
+from checks.runtime.runner import log_of
+lazy from checks.base.sides import Language
+lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
+lazy from checks.rules.rust.cargo import Diagnostic
+
+MANIFEST = "Cargo.toml"
+METADATA = "metadata.json"
+CORE_TARGET = "wasm32v1-none"
+UNLISTED = "cargo metadata failed"
+UNINSTALLED = "may not be installed"
+TOOLCHAINS = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
+CLIPPY_CONFIGS = FrozenList(("clippy.toml", ".clippy.toml"))
+RUSTFMT_CONFIGS = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
+BANS = FrozenList((
+    "-D",
+    "clippy::disallowed_types",
+    "-D",
+    "clippy::disallowed_methods",
+    "-D",
+    "clippy::disallowed_macros",
+))
+FLAGS = FrozenOrderedDict({
+    "allow": "-A",
+    "warn": "-W",
+    "deny": "-D",
+    "forbid": "-F",
+})
+REPORTED = FrozenList(("error", "warning"))
+ABORTING = "aborting due to"
+EMITTED = ("warning emitted", "warnings emitted")
+NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
+NO_LIBRARIES = Verdict("passed", "no libraries")
+UNDESCRIBED = Verdict(
+    "skipped",
+    "no libraries, as cargo metadata failed",
+    "make cargo metadata pass",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Layers:
+    libraries: FrozenList[str] = field(default_factory=FrozenList)
+    problem: str | None = None
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
@@ -31,3 +121,492 @@ def tools(standards: str) -> FrozenList[Tool]:
         cargo("CARGO_MACHETE", "machete", "release"),
         SCC,
     ))
+
+
+def existing(context: Context, names: Sequence[str]) -> str | None:
+    return next(
+        (name for name in names if Path(context.project, name).exists()), None
+    )
+
+
+def cargo_of(context: Context) -> FrozenList[str]:
+    if existing(context, TOOLCHAINS):
+        return FrozenList(("cargo",))
+    return FrozenList(("cargo", "+nightly"))
+
+
+def toolchain(context: Context) -> str:
+    cargo = cargo_of(context)
+    rustc = FrozenList(word.replace("cargo", "rustc") for word in cargo)
+    return "\n".join((
+        printed((*cargo, "-V"), context.project),
+        printed((*rustc, "-V"), context.project),
+    ))
+
+
+def environment(**extra: str) -> FrozenOrderedDict[str, str]:
+    current = inherited()
+    if current.get("RUSTC_WRAPPER") or not present("sccache", current):
+        return current | extra
+    _ = run("sccache", "--start-server")
+    return current | {"RUSTC_WRAPPER": "sccache"} | extra
+
+
+def metadata_path(context: Context) -> str:
+    return Path(context.logs, METADATA).as_posix()
+
+
+def described(context: Context) -> str | None:
+    status = captured(
+        (*cargo_of(context), "metadata", "--no-deps", "--format-version", "1"),
+        context.project,
+        metadata_path(context),
+        str(Path(context.logs, "metadata.log")),
+    )
+    if status:
+        return None
+    return Path(metadata_path(context)).read_bytes().decode()
+
+
+def layers(context: Context) -> Layers:
+    text = described(context)
+    if text is None:
+        return Layers(problem=UNLISTED)
+    path = metadata_path(context)
+    try:
+        outcome = rust_layers.run(
+            (path,), Inputs(FrozenOrderedDict({path: text}))
+        )
+    except DecodeError as error:
+        return Layers(problem=f"core-libraries: {error}")
+    if outcome.status:
+        return Layers(problem="\n".join(outcome.lines) or UNLISTED)
+    return Layers(FrozenList(outcome.lines))
+
+
+def project_files(context: Context) -> units.ProjectFiles | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    try:
+        metadata = read_metadata(described(context))
+        excepted = read(context.project, EXCEPTIONS)
+        packages = workspace(metadata)
+        loaded = load(
+            read(context.project, SUITES),
+            "rust",
+            FrozenList(package.name for package in packages),
+            FrozenList(context.pins),
+        )
+    except DecodeError:
+        return None
+    return units.project_files(
+        files(project(taken)),
+        metadata,
+        packages,
+        loaded,
+        Inputs(
+            FrozenOrderedDict(
+                {EXCEPTIONS: excepted} if excepted is not None else {}
+            )
+        ),
+    )
+
+
+def format_inputs(context: Context) -> str | None:
+    found = project_files(context)
+    return (
+        units.project_inputs(found.rust_inputs, None, found.shared)
+        if found
+        else None
+    )
+
+
+def formatting(context: Context) -> Command:
+    options = (
+        ()
+        if existing(context, RUSTFMT_CONFIGS)
+        else (
+            "--",
+            "--config-path",
+            Path(context.standards, "rust", "rustfmt.toml").as_posix(),
+        )
+    )
+    return Command(FrozenList((*cargo_of(context), "fmt", "--check", *options)))
+
+
+def declares_lints(context: Context) -> bool:
+    try:
+        manifest = decode_toml(
+            read(context.project, MANIFEST) or "", CargoManifest
+        )
+    except DecodeError:
+        return False
+    return "lints" in manifest or "lints" in manifest.get("workspace", {})
+
+
+def fragment_lints(lints: CargoLints) -> FrozenList[str]:
+    sections = (
+        ("", lints.get("rust", {})),
+        ("clippy::", lints.get("clippy", {})),
+    )
+    return FrozenList(
+        word
+        for prefix, section in sections
+        for name, setting in section.items()
+        if (
+            flag := FLAGS.get(
+                setting if isinstance(setting, str) else setting.get("level")
+            )
+        )
+        is not None
+        for word in (flag, f"{prefix}{name}")
+    )
+
+
+def lints(context: Context) -> FrozenList[str]:
+    if declares_lints(context):
+        return BANS
+    fragment = read(
+        Path(context.standards, "rust").as_posix(), "Cargo.fragment.toml"
+    )
+    manifest = decode_toml(fragment or "", CargoManifest)
+    return fragment_lints(manifest.get("lints", CargoLints()))
+
+
+def cache_root() -> Path:
+    variables = inherited()
+    if cache := variables.get("STANDARDS_CACHE"):
+        return Path(cache)
+    local = variables.get("LOCALAPPDATA")
+    if local and sys.platform == "win32":
+        return Path(local, "standards")
+    home = variables.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(home, "standards")
+
+
+def configured(context: Context, layer: str, folder: Path) -> None:
+    standard = Path(context.standards, "rust", "clippy.toml")
+    own = existing(context, CLIPPY_CONFIGS)
+    base = Path(context.project, own) if own else standard
+    config = rendered(
+        clippy_config(read(base.parent.as_posix(), base.name) or ""),
+        clippy_config(read(standard.parent.as_posix(), standard.name) or ""),
+        core=layer == "core",
+    )
+    target = folder / "clippy.toml"
+    folder.mkdir(parents=True, exist_ok=True)
+    if target.is_file() and target.read_bytes() == config.encode():
+        return
+    handle, work = tempfile.mkstemp(dir=folder, prefix=".", suffix=".toml")
+    with os.fdopen(handle, "wb") as written:
+        _ = written.write(config.encode())
+    _ = Path(work).replace(target)
+
+
+def primary(message: Diagnostic) -> DiagnosticSpan | None:
+    return next((span for span in message.spans if span.is_primary), None)
+
+
+def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
+    return FrozenList(
+        record
+        for record in cargo_records(text.splitlines())
+        if isinstance(record, CompilerMessage)
+    )
+
+
+def tally(message: Diagnostic) -> bool:
+    return message.message.startswith(ABORTING) or message.message.endswith(
+        EMITTED
+    )
+
+
+def clippy_findings(
+    context: Context, messages: Sequence[CompilerMessage]
+) -> FrozenList[Finding]:
+    root = Path(context.project).as_posix()
+    return FrozenList(
+        dict.fromkeys(
+            Finding(
+                message.code.code if message.code else "rustc",
+                message.message,
+                relative(span.file_name, root),
+                span.line_start,
+            )
+            for record in messages
+            if (message := record.message).level in REPORTED
+            and (span := primary(message)) is not None
+        )
+    )
+
+
+def logged_text(path: str) -> str:
+    found = Path(path)
+    return (
+        found.read_bytes().decode(errors="replace") if found.is_file() else ""
+    )
+
+
+def credited(
+    context: Context, check: str, selected: Sequence[str]
+) -> FrozenList[str]:
+    try:
+        metadata = read_metadata(logged_text(metadata_path(context)) or None)
+    except DecodeError:
+        return FrozenList()
+    evidence = Evidence(
+        logged_text(log_of(context, check)),
+        logged_text(str(Path(context.logs, f"{check}.jsonl"))),
+    )
+    return passed(check, "1", evidence, selected, metadata)
+
+
+def linted(context: Context, selected: Sequence[str]) -> Verdict:
+    folder = Path(context.logs, "lint")
+    report = Path(context.logs, "lint.jsonl")
+    try:
+        flags = lints(context)
+        configured(context, "lint", folder)
+    except DecodeError as error:
+        return undecoded(context, "lint", error)
+    status = captured(
+        (
+            *cargo_of(context),
+            "clippy",
+            "--workspace",
+            "--keep-going",
+            "--all-targets",
+            "--message-format=json",
+            "--",
+            *flags,
+        ),
+        context.project,
+        str(report),
+        log_of(context, "lint"),
+        environment(CLIPPY_CONF_DIR=folder.as_posix()),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    try:
+        messages = compiler_messages(logged_text(str(report)))
+    except DecodeError as error:
+        return undecoded(context, "lint", error)
+    with Path(log_of(context, "lint")).open("ab") as log:
+        _ = log.write(
+            "".join(
+                dict.fromkeys(
+                    found.message.rendered or ""
+                    for found in messages
+                    if not tally(found.message)
+                )
+            ).encode()
+        )
+    found = clippy_findings(context, messages)
+    if status == 0:
+        return Verdict("passed", findings=found)
+    return Verdict(
+        "failed", findings=found, passed=credited(context, "lint", selected)
+    )
+
+
+def outcome_of(
+    context: Context,
+    check: str,
+    checked: Verdict,
+    selected: Sequence[str],
+    *,
+    completed: bool,
+) -> Verdict:
+    if completed and checked.status == "passed":
+        return checked
+    return Verdict(
+        "failed",
+        findings=checked.findings,
+        passed=credited(context, check, selected),
+    )
+
+
+def cored(
+    libraries: Sequence[str], context: Context, selected: Sequence[str]
+) -> Verdict:
+    checkout = sha256(Path(context.project).resolve().as_posix().encode())
+    folder = cache_root() / "clippy" / checkout / "core"
+    try:
+        configured(context, "core", folder)
+    except DecodeError as error:
+        return undecoded(context, "core", error)
+    log = log_of(context, "core")
+    messages = Path(context.logs, "core.jsonl")
+    status = captured(
+        (
+            *cargo_of(context),
+            "clippy",
+            "--keep-going",
+            "--lib",
+            "--target",
+            CORE_TARGET,
+            "--all-features",
+            "--message-format=json",
+            *(word for library in libraries for word in ("-p", library)),
+            "--",
+            "--cap-lints",
+            "warn",
+        ),
+        context.project,
+        str(messages),
+        log,
+        environment(CLIPPY_CONF_DIR=folder.as_posix()),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    fix = f"rustup target add {CORE_TARGET}"
+    if status and UNINSTALLED in logged_text(log):
+        with Path(log).open("ab") as written:
+            _ = written.write(f"{fix}\n".encode())
+        return Verdict("failed", f"the {CORE_TARGET} target {UNINSTALLED}", fix)
+    taken = context.snapshot
+    checked = ruled(
+        context,
+        "core",
+        (rust_core.request, rust_core.run),
+        (
+            metadata_path(context),
+            messages.as_posix(),
+            *(() if status else ("--completed",)),
+            *(entry.path for entry in (project(taken) if taken else ())),
+        ),
+        Inputs(cwd=context.project),
+    )
+    return outcome_of(context, "core", checked, selected, completed=not status)
+
+
+def documented(
+    context: Context, environ: FrozenOrderedDict[str, str], library: str
+) -> int:
+    log = log_of(context, "api")
+    status = appended(
+        (
+            *cargo_of(context),
+            "rustdoc",
+            "-q",
+            "--lib",
+            "-p",
+            library,
+            "--",
+            "-Zunstable-options",
+            "--output-format",
+            "json",
+            "--document-hidden-items",
+        ),
+        context.project,
+        log,
+        environ,
+    )
+    if status and status != NOT_STARTED:
+        with Path(log).open("ab") as written:
+            _ = written.write(
+                f"error: could not document `{library}`\n".encode()
+            )
+    return status
+
+
+def apis(
+    libraries: Sequence[str], context: Context, selected: Sequence[str]
+) -> Verdict:
+    environ = environment()
+    statuses = FrozenOrderedDict(
+        (library, documented(context, environ, library))
+        for library in libraries
+    )
+    if NOT_STARTED in statuses.values():
+        return NO_CARGO
+    built = FrozenList(name for name, status in statuses.items() if not status)
+    completed = len(built) == len(libraries)
+    if not built:
+        return outcome_of(
+            context, "api", Verdict("failed"), selected, completed=False
+        )
+    checked = ruled(
+        context,
+        "api",
+        (rust_api.request, rust_api.run),
+        (
+            metadata_path(context),
+            *(("--completed",) if completed else ()),
+            *built,
+        ),
+        Inputs(cwd=context.project),
+    )
+    return outcome_of(context, "api", checked, selected, completed=completed)
+
+
+def libraries_units(layered: Layers) -> FrozenList[Unit]:
+    if layered.problem is not None:
+        return FrozenList((
+            Unit(
+                "core", "commit", "packages", Verdict("failed", layered.problem)
+            ),
+            Unit("api", "commit", "packages", UNDESCRIBED),
+        ))
+    if not layered.libraries:
+        return FrozenList((
+            Unit("core", "commit", "packages", NO_LIBRARIES),
+            Unit("api", "commit", "packages", NO_LIBRARIES),
+        ))
+    return FrozenList(
+        Unit(
+            check,
+            "commit",
+            "packages",
+            partial(step, layered.libraries),
+            packages=layered.libraries,
+        )
+        for check, step in (("core", cored), ("api", apis))
+    )
+
+
+def declared(context: Context) -> FrozenList[Unit]:
+    return FrozenList((
+        exceptions("rust"),
+        workflow(context),
+        docs("doc-links", context),
+        docs("glossary", context),
+        mode(context),
+        Unit(
+            "format",
+            "commit",
+            "project",
+            formatting(context),
+            inputs=format_inputs,
+        ),
+        Unit("lint", "commit", "packages", linted),
+        *libraries_units(layers(context)),
+    ))
+
+
+@dataclass(frozen=True, slots=True)
+class RustGate:
+    language: Language = "rust"
+
+    @staticmethod
+    def toolchain(context: Context, /) -> str:
+        return toolchain(context)
+
+    @staticmethod
+    def packages(context: Context, /) -> FrozenOrderedDict[str, str]:
+        found = project_files(context)
+        if found is None:
+            return FrozenOrderedDict()
+        return FrozenOrderedDict(found.packages)
+
+    @staticmethod
+    def generated(_: Context, /) -> str | None:
+        return ""
+
+    @staticmethod
+    def units(context: Context, /) -> FrozenList[Unit]:
+        return declared(context)
+
+
+GATE = RustGate()

@@ -1,7 +1,8 @@
 import json
 import os
 import subprocess
-from dataclasses import dataclass
+import sys
+from dataclasses import dataclass, replace
 from shlex import join, quote
 from shutil import which
 lazy from collections.abc import Mapping, Sequence
@@ -13,7 +14,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.decoding import decode_json
 from checks.base.shell_data import unit_records
 from checks.base.values import required
-from checks.gates import python
+from checks.gates import python, rust
 from checks.plan.declaration import Context
 from checks.plan.selection import Passes, Project, Selection, plan
 from checks.plan.suites import SUITES as SUITES_FILE
@@ -1855,14 +1856,14 @@ def test_the_planner_answers_verify_plan_as_the_bash_gate_does_from_its_keys(
 
 
 def bash_keys(
-    project: Path, tier: Tier, base: str | None
+    project: Path, tier: Tier, base: str | None, language: str = "python"
 ) -> FrozenOrderedDict[tuple[str, str], str]:
     done = subprocess.run(
         (
             "env",
             "-u",
             "CI",
-            str(STANDARDS / "python/check.sh"),
+            str(STANDARDS / language / "check.sh"),
             tier,
             "--verify-plan",
             *((f"--duplication-base={base}",) if base else ()),
@@ -1996,3 +1997,123 @@ def test_each_unit_keys_the_repository_as_the_bash_gate_does(
         ("unused", "."),
         ("unused-tests", "."),
     )
+
+
+RUST_DECLARED = FrozenOrderedSet((
+    "exceptions",
+    "workflows",
+    "doc-links",
+    "glossary",
+    "mode",
+    "format",
+    "lint",
+    "core",
+    "api",
+))
+
+
+def gate_run(argv: Sequence[str], project: Path) -> Answer:
+    done = subprocess.run(
+        ("env", "-u", "CI", *argv, str(project)),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return Answer(done.returncode, done.stdout)
+
+
+def bash_gate(project: Path, *arguments: str) -> Answer:
+    return gate_run(
+        (str(STANDARDS / "rust/check.sh"), "commit", *arguments), project
+    )
+
+
+def python_gate(project: Path, *arguments: str) -> Answer:
+    return gate_run(
+        (sys.executable, "-m", "checks", "gate", "rust", "commit", *arguments),
+        project,
+    )
+
+
+def declared_only(answer: Answer) -> Answer:
+    found = answer.plan()
+    missing = tuple(
+        item for item in found.missing if item.unit in RUST_DECLARED
+    )
+    kept = (
+        replace(
+            found,
+            missing=missing,
+            checks=tuple(
+                name for name in found.checks if name in RUST_DECLARED
+            ),
+        )
+        if missing or found.status != "missing"
+        else VerificationPlan(status="proven", missing=(), checks=(), suites=())
+    )
+    written: list[str] = []
+    stream.answer(written.append, kept)
+    return Answer(exit_code(kept.status), "".join(written))
+
+
+def rust_keys(
+    project: Path, logs: Path
+) -> FrozenOrderedDict[tuple[str, str], str]:
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    run = keying.Run(
+        rust.GATE,
+        Selection("commit", "verify-plan"),
+        str(project),
+        str(STANDARDS),
+        pins,
+        str(logs),
+    )
+    context = keying.context_of(run)
+    found = keying.keyed(run, keying.declared(run, context), context)
+    assert found.errors == ()
+    return found.keys
+
+
+def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
+    tmp_path: Path,
+) -> None:
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / "rust/measure"
+    keys = rust_keys(project, tmp_path)
+    assert FrozenList(keys) == (
+        ("exceptions", "."),
+        ("doc-links", "."),
+        ("glossary", "."),
+        ("mode", "."),
+        ("format", "."),
+        ("lint", "rust-decisions"),
+    )
+    assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
+    first = python_gate(project, "--verify-plan")
+    assert first == declared_only(bash_gate(project, "--verify-plan"))
+    assert (first.status, first.plan().checks) == (
+        1,
+        ["doc-links", "exceptions", "format", "glossary", "lint", "mode"],
+    )
+    ran = python_gate(project, "--checks=exceptions,doc-links,glossary")
+    assert ran.status == 0
+    assert bash_gate(project, "--checks=mode,format").status == 0
+    second = python_gate(project, "--verify-plan")
+    assert second == declared_only(bash_gate(project, "--verify-plan"))
+    assert second.plan().checks == ["lint"]
+    repo = repository(str(project))
+    assert repo is not None
+    _ = notes.record(
+        repo,
+        (
+            (
+                required(keys, ("lint", "rust-decisions")),
+                "rust lint rust-decisions",
+            ),
+        ),
+    )
+    third = python_gate(project, "--verify-plan")
+    assert third == declared_only(bash_gate(project, "--verify-plan"))
+    assert (third.status, third.plan().status) == (0, "proven")
