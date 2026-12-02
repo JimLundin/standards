@@ -467,10 +467,11 @@ def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
 def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     root: Path,
 ) -> None:
-    write(root, {"run.sh": SCRIPT})
+    write(root, {"run.sh": SCRIPT, "later.sh": "echo hello\n"})
     (root / "run.sh").chmod(0o755)
     tracked(root)
     (root / "run.sh").chmod(0o644)
+    write(root, {"later.sh": SCRIPT})
     given = context(root)
     unit = mode(given)
     assert ran(unit, given) == Verdict("failed")
