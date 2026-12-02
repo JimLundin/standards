@@ -6,7 +6,8 @@ from ordered import FrozenList, FrozenOrderedDict
 
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Language, Side
-lazy from checks.plan.results import Finding, Tier
+lazy from checks.base.values import Finding
+lazy from checks.plan.results import Tier
 
 type Scope = Literal["project", "packages"]
 type Fingerprint = Callable[[Context], str | None]

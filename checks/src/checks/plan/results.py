@@ -6,6 +6,7 @@ from ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import closed_record
 lazy from checks.base.sides import Language
+lazy from checks.base.values import Finding
 
 type Tier = Literal["commit", "step", "release"]
 type Kind = Literal["check", "suite"]
@@ -17,15 +18,6 @@ type RunStatus = Literal["passed", "failed", "error"]
 TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
 FAILING: FrozenOrderedSet[Status] = FrozenOrderedSet(("failed", "unproven"))
 EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
-
-
-@closed_record
-@dataclass(frozen=True, slots=True)
-class Finding:
-    rule: str
-    message: str
-    path: str | None = None
-    line: int | None = None
 
 
 @closed_record

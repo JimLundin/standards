@@ -1,7 +1,7 @@
 import json
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from shlex import join, quote
 from shutil import which
 lazy from collections.abc import Mapping, Sequence
@@ -14,7 +14,7 @@ from checks.base.decoding import decode_json
 from checks.base.shell_data import unit_records
 from checks.base.values import required
 from checks.gates import python
-from checks.plan.declaration import Command, Context, Unit
+from checks.plan.declaration import Context
 from checks.plan.selection import Passes, Project, Selection, plan
 from checks.plan.suites import SUITES as SUITES_FILE
 from checks.plan.suites import load
@@ -24,11 +24,9 @@ from checks.runtime import keying, notes, stream
 from checks.runtime.git import repository, worktree
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 from tests.test_selection import keyed
-lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 
 MISSING = "no-such-tool-of-the-standards"
-SHARED_BEFORE = 5
 SKIPPED = (
     f"skip {MISSING} not installed; fix: install {MISSING}, or leave the unit"
     " to CI, which runs every unit"
@@ -1739,30 +1737,6 @@ def test_a_failed_python_scanner_cannot_report_stale_exceptions(
     assert "matches no finding" not in log
 
 
-NOTHING = Command(FrozenList(("true",)))
-
-
-def python_gate(context: Context) -> FrozenList[Unit]:
-    shared = python.units(context)
-    return FrozenList((
-        *shared[:SHARED_BEFORE],
-        Unit("format", "commit", "project", NOTHING),
-        Unit("lint", "commit", "project", NOTHING),
-        Unit("types", "commit", "project", NOTHING),
-        Unit("test", "step", "project", NOTHING, "step"),
-        Unit("test-release", "release", "project", NOTHING),
-        Unit("immutability", "commit", "project", NOTHING),
-        Unit("purity", "commit", "project", NOTHING),
-        Unit("slop", "commit", "project", NOTHING),
-        Unit("structure", "commit", "project", NOTHING),
-        Unit("unused", "commit", "project", NOTHING),
-        Unit("unused-tests", "commit", "project", NOTHING),
-        Unit("imports", "commit", "project", NOTHING),
-        Unit("mutation", "release", "project", NOTHING),
-        *shared[SHARED_BEFORE:],
-    ))
-
-
 @dataclass(frozen=True, slots=True)
 class Answer:
     status: int
@@ -1817,7 +1791,7 @@ def answers(project: Path) -> Answers:
     found = plan(
         Selection("commit", "verify-plan"),
         within,
-        python_gate(within.context),
+        python.units(within.context),
         Passes(keys, FrozenOrderedSet(notes.lookup(repo) or ())),
     )
     answer = projected(
@@ -1880,40 +1854,6 @@ def test_the_planner_answers_verify_plan_as_the_bash_gate_does_from_its_keys(
     assert (third.bash.status, third.bash.plan().status) == (0, "proven")
 
 
-@dataclass(frozen=True, slots=True)
-class SharedGate:
-    chain: str
-    declared: FrozenList[Unit]
-    folders: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
-    )
-    inputs: str = ""
-    language: Language = "python"
-
-    def toolchain(self, _: Context, /) -> str:
-        return self.chain
-
-    def packages(self, _: Context, /) -> FrozenOrderedDict[str, str]:
-        return self.folders
-
-    def generated(self, _: Context, /) -> str | None:
-        return self.inputs
-
-    def units(self, _: Context, /) -> FrozenList[Unit]:
-        return self.declared
-
-
-def printed(project: Path, python: str, *arguments: str) -> str:
-    return subprocess.run(
-        arguments,
-        cwd=project,
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, "UV_PYTHON": python},
-    ).stdout.strip()
-
-
 def bash_keys(
     project: Path, tier: Tier, base: str | None
 ) -> FrozenOrderedDict[tuple[str, str], str]:
@@ -1942,18 +1882,8 @@ def python_keys(
     project: Path, tier: Tier, base: str | None, logs: Path
 ) -> FrozenOrderedDict[tuple[str, str], str]:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    pinned = required(pins, "PYTHON")
-    locked = "--frozen" if (project / "uv.lock").is_file() else "--no-project"
-    chain = " ".join((
-        printed(project, pinned, "uv", "--version"),
-        printed(project, pinned, "uv", "run", locked, "-q", "python", "-V"),
-    ))
-    taken = worktree(str(project))
-    declared = python.units(
-        Context(str(project), str(STANDARDS), pins, taken, str(logs), base)
-    )
     run = keying.Run(
-        SharedGate(chain, declared),
+        python.GATE,
         Selection(tier, "verify-plan"),
         str(project),
         str(STANDARDS),
@@ -1971,8 +1901,26 @@ def python_keys(
     )
 
 
+def static(part: str) -> FrozenList[tuple[str, str]]:
+    return FrozenList(
+        (check, ".")
+        for check in (
+            "format",
+            "lint",
+            "types",
+            "immutability",
+            "purity",
+            "slop",
+            "structure",
+            "unused",
+            "unused-tests",
+            *(("imports",) if part == "checks" else ()),
+        )
+    )
+
+
 @pytest.mark.parametrize("part", ["checks", "python/ordered"])
-def test_each_shared_unit_keys_a_part_as_the_bash_gate_does(
+def test_each_unit_keys_a_part_as_the_bash_gate_does(
     tmp_path: Path, part: str
 ) -> None:
     clone = tmp_path / "standards"
@@ -1980,31 +1928,40 @@ def test_each_shared_unit_keys_a_part_as_the_bash_gate_does(
     _ = git(clone, "remote", "remove", "origin")
     project = clone / part
     head = git(clone, "rev-parse", "HEAD").strip()
-    release = python_keys(project, "release", None, tmp_path)
-    assert FrozenList(release) == (
+    shared = FrozenList((
         ("exceptions", "."),
         ("doc-links", "."),
         ("glossary", "."),
         ("mode", "."),
+    ))
+    release = python_keys(project, "release", None, tmp_path)
+    assert FrozenList(release) == (
+        *shared,
+        *static(part),
         ("duplication", "."),
         ("volume", "."),
     )
-    assert release.items() <= bash_keys(project, "release", None).items()
-    based = python_keys(project, "commit", head, tmp_path)
-    assert FrozenList(based) == (
-        ("exceptions", "."),
-        ("doc-links", "."),
-        ("glossary", "."),
-        ("mode", "."),
-        ("duplication", "."),
+    bash = bash_keys(project, "release", None)
+    assert release.items() <= bash.items()
+    assert FrozenOrderedSet(bash) - FrozenOrderedSet(release) <= (
+        FrozenOrderedSet((
+            ("workflows", "."),
+            ("test", "."),
+            ("test-release", "."),
+            ("mutation", "."),
+            ("imports", "."),
+            ("suite", "python-slop-rules"),
+        ))
     )
+    based = python_keys(project, "commit", head, tmp_path)
+    assert FrozenList(based) == (*shared, *static(part), ("duplication", "."))
     assert based.items() <= bash_keys(project, "commit", "HEAD").items()
     assert required(based, ("duplication", ".")) != required(
         release, ("duplication", ".")
     )
 
 
-def test_each_shared_unit_keys_the_repository_as_the_bash_gate_does(
+def test_each_unit_keys_the_repository_as_the_bash_gate_does(
     tmp_path: Path,
 ) -> None:
     clone = tmp_path / "standards"
@@ -2013,7 +1970,7 @@ def test_each_shared_unit_keys_the_repository_as_the_bash_gate_does(
     (clone / "lib.sh").chmod(0o644)
     write(clone, {".github/workflows/ci.yml": "on: push\n"})
     found = python_keys(clone, "commit", None, tmp_path)
-    assert FrozenList(found) == (
+    assert FrozenList(found)[:5] == (
         ("exceptions", "."),
         ("workflows", "."),
         ("doc-links", "."),
@@ -2021,3 +1978,13 @@ def test_each_shared_unit_keys_the_repository_as_the_bash_gate_does(
         ("mode", "."),
     )
     assert found.items() <= bash_keys(clone, "commit", None).items()
+    assert FrozenList(found)[5:] == (
+        ("format", "."),
+        ("lint", "."),
+        ("immutability", "."),
+        ("purity", "."),
+        ("slop", "."),
+        ("structure", "."),
+        ("unused", "."),
+        ("unused-tests", "."),
+    )

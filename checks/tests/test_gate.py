@@ -155,9 +155,9 @@ def test_a_revision_that_resolves_is_accepted(
     at_pins(monkeypatch)
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    assert gate(("python", "--duplication-base=HEAD")) == 2
+    assert gate(("typescript", "--duplication-base=HEAD")) == 2
     assert capsys.readouterr().err == (
-        f"the python {UNDECLARED} python/check.sh\n"
+        f"the typescript {UNDECLARED} typescript/check.sh\n"
     )
 
 
@@ -182,7 +182,7 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
     at_pins(monkeypatch)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
-    assert gate(("python", *argv)) == 2
+    assert gate(("typescript", *argv)) == 2
     captured = capsys.readouterr()
     assert refusal in captured.err
     assert_names_the_fix(captured.err)

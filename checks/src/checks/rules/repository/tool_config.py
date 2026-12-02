@@ -1,7 +1,7 @@
 import ast
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict
 from urllib.parse import quote
 
@@ -24,6 +24,7 @@ from checks.base.package_json import load_package_json
 from checks.base.sides import SIDES, collected, side_of, tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
+from checks.base.values import Finding as Reported
 from checks.base.values import (
     Inputs,
     Outcome,
@@ -36,11 +37,14 @@ from checks.base.values import (
     option,
     posix,
     required,
-    summarized,
     text,
 )
 from checks.rules.python.pyproject import load_pyproject
-from checks.rules.python.python_source import stale_lines
+from checks.rules.python.python_source import (
+    concluded,
+    stale_found,
+    stale_lines,
+)
 from checks.rules.typescript import typescript_entry, typescript_layers
 from checks.rules.typescript.typescript_measure import entries, records
 
@@ -119,8 +123,8 @@ def ruff_stale(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         for rule in selectors
         if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
     )
-    stale = stale_lines("ruff", checked, exceptions, evidence, unchecked)
-    return summarized(stale) if stale else Outcome()
+    stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
+    return concluded("ruff", (), stale) if stale else Outcome()
 
 
 def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
@@ -426,6 +430,8 @@ class Finding:
     file: str
     kind: str
     item: str
+    number: int | None = None
+    message: str = ""
 
 
 def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
@@ -436,9 +442,18 @@ def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
     kind = next(reversed(before.split()), "")
     path = posix(file)
     text = texts.get(path)
-    if text is None or not number.isdigit():
-        return Finding(line, path, kind, name)
-    return Finding(line, path, kind, qualified(scopes(text), int(number), name))
+    if not number.isdigit():
+        return Finding(line, path, kind, name, message=message.strip())
+    if text is None:
+        return Finding(line, path, kind, name, int(number), message.strip())
+    return Finding(
+        line,
+        path,
+        kind,
+        qualified(scopes(text), int(number), name),
+        int(number),
+        message.strip(),
+    )
 
 
 def run_by_pytest(finding: Finding) -> bool:
@@ -554,7 +569,7 @@ def filter_vulture(
     findings = vulture_findings(inputs.stdin.splitlines(), inputs)
     complete = findings + vulture_findings(other or (), inputs)
     kept = FrozenList(
-        finding.line
+        finding
         for finding in findings
         if not any(drops(entry, finding) for entry in entries)
     )
@@ -579,14 +594,23 @@ def filter_vulture(
         ),
         unchecked,
     )
-    return listing(
-        kept
-        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale_broad)
-        + FrozenList(
+    unmatched = FrozenList((
+        *(f"{issue.path}: {issue.message}" for issue in stale_broad),
+        *(
             line
             for entry in named(entries)
             for line in stale(entry, findings, arguments, inputs.texts)
-        )
+        ),
+    ))
+    return replace(
+        listing(FrozenList(finding.line for finding in kept) + unmatched),
+        findings=FrozenList((
+            *(
+                Reported(UNUSED, finding.message, finding.file, finding.number)
+                for finding in kept
+            ),
+            *(Reported(UNUSED, line, EXCEPTIONS) for line in unmatched),
+        )),
     )
 
 

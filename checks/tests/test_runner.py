@@ -12,9 +12,9 @@ from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import decode_json
 from checks.base.git_index import project
-from checks.base.values import required
+from checks.base.values import Finding, required
 from checks.plan.declaration import Command, Sources, Unit, Verdict
-from checks.plan.results import Finding, RunResult, UnitResult
+from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import digest
 from checks.plan.verification import MissingPass, VerificationPlan

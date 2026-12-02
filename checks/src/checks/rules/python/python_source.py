@@ -1,5 +1,6 @@
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import starmap
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -8,11 +9,13 @@ from ordered import FrozenList
 from checks.base.exceptions import (
     EXCEPTIONS,
     Exceptions,
+    Issue,
     kind,
     python_finding_key,
 )
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
+from checks.base.values import Finding as Reported
 from checks.base.values import (
     Inputs,
     Outcome,
@@ -52,25 +55,53 @@ class Source:
     package: bool = False
 
 
+def code_of(finding: Finding) -> str:
+    key = finding.key()
+    return finding.code if isinstance(key, str) else key.display()
+
+
+def rule_of(finding: Finding) -> str:
+    key = finding.key()
+    return key if isinstance(key, str) else key.written()
+
+
 def describe(path: str, finding: Finding) -> str:
     location = f"{path}:{finding.line}:{finding.column + 1}"
-    key = finding.key()
-    code = finding.code if isinstance(key, str) else key.display()
-    return f"{location}: {code} {finding.message}"
+    return f"{location}: {code_of(finding)} {finding.message}"
 
 
 def excepted(path: str, finding: Finding, exceptions: Exceptions) -> bool:
     return exceptions.covers(finding.key(), path)
 
 
-def reported(
+def kept(
     path: str, findings: Sequence[Finding], exceptions: Exceptions
-) -> Iterator[str]:
+) -> Iterator[Finding]:
     yield from (
-        describe(path, finding)
+        finding
         for finding in sorted(findings, key=lambda f: (f.line, f.column))
         if not excepted(path, finding, exceptions)
     )
+
+
+def stale_found(
+    family: str,
+    paths: Sequence[str],
+    exceptions: Exceptions,
+    found: Sequence[ExceptionFinding],
+    unchecked: Sequence[str] = (),
+) -> FrozenList[Issue]:
+    entries = FrozenList(
+        entry
+        for entry in exceptions.entries
+        if kind("python", entry.rule) == family
+        and any(matches(path, entry.path) for path in paths)
+    )
+    return stale_issues(entries, found, unchecked)
+
+
+def stale_line(issue: Issue) -> str:
+    return f"{issue.path}: {issue.message}"
 
 
 def stale_lines(
@@ -80,15 +111,34 @@ def stale_lines(
     found: Sequence[ExceptionFinding],
     unchecked: Sequence[str] = (),
 ) -> FrozenList[str]:
-    entries = FrozenList(
-        entry
-        for entry in exceptions.entries
-        if kind("python", entry.rule) == family
-        and any(matches(path, entry.path) for path in paths)
-    )
     return FrozenList(
-        f"{issue.path}: {issue.message}"
-        for issue in stale_issues(entries, found, unchecked)
+        stale_line(issue)
+        for issue in stale_found(family, paths, exceptions, found, unchecked)
+    )
+
+
+def stale_finding(family: str, issue: Issue) -> Reported:
+    return Reported(family, stale_line(issue), EXCEPTIONS)
+
+
+def concluded(
+    family: str, found: Sequence[tuple[str, Finding]], stale: Sequence[Issue]
+) -> Outcome:
+    outcome = summarized(
+        FrozenList((
+            *starmap(describe, found),
+            *(stale_line(issue) for issue in stale),
+        ))
+    )
+    return replace(
+        outcome,
+        findings=FrozenList((
+            *(
+                Reported(rule_of(finding), finding.message, path, finding.line)
+                for path, finding in found
+            ),
+            *(stale_finding(family, issue) for issue in stale),
+        )),
     )
 
 
@@ -100,15 +150,14 @@ def completed(
         for path, findings in found.items()
         for finding in findings
     )
-    return summarized(
-        FrozenList((
-            *(
-                line
-                for path, findings in found.items()
-                for line in reported(path, findings, exceptions)
-            ),
-            *stale_lines(family, FrozenList(found), exceptions, evidence),
-        ))
+    return concluded(
+        family,
+        FrozenList(
+            (path, finding)
+            for path, findings in found.items()
+            for finding in kept(path, findings, exceptions)
+        ),
+        stale_found(family, FrozenList(found), exceptions, evidence),
     )
 
 

@@ -8,12 +8,12 @@ from ordered import FrozenList
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import EXCEPTIONS, SLOP, exceptions_in
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.values import Inputs, Outcome, Request, posix, summarized
+from checks.base.values import Inputs, Outcome, Request, posix
 from checks.rules.python.python_source import (
     Finding,
-    describe,
+    concluded,
     excepted,
-    stale_lines,
+    stale_found,
 )
 
 
@@ -106,13 +106,12 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     evidence = FrozenList(
         ExceptionFinding(match.path, match.finding.key()) for match in found
     )
-    return summarized(
-        FrozenList((
-            *(
-                describe(match.path, match.finding)
-                for match in found
-                if not excepted(match.path, match.finding, exceptions)
-            ),
-            *stale_lines(SLOP, arguments, exceptions, evidence),
-        ))
+    return concluded(
+        SLOP,
+        FrozenList(
+            (match.path, match.finding)
+            for match in found
+            if not excepted(match.path, match.finding, exceptions)
+        ),
+        stale_found(SLOP, arguments, exceptions, evidence),
     )

@@ -11,9 +11,8 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import exceptions_in, mixed_unused
 from checks.base.shell_data import paths, projections, scalar_stream
-from checks.base.values import Inputs, Outcome, operands, option, required
+from checks.base.values import Inputs, Outcome, required
 from checks.commands import request, run
 from checks.gates import python, rust, typescript
 from checks.plan.arguments import (
@@ -24,9 +23,8 @@ from checks.plan.arguments import (
     selection_of,
 )
 from checks.plan.tools import due
-from checks.rules.repository.tool_config import filter_vulture
 from checks.rules.typescript.tsgolint import ScopeInputs, overlay
-from checks.runtime import notes, process, unused
+from checks.runtime import notes, process
 from checks.runtime.keying import Run
 from checks.runtime.pins import (
     RUNTIME,
@@ -43,7 +41,9 @@ lazy from checks.plan.arguments import Arguments
 lazy from checks.plan.declaration import Gate
 lazy from checks.plan.tools import Pins, Tool
 
-GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict()
+GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict({
+    "python": python.GATE
+})
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -78,26 +78,7 @@ def gather(arguments: FrozenList[str]) -> Inputs:
 
 
 def vulture(arguments: FrozenList[str]) -> Outcome:
-    found = unused.findings(arguments)
-    if found is None:
-        return Outcome(status=1)
-    command = FrozenList(("filter-vulture", *arguments))
-    inputs = collect(
-        command, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
-    )
-    paths = operands(arguments)
-    paired = option(arguments, "--side=") == "sources" and mixed_unused(
-        exceptions_in(inputs).entries, paths
-    )
-    other = (
-        unused.findings(FrozenList(("--side=tests", *paths)))
-        if paired
-        else None
-    )
-    stdin = "".join(f"{line}\n" for line in found)
-    outcome = filter_vulture(arguments, replace(inputs, stdin=stdin), other)
-    failed = bool(outcome.lines) or (paired and other is None)
-    return replace(outcome, status=1 if failed else 0)
+    return python.vultured(arguments, str(Path.cwd()))
 
 
 def recorded(arguments: FrozenList[str]) -> Outcome:

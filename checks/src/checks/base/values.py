@@ -7,6 +7,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.base.decoding import closed_record
+
 DRIVE = re.compile(r"[A-Za-z]:/")
 
 
@@ -25,6 +27,15 @@ class Request:
     stdin: bool = False
 
 
+@closed_record
+@dataclass(frozen=True, slots=True)
+class Finding:
+    rule: str
+    message: str
+    path: str | None = None
+    line: int | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class Outcome:
     lines: FrozenList[str] = field(default_factory=FrozenList)
@@ -32,6 +43,7 @@ class Outcome:
     writes: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
+    findings: FrozenList[Finding] = field(default_factory=FrozenList)
 
 
 def matches(path: str, glob: str) -> bool:

@@ -40,6 +40,21 @@ def logged(command: Command, log: str) -> int:
             return NOT_STARTED
 
 
+def appended(argv: Sequence[str], cwd: str, log: str) -> int:
+    with Path(log).open("ab") as output:
+        try:
+            return subprocess.run(
+                argv,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                cwd=cwd,
+                check=False,
+            ).returncode
+        except OSError as error:
+            _ = output.write(f"{error}\n".encode())
+            return NOT_STARTED
+
+
 def captured(argv: Sequence[str], cwd: str, output: str, log: str) -> int:
     with Path(output).open("wb") as printed, Path(log).open("ab") as errors:
         try:
@@ -49,3 +64,18 @@ def captured(argv: Sequence[str], cwd: str, output: str, log: str) -> int:
         except OSError as error:
             _ = errors.write(f"{error}\n".encode())
             return NOT_STARTED
+
+
+def printed(argv: Sequence[str], cwd: str) -> str:
+    try:
+        done = subprocess.run(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            cwd=cwd,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        return str(error)
+    return done.stdout.rstrip("\n")

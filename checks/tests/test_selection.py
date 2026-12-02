@@ -5,6 +5,7 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.shell_data import UnitRecord, unit_records
+from checks.base.values import Finding
 from checks.plan import units as unit_keys
 from checks.plan.declaration import (
     Command,
@@ -14,7 +15,7 @@ from checks.plan.declaration import (
     Unit,
     Verdict,
 )
-from checks.plan.results import Finding, Kind, Status, Tier, UnitResult
+from checks.plan.results import Kind, Status, Tier, UnitResult
 from checks.plan.selection import (
     Passes,
     Plan,

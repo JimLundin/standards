@@ -5,8 +5,8 @@ import pytest
 lazy from ordered import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
+from checks.base.values import Finding
 from checks.plan.results import (
-    Finding,
     RunResult,
     Status,
     UnitResult,

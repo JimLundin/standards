@@ -69,7 +69,7 @@ class Gate(Protocol):
     def units(self, context: Context) -> FrozenList[Unit]: ...
 ```
 
-`Tier`, `Language` and `Finding` are those of ADR 0006, defined once in `plan/results`. `Context` is a frozen record that holds the project root, the standards root, the pins of `tools.env`, the `Snapshot` of ADR 0008 for the project, the log folder and the `--duplication-base` commit. It holds no tier and no flag, so a gate cannot branch on either.
+`Tier`, `Language` and `Finding` are those of ADR 0006, each defined once: `Tier` in `plan/results`, `Language` in `base/sides` and `Finding` in `base/values`. `Context` is a frozen record that holds the project root, the standards root, the pins of `tools.env`, the `Snapshot` of ADR 0008 for the project, the log folder and the `--duplication-base` commit. It holds no tier and no flag, so a gate cannot branch on either.
 
 ## Consequences
 

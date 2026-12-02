@@ -96,7 +96,9 @@ def gathered(
 def told(context: Context, check: str, outcome: Outcome) -> Verdict:
     with Path(log_of(context, check)).open("ab") as log:
         _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
-    return Verdict("passed" if outcome.status == 0 else "failed")
+    return Verdict(
+        "passed" if outcome.status == 0 else "failed", findings=outcome.findings
+    )
 
 
 def undecoded(context: Context, check: str, error: DecodeError) -> Verdict:
