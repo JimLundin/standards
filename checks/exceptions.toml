@@ -100,6 +100,26 @@ rule = "start-process-with-partial-path"
 reason = "drives git in fixture repositories by name from PATH, with fixed arguments"
 
 [[exception]]
+path = "tests/test_snapshot.py"
+rule = "banned-api"
+reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+
+[[exception]]
+path = "tests/test_snapshot.py"
+rule = "suspicious-subprocess-import"
+reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+
+[[exception]]
+path = "tests/test_snapshot.py"
+rule = "subprocess-without-shell-equals-true"
+reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+
+[[exception]]
+path = "tests/test_snapshot.py"
+rule = "start-process-with-partial-path"
+reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+
+[[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "suspicious-subprocess-import"
 reason = "drives typescript/check.sh, npm and git in fixture workspaces by name from PATH, as a suite does, with fixed arguments"
