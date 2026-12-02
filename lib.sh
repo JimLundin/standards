@@ -621,9 +621,9 @@ batch() {
 }
 
 # A suite runs its arguments, which `checks units` gives with tabs between
-# them and each $NAME of its tools replaced by that pin, with the pins of tools.env in its
-# environment and the pinned Python first on PATH, so its python3 is the one
-# its key names.
+# them and each $NAME of its tools replaced by that pin. It runs with the
+# pins of tools.env in its environment and the pinned Python first on PATH,
+# so its python3 is the one its key names.
 suites() {
 	local index name pin words python found= environment=()
 	for pin in "${!pins[@]}"; do
