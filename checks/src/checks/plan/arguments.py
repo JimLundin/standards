@@ -1,14 +1,12 @@
 from dataclasses import dataclass
-from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
 from checks.base.decoding import closed_record
-
-type Language = Literal["python", "rust", "typescript"]
-type Tier = Literal["commit", "step", "release"]
-type Mode = Literal["run", "verify", "verify-plan", "affected"]
+lazy from checks.base.sides import Language
+lazy from checks.plan.results import Tier
+lazy from checks.plan.selection import Mode
 
 TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
 

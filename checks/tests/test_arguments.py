@@ -14,7 +14,8 @@ from checks.plan.arguments import (
     rejection,
 )
 from tests.helpers import assert_names_the_fix
-lazy from checks.plan.arguments import Mode, Tier
+lazy from checks.plan.results import Tier
+lazy from checks.plan.selection import Mode
 
 PLAIN = Flags(
     language="python",

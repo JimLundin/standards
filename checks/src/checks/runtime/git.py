@@ -162,10 +162,7 @@ def prefix_of(root: str, directory: str) -> str:
 
 
 def tree_of(
-    repo: Repository,
-    whole: str,
-    worktree: Sequence[Entry],
-    prefix: str,
+    repo: Repository, whole: str, worktree: Sequence[Entry], prefix: str
 ) -> str:
     if not prefix:
         return whole

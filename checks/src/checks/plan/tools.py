@@ -8,7 +8,7 @@ from checks.base.decoding import DecodeError
 from checks.base.values import required
 from checks.plan.arguments import at_least
 from checks.plan.units import pins_of
-lazy from checks.plan.arguments import Tier
+lazy from checks.plan.results import Tier
 
 PYTHON = "PYTHON"
 PLACEHOLDER = "{}"

@@ -23,7 +23,8 @@ from checks.runtime.pins import (
 from checks.runtime.process import run
 from checks.runtime.revision import commit
 from tests.helpers import STANDARDS
-lazy from checks.plan.arguments import Language, Tier
+lazy from checks.base.sides import Language
+lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
 

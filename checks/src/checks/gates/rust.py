@@ -2,7 +2,7 @@ from ordered import FrozenList
 
 from checks.gates.shared import SCC
 from checks.plan.tools import Tool
-lazy from checks.plan.arguments import Tier
+lazy from checks.plan.results import Tier
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
