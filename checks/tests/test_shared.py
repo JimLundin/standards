@@ -198,6 +198,14 @@ def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
     assert line.startswith("exceptions: ")
 
 
+def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
+    _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
+    given = context(root)
+    assert ran(exceptions("python"), given) == Verdict("failed")
+    (line,) = log(given, "exceptions").splitlines()
+    assert line.startswith("exceptions: app.py is not UTF-8: ")
+
+
 def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
     write(tmp_path / "work", {"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"})
@@ -444,6 +452,18 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     assert tool(given, unit) != tool(before, unit)
 
 
+def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
+    write(root, {"run.sh": "echo hello\n", "new.sh": ""})
+    tracked(root)
+    write(root, {"run.sh": SCRIPT, "untracked.sh": SCRIPT})
+    given = context(root)
+    assert ran(mode(given), given) == Verdict("failed")
+    finding, summary = log(given, "mode").splitlines()
+    assert finding.startswith("run.sh: starts with `#!/`")
+    assert "fix: run `chmod +x -- run.sh` from" in finding
+    assert summary == "Found 1 issues"
+
+
 def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     root: Path,
 ) -> None:
@@ -484,6 +504,15 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     *_, finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.sh: starts with `#!/`")
     assert summary == "Found 1 issues"
+
+
+def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
+    write(root, {"run.sh": SCRIPT, "part/app.py": ""})
+    _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
+    given = context(root / "part")
+    assert ran(mode(given), given) == Verdict("failed")
+    (line,) = log(given, "mode").splitlines()
+    assert line.startswith("mode: exceptions.toml is not UTF-8: ")
 
 
 def test_duplication_runs_at_release_and_at_commit_against_a_base(

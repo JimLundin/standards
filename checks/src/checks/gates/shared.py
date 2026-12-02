@@ -64,7 +64,11 @@ def read(root: str, path: str) -> str | None:
     found = Path(root, path)
     if not found.is_file():
         return None
-    return found.read_bytes().decode().replace("\r\n", "\n")
+    try:
+        return found.read_bytes().decode().replace("\r\n", "\n")
+    except UnicodeDecodeError as error:
+        message = f"{path} is not UTF-8: {error.reason} at byte {error.start}"
+        raise DecodeError(message) from None
 
 
 def gathered(
@@ -95,6 +99,12 @@ def told(context: Context, check: str, outcome: Outcome) -> Verdict:
     return Verdict("passed" if outcome.status == 0 else "failed")
 
 
+def undecoded(context: Context, check: str, error: DecodeError) -> Verdict:
+    return told(
+        context, check, Outcome(FrozenList((f"{check}: {error}",)), status=1)
+    )
+
+
 def ruled(
     context: Context,
     check: str,
@@ -112,22 +122,16 @@ def ruled(
         )
         outcome = run(arguments, inputs)
     except DecodeError as error:
-        outcome = Outcome(FrozenList((f"{check}: {error}",)), status=1)
+        return undecoded(context, check, error)
     return told(context, check, outcome)
 
 
-def policed(
-    language: Language,
-    options: Sequence[str],
-    context: Context,
-    _: Sequence[str],
-) -> Verdict:
+def policed(language: Language, context: Context, _: Sequence[str]) -> Verdict:
     taken = context.snapshot
     ignored = project_ignored(taken) if taken else ()
     arguments = FrozenList((
         language,
         Path(context.standards).as_posix(),
-        *options,
         *(f"--ignored={path}" for path in ignored),
         *listed(taken, ("*",)),
     ))
@@ -141,9 +145,7 @@ def policed(
 
 
 def exceptions(language: Language) -> Unit:
-    return Unit(
-        "exceptions", "commit", "project", partial(policed, language, ())
-    )
+    return Unit("exceptions", "commit", "project", partial(policed, language))
 
 
 def fetch(context: Context, name: str) -> Verdict | None:
@@ -279,7 +281,10 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
         files(worktree),
         scripts(taken.root, worktree),
     )
-    excepted = load(read(taken.root, EXCEPTIONS))
+    try:
+        excepted = load(read(taken.root, EXCEPTIONS))
+    except DecodeError as error:
+        return undecoded(context, "mode", error)
     return told(context, "mode", script_mode.checked(modes, excepted))
 
 
