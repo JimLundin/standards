@@ -4,7 +4,7 @@ lazy from collections.abc import Iterable, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 lazy import pygit2
-lazy from pygit2.enums import FileMode, FileStatus
+lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes
 from checks.runtime.process import run
@@ -66,11 +66,44 @@ def untracked_repositories(repository: pygit2.Repository) -> FrozenList[str]:
     )
 
 
+def commit_of(folder: Path) -> pygit2.Oid | None:
+    if not (folder / ".git").exists():
+        return None
+    try:
+        inner = pygit2.Repository(str(folder), RepositoryOpenFlag.NO_SEARCH)
+    except pygit2.GitError, OSError:
+        return None
+    return inner.revparse_single("HEAD").id
+
+
+def add_folder(
+    repository: pygit2.Repository, index: pygit2.Index, path: str
+) -> None:
+    folder = Path(repository.workdir, path)
+    commit = commit_of(folder)
+    if commit is not None:
+        index.add(pygit2.IndexEntry(path, commit, FileMode.COMMIT))
+        return
+    for name in sorted(child.name for child in folder.iterdir()):
+        if name != ".git":
+            add_path(repository, index, f"{path}/{name}")
+
+
+def add_path(
+    repository: pygit2.Repository, index: pygit2.Index, path: str
+) -> None:
+    found = Path(repository.workdir, path)
+    if repository.path_is_ignored(path):
+        return
+    if found.is_dir() and not found.is_symlink():
+        add_folder(repository, index, path)
+    else:
+        index.add(path)
+
+
 def add_links(repository: pygit2.Repository, index: pygit2.Index) -> None:
     for path in untracked_repositories(repository):
-        inner = pygit2.Repository(str(Path(repository.workdir, path)))
-        commit = inner.revparse_single("HEAD").id
-        index.add(pygit2.IndexEntry(path, commit, FileMode.COMMIT))
+        add_path(repository, index, path)
 
 
 def add_worktree(repository: pygit2.Repository, index: pygit2.Index) -> None:

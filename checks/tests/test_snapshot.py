@@ -347,6 +347,27 @@ def test_an_untracked_repository_is_staged_as_a_link_to_its_commit(
     assert at(links, "vendor/inner").blob == head
 
 
+def test_a_folder_whose_git_entry_is_no_repository_is_staged_as_files(
+    bash: Bash, root: Path
+) -> None:
+    write(root / "moved/.git", "gitdir: /nonexistent/place\n")
+    write(root / "moved/tool", SCRIPT, executable=True)
+    write(root / "moved/deep/kept.txt", "kept\n")
+    write(root / "moved/deep/scratch.log", "ignored\n")
+    (root / "hollow/.git").mkdir(parents=True)
+    write(root / "hollow/kept.txt", "kept\n")
+    (root / "hollow/link").symlink_to("kept.txt")
+    head = embed(root / "hollow/inner")
+    taken = assert_agrees_with_bash(bash, root)
+    present = paths(taken.worktree)
+    for path in ("moved/tool", "moved/deep/kept.txt", "hollow/kept.txt"):
+        assert at(taken.worktree, path).mode.startswith("100")
+    assert at(taken.worktree, "hollow/link").mode == "120000"
+    assert at(taken.worktree, "hollow/inner").blob == head
+    for absent in ("moved", "hollow", "moved/.git", "moved/deep/scratch.log"):
+        assert absent not in present
+
+
 def test_an_untracked_repository_with_no_commit_fails_as_git_add_does(
     root: Path,
 ) -> None:
