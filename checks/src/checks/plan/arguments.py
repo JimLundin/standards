@@ -114,7 +114,7 @@ def arguments_of(flags: Flags) -> Arguments:
         mode=mode_of(flags),
         lookup=not flags.no_cache,
         checks=names(flags.checks),
-        suite=flags.suite,
+        suite=flags.suite or None,
         suites=names(flags.suites),
         duplication_base=flags.duplication_base,
     )

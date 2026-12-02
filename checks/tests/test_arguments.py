@@ -85,6 +85,10 @@ def test_an_empty_selection_selects_nothing_and_none_selects_all() -> None:
     assert arguments_of(PLAIN).suites is None
 
 
+def test_an_empty_suite_name_picks_no_single_suite() -> None:
+    assert arguments_of(replace(PLAIN, suite="")).suite is None
+
+
 @pytest.mark.parametrize(
     ("given", "mode"),
     [
