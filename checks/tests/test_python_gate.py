@@ -24,7 +24,7 @@ printf '%s\\n' "$*" >>"$CALLS"
 case "$*" in
 *--show-files*) printf '%s\\n' "$SHOWN" ;;
 *E501*) printf '%s' "$FOUND" ;;
-*) printf '%s' "$PROBED" ;;
+*) printf '%s' "$PROBED"; exit "${PROBE_STATUS:-${STATUS:-0}}" ;;
 esac
 exit "${STATUS:-0}"
 """
@@ -162,10 +162,20 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
     assert "imports" not in FrozenList(found.check for found in units(given))
 
 
+def test_a_project_with_only_tests_declares_only_unused_tests(
+    root: Path,
+) -> None:
+    write(root, {"tests/test_a.py": ""})
+    names = FrozenList(found.check for found in units(context(root)))
+    assert "unused" not in names
+    assert "unused-tests" in names
+
+
 def test_the_toolchain_names_uv_and_the_project_python(root: Path) -> None:
+    write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
     chain = GATE.toolchain(context(root))
     assert chain.startswith("uv ")
-    assert f"Python {required(PINS, 'PYTHON')}" in chain
+    assert chain.endswith(f" Python {required(PINS, 'PYTHON')}")
     assert not GATE.packages(context(root))
     generated = GATE.generated(context(root))
     assert generated is not None
@@ -244,6 +254,17 @@ def test_lint_reports_an_exception_no_ruff_finding_needs(
     assert len(calls(tools)) == 3
     monkeypatch.setenv("PROBED", ruff(tools / "a.py", "E501", 1))
     assert ran(given, "lint") == Verdict("passed")
+
+
+def test_lint_fails_when_the_stale_exception_probe_cannot_run(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
+    monkeypatch.setenv("FOUND", "[]")
+    monkeypatch.setenv("SHOWN", str(tools / "a.py"))
+    monkeypatch.setenv("PROBED", ruff(tools / "a.py", "E501", 1))
+    monkeypatch.setenv("PROBE_STATUS", "2")
+    assert ran(context(tools), "lint") == Verdict("failed")
 
 
 def test_lint_fails_when_ruff_cannot_run(
