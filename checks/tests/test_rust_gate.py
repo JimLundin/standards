@@ -24,7 +24,7 @@ from checks.plan.units import pins_of
 from checks.rules.rust.rustdoc import FORMATS
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
-from tests.helpers import STANDARDS
+from tests.helpers import STANDARDS, entry
 from tests.test_shared import repository, write
 lazy from checks.plan.declaration import Step, Unit
 
@@ -39,6 +39,7 @@ case "$*" in
 *metadata*) printf '%s' "$METADATA"; exit "${METADATA_STATUS:-0}" ;;
 *clippy*) printf '%s' "$MESSAGES"; printf '%s' "$ERRORS" >&2
 	exit "${CLIPPY_STATUS:-0}" ;;
+*"rustdoc -q --lib -p ${UNDOCUMENTED:-none} "*) exit 1 ;;
 *rustdoc*) exit "${RUSTDOC_STATUS:-0}" ;;
 esac
 """
@@ -432,6 +433,32 @@ def test_lint_reports_clippy_findings_from_its_json_messages(
     assert recorded(tools, "sccache_calls") == ("--start-server",)
     config = (folder / "clippy.toml").read_text(encoding="utf-8")
     assert "disallowed-types" in config
+    assert "alloc::rc::Rc" not in config
+
+
+def test_lint_names_no_path_for_a_finding_outside_the_project(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(tools)
+    missing = "package `app` is missing `package.description` metadata"
+    outside = Path(given.logs, "lint/clippy.toml").as_posix()
+    monkeypatch.setenv(
+        "MESSAGES",
+        "\n".join((
+            message(
+                tools,
+                missing,
+                code="clippy::cargo_common_metadata",
+                file=outside,
+            ),
+            message(tools, "beside", file="../other/src/lib.rs"),
+        )),
+    )
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    assert ran(given, "lint", ("app",)).findings == (
+        Finding("clippy::cargo_common_metadata", missing),
+        Finding("clippy::unwrap_used", "beside"),
+    )
 
 
 def test_lint_passes_with_the_wrapper_the_caller_set(
@@ -500,6 +527,28 @@ def test_core_builds_the_libraries_for_the_no_std_target(tools: Path) -> None:
     assert verdict.status == "failed"
     assert verdict.passed == ()
     assert "doesn't declare `#![no_std]`" in log(given, "core")
+
+
+def test_core_reads_every_file_of_the_libraries(tools: Path) -> None:
+    write(tools, {"core/src/extra.rs": "extern crate std;\n"})
+    given = context(tools)
+    assert ran(given, "core", ("core",)).status == "failed"
+    assert "core/src/extra.rs:1: `extern crate std`" in log(given, "core")
+
+
+def test_core_reports_a_stale_exception_only_when_the_build_completed(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"exceptions.toml": entry("core/**/*.rs", "box")})
+    stale = "exceptions.toml (core/**/*.rs, box)"
+    given = context(tools)
+    assert ran(given, "core", ("core",)).status == "failed"
+    assert stale in log(given, "core")
+    monkeypatch.setenv("CLIPPY_STATUS", "101")
+    monkeypatch.setenv("MESSAGES", artifact(tools, "core"))
+    Path(given.logs, "core.log").unlink()
+    assert ran(given, "core", ("core",)).status == "failed"
+    assert stale not in log(given, "core")
 
 
 def test_core_names_the_target_to_install(
@@ -574,6 +623,32 @@ def test_api_documents_each_library_as_rustdoc_json(
     step = stepped(given, "api")
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
     assert step(given, FrozenList()) == NO_CARGO
+
+
+def test_api_fails_when_a_library_cannot_be_documented(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (version,) = FORMATS
+    documented(tools, version)
+    monkeypatch.setenv(
+        "METADATA",
+        json.dumps({
+            "workspace_root": str(tools),
+            "target_directory": f"{tools}/target",
+            "packages": [
+                package(tools, "core", "lib"),
+                package(tools, "base", "lib"),
+                package(tools, "app", "bin", ("core",), "shell"),
+            ],
+        }),
+    )
+    monkeypatch.setenv("UNDOCUMENTED", "base")
+    given = context(tools)
+    assert unit(given, "api").packages == ("core", "base")
+    assert ran(given, "api", ("core", "base")) == Verdict(
+        "failed", passed=FrozenList(("core",))
+    )
+    assert log(given, "api").count("could not document") == 1
 
 
 def installed() -> bool:

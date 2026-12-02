@@ -322,18 +322,23 @@ def tally(message: Diagnostic) -> bool:
     )
 
 
+def clippy_finding(
+    message: Diagnostic, span: DiagnosticSpan, root: str
+) -> Finding:
+    rule = message.code.code if message.code else "rustc"
+    path = relative(span.file_name, root)
+    if Path(path).is_absolute() or path.startswith("../"):
+        return Finding(rule, message.message)
+    return Finding(rule, message.message, path, span.line_start)
+
+
 def clippy_findings(
     context: Context, messages: Sequence[CompilerMessage]
 ) -> FrozenList[Finding]:
     root = Path(context.project).as_posix()
     return FrozenList(
         dict.fromkeys(
-            Finding(
-                message.code.code if message.code else "rustc",
-                message.message,
-                relative(span.file_name, root),
-                span.line_start,
-            )
+            clippy_finding(message, span, root)
             for record in messages
             if (message := record.message).level in REPORTED
             and (span := primary(message)) is not None

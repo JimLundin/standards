@@ -2117,3 +2117,44 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
     third = python_gate(project, "--verify-plan")
     assert third == declared_only(bash_gate(project, "--verify-plan"))
     assert (third.status, third.plan().status) == (0, "proven")
+
+
+LIBRARY_WORKSPACE = FrozenOrderedDict({
+    "Cargo.toml": '[workspace]\nmembers = ["core", "app"]\nresolver = "3"\n',
+    "core/Cargo.toml": (
+        '[package]\nname = "kernel"\nversion = "0.1.0"\nedition = "2024"\n'
+    ),
+    "core/src/lib.rs": "#![no_std]\n\npub const fn one() -> u8 {\n    1\n}\n",
+    "app/Cargo.toml": (
+        '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2024"\n\n'
+        '[package.metadata.standards]\nlayer = "shell"\n\n'
+        '[dependencies]\nkernel = { path = "../core" }\n'
+    ),
+    "app/src/main.rs": "fn main() {\n    let _ = kernel::one();\n}\n",
+    ".gitignore": "target\n",
+})
+
+
+@pytest.mark.skipif(which("cargo") is None, reason="cargo isn't installed")
+def test_the_rust_gate_keys_core_and_api_of_libraries_as_the_bash_gate_does(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "workspace"
+    for name, text in LIBRARY_WORKSPACE.items():
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        _ = (project / name).write_text(text, encoding="utf-8")
+    _ = git(tmp_path, "init", "-q", str(project))
+    _ = git(project, "add", "-A")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    keys = rust_keys(project, logs)
+    assert FrozenList(keys)[-4:] == (
+        ("lint", "kernel"),
+        ("lint", "app"),
+        ("core", "kernel"),
+        ("api", "kernel"),
+    )
+    assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
+    assert python_gate(project, "--verify-plan") == declared_only(
+        bash_gate(project, "--verify-plan")
+    )
