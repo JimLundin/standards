@@ -21,6 +21,7 @@ class Context:
     pins: FrozenOrderedDict[str, str]
     snapshot: Snapshot | None
     logs: str
+    duplication_base: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

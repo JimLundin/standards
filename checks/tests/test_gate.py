@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
@@ -33,6 +33,7 @@ from tests.helpers import (
 )
 from tests.test_runner import FakeGate
 lazy from checks.base.sides import Language
+lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
@@ -229,6 +230,28 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
         "commit", "passed", [], str(Path(lint.log or "").parent)
     )
     assert last.startswith('{"tier":"commit","status":"passed","errors":[],')
+
+
+def based(context: Context, _: Sequence[str]) -> Verdict:
+    return Verdict("failed", context.duplication_base)
+
+
+def test_the_gate_hands_its_units_the_commit_of_the_duplication_base(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _ = git(str(project), "init", "-q")
+    _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
+    declare(monkeypatch, Unit("duplication", "commit", "project", based))
+    assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 1
+    failed, _ = capsys.readouterr().out.splitlines()
+    head = commit(str(project), "HEAD")
+    assert head is not None
+    assert decode_json(failed, UnitResult).reason == head
+    assert gate(("rust", "--no-cache")) == 1
+    unbased, _ = capsys.readouterr().out.splitlines()
+    assert decode_json(unbased, UnitResult).reason is None
 
 
 @pytest.mark.usefixtures("project")

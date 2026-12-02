@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from shlex import quote
 lazy from collections.abc import Sequence
 
@@ -7,6 +8,7 @@ from checks.base.exceptions import EXCEPTIONS, MODE, exceptions_in
 from checks.base.git_index import File, listing
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Inputs, Outcome, Request, summarized, text
+lazy from checks.base.exceptions import Exceptions
 
 
 def request(arguments: Sequence[str], _: Inputs) -> Request:
@@ -23,8 +25,17 @@ def shebangs(source: str) -> FrozenOrderedSet[str]:
     )
 
 
-def violations(files: Sequence[File], matches: str) -> FrozenOrderedSet[str]:
-    scripts = shebangs(matches)
+@dataclass(frozen=True, slots=True)
+class Modes:
+    index: FrozenList[File]
+    scripts: FrozenOrderedSet[str]
+    worktree: FrozenList[File]
+    worktree_scripts: FrozenOrderedSet[str]
+
+
+def violations(
+    files: Sequence[File], scripts: FrozenOrderedSet[str]
+) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         file.path
         for file in files
@@ -45,17 +56,10 @@ def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
     return f"{path}: starts with `#!/` but is not executable; fix: run {fix} from the repository root"
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    index, index_matches, worktree, worktree_matches = arguments
-    files = listing(text(inputs.texts, index))
-    tracked = FrozenOrderedSet(file.path for file in files)
-    staged = violations(files, text(inputs.texts, index_matches))
-    worktree_files = listing(text(inputs.texts, worktree))
-    unstaged = (
-        violations(worktree_files, text(inputs.texts, worktree_matches))
-        & tracked
-    )
-    exceptions = exceptions_in(inputs)
+def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
+    tracked = FrozenOrderedSet(file.path for file in modes.index)
+    staged = violations(modes.index, modes.scripts)
+    unstaged = violations(modes.worktree, modes.worktree_scripts) & tracked
     stale = stale_issues(
         FrozenList(entry for entry in exceptions.entries if entry.rule == MODE),
         FrozenList(Finding(path, MODE) for path in staged | unstaged),
@@ -67,4 +71,17 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             if not exceptions.covers(MODE, path)
         )
         + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
+    )
+
+
+def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+    index, index_matches, worktree, worktree_matches = arguments
+    return checked(
+        Modes(
+            listing(text(inputs.texts, index)),
+            shebangs(text(inputs.texts, index_matches)),
+            listing(text(inputs.texts, worktree)),
+            shebangs(text(inputs.texts, worktree_matches)),
+        ),
+        exceptions_in(inputs),
     )

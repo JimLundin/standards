@@ -65,6 +65,14 @@ def records(entries: Sequence[Entry]) -> bytes:
     )
 
 
+def project_ignored(taken: Snapshot) -> FrozenList[str]:
+    return FrozenList(
+        path.removeprefix(taken.prefix)
+        for path in taken.ignored
+        if path.startswith(taken.prefix)
+    )
+
+
 def project(taken: Snapshot) -> FrozenList[Entry]:
     return FrozenList(
         replace(entry, path=entry.path.removeprefix(taken.prefix))

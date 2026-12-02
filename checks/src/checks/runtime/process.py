@@ -1,7 +1,7 @@
 import shutil
 import subprocess
 from pathlib import Path
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 lazy from checks.plan.declaration import Command
 
@@ -37,4 +37,15 @@ def logged(command: Command, log: str) -> int:
             ).returncode
         except OSError as error:
             _ = output.write(f"{error}\n".encode())
+            return NOT_STARTED
+
+
+def captured(argv: Sequence[str], cwd: str, output: str, log: str) -> int:
+    with Path(output).open("wb") as printed, Path(log).open("ab") as errors:
+        try:
+            return subprocess.run(
+                argv, stdout=printed, stderr=errors, cwd=cwd, check=False
+            ).returncode
+        except OSError as error:
+            _ = errors.write(f"{error}\n".encode())
             return NOT_STARTED

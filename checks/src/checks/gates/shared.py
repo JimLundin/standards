@@ -1,6 +1,31 @@
-from ordered import FrozenList
+import hashlib
+from dataclasses import replace
+from fnmatch import fnmatchcase
+from functools import partial
+from pathlib import Path
+lazy from collections.abc import Callable, Sequence
 
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from checks.base.decoding import DecodeError
+from checks.base.exceptions import EXCEPTIONS, load
+from checks.base.git_index import File, project, project_ignored, records
+from checks.base.values import Inputs, Outcome, required
+from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.tools import Tool
+from checks.rules.docs import doc_links, glossary
+from checks.rules.repository import policy, script_mode, tool_config, workflows
+from checks.rules.repository.script_mode import Modes
+from checks.runtime.git import blob_name, scripts, tracks_modes
+from checks.runtime.process import NOT_STARTED, captured
+from checks.runtime.runner import log_of
+lazy from checks.base.git_index import Entry, Snapshot
+lazy from checks.base.sides import Language
+lazy from checks.base.values import Request
+lazy from checks.plan.declaration import Context
+
+type Prepare = Callable[[Sequence[str], Inputs], Request]
+type Rule = Callable[[Sequence[str], Inputs], Outcome]
 
 SCC = Tool(
     "SCC",
@@ -8,3 +33,320 @@ SCC = Tool(
     "go install github.com/boyter/scc/v4@v{}",
     tier="release",
 )
+WORKFLOWS = FrozenList((".github/workflows/*.yml", ".github/workflows/*.yaml"))
+NO_WORKFLOWS = Verdict("skipped", "no workflows in .github/workflows")
+NO_WORKTREE = Verdict("skipped", "no Git worktree")
+NO_UVX = Verdict("skipped", "uvx not installed", "install uvx")
+FETCHED = FrozenOrderedDict({
+    "actionlint": "ACTIONLINT",
+    "shellcheck": "SHELLCHECK",
+})
+ERRORS_AS_JSON = "{{range $err := .}}{{json $err}}\\n{{end}}"
+INDEX = "index"
+DOCS = FrozenOrderedDict[str, tuple[Prepare, Rule]]({
+    "doc-links": (doc_links.request, doc_links.run),
+    "glossary": (glossary.request, glossary.run),
+})
+UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
+
+
+def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
+    if taken is None:
+        return FrozenList()
+    return FrozenList(
+        entry.path
+        for entry in project(taken)
+        if any(fnmatchcase(entry.path, glob) for glob in globs)
+    )
+
+
+def read(root: str, path: str) -> str | None:
+    found = Path(root, path)
+    if not found.is_file():
+        return None
+    return found.read_bytes().decode().replace("\r\n", "\n")
+
+
+def gathered(
+    root: str,
+    prepare: Callable[[Inputs], Request],
+    inputs: Inputs,
+    attempted: FrozenOrderedSet[str],
+) -> Inputs:
+    fresh = FrozenList(
+        path for path in prepare(inputs).paths if path not in attempted
+    )
+    if not fresh:
+        return inputs
+    texts = FrozenOrderedDict(
+        (path, text) for path in fresh if (text := read(root, path)) is not None
+    )
+    return gathered(
+        root,
+        prepare,
+        replace(inputs, texts=inputs.texts | texts),
+        attempted | FrozenOrderedSet(fresh),
+    )
+
+
+def told(context: Context, check: str, outcome: Outcome) -> Verdict:
+    with Path(log_of(context, check)).open("ab") as log:
+        _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
+    return Verdict("passed" if outcome.status == 0 else "failed")
+
+
+def ruled(
+    context: Context,
+    check: str,
+    rule: tuple[Prepare, Rule],
+    arguments: Sequence[str],
+    given: Inputs,
+) -> Verdict:
+    prepare, run = rule
+    try:
+        inputs = gathered(
+            given.cwd,
+            partial(prepare, arguments),
+            given,
+            FrozenOrderedSet(given.texts),
+        )
+        outcome = run(arguments, inputs)
+    except DecodeError as error:
+        outcome = Outcome(FrozenList((f"{check}: {error}",)), status=1)
+    return told(context, check, outcome)
+
+
+def policed(
+    language: Language,
+    options: Sequence[str],
+    context: Context,
+    _: Sequence[str],
+) -> Verdict:
+    taken = context.snapshot
+    ignored = project_ignored(taken) if taken else ()
+    arguments = FrozenList((
+        language,
+        Path(context.standards).as_posix(),
+        *options,
+        *(f"--ignored={path}" for path in ignored),
+        *listed(taken, ("*",)),
+    ))
+    return ruled(
+        context,
+        "exceptions",
+        (policy.request, policy.run),
+        arguments,
+        Inputs(cwd=context.project),
+    )
+
+
+def exceptions(language: Language) -> Unit:
+    return Unit(
+        "exceptions", "commit", "project", partial(policed, language, ())
+    )
+
+
+def fetch(context: Context, name: str) -> Verdict | None:
+    pin = required(context.pins, required(FETCHED, name))
+    status = captured(
+        ("uvx", "-q", "--from", f"{name}-py=={pin}", name, "--version"),
+        context.project,
+        str(Path(context.logs, f"{name}.version")),
+        log_of(context, "workflows"),
+    )
+    if status == NOT_STARTED:
+        return NO_UVX
+    if status:
+        source = f"https://pypi.org/project/{name}-py/{pin}/"
+        return Verdict("failed", f"{name} {pin} not fetched from {source}")
+    return None
+
+
+def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
+    for name in FETCHED:
+        unfetched = fetch(context, name)
+        if unfetched is not None:
+            return unfetched
+    config = Path(context.logs, "actionlint.yaml")
+    errors = Path(context.logs, "actionlint.jsonl")
+    _ = config.write_bytes(b"")
+    status = captured(
+        (
+            "uvx",
+            "-q",
+            "--from",
+            f"actionlint-py=={required(context.pins, 'ACTIONLINT')}",
+            "--with",
+            f"shellcheck-py=={required(context.pins, 'SHELLCHECK')}",
+            "actionlint",
+            "-config-file",
+            config.as_posix(),
+            "-shellcheck=shellcheck",
+            "-pyflakes=",
+            "-format",
+            ERRORS_AS_JSON,
+            *listed(context.snapshot, WORKFLOWS),
+        ),
+        context.project,
+        str(errors),
+        log_of(context, "workflows"),
+    )
+    found = errors.read_bytes().decode()
+    if status > 1 or (status == 1 and not found):
+        return Verdict("failed")
+    return ruled(
+        context,
+        "workflows",
+        (tool_config.with_stdin, workflows.run),
+        (),
+        Inputs(stdin=found, cwd=context.project),
+    )
+
+
+def workflow(context: Context) -> Unit:
+    return Unit(
+        "workflows",
+        "commit",
+        "project",
+        actionlint if listed(context.snapshot, WORKFLOWS) else NO_WORKFLOWS,
+        tools=FrozenList(FETCHED.values()),
+        paths=FrozenList((".github/**", EXCEPTIONS)),
+    )
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def links_key(context: Context) -> str | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    if not taken.prefix:
+        return ""
+    return f"{taken.prefix}:{sha256(records(taken.worktree))}"
+
+
+def documented(check: str, context: Context, _: Sequence[str]) -> Verdict:
+    taken = context.snapshot
+    if taken is None:
+        return NO_WORKTREE
+    index = records(taken.worktree).decode(errors="surrogateescape")
+    return ruled(
+        context,
+        check,
+        required(DOCS, check),
+        (INDEX, taken.prefix),
+        Inputs(FrozenOrderedDict({INDEX: index}), cwd=taken.root),
+    )
+
+
+def docs(check: str, context: Context) -> Unit:
+    return Unit(
+        check,
+        "commit",
+        "project",
+        partial(documented, check)
+        if context.snapshot is not None
+        else NO_WORKTREE,
+        version=links_key,
+    )
+
+
+def mode_key(context: Context) -> str | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    worktree = records(taken.worktree) if tracks_modes(taken.root) else b""
+    exceptions = blob_name(str(Path(taken.root, EXCEPTIONS))) or "missing"
+    return f"{sha256(records(taken.index))}:{sha256(worktree)}:{exceptions}"
+
+
+def files(entries: Sequence[Entry]) -> FrozenList[File]:
+    return FrozenList(
+        File(entry.path, f"{entry.mode} {entry.blob}") for entry in entries
+    )
+
+
+def executable(context: Context, _: Sequence[str]) -> Verdict:
+    taken = context.snapshot
+    if taken is None:
+        return NO_WORKTREE
+    worktree = taken.worktree if tracks_modes(taken.root) else FrozenList()
+    modes = Modes(
+        files(taken.index),
+        scripts(taken.root, taken.index),
+        files(worktree),
+        scripts(taken.root, worktree),
+    )
+    excepted = load(read(taken.root, EXCEPTIONS))
+    return told(context, "mode", script_mode.checked(modes, excepted))
+
+
+def mode(context: Context) -> Unit:
+    return Unit(
+        "mode",
+        "commit",
+        "project",
+        executable if context.snapshot is not None else NO_WORKTREE,
+        version=mode_key,
+        paths=FrozenList((EXCEPTIONS,)),
+    )
+
+
+def duplication_version(context: Context) -> str:
+    pin = required(context.pins, "JSCPD")
+    base = context.duplication_base
+    return f"{pin} {base}" if base else pin
+
+
+def duplication(context: Context, formats: str) -> Unit:
+    base = context.duplication_base
+    return Unit(
+        "duplication",
+        "commit" if base else "release",
+        "project",
+        Command(
+            FrozenList((
+                "npx",
+                "-y",
+                f"jscpd@{required(context.pins, 'JSCPD')}",
+                "--config",
+                Path(context.standards, "jscpd.json").as_posix(),
+                "--format",
+                formats,
+                *(
+                    (
+                        "--baseline-from-ref",
+                        base,
+                        "--fail-on-new-clones=0",
+                        "--no-tips",
+                    )
+                    if base
+                    else ("--silent",)
+                ),
+                ".",
+            ))
+        ),
+        version=duplication_version,
+    )
+
+
+def volume(extensions: str) -> Unit:
+    return Unit(
+        "volume",
+        "release",
+        "project",
+        Command(
+            FrozenList((
+                "scc",
+                "--exclude-dir",
+                UNCOUNTED,
+                "--include-ext",
+                extensions,
+                "--no-cocomo",
+                ".",
+            ))
+        ),
+        tools=FrozenList(("SCC",)),
+    )

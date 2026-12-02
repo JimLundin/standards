@@ -23,6 +23,7 @@ class Run:
     home: str
     pins: FrozenOrderedDict[str, str]
     logs: str
+    duplication_base: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +48,12 @@ def read(folder: str, name: str) -> str | None:
 
 def context_of(run: Run) -> Context:
     return Context(
-        run.project, run.home, run.pins, worktree(run.project), run.logs
+        run.project,
+        run.home,
+        run.pins,
+        worktree(run.project),
+        run.logs,
+        run.duplication_base,
     )
 
 

@@ -208,11 +208,14 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
     if not Path(arguments.project).is_dir():
         parser.error(f"{arguments.project} is no project folder")
     base = arguments.duplication_base
-    if base is not None and commit(arguments.project, base) is None:
+    if base is None:
+        return arguments
+    resolved = commit(arguments.project, base)
+    if resolved is None:
         parser.error(
             f"--duplication-base cannot resolve {base} to a git commit"
         )
-    return arguments
+    return replace(arguments, duplication_base=resolved)
 
 
 def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
@@ -275,6 +278,7 @@ def gate(argv: Sequence[str]) -> int:
         home=str(home),
         pins=pins.versions,
         logs=tempfile.mkdtemp(),
+        duplication_base=arguments.duplication_base,
     )
     return run_gate(started, host(pins))
 
