@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
@@ -26,4 +27,47 @@ def parse_record(record: str) -> File:
 def listing(text: str) -> FrozenList[File]:
     return FrozenList(
         parse_record(record) for record in text.split("\0") if record
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    path: str
+    mode: str
+    blob: str
+    stage: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    root: str
+    prefix: str
+    tree: str
+    index: FrozenList[Entry]
+    worktree: FrozenList[Entry]
+    ignored: FrozenList[str]
+
+
+def path_bytes(path: str) -> bytes:
+    return path.encode(errors="surrogateescape")
+
+
+def records(entries: Sequence[Entry]) -> bytes:
+    return b"".join(
+        b"%s %s %d\t%s\0"
+        % (
+            entry.mode.encode(),
+            entry.blob.encode(),
+            entry.stage,
+            path_bytes(entry.path),
+        )
+        for entry in entries
+    )
+
+
+def project(taken: Snapshot) -> FrozenList[Entry]:
+    return FrozenList(
+        replace(entry, path=entry.path.removeprefix(taken.prefix))
+        for entry in taken.worktree
+        if entry.path.startswith(taken.prefix)
     )

@@ -1,0 +1,421 @@
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from ordered import FrozenList, FrozenOrderedSet
+
+from checks.base.git_index import Entry, Snapshot, project, records
+from checks.rules.repository.script_mode import shebangs
+from checks.runtime.git import scripts, snapshot
+from tests.helpers import STANDARDS
+
+DRIVER = """\
+set -uo pipefail
+source "$STANDARDS/lib.sh"
+cd "$1" || exit 2
+mode_root=$(git rev-parse --show-toplevel) || exit 2
+shift
+"$@"
+"""
+IDENTITY = (
+    "-c",
+    "user.name=fixture",
+    "-c",
+    "user.email=fixture@example.com",
+    "-c",
+    "commit.gpgsign=false",
+)
+SCRIPT = "#!/bin/sh\necho ran\n"
+STDOUT = "/dev/stdout"
+EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+
+def attempt(
+    directory: Path, *arguments: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ("git", "-C", str(directory), *IDENTITY, *arguments),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def git(directory: Path, *arguments: str) -> str:
+    done = attempt(directory, *arguments)
+    done.check_returncode()
+    return done.stdout
+
+
+def commit(directory: Path, message: str = "fixture") -> None:
+    _ = git(directory, "commit", "-q", "-m", message)
+
+
+@dataclass(frozen=True, slots=True)
+class Bash:
+    scratch: Path
+
+    def call(self, directory: Path | str, *arguments: str) -> bytes:
+        return subprocess.run(
+            (
+                "env",
+                f"STANDARDS={STANDARDS}",
+                f"STANDARDS_CACHE={self.scratch / 'cache'}",
+                "bash",
+                "-c",
+                DRIVER,
+                "lib.sh",
+                str(directory),
+                *arguments,
+            ),
+            capture_output=True,
+            check=True,
+        ).stdout
+
+    def text(self, directory: Path | str, *arguments: str) -> str:
+        return self.call(directory, *arguments).decode().strip()
+
+
+def write(
+    path: Path, content: str | bytes, *, executable: bool = False
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_bytes(
+        content.encode() if isinstance(content, str) else content
+    )
+    path.chmod(0o755 if executable else 0o644)
+
+
+def committed(root: Path) -> None:
+    write(root / ".gitattributes", "* text=auto eol=lf\n")
+    write(root / ".gitignore", "*.log\nbuild/\n")
+    write(root / "exceptions.toml", b"# none\r\n")
+    write(root / "kept.txt", "kept\n")
+    write(root / "modified.txt", "before\n")
+    write(root / "deleted.txt", "gone\n")
+    write(root / "staged.txt", "first\n")
+    write(root / "mode.sh", SCRIPT)
+    write(root / "plain", SCRIPT)
+    write(root / "run.sh", SCRIPT, executable=True)
+    write(root / "late.txt", "the shebang is not first\n#!/bin/sh\n")
+    write(root / "project/pyproject.toml", "[project]\n")
+    write(root / "project/src/app.py", "VALUE = 1\n")
+    write(root / "project/gone.py", "VALUE = 2\n")
+    write(root / "project/naïve.txt", "accent\n")
+    write(root / "project/debug.log", "tracked and ignored\n")
+    write(root / "build/tracked.o", "tracked under an ignored folder\n")
+    _ = git(root, "add", "-A")
+    _ = git(root, "add", "-f", "project/debug.log", "build/tracked.o")
+    commit(root)
+
+
+def dirtied(root: Path) -> None:
+    write(root / "modified.txt", "after\n")
+    (root / "deleted.txt").unlink()
+    (root / "project/gone.py").unlink()
+    (root / "mode.sh").chmod(0o755)
+    write(root / "staged.txt", "second\n")
+    _ = git(root, "add", "staged.txt")
+    write(root / "staged.txt", "third\n")
+    write(root / "new.txt", "new\n")
+    write(root / "crlf.txt", b"one\r\ntwo\r\n")
+    write(root / "binary.bin", bytes(range(256)))
+    write(root / "project/new.py", "VALUE = 3\n")
+    write(root / "project/tool", SCRIPT)
+    write(root / "fresh/deep/script", SCRIPT, executable=True)
+    write(root / "scratch.log", "ignored\n")
+    write(root / "build/out.o", "ignored\n")
+    (root / "empty").mkdir()
+    (root / "link").symlink_to("kept.txt")
+
+
+@pytest.fixture
+def bash(tmp_path: Path) -> Bash:
+    return Bash(tmp_path)
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    path = tmp_path / "repository"
+    path.mkdir()
+    _ = git(path, "init", "-q", "-b", "main")
+    committed(path)
+    dirtied(path)
+    return path
+
+
+def taken_in(directory: Path) -> Snapshot:
+    taken = snapshot(str(directory))
+    assert taken is not None
+    return taken
+
+
+def names(text: bytes) -> FrozenList[str]:
+    return FrozenList(path for path in text.decode().split("\0") if path)
+
+
+def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+    return FrozenList(entry.path for entry in entries)
+
+
+def at(entries: FrozenList[Entry], path: str) -> Entry:
+    return next(entry for entry in entries if entry.path == path)
+
+
+def ignored_in_project(taken: Snapshot) -> FrozenList[str]:
+    return FrozenList(
+        path.removeprefix(taken.prefix)
+        for path in taken.ignored
+        if path.startswith(taken.prefix)
+    )
+
+
+def assert_agrees_with_bash(
+    bash: Bash, directory: Path, *, file_modes: bool = True
+) -> Snapshot:
+    taken = taken_in(directory)
+    top = taken.root
+    whole = records(taken.worktree)
+    assert records(project(taken)) == bash.call(directory, "listing", STDOUT)
+    assert taken.tree == bash.text(directory, "tree_of", ".")
+    assert whole == bash.call(top, "listing", STDOUT)
+    assert ignored_in_project(taken) == names(
+        bash.call(
+            directory, "git", "ls-files", "-ci", "--exclude-standard", "-z"
+        )
+    )
+    mode = bash.scratch / "mode"
+    _ = bash.call(top, "mode_snapshot", str(mode))
+    assert records(taken.index) == mode.with_suffix(".index").read_bytes()
+    assert mode.with_suffix(".worktree").read_bytes() == (
+        whole if file_modes else b""
+    )
+    assert scripts(top, taken.index) == shebangs(
+        bash.call(top, "mode_scan", STDOUT, "git").decode()
+    )
+    assert scripts(top, taken.worktree) == shebangs(
+        bash.call(top, "mode_scan", STDOUT, "staged", ".").decode()
+    )
+    return taken
+
+
+@pytest.mark.parametrize("folder", ["", "project", "project/src"])
+def test_a_dirty_worktree_gives_the_listing_and_tree_of_the_bash_gate(
+    bash: Bash, root: Path, folder: str
+) -> None:
+    taken = assert_agrees_with_bash(bash, root / folder)
+    assert taken.prefix == (f"{folder}/" if folder else "")
+    assert Path(taken.root) == root.resolve()
+
+
+def test_the_snapshot_holds_what_the_fixture_did(root: Path) -> None:
+    taken = taken_in(root / "project")
+    tracked, present = paths(taken.index), paths(taken.worktree)
+    assert "deleted.txt" in tracked
+    assert "deleted.txt" not in present
+    assert at(taken.index, "mode.sh").mode == "100644"
+    assert at(taken.worktree, "mode.sh").mode == "100755"
+    assert at(taken.worktree, "link").mode == "120000"
+    assert "new.txt" not in tracked
+    assert "new.txt" in present
+    for absent in ("scratch.log", "build/out.o", "empty"):
+        assert absent not in present
+    assert taken.ignored == ("build/tracked.o", "project/debug.log")
+    assert paths(project(taken)) == (
+        "debug.log",
+        "naïve.txt",
+        "new.py",
+        "pyproject.toml",
+        "src/app.py",
+        "tool",
+    )
+
+
+def test_scripts_are_the_files_that_start_with_a_shebang(root: Path) -> None:
+    taken = taken_in(root)
+    assert scripts(taken.root, taken.index) == FrozenOrderedSet((
+        "mode.sh",
+        "plain",
+        "run.sh",
+    ))
+    assert scripts(taken.root, taken.worktree) == FrozenOrderedSet((
+        "fresh/deep/script",
+        "mode.sh",
+        "plain",
+        "project/tool",
+        "run.sh",
+    ))
+    plain = FrozenList(
+        entry for entry in taken.worktree if entry.mode == "100644"
+    )
+    assert scripts(taken.root, plain) == FrozenOrderedSet((
+        "plain",
+        "project/tool",
+    ))
+
+
+def test_the_real_index_and_the_worktree_are_left_alone(root: Path) -> None:
+    index = root / ".git/index"
+    before = index.read_bytes()
+    status = git(root, "status", "--porcelain=v1", "-z")
+    taken = taken_in(root)
+    _ = scripts(taken.root, taken.worktree)
+    assert index.read_bytes() == before
+    assert git(root, "status", "--porcelain=v1", "-z") == status
+
+
+def test_no_process_is_started(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*arguments: object, **options: object) -> None:
+        message = f"started a process: {arguments} {options}"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setenv("PATH", "")
+    taken = taken_in(root / "project")
+    assert taken.worktree
+    assert taken.ignored
+    assert scripts(taken.root, taken.worktree)
+
+
+def test_outside_a_git_worktree_there_is_no_snapshot(tmp_path: Path) -> None:
+    assert snapshot(str(tmp_path)) is None
+    _ = git(tmp_path, "init", "-q", "--bare", "bare.git")
+    assert snapshot(str(tmp_path / "bare.git")) is None
+
+
+def test_a_linked_worktree_has_its_own_snapshot(bash: Bash, root: Path) -> None:
+    linked = root.parent / "linked"
+    _ = git(root, "worktree", "add", "-q", "-b", "other", str(linked))
+    write(linked / "project/only-here.py", "VALUE = 4\n")
+    (linked / "kept.txt").unlink()
+    taken = assert_agrees_with_bash(bash, linked / "project")
+    assert "project/only-here.py" in paths(taken.worktree)
+    assert "project/only-here.py" not in paths(taken_in(root).worktree)
+
+
+def test_an_unmerged_path_keeps_its_three_sides_in_the_index(
+    bash: Bash, root: Path
+) -> None:
+    _ = git(root, "add", "-A")
+    commit(root, "dirty")
+    _ = git(root, "checkout", "-q", "-b", "theirs")
+    write(root / "kept.txt", "theirs\n")
+    _ = git(root, "commit", "-q", "-a", "-m", "theirs")
+    _ = git(root, "checkout", "-q", "main")
+    write(root / "kept.txt", "ours\n")
+    _ = git(root, "commit", "-q", "-a", "-m", "ours")
+    assert attempt(root, "merge", "-q", "theirs").returncode == 1
+    taken = assert_agrees_with_bash(bash, root)
+    sides = FrozenList(
+        entry.stage for entry in taken.index if entry.path == "kept.txt"
+    )
+    assert sides == (1, 2, 3)
+    assert all(entry.stage == 0 for entry in taken.worktree)
+
+
+def test_an_intent_to_add_entry_is_listed_as_git_lists_it(
+    bash: Bash, root: Path
+) -> None:
+    _ = git(root, "add", "-N", "new.txt")
+    taken = assert_agrees_with_bash(bash, root)
+    assert at(taken.index, "new.txt").blob == EMPTY_BLOB
+
+
+def embed(folder: Path) -> str:
+    folder.mkdir(parents=True)
+    _ = git(folder, "init", "-q")
+    write(folder / "inner.txt", "inner\n")
+    _ = git(folder, "add", "-A")
+    commit(folder)
+    return git(folder, "rev-parse", "HEAD").strip()
+
+
+def test_an_untracked_repository_is_staged_as_a_link_to_its_commit(
+    bash: Bash, root: Path
+) -> None:
+    head = embed(root / "vendor/inner")
+    _ = git(root, "worktree", "add", "-q", "-b", "agent", "trees/agent")
+    taken = assert_agrees_with_bash(bash, root)
+    links = FrozenList(
+        entry for entry in taken.worktree if entry.mode == "160000"
+    )
+    assert paths(links) == ("trees/agent", "vendor/inner")
+    assert at(links, "vendor/inner").blob == head
+
+
+def test_a_folder_whose_git_entry_is_no_repository_is_staged_as_files(
+    bash: Bash, root: Path
+) -> None:
+    write(root / "moved/.git", "gitdir: /nonexistent/place\n")
+    write(root / "moved/tool", SCRIPT, executable=True)
+    write(root / "moved/deep/kept.txt", "kept\n")
+    write(root / "moved/deep/scratch.log", "ignored\n")
+    (root / "hollow/.git").mkdir(parents=True)
+    write(root / "hollow/kept.txt", "kept\n")
+    (root / "hollow/link").symlink_to("kept.txt")
+    head = embed(root / "hollow/inner")
+    taken = assert_agrees_with_bash(bash, root)
+    present = paths(taken.worktree)
+    for path in ("moved/tool", "moved/deep/kept.txt", "hollow/kept.txt"):
+        assert at(taken.worktree, path).mode.startswith("100")
+    assert at(taken.worktree, "hollow/link").mode == "120000"
+    assert at(taken.worktree, "hollow/inner").blob == head
+    for absent in ("moved", "hollow", "moved/.git", "moved/deep/scratch.log"):
+        assert absent not in present
+
+
+def test_an_untracked_repository_with_no_commit_fails_as_git_add_does(
+    root: Path,
+) -> None:
+    _ = git(root, "init", "-q", "unborn")
+    write(root / "unborn/inner.txt", "inner\n")
+    assert attempt(root, "add", "-A", "--dry-run").returncode != 0
+    with pytest.raises(KeyError):
+        _ = snapshot(str(root))
+
+
+def test_a_tracked_link_follows_the_commit_of_its_repository(
+    bash: Bash, root: Path
+) -> None:
+    inner = root / "vendor/inner"
+    first = embed(inner)
+    _ = git(root, "add", "-A")
+    commit(root, "linked")
+    write(inner / "inner.txt", "moved\n")
+    _ = git(inner, "commit", "-q", "-a", "-m", "moved")
+    taken = assert_agrees_with_bash(bash, root)
+    assert at(taken.index, "vendor/inner").blob == first
+    assert (
+        at(taken.worktree, "vendor/inner").blob
+        == git(inner, "rev-parse", "HEAD").strip()
+    )
+
+
+def test_without_file_modes_a_changed_mode_is_not_staged(
+    bash: Bash, root: Path
+) -> None:
+    _ = git(root, "config", "core.fileMode", "false")
+    taken = assert_agrees_with_bash(bash, root, file_modes=False)
+    assert at(taken.worktree, "mode.sh").mode == "100644"
+
+
+def test_a_path_that_is_not_utf8_keeps_its_bytes(
+    bash: Bash, root: Path
+) -> None:
+    name = b"latin-\xff.txt"
+    odd = Path(os.fsdecode(os.fsencode(root) + b"/" + name))
+    _ = odd.write_bytes(b"bytes\n")
+    taken = assert_agrees_with_bash(bash, root)
+    assert name + b"\0" in records(taken.worktree)
+
+
+def test_a_folder_with_no_files_has_the_empty_tree(root: Path) -> None:
+    taken = taken_in(root / "empty")
+    empty = git(root, "hash-object", "-t", "tree", "/dev/null").strip()
+    assert taken.prefix == "empty/"
+    assert project(taken) == ()
+    assert taken.tree == empty
