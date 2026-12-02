@@ -8,11 +8,13 @@ from checks.plan.arguments import (
     Arguments,
     Flags,
     arguments_of,
-    at_least,
     in_ci,
     refusal,
     rejection,
+    selection_of,
 )
+from checks.plan.results import at_least
+from checks.plan.selection import Selection
 from tests.helpers import assert_names_the_fix
 lazy from checks.plan.results import Tier
 lazy from checks.plan.selection import Mode
@@ -205,3 +207,25 @@ def test_commit_ci_the_local_switch_and_dry_runs_are_allowed(
     given: Flags, environment: Mapping[str, str]
 ) -> None:
     assert refusal(arguments_of(given), environment) is None
+
+
+def test_the_selection_is_the_arguments_and_whether_ci_runs_them() -> None:
+    chosen = replace(
+        DEFAULT,
+        tier="step",
+        mode="verify",
+        lookup=False,
+        checks=FrozenList(("lint",)),
+        suite="one",
+        suites=FrozenList(("one", "two")),
+    )
+    assert selection_of(chosen, {"CI": "true"}) == Selection(
+        "step",
+        "verify",
+        lookup=False,
+        checks=FrozenList(("lint",)),
+        suites=FrozenList(("one", "two")),
+        suite="one",
+        ci=True,
+    )
+    assert selection_of(DEFAULT, {"CI": "false"}) == Selection("commit")

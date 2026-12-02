@@ -51,3 +51,14 @@ def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
         ),
         None,
     )
+
+
+def python_folder(pin: str) -> str | None:
+    try:
+        found = run("uv", "python", "find", "--no-project", pin)
+    except OSError:
+        return None
+    path = found.stdout.strip()
+    if found.returncode != 0 or not path:
+        return None
+    return str(Path(path).resolve().parent)

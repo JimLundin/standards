@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Sequence
 
+from ordered import FrozenList, FrozenOrderedSet
+
 from checks.base.decoding import closed_record
 lazy from checks.base.sides import Language
 
@@ -10,6 +12,11 @@ type Kind = Literal["check", "suite"]
 type Status = Literal[
     "passed", "failed", "flaky", "skipped", "recorded", "unproven"
 ]
+type RunStatus = Literal["passed", "failed", "error"]
+
+TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
+FAILING: FrozenOrderedSet[Status] = FrozenOrderedSet(("failed", "unproven"))
+EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
 
 
 @closed_record
@@ -44,3 +51,29 @@ class UnitResult:
         if self.fix is not None and self.reason is None:
             message = "a fix stands beside the reason it answers"
             raise ValueError(message)
+
+
+@closed_record
+@dataclass(frozen=True, slots=True)
+class RunResult:
+    tier: Tier
+    status: RunStatus
+    errors: Sequence[str]
+    logs: str
+    record: Literal["run"] = "run"
+
+
+def at_least(tier: Tier, wanted: Tier) -> bool:
+    return TIERS.index(tier) >= TIERS.index(wanted)
+
+
+def run_status(statuses: Sequence[Status], errors: Sequence[str]) -> RunStatus:
+    if errors:
+        return "error"
+    return (
+        "failed" if any(status in FAILING for status in statuses) else "passed"
+    )
+
+
+def exit_code(status: RunStatus) -> int:
+    return EXIT_CODES.index(status)

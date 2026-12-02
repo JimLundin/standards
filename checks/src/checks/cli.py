@@ -1,6 +1,8 @@
 import json
 import os
 import sys
+import tempfile
+import time
 from argparse import ArgumentParser
 from dataclasses import replace
 from pathlib import Path
@@ -11,18 +13,37 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import exceptions_in, mixed_unused
 from checks.base.shell_data import paths, projections, scalar_stream
-from checks.base.values import Inputs, Outcome, operands, option
+from checks.base.values import Inputs, Outcome, operands, option, required
 from checks.commands import request, run
 from checks.gates import python, rust, typescript
-from checks.plan.arguments import Flags, arguments_of, refusal, rejection
+from checks.plan.arguments import (
+    Flags,
+    arguments_of,
+    refusal,
+    rejection,
+    selection_of,
+)
 from checks.plan.tools import due
 from checks.rules.repository.tool_config import filter_vulture
 from checks.rules.typescript.tsgolint import ScopeInputs, overlay
 from checks.runtime import notes, process, unused
-from checks.runtime.pins import RUNTIME, read_pins, standards, unpinned
+from checks.runtime.keying import Run
+from checks.runtime.pins import (
+    RUNTIME,
+    python_folder,
+    read_pins,
+    standards,
+    unpinned,
+)
 from checks.runtime.revision import commit
+from checks.runtime.runner import Host
+from checks.runtime.runner import run as run_gate
+lazy from checks.base.sides import Language
 lazy from checks.plan.arguments import Arguments
-lazy from checks.plan.tools import Tool
+lazy from checks.plan.declaration import Gate
+lazy from checks.plan.tools import Pins, Tool
+
+GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict()
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -205,6 +226,37 @@ def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
     return due(FrozenList((*RUNTIME, *declared)), arguments.tier)
 
 
+def told(text: str) -> None:
+    _ = sys.stdout.write(text)
+    _ = sys.stdout.flush()
+
+
+def host(pins: Pins) -> Host:
+    return Host(
+        environment=FrozenOrderedDict(os.environ),
+        python=python_folder(pins.python),
+        clock=time.monotonic,
+        present=process.present,
+        execute=process.logged,
+        write=told,
+        tell=sys.stderr.write,
+    )
+
+
+def undeclared(arguments: Arguments) -> str | None:
+    if arguments.mode in {"verify-plan", "affected"}:
+        return (
+            f"--{arguments.mode} is not yet read by checks gate (#270);"
+            f" fix: run {arguments.language}/check.sh --{arguments.mode}"
+        )
+    if arguments.language not in GATES:
+        return (
+            f"the {arguments.language} gate is not yet declared; fix: run"
+            f" {arguments.language}/check.sh"
+        )
+    return None
+
+
 def gate(argv: Sequence[str]) -> int:
     arguments = gate_arguments(argv)
     home = standards()
@@ -215,19 +267,21 @@ def gate(argv: Sequence[str]) -> int:
         return 2
     os.environ.update(UV_PYTHON=pins.python)
     os.chdir(arguments.project)
-    if message := unpinned(gate_tools(arguments, home), pins, home):
+    message = unpinned(gate_tools(arguments, home), pins, home) or undeclared(
+        arguments
+    )
+    if message:
         _ = sys.stderr.write(f"{message}\n")
         return 2
-    selection = (
-        arguments.mode,
-        arguments.lookup,
-        arguments.checks,
-        arguments.suite,
-        arguments.suites,
+    started = Run(
+        gate=required(GATES, arguments.language),
+        selection=selection_of(arguments, os.environ),
+        project=str(Path.cwd()),
+        home=str(home),
+        pins=pins.versions,
+        logs=tempfile.mkdtemp(),
     )
-    command = f"checks gate {arguments.language} {arguments.tier} {selection}"
-    _ = sys.stderr.write(f"{command}: runner not yet implemented (#269)\n")
-    return 2
+    return run_gate(started, host(pins))
 
 
 def main() -> int:

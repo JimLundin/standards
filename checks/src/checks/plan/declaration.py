@@ -1,10 +1,11 @@
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Protocol
 lazy from collections.abc import Callable
 
 from ordered import FrozenList, FrozenOrderedDict
 
-lazy from checks.base.sides import Side
+lazy from checks.base.git_index import Snapshot
+lazy from checks.base.sides import Language, Side
 lazy from checks.plan.results import Finding, Tier
 
 type Scope = Literal["project", "packages"]
@@ -18,6 +19,8 @@ class Context:
     project: str
     standards: str
     pins: FrozenOrderedDict[str, str]
+    snapshot: Snapshot | None
+    logs: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +41,9 @@ class Verdict:
 
 @dataclass(frozen=True, slots=True)
 class Sources:
+    host: str
     available: Probe
+    proven: Probe
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,3 +60,16 @@ class Unit:
     inputs: Fingerprint | None = None
     packages: FrozenList[str] = field(default_factory=FrozenList)
     sources: Sources | None = None
+
+
+class Gate(Protocol):
+    @property
+    def language(self) -> Language: ...
+
+    def toolchain(self, context: Context, /) -> str: ...
+
+    def packages(self, context: Context, /) -> FrozenOrderedDict[str, str]: ...
+
+    def generated(self, context: Context, /) -> str | None: ...
+
+    def units(self, context: Context, /) -> FrozenList[Unit]: ...

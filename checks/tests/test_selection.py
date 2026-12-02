@@ -26,8 +26,8 @@ VERIFY = Selection("commit", "verify")
 VERIFY_PLAN = Selection("commit", "verify-plan")
 AFFECTED = Selection("commit", "affected")
 NO_SUITES = Suites(FrozenList(), FrozenList())
-CONTEXT = Context("/project", "/standards", FrozenOrderedDict())
-HERE = Context("/here", "/standards", FrozenOrderedDict())
+CONTEXT = Context("/project", "/standards", FrozenOrderedDict(), None, "/logs")
+HERE = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
 
 
 def here(context: Context) -> bool:
@@ -133,7 +133,13 @@ def result(
 def sourced(
     check: str, available: Probe, run: Command | Verdict = TRUE
 ) -> Unit:
-    return Unit(check, "commit", "project", run, sources=Sources(available))
+    return Unit(
+        check,
+        "commit",
+        "project",
+        run,
+        sources=Sources("host", available, unasked),
+    )
 
 
 @pytest.mark.parametrize(

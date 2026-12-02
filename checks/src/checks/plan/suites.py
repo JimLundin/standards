@@ -11,9 +11,9 @@ from checks.base.decoding import (
     TomlValue,
     decode_toml,
 )
+from checks.plan.results import TIERS
 
 SUITES = "checks.toml"
-TIERS = FrozenList(("commit", "step", "release"))
 SUITE_KEYS = FrozenOrderedSet(("name", "command", "tools", "owns", "when"))
 WHEN_KEYS = FrozenOrderedSet(("tier", "paths", "packages"))
 NAME = re.compile(r"[a-z][a-z0-9-]*")

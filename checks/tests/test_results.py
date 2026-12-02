@@ -2,9 +2,18 @@ import json
 from dataclasses import asdict, replace
 
 import pytest
+lazy from ordered import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.plan.results import Finding, Status, UnitResult
+from checks.plan.results import (
+    Finding,
+    RunResult,
+    Status,
+    UnitResult,
+    exit_code,
+    run_status,
+)
+from checks.runtime.stream import emit
 
 SKIPPED = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
@@ -87,3 +96,41 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
         _ = decode_json(
             SKIPPED.replace('"cargo-machete not installed"', "null"), UnitResult
         )
+
+
+def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
+    line = (
+        '{"tier":"commit","status":"passed","errors":[],"logs":"/logs/run",'
+        '"record":"run"}\n'
+    )
+    written = ()
+
+    def write(text: str) -> None:
+        nonlocal written
+        written += (text,)
+
+    emit(write, RunResult("commit", "passed", (), "/logs/run"))
+    emit(write, unit("skipped"))
+    assert written == (line, f"{SKIPPED}\n")
+    assert decode_json(line, RunResult).record == "run"
+
+
+@pytest.mark.parametrize(
+    ("statuses", "errors", "status", "code"),
+    [
+        ((), (), "passed", 0),
+        (("passed", "flaky", "recorded", "skipped"), (), "passed", 0),
+        (("passed", "failed"), (), "failed", 1),
+        (("unproven", "recorded"), (), "failed", 1),
+        (("passed",), ("no such check",), "error", 2),
+        (("failed",), ("no such check",), "error", 2),
+    ],
+)
+def test_the_run_fails_on_a_failed_or_unproven_unit_and_errs_on_an_error(
+    statuses: FrozenList[Status],
+    errors: FrozenList[str],
+    status: str,
+    code: int,
+) -> None:
+    assert run_status(statuses, errors) == status
+    assert exit_code(run_status(statuses, errors)) == code

@@ -1,0 +1,93 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.base.exceptions import EXCEPTIONS
+from checks.plan.declaration import Context
+from checks.plan.keys import GENERATED, Facts, keys
+from checks.plan.selection import Project, chosen
+from checks.plan.suites import SUITES, load
+from checks.runtime.git import worktree
+lazy from checks.plan.declaration import Gate, Unit
+lazy from checks.plan.selection import Selection
+
+CONFIG = "tsconfig.json"
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    gate: Gate
+    selection: Selection
+    project: str
+    home: str
+    pins: FrozenOrderedDict[str, str]
+    logs: str
+
+
+@dataclass(frozen=True, slots=True)
+class Declared:
+    toolchain: str
+    units: FrozenList[Unit]
+
+
+@dataclass(frozen=True, slots=True)
+class Keyed:
+    project: Project
+    keys: FrozenOrderedDict[tuple[str, str], str]
+    errors: FrozenList[str]
+
+
+def read(folder: str, name: str) -> str | None:
+    path = Path(folder, name)
+    if not path.is_file():
+        return None
+    return path.read_bytes().decode().replace("\r\n", "\n")
+
+
+def context_of(run: Run) -> Context:
+    return Context(
+        run.project, run.home, run.pins, worktree(run.project), run.logs
+    )
+
+
+def declared(run: Run, context: Context) -> Declared:
+    return Declared(run.gate.toolchain(context), run.gate.units(context))
+
+
+def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
+    language = run.gate.language
+    packages = run.gate.packages(context)
+    suites = load(
+        read(run.project, SUITES),
+        language,
+        FrozenList(packages),
+        FrozenList(run.pins),
+    )
+    project = Project(language, FrozenList(packages), suites, context)
+    unkeyed = FrozenOrderedDict[tuple[str, str], str]()
+    generated = run.gate.generated(context)
+    if generated is None:
+        return Keyed(project, unkeyed, FrozenList((GENERATED,)))
+    standards = worktree(run.home)
+    if standards is None:
+        return Keyed(project, unkeyed, FrozenList())
+    facts = Facts(
+        language=language,
+        tier=run.selection.tier,
+        standards=standards.tree,
+        toolchain=declared.toolchain,
+        generated=generated,
+        packages=packages,
+        exceptions=read(run.project, EXCEPTIONS),
+        config=read(run.project, CONFIG) or "",
+    )
+    found = keys(
+        facts,
+        context,
+        FrozenList(
+            unit for unit in declared.units if chosen(run.selection, unit)
+        ),
+        suites,
+    )
+    return Keyed(project, found.keys, found.errors)

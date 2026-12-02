@@ -201,6 +201,13 @@ def snapshot(directory: str) -> Snapshot | None:
     )
 
 
+def worktree(directory: str) -> Snapshot | None:
+    try:
+        return snapshot(directory)
+    except KeyError, pygit2.GitError:
+        return None
+
+
 def scripts(root: str, among: Iterable[Entry]) -> FrozenOrderedSet[str]:
     repo = pygit2.Repository(root)
     return FrozenOrderedSet(

@@ -3,32 +3,41 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
+from checks.base.decoding import decode_json
 from checks.base.values import required
 from checks.cli import gate, gate_tools, main
 from checks.gates import python, rust, typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
+from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool, decode_pins
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git
 from checks.runtime.pins import (
     RUNTIME,
     installed,
+    python_folder,
     read_pins,
     standards,
     unpinned,
 )
 from checks.runtime.process import run
 from checks.runtime.revision import commit
-from tests.helpers import STANDARDS
+from tests.helpers import (
+    STANDARDS,
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
+from tests.test_runner import FakeGate
 lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
 
-STUB = "runner not yet implemented (#269)"
+UNDECLARED = "gate is not yet declared; fix: run"
 REFUSAL = (
     "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner"
     " allows"
@@ -146,17 +155,19 @@ def test_a_revision_that_resolves_is_accepted(
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
     assert gate(("python", "--duplication-base=HEAD")) == 2
-    assert capsys.readouterr().err.endswith(f"{STUB}\n")
+    assert capsys.readouterr().err == (
+        f"the python {UNDECLARED} python/check.sh\n"
+    )
 
 
 @pytest.mark.parametrize(
-    ("argv", "environment"),
+    ("argv", "environment", "refusal"),
     [
-        (("step",), {"CI": "true"}),
-        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}),
-        (("step", "--verify"), {}),
-        (("--verify-plan", "release"), {}),
-        (("release", "--affected"), {}),
+        (("step",), {"CI": "true"}, UNDECLARED),
+        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}, UNDECLARED),
+        (("step", "--verify"), {}, UNDECLARED),
+        (("--verify-plan", "release"), {}, "--verify-plan is not yet read"),
+        (("release", "--affected"), {}, "--affected is not yet read"),
     ],
 )
 @pytest.mark.usefixtures("project")
@@ -165,35 +176,111 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
     capsys: pytest.CaptureFixture[str],
     argv: FrozenList[str],
     environment: Mapping[str, str],
+    refusal: str,
 ) -> None:
     at_pins(monkeypatch)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     assert gate(("python", *argv)) == 2
-    assert capsys.readouterr().err.endswith(f"{STUB}\n")
+    captured = capsys.readouterr()
+    assert refusal in captured.err
+    assert_names_the_fix(captured.err)
+    assert not captured.out
 
 
-def test_the_gate_enters_the_project_and_reads_every_flag(
+def declare(monkeypatch: pytest.MonkeyPatch, *units: Unit) -> None:
+    at_pins(monkeypatch)
+    gates = FrozenOrderedDict({"rust": FakeGate(FrozenList(units), "rust")})
+    monkeypatch.setattr("checks.cli.GATES", gates)
+
+
+def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    at_pins(monkeypatch)
-    (project / "part").mkdir()
-    status = gate((
-        "--checks=lint,test",
-        "rust",
-        "--suites=",
-        "part",
-        "--suite=one",
-        "--no-cache",
-    ))
-    assert status == 2
-    assert Path.cwd() == project / "part"
-    assert capsys.readouterr().err == (
-        "checks gate rust commit ('run', False, FrozenList(('lint', 'test')),"
-        f" 'one', FrozenList(())): {STUB}\n"
+    script = "import os; print(os.getcwd(), os.environ['UV_PYTHON'])"
+    declare(
+        monkeypatch,
+        Unit("format", "commit", "project", Verdict("failed", "unasked")),
+        Unit(
+            "lint",
+            "commit",
+            "project",
+            Command(FrozenList((sys.executable, "-c", script))),
+        ),
+        Unit("types", "commit", "project", Verdict("skipped", "no uv.lock")),
     )
+    (project / "part").mkdir()
+    assert gate(("--checks=lint,types", "rust", "part", "--no-cache")) == 0
+    assert Path.cwd() == project / "part"
+    captured = capsys.readouterr()
+    assert not captured.err
+    first, second, last = captured.out.splitlines()
+    lint = decode_json(first, UnitResult)
+    assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
+    assert lint.seconds is not None
+    assert Path(lint.log or "").read_text(encoding="utf-8") == (
+        f"{project / 'part'} {read_pins(STANDARDS).python}\n"
+    )
+    assert decode_json(second, UnitResult).status == "skipped"
+    closing = decode_json(last, RunResult)
+    assert closing == RunResult(
+        "commit", "passed", [], str(Path(lint.log or "").parent)
+    )
+    assert last.startswith('{"tier":"commit","status":"passed","errors":[],')
+
+
+@pytest.mark.usefixtures("project")
+def test_the_gate_takes_ci_and_the_selection_from_its_caller(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = Command(ABSENT)
+    declare(monkeypatch, Unit("lint", "commit", "project", missing))
+    monkeypatch.setenv("CI", "true")
+    assert gate(("rust",)) == 1
+    failed, _ = capsys.readouterr().out.splitlines()
+    assert decode_json(failed, UnitResult).status == "failed"
+    assert gate(("rust", "--verify")) == 1
+    unproven, _ = capsys.readouterr().out.splitlines()
+    assert decode_json(unproven, UnitResult).status == "unproven"
+    assert gate(("rust", "--suite=one", "--suites=")) == 2
+    (closing,) = capsys.readouterr().out.splitlines()
+    assert_lines_name_the_fix(decode_json(closing, RunResult).errors)
+
+
+def test_the_pinned_python_is_found_through_uv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = tmp_path / "bin/python3"
+    link.parent.mkdir()
+    link.symlink_to(sys.executable)
+    seen = FrozenList[str]()
+
+    def finding(*arguments: str) -> ProcessResult:
+        nonlocal seen
+        seen += arguments
+        return run(sys.executable, "-c", f"print({str(link)!r})")
+
+    monkeypatch.setattr(runtime_pins, "run", finding)
+    assert python_folder("3.15.2") == str(Path(sys.executable).resolve().parent)
+    assert seen == ("uv", "python", "find", "--no-project", "3.15.2")
+
+
+@pytest.mark.parametrize("found", [printing("no such python", 2), printing("")])
+def test_a_pinned_python_uv_does_not_find_is_none(
+    monkeypatch: pytest.MonkeyPatch, found: FrozenList[str]
+) -> None:
+    def finding(*_: str) -> ProcessResult:
+        return run(*found)
+
+    def unstarted(*_: str) -> ProcessResult:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(runtime_pins, "run", finding)
+    assert python_folder("3.15.2") is None
+    monkeypatch.setattr(runtime_pins, "run", unstarted)
+    assert python_folder("3.15.2") is None
 
 
 @pytest.mark.usefixtures("project")

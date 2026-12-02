@@ -4,11 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList
 
 from checks.base.decoding import closed_record
+from checks.plan.selection import Selection
 lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 lazy from checks.plan.selection import Mode
-
-TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
 
 
 @closed_record
@@ -55,10 +54,6 @@ def tiers_in(words: Sequence[str]) -> FrozenList[Tier]:
 
 def projects_in(words: Sequence[str]) -> FrozenList[str]:
     return FrozenList(word for word in words if tier_of(word) is None)
-
-
-def at_least(tier: Tier, wanted: Tier) -> bool:
-    return TIERS.index(tier) >= TIERS.index(wanted)
 
 
 def rejection(flags: Flags) -> str | None:
@@ -134,4 +129,18 @@ def refusal(arguments: Arguments, environment: Mapping[str, str]) -> str | None:
     return (
         f"{arguments.tier} runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1"
         " on a machine the owner allows"
+    )
+
+
+def selection_of(
+    arguments: Arguments, environment: Mapping[str, str]
+) -> Selection:
+    return Selection(
+        tier=arguments.tier,
+        mode=arguments.mode,
+        lookup=arguments.lookup,
+        checks=arguments.checks,
+        suites=arguments.suites,
+        suite=arguments.suite,
+        ci=in_ci(environment),
     )

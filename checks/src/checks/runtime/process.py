@@ -1,6 +1,12 @@
+import shutil
 import subprocess
+from pathlib import Path
+
+lazy from checks.plan.declaration import Command
 
 type ProcessResult = subprocess.CompletedProcess[str]
+
+NOT_STARTED = 127
 
 
 def run(*arguments: str) -> ProcessResult:
@@ -11,3 +17,23 @@ def run(*arguments: str) -> ProcessResult:
 
 def pipe(payload: bytes, *arguments: str) -> int:
     return subprocess.run(arguments, input=payload, check=False).returncode
+
+
+def present(program: str) -> bool:
+    return shutil.which(program) is not None
+
+
+def logged(command: Command, log: str) -> int:
+    with Path(log).open("wb") as output:
+        try:
+            return subprocess.run(
+                command.argv,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                env=command.env,
+                cwd=command.cwd,
+                check=False,
+            ).returncode
+        except OSError as error:
+            _ = output.write(f"{error}\n".encode())
+            return NOT_STARTED

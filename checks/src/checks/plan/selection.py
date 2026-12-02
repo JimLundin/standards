@@ -5,8 +5,8 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.plan.declaration import Context, Unit, Verdict
-from checks.plan.results import Kind, Status, Tier, UnitResult
-from checks.plan.suites import TIERS, Suite, Suites, active
+from checks.plan.results import Kind, Status, Tier, UnitResult, at_least
+from checks.plan.suites import Suite, Suites, active
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 lazy from checks.base.sides import Language
 
@@ -71,7 +71,7 @@ class Plan:
 
 
 def reaches(tier: Tier, unit: Unit) -> bool:
-    return TIERS.index(unit.tier) <= TIERS.index(tier) <= TIERS.index(unit.last)
+    return at_least(tier, unit.tier) and at_least(unit.last, tier)
 
 
 def chosen(selection: Selection, unit: Unit) -> bool:
