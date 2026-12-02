@@ -21,13 +21,13 @@ from checks.plan.selection import (
     planned_suite,
     selection_errors,
 )
+from checks.plan.suites import argv
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 from checks.plan.verification import exit_code as plan_exit_code
 from checks.plan.verification import projected
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
-from checks.runtime.process import SHELL
 from checks.runtime.stream import answer, emit
 lazy from checks.plan.declaration import Context, Sources, Step, Unit
 lazy from checks.plan.results import Kind, Status
@@ -57,7 +57,6 @@ class Host:
     python: str | None
     clock: Callable[[], float]
     present: Probe
-    resolved: Probe
     execute: Callable[[Command, str], int]
     write: Callable[[str], object]
     tell: Callable[[str], object]
@@ -106,13 +105,18 @@ def log_of(context: Context, name: str) -> str:
     return str(Path(context.logs, f"{name}.log"))
 
 
-def commanded(
-    host: Host,
-    context: Context,
-    name: str,
-    command: Command,
-    missing: str | None,
-) -> Ran:
+def missing_of(host: Host, command: Command) -> str | None:
+    program, *_ = command.argv
+    located = (
+        program
+        if Path(program).name == program
+        else str(Path(command.cwd, program))
+    )
+    return None if host.present(located, command.env) else program
+
+
+def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
+    missing = missing_of(host, command)
     if missing is not None:
         return Ran(
             Verdict("skipped", f"{missing} not installed", f"install {missing}")
@@ -141,14 +145,12 @@ def executed(
 ) -> Ran:
     match unit.run:
         case Command() as command:
-            program, *_ = command.argv
             placed = replace(
                 command,
                 env=host.environment | command.env,
                 cwd=str(Path(context.project, command.cwd)),
             )
-            missing = None if host.present(program, placed.env) else program
-            return commanded(host, context, unit.check, placed, missing)
+            return commanded(host, context, unit.check, placed)
         case Verdict() as verdict:
             return Ran(verdict)
         case step:
@@ -156,25 +158,14 @@ def executed(
 
 
 def suite_command(host: Host, context: Context, suite: Suite) -> Command:
-    path = host.environment.get("PATH", "")
+    pinned = host.environment | context.pins
+    path = pinned.get("PATH", "")
     env = (
-        host.environment | {"PATH": f"{host.python}{os.pathsep}{path}"}
+        pinned | {"PATH": f"{host.python}{os.pathsep}{path}"}
         if host.python
-        else host.environment
+        else pinned
     )
-    return Command(
-        FrozenList((SHELL, "-c", suite.command)), env, context.project
-    )
-
-
-def program_of(command: str) -> str:
-    return next((word for word in command.split() if "=" not in word), SHELL)
-
-
-def missing_of(host: Host, command: Command, program: str) -> str | None:
-    if not host.present(SHELL, command.env):
-        return SHELL
-    return None if host.resolved(program, command.env) else program
+    return Command(argv(suite, context.pins), env, context.project)
 
 
 def result(
@@ -312,8 +303,7 @@ def suited(session: Session, state: State, suite: Suite) -> State:
     if planned.selected is None:
         return told
     command = suite_command(session.host, project.context, suite)
-    missing = missing_of(session.host, command, program_of(suite.command))
-    ran = commanded(session.host, project.context, suite.name, command, missing)
+    ran = commanded(session.host, project.context, suite.name, command)
     reached = Reached("suite", suite.name, SUITE, planned.scopes)
     return concluded(session, told, reached, ran)
 

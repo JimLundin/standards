@@ -1,5 +1,7 @@
 import re
+import shlex
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -11,12 +13,14 @@ from checks.base.decoding import (
     TomlValue,
     decode_toml,
 )
+from checks.base.values import required
 from checks.plan.results import TIERS
 
 SUITES = "checks.toml"
 SUITE_KEYS = FrozenOrderedSet(("name", "command", "tools", "owns", "when"))
 WHEN_KEYS = FrozenOrderedSet(("tier", "paths", "packages"))
 NAME = re.compile(r"[a-z][a-z0-9-]*")
+PIN = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 TIER_NAMES = " or ".join(f"`{tier}`" for tier in TIERS)
 SUITE = "[[suite]]"
 SUITE_KEY_NAMES = ", ".join(f"`{key}`" for key in SUITE_KEYS)
@@ -36,7 +40,7 @@ class Trigger:
 @dataclass(frozen=True, slots=True)
 class Suite:
     name: str
-    command: str
+    command: FrozenList[str]
     triggers: FrozenList[Trigger]
     tools: FrozenList[str] = field(default_factory=FrozenList)
     owns: FrozenList[str] = field(default_factory=FrozenList)
@@ -119,16 +123,21 @@ def tool_problems(
     )
 
 
-def command_problems(where: str, command: str | None) -> Iterator[str]:
-    if command is None or not command.strip():
+def command_problems(
+    where: str, command: Sequence[str] | None
+) -> Iterator[str]:
+    words = texts(command)
+    if not words:
         yield (
-            f"{where} has no command; fix: set `command` to the line that"
-            " runs the suite"
+            f"{where} has no command; fix: set `command` to the list of"
+            " arguments that runs the suite, such as"
+            ' `command = ["tools/scrub", "--check"]`'
         )
-    elif "\n" in command or "\t" in command:
+        return
+    if any("\n" in word or "\t" in word for word in words):
         yield (
-            f"{where} command spans lines or holds tabs; fix: write it on one"
-            " line without tabs, or move it into a script"
+            f"{where} command holds a line break or a tab; fix: write each"
+            " argument on one line without tabs, or move it into a script"
         )
 
 
@@ -168,7 +177,7 @@ def suite_problems(
 def parse_suite(fields: SuiteFields) -> Suite:
     return Suite(
         str(fields.get("name")),
-        str(fields.get("command")).strip(),
+        texts(fields.get("command")) or FrozenList(),
         FrozenList(
             parse_trigger(when)
             for when in fields.get("when") or ()
@@ -187,7 +196,7 @@ class TriggerFields(TypedDict, total=False, extra_items=TomlValue):
 
 class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
     name: Recoverable[str]
-    command: Recoverable[str]
+    command: Recoverable[Sequence[str]]
     when: Recoverable[Sequence[Recoverable[TriggerFields]]]
     tools: Recoverable[Sequence[str]]
     owns: Recoverable[Sequence[str]]
@@ -246,4 +255,19 @@ def at(tier: str, trigger: Trigger) -> bool:
 def active(suite: Suite, tier: str) -> FrozenList[Trigger]:
     return FrozenList(
         trigger for trigger in suite.triggers if at(tier, trigger)
+    )
+
+
+def line(suite: Suite) -> str:
+    return shlex.join(suite.command)
+
+
+def pin(suite: Suite, pins: Mapping[str, str], found: re.Match[str]) -> str:
+    name = found.group(1)
+    return required(pins, name) if name in suite.tools else found.group()
+
+
+def argv(suite: Suite, pins: Mapping[str, str]) -> FrozenList[str]:
+    return FrozenList(
+        PIN.sub(partial(pin, suite, pins), word) for word in suite.command
     )

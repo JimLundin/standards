@@ -246,7 +246,7 @@ def test_shell_projects_units_without_joining_fields(
     capsysbinary: pytest.CaptureFixture[bytes],
 ) -> None:
     scope = "src/a b\t[quoted]\n"
-    command = "printf '%s\\n' 'a b'\n"
+    command = "printf\t%s\\n\ta b"
     _ = (project / "units.json").write_text(
         json.dumps([
             ("unit", "lint", scope, "abc"),

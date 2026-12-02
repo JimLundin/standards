@@ -620,10 +620,15 @@ batch() {
 	esac
 }
 
-# A suite runs with the pinned Python first on PATH, so its python3 is the
-# one its key names.
+# A suite runs its arguments, which `checks units` gives with tabs between
+# them and each $NAME of its tools replaced by that pin, with the pins of tools.env in its
+# environment and the pinned Python first on PATH, so its python3 is the one
+# its key names.
 suites() {
-	local index name program words python found=
+	local index name pin words python found= environment=()
+	for pin in "${!pins[@]}"; do
+		environment+=("$pin=${pins[$pin]}")
+	done
 	if python=$(readlink -f "$(uv python find --no-project "$UV_PYTHON" 2>/dev/null)") && [ -n "$python" ]; then
 		local -x PATH="${python%/*}:$PATH"
 	fi
@@ -641,12 +646,9 @@ suites() {
 			continue
 		fi
 		unproven suite "$name" "$name" && continue
-		read -r -a words <<<"${suite_commands[index]}"
-		for program in "${words[@]}"; do
-			[[ $program == *=* ]] || break
-		done
-		needs "$program" "$name" || continue
-		step "$name" ending bash -c "${suite_commands[index]}"
+		IFS=$'\t' read -r -a words <<<"${suite_commands[index]}"
+		needs "${words[0]}" "$name" || continue
+		step "$name" ending env "${environment[@]}" "${words[@]}"
 		case $outcome in
 		ok | flaky) remember suite "$name" ;;
 		esac

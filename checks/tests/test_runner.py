@@ -23,7 +23,7 @@ from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
 from checks.runtime.git import repository
 from checks.runtime.keying import Run
-from checks.runtime.process import NOT_STARTED, logged, present, resolved
+from checks.runtime.process import NOT_STARTED, logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.helpers import assert_lines_name_the_fix
 from tests.test_attribution import NEXTEST, SELECTED
@@ -40,7 +40,7 @@ EDIT = Command(FrozenList(("edit", "app.py")))
 SUITE = """\
 [[suite]]
 name = "scrub"
-command = "TOKEN=1 scrub --check"
+command = ["scrub", "--check", "--at=$NODE"]
 tools = ["NODE"]
 [[suite.when]]
 tier = "commit"
@@ -133,7 +133,6 @@ def host(tmp_path: Path, **environment: str) -> Host:
         python="/pinned/bin",
         clock=lambda: float(next(ticks)),
         present=installed,
-        resolved=installed,
         execute=fake_runner,
         write=partial(appended, tmp_path / "stdout"),
         tell=partial(appended, tmp_path / "stderr"),
@@ -649,12 +648,21 @@ def test_a_project_whose_standards_are_out_of_git_is_not_keyed(
     assert not recorded(work)
 
 
-def test_a_suite_runs_through_the_shell_with_the_pinned_python_first(
+def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     work: Path,
 ) -> None:
     write(work / "project/checks.toml", SUITE)
-    found = gated(work, (unit("lint"),), PATH="/usr/bin")
-    lint, scrub = found.units
+    seen = FrozenList[Command]()
+
+    def keeping(given: Command, log: str) -> int:
+        nonlocal seen
+        seen += (given,)
+        return fake_runner(given, log)
+
+    gate = FakeGate(FrozenList((unit("lint"),)))
+    given = replace(host(work, NODE="0.0.1", LANG="sv"), execute=keeping)
+    assert run(started(work, gate), given) == 0
+    lint, scrub = told(work, 0).units
     assert (scrub.kind, scrub.unit, scrub.scope, scrub.status) == (
         "suite",
         "scrub",
@@ -662,7 +670,15 @@ def test_a_suite_runs_through_the_shell_with_the_pinned_python_first(
         "passed",
     )
     assert scrub.log == str(work / "logs/scrub.log")
-    assert read(scrub.log) == ("bash -c TOKEN=1 scrub --check\n/pinned/bin\n\n")
+    assert read(scrub.log) == "scrub --check --at=26.13.1\n/pinned/bin\n\n"
+    _, suite = seen
+    assert suite.cwd == str(work / "project")
+    assert suite.env == {
+        "PATH": f"/pinned/bin{os.pathsep}/usr/bin",
+        "NODE": "26.13.1",
+        "LANG": "sv",
+        "PYTHON": "3.15.2",
+    }
     assert recorded(work) == {
         lint.key: "python lint .",
         scrub.key: "python suite scrub",
@@ -672,59 +688,52 @@ def test_a_suite_runs_through_the_shell_with_the_pinned_python_first(
         ("lint", ".", "recorded"),
         ("scrub", "scrub", "recorded"),
     )
-    assert calls(work) == ("pass", "bash")
+    assert calls(work) == ("pass", "scrub")
 
 
 def test_a_suite_whose_program_is_missing_is_skipped(work: Path) -> None:
-    write(work / "project/checks.toml", SUITE.replace("scrub --check", ABSENT))
+    write(work / "project/checks.toml", SUITE.replace('"scrub"', f'"{ABSENT}"'))
     found = gated(work, ())
     (scrub,) = found.units
-    assert (scrub.status, scrub.reason) == (
+    assert (scrub.status, scrub.reason, scrub.fix) == (
         "skipped",
         f"{ABSENT} not installed",
+        f"install {ABSENT}",
     )
-    write(work / "project/checks.toml", SUITE.replace(" scrub --check", ""))
-    assert gated(work, ()).statuses() == (("scrub", "scrub", "passed"),)
-    assert calls(work) == ("bash",)
+    assert not calls(work)
 
 
-def test_a_suite_program_is_resolved_by_the_shell_on_the_suite_path(
+def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
     work: Path,
 ) -> None:
-    write(work / "project/checks.toml", SUITE)
+    write(
+        work / "project/checks.toml",
+        SUITE
+        + SUITE.replace('name = "scrub"', 'name = "local"').replace(
+            '["scrub"', '["tools/scrub"'
+        ),
+    )
     asked = FrozenList[tuple[str, str]]()
 
-    def resolving(
-        program: str, environment: FrozenOrderedDict[str, str]
-    ) -> bool:
+    def asking(program: str, environment: FrozenOrderedDict[str, str]) -> bool:
         nonlocal asked
         asked += ((program, environment.get("PATH", "")),)
         return True
 
-    def only_bash(program: str, _: object) -> bool:
-        return program == "bash"
-
-    given = replace(host(work), present=only_bash, resolved=resolving)
-    assert run(started(work, FakeGate(FrozenList())), given) == 0
-    assert told(work, 0).statuses() == (("scrub", "scrub", "passed"),)
-    assert asked == (("scrub", f"/pinned/bin{os.pathsep}/usr/bin"),)
-
-
-def test_a_suite_is_skipped_on_a_machine_without_the_shell(work: Path) -> None:
-    write(work / "project/checks.toml", SUITE)
-
-    def no_bash(program: str, _: object) -> bool:
-        return program != "bash"
-
-    given = replace(host(work), present=no_bash)
-    assert run(started(work, FakeGate(FrozenList())), given) == 0
-    (scrub,) = told(work, 0).units
-    assert (scrub.status, scrub.reason, scrub.fix) == (
-        "skipped",
-        "bash not installed",
-        "install bash",
+    local = Command(FrozenList(("bin/pass",)), cwd="a")
+    gate = FakeGate(FrozenList((unit("lint", local),)))
+    assert run(started(work, gate), replace(host(work), present=asking)) == 0
+    assert told(work, 0).statuses() == (
+        ("lint", ".", "passed"),
+        ("scrub", "scrub", "passed"),
+        ("local", "local", "passed"),
     )
-    assert not calls(work)
+    suite_path = f"/pinned/bin{os.pathsep}/usr/bin"
+    assert asked == (
+        (str(work / "project/a/bin/pass"), "/usr/bin"),
+        ("scrub", suite_path),
+        (str(work / "project/tools/scrub"), suite_path),
+    )
 
 
 def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
@@ -735,7 +744,7 @@ def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
     status = run(started(work, gate), replace(host(work), python=None))
     assert status == 0
     assert read(work / "logs/scrub.log").splitlines() == [
-        "bash -c TOKEN=1 scrub --check",
+        "scrub --check --at=26.13.1",
         "/usr/bin",
         "",
     ]
@@ -842,15 +851,6 @@ def test_a_program_is_looked_for_along_the_path_it_would_run_with(
     assert not present(name, elsewhere)
     assert present(sys.executable, FrozenOrderedDict())
     assert not present(ABSENT, here)
-
-
-def test_the_shell_resolves_its_builtins_as_well_as_programs() -> None:
-    path = os.pathsep.join(os.get_exec_path())
-    environment = FrozenOrderedDict({"PATH": path})
-    for known in (".", "cd", "bash"):
-        assert resolved(known, environment)
-    assert not resolved(ABSENT, environment)
-    assert not resolved("bash", FrozenOrderedDict({"PATH": ""}))
 
 
 PLAN = Selection("commit", "verify-plan")

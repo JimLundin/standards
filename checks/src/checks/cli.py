@@ -237,7 +237,6 @@ def host(pins: Pins) -> Host:
         python=python_folder(pins.python),
         clock=time.monotonic,
         present=process.present,
-        resolved=process.resolved,
         execute=process.logged,
         write=told,
         tell=sys.stderr.write,

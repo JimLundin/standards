@@ -51,21 +51,21 @@ PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES = """
 [[suite]]
 name = "scrub"
-command = "tools/scrub.py --check"
+command = ["tools/scrub.py", "--check"]
 [[suite.when]]
 tier = "commit"
 paths = ["tools/scrub.py", "docs/**/*.txt"]
 
 [[suite]]
 name = "wasm"
-command = "tools/wasm.sh"
+command = ["tools/wasm.sh"]
 [[suite.when]]
 tier = "commit"
 packages = ["client"]
 
 [[suite]]
 name = "browser"
-command = "tools/e2e.sh"
+command = ["tools/e2e.sh"]
 tools = ["NODE"]
 owns = ["web/**", "crates/app/web/**"]
 [[suite.when]]
@@ -236,7 +236,7 @@ def test_the_run_lists_packages_and_the_suites_of_its_tier() -> None:
         ("package", "client"),
         ("package", "home"),
         ("package", "app"),
-        ("suite", "scrub", "tools/scrub.py --check"),
+        ("suite", "scrub", "tools/scrub.py\t--check"),
         ("suite", "wasm", "tools/wasm.sh"),
         ("suite", "browser", "tools/e2e.sh"),
     )

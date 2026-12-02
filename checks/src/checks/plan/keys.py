@@ -9,7 +9,7 @@ from checks.base.values import required
 from checks.plan import units
 from checks.plan.declaration import Verdict
 from checks.plan.selection import SUITE
-from checks.plan.suites import active
+from checks.plan.suites import active, line
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.shell_data import UnitRecord
 lazy from checks.base.sides import Language, Side
@@ -160,7 +160,7 @@ def suite_keys(
             (SUITE, suite.name),
             units.key(
                 keying(facts),
-                f"{SUITE} {suite.command}",
+                f"{SUITE} {line(suite)}",
                 suite.name,
                 units.suite_inputs(
                     triggers,

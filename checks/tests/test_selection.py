@@ -58,7 +58,7 @@ def batch(check: str, *packages: str) -> Unit:
 def suite(name: str, *tiers: str) -> Suite:
     return Suite(
         name,
-        f"tools/{name}.sh",
+        FrozenList((f"tools/{name}.sh",)),
         FrozenList(Trigger(tier) for tier in tiers or ("commit",)),
     )
 
@@ -735,13 +735,13 @@ def test_ci_fails_a_declared_skip_that_names_a_fix(
 CHECKS_TOML = """
 [[suite]]
 name = "scrub"
-command = "tools/scrub.py --check"
+command = ["tools/scrub.py", "--check"]
 [[suite.when]]
 tier = "commit"
 
 [[suite]]
 name = "browser"
-command = "tools/e2e.sh"
+command = ["tools/e2e.sh"]
 [[suite.when]]
 tier = "release"
 """

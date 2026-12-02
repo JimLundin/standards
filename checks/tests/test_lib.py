@@ -49,7 +49,7 @@ finish
 SUITES = f"""\
 [[suite]]
 name = "absent-suite"
-command = "{MISSING} --check"
+command = ["{MISSING}", "--check"]
 [[suite.when]]
 tier = "commit"
 """
@@ -487,12 +487,12 @@ def test_verify_tier_action_rejects_malformed_plans(
 SUITE_PAIR = """\
 [[suite]]
 name = "first"
-command = "echo first >>$MARKER"
+command = ["sh", "-c", "echo first >>$MARKER"]
 [[suite.when]]
 tier = "commit"
 [[suite]]
 name = "second"
-command = "echo second >>$MARKER"
+command = ["sh", "-c", "echo second >>$MARKER"]
 [[suite.when]]
 tier = "commit"
 """
@@ -557,7 +557,7 @@ def test_a_unit_needs_its_declared_tool_only_to_run(
 STEP_SUITE = """\
 [[suite]]
 name = "step-suite"
-command = "true"
+command = ["true"]
 [[suite.when]]
 tier = "step"
 """
@@ -628,11 +628,30 @@ def test_a_second_run_proceeds_while_another_runs(workspace: Workspace) -> None:
 PYTHON_SUITE = """\
 [[suite]]
 name = "python"
-command = "python3 -V"
+command = ["python3", "-V"]
 tools = ["PYTHON"]
 [[suite.when]]
 tier = "commit"
 """
+
+
+PINNED_SUITE = """\
+[[suite]]
+name = "pinned"
+command = ["sh", "-c", "echo $# $1 $NODE", "sh", "at $PYTHON"]
+tools = ["PYTHON"]
+[[suite.when]]
+tier = "commit"
+"""
+
+
+def test_a_suite_runs_its_arguments_with_the_pins(workspace: Workspace) -> None:
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    _ = (workspace.project / "checks.toml").write_text(PINNED_SUITE)
+    run = workspace.run("commit", only_present=True)
+    assert outcome(run, "pinned") == (
+        f"ok 1 at {required(pins, 'PYTHON')} {required(pins, 'NODE')}",
+    )
 
 
 def test_a_suite_runs_the_pinned_python(workspace: Workspace) -> None:

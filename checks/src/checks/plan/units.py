@@ -644,7 +644,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 suite.name,
                 key(
                     context,
-                    f"suite {suite.command}",
+                    f"suite {suites.line(suite)}",
                     suite.name,
                     suite_inputs(
                         triggers,
@@ -666,7 +666,10 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             ("format-file", path, scope)
             for path, scope in formatting.owners.items()
         ),
-        *(("suite", suite.name, suite.command) for suite, _ in chosen),
+        *(
+            ("suite", suite.name, "\t".join(suites.argv(suite, pins)))
+            for suite, _ in chosen
+        ),
         *(("problem", problem) for problem in loaded.problems),
         *(("problem", problem) for problem in sides.problems),
         *(("problem", problem) for problem in stray),
