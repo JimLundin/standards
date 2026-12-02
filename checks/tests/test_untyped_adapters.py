@@ -1,4 +1,4 @@
-from checks.core.policy import run
+from checks.rules.repository.policy import run
 from tests.helpers import inputs
 
 

@@ -2,8 +2,8 @@ import json
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.attribution import request, run
-from checks.core.values import Inputs, Request
+from checks.base.values import Inputs, Request
+from checks.rules.rust.attribution import request, run
 from tests.test_units import METADATA, ROOT
 
 SELECTED = ("proto", "client", "home", "app")

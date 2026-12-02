@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
-from checks.core.rust_layers import request, run
-from checks.core.values import Inputs, Outcome, Request
+from checks.base.values import Inputs, Outcome, Request
+from checks.rules.rust.rust_layers import request, run
 from tests.helpers import assert_lines_name_the_fix, inputs
 
 CORELESS = (

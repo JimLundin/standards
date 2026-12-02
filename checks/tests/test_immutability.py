@@ -1,9 +1,9 @@
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.immutability import run
-from checks.core.python_source import request
-from checks.core.values import Inputs, Request
+from checks.base.values import Inputs, Request
+from checks.rules.python.immutability import run
+from checks.rules.python.python_source import request
 from tests.helpers import assert_lines_name_the_fix, entry
 
 MUTABLE = (

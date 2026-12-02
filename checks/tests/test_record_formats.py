@@ -1,9 +1,9 @@
 import pytest
 from ordered import FrozenList
 
-from checks.core.comments import parse
-from checks.core.policy import run
-from checks.core.record_formats import lines
+from checks.base.comments import parse
+from checks.rules.repository.policy import run
+from checks.rules.repository.record_formats import lines
 from tests.helpers import entry, inputs
 
 

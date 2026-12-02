@@ -5,11 +5,11 @@ lazy from pathlib import Path
 
 import pytest
 
-from checks.core.config_data import json_table
-from checks.core.decoding import JsonValue, decode_json, decode_toml
-from checks.core.package_json import load_package_json
-from checks.core.units import pins_of
-from checks.core.values import required
+from checks.base.decoding import JsonValue, decode_json, decode_toml
+from checks.base.package_json import load_package_json
+from checks.base.values import required
+from checks.plan.units import pins_of
+from checks.rules.typescript.config_data import json_table
 from tests.helpers import STANDARDS
 
 

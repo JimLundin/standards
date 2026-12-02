@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.cargo import read_metadata
-from checks.core.rust_api import documents, request, run
-from checks.core.values import Inputs, Request
+from checks.base.values import Inputs, Request
+from checks.rules.rust.cargo import read_metadata
+from checks.rules.rust.rust_api import documents, request, run
 from tests.helpers import assert_findings_name_the_fix, entry
 
 if TYPE_CHECKING:

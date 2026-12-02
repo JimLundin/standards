@@ -4,9 +4,9 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList
 
-from checks.core.decoding import DecodeError, JsonValue, decode_json
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Request, required
+from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.values import Inputs, Request, required
+from checks.commands import request, run
 from tests.helpers import entry, inputs
 
 WRITTEN = "node_modules/.cache/standards/knip.json"

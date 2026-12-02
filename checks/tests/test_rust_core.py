@@ -3,7 +3,8 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
-from checks.core.rust_core import (
+from checks.base.values import Inputs, Outcome, Request
+from checks.rules.rust.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
     TESTS_ONLY,
@@ -11,7 +12,6 @@ from checks.core.rust_core import (
     request,
     run,
 )
-from checks.core.values import Inputs, Outcome, Request
 from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
 ROOT = "C:\\work"

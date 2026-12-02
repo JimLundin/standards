@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.core.decoding import DecodeError
-from checks.core.tools import run
+from checks.base.decoding import DecodeError
+from checks.commands import run
 from tests.helpers import entry, inputs
 
 PATH = "src/a.ts"

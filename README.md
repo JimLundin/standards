@@ -65,9 +65,9 @@ The trees under `typescript/fixtures/` are the inputs of the `typescript-fixture
 
 Run a Python tool with `uv run --project /path/to/standards/checks --frozen python /path/to/project/tool.py`. Use a Standards checkout at the revision the project pins.
 
-- `from checks.process import run` runs a command with `run(program, *arguments)`.
-- `from checks.git import git` runs `git(directory, *arguments)` in the named repository with the Standards git identity.
-- `from checks.core.cargo import read_metadata, workspace` decodes the text from `cargo metadata --format-version 1 --no-deps`. Pass the decoded metadata to `workspace` for the package names, paths relative to the workspace root and workspace dependencies.
+- `from checks.runtime.process import run` runs a command with `run(program, *arguments)`.
+- `from checks.runtime.git import git` runs `git(directory, *arguments)` in the named repository with the Standards git identity.
+- `from checks.rules.rust.cargo import read_metadata, workspace` decodes the text from `cargo metadata --format-version 1 --no-deps`. Pass the decoded metadata to `workspace` for the package names, paths relative to the workspace root and workspace dependencies.
 - The package ships `py.typed`, so a project's type checker reads these signatures from the source.
 - `closure(metadata, names, kinds)` reads the resolved graph of full `cargo metadata --format-version 1` output. It returns the named workspace packages and every package they reach through edges of the given kinds, `normal`, `build` or `dev`. Each package has its ID, name, version, source, resolved features and, when it is local, its folder relative to the workspace root. Pass `--filter-platform` to leave out other platforms' dependencies. Cargo merges features across the workspace and keeps edges that only weak `dep?/feature` features name.
 
@@ -97,7 +97,7 @@ The `mode` unit runs at `commit` and above in every language. It checks the whol
 
 The `glossary` unit runs at `commit` and above in every language. It uses the project's `GLOSSARY.md`, or the nearest ancestor glossary in the Git worktree. Each run checks the docs that share that glossary. This includes the repository's README and docs when a subproject uses the root glossary. Write `_Avoid_:` below a `**Term**:` entry or term heading and list the synonyms separated by commas. The unit reports each synonym it finds in Markdown prose or SVG text, with the file, line and preferred term. It matches whole words and phrases regardless of case. Code, link destinations and the glossary's own `_Avoid_` lines are skipped.
 
-The standard decides which files are tests, in `checks.core.sides`. In every language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python, `tests.rs` or `*_tests.rs` in Rust and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`), Rust file (`.rs`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
+The standard decides which files are tests, in `checks.base.sides`. In every language, a file under a `test/`, `tests/` or `__tests__/` folder is a test file, and so is `test_*.py` or `conftest.py` in Python, `tests.rs` or `*_tests.rs` in Rust and `*.test.*` or `*.spec.*` in TypeScript. Every other Python file (`.py`, `.pyw`), Rust file (`.rs`) or TypeScript or JavaScript file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) is a source file. `checks ruff-config` turns ruff's `assert`, `implicit-namespace-package` and `magic-value-comparison` rules off for the Python test files.
 
 A unit's key hashes the check, the git tree of the standards, the toolchain's version (`cargo -V` and `rustc -V`, `uv --version` or `node --version`), the pinned version of the tool the check runs, and the git blobs of the files it reads:
 

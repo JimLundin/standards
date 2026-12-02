@@ -20,10 +20,10 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.decoding import JsonValue, decode_json
-from checks.core.knip import KnipFields
-from checks.core.units import pins_of
-from checks.core.values import required
+from checks.base.decoding import JsonValue, decode_json
+from checks.base.values import required
+from checks.plan.units import pins_of
+from checks.rules.typescript.knip import KnipFields
 from tests.helpers import STANDARDS, entry
 from tests.test_lib import git
 

@@ -1,9 +1,9 @@
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.comments import Attribute, parse, sources
-from checks.core.exceptions import Exceptions, Issue, load
-from checks.core.suppressions import (
+from checks.base.comments import Attribute, parse, sources
+from checks.base.exceptions import Exceptions, Issue, load
+from checks.rules.repository.suppressions import (
     attribute_lints,
     markers,
     suppressions,

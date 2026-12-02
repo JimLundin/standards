@@ -4,10 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import JsonValue, decode_json
-from checks.core.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome, Request, required
+from checks.base.decoding import JsonValue, decode_json
+from checks.base.values import Inputs, Outcome, Request, required
+from checks.commands import request, run
+from checks.rules.repository.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
 from tests.helpers import entry, inputs
 
 USE = 'use "core", "shell" or "ui"'

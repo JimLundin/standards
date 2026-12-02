@@ -1,7 +1,7 @@
 from ordered import FrozenOrderedDict
 
-from checks.core.tools import request, run
-from checks.core.values import Inputs
+from checks.base.values import Inputs
+from checks.commands import request, run
 
 GLOSSARY = (
     "# Terms\n\n"

@@ -4,8 +4,8 @@ lazy from collections.abc import Iterable, Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import Inputs, Outcome
-lazy from checks.core.exceptions import Issue
+from checks.base.values import Inputs, Outcome
+lazy from checks.base.exceptions import Issue
 
 # The standards checkout: the nearest folder above holding lib.sh, so that
 # mutmut's copy of the tests, under checks/mutants/, finds it too.

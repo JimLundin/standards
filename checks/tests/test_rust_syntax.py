@@ -1,7 +1,7 @@
-from checks.core.clippy import clippy_config
-from checks.core.comments import rust_source
-from checks.core.policy import run
-from checks.core.rust_syntax import type_issues
+from checks.base.comments import rust_source
+from checks.rules.repository.policy import run
+from checks.rules.rust.clippy import clippy_config
+from checks.rules.rust.rust_syntax import type_issues
 from tests.helpers import entry, inputs
 
 BANS = clippy_config(

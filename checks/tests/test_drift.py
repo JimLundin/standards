@@ -5,8 +5,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError
-from checks.core.drift import (
+from checks.base.decoding import DecodeError
+from checks.base.exceptions import Issue
+from checks.rules.repository.drift import (
     Snapshot,
     hypothesis_profiles,
     printed,
@@ -15,8 +16,7 @@ from checks.core.drift import (
     typescript_drift,
     vitest_runs,
 )
-from checks.core.exceptions import Issue
-from checks.core.rust_config import proptest_cases
+from checks.rules.rust.rust_config import proptest_cases
 from tests.helpers import assert_each_names_the_fix
 
 

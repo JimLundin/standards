@@ -4,9 +4,12 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.cargo import read_metadata
-from checks.core.decoding import DecodeError
-from checks.core.rust_shell import (
+from checks.base.decoding import DecodeError
+from checks.base.shell_data import paths
+from checks.base.values import Inputs, Request
+from checks.commands import request as tool_request
+from checks.commands import run as tool_run
+from checks.rules.repository.rust_shell import (
     TYPESCRIPT_MEASURE,
     Failure,
     Function,
@@ -22,10 +25,7 @@ from checks.core.rust_shell import (
     targets,
     typescript_records,
 )
-from checks.core.shell_data import paths
-from checks.core.tools import request as tool_request
-from checks.core.tools import run as tool_run
-from checks.core.values import Inputs, Request
+from checks.rules.rust.cargo import read_metadata
 from tests.helpers import assert_findings_name_the_fix, entry
 
 MOVE = (

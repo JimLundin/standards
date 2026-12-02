@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome, Request
+from checks.base.values import Inputs, Outcome, Request
+from checks.commands import request, run
 from tests.helpers import inputs
 
 RECORDS = "m.jsonl"

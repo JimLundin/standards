@@ -10,10 +10,10 @@ lazy from pathlib import Path
 import pytest
 from ordered import FrozenList
 
-from checks.core.decoding import decode_json
-from checks.core.units import pins_of
-from checks.core.values import required
-from checks.core.verification import VerificationPlan
+from checks.base.decoding import decode_json
+from checks.base.values import required
+from checks.plan.units import pins_of
+from checks.plan.verification import VerificationPlan
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 
 MISSING = "no-such-tool-of-the-standards"

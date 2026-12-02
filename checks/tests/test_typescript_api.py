@@ -2,9 +2,9 @@ import json
 
 from ordered import FrozenList
 
-from checks.core.tools import request
-from checks.core.typescript_api import run
-from checks.core.values import Request
+from checks.base.values import Request
+from checks.commands import request
+from checks.rules.typescript.typescript_api import run
 from tests.helpers import entry, inputs
 
 RECORDS = "measure.jsonl"

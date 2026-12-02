@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList
 
-from checks.core.policy import run
-from checks.core.values import required
+from checks.base.values import required
+from checks.rules.repository.policy import run
 from tests.helpers import entry, inputs, lines
 
 STD = "C:/standards"

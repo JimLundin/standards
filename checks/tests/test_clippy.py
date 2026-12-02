@@ -3,9 +3,15 @@ from datetime import date
 import pytest
 from ordered import FrozenList
 
-from checks.core.clippy import PLAIN, POINTERS, clippy_config, request, run
-from checks.core.decoding import DecodeError
-from checks.core.values import Inputs, Request
+from checks.base.decoding import DecodeError
+from checks.base.values import Inputs, Request
+from checks.rules.rust.clippy import (
+    PLAIN,
+    POINTERS,
+    clippy_config,
+    request,
+    run,
+)
 from tests.helpers import inputs
 
 

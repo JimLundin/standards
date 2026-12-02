@@ -1,6 +1,6 @@
 import json
 
-from checks.core.tools import run
+from checks.commands import run
 from tests.helpers import entry, inputs
 
 

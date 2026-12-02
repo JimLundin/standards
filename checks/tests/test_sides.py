@@ -1,5 +1,5 @@
-from checks.core.shell_data import side_records
-from checks.core.sides import run, side_of
+from checks.base.shell_data import side_records
+from checks.base.sides import run, side_of
 from tests.helpers import inputs
 
 

@@ -3,9 +3,9 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.core.decoding import DecodeError
-from checks.core.typescript_layers import Layer
-from checks.core.typescript_measure import (
+from checks.base.decoding import DecodeError
+from checks.rules.typescript.typescript_layers import Layer
+from checks.rules.typescript.typescript_measure import (
     Entry,
     Failure,
     Function,

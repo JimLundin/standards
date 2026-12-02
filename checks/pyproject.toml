@@ -36,10 +36,23 @@ ordered = { path = "../python/ordered", editable = true }
 root_package = "checks"
 
 [[tool.importlinter.contracts]]
-name = "core is the bottom layer"
+name = "the shell is above the core"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "unused", "notes", "git", "process", "core"]
+layers = ["(__main__)", "cli", "(gates)", "runtime", "commands : plan : rules : base"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "the core is layered"
+type = "layers"
+containers = ["checks"]
+layers = ["commands", "plan", "rules", "base"]
+
+[[tool.importlinter.contracts]]
+name = "language rules are independent"
+type = "layers"
+containers = ["checks.rules"]
+layers = ["repository", "python | rust | typescript | docs"]
 exhaustive = true
 
 [tool.pytest]

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from checks.core.decoding import DecodeError
-from checks.core.workflows import run
+from checks.base.decoding import DecodeError
+from checks.rules.repository.workflows import run
 from tests.helpers import assert_findings_name_the_fix, entry, inputs
 
 FINDING = json.dumps({

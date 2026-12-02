@@ -4,7 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import (
+from checks.base.decoding import DecodeError
+from checks.rules.rust.cargo import (
     Artifact,
     Package,
     Resolved,
@@ -19,7 +20,6 @@ from checks.core.cargo import (
     relative,
     workspace,
 )
-from checks.core.decoding import DecodeError
 
 ROOT = "C:\\work"
 

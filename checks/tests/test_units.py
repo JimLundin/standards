@@ -4,10 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import read_metadata, workspace
-from checks.core.git_index import File, parse_record
-from checks.core.shell_data import UnitRecord, unit_records
-from checks.core.units import (
+from checks.base.git_index import File, parse_record
+from checks.base.shell_data import UnitRecord, unit_records
+from checks.base.values import Inputs, Outcome, Request, required
+from checks.plan.units import (
     Context,
     digest,
     fingerprint,
@@ -16,7 +16,7 @@ from checks.core.units import (
     request,
     run,
 )
-from checks.core.values import Inputs, Outcome, Request, required
+from checks.rules.rust.cargo import read_metadata, workspace
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({

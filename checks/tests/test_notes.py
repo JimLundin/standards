@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from ordered import FrozenList
 
-from checks import notes
-from checks.core.values import Outcome
+from checks.base.values import Outcome
+from checks.runtime import notes
 from tests.helpers import assert_names_the_fix
 
 FIRST = "1" * 40

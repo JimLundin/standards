@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import (
+from checks.base.values import (
     Inputs,
     Outcome,
     Request,

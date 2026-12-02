@@ -3,9 +3,9 @@ lazy from collections.abc import Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.purity import core_modules, request, run
-from checks.core.python_source import source
-from checks.core.values import Inputs, Request
+from checks.base.values import Inputs, Request
+from checks.rules.python.purity import core_modules, request, run
+from checks.rules.python.python_source import source
 from tests.helpers import assert_lines_name_the_fix, entry
 
 ONLY_DATA = (

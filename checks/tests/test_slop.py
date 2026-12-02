@@ -4,9 +4,9 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError
-from checks.core.slop import request, run
-from checks.core.values import Inputs, Outcome, Request
+from checks.base.decoding import DecodeError
+from checks.base.values import Inputs, Outcome, Request
+from checks.rules.python.slop import request, run
 from tests.helpers import entry
 
 SENTINEL = "sentinel-fallback-function"

@@ -4,8 +4,13 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList
 
-from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
-from checks.core.values import Inputs, Outcome, Request
+from checks.base.values import Inputs, Outcome, Request
+from checks.rules.repository.policy import (
+    INLINE_TESTS,
+    WRAPPED_TESTS,
+    request,
+    run,
+)
 from tests.helpers import (
     assert_lines_name_the_fix,
     assert_names_the_fix,

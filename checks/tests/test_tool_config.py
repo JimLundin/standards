@@ -4,15 +4,15 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList
 
-from checks.core.decoding import (
+from checks.base.decoding import (
     DecodeError,
     JsonValue,
     decode_json,
     decode_toml,
 )
-from checks.core.pyproject import Ruff
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome, Request, matches, required
+from checks.base.values import Inputs, Outcome, Request, matches, required
+from checks.commands import request, run
+from checks.rules.python.pyproject import Ruff
 from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
 
 

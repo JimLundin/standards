@@ -3,8 +3,8 @@ lazy from collections.abc import Sequence
 import pytest
 from ordered import FrozenList
 
-from checks.core.suites import Suite, Suites, Trigger, active
-from checks.core.suites import load as load_suites
+from checks.plan.suites import Suite, Suites, Trigger, active
+from checks.plan.suites import load as load_suites
 from tests.helpers import assert_lines_name_the_fix
 
 PACKAGES = ("proto", "client", "app")
