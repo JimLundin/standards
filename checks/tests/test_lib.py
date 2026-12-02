@@ -377,6 +377,20 @@ def test_verify_plan_rejects_errors_even_when_units_are_missing(
     )
 
 
+def test_verify_plan_tells_why_recorded_passes_could_not_be_fetched(
+    workspace: Workspace,
+) -> None:
+    missing = workspace.root / "missing.git"
+    _ = git(workspace.project, "remote", "set-url", "origin", str(missing))
+    run = workspace.run("commit", "--verify-plan")
+    assert run.status == 2
+    assert verification(run) == VerificationPlan(
+        status="error", missing=[], checks=[], suites=[]
+    )
+    assert f"git fetch failed: fatal: '{missing}' does not" in run.errors
+    assert "could not fetch recorded passes" in run.errors
+
+
 def verification(run: Run) -> VerificationPlan:
     return decode_json("\n".join(run.lines), VerificationPlan)
 

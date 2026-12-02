@@ -70,11 +70,17 @@ def vulture(arguments: FrozenList[str]) -> Outcome:
     return replace(outcome, status=1 if failed else 0)
 
 
+def recorded(arguments: FrozenList[str]) -> Outcome:
+    reply = notes.run(arguments, ".")
+    _ = sys.stderr.write(reply.diagnostic)
+    return reply.outcome
+
+
 def dispatch(arguments: FrozenList[str]) -> Outcome:
     command = next(iter(arguments), "")
     match command:
         case "notes":
-            return notes.run(arguments[1:], ".")
+            return recorded(arguments[1:])
         case "vulture":
             return vulture(arguments[1:])
         case _:
