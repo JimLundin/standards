@@ -1,8 +1,9 @@
 """`checks gate typescript` on the fixture workspaces of typescript/fixtures.
 
 The `typescript-fixtures` suite of checks.toml runs this file by name at
-tier step, since its npm install needs Node and the network; a name without
-the `test_` prefix keeps it out of the test unit.
+tier step, since its npm install needs Node and the network; the `--ignore`
+in pyproject.toml's pytest options keeps it out of the test unit. Its step
+and release cases run the gate at those tiers, so they pass only with CI set.
 """
 
 import json
