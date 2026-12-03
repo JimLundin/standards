@@ -22,7 +22,6 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import required
-from checks.plan.units import pins_of
 from checks.rules.typescript.knip import KnipFields
 from tests.helpers import STANDARDS, entry
 from tests.test_lib import git
@@ -262,25 +261,13 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             cold = run.result()
             assert cold.status == 0, cold.failing()
 
-    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    for tool, names in (
-        ("oxfmt", ("OXFMT",)),
-        ("effect-tsgo", ("EFFECT_TSGO", "TYPESCRIPT")),
-        ("knip", ("KNIP",)),
-    ):
-        lock = TYPESCRIPT / f"{tool}-install" / "package-lock.json"
-        versions = tuple(required(pins, name) for name in names)
-        digest = sha256(lock.read_bytes()).hexdigest()[:16]
-        key = "-".join((*versions, digest))
-        (install,) = (tmp_path / "cache" / tool).iterdir()
-        assert install.name == key
-        assert FrozenOrderedSet(
-            path.name for path in install.iterdir()
-        ) == FrozenOrderedSet((
-            "node_modules",
-            "package-lock.json",
-            "package.json",
-        ))
+    lock = TYPESCRIPT / "tools" / "package-lock.json"
+    digest = sha256(lock.read_bytes()).hexdigest()[:16]
+    (install,) = (tmp_path / "cache" / "typescript-tools").iterdir()
+    assert install.name == digest
+    assert FrozenOrderedSet(
+        path.name for path in install.iterdir()
+    ) == FrozenOrderedSet(("node_modules", "package-lock.json", "package.json"))
 
     for command in ("npm", "npx"):
         blocked = tmp_path / command

@@ -15,6 +15,10 @@ pinned NODE node "nvm install {}, or another way to put Node {} on PATH" node --
 pinned TS_MEASURE typescript-measure \
 	"npm ci --prefix $(native "$standards/measure") && npm install -g $(native "$standards/measure")" \
 	typescript-measure --version
+tools=$(checks typescript-tools) || exit 2
+if command -v cygpath >/dev/null; then
+	tools=$(cygpath -u "$tools")
+fi
 
 versions=(
 	"--tool=format=${pins[OXFMT]}"
@@ -150,33 +154,12 @@ fi
 
 mapfile -d '' -t scripts < <(project_files '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.jsx')
 
+# The TypeScript tools install from typescript/tools/package-lock.json into
+# a cache folder named by the lock's hash, which `checks typescript-tools`
+# prints after it has checked the lock against tools.env.
 tool_install() {
-	local tool=$1 pin_key=$2 dependencies=$3 lock lock_hash
-	lock="$standards/$tool-install/package-lock.json"
-	lock_hash=$(sha256sum <"$lock") || return 1
-	install="$(cache_root)/$tool/$pin_key-${lock_hash:0:16}"
-	[ ! -d "$install" ] || return 0
-	(
-		local fresh move_error
-		mkdir -p "${install%/*}" &&
-			fresh=$(mktemp -d "$install.XXXXXX") || return 1
-		trap 'rm -rf -- "$fresh"' EXIT
-		printf '{"name":"standards-%s","private":true,"type":"module","dependencies":%s}\n' \
-			"$tool" "$dependencies" >"$fresh/package.json" &&
-			cp "$lock" "$fresh/package-lock.json" &&
-			npm ci --prefix "$(native "$fresh")" --no-audit --no-fund --loglevel=error || return 1
-		if ! move_error=$(mv -T -n -- "$fresh" "$install" 2>&1) && [ ! -d "$install" ]; then
-			printf '%s\n' "$move_error" >&2
-			return 1
-		fi
-	)
-}
-
-oxlint_install() {
-	local dependencies
-	printf -v dependencies '{"oxlint":"%s","oxlint-tsgolint":"%s","@cloudflare/oxlint-config":"%s"}' \
-		"${pins[OXLINT]}" "${pins[OXLINT_TSGOLINT]}" "${pins[CLOUDFLARE_OXLINT_CONFIG]}"
-	tool_install oxlint "${pins[OXLINT]}-${pins[OXLINT_TSGOLINT]}-${pins[CLOUDFLARE_OXLINT_CONFIG]}" "$dependencies"
+	install=$tools
+	[ -d "$install" ] || checks typescript-tools --install >/dev/null
 }
 
 oxlint_node() {
@@ -241,7 +224,7 @@ BASH
 }
 
 oxlint_run() {
-	oxlint_install || return 1
+	tool_install || return 1
 	run=$(mktemp -d "$install/run.XXXXXX") || return 1
 	trap 'rm -rf -- "$run"' EXIT
 	if ! {
@@ -392,13 +375,12 @@ format_files() {
 
 oxfmt_format() {
 	(($# > 0)) || return 0
-	local install dependencies
+	local install
 	local -a oxfmt_config=()
 	if ! existing .oxfmtrc.json .oxfmtrc.jsonc >/dev/null; then
 		oxfmt_config=(--config="$(native "$standards/.oxfmtrc.json")")
 	fi
-	printf -v dependencies '{"oxfmt":"%s"}' "${pins[OXFMT]}"
-	tool_install oxfmt "${pins[OXFMT]}" "$dependencies" || return 1
+	tool_install || return 1
 	node "$(native "$install/node_modules/oxfmt/bin/oxfmt")" --check --no-error-on-unmatched-pattern \
 		"${oxfmt_config[@]}" "$@"
 }
@@ -490,9 +472,8 @@ entry() {
 }
 
 effect_compiler() {
-	local install dependencies
-	printf -v dependencies '{"@effect/tsgo":"%s","typescript":"%s"}' "${pins[EFFECT_TSGO]}" "${pins[TYPESCRIPT]}"
-	tool_install effect-tsgo "${pins[EFFECT_TSGO]}-${pins[TYPESCRIPT]}" "$dependencies" >&2 || return 1
+	local install
+	tool_install >&2 || return 1
 	node "$(native "$install/node_modules/@effect/tsgo/dist/effect-tsgo.cjs")" \
 		"tsc@${pins[TYPESCRIPT]}" "$@"
 }
@@ -531,15 +512,14 @@ project_stryker_config() {
 }
 
 knip_written() {
-	local config install dependencies fallback= mode=$1
+	local config install fallback= mode=$1
 	local -a audit=()
 	shift
 	if [ "${1:-}" = --audit ]; then
 		audit=(--audit)
 		shift
 	fi
-	printf -v dependencies '{"knip":"%s"}' "${pins[KNIP]}"
-	tool_install knip "${pins[KNIP]}" "$dependencies" || return 1
+	tool_install || return 1
 	mkdir -p node_modules/.cache/standards
 	if ! project_stryker_config >/dev/null && [ -e node_modules/@stryker-mutator/core ]; then
 		fallback=node_modules/.cache/standards/stryker-fallback.json

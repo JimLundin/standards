@@ -27,8 +27,12 @@ def pipe(payload: bytes, *arguments: str) -> int:
     return subprocess.run(arguments, input=payload, check=False).returncode
 
 
+def located(program: str, environment: Mapping[str, str]) -> str | None:
+    return shutil.which(program, path=environment.get("PATH"))
+
+
 def present(program: str, environment: Mapping[str, str]) -> bool:
-    return shutil.which(program, path=environment.get("PATH")) is not None
+    return located(program, environment) is not None
 
 
 def removed(path: str) -> None:

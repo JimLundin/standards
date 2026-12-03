@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import sys
 import tempfile
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -55,6 +54,7 @@ from checks.rules.rust.rust_test_evidence import (
     mutation_request,
     mutation_run,
 )
+from checks.runtime.cache import cache_root
 from checks.runtime.git import worktree
 from checks.runtime.markup import XmlElement, decode_xml
 from checks.runtime.process import (
@@ -353,17 +353,6 @@ def lints(context: Context) -> FrozenList[str]:
     )
     manifest = decode_toml(fragment or "", CargoManifest)
     return fragment_lints(manifest.get("lints", CargoLints()))
-
-
-def cache_root() -> Path:
-    variables = inherited()
-    if cache := variables.get("STANDARDS_CACHE"):
-        return Path(cache)
-    local = variables.get("LOCALAPPDATA")
-    if local and sys.platform == "win32":
-        return Path(local, "standards")
-    home = variables.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(home, "standards")
 
 
 def configured(context: Context, layer: str, folder: Path) -> None:

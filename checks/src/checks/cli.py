@@ -22,6 +22,7 @@ from checks.plan.arguments import (
     rejection,
     selection_of,
 )
+from checks.plan.declaration import Verdict
 from checks.plan.tools import due
 from checks.rules.typescript.tsgolint import ScopeInputs, overlay
 from checks.runtime import notes, process
@@ -228,6 +229,12 @@ def host(pins: Pins) -> Host:
     )
 
 
+def unlocked(arguments: Arguments, home: Path, pins: Pins) -> str | None:
+    if arguments.language != "typescript":
+        return None
+    return typescript.unlocked(home.as_posix(), pins.versions)
+
+
 def undeclared(arguments: Arguments) -> str | None:
     if arguments.language not in GATES:
         return (
@@ -247,8 +254,10 @@ def gate(argv: Sequence[str]) -> int:
         return 2
     os.environ.update(UV_PYTHON=pins.python)
     os.chdir(arguments.project)
-    message = unpinned(gate_tools(arguments, home), pins, home) or undeclared(
-        arguments
+    message = (
+        unpinned(gate_tools(arguments, home), pins, home)
+        or unlocked(arguments, home, pins)
+        or undeclared(arguments)
     )
     if message:
         _ = sys.stderr.write(f"{message}\n")
@@ -265,6 +274,41 @@ def gate(argv: Sequence[str]) -> int:
     return run_gate(started, host(pins))
 
 
+def tools_failure(found: Verdict, log: Path) -> int:
+    if log.is_file():
+        _ = sys.stderr.write(log.read_text(encoding="utf-8", errors="replace"))
+    fix = f"; fix: {found.fix}" if found.fix else ""
+    _ = sys.stderr.write(f"{found.reason}{fix}\n")
+    return 1
+
+
+def typescript_install(home: str) -> int:
+    with tempfile.TemporaryDirectory() as logs:
+        log = Path(logs, "npm.log")
+        try:
+            found = typescript.installed_tools(home, str(log))
+        except OSError as error:
+            found = Verdict("failed", str(error))
+        if isinstance(found, Verdict):
+            return tools_failure(found, log)
+    return 0
+
+
+def typescript_tools(*, install: bool) -> int:
+    home = standards().as_posix()
+    try:
+        message = typescript.unlocked(home, read_pins(Path(home)).versions)
+    except DecodeError as error:
+        message = str(error)
+    if message:
+        _ = sys.stderr.write(f"checks typescript-tools: {message}\n")
+        return 2
+    if install and (status := typescript_install(home)):
+        return status
+    told(f"{typescript.tools_folder(home)}\n")
+    return 0
+
+
 def main() -> int:
     arguments = FrozenList(sys.argv[1:])
     match tuple(arguments):
@@ -276,6 +320,8 @@ def main() -> int:
             return shell_paths(path)
         case ("tsgolint-run", binary, config, original, *flags):
             return tsgolint(config, original, (binary, *flags))
+        case ("typescript-tools", *flags) if flags in ([], ["--install"]):
+            return typescript_tools(install=bool(flags))
         case _:
             pass
     try:
