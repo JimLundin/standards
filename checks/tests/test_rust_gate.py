@@ -15,14 +15,13 @@ from checks.gates.rust import (
     GATE,
     NO_CARGO,
     NO_DECIDER,
-    NO_LIBRARIES,
-    UNDESCRIBED,
-    UNLISTED,
     declared,
     lints,
 )
 from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.rust_verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.plan.units import pins_of
+from checks.rules.rust.rust_layers import UNLISTED
 from checks.rules.rust.rustdoc import FORMATS
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
@@ -1315,8 +1314,7 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
     assert options == (
-        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml"
-        " --test-tool nextest"
+        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml --test-tool nextest"
     )
     write(release, {".cargo/mutants.toml": ""})
     _ = ran(given, "mutation")

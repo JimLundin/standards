@@ -13,6 +13,7 @@ from checks.rules.repository.rust_shell import (
     Function,
     Measured,
     Role,
+    exclusions,
     functions,
     measured,
     python_records,
@@ -662,3 +663,14 @@ def test_a_python_file_that_does_not_parse_names_the_python_fix() -> None:
     assert unmeasured.startswith(
         f"src/app/shell/cli.py: cannot be measured: invalid syntax (line 1); fix: {PYTHON_MEASURE}"
     )
+
+
+def test_shell_exclusions_are_read_from_the_shell_files() -> None:
+    assert exclusions(None) == FrozenList()
+    assert exclusions("[]") == FrozenList()
+    assert exclusions('["src/main.rs", "src/io.rs"]') == FrozenList((
+        "src/main.rs",
+        "src/io.rs",
+    ))
+    assert exclusions("{") is None
+    assert exclusions('{"a": 1}') is None

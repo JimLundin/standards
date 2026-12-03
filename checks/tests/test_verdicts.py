@@ -7,6 +7,7 @@ from checks.plan.verdicts import (
     FAILED,
     NOT_STARTED,
     StoppedError,
+    ensured,
     exited,
     present,
     settled,
@@ -77,4 +78,11 @@ def test_exited_judges_the_status_with_the_findings() -> None:
     assert exited(2, MISSING) == Verdict("failed")
     with pytest.raises(StoppedError) as stop:
         _ = exited(NOT_STARTED, MISSING, (FINDING,))
+    assert stopped_with(stop) is MISSING
+
+
+def test_ensured_stops_only_when_the_condition_fails() -> None:
+    ensured(MISSING, condition=True)
+    with pytest.raises(StoppedError) as stop:
+        ensured(MISSING, condition=False)
     assert stopped_with(stop) is MISSING

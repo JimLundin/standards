@@ -271,6 +271,15 @@ def shell_files(items: Sequence[Function]) -> FrozenList[str]:
     )
 
 
+def exclusions(text: str | None) -> FrozenList[str] | None:
+    if text is None:
+        return FrozenList()
+    try:
+        return FrozenList(decode_json(text, Sequence[str]))
+    except DecodeError:
+        return None
+
+
 def passing(items: Sequence[Function]) -> str:
     if not shell_functions(items):
         return "no shell"

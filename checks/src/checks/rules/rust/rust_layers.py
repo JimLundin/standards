@@ -1,7 +1,9 @@
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
+from checks.base.decoding import DecodeError
 from checks.base.values import Outcome, listing
 from checks.rules.rust.cargo import (
     CargoPackage,
@@ -15,6 +17,7 @@ from checks.rules.rust.cargo import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+UNLISTED = "cargo metadata failed"
 LAYER = "package.metadata.standards.layer"
 USE = f'fix: set {LAYER} to "core" or "shell"'
 CORELESS = (
@@ -54,3 +57,21 @@ def run(metadata_text: str | None) -> Outcome:
     if issues:
         return Outcome(FrozenList(issues), 1)
     return listing(libraries)
+
+
+@dataclass(frozen=True, slots=True)
+class Layers:
+    libraries: FrozenList[str] = field(default_factory=FrozenList)
+    problem: str | None = None
+
+
+def layered(metadata_text: str | None) -> Layers:
+    if metadata_text is None:
+        return Layers(problem=UNLISTED)
+    try:
+        outcome = run(metadata_text)
+    except DecodeError as error:
+        return Layers(problem=f"core-libraries: {error}")
+    if outcome.status:
+        return Layers(problem="\n".join(outcome.lines) or UNLISTED)
+    return Layers(FrozenList(outcome.lines))

@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList
 
 from checks.base.values import Outcome
-from checks.rules.rust.rust_layers import run
+from checks.rules.rust.rust_layers import UNLISTED, Layers, layered, run
 from tests.helpers import assert_lines_name_the_fix
 
 CORELESS = (
@@ -86,3 +86,34 @@ def test_core_libraries_need_a_library_when_there_are_binaries() -> None:
     assert core_libraries(
         package("app", ("bin",)), package("core", ("lib",))
     ) == Outcome(FrozenList(("core",)))
+
+
+def test_layers_name_the_core_libraries() -> None:
+    found = layered(metadata(package("core", ("lib",), "core")))
+    assert found == Layers(FrozenList(("core",)))
+    assert found.problem is None
+
+
+def test_layers_without_metadata_name_the_failed_listing() -> None:
+    assert UNLISTED == "cargo metadata failed"
+    assert layered(None) == Layers(problem=UNLISTED)
+    assert Layers() == Layers(FrozenList(), None)
+
+
+def test_layers_carry_the_problem_of_metadata_they_cannot_read() -> None:
+    found = layered("{")
+    assert found.libraries == FrozenList()
+    assert found.problem is not None
+    assert found.problem.startswith("core-libraries: ")
+    assert len(found.problem) > len("core-libraries: ")
+
+
+def test_layers_carry_the_layer_issues() -> None:
+    found = layered(metadata(package("app", ("bin",))))
+    assert found == Layers(problem=f"app/Cargo.toml: {CORELESS}")
+    both = layered(
+        metadata(package("app", ("bin",)), package("tool", ("bin",)))
+    )
+    assert both.problem == "\n".join(
+        f"{name}/Cargo.toml: {CORELESS}" for name in ("app", "tool")
+    )

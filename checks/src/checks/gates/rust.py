@@ -2,7 +2,7 @@ import json
 import os
 import re
 import tempfile
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from itertools import starmap
 from pathlib import Path
@@ -10,7 +10,7 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, decode_json, decode_toml
+from checks.base.decoding import DecodeError, decode_toml
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import project
 from checks.base.values import Finding, Outcome, required
@@ -19,13 +19,13 @@ from checks.gates.shared import (
     SCC,
     began,
     cached,
-    changed,
     docs,
     drifted,
     duplication,
     exceptions,
     exceptions_at,
     files,
+    listed,
     logged_text,
     mode,
     moved,
@@ -33,27 +33,44 @@ from checks.gates.shared import (
     ruled,
     sha256,
     stamp,
+    stopping,
     texts,
+    unchanged,
     undecoded,
     volume,
     workflow,
 )
-from checks.plan import units
+from checks.plan import units, verdicts
 from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.rust_verdicts import (
+    libraries_of,
+    library_verdicts,
+    nextest_verdict,
+)
 from checks.plan.suites import SUITES, load
 from checks.plan.tools import Tool
-from checks.plan.verdicts import NOT_STARTED
+from checks.plan.verdicts import (
+    FAILED,
+    NOT_STARTED,
+    StoppedError,
+    ensured,
+    exited,
+    settled,
+    started,
+    succeeded,
+)
 from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import nextest_config
-from checks.rules.rust import rust_api, rust_core, rust_layers
+from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import ANSI, Evidence, passed
-from checks.rules.rust.cargo import (
-    CompilerMessage,
-    DiagnosticSpan,
-    cargo_records,
-    read_metadata,
-    relative,
-    workspace,
+from checks.rules.rust.cargo import read_metadata, workspace
+from checks.rules.rust.cargo_commands import (
+    MUTATED,
+    NEXTEST,
+    PROPTEST,
+    library_file,
+    mutants_flags,
+    sources_below,
 )
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
@@ -61,6 +78,11 @@ from checks.rules.rust.rust_test_evidence import (
     MutantsRun,
     flaky_run,
     mutation_run,
+)
+from checks.rules.rust.tool_output import (
+    clippy_findings,
+    compiler_messages,
+    rendered_messages,
 )
 from checks.runtime.cache import cache_root
 from checks.runtime.markup import XmlElement, decode_xml
@@ -75,14 +97,14 @@ from checks.runtime.process import (
 from checks.runtime.runner import log_of
 lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
-lazy from checks.plan.declaration import Context
+lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
-lazy from checks.rules.rust.cargo import Diagnostic
+lazy from checks.rules.rust.cargo import CargoMetadata
+lazy from checks.rules.rust.rust_layers import Layers
 
 MANIFEST = "Cargo.toml"
 METADATA = "metadata.json"
 CORE_TARGET = "wasm32v1-none"
-UNLISTED = "cargo metadata failed"
 UNINSTALLED = "may not be installed"
 TOOLCHAINS = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
 CLIPPY_CONFIGS = FrozenList(("clippy.toml", ".clippy.toml"))
@@ -101,16 +123,7 @@ FLAGS = FrozenOrderedDict({
     "deny": "-D",
     "forbid": "-F",
 })
-REPORTED = FrozenList(("error", "warning"))
-ABORTING = "aborting due to"
-EMITTED = ("warning emitted", "warnings emitted")
 NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
-NO_LIBRARIES = Verdict("passed", "no libraries")
-UNDESCRIBED = Verdict(
-    "skipped",
-    "no libraries, as cargo metadata failed",
-    "make cargo metadata pass",
-)
 DECIDER = "rust-decisions"
 DECISIONS = "decisions.jsonl"
 SHELL_FILES = "shell-files.json"
@@ -118,9 +131,6 @@ PENDING = "shell-files-pending.json"
 NO_DECIDER = Verdict(
     "skipped", f"{DECIDER} not installed", f"install {DECIDER}"
 )
-NEXTEST = "nextest"
-PROPTEST = "PROPTEST_CASES"
-LIBRARY = "lib.rs"
 FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
 TEST_OUTCOMES = FrozenOrderedDict({
     "failure": "nextest:failure",
@@ -143,14 +153,7 @@ MISSING_TOOLS = FrozenOrderedDict({
     MACHETE: NO_MACHETE,
 })
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
-MUTATED = FrozenOrderedSet((0, 2, 3))
-MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
-
-
-@dataclass(frozen=True, slots=True)
-class Layers:
-    libraries: FrozenList[str] = field(default_factory=FrozenList)
-    problem: str | None = None
+PASSED = Verdict("passed")
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,15 +196,17 @@ def existing(context: Context, names: Sequence[str]) -> str | None:
     )
 
 
-def uninstalled(*programs: str) -> Verdict | None:
+def installed(*programs: str) -> None:
     environ = inherited()
-    return next(
-        (
-            required(MISSING_TOOLS, program)
-            for program in ("cargo", *programs)
-            if not present(program, environ)
-        ),
-        None,
+    _ = settled(
+        next(
+            (
+                required(MISSING_TOOLS, program)
+                for program in ("cargo", *programs)
+                if not present(program, environ)
+            ),
+            None,
+        )
     )
 
 
@@ -232,6 +237,10 @@ def metadata_path(context: Context) -> str:
     return Path(context.logs, METADATA).as_posix()
 
 
+def metadata_of(context: Context) -> CargoMetadata:
+    return read_metadata(logged_text(metadata_path(context)) or None)
+
+
 def described(context: Context) -> str | None:
     status = captured(
         (*cargo_of(context), "metadata", "--no-deps", "--format-version", "1"),
@@ -244,20 +253,10 @@ def described(context: Context) -> str | None:
     return Path(metadata_path(context)).read_bytes().decode()
 
 
-def layers(context: Context) -> Layers | Verdict:
-    missing = uninstalled()
-    if missing is not None:
-        return missing
-    text = described(context)
-    if text is None:
-        return Layers(problem=UNLISTED)
-    try:
-        outcome = rust_layers.run(text)
-    except DecodeError as error:
-        return Layers(problem=f"core-libraries: {error}")
-    if outcome.status:
-        return Layers(problem="\n".join(outcome.lines) or UNLISTED)
-    return Layers(FrozenList(outcome.lines))
+@stopping
+def layers(context: Context) -> Layers:
+    installed()
+    return rust_layers.layered(described(context))
 
 
 def project_files(context: Context) -> units.ProjectFiles | None:
@@ -342,72 +341,39 @@ def lints(context: Context) -> FrozenList[str]:
     return fragment_lints(manifest.get("lints", CargoLints()))
 
 
+def text_at(path: Path) -> str:
+    return read(path.parent.as_posix(), path.name) or ""
+
+
+def rewritten(target: Path, data: bytes) -> None:
+    if target.is_file() and target.read_bytes() == data:
+        return
+    handle, work = tempfile.mkstemp(
+        dir=target.parent, prefix=".", suffix=".toml"
+    )
+    with os.fdopen(handle, "wb") as written:
+        _ = written.write(data)
+    _ = Path(work).replace(target)
+
+
 def configured(context: Context, layer: str, folder: Path) -> None:
     standard = Path(context.standards, "rust", "clippy.toml")
     own = existing(context, CLIPPY_CONFIGS)
     base = Path(context.project, own) if own else standard
     config = rendered(
-        clippy_config(read(base.parent.as_posix(), base.name) or ""),
-        clippy_config(read(standard.parent.as_posix(), standard.name) or ""),
+        clippy_config(text_at(base)),
+        clippy_config(text_at(standard)),
         core=layer == "core",
     )
-    target = folder / "clippy.toml"
     folder.mkdir(parents=True, exist_ok=True)
-    if target.is_file() and target.read_bytes() == config.encode():
-        return
-    handle, work = tempfile.mkstemp(dir=folder, prefix=".", suffix=".toml")
-    with os.fdopen(handle, "wb") as written:
-        _ = written.write(config.encode())
-    _ = Path(work).replace(target)
-
-
-def primary(message: Diagnostic) -> DiagnosticSpan | None:
-    return next((span for span in message.spans if span.is_primary), None)
-
-
-def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
-    return FrozenList(
-        record
-        for record in cargo_records(text.splitlines())
-        if isinstance(record, CompilerMessage)
-    )
-
-
-def tally(message: Diagnostic) -> bool:
-    return message.message.startswith(ABORTING) or message.message.endswith(
-        EMITTED
-    )
-
-
-def clippy_finding(
-    message: Diagnostic, span: DiagnosticSpan, root: str
-) -> Finding:
-    rule = message.code.code if message.code else "rustc"
-    path = relative(span.file_name, root)
-    if Path(path).is_absolute() or path.startswith("../"):
-        return Finding(rule, message.message)
-    return Finding(rule, message.message, path, span.line_start)
-
-
-def clippy_findings(
-    context: Context, messages: Sequence[CompilerMessage]
-) -> FrozenList[Finding]:
-    root = Path(context.project).as_posix()
-    return FrozenList(
-        dict.fromkeys(
-            clippy_finding(message, span, root)
-            for record in messages
-            if (message := record.message).level in REPORTED
-            and (span := primary(message)) is not None
-        )
-    )
+    rewritten(folder / "clippy.toml", config.encode())
 
 
 def credited(
     context: Context, check: str, selected: Sequence[str]
 ) -> FrozenList[str]:
     try:
-        metadata = read_metadata(logged_text(metadata_path(context)) or None)
+        metadata = metadata_of(context)
     except DecodeError:
         return FrozenList()
     evidence = Evidence(
@@ -417,6 +383,7 @@ def credited(
     return passed(check, "1", evidence, selected, metadata)
 
 
+@stopping
 def linted(context: Context, selected: Sequence[str]) -> Verdict:
     folder = Path(context.logs, "lint")
     report = Path(context.logs, "lint.jsonl")
@@ -425,43 +392,38 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
         configured(context, "lint", folder)
     except DecodeError as error:
         return undecoded(context, "lint", error)
-    status = captured(
-        (
-            *cargo_of(context),
-            "clippy",
-            "--workspace",
-            "--keep-going",
-            "--all-targets",
-            "--message-format=json",
-            "--",
-            *flags,
+    status = started(
+        captured(
+            (
+                *cargo_of(context),
+                "clippy",
+                "--workspace",
+                "--keep-going",
+                "--all-targets",
+                "--message-format=json",
+                "--",
+                *flags,
+            ),
+            context.project,
+            str(report),
+            log_of(context, "lint"),
+            environment(CLIPPY_CONF_DIR=folder.as_posix()),
         ),
-        context.project,
-        str(report),
-        log_of(context, "lint"),
-        environment(CLIPPY_CONF_DIR=folder.as_posix()),
+        NO_CARGO,
     )
-    if status == NOT_STARTED:
-        return NO_CARGO
     try:
         messages = compiler_messages(logged_text(str(report)))
     except DecodeError as error:
         return undecoded(context, "lint", error)
     with Path(log_of(context, "lint")).open("ab") as log:
-        _ = log.write(
-            "".join(
-                dict.fromkeys(
-                    found.message.rendered or ""
-                    for found in messages
-                    if not tally(found.message)
-                )
-            ).encode()
-        )
-    found = clippy_findings(context, messages)
-    if status == 0:
-        return Verdict("passed", findings=found)
-    return Verdict(
-        "failed", findings=found, passed=credited(context, "lint", selected)
+        _ = log.write(rendered_messages(messages).encode())
+    found = clippy_findings(Path(context.project).as_posix(), messages)
+    return outcome_of(
+        context,
+        "lint",
+        Verdict("passed", findings=found),
+        selected,
+        completed=status == 0,
     )
 
 
@@ -482,6 +444,16 @@ def outcome_of(
     )
 
 
+def targeted(log: str, status: int) -> None:
+    fix = f"rustup target add {CORE_TARGET}"
+    if status and UNINSTALLED in logged_text(log):
+        with Path(log).open("ab") as written:
+            _ = written.write(f"{fix}\n".encode())
+        missing = f"the {CORE_TARGET} target {UNINSTALLED}"
+        raise StoppedError(Verdict("failed", missing, fix))
+
+
+@stopping
 def cored(
     libraries: Sequence[str], context: Context, selected: Sequence[str]
 ) -> Verdict:
@@ -493,37 +465,31 @@ def cored(
         return undecoded(context, "core", error)
     log = log_of(context, "core")
     messages = Path(context.logs, "core.jsonl")
-    status = captured(
-        (
-            *cargo_of(context),
-            "clippy",
-            "--keep-going",
-            "--lib",
-            "--target",
-            CORE_TARGET,
-            "--all-features",
-            "--message-format=json",
-            *(word for library in libraries for word in ("-p", library)),
-            "--",
-            "--cap-lints",
-            "warn",
+    status = started(
+        captured(
+            (
+                *cargo_of(context),
+                "clippy",
+                "--keep-going",
+                "--lib",
+                "--target",
+                CORE_TARGET,
+                "--all-features",
+                "--message-format=json",
+                *(word for library in libraries for word in ("-p", library)),
+                "--",
+                "--cap-lints",
+                "warn",
+            ),
+            context.project,
+            str(messages),
+            log,
+            environment(CLIPPY_CONF_DIR=folder.as_posix()),
         ),
-        context.project,
-        str(messages),
-        log,
-        environment(CLIPPY_CONF_DIR=folder.as_posix()),
+        NO_CARGO,
     )
-    if status == NOT_STARTED:
-        return NO_CARGO
-    fix = f"rustup target add {CORE_TARGET}"
-    if status and UNINSTALLED in logged_text(log):
-        with Path(log).open("ab") as written:
-            _ = written.write(f"{fix}\n".encode())
-        return Verdict("failed", f"the {CORE_TARGET} target {UNINSTALLED}", fix)
-    taken = context.snapshot
-    tracked = FrozenList(
-        entry.path for entry in (project(taken) if taken else ())
-    )
+    targeted(log, status)
+    tracked = listed(context.snapshot, ("*",))
     checked = ruled(
         context,
         "core",
@@ -616,7 +582,7 @@ def remeasured(context: Context, since: Trees | None) -> int:
     kept = cached(stamped, since)
     if kept is not None:
         return kept
-    metadata = read_metadata(logged_text(metadata_path(context)) or None)
+    metadata = metadata_of(context)
     status = captured(
         (DECIDER, *rust_shell.targets(metadata)),
         context.project,
@@ -646,28 +612,25 @@ def shell_measured(context: Context) -> rust_shell.Measured:
     )
 
 
+@stopping
 def decided(
     context: Context, check: str, rule: Callable[[], Outcome]
 ) -> Verdict:
     since = began(context)
-    if drifted(context, since):
-        return changed(context, check)
+    unchanged(context, check, drift=drifted(context, since))
     try:
         status = measure(context, check, since)
     except DecodeError as error:
         return undecoded(context, check, error)
-    if status:
-        return Verdict("failed")
+    succeeded(status, FAILED)
     checked = ruled(context, check, rule)
-    if moved(context, since):
-        return changed(context, check)
+    unchanged(context, check, drift=moved(context, since))
     return checked
 
 
+@stopping
 def shell(context: Context, selected: Sequence[str]) -> Verdict:
-    missing = uninstalled(DECIDER)
-    if missing is not None:
-        return missing
+    installed(DECIDER)
     pending = Path(context.logs, PENDING)
     pending.unlink(missing_ok=True)
     checked = decided(
@@ -686,10 +649,9 @@ def shell(context: Context, selected: Sequence[str]) -> Verdict:
     return outcome_of(context, "shell", checked, selected, completed=True)
 
 
+@stopping
 def shell_share(context: Context, _: Sequence[str]) -> Verdict:
-    missing = uninstalled(DECIDER)
-    if missing is not None:
-        return missing
+    installed(DECIDER)
     return decided(
         context,
         "shell-share",
@@ -702,12 +664,10 @@ def shell_share(context: Context, _: Sequence[str]) -> Verdict:
 def proptest_cases(
     context: Context, *, release: bool
 ) -> FrozenOrderedDict[str, str]:
-    if release:
-        return FrozenOrderedDict({PROPTEST: "1024"})
     config = Path(context.project, ".cargo", "config.toml")
-    if config.is_file() and PROPTEST.encode() in config.read_bytes():
-        return FrozenOrderedDict()
-    return FrozenOrderedDict({PROPTEST: "16"})
+    return cargo_commands.proptest_cases(
+        config.read_bytes() if config.is_file() else b"", release=release
+    )
 
 
 def nextest_settings(context: Context, junit: Path) -> Path:
@@ -724,13 +684,6 @@ def nextest_settings(context: Context, junit: Path) -> Path:
         ).encode()
     )
     return config
-
-
-def package_filter(selected: Sequence[str]) -> FrozenList[str]:
-    if not selected:
-        return FrozenList()
-    expression = " | ".join(f"package(={name})" for name in selected)
-    return FrozenList(("-E", expression))
 
 
 def first_outcome(case: XmlElement) -> XmlElement | None:
@@ -765,7 +718,7 @@ def test_run(text: str) -> TestRun:
 
 def listed_flaky(
     context: Context, check: str, config: Path, globs: Sequence[str]
-) -> Verdict | None:
+) -> Verdict:
     reports = FrozenList(
         (glob, Path(context.logs, f"flaky-{index}.json"))
         for index, glob in enumerate(globs)
@@ -796,6 +749,12 @@ def listed_flaky(
     return ruled(context, check, partial(flaked, context, check, reports))
 
 
+def flaky_checked(
+    context: Context, check: str, config: Path, globs: Sequence[str]
+) -> Verdict:
+    return listed_flaky(context, check, config, globs) if globs else PASSED
+
+
 def flaked(
     context: Context, check: str, reports: Sequence[tuple[str, Path]]
 ) -> Outcome:
@@ -815,6 +774,33 @@ def retried(context: Context, check: str, run: TestRun) -> bool:
     )
 
 
+def junit_run(context: Context, check: str, junit: Path) -> TestRun | Verdict:
+    try:
+        return (
+            test_run(logged_text(str(junit))) if junit.is_file() else TestRun()
+        )
+    except DecodeError as error:
+        return undecoded(context, check, error)
+
+
+def unpassed(
+    context: Context,
+    check: str,
+    selected: Sequence[str],
+    run: TestRun,
+    status: int,
+) -> None:
+    if status:
+        raise StoppedError(
+            Verdict(
+                "failed",
+                findings=run.findings,
+                passed=credited(context, check, selected),
+            )
+        )
+
+
+@stopping
 def nextested(
     context: Context, check: str, selected: Sequence[str], *, release: bool
 ) -> Verdict:
@@ -827,65 +813,34 @@ def nextested(
         config = nextest_settings(context, junit)
     except DecodeError as error:
         return undecoded(context, check, error)
-    status = appended(
-        (
-            *cargo_of(context),
-            "nextest",
-            "run",
-            "--workspace",
-            *package_filter(selected),
-            "--no-fail-fast",
-            "--no-tests=warn",
-            "--hide-progress-bar",
-            "--status-level",
-            "pass",
-            "--tool-config-file",
-            f"standards:{config.as_posix()}",
-            "--final-status-level",
-            "flaky",
-            *(("--run-ignored", "all") if release else ()),
+    status = started(
+        appended(
+            cargo_commands.nextest_argv(
+                cargo_of(context), selected, config.as_posix(), release=release
+            ),
+            context.project,
+            log_of(context, check),
+            environment(**proptest_cases(context, release=release)),
         ),
-        context.project,
-        log_of(context, check),
-        environment(**proptest_cases(context, release=release)),
+        NO_CARGO,
     )
-    if status == NOT_STARTED:
-        return NO_CARGO
-    try:
-        run = (
-            test_run(logged_text(str(junit))) if junit.is_file() else TestRun()
-        )
-    except DecodeError as error:
-        return undecoded(context, check, error)
-    if status:
-        return Verdict(
-            "failed",
-            findings=run.findings,
-            passed=credited(context, check, selected),
-        )
-    stale = listed_flaky(context, check, config, globs) if globs else None
-    if stale is not None and stale.status != "passed":
-        return replace(stale, findings=run.findings + stale.findings)
-    status = "flaky" if retried(context, check, run) else "passed"
-    return Verdict(status, findings=run.findings)
+    run = settled(junit_run(context, check, junit))
+    unpassed(context, check, selected, run, status)
+    stale = flaky_checked(context, check, config, globs)
+    return nextest_verdict(
+        run.findings, stale, retried=retried(context, check, run)
+    )
 
 
+@stopping
 def cargo_tested(context: Context, check: str, *, release: bool) -> Verdict:
     status = appended(
-        (
-            *cargo_of(context),
-            "test",
-            "--workspace",
-            "--quiet",
-            *(("--no-fail-fast", "--", "--include-ignored") if release else ()),
-        ),
+        cargo_commands.cargo_test_argv(cargo_of(context), release=release),
         context.project,
         log_of(context, check),
         environment(**proptest_cases(context, release=release)),
     )
-    if status == NOT_STARTED:
-        return NO_CARGO
-    return Verdict("passed" if status == 0 else "failed")
+    return exited(status, NO_CARGO)
 
 
 def tested(
@@ -901,6 +856,7 @@ def tested(
     return cargo_tested(context, check, release=release)
 
 
+@stopping
 def doctested(context: Context, _: Sequence[str]) -> Verdict:
     status = appended(
         (*cargo_of(context), "test", "--doc", "--quiet"),
@@ -908,9 +864,7 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
         log_of(context, "doctest"),
         environment(**proptest_cases(context, release=True)),
     )
-    if status == NOT_STARTED:
-        return NO_CARGO
-    return Verdict("passed" if status == 0 else "failed")
+    return exited(status, NO_CARGO)
 
 
 def runner_version(runner: str, context: Context) -> str:
@@ -924,14 +878,14 @@ def children_of(folder: Path) -> FrozenList[Path]:
         return FrozenList()
 
 
+def subfolders(child: Path) -> FrozenList[Path]:
+    return FrozenList() if child.is_symlink() else children_of(child)
+
+
 def holds_library(child: Path, *, sourced: bool) -> bool:
-    inner = sourced or child.name == "src"
-    return (sourced and child.name == LIBRARY) or (
-        child.is_dir()
-        and not child.is_symlink()
-        and any(
-            holds_library(found, sourced=inner) for found in children_of(child)
-        )
+    inner = sources_below(child.name, sourced=sourced)
+    return library_file(child.name, sourced=sourced) or any(
+        holds_library(found, sourced=inner) for found in subfolders(child)
     )
 
 
@@ -962,12 +916,16 @@ def tests(context: Context) -> FrozenList[Unit]:
             partial(tested, runner, "test-release", release=True),
             version=version,
         ),
-        *(
-            (Unit("doctest", "release", "project", doctested),)
-            if runner == NEXTEST and has_library(context)
-            else ()
-        ),
+        *doctests(context, runner),
     ))
+
+
+def doctests(context: Context, runner: str) -> FrozenList[Unit]:
+    return FrozenList(
+        (Unit("doctest", "release", "project", doctested),)
+        if runner == NEXTEST and has_library(context)
+        else ()
+    )
 
 
 def unstarted(log: str) -> Verdict:
@@ -975,54 +933,77 @@ def unstarted(log: str) -> Verdict:
     return Verdict("failed", error or None)
 
 
+def ran(status: int, log: str) -> int:
+    if status == NOT_STARTED:
+        raise StoppedError(unstarted(log))
+    return status
+
+
 def mutation_options(context: Context) -> FrozenList[str]:
     if Path(context.project, ".cargo", "mutants.toml").exists():
         return FrozenList()
-    manifest = read(context.project, MANIFEST) or ""
-    return FrozenList((
-        "--config",
+    return cargo_commands.mutation_options(
         Path(context.standards, "rust", "mutants.toml").as_posix(),
-        *(() if MUTANTS_PROFILE.search(manifest) else ("--profile", "test")),
-    ))
+        read(context.project, MANIFEST),
+    )
 
 
-def shell_exclusions(context: Context) -> FrozenList[str] | None:
+def shell_files(context: Context) -> Path:
     found = Path(context.logs, SHELL_FILES)
     if not found.is_file() and present(DECIDER, inherited()):
         _ = shell(context, FrozenList())
-    if not found.is_file():
-        return FrozenList()
-    try:
-        return FrozenList(decode_json(logged_text(str(found)), Sequence[str]))
-    except DecodeError:
-        return None
+    return found
 
 
+def shell_exclusions(context: Context) -> FrozenList[str] | None:
+    found = shell_files(context)
+    return rust_shell.exclusions(
+        logged_text(str(found)) if found.is_file() else None
+    )
+
+
+def mutation_outcome(
+    context: Context, report: Path, eligible: Path, excluded: Sequence[str]
+) -> Outcome:
+    root = context.project
+    return mutation_run(
+        MutantsRun(
+            read(root, (report / "mutants.json").as_posix()) or "",
+            read(root, (report / "outcomes.json").as_posix()),
+            read(root, eligible.as_posix()),
+        ),
+        excluded,
+        exceptions_at(root),
+    )
+
+
+@stopping
 def mutants_run(
     context: Context, options: Sequence[str], excluded: Sequence[str]
 ) -> Verdict:
     log = log_of(context, "mutation")
     output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
     environ = environment(**{PROPTEST: "32"})
-    status = appended(
-        (
-            *cargo_of(context),
-            "mutants",
-            *options,
-            "--output",
-            output.as_posix(),
+    status = ran(
+        appended(
+            (
+                *cargo_of(context),
+                "mutants",
+                *options,
+                "--output",
+                output.as_posix(),
+            ),
+            context.project,
+            log,
+            environ,
         ),
-        context.project,
         log,
-        environ,
     )
-    if status == NOT_STARTED:
-        return unstarted(log)
     eligible = output / "eligible.json"
     report = output / "mutants.out"
-    if (
-        status not in MUTATED
-        or captured(
+    ensured(FAILED, condition=status in MUTATED)
+    succeeded(
+        captured(
             (
                 *cargo_of(context),
                 "mutants",
@@ -1035,59 +1016,41 @@ def mutants_run(
             str(eligible),
             log,
             environ,
-        )
-        or not (report / "mutants.json").is_file()
-    ):
-        return Verdict("failed")
+        ),
+        FAILED,
+    )
+    ensured(FAILED, condition=(report / "mutants.json").is_file())
     return ruled(
         context,
         "mutation",
-        lambda: mutation_run(
-            MutantsRun(
-                read(context.project, (report / "mutants.json").as_posix())
-                or "",
-                read(context.project, (report / "outcomes.json").as_posix()),
-                read(context.project, eligible.as_posix()),
-            ),
-            excluded,
-            exceptions_at(context.project),
-        ),
+        partial(mutation_outcome, context, report, eligible, excluded),
     )
 
 
+@stopping
 def mutated(context: Context, _: Sequence[str]) -> Verdict:
-    missing = uninstalled(MUTANTS)
-    if missing is not None:
-        return missing
-    excluded = shell_exclusions(context)
-    if excluded is None:
-        return UNREAD_SHELL
+    installed(MUTANTS)
+    excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
     except DecodeError as error:
         return undecoded(context, "mutation", error)
     tester = present(f"cargo-{NEXTEST}", inherited())
     return mutants_run(
-        context,
-        (
-            *options,
-            *(("--test-tool", NEXTEST) if tester else ()),
-            *(word for path in excluded for word in ("--exclude", path)),
-        ),
-        excluded,
+        context, mutants_flags(options, excluded, nextest=tester), excluded
     )
 
 
+@stopping
 def unused_dependencies(context: Context, _: Sequence[str]) -> Verdict:
-    missing = uninstalled(MACHETE)
-    if missing is not None:
-        return missing
+    installed(MACHETE)
     log = log_of(context, "unused-dependencies")
-    status = appended(
-        (*cargo_of(context), "machete"), context.project, log, inherited()
+    status = ran(
+        appended(
+            (*cargo_of(context), "machete"), context.project, log, inherited()
+        ),
+        log,
     )
-    if status == NOT_STARTED:
-        return unstarted(log)
     return Verdict("passed" if status == 0 else "failed")
 
 
@@ -1113,32 +1076,14 @@ def releases(context: Context) -> FrozenList[Unit]:
 
 
 def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
-    if isinstance(layered, Verdict):
-        return FrozenList(
-            Unit(check, "commit", "packages", layered)
-            for check in ("core", "api")
-        )
-    if layered.problem is not None:
-        return FrozenList((
-            Unit(
-                "core", "commit", "packages", Verdict("failed", layered.problem)
-            ),
-            Unit("api", "commit", "packages", UNDESCRIBED),
-        ))
-    if not layered.libraries:
-        return FrozenList((
-            Unit("core", "commit", "packages", NO_LIBRARIES),
-            Unit("api", "commit", "packages", NO_LIBRARIES),
-        ))
+    libraries = libraries_of(layered)
+    steps: FrozenOrderedDict[str, Step | Verdict] = FrozenOrderedDict({
+        "core": partial(cored, libraries),
+        "api": partial(apis, libraries),
+    })
     return FrozenList(
-        Unit(
-            check,
-            "commit",
-            "packages",
-            partial(step, layered.libraries),
-            packages=layered.libraries,
-        )
-        for check, step in (("core", cored), ("api", apis))
+        Unit(check, "commit", "packages", run, packages=libraries)
+        for check, run in (steps | library_verdicts(layered)).items()
     )
 
 

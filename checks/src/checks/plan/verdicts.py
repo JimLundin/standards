@@ -40,6 +40,11 @@ def succeeded(status: int, failure: Verdict) -> None:
         raise StoppedError(failure)
 
 
+def ensured(failure: Verdict, *, condition: bool) -> None:
+    if not condition:
+        raise StoppedError(failure)
+
+
 def exited(
     status: int, missing: Verdict, findings: Sequence[Finding] = ()
 ) -> Verdict:
