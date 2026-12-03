@@ -23,6 +23,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import required
+from checks.gates.shared import CHANGED
 from checks.rules.typescript.knip import KnipFields
 from tests.helpers import STANDARDS, entry
 from tests.test_lib import git
@@ -105,10 +106,15 @@ class Fixtures:
         return self.run(tier, self.project(tree, files), *flags)
 
     def run(self, tier: str, project: Path, *flags: str) -> Checked:
+        """Runs the bash gate and, unless it only verified recorded passes,
+        holds the Python gate to it on the same tree. A verifying run has no
+        problems to compare, and a Python run there would record a pass the
+        next verification of the tree could reuse."""
         done = self.done(tier, project, *flags)
         found = checked(done.returncode, done.stdout)
-        self.compare_static(project, found)
-        self.compare_tested(project, found)
+        if "--verify" not in flags:
+            self.compare_static(project, found)
+            self.compare_tested(project, found)
         return found
 
     def compare_static(self, project: Path, found: Checked) -> None:
@@ -2979,7 +2985,7 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         newline="\n",
     )
     wrapper.chmod(0o755)
-    flags = ("--checks=api,shell,shell-share,entry",)
+    flags = (f"--checks={','.join(MEASURES)}",)
     with monkeypatch.context() as context:
         context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
         context.setenv("FIXTURE_MEASURE", compiler)
@@ -2987,15 +2993,30 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
             "FIXTURE_LATE_SOURCE",
             required(UNDATA, "packages/core/src/callback.ts"),
         )
-        _ = gate.run("commit", project, *flags)
+        # The tree changes during this run, so the Python gate, run after
+        # it, would measure another tree: it is held to the guard below.
+        _ = gate.done("commit", project, *flags)
     assert (project / added).is_file()
     verified = gate.run("step", project, *flags, "--verify")
-    for unit in ("api", "shell", "shell-share", "entry"):
+    for unit in MEASURES:
         verdict = required(verified.units, unit)
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert "no recorded pass" in verdict.summary
     rerun = gate.run("commit", project, "--checks=api")
     assert added in required(rerun.units, "api").findings
+    (project / added).unlink()
+    with monkeypatch.context() as context:
+        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+        context.setenv("FIXTURE_MEASURE", compiler)
+        context.setenv(
+            "FIXTURE_LATE_SOURCE",
+            required(UNDATA, "packages/core/src/callback.ts"),
+        )
+        gated = gate.all_gated(project, "commit", MEASURES)
+    for unit in MEASURES:
+        python = required(gated, unit)
+        assert python.status == "failed", (unit, python)
+        assert CHANGED in python.log, (unit, python)
 
 
 def repin(project: Path, package: str, version: str) -> None:

@@ -1338,6 +1338,11 @@ def test_the_tests_report_the_failures_in_vitest_json(
     monkeypatch.setenv("VITEST_STATUS", "0")
     monkeypatch.setenv("VITEST_REPORT", '{"testResults": []}')
     assert ran(context(npx), check, FrozenList()) == Verdict("passed")
+    monkeypatch.setenv("VITEST_REPORT", VITEST_REPORT.replace("{root}", root))
+    _ = ran(context(npx), check, FrozenList())
+    monkeypatch.setenv("VITEST_STATUS", "1")
+    monkeypatch.setenv("VITEST_REPORT", "")
+    assert ran(context(npx), check, FrozenList()) == Verdict("failed")
 
 
 @pytest.mark.parametrize("kept", ["vitest.config.mts", "vite.config.ts"])
