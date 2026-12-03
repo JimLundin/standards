@@ -136,7 +136,7 @@ exhaustive = true
 [tool.basedpyright]
 typeCheckingMode = "all"
 
-# Plain pytest runs the fast profile; check.sh full overrides both options.
+# Plain pytest runs the fast profile; the gate's full run overrides both options.
 [tool.pytest]
 strict = true
 testpaths = ["tests"]

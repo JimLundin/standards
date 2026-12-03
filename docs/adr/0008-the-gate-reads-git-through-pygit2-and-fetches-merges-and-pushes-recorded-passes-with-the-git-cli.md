@@ -81,3 +81,8 @@ Both records are plain data in `base/git_index` of ADR 0007, so the plan and the
 - The timing is not from conductor. If conductor's checkout is much larger than 20,000 files, the number to check is the 0.11 s for a listing and tree id.
 - The `mode` step reads blobs only for `100644` entries. `mode_scan` greps every tracked file today, and the result is the same because the rule reports only `100644` files.
 - pygit2 is a compiled wheel with no pure-Python fallback. A platform without a `cp315` wheel would need libgit2 and a compiler, where dulwich would install anywhere.
+
+## Amendment, #274
+
+The bash gate went in #274 with `lib.sh`, so `checks units` and `checks mode` are gone and nothing reads a listing file that bash wrote. `parse_record` and the text `listing` stay in `base/git_index`, because the `doc-links` rule reads the listing the gate writes for it.
+

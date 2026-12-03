@@ -1,4 +1,4 @@
-# typescript/check.sh on the fixture workspaces, whose npm install needs Node
+# The TypeScript gate on the fixture workspaces, whose npm install needs Node
 # and the network, so it stays out of commit.
 [[suite]]
 name = "typescript-fixtures"

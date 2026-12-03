@@ -162,3 +162,8 @@ Every module, its destination and the modules of `checks` it imports today:
 - `attribution` in `rules/rust` and not in `plan`. It would fit `plan` only if its `ANSI` pattern moved to another module.
 - `tool_config` splits per language after #300. Leaving it whole is less work, and no contract fails either way.
 - The tests stay flat instead of mirroring the packages.
+
+## Amendment, #274
+
+The bash gate went in #274, ahead of #300. `base/shell_data`, the `shell-project` and `shell-fields` commands and `commands.py` went with it, since nothing but the bash gate called the rule commands. The two contracts are shortened as the decision above says #300 would: the last layer of the first is `plan : rules : base`, and the second is `plan`, `rules`, `base`. `cli.py` keeps `gate`, `verify-plan github` and `typescript-tools`. What #300 still removes is the argv shape the rules keep: `Request`, `Inputs.texts` and the option and operand helpers in `values`.
+

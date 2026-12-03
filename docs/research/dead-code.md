@@ -4,7 +4,7 @@ Question: which tools can find unused functions, methods, fields, variants, expo
 
 ## Python
 
-Vulture 2.16 (released 2026-03-25) reads only the paths it's given, and it matches names across the whole program, ignoring scopes ([README](https://github.com/jendrikseipp/vulture)). Today `python/check.sh` passes it every tracked `.py` file, so a use in a test counts.
+Vulture 2.16 (released 2026-03-25) reads only the paths it's given, and it matches names across the whole program, ignoring scopes ([README](https://github.com/jendrikseipp/vulture)). When this was written, the bash gate (`python/check.sh`, since replaced by `checks gate python`) passed it every tracked `.py` file, so a use in a test counted.
 
 The fix is a second pass over the files outside the tests. That pass reports anything only tests use, and the current pass still catches dead helpers inside the tests. Framework entry points go in a whitelist file or `--ignore-decorators`.
 
