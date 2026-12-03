@@ -377,6 +377,39 @@ def test_verify_plan_rejects_errors_even_when_units_are_missing(
     )
 
 
+def test_an_unreachable_origin_fails_the_verify_plan_with_gits_diagnostic(
+    workspace: Workspace,
+) -> None:
+    missing = workspace.root / "missing.git"
+    _ = git(workspace.project, "remote", "set-url", "origin", str(missing))
+    run = workspace.run("commit", "--verify-plan")
+    assert run.status == 2
+    assert verification(run) == VerificationPlan(
+        status="error", missing=[], checks=[], suites=[]
+    )
+    assert "could not fetch recorded passes: the fetch `git fetch" in run.errors
+    assert "does not appear to be a git repository" in run.errors
+    assert "could not fetch recorded passes: the probe `git ls-remote" in (
+        run.errors
+    )
+    assert workspace.runs() == 0
+
+
+def test_an_unreachable_origin_warns_and_the_run_goes_on(
+    workspace: Workspace,
+) -> None:
+    missing = workspace.root / "missing.git"
+    _ = git(workspace.project, "remote", "set-url", "origin", str(missing))
+    run = workspace.run("commit", only_present=True)
+    assert outcome(run, "present") == ("ok",)
+    assert (
+        "warning: could not fetch recorded passes: the fetch `git fetch"
+        in run.errors
+    )
+    assert "does not appear to be a git repository" in run.errors
+    assert not any("could not fetch" in line for line in run.lines)
+
+
 def verification(run: Run) -> VerificationPlan:
     return decode_json("\n".join(run.lines), VerificationPlan)
 

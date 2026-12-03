@@ -519,12 +519,14 @@ begin() {
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	if [ -n "${STANDARDS_PASSES_FETCHED:-}" ]; then
-		:
-	elif [ -n "$verify_plan" ]; then
-		checks notes fetch --if-present || { echo "could not fetch recorded passes" >&2; exit 2; }
-	else
-		checks notes fetch
+	# A failed fetch names the Git operation and prints Git's diagnostic. It
+	# stops a verify plan, which needs every recorded pass, and is a warning
+	# otherwise.
+	local fetched
+	if [ -z "${STANDARDS_PASSES_FETCHED:-}" ] && ! fetched=$(checks notes fetch --if-present); then
+		fetched=${fetched:-could not fetch recorded passes}
+		[ -z "$verify_plan" ] || { printf '%s\n' "$fetched" >&2; exit 2; }
+		printf 'warning: %s\n' "$fetched" >&2
 	fi
 	remembered
 	# Step and release say what they will run, and stop here when a tool is
