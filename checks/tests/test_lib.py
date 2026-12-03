@@ -1547,6 +1547,201 @@ def test_rust_shell_checks_record_no_pass_on_failed_or_changed_measurement(
     assert not workspace.pushed()
 
 
+PROVEN_CARGO = """\
+#!/bin/bash
+case "$*" in
+*-V*) echo "cargo fixture" ;;
+*"nextest --version"*) echo "cargo-nextest ${NEXTEST_PIN}" ;;
+*"mutants --version"*) echo "cargo-mutants ${MUTANTS_PIN}" ;;
+*mutants*) echo mutated >>"$MARKER" ;;
+*"nextest run"*)
+    echo tested >>"$MARKER"
+    [ "$TEST_RESULT" = pass ] || exit 1
+    echo " PASS [ 0.010s] fixture tested"
+    echo " Summary [ 0.010s] 1 test run: 1 passed, 0 skipped"
+    ;;
+*metadata*)
+    printf '{"workspace_root":"%s","packages":[{"name":"fixture",' "$PWD"
+    printf '"id":"fixture","manifest_path":"%s/Cargo.toml",' "$PWD"
+    printf '"targets":[{"name":"fixture","src_path":"%s/src/main.rs",' "$PWD"
+    printf '"kind":["bin"]}],"metadata":{"standards":{"layer":"shell"}}}]}\\n'
+    ;;
+*clippy*) echo "Finished" ;;
+*) echo "cargo fixture" ;;
+esac
+"""
+
+
+def gate_without_tools(script: str, *absent: str) -> str:
+    return f"""\
+absent=({join(absent)})
+# A folder holding an absent tool gives way to links to its other programs.
+shadow="$ROOT/shadow"
+shadowed=
+kept=
+IFS=: read -r -a entries <<<"$PATH"
+for entry in "${{entries[@]}}"; do
+	hidden=
+	for tool in "${{absent[@]}}"; do
+		[ ! -e "$entry/$tool" ] || hidden=1
+	done
+	if [ -z "$hidden" ]; then
+		kept+=":$entry"
+		continue
+	fi
+	if [ -z "$shadowed" ]; then
+		mkdir -p "$shadow"
+		kept+=":$shadow"
+		shadowed=1
+	fi
+	for program in "$entry"/*; do
+		name=${{program##*/}}
+		for tool in "${{absent[@]}}"; do
+			[ "$name" != "$tool" ] || continue 2
+		done
+		[ -e "$shadow/$name" ] || ln -s "$program" "$shadow/$name"
+	done
+done
+PATH="$ROOT/bin${{TOOLS:+:$TOOLS}}$kept"
+exec bash "$STANDARDS/{script}" "$@"
+"""
+
+
+def proven_gate(workspace: Workspace) -> FrozenList[str]:
+    bin_dir = workspace.root / "bin"
+    tools = workspace.root / "tools"
+    for folder in (bin_dir, tools):
+        folder.mkdir()
+    for path, text in (
+        (bin_dir / "cargo", PROVEN_CARGO),
+        (bin_dir / "rustc", "#!/bin/bash\necho rustc fixture\n"),
+        (tools / "rust-decisions", RUST_DECISIONS_STUB),
+    ):
+        _ = path.write_text(text)
+        path.chmod(0o755)
+    (tools / "cargo-nextest").symlink_to(bin_dir / "cargo")
+    _ = (workspace.root / "driver.sh").write_text(
+        gate_without_tools(
+            "rust/check.sh", "cargo-nextest", "rust-decisions", "sccache"
+        )
+    )
+    (workspace.project / "checks.toml").unlink()
+    write(
+        workspace.project,
+        {"Cargo.toml": RUST_MANIFEST, "src/main.rs": "fn main() {}\n"},
+    )
+    _ = git(workspace.project, "add", "-A")
+    _ = git(workspace.project, "commit", "-q", "-m", "crate")
+    pins = pins_of((STANDARDS / "tools.env").read_text())
+    return FrozenList((
+        LOCAL_TIERS,
+        f"NEXTEST_PIN={required(pins, 'NEXTEST')}",
+        f"RUST_DECISIONS_PIN={required(pins, 'RUST_DECISIONS')}",
+        f"MUTANTS_PIN={required(pins, 'CARGO_MUTANTS')}",
+    ))
+
+
+def test_a_runner_without_the_check_tools_verifies_their_recorded_passes(
+    workspace: Workspace,
+) -> None:
+    settings = proven_gate(workspace)
+    tools = f"TOOLS={workspace.root / 'tools'}"
+    failed = workspace.run(
+        "step", more=(*settings, tools, "TEST_RESULT=failed")
+    )
+    assert failed.status == 1, (failed.lines, failed.errors)
+    (tested,) = outcome(failed, "test")
+    assert tested.startswith("FAIL")
+
+    missing = workspace.run("step", "--verify-plan", more=settings)
+    assert missing.status == 1, missing.errors
+    plan = verification(missing)
+    assert (plan.checks, plan.suites) == (["test"], [])
+    (unit,) = plan.missing
+    assert (unit.scope, unit.unit) == ("fixture", "test")
+
+    selected = workspace.run(
+        "step", "--checks=test", more=(*settings, tools, "TEST_RESULT=pass")
+    )
+    assert selected.status == 0, (selected.lines, selected.errors)
+    assert outcome(selected, "test") == (
+        "ok 1 passed; slowest tests: 0.010s fixture tested",
+    )
+
+    proven = workspace.run("step", "--verify-plan", more=settings)
+    assert proven.status == 0, proven.errors
+    assert verification(proven) == VerificationPlan(
+        status="proven", missing=[], checks=[], suites=[]
+    )
+    assert "no recorded pass" not in proven.errors
+    assert (workspace.root / "marker").read_text().count("tested") == 2
+
+
+def test_a_runner_without_nextest_cannot_run_the_tests(
+    workspace: Workspace,
+) -> None:
+    settings = proven_gate(workspace)
+    run = workspace.run(
+        "step", "--checks=test", more=(*settings, "TEST_RESULT=pass")
+    )
+    pin = required(pins_of((STANDARDS / "tools.env").read_text()), "NEXTEST")
+    install = f"cargo install --locked cargo-nextest@{pin}"
+    assert run.status == 2
+    assert planned(run, "test") == (
+        f"FAIL cargo-nextest not installed; fix: run {install}, as step skips no unit",
+    )
+    assert workspace.runs() == 0
+
+
+def test_a_runner_without_nextest_cannot_run_the_mutants(
+    workspace: Workspace,
+) -> None:
+    settings = proven_gate(workspace)
+    mutants = workspace.root / "mutants"
+    mutants.mkdir()
+    (mutants / "cargo-mutants").symlink_to(workspace.root / "bin" / "cargo")
+    run = workspace.run(
+        "release",
+        "--checks=mutation",
+        more=(*settings, f"TOOLS={mutants}", "TEST_RESULT=pass"),
+    )
+    pin = required(pins_of((STANDARDS / "tools.env").read_text()), "NEXTEST")
+    install = f"cargo install --locked cargo-nextest@{pin}"
+    assert run.status == 2, (run.lines, run.errors)
+    assert planned(run, "mutation") == (
+        f"FAIL cargo-nextest not installed; fix: run {install}, as release skips no unit",
+    )
+    assert workspace.runs() == 0
+
+
+def test_rust_verification_needs_its_toolchain(workspace: Workspace) -> None:
+    (workspace.root / "bin").mkdir()
+    _ = (workspace.root / "driver.sh").write_text(
+        gate_without_tools("rust/check.sh", "cargo")
+    )
+    run = workspace.run("commit", "--verify-plan")
+    assert run.status == 2, (run.lines, run.errors)
+    assert verification(run) == VerificationPlan(
+        status="error", missing=[], checks=[], suites=[]
+    )
+    assert "cargo metadata failed" in run.errors
+
+
+def test_typescript_verification_needs_its_node_toolchain(
+    workspace: Workspace,
+) -> None:
+    (workspace.root / "bin").mkdir()
+    _ = (workspace.root / "driver.sh").write_text(
+        gate_without_tools("typescript/check.sh", "node")
+    )
+    run = workspace.run("commit", "--verify-plan")
+    assert run.status == 2
+    assert verification(run) == VerificationPlan(
+        status="error", missing=[], checks=[], suites=[]
+    )
+    assert "node not installed; fix: run nvm install " in run.errors
+
+
 def test_crate_cfg_test_in_tests_lets_an_unwrapping_helper_pass_lint(
     tmp_path: Path,
 ) -> None:

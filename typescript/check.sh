@@ -12,6 +12,13 @@ if [ "$(pwd -P)" = "$(cd "$standards" && pwd -P)" ]; then
 	own=1
 fi
 pinned NODE node "nvm install {}, or another way to put Node {} on PATH" node --version
+# Node is the toolchain of the keys, as cargo is Rust's: the source units
+# take their host from it, so verifying without it would miss the passes a
+# machine with it recorded.
+if [ -n "$verify" ] && ! command -v node >/dev/null; then
+	echo "node not installed; fix: ${install_of[node]} before verifying" >&2
+	exit 2
+fi
 pinned TS_MEASURE typescript-measure \
 	"npm ci --prefix $(native "$standards/measure") && npm install -g $(native "$standards/measure")" \
 	typescript-measure --version
@@ -113,7 +120,9 @@ if [ -f tsconfig.json ] &&
 fi
 
 scan_versions
-units "--toolchain=$(node --version 2>&1)" "${versions[@]}" \
+# The installed Node is at its pin, or `pinned` stopped the run, so the key
+# names the pin as `node --version` prints it.
+units "--toolchain=v${pins[NODE]}" "${versions[@]}" \
 	--project=exceptions,format,lint,types,unused,unused-tests,api,shell,shell-share,entry,test,test-release,mutation,duplication,volume \
 	"${format_scope[@]}" "${source_units[@]}" || {
 	finish

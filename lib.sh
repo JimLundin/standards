@@ -42,8 +42,8 @@ suite_commands=()
 declare -A keys=() recorded=() affected_packages=() lasted=() install_of=()
 # What a batch calls its scopes.
 noun=packages
-# The tool a unit needs to run, where its command is a function of the
-# script; any other unit needs its command.
+# The tools a unit needs to run, separated by spaces, where its command is
+# a function of the script; any other unit needs its command.
 declare -A tools_of=()
 
 native() {
@@ -139,13 +139,17 @@ tool_free() {
 	dry && [ -z "$plan" ]
 }
 
-# Whether the unit named second can run its tool, skipping it if not.
+# Whether the unit named second can run its tools, the words of the first,
+# skipping it at the first that isn't installed.
 needs() {
-	if tool_free || command -v "$1" >/dev/null; then
-		return 0
-	fi
-	skipped "$2" "$1 not installed" "${install_of[$1]:-install $1}"
-	return 1
+	local tool tools
+	tool_free && return 0
+	read -r -a tools <<<"$1"
+	for tool in "${tools[@]}"; do
+		command -v "$tool" >/dev/null && continue
+		skipped "$2" "$tool not installed" "${install_of[$tool]:-install $tool}"
+		return 1
+	done
 }
 
 span() {
