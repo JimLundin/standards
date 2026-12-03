@@ -1,15 +1,12 @@
 import sys
 from pathlib import Path
 
+from checks.plan.tools import cache_parts
 from checks.runtime.process import inherited
 
 
 def cache_root() -> Path:
-    variables = inherited()
-    if cache := variables.get("STANDARDS_CACHE"):
-        return Path(cache)
-    local = variables.get("LOCALAPPDATA")
-    if local and sys.platform == "win32":
-        return Path(local, "standards")
-    home = variables.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(home, "standards")
+    home = str(Path.home())
+    return Path(
+        *cache_parts(inherited(), home, windows=sys.platform == "win32")
+    )

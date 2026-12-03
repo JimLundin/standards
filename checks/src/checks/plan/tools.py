@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
@@ -53,4 +53,18 @@ def mismatch(tool: Tool, pins: Pins, found: str, source: str) -> str | None:
     return (
         f"{found} is not {tool.pin}={pin} from {source}; install it with:"
         f" {install}"
+    )
+
+
+def cache_parts(
+    variables: Mapping[str, str], home: str, *, windows: bool
+) -> FrozenList[str]:
+    if cache := variables.get("STANDARDS_CACHE"):
+        return FrozenList((cache,))
+    local = variables.get("LOCALAPPDATA")
+    if local and windows:
+        return FrozenList((local, "standards"))
+    xdg = variables.get("XDG_CACHE_HOME")
+    return FrozenList(
+        (xdg, "standards") if xdg else (home, ".cache", "standards")
     )

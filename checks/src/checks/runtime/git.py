@@ -128,16 +128,18 @@ def add_folder(repo: Repository, index: pygit2.Index, path: str) -> None:
     if commit is not None:
         index.add(pygit2.IndexEntry(path, commit, FileMode.COMMIT))
         return
-    for name in sorted(child.name for child in folder.iterdir()):
-        if name != ".git":
-            add_path(repo, index, f"{path}/{name}")
+    names = sorted(
+        child.name for child in folder.iterdir() if child.name != ".git"
+    )
+    for name in names:
+        add_path(repo, index, f"{path}/{name}")
 
 
 def add_path(repo: Repository, index: pygit2.Index, path: str) -> None:
     found = Path(repo.workdir, path)
     if repo.path_is_ignored(path):
         return
-    if found.is_dir() and not found.is_symlink():
+    if found.is_dir(follow_symlinks=False):
         add_folder(repo, index, path)
     else:
         index.add(path)

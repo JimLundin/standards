@@ -2,7 +2,15 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError
-from checks.plan.tools import Pins, Tool, at_pin, decode_pins, due, mismatch
+from checks.plan.tools import (
+    Pins,
+    Tool,
+    at_pin,
+    cache_parts,
+    decode_pins,
+    due,
+    mismatch,
+)
 from tests.helpers import assert_names_the_fix
 
 PINS = Pins(
@@ -63,3 +71,31 @@ def test_a_tool_is_due_from_its_tier_upward() -> None:
     assert due(declared, "commit") == FrozenList((NODE,))
     assert due(declared, "step") == FrozenList((NODE, step))
     assert due(declared, "release") == declared
+
+
+def test_the_standards_cache_wins_over_every_other_folder() -> None:
+    variables = {
+        "STANDARDS_CACHE": "/set",
+        "LOCALAPPDATA": "/local",
+        "XDG_CACHE_HOME": "/xdg",
+    }
+    assert cache_parts(variables, "/home", windows=True) == ("/set",)
+
+
+def test_windows_caches_under_the_local_app_data() -> None:
+    variables = {"LOCALAPPDATA": "/local", "XDG_CACHE_HOME": "/xdg"}
+    found = cache_parts(variables, "/home", windows=True)
+    assert found == ("/local", "standards")
+    assert cache_parts(variables, "/home", windows=False) == (
+        "/xdg",
+        "standards",
+    )
+
+
+def test_without_a_cache_variable_the_cache_is_in_the_home() -> None:
+    empty = {"STANDARDS_CACHE": "", "LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
+    expected = ("/home", ".cache", "standards")
+    assert cache_parts(empty, "/home", windows=True) == expected
+    assert cache_parts({"LOCALAPPDATA": "/local"}, "/home", windows=False) == (
+        expected
+    )

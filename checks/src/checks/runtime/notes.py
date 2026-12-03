@@ -59,21 +59,31 @@ def absent(repo: Repository) -> bool:
     return probe.returncode == REF_ABSENT
 
 
+def excused(
+    repo: Repository, failed: Failure, *, absent_ok: bool
+) -> Failure | None:
+    return None if absent_ok and absent(repo) else failed
+
+
 def fetch(repo: Repository, *, absent_ok: bool = False) -> Failure | None:
     if not has_origin(repo):
         return None
     failed = attempt(repo, "fetch", "fetch", "origin", REFSPEC)
-    if failed is None:
-        merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-        return attempt(repo, "notes merge", *merge)
-    return None if absent_ok and absent(repo) else failed
+    if failed is not None:
+        return excused(repo, failed, absent_ok=absent_ok)
+    merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
+    return attempt(repo, "notes merge", *merge)
+
+
+def pushed(repo: Repository, attempts: int) -> Failure | None:
+    failed = attempt(repo, "push", "push", "origin", REF)
+    if failed is None or attempts <= 1:
+        return failed
+    _ = fetch(repo)
+    return pushed(repo, attempts - 1)
 
 
 def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
     if not has_origin(repo):
         return None
-    failed = attempt(repo, "push", "push", "origin", REF)
-    if failed is None:
-        return None
-    _ = fetch(repo)
-    return push(repo, attempts - 1) if attempts > 1 else failed
+    return pushed(repo, attempts)
