@@ -657,9 +657,9 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
     bare = f"bare {unprovable} no reason given; {repair}"
     assert planned(VERIFY_PLAN, units[:1], proof).errors == ()
     assert planned(VERIFY_PLAN, units, proof).errors == (core, bare)
-    found = planned(replace(VERIFY_PLAN, ci=True), units, proof)
+    found = planned(replace(VERIFY_PLAN, strict=True), units, proof)
     assert found == Plan(errors=FrozenList((core, fork, bare)))
-    verified = planned(replace(VERIFY, ci=True), units, proof)
+    verified = planned(replace(VERIFY, strict=True), units, proof)
     assert verified.errors == ()
     assert FrozenList(told.status for told in results(verified)) == (
         "unproven",
@@ -667,7 +667,7 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
         "failed",
         "failed",
     )
-    unkeyed = planned(replace(VERIFY_PLAN, ci=True), units, passes({}))
+    unkeyed = planned(replace(VERIFY_PLAN, strict=True), units, passes({}))
     first, *rest = unkeyed.errors
     assert first.startswith("could not determine the key of . for lint")
     assert FrozenList(rest) == found.errors
@@ -696,7 +696,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
 
 def declared(verdict: Verdict, *, ci: bool) -> UnitResult:
     found = planned(
-        replace(VERIFY, ci=ci),
+        replace(VERIFY, strict=ci),
         (Unit("types", "commit", "project", verdict),),
         passes({}),
     )

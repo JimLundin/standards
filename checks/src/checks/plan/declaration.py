@@ -9,7 +9,7 @@ lazy from checks.base.sides import Language, Side
 lazy from checks.base.values import Finding
 lazy from checks.plan.results import Tier
 
-type Scope = Literal["project", "packages"]
+type Scope = Literal["project", "packages", "modules"]
 type Fingerprint = Callable[[Context], str | None]
 type Probe = Callable[[Context], bool]
 type Step = Callable[[Context, FrozenList[str]], Verdict]

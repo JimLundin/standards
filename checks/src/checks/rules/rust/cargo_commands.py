@@ -50,16 +50,6 @@ def nextest_argv(
     ))
 
 
-def cargo_test_argv(cargo: Sequence[str], *, release: bool) -> FrozenList[str]:
-    return FrozenList((
-        *cargo,
-        "test",
-        "--workspace",
-        "--quiet",
-        *(("--no-fail-fast", "--", "--include-ignored") if release else ()),
-    ))
-
-
 def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
     profiled = manifest is not None and MUTANTS_PROFILE.search(manifest)
     return FrozenList((
@@ -70,11 +60,12 @@ def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
 
 
 def mutants_flags(
-    options: Sequence[str], excluded: Sequence[str], *, nextest: bool
+    options: Sequence[str], excluded: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList((
         *options,
-        *(("--test-tool", NEXTEST) if nextest else ()),
+        "--test-tool",
+        NEXTEST,
         *(word for path in excluded for word in ("--exclude", path)),
     ))
 

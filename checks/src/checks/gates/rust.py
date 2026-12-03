@@ -147,8 +147,11 @@ NO_MUTANTS = Verdict(
 NO_MACHETE = Verdict(
     "skipped", f"{MACHETE} not installed", f"install {MACHETE}"
 )
+TESTER = f"cargo-{NEXTEST}"
+NO_NEXTEST = Verdict("skipped", f"{TESTER} not installed", f"install {TESTER}")
 MISSING_TOOLS = FrozenOrderedDict({
     "cargo": NO_CARGO,
+    TESTER: NO_NEXTEST,
     DECIDER: NO_DECIDER,
     MUTANTS: NO_MUTANTS,
     MACHETE: NO_MACHETE,
@@ -803,8 +806,9 @@ def unpassed(
 
 @stopping
 def nextested(
-    context: Context, check: str, selected: Sequence[str], *, release: bool
+    check: str, context: Context, selected: Sequence[str], *, release: bool
 ) -> Verdict:
+    installed(TESTER)
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
     try:
@@ -834,30 +838,6 @@ def nextested(
 
 
 @stopping
-def cargo_tested(context: Context, check: str, *, release: bool) -> Verdict:
-    status = appended(
-        cargo_commands.cargo_test_argv(cargo_of(context), release=release),
-        context.project,
-        log_of(context, check),
-        environment(**proptest_cases(context, release=release)),
-    )
-    return exited(status, NO_CARGO)
-
-
-def tested(
-    runner: str,
-    check: str,
-    context: Context,
-    selected: Sequence[str],
-    *,
-    release: bool,
-) -> Verdict:
-    if runner == NEXTEST:
-        return nextested(context, check, selected, release=release)
-    return cargo_tested(context, check, release=release)
-
-
-@stopping
 def doctested(context: Context, _: Sequence[str]) -> Verdict:
     status = appended(
         (*cargo_of(context), "test", "--doc", "--quiet"),
@@ -868,8 +848,8 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
     return exited(status, NO_CARGO)
 
 
-def runner_version(runner: str, context: Context) -> str:
-    return f"{runner} {required(context.pins, 'NEXTEST')}"
+def runner_version(context: Context) -> str:
+    return f"{NEXTEST} {required(context.pins, 'NEXTEST')}"
 
 
 def children_of(folder: Path) -> FrozenList[Path]:
@@ -899,32 +879,30 @@ def has_library(context: Context) -> bool:
 
 
 def tests(context: Context) -> FrozenList[Unit]:
-    runner = NEXTEST if present(f"cargo-{NEXTEST}", inherited()) else "test"
-    version = partial(runner_version, runner)
     return FrozenList((
         Unit(
             "test",
             "step",
             "packages",
-            partial(tested, runner, "test", release=False),
+            partial(nextested, "test", release=False),
             last="step",
-            version=version,
+            version=runner_version,
         ),
         Unit(
             "test-release",
             "release",
             "packages",
-            partial(tested, runner, "test-release", release=True),
-            version=version,
+            partial(nextested, "test-release", release=True),
+            version=runner_version,
         ),
-        *doctests(context, runner),
+        *doctests(context),
     ))
 
 
-def doctests(context: Context, runner: str) -> FrozenList[Unit]:
+def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
         (Unit("doctest", "release", "project", doctested),)
-        if runner == NEXTEST and has_library(context)
+        if has_library(context)
         else ()
     )
 
@@ -1030,16 +1008,13 @@ def mutants_run(
 
 @stopping
 def mutated(context: Context, _: Sequence[str]) -> Verdict:
-    installed(MUTANTS)
+    installed(MUTANTS, TESTER)
     excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
     except DecodeError as error:
         return undecoded(context, "mutation", error)
-    tester = present(f"cargo-{NEXTEST}", inherited())
-    return mutants_run(
-        context, mutants_flags(options, excluded, nextest=tester), excluded
-    )
+    return mutants_run(context, mutants_flags(options, excluded), excluded)
 
 
 @stopping

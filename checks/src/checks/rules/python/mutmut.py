@@ -24,6 +24,28 @@ def module_files(module: str) -> FrozenList[str]:
     )
 
 
+def mutant_names(module: str) -> FrozenList[str]:
+    stem, _, _ = module.partition(".py")
+    inside = stem.removeprefix("src/").removesuffix("/__init__")
+    dotted = inside.replace("/", ".")
+    return FrozenList((f"{dotted}.x_", f"{dotted}.x\u01c1"))
+
+
+def mutant_patterns(modules: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        f"{name}*" for module in modules for name in mutant_names(module)
+    )
+
+
+def module_results(results: str, modules: Sequence[str]) -> str:
+    starts = tuple(name for module in modules for name in mutant_names(module))
+    return "".join(
+        f"{line}\n"
+        for line in results.splitlines()
+        if line.strip().startswith(starts)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class MutmutMetadata:
     exit_code_by_key: Mapping[str, int | None]

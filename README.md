@@ -6,7 +6,7 @@ A project pins the commit of this repository it uses.
 
 ## Install
 
-The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it) such a skip fails, so CI passes no tree with a unit it didn't run.
+The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it), and at `step` and `release` wherever they run, such a skip fails, so no tree passes a landing with a unit that didn't run.
 
 Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. The TypeScript gate installs its npm tools itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
 
@@ -24,7 +24,9 @@ This README writes that as `checks gate <language> <tier> <project>`; `checks ga
 
 `step` and `release` run only in CI. On a machine the owner allows them on, set `STANDARDS_LOCAL_TIERS=1`.
 
-Each unit is a check over a scope, the project or one package. The gate writes one JSON line to stdout per unit scope as it finishes and a closing line for the run. It exits 0 when the run passed, 1 when a unit failed and 2 when it could not plan the run.
+`step` and `release` print their plan before their first unit: a `plan:` line for each unit, recorded or to run with its last passing duration and its budget, and then the number of units to run and the sum of their durations. `--plan` prints the plan of any tier and runs nothing. A passing unit's duration is kept in the standards' cache by the project's origin. A unit may run 4 times its last duration, no less than 10 minutes and no more than an hour, which is also the budget of a unit with no recorded duration; `STANDARDS_UNIT_BUDGET` sets that ceiling in seconds. A unit past its budget is ended with the processes it started and fails `over budget`.
+
+Each unit is a check over a scope: the project, one package, or for Python mutation testing one module. The gate writes one JSON line to stdout per unit scope as it finishes and a closing line for the run. It exits 0 when the run passed, 1 when a unit failed and 2 when it could not plan the run.
 
 `--checks` runs only the named checks of the tier, and every suite; `--checks=` with no names runs the suites alone. `--suite` and `--suites` run only those suites. `--duplication-base=REV` runs duplication at any tier and fails only on clones absent from that commit, which must be fetched first.
 
@@ -32,13 +34,15 @@ Each unit is a check over a scope, the project or one package. The gate writes o
 
 A unit's key hashes the check, the standards, the toolchain, its tool pins and the files it reads. A pass is recorded as a git note on `refs/notes/checks`, and a unit whose key has a pass reports `recorded` without running. `--no-cache` runs every unit and still records its passes.
 
-The gate fetches `origin`'s notes, merges them by union and, after a run that recorded a pass, pushes them, retrying when another run pushed first. These three steps use the git CLI, so they use the credentials and configuration your git uses; a project without `origin` keeps its passes local.
+The gate fetches `origin`'s notes, merges them by union and, after a run that recorded a pass, pushes them, retrying when another run pushed first. These three steps use the git CLI, so they use the credentials and configuration your git uses; a project without `origin` keeps its passes local. A failed fetch prints Git's diagnostic as a warning, and stops `--verify-plan`.
+
+A key holds the pin of each check tool, not the version installed, so verifying needs only uv, Python and the language's toolchain (Rust's pinned toolchain, or Node), and no check tool.
 
 - `--verify` runs nothing: it fails each unit of the tier without a recorded pass (`unproven`). A merge queue runs it on the commit it is about to land.
 - `--verify-plan` prints only one JSON object for another program: its `status` is `proven` (exit 0), `missing` (exit 1) or `error` (exit 2), and its `checks` and `suites` are the names to pass to `--checks` and `--suites`.
 - `--affected` runs nothing: it prints, one a line, the packages and then the suites the tier would run, those without a recorded pass.
 
-`step` and `release` are meant to run in CI on what `--verify-plan` reports missing. Before verifying, install what the keys read: uv and Python, and for Rust the project's toolchain and the pinned nextest.
+`step` and `release` are meant to run in CI on what `--verify-plan` reports missing. Before verifying, install uv, Python and the language's toolchain.
 
 ### The `verify-tier` action
 
@@ -62,6 +66,20 @@ A suite that generates files for an inner TypeScript gate sets `STANDARDS_TYPESC
 ### Exceptions
 
 `exceptions.toml` is the only place to relax a check: suppression comments and weakened configs fail. The root `exceptions.toml` shows an entry and lists the rules. An exception that no longer covers a finding fails as stale.
+
+An exception is legitimate only under one of these allowances, and its reason starts with the allowance's name and a colon, then says how the case meets the condition. A reviewer, not a check, holds each entry to it.
+
+- `shell-effect`: `banned-api`, ruff's subprocess rules and Oxlint's `lint/import/no-nodejs-modules`, in a shell file whose job is the effect itself and that holds no logic that could move to the core; or a test of the shell that can only run the real program.
+- `pure-package`: `PUR001:<package>` or `purity:<module>`, for a package that does no I/O when the core uses it. The reason says what it computes.
+- `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
+- `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.
+- `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own fixes the shape the rule rejects.
+- `loading-convention`: a lint rule, where a framework or tool loads the file in a way the rule forbids.
+- `inherited-signature`: an immutability or lint rule, on a method that overrides one from the standard library or a third-party base and must keep its signature.
+- `ordered-implementation`: the immutability rules, in `python/ordered` or a copy of it.
+- `equivalent-mutant`: `mutation`, for a file whose only surviving mutants are equivalent; the reason names each.
+
+Anything that only avoids a fix is not an allowance. A new allowance is added here first, and only for a class of case that code the project doesn't own forces.
 
 ### Glossary
 
@@ -94,4 +112,4 @@ checks gate typescript commit typescript/measure
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
 
-CI (`.github/workflows/standards.yml`) runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes; `checks gate python step --checks=workflows,doc-links,glossary,mode .` covers the root files and runs the root `checks.toml` suites.
+CI (`.github/workflows/standards.yml`) runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes, and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; `checks gate python step --checks=workflows,doc-links,glossary,mode .` covers the root files and runs the root `checks.toml` suites.

@@ -15,6 +15,7 @@ from checks.gates.rust import (
     GATE,
     NO_CARGO,
     NO_DECIDER,
+    NO_NEXTEST,
     declared,
     lints,
 )
@@ -95,6 +96,7 @@ ORDER = (
     "shell-share",
     "test",
     "test-release",
+    "doctest",
     "mutation",
     "unused-dependencies",
     "duplication",
@@ -988,7 +990,7 @@ def run_call(given: Context, check: str, *extra: str) -> str:
     ))
 
 
-def test_the_test_units_run_cargo_test_without_nextest(
+def test_the_test_units_run_nextest_and_skip_without_it(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PROPTEST_CASES", raising=False)
@@ -998,20 +1000,11 @@ def test_the_test_units_run_cargo_test_without_nextest(
     assert (released.tier, released.last) == ("release", "release")
     for found in (stepped_unit, released):
         assert found.version is not None
-        assert found.version(given) == f"test {required(PINS, 'NEXTEST')}"
-    assert "doctest" not in checks_of(given)
-    assert ran(given, "test", ("core", "app")) == Verdict("passed")
-    assert last_call(tools) == "+nightly test --workspace --quiet"
-    assert recorded(tools, "proptests") == ("16",)
-    assert ran(given, "test-release", ("core",)) == Verdict("passed")
-    assert last_call(tools) == (
-        "+nightly test --workspace --quiet --no-fail-fast -- --include-ignored"
-    )
-    assert recorded(tools, "proptests") == ("1024",)
-    write(tools, {".cargo/config.toml": "[env]\nPROPTEST_CASES = 8\n"})
-    monkeypatch.setenv("TEST_STATUS", "101")
-    assert ran(given, "test", ("core",)) == Verdict("failed")
-    assert recorded(tools, "proptests") == ("none",)
+        assert found.version(given) == f"nextest {required(PINS, 'NEXTEST')}"
+    assert "doctest" in checks_of(given)
+    assert ran(given, "test", ("core", "app")) == NO_NEXTEST
+    assert ran(given, "test-release", ("core",)) == NO_NEXTEST
+    assert not recorded(tools, "calls")
     step = stepped(given, "test")
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
     assert step(given, FrozenList(("core",))) == NO_CARGO
@@ -1230,12 +1223,16 @@ def missed() -> dict[str, str]:
     return {"file": MISSED_FILE, "name": MISSED_NAME}
 
 
+def reinstalled(project: Path, name: str) -> None:
+    stub = project.parent / "bin" / name
+    _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
+    stub.chmod(0o755)
+
+
 @pytest.fixture
 def release(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("cargo-mutants", "cargo-machete"):
-        stub = tools.parent / "bin" / name
-        _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
-        stub.chmod(0o755)
+    for name in ("cargo-mutants", "cargo-machete", "cargo-nextest"):
+        reinstalled(tools, name)
     for name in (
         "MUTANTS",
         "OUTCOMES",
@@ -1279,7 +1276,7 @@ def test_mutation_runs_cargo_mutants_without_the_shell_files(
     options, output = mutants_call(release)
     assert options == (
         f"+nightly mutants --config {STANDARDS}/rust/mutants.toml"
-        " --profile test --exclude app/src/main.rs"
+        " --profile test --test-tool nextest --exclude app/src/main.rs"
     )
     assert Path(output).parent == Path(given.logs)
     assert recorded(release, "proptests") == ("32",)
@@ -1354,6 +1351,9 @@ def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_st
     assert step(given, FrozenList()) == Verdict(
         "skipped", "cargo-mutants not installed", "install cargo-mutants"
     )
+    reinstalled(release, "cargo-mutants")
+    (release.parent / "bin/cargo-nextest").unlink()
+    assert step(given, FrozenList()) == NO_NEXTEST
     assert not recorded(release, "calls")
 
 

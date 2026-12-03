@@ -8,6 +8,7 @@
     "@effect/vitest": "4.1.5",
     "@oxlint/plugins": "1.95.0",
     "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@vitest/coverage-v8": "5.1.1",
     "effect": "4.1.5",
     "oxlint": "1.95.0",

@@ -25,6 +25,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: write
+      actions: write
     uses: ./.github/workflows/gate.yml
     with:
       release: true

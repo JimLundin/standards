@@ -131,7 +131,7 @@ def installed(program: str, _: object) -> bool:
     return program != ABSENT
 
 
-def host(tmp_path: Path, **environment: str) -> Host:
+def host(tmp_path: Path, ceiling: int = 3600, **environment: str) -> Host:
     ticks = count()
     return Host(
         environment=FrozenOrderedDict({"PATH": "/usr/bin", **environment}),
@@ -141,6 +141,7 @@ def host(tmp_path: Path, **environment: str) -> Host:
         execute=fake_runner,
         write=partial(appended, tmp_path / "stdout"),
         tell=partial(appended, tmp_path / "stderr"),
+        ceiling=ceiling,
     )
 
 
@@ -151,6 +152,7 @@ def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
+    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
     for folder in ("home", "project"):
         _ = pygit2.init_repository(str(tmp_path / folder))
     write(tmp_path / "home/tools.env", "PYTHON=3.15.2\n")
@@ -194,10 +196,12 @@ def gated(
     work: Path,
     gate: FakeGate | Sequence[Unit],
     selection: Selection | None = None,
+    ceiling: int = 3600,
     **environment: str,
 ) -> Told:
     given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    status = run(started(work, given, selection), host(work, **environment))
+    ran = host(work, ceiling, **environment)
+    status = run(started(work, given, selection), ran)
     return told(work, status)
 
 
@@ -380,7 +384,7 @@ def test_a_missing_tool_skips_the_unit_and_fails_it_in_ci(work: Path) -> None:
     assert (skipped.log, skipped.seconds) == (None, None)
     assert skipped.key is not None
     assert (local.status, local.run.status) == (0, "passed")
-    in_ci = gated(work, (lint,), Selection("commit", ci=True))
+    in_ci = gated(work, (lint,), Selection("commit", strict=True))
     assert in_ci.units == (replace(skipped, status="failed"),)
     assert (in_ci.status, in_ci.run.status) == (1, "failed")
     assert not recorded(work)
@@ -406,7 +410,7 @@ def test_a_step_that_cannot_run_here_fails_in_ci_only_when_it_names_a_fix(
         ("mutation", ".", "skipped"),
         ("unused", ".", "skipped"),
     )
-    in_ci = gated(work, units, Selection("commit", ci=True))
+    in_ci = gated(work, units, Selection("commit", strict=True))
     assert in_ci.statuses() == (
         ("mutation", ".", "failed"),
         ("unused", ".", "skipped"),
@@ -1033,7 +1037,7 @@ def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
     assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
     assert calls(work) == ("pass",)
     bare = replace(host(work), present=absent)
-    in_ci = Selection("commit", ci=True)
+    in_ci = Selection("commit", strict=True)
     status = run(started(work, lint, in_ci), bare)
     assert told(work, status).statuses() == (("lint", ".", "recorded"),)
     assert status == 0
@@ -1116,3 +1120,67 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert mode_run(work, nested).status == 0
     _ = git(str(root), "update-index", "--chmod=-x", "--", "tools/run")
     assert mode_run(work, nested).status == 1
+
+
+def test_step_tells_its_plan_before_its_first_unit(work: Path) -> None:
+    units = (unit("format"), unit("lint", FAIL))
+    first = gated(work, units, Selection("step"))
+    assert first.stderr == (
+        "plan: format run; no recorded duration; budget 1h 00m\n"
+        "plan: lint run; no recorded duration; budget 1h 00m\n"
+        "plan: step runs 2 units, none with a recorded duration\n"
+    )
+    second = gated(work, units, Selection("step"))
+    assert second.stderr == (
+        "plan: format . recorded\n"
+        "plan: lint run; no recorded duration; budget 1h 00m\n"
+        "plan: step runs 1 unit, none with a recorded duration\n"
+    )
+    forced = gated(work, units, Selection("step", lookup=False))
+    first_line, *_ = forced.stderr.splitlines()
+    assert first_line == "plan: format run; last took 1s; budget 10m 00s"
+    assert not gated(work, units).stderr
+
+
+def test_the_plan_mode_prints_the_plan_and_runs_nothing(work: Path) -> None:
+    units = (unit("format"), unit("lint"))
+    _ = gated(work, (unit("format"),))
+    _ = calls(work)
+    planned = run(
+        started(
+            work, FakeGate(FrozenList(units)), Selection("release", "plan")
+        ),
+        host(work),
+    )
+    assert planned == 0
+    assert gone(work / "stdout") == (
+        "plan: format . recorded\n"
+        "plan: lint run; no recorded duration; budget 1h 00m\n"
+        "plan: release runs 1 unit, none with a recorded duration\n"
+    )
+    assert not calls(work)
+
+
+def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
+    argv = FrozenList((sys.executable, "-c", "import time; time.sleep(30)"))
+    done = logged(Command(argv), str(Path(context.logs, "slow.log")))
+    return Verdict("passed" if done == 0 else "failed")
+
+
+def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
+    slow = Unit("slow", "commit", "project", sleeping)
+    found = gated(work, (slow,), ceiling=1)
+    (result,) = found.of("slow")
+    assert result.status == "failed"
+    log = str(work / "logs/slow.log")
+    assert result.reason is not None
+    assert result.reason.startswith("over budget: ")
+    assert result.reason.endswith(f"s of 1s; log: {log}")
+    assert not recorded(work)
+
+
+def test_a_failed_command_without_a_reason_names_its_last_line(
+    work: Path,
+) -> None:
+    (failing,) = gated(work, (unit("lint", FAIL),)).units
+    assert failing.reason == "/usr/bin"

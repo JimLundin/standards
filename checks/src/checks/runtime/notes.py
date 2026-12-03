@@ -14,7 +14,7 @@ UNION = "cat_sort_uniq"
 PUSH_ATTEMPTS = 3
 REF_ABSENT = 2
 KEY = re.compile(r"[0-9a-fA-F]{40}")
-USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
+USERINFO = re.compile(r"(?<=://)[^/\s]+@")
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +24,7 @@ class Failure:
 
 
 def redacted(diagnostic: str) -> str:
-    return USERINFO.sub("", diagnostic).strip()
+    return USERINFO.sub("***@", diagnostic).strip()
 
 
 def attempt(
@@ -54,15 +54,18 @@ def record(
     )
 
 
-def absent(repo: Repository) -> bool:
+def probed(repo: Repository, failed: Failure) -> Failure | None:
     probe = git(top(repo), "ls-remote", "--exit-code", "origin", REF)
-    return probe.returncode == REF_ABSENT
+    if probe.returncode == REF_ABSENT:
+        return None
+    told = (failed.diagnostic, redacted(probe.stderr))
+    return Failure(failed.operation, "\n".join(filter(None, told)))
 
 
 def excused(
     repo: Repository, failed: Failure, *, absent_ok: bool
 ) -> Failure | None:
-    return None if absent_ok and absent(repo) else failed
+    return probed(repo, failed) if absent_ok else failed
 
 
 def fetch(repo: Repository, *, absent_ok: bool = False) -> Failure | None:

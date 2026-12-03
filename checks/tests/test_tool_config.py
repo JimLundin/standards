@@ -13,7 +13,13 @@ from checks.base.decoding import (
 from checks.base.exceptions import load
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required
-from checks.rules.python.mutmut import MutmutRun, filter_mutmut
+from checks.rules.python.mutmut import (
+    MutmutRun,
+    filter_mutmut,
+    module_results,
+    mutant_names,
+    mutant_patterns,
+)
 from checks.rules.python.pyproject import Ruff
 from checks.rules.repository.tool_config import (
     OxlintSetup,
@@ -704,3 +710,33 @@ def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
     outcome = swept_outcome(ran, {}, load(None), paired=paired)
     assert outcome.status == status
     assert len(outcome.lines) == int(bool(report))
+
+
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        ("src/app/core.py", "app.core.x"),
+        ("app/core.py", "app.core.x"),
+        ("src/app/__init__.py", "app.x"),
+        ("tool.pyw", "tool.x"),
+    ],
+)
+def test_a_modules_mutants_are_named_by_its_dotted_path(
+    module: str, name: str
+) -> None:
+    assert mutant_names(module) == (f"{name}_", f"{name}\u01c1")
+    assert mutant_patterns((module,)) == (f"{name}_*", f"{name}\u01c1*")
+
+
+def test_the_results_keep_only_the_mutants_of_the_modules() -> None:
+    results = (
+        "    app.core.x_f__mutmut_1: survived\n"
+        "    app.core.x\u01c1Model\u01c1g__mutmut_2: killed\n"
+        "    app.core_extra.x_h__mutmut_1: not checked\n"
+        "    app.shell.x_k__mutmut_1: not checked\n"
+    )
+    assert module_results(results, ("src/app/core.py",)) == (
+        "    app.core.x_f__mutmut_1: survived\n"
+        "    app.core.x\u01c1Model\u01c1g__mutmut_2: killed\n"
+    )
+    assert not module_results(results, ())

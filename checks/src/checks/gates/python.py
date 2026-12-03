@@ -39,7 +39,13 @@ from checks.plan.verdicts import (
 )
 from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
-from checks.rules.python.mutmut import MutmutRun, filter_mutmut, mutant_metadata
+from checks.rules.python.mutmut import (
+    MutmutRun,
+    filter_mutmut,
+    module_results,
+    mutant_metadata,
+    mutant_patterns,
+)
 from checks.rules.python.python_commands import (
     conftests,
     import_linter,
@@ -84,9 +90,11 @@ FORK = "import os; os.fork"
 ENVIRONMENT = "import sys; print(sys.executable)"
 MUTMUT_SHELL = (
     "import sys; from mutmut.configuration import config;"
-    " config().do_not_mutate.extend(sys.argv[1:]);"
-    " from mutmut.__main__ import cli; cli(['run'])"
+    " given = sys.argv[1:]; split = given.index('--');"
+    " config().do_not_mutate.extend(given[:split]);"
+    " from mutmut.__main__ import cli; cli(['run', *given[split + 1:]])"
 )
+NOTHING_MATCHES = b"Filtered for specific mutants, but nothing matches"
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,13 +408,13 @@ def tests(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def survived(context: Context, sources: Sequence[str], log: Path) -> Outcome:
+def survived(context: Context, modules: Sequence[str], log: Path) -> Outcome:
     ran = MutmutRun(
-        logged_text(context, "mutmut-results"),
+        module_results(logged_text(context, "mutmut-results"), modules),
         read(context.project, log.as_posix()) or "",
-        texts(context.project, map(mutant_metadata, sources)),
+        texts(context.project, map(mutant_metadata, modules)),
     )
-    outcome = filter_mutmut(ran, sources, exceptions_at(context.project))
+    outcome = filter_mutmut(ran, modules, exceptions_at(context.project))
     return replace(outcome, status=1 if outcome.lines else 0)
 
 
@@ -415,16 +423,25 @@ def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
     return FrozenList(path for path in sources if purity.in_shell(path, cores))
 
 
-def mutmut_run(shell: Sequence[str]) -> FrozenList[str]:
+def mutmut_run(shell: Sequence[str], modules: Sequence[str]) -> FrozenList[str]:
+    names = mutant_patterns(modules)
     if not shell:
-        return FrozenList((*UV_RUN, "mutmut", "run"))
+        return FrozenList((*UV_RUN, "mutmut", "run", *names))
     patterns = FrozenList(map(glob.escape, shell))
-    return FrozenList((*UV_RUN, "python", "-c", MUTMUT_SHELL, *patterns))
+    return FrozenList((
+        *UV_RUN,
+        "python",
+        "-c",
+        MUTMUT_SHELL,
+        *patterns,
+        "--",
+        *names,
+    ))
 
 
 @stopping
 def mutated(
-    sources: Sequence[str], context: Context, _packages: Sequence[str]
+    sources: Sequence[str], context: Context, modules: Sequence[str]
 ) -> Verdict:
     try:
         shell = shell_only(context, sources)
@@ -434,9 +451,12 @@ def mutated(
     succeeded(started(probe, NO_UV), NO_FORK)
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
-    status = appended(mutmut_run(shell), context.project, str(run_log))
+    status = appended(mutmut_run(shell, modules), context.project, str(run_log))
+    told_run = run_log.read_bytes()
     with Path(log_of(context, "mutation")).open("ab") as log:
-        _ = log.write(run_log.read_bytes())
+        _ = log.write(told_run)
+    if NOTHING_MATCHES in told_run:
+        return Verdict("passed")
     succeeded(status, FAILED)
     succeeded(
         into(
@@ -447,19 +467,24 @@ def mutated(
         ),
         FAILED,
     )
-    mutable = FrozenList(path for path in sources if path not in shell)
+    mutable = FrozenList(path for path in modules if path not in shell)
     return ruled(
         context, "mutation", partial(survived, context, mutable, run_log)
     )
 
 
-def mutation(context: Context, sources: Sequence[str]) -> Unit:
-    return Unit(
-        "mutation",
-        "release",
-        "project",
-        partial(mutated, sources) if locked(context) else NO_LOCK,
-    )
+def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
+    if not sources:
+        return FrozenList()
+    return FrozenList((
+        Unit(
+            "mutation",
+            "release",
+            "modules",
+            partial(mutated, sources) if locked(context) else NO_LOCK,
+            packages=FrozenList(sources),
+        ),
+    ))
 
 
 def structured(root: str, files: Sequence[str]) -> Outcome:
@@ -664,7 +689,7 @@ def units(context: Context) -> FrozenList[Unit]:
         rule("structure", found.files),
         *unused_units(found),
         *imports(context),
-        mutation(context, found.sources),
+        *mutation(context, found.sources),
         duplication(context, "python"),
         volume("py,pyw"),
     ))

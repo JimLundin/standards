@@ -78,6 +78,12 @@ jobs:
             cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
           fallback: none
 
+      - if: matrix.part == 'rust/measure'
+        uses: ./.github/actions/rust-target-cache
+        with:
+          mode: restore
+          directory: rust/measure
+
       - if: matrix.rust
         working-directory: rust/measure
         run: cargo install --locked --path .
@@ -177,6 +183,12 @@ jobs:
           tier: ${{ inputs.release && 'release' || 'step' }}
           project: ${{ matrix.part }}
           require-passes: "true"
+
+      - if: matrix.part == 'rust/measure'
+        uses: ./.github/actions/rust-target-cache
+        with:
+          mode: save
+          directory: rust/measure
 
       - if: ${{ !cancelled() && inputs.push-passes }}
         env:

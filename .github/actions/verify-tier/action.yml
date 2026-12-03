@@ -1,5 +1,8 @@
 name: Verify the commit's recorded passes
-description: Report which standards checks and project suites still need to run
+description: >-
+  Report which standards checks and project suites still need to run. Install
+  the pinned uv, Python and language toolchain (Rust's pinned toolchain or
+  Node) first; no check tool, such as nextest or sccache, is needed.
 
 inputs:
   directory:

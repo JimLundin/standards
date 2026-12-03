@@ -1,26 +1,51 @@
 # The only place to relax a check. Suppression comments in code and weakened
 # tool configs fail the exceptions step. Each entry needs a path glob, a rule
-# and a reason. Rules are tool rule names (banned-api, IMM002,
-# clippy::shadow_reuse, lint/eslint/no-restricted-globals, PUR003 or
-# PUR001:attrs for one module), "mutation", "comment" (a source file whose
-# comments explain what its code can't be reshaped to say), "unused" (with
-# optional names = ["Class.method"] to cover only those items, or on one
-# package.json names = ["wasm-pack"] for its binaries and dependencies), "api"
-# (a Rust or TypeScript core file whose public API may take more than data),
-# "purity:<module>" (a module a TypeScript core file may import), "shell"
-# (a Rust or TypeScript outer-layer file whose functions may make more
-# decisions, or Cargo.toml or package.json for the outer layers' share),
-# "box" (a Rust core file that may use Box, Rc or
-# Arc), "flaky" (a Rust test, named by its nextest name or a glob of it,
-# that nextest retries once; a pass on the retry is reported as flaky),
-# workflows/<kind> (an actionlint finding in a workflow, such as
-# workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
-# code), or a drift:… rule printed by the check.
-# Python also accepts slop:<rule-id> for an ast-grep rule, and STR001 or
-# STR002 for a structure rule. Add :Class.method to either structure rule
-# to except one function.
+# and a reason. The reason starts with the name of the allowance the entry
+# falls under, as the README's "Exceptions" section lists them.
+#
+# Every language accepts:
+# - "mutation" (a source file whose surviving mutants don't fail the unit);
+# - "comment" (a source file whose comments explain what its code can't be
+#   reshaped to say);
+# - "record-format" (a file that reads or writes an external tool's
+#   delimiter-separated format);
+# - "mode" (a script that starts with a shebang and isn't executable, since
+#   it runs only through its interpreter);
+# - workflows/<kind> (an actionlint finding in a workflow, such as
+#   workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
+#   code);
+# - a drift:… rule printed by the check.
+#
+# Python also accepts:
+# - a ruff rule name, such as banned-api;
+# - an immutability code, such as IMM002;
+# - a purity code, such as PUR003, or PUR001:attrs for one module;
+# - "unused", with optional names = ["Class.method"] to cover only those
+#   items;
+# - slop:<rule-id> for an ast-grep rule;
+# - STR001 or STR002 for a structure rule. Add :Class.method to either to
+#   except one function.
+#
+# Rust also accepts:
+# - a rustc or clippy lint name, such as clippy::shadow_reuse;
+# - "api" (a core file whose public API may take more than data);
+# - "shell" (an outer-layer file whose functions may make more decisions, or
+#   Cargo.toml for the outer layers' share);
+# - "box" (a core file that may use Box, Rc or Arc);
+# - "flaky" (a test, named by its nextest name or a glob of it, that nextest
+#   retries once; a pass on the retry is reported as flaky).
+#
+# TypeScript also accepts:
+# - lint/<plugin>/<rule> for an Oxlint rule, such as
+#   lint/eslint/no-restricted-globals;
+# - "purity:<module>" (a module a core file may import);
+# - "unused", or on one package.json with names = ["wasm-pack"] for its
+#   binaries and dependencies;
+# - "api" (a core file whose public API may take more than data);
+# - "shell" (an outer-layer file whose functions may make more decisions, or
+#   package.json for the outer layers' share).
 #
 # [[exception]]
 # path = "src/app/main.py"
 # rule = "banned-api"
-# reason = "the CLI entry point reads sys.argv and writes to stdout"
+# reason = "shell-effect: the CLI entry point reads sys.argv and writes to stdout"

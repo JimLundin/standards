@@ -90,7 +90,6 @@ from checks.runtime.process import (
     copied,
     inherited,
     located,
-    printed,
     removed,
     script,
 )
@@ -536,6 +535,7 @@ def oxlint_folder(context: Context, tools: Path) -> Path:
     for name in (
         OXLINT,
         "oxlint-inspection.config.mjs",
+        "oxlint-settings.config.mjs",
         f"{plugins.name}/index.ts",
     ):
         _ = (run / name).write_bytes((source / name).read_bytes())
@@ -1556,7 +1556,7 @@ class TypeScriptGate:
 
     @staticmethod
     def toolchain(context: Context, /) -> str:
-        return printed(("node", "--version"), context.project)
+        return f"v{required(context.pins, 'NODE')}"
 
     @staticmethod
     def packages(context: Context, /) -> FrozenOrderedDict[str, str]:

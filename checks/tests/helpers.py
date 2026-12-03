@@ -14,8 +14,6 @@ from checks.runtime.process import inherited, logged
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.values import Outcome
 
-# The standards checkout: the nearest folder above holding tools.env, so
-# that mutmut's copy of the tests, under checks/mutants/, finds it too.
 STANDARDS = next(
     folder
     for folder in Path(__file__).resolve().parents
@@ -45,8 +43,6 @@ def gated(
     *arguments: str,
     environment: Mapping[str, str] | None = None,
 ) -> Gated:
-    """Runs `checks gate` on the project as a caller would, in a process of
-    its own, and reads the result of each unit from its JSON lines."""
     output = project.parent / f"{project.name}.gate"
     status = logged(
         Command(

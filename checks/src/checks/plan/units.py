@@ -236,6 +236,28 @@ def source_candidate_inputs(files: Sequence[File]) -> str:
     )
 
 
+def module_inputs(
+    files: Sequence[File], language: str
+) -> FrozenOrderedDict[str, str]:
+    modules = FrozenOrderedDict(
+        (file.path, file.blob)
+        for file in files
+        if language_of(file.path) == language
+        and side_of(file.path) == "sources"
+    )
+    shared = fingerprint(
+        FrozenList(
+            file
+            for file in files
+            if file.path not in modules
+            and not any_match(file.path, READ_BY_NO_CHECK)
+        )
+    )
+    return FrozenOrderedDict(
+        (path, digest((shared, blob))) for path, blob in modules.items()
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Formatting:
     scopes: FrozenOrderedDict[str, str] = field(

@@ -287,8 +287,11 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     assert "mutation" in names
 
 
-def test_the_toolchain_is_the_node_version(tools: Path) -> None:
-    assert GATE.toolchain(context(tools)) == "v0.0.0"
+def test_the_toolchain_is_the_node_pin_whatever_is_installed(
+    tools: Path,
+) -> None:
+    pinned = f"v{required(PINS, 'NODE')}"
+    assert GATE.toolchain(context(tools)) == pinned
     generated = GATE.generated(context(tools))
     assert generated is not None
     assert not generated

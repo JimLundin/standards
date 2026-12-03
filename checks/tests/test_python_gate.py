@@ -34,7 +34,7 @@ printf '%s\\n' "$*" >>"$UV_CALLS"
 case "$*" in
 *sys.executable*) echo /usr/bin/python3; exit 0 ;;
 *os.fork*) exit "${FORK_STATUS:-0}" ;;
-*"mutmut run"* | *do_not_mutate*) echo "mutmut ran"; exit "${MUTMUT_STATUS:-0}" ;;
+*"mutmut run"* | *do_not_mutate*) echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
 *"mutmut results"*) printf '%s' "$RESULTS"; exit 0 ;;
 *"coverage report"*) exit "${REPORT_STATUS:-0}" ;;
 esac
@@ -109,7 +109,14 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
     monkeypatch.setenv("UV_CALLS", str(root.parent / "uv-calls"))
-    for name in ("SHOWN", "FOUND", "PROBED", "REPORT", "RESULTS"):
+    for name in (
+        "SHOWN",
+        "FOUND",
+        "PROBED",
+        "REPORT",
+        "RESULTS",
+        "MUTMUT_SAYS",
+    ):
         monkeypatch.setenv(name, "")
     return root
 
@@ -135,7 +142,7 @@ def ran(given: Context, check: str) -> Verdict:
         case Verdict() as verdict:
             return verdict
         case step:
-            return step(given, FrozenList())
+            return step(given, unit(given, check).packages)
 
 
 def calls(project: Path) -> FrozenList[str]:
@@ -556,22 +563,26 @@ def test_mutation_reports_the_mutants_that_survived(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(tools, {"uv.lock": "", "src/app/core.py": "", "mutants/old": ""})
-    monkeypatch.setenv("RESULTS", "    app.core.f__mutmut_1: survived\n")
+    results = (
+        "    app.core.x_f__mutmut_1: survived\n"
+        "    app.other.x_g__mutmut_1: not checked\n"
+    )
+    monkeypatch.setenv("RESULTS", results)
     given = context(tools)
     assert ran(given, "mutation") == Verdict(
         "failed",
         findings=FrozenList((
-            Finding("mutation", "app.core.f__mutmut_1: survived"),
+            Finding("mutation", "app.core.x_f__mutmut_1: survived"),
         )),
     )
     assert not (tools / "mutants").exists()
     assert uv_calls(tools) == (
         "run --frozen -q python -c import os; os.fork",
-        "run --frozen -q mutmut run",
+        "run --frozen -q mutmut run app.core.x_* app.core.x\u01c1*",
         "run --frozen -q mutmut results",
     )
     assert "mutmut ran" in log(given, "mutation")
-    assert "app.core.f__mutmut_1: survived" in log(given, "mutation")
+    assert "app.core.x_f__mutmut_1: survived" in log(given, "mutation")
     monkeypatch.setenv("RESULTS", "")
     assert ran(given, "mutation") == Verdict("passed")
 
@@ -598,16 +609,21 @@ def test_mutation_leaves_the_shell_unmutated(
             "tests/test_app.py": "",
         },
     )
-    monkeypatch.setenv("RESULTS", "    app.core.model.f__mutmut_1: survived\n")
+    monkeypatch.setenv(
+        "RESULTS", "    app.core.model.x_f__mutmut_1: survived\n"
+    )
     verdict = ran(context(tools), "mutation")
     assert verdict.findings == (
-        Finding("mutation", "app.core.model.f__mutmut_1: survived"),
+        Finding("mutation", "app.core.model.x_f__mutmut_1: survived"),
     )
     _, run, _ = uv_calls(tools)
     assert run.startswith("run --frozen -q python -c import sys; ")
-    assert run.endswith(
-        "cli(['run']) src/app/__main__.py src/app/shell/[[]io].py"
+    shell_last = (
+        "src/app/__main__.py src/app/shell/[[]io].py -- app.__main__.x_*"
+        " app.__main__.x\u01c1* app.core.model.x_* app.core.model.x\u01c1*"
+        " app.shell.[io].x_* app.shell.[io].x\u01c1*"
     )
+    assert run.endswith(shell_last)
     write(tools, {"pyproject.toml": "[tool.importlinter\n"})
     assert ran(context(tools), "mutation") == Verdict("failed")
 
@@ -646,6 +662,13 @@ def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
     assert ran(given, "mutation") == Verdict("failed")
     monkeypatch.setenv("FORK_STATUS", "1")
     assert ran(given, "mutation") == NO_FORK
+    monkeypatch.setenv("FORK_STATUS", "0")
+    monkeypatch.setenv("MUTMUT_STATUS", "1")
+    monkeypatch.setenv(
+        "MUTMUT_SAYS", "Filtered for specific mutants, but nothing matches"
+    )
+    assert ran(given, "mutation") == Verdict("passed")
+    monkeypatch.setenv("MUTMUT_SAYS", "")
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
     assert ran(given, "mutation") == NO_UV
 

@@ -4,6 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList
 
 from checks.base.decoding import closed_record
+from checks.plan.budget import CEILING_VARIABLE, ceiling_of
+from checks.plan.results import at_least
 from checks.plan.selection import Selection
 lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
@@ -19,6 +21,7 @@ class Flags:
     verify: bool
     verify_plan: bool
     affected: bool
+    plan: bool
     checks: str | None
     suite: str | None
     suites: str | None
@@ -75,6 +78,10 @@ def rejection(flags: Flags) -> str | None:
             verifying and flags.affected,
             "--verify and --affected are two dry runs; pick one",
         ),
+        (
+            flags.plan and (verifying or flags.affected),
+            "--plan is a dry run of its own; drop --verify or --affected",
+        ),
     )
     return next((message for found, message in problems if found), None)
 
@@ -84,6 +91,8 @@ def mode_of(flags: Flags) -> Mode:
         return "verify-plan"
     if flags.verify:
         return "verify"
+    if flags.plan:
+        return "plan"
     return "affected" if flags.affected else "run"
 
 
@@ -117,6 +126,10 @@ def in_ci(environment: Mapping[str, str]) -> bool:
     return environment.get("CI", "") not in {"", "false"}
 
 
+def strict(tier: Tier, environment: Mapping[str, str]) -> bool:
+    return in_ci(environment) or at_least(tier, "step")
+
+
 def refusal(arguments: Arguments, environment: Mapping[str, str]) -> str | None:
     allowed = (
         arguments.tier == "commit"
@@ -136,7 +149,8 @@ def refused(
     arguments: Arguments, environment: Mapping[str, str], *, folder: bool
 ) -> str | None:
     missing = None if folder else f"{arguments.project} is no project folder"
-    return refusal(arguments, environment) or missing
+    budget = ceiling_of(environment.get(CEILING_VARIABLE)).error
+    return refusal(arguments, environment) or missing or budget
 
 
 def selection_of(
@@ -149,5 +163,5 @@ def selection_of(
         checks=arguments.checks,
         suites=arguments.suites,
         suite=arguments.suite,
-        ci=in_ci(environment),
+        strict=strict(arguments.tier, environment),
     )

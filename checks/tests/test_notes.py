@@ -300,7 +300,10 @@ def test_a_diagnostic_never_shows_the_credential_of_a_url() -> None:
         "fatal: unable to access 'https://bot:s3cret@example.invalid/a.git/'\n"
     )
     assert notes.redacted(told) == (
-        "fatal: unable to access 'https://example.invalid/a.git/'"
+        "fatal: unable to access 'https://***@example.invalid/a.git/'"
+    )
+    assert notes.redacted("https://user:p@ss@example.com/x.git") == (
+        "https://***@example.com/x.git"
     )
     plain = (
         "fatal: '/tmp/a@b/missing.git' does not appear to be a git repository"
@@ -445,3 +448,4 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     told = f"fatal: '{missing}' does not appear to be"
     assert failed.diagnostic.startswith(told)
     assert failed.diagnostic.endswith("and the repository exists.")
+    assert failed.diagnostic.count(told) == 2

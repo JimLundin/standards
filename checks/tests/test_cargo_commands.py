@@ -6,7 +6,6 @@ from checks.rules.rust.cargo_commands import (
     NEXTEST,
     PROPTEST,
     SOURCES,
-    cargo_test_argv,
     library_file,
     mutants_flags,
     mutation_options,
@@ -78,18 +77,6 @@ def test_nextest_runs_the_selection_with_the_standard_config() -> None:
     ))
 
 
-def test_cargo_test_includes_ignored_tests_on_release() -> None:
-    common = ("cargo", "+nightly", "test", "--workspace", "--quiet")
-    assert cargo_test_argv(CARGO, release=False) == FrozenList(common)
-    assert cargo_test_argv(("cargo",), release=True) == FrozenList((
-        "cargo",
-        *common[2:],
-        "--no-fail-fast",
-        "--",
-        "--include-ignored",
-    ))
-
-
 def test_mutation_options_use_the_test_profile_unless_one_is_declared() -> None:
     with_test = FrozenList(("--config", CONFIG, "--profile", "test"))
     assert mutation_options(CONFIG, None) == with_test
@@ -103,9 +90,9 @@ def test_mutation_options_use_the_test_profile_unless_one_is_declared() -> None:
 
 def test_mutants_flags_name_the_tester_and_each_exclusion() -> None:
     assert FrozenOrderedSet((0, 2, 3)) == MUTATED
-    assert mutants_flags((), (), nextest=False) == FrozenList()
+    assert mutants_flags((), ()) == FrozenList(("--test-tool", "nextest"))
     assert mutants_flags(
-        ("--config", CONFIG), ("src/main.rs", "src/io.rs"), nextest=True
+        ("--config", CONFIG), ("src/main.rs", "src/io.rs")
     ) == FrozenList((
         "--config",
         CONFIG,
@@ -116,7 +103,9 @@ def test_mutants_flags_name_the_tester_and_each_exclusion() -> None:
         "--exclude",
         "src/io.rs",
     ))
-    assert mutants_flags((), ("a.rs",), nextest=False) == FrozenList((
+    assert mutants_flags((), ("a.rs",)) == FrozenList((
+        "--test-tool",
+        "nextest",
         "--exclude",
         "a.rs",
     ))

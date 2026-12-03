@@ -11,7 +11,7 @@ from checks.plan.suites import Suite, Suites, active
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 lazy from checks.base.sides import Language
 
-type Mode = Literal["run", "verify", "verify-plan", "affected"]
+type Mode = Literal["run", "verify", "verify-plan", "affected", "plan"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 
 SUITE = "suite"
@@ -29,7 +29,7 @@ class Selection:
     checks: FrozenList[str] | None = None
     suites: FrozenList[str] | None = None
     suite: str | None = None
-    ci: bool = False
+    strict: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,8 +179,8 @@ def selected(
     return unrecorded if runs else None
 
 
-def declared_status(verdict: Verdict, *, ci: bool) -> Status:
-    if ci and verdict.status == "skipped" and verdict.fix is not None:
+def declared_status(verdict: Verdict, *, strict: bool) -> Status:
+    if strict and verdict.status == "skipped" and verdict.fix is not None:
         return "failed"
     return verdict.status
 
@@ -260,7 +260,7 @@ def declared_check(
         unit=unit.check,
         scope=PROJECT,
         key=None,
-        status=declared_status(verdict, ci=selection.ci),
+        status=declared_status(verdict, strict=selection.strict),
         reason=verdict.reason,
         fix=verdict.fix,
         log=None,

@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import JsonValue, decode_json
+from checks.base.decoding import DecodeError, JsonValue, decode_json
 from checks.base.values import Outcome, absolute, listing, normalized
 
 
@@ -57,6 +57,21 @@ class Overlay:
     included: str
     resolved: str
     cwd: str
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    included: str
+    resolved: str
+
+
+def compiler_scope(included: str | None, resolved: str | None) -> Evidence:
+    if included and resolved:
+        return Evidence(included, resolved)
+    message = (
+        "Compiler scope requires both the included files and resolved config"
+    )
+    raise DecodeError(message)
 
 
 def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:

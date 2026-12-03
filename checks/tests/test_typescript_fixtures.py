@@ -1,11 +1,3 @@
-"""`checks gate typescript` on the fixture workspaces of typescript/fixtures.
-
-The `typescript-fixtures` suite of checks.toml runs this file by name at
-tier step, since its npm install needs Node and the network; the `--ignore`
-in pyproject.toml's pytest options keeps it out of the test unit. Its step
-and release cases run the gate at those tiers, so they pass only with CI set.
-"""
-
 import json
 import os
 import re
@@ -32,10 +24,7 @@ lazy from checks.plan.results import UnitResult
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
-# The standard's config files that a project copies to its root. Oxlint,
-# knip and vitest run on the standard's configs, as in a project without its own.
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-# The gate's statuses under the short words the tests read them by.
 OUTCOMES = FrozenOrderedDict({
     "passed": "ok",
     "recorded": "ok",
@@ -72,15 +61,6 @@ class Checked:
 
 @dataclass(frozen=True, slots=True)
 class Fixtures:
-    """Checks a fixture tree in a throwaway git project whose origin is a
-    bare repository beside it.
-
-    A project is the compliant tree with the standard's copied config at its
-    root, then the named tree, which holds only the files it changes, then
-    `files`, each a path and its text. Its node_modules link to one install
-    of the compliant tree, so a tree can't add a dependency.
-    """
-
     root: Path
     template: Path
 
@@ -792,7 +772,6 @@ def test_an_unused_dev_dependency_fails_only_unused_tests(
     ).findings
 
 
-# Indented by tabs; oxfmt indents by two spaces.
 TABBED = """export const double = (value: number): number => {
 \treturn value * 2;
 };
@@ -931,7 +910,6 @@ def test_a_break_of_each_standards_rule_fails_lint_naming_the_rule(
 
 PLAIN_CLASS = """export class Greeter {}
 """
-# Max-classes-per-file holds each to its own file.
 EFFECT_CLASSES = FrozenOrderedDict({
     "packages/shell/src/person.ts": (
         'import { Schema } from "effect";\n\n'
@@ -1153,8 +1131,6 @@ export const Pressed = (props: Presses): ReactElement => {
 def test_a_break_of_each_react_and_jsx_plugin_fails_lint_naming_the_rule(
     fixtures: Fixtures,
 ) -> None:
-    # Rules-of-hooks prints under react-hooks, though configured under react.
-    # No-array-index-key is a perf rule of react that cloudflare doesn't enable.
     breaks = FrozenList((
         ("packages/core/src/hooked.tsx", "react-hooks(rules-of-hooks)", HOOKED),
         ("packages/core/src/pictured.tsx", "jsx-a11y(alt-text)", PICTURED),
@@ -1308,8 +1284,6 @@ export const present = (values: Values, index: number): boolean =>
     assert not git(project, "diff", "--name-only")
 
 
-# Typescript/require-await accepts an async function that returns a promise
-# without awaiting it. Eslint's require-await, which doesn't, is off.
 RETURNED = """export const returned = async (
 	load: () => Promise<number>,
 ): Promise<number> => load();
@@ -1328,7 +1302,6 @@ def test_an_async_function_returning_a_promise_unawaited_only_reports_the_async_
     assert "require-await" not in lint.findings
 
 
-# A scoped plugin's rule, such as @nkzw's, is printed as `@nkzw(rule)`.
 OWNED = """import { Data } from "effect";
 
 class Missing extends Data.TaggedError("Missing")<{
@@ -1374,8 +1347,6 @@ def test_an_exception_clears_its_rule_in_its_file_alone(
     assert excepted not in findings
 
 
-# A property test's runs in the mode the run is in: Arbitrary takes them
-# from vitest.config.ts through vitest.setup.ts.
 RUNS = """import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Schema } from "effect";
 
@@ -1430,9 +1401,6 @@ def test_step_runs_the_tests_fast_and_skips_the_slow_ones(
     assert "Coverage report" not in test.findings
 
 
-# A property test of the mutated module, which Stryker's vitest runner runs,
-# passing in the standard's full (1000) and mutation (10) modes alone: on
-# vitest's defaults, Arbitrary runs fast-check's 100.
 MUTATED_RUNS = """import { expect, it } from "@effect/vitest";
 import { Arbitrary, Effect, Schema } from "effect";
 import { greet } from "./index.ts";
@@ -1656,7 +1624,6 @@ def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
             hooked: HOOKED,
         },
     )
-    # The break also breaks react's own hooks rules, which stay.
     assert required(run.units, "exceptions").outcome == "ok"
     assert hooked in required(run.units, "lint").findings
     assert (
@@ -1666,7 +1633,6 @@ def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
 
 
 LAYERS = FrozenList(("core", "shell", "ui"))
-# The bans of every layer, each a file with its one break and the rule that reports it.
 AWAITED = """export const awaited = async (load: () => Promise<string>): Promise<string> => {
 	const loaded = await load();
 	return loaded;
@@ -1721,7 +1687,6 @@ BANS = FrozenOrderedDict({
     ),
     "logged": ("eslint(no-console)", LOGGED),
 })
-# Effect's own bridge, clock and randomness.
 EFFECTFUL = """import { Clock, Effect, Random } from "effect";
 
 const loaded = (load: () => Promise<string>): Effect.Effect<string, string> =>
@@ -1759,7 +1724,6 @@ def test_each_ban_fails_lint_in_every_layer_with_one_finding(
 def test_effect_try_promise_clock_and_random_pass_lint(
     fixtures: Fixtures,
 ) -> None:
-    # The core imports no Effect module, by its layer's import override.
     effectful = FrozenList(
         f"packages/{layer}/src/effectful.ts" for layer in ("shell", "ui")
     )
@@ -2072,7 +2036,6 @@ export const {name} = ({ onShow }: Shown): ReactElement => {
 	return <p />;
 };
 """
-# Each break of the UI's bans, with the rule that reports it.
 UI_BANS = FrozenOrderedDict({
     "packages/ui/src/effected.tsx": (
         "eslint(no-restricted-imports)",
@@ -2157,7 +2120,6 @@ export const {name} = ({ onShow }: Shown): ReactElement => {
 	return <p />;
 };
 """
-# An effect hook read off React's default or namespace import.
 SPELLED_HOOKS = FrozenOrderedDict({
     "packages/ui/src/defaulted.tsx": SPELLED
     .replace("{imported}", 'import React from "react";')
@@ -2231,8 +2193,6 @@ def test_an_allowed_react_member_or_a_shadow_is_not_an_effect_hook(
     assert allowed not in lint.findings
 
 
-# The bans of every layer that the UI's own restricted globals and
-# properties must keep.
 EVERYWHERE = FrozenOrderedDict({
     "fetched.ts": (
         "eslint(no-restricted-globals)",
@@ -2305,7 +2265,6 @@ def test_a_core_or_shell_file_is_not_held_to_the_ui_bans(
     assert lint.outcome == "ok", lint.findings
 
 
-# An if, a run of && and a ternary: 3 decisions.
 ROUTED = """export const route = (path: string, verbose: boolean): string => {
 	if (path === "") {
 		return "root";
@@ -2313,7 +2272,6 @@ ROUTED = """export const route = (path: string, verbose: boolean): string => {
 	return verbose && path.length > 1 ? path : "short";
 };
 """
-# A JSX ternary, an && render and an Option.match: 3 decisions.
 BADGED = """import { Option } from "effect";
 import type { ReactElement } from "react";
 
@@ -2362,14 +2320,12 @@ def test_a_thick_shell_function_or_component_fails_shell_unless_excepted(
 
 
 def branching(name: str, count: int) -> str:
-    """`count` functions of 2 decisions each."""
     return "".join(
         f"export const {name}{index} = (value: number): number =>\n\tvalue > {index} ? (value > {index + 1} ? 1 : 2) : 3;\n"
         for index in range(count)
     )
 
 
-# 6 of 20 decisions in the shell and the UI, each function within the limit.
 SHARED = FrozenOrderedDict({
     "packages/core/src/branches.ts": branching("core", 7),
     "packages/shell/src/branches.ts": branching("shell", 2),
@@ -2585,7 +2541,6 @@ mount(globalThis.document.body).render(element(Provider, {}, element(Welcome)));
     assert lint.outcome == "ok", lint.findings
 
 
-# Each kind of export the core's API may not have, the class's through an alias.
 UNDATA = FrozenOrderedDict({
     "packages/core/src/payload.ts": (
         "export interface Payload {\n"
@@ -2754,7 +2709,6 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
             "FIXTURE_LATE_SOURCE",
             required(UNDATA, "packages/core/src/callback.ts"),
         )
-        # The tree changes during this run, so it records no pass.
         _ = gate.gate("commit", project, *flags)
     assert (project / added).is_file()
     verified = gate.run("step", project, *flags, "--verify")
@@ -2780,8 +2734,6 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
 
 
 def repin(project: Path, package: str, version: str) -> None:
-    """Sets an installed package's version, writing a new file in place of
-    the one linked to the shared install."""
     path = project / "node_modules" / package / "package.json"
     text = path.read_text()
     path.unlink()

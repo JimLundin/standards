@@ -122,14 +122,27 @@ def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
     )
 
 
-def keys_of(
-    facts: Facts, context: Context, unit: Unit, found: Listed
+def module_keys(
+    facts: Facts, unit: Unit, tool: str, found: Listed
+) -> FrozenList[Keyed]:
+    inputs = units.module_inputs(found.files, facts.language)
+    return FrozenList(
+        (
+            (unit.check, name),
+            units.key(
+                keying(facts, unit.check, tool),
+                unit.check,
+                name,
+                required(inputs, name),
+            ),
+        )
+        for name in unit.packages
+    )
+
+
+def project_keys(
+    facts: Facts, context: Context, unit: Unit, found: Listed, tool: str
 ) -> FrozenList[Keyed] | None:
-    tool = tool_of(context, unit)
-    if tool is None:
-        return None
-    if unit.scope == "packages":
-        return package_keys(facts, unit, tool)
     inputs = inputs_of(context, unit, found)
     if inputs is None:
         return None
@@ -140,6 +153,21 @@ def keys_of(
         ((unit.check, units.PROJECT), whole),
         *source_keys(facts, unit, tool, found),
     ))
+
+
+def keys_of(
+    facts: Facts, context: Context, unit: Unit, found: Listed
+) -> FrozenList[Keyed] | None:
+    tool = tool_of(context, unit)
+    if tool is None:
+        return None
+    match unit.scope:
+        case "packages":
+            return package_keys(facts, unit, tool)
+        case "modules":
+            return module_keys(facts, unit, tool, found)
+        case "project":
+            return project_keys(facts, context, unit, found, tool)
 
 
 def suite_keys(

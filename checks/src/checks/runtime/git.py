@@ -39,6 +39,11 @@ def top(repo: Repository) -> str:
     return repo.path if repo.is_bare else repo.workdir
 
 
+def origin_of(repo: Repository) -> str:
+    urls = (remote.url for remote in repo.remotes if remote.name == "origin")
+    return next(urls, None) or repo.path
+
+
 def has_remote(repo: Repository, name: str) -> bool:
     return name in repo.remotes.names()
 

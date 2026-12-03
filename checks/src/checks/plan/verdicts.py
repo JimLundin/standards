@@ -1,3 +1,4 @@
+from dataclasses import replace
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
@@ -52,3 +53,10 @@ def exited(
         "passed" if started(status, missing) == 0 else "failed",
         findings=FrozenList(findings),
     )
+
+
+def explained(verdict: Verdict, log: str) -> Verdict:
+    if verdict.status != "failed" or verdict.reason or verdict.findings:
+        return verdict
+    *_, ending = ("", *(line for line in log.splitlines() if line.strip()))
+    return replace(verdict, reason=ending.strip() or None)

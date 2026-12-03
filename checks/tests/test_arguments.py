@@ -27,6 +27,7 @@ PLAIN = Flags(
     verify=False,
     verify_plan=False,
     affected=False,
+    plan=False,
     checks=None,
     suite=None,
     suites=None,
@@ -101,6 +102,7 @@ def test_an_empty_suite_name_picks_no_single_suite() -> None:
         (replace(PLAIN, verify_plan=True), "verify-plan"),
         (replace(PLAIN, verify=True, verify_plan=True), "verify-plan"),
         (replace(PLAIN, affected=True), "affected"),
+        (replace(PLAIN, plan=True), "plan"),
     ],
 )
 def test_the_mode_is_the_dry_run_asked_for(given: Flags, mode: Mode) -> None:
@@ -127,6 +129,14 @@ def test_the_mode_is_the_dry_run_asked_for(given: Flags, mode: Mode) -> None:
             "--verify and --affected are two dry runs; pick one",
         ),
         (
+            replace(PLAIN, plan=True, affected=True),
+            "--plan is a dry run of its own; drop --verify or --affected",
+        ),
+        (
+            replace(PLAIN, plan=True, verify=True),
+            "--plan is a dry run of its own; drop --verify or --affected",
+        ),
+        (
             replace(PLAIN, duplication_base=""),
             "--duplication-base needs a git revision",
         ),
@@ -150,6 +160,7 @@ def test_flags_that_contradict_are_rejected(given: Flags, message: str) -> None:
         replace(PLAIN, verify=True),
         replace(PLAIN, verify_plan=True),
         replace(PLAIN, duplication_base="HEAD"),
+        replace(PLAIN, plan=True, no_cache=True),
         worded("step", "a"),
     ],
 )
@@ -219,6 +230,19 @@ def test_a_run_is_refused_outside_ci_before_a_missing_project() -> None:
     assert refused(step, {"CI": "true"}, folder=True) is None
 
 
+@pytest.mark.parametrize("budget", ["0", "-5", "ten", "", "07"])
+def test_a_budget_that_is_no_number_of_seconds_is_refused(budget: str) -> None:
+    commit = arguments_of(worded())
+    told = refused(commit, {"STANDARDS_UNIT_BUDGET": budget}, folder=True)
+    assert told == (
+        f"STANDARDS_UNIT_BUDGET is {budget}; fix: give the seconds a unit"
+        " may run"
+    )
+    assert (
+        refused(commit, {"STANDARDS_UNIT_BUDGET": "7200"}, folder=True) is None
+    )
+
+
 def test_a_missing_project_folder_is_refused() -> None:
     commit = arguments_of(worded("gone"))
     assert refused(commit, {}, folder=False) == "gone is no project folder"
@@ -242,6 +266,22 @@ def test_the_selection_is_the_arguments_and_whether_ci_runs_them() -> None:
         checks=FrozenList(("lint",)),
         suites=FrozenList(("one", "two")),
         suite="one",
-        ci=True,
+        strict=True,
     )
     assert selection_of(DEFAULT, {"CI": "false"}) == Selection("commit")
+
+
+@pytest.mark.parametrize(
+    ("tier", "environment", "expected"),
+    [
+        ("commit", {}, False),
+        ("commit", {"CI": "true"}, True),
+        ("step", {}, True),
+        ("release", {"CI": "false"}, True),
+    ],
+)
+def test_ci_step_and_release_fail_a_skip_that_names_a_fix(
+    tier: Tier, environment: Mapping[str, str], *, expected: bool
+) -> None:
+    chosen = replace(DEFAULT, tier=tier)
+    assert selection_of(chosen, environment).strict is expected

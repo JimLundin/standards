@@ -654,6 +654,82 @@ def test_the_config_reruns_both_sides() -> None:
         assert python_rerun(path) == ("lint", "unused", "unused-tests"), path
 
 
+MODULE_FILES = FrozenOrderedDict({
+    **PYTHON_FILES,
+    "pkg/shell.py": "b3",
+    "README.md": "d1",
+    "docs/notes.txt": "d2",
+    "web/app.ts": "d3",
+})
+
+
+MODULES = ("pkg/core.py", "pkg/shell.py")
+
+
+def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
+    return Unit(check, "release", "modules", TRUE, packages=FrozenList(modules))
+
+
+MUTATION = module_unit("mutation")
+
+
+def module_keys(
+    *edits: str, declared: Sequence[Unit] = (MUTATION,)
+) -> FrozenOrderedDict[str, str]:
+    files = FrozenOrderedDict(
+        (path, "f" if path in edits else blob)
+        for path, blob in MODULE_FILES.items()
+    )
+    chosen = Given("python", metadata="{}", suites="")
+    return labelled(files, declared, chosen)
+
+
+def module_rerun(*paths: str) -> FrozenList[str]:
+    return FrozenList(
+        scope
+        for unit in changed_keys(module_keys(), module_keys(*paths))
+        for _, _, scope in (unit.partition(" "),)
+    )
+
+
+def test_each_declared_module_is_a_scope() -> None:
+    assert FrozenList(module_keys()) == (
+        "mutation pkg/core.py",
+        "mutation pkg/shell.py",
+    )
+
+
+def test_modules_with_the_same_content_have_distinct_keys() -> None:
+    core, shell = module_keys("pkg/core.py", "pkg/shell.py").values()
+    assert core != shell
+
+
+def test_two_checks_of_one_module_have_distinct_keys() -> None:
+    found = module_keys(declared=(module_unit("mutation"), module_unit("fuzz")))
+    assert FrozenList(found) == (
+        "mutation pkg/core.py",
+        "mutation pkg/shell.py",
+        "fuzz pkg/core.py",
+        "fuzz pkg/shell.py",
+    )
+    assert len(FrozenOrderedSet(found.values())) == len(found)
+
+
+def test_a_source_file_reruns_its_module_only() -> None:
+    assert module_rerun("pkg/core.py") == ("pkg/core.py",)
+    assert module_rerun("pkg/shell.py") == ("pkg/shell.py",)
+
+
+def test_a_test_or_a_config_reruns_every_module() -> None:
+    for path in ("tests/test_core.py", "conftest.py", "pyproject.toml"):
+        assert module_rerun(path) == MODULES, path
+    assert module_rerun("web/app.ts") == MODULES
+
+
+def test_a_file_no_check_reads_reruns_no_module() -> None:
+    assert module_rerun("README.md", "docs/notes.txt") == ()
+
+
 def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
     exceptions = (
         '[[exception]]\npath = "pkg/*.py"\nrule = "unused"\nreason = "r"\n'

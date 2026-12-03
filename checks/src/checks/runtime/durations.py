@@ -1,0 +1,34 @@
+lazy from pathlib import Path
+
+from ordered import FrozenOrderedDict
+
+from checks.plan.budget import durations_of, durations_text, place_of
+from checks.runtime.cache import cache_root
+from checks.runtime.git import origin_of, prefix_of, top
+lazy from checks.runtime.git import Repository
+
+FOLDER = "durations"
+
+
+def location(repo: Repository | None, project: str, language: str) -> Path:
+    if repo is None:
+        return cache_root() / FOLDER / place_of(project, "", language)
+    place = place_of(origin_of(repo), prefix_of(top(repo), project), language)
+    return cache_root() / FOLDER / place
+
+
+def remembered(path: Path) -> FrozenOrderedDict[str, int]:
+    try:
+        return durations_of(path.read_text(encoding="utf-8"))
+    except OSError:
+        return FrozenOrderedDict()
+
+
+def remember(path: Path, lasted: FrozenOrderedDict[str, int]) -> None:
+    written = path.with_name(f"{path.name}.{id(lasted)}")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = written.write_text(durations_text(lasted), encoding="utf-8")
+        _ = written.replace(path)
+    except OSError:
+        return

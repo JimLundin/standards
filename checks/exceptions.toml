@@ -1,12 +1,12 @@
 [[exception]]
 path = "src/checks/cli.py"
 rule = "banned-api"
-reason = "the shell reads argv and stdin and writes stdout for the core"
+reason = "shell-effect: the shell reads argv, stdin, files and the environment and writes stdout and files for the core"
 
 [[exception]]
 path = "src/checks/rules/rust/clippy.py"
 rule = "PUR001:tomli_w"
-reason = "the Clippy codec serializes in-memory settings without file I/O"
+reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
 
 [[exception]]
 path = "src/checks/base/decoding.py"
@@ -16,12 +16,12 @@ reason = "the typed decoder validates TOML parser output and uses Pydantic to en
 [[exception]]
 path = "src/checks/base/decoding.py"
 rule = "PUR001:pydantic"
-reason = "the type adapter decodes and validates in-memory data at the input boundary"
+reason = "pure-package: pydantic's type adapter validates in-memory data against a declared schema and does no I/O"
 
 [[exception]]
 path = "src/checks/base/decoding.py"
 rule = "PUR001:yaml"
-reason = "the YAML parser reads an in-memory ast-grep definition before its schema is validated"
+reason = "pure-package: PyYAML's safe loader parses an in-memory ast-grep definition into plain values and does no I/O"
 
 [[exception]]
 path = "src/checks/base/decoding.py"
@@ -31,134 +31,124 @@ reason = "the decoding boundary takes a declared Python type to validate incomin
 [[exception]]
 path = "src/checks/rules/python/pyproject.py"
 rule = "PUR001:pydantic"
-reason = "the frozen schemas validate pyproject records at the TOML input boundary"
+reason = "pure-package: pydantic declares the frozen schemas that validate in-memory pyproject records and does no I/O"
 
 [[exception]]
 path = "src/checks/rules/python/pyproject.py"
 rule = "unused"
 names = ["Basedpyright.typeCheckingMode", "Basedpyright.exclude", "Basedpyright.ignore"]
-reason = "Basedpyright settings are TOML keys that the drift check reads by name and the tool config forwards to Basedpyright"
+reason = "external-caller: the typed decoder reads these Basedpyright settings by their TOML keys, for the drift check and the config written for Basedpyright"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
 rule = "mutation"
-reason = "the process helper sets check=False, which equals the default, so mutating that argument can never be caught; ruff requires it written out"
+reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
 rule = "banned-api"
-reason = "the process helper executes the program and argument list supplied by its caller"
+reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
 rule = "suspicious-subprocess-import"
-reason = "the process helper executes the program and argument list supplied by its caller"
+reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "the process helper executes the program and argument list supplied by its caller"
+reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/runtime/markup.py"
 rule = "suspicious-xml-etree-import"
-reason = "parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
+reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
 
 [[exception]]
 path = "src/checks/runtime/markup.py"
 rule = "suspicious-xml-element-tree-usage"
-reason = "parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
+reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
 
 [[exception]]
 path = "tests/test_notes.py"
 rule = "banned-api"
-reason = "drives git in fixture repositories by name from PATH, with fixed arguments"
+reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_notes.py"
 rule = "suspicious-subprocess-import"
-reason = "drives git in fixture repositories by name from PATH, with fixed arguments"
+reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_notes.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "drives git in fixture repositories by name from PATH, with fixed arguments"
+reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_notes.py"
 rule = "start-process-with-partial-path"
-reason = "drives git in fixture repositories by name from PATH, with fixed arguments"
+reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "banned-api"
-reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
+reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "suspicious-subprocess-import"
-reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
+reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
+reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "start-process-with-partial-path"
-reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
+reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "suspicious-subprocess-import"
-reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
+reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
+reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "start-process-with-partial-path"
-reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
+reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "banned-api"
-reason = "the fixture workspaces are installed with npm, which only a subprocess can run"
+reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
 
 [[exception]]
 path = "src/checks/base/comments.py"
 rule = "PUR001:tree_sitter"
-reason = "tree-sitter parses source text into a syntax tree and does no I/O; it is how the core tells a Rust or TypeScript comment from a string"
+reason = "pure-package: tree-sitter parses in-memory source text into a syntax tree, which tells a Rust or TypeScript comment from a string, and does no I/O"
 
 [[exception]]
 path = "src/checks/base/comments.py"
 rule = "PUR001:tree_sitter_rust"
-reason = "the Rust grammar for tree-sitter, a pure parser that does no I/O"
+reason = "pure-package: tree_sitter_rust supplies the Rust grammar that tree-sitter parses in-memory text with, and does no I/O"
 
 [[exception]]
 path = "src/checks/base/comments.py"
 rule = "PUR001:tree_sitter_typescript"
-reason = "the TypeScript and TSX grammars for tree-sitter, a pure parser that does no I/O"
-
-[[exception]]
-path = "tests/helpers.py"
-rule = "comment"
-reason = "says why STANDARDS searches upward for tools.env, as mutmut runs a copy of the tests under checks/mutants/, a depth the code can't show, and what the gate helper stands in for"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "comment"
-reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
+reason = "pure-package: tree_sitter_typescript supplies the TypeScript and TSX grammars that tree-sitter parses in-memory text with, and does no I/O"
 
 [[exception]]
 path = "src/checks/rules/python/slop.py"
 rule = "unused"
 names = ["AstGrepRecord.ruleId"]
-reason = "ast-grep supplies ruleId in JSON, and the typed decoder reads it by its wire name"
+reason = "external-caller: the typed decoder reads ruleId by its wire name from the JSON ast-grep prints"
 
 [[exception]]
 path = "src/checks/rules/rust/rust_config.py"
@@ -173,7 +163,7 @@ names = [
     "NextestProfile.retries",
     "NextestConfig.retries",
 ]
-reason = "the TOML decoder reads these schema fields by name and Vulture cannot see that access"
+reason = "external-caller: the typed decoder reads these fields by their TOML keys from Cargo, cargo-mutants and nextest config"
 
 [[exception]]
 path = "src/checks/rules/typescript/tsgolint.py"
@@ -187,7 +177,7 @@ names = [
     "MergedConfig.compilerOptions",
     "MergedConfig.extends",
 ]
-reason = "the tsgolint adapter validates and encodes these JSON fields by name"
+reason = "external-caller: the typed decoder and encoder read and write these fields by their wire names in tsconfig and tsgolint's JSON payload"
 
 [[exception]]
 path = "tests/test_typescript_layers.py"
@@ -198,17 +188,17 @@ names = [
     "ImportPattern.caseSensitive",
     "Scope.excludeFiles",
 ]
-reason = "the test decoder reads these fields by name when validating Oxlint overrides"
+reason = "external-caller: the typed decoder reads these fields by their wire names from the Oxlint overrides the test validates"
 
 [[exception]]
 path = "src/checks/rules/rust/cargo.py"
 rule = "slop:dataclass-count-explosion"
-reason = "Cargo metadata and diagnostic messages have distinct wire contracts. Each declared record validates the fields used by its consumer."
+reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
 
 [[exception]]
 path = "src/checks/rules/rust/rustdoc.py"
 rule = "slop:dataclass-count-explosion"
-reason = "Rustdoc has separate record types for item kinds, trait bounds, functions and implementations. The reader validates each before returning a crate."
+reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"
 
 [[exception]]
 path = "src/checks/base/decoding.py"
@@ -218,41 +208,41 @@ reason = "Callers catch DecodeError separately from other ValueErrors to report 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
 rule = "PUR001:markdown_it"
-reason = "the Markdown parser decodes in-memory text into tokens without file I/O"
+reason = "pure-package: markdown-it parses in-memory Markdown text into tokens and does no I/O"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
 rule = "PUR001:markdown_it.parser_inline"
-reason = "the type describes a Markdown parser callback that receives in-memory tokens"
+reason = "pure-package: markdown_it.parser_inline is imported for the type of an inline rule callback alone"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
 rule = "PUR001:markdown_it.rules_inline"
-reason = "the rules parse spans of in-memory Markdown and track source line breaks"
+reason = "pure-package: markdown_it.rules_inline parses spans of in-memory Markdown and tracks source line breaks, and does no I/O"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
 rule = "boolean-type-hint-positional-argument"
-reason = "markdown-it passes its lookahead flag positionally to inline rule callbacks"
+reason = "third-party-shape: markdown-it calls an inline rule callback with its lookahead flag as a positional bool"
 
 [[exception]]
 path = "src/checks/rules/docs/glossary.py"
 rule = "PUR001:markdown_it.token"
-reason = "the token type describes in-memory Markdown parser output"
+reason = "pure-package: markdown_it.token is imported for the type of in-memory parser output alone"
 
 [[exception]]
 path = "src/checks/rules/docs/glossary.py"
 rule = "PUR001:xml.parsers"
-reason = "Expat decodes the supplied SVG string without reading a path or resolving external entities"
+reason = "pure-package: Expat parses the supplied SVG string into element and text events, and reads no path and resolves no external entity"
 
 [[exception]]
 path = "src/checks/rules/docs/glossary.py"
 rule = "unused"
 names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
-reason = "Expat invokes these callbacks internally as it reads XML elements and text"
+reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
 
 [[exception]]
 path = "src/checks/rules/rust/cargo.py"
 rule = "unused"
 names = ["closure"]
-reason = "project tools import closure as the published Cargo graph query, as the README names it"
+reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"

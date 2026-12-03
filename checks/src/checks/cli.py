@@ -22,11 +22,14 @@ from checks.plan.arguments import (
     rejection,
     selection_of,
 )
+from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.tools import due
 from checks.plan.verification import projected
-from checks.rules.typescript.tsgolint import Overlay, overlay
+from checks.rules.rust.target_cache import TARGET
+from checks.rules.typescript.tsgolint import Overlay, compiler_scope, overlay
 from checks.runtime import process
 from checks.runtime.keying import Run
+from checks.runtime.mtimes import record, restore
 from checks.runtime.pins import (
     RUNTIME,
     python_folder,
@@ -59,21 +62,17 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
 
 
 def overlaid(config: str, original: str) -> Overlay:
-    included = os.environ.get("STANDARDS_COMPILER_FILES")
-    resolved = os.environ.get("STANDARDS_COMPILER_RESOLVED")
-    if not included or not resolved:
-        message = (
-            "Compiler scope requires both the included files and resolved"
-            " config"
-        )
-        raise DecodeError(message)
-    found = read(FrozenList((config, original, included, resolved)))
+    scope = compiler_scope(
+        os.environ.get("STANDARDS_COMPILER_FILES"),
+        os.environ.get("STANDARDS_COMPILER_RESOLVED"),
+    )
+    found = read(FrozenList((config, original, scope.included, scope.resolved)))
     return Overlay(
         merged_path=config,
         merged=required(found, config),
         original=required(found, original),
-        included=required(found, included),
-        resolved=required(found, resolved),
+        included=required(found, scope.included),
+        resolved=required(found, scope.resolved),
         cwd=str(Path.cwd()),
     )
 
@@ -92,7 +91,8 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
 
 GATE_USAGE = (
     "checks gate {python,rust,typescript} [commit|step|release]"
-    " [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...]"
+    " [--no-cache|--verify|--verify-plan|--affected|--plan]"
+    " [--checks=NAME,...]"
     " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
 )
 
@@ -105,7 +105,13 @@ def gate_parser() -> ArgumentParser:
         "language", choices=("python", "rust", "typescript")
     )
     _ = parser.add_argument("words", nargs="*")
-    for flag in ("--no-cache", "--verify", "--verify-plan", "--affected"):
+    for flag in (
+        "--no-cache",
+        "--verify",
+        "--verify-plan",
+        "--affected",
+        "--plan",
+    ):
         _ = parser.add_argument(flag, action="store_true")
     _ = parser.add_argument("--checks", metavar="NAME,...")
     _ = parser.add_argument("--suite", metavar="NAME")
@@ -164,6 +170,7 @@ def host(pins: Pins) -> Host:
         execute=process.logged,
         write=told,
         tell=sys.stderr.write,
+        ceiling=ceiling_of(os.environ.get(CEILING_VARIABLE)).seconds,
     )
 
 
@@ -246,6 +253,12 @@ def parser() -> ArgumentParser:
     _ = github.add_argument(
         "status", help="the exit status of the gate that printed the plan"
     )
+    mtimes = commands.add_parser(
+        "mtimes",
+        help="restore|record [TARGET]: date a cached Rust target's sources",
+    )
+    _ = mtimes.add_argument("mode", choices=("restore", "record"))
+    _ = mtimes.add_argument("target", nargs="?", default=TARGET)
     return parser
 
 
@@ -261,11 +274,27 @@ def verify_plan(status: str) -> int:
     return outcome.status
 
 
+def dated(mode: str, target: str) -> int:
+    done = restore(".", target) if mode == "restore" else record(".", target)
+    _ = sys.stdout.write("".join(f"{line}\n" for line in done.lines))
+    return done.status
+
+
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: Literal["gate", "verify-plan"]
+    command: Literal["gate", "verify-plan", "mtimes"]
     given: Sequence[str] = ()
     status: str = ""
+    mode: str = ""
+    target: str = ""
+
+
+def dispatched(commanded: Commanded) -> int:
+    match commanded.command:
+        case "mtimes":
+            return dated(commanded.mode, commanded.target)
+        case _:
+            return verify_plan(commanded.status)
 
 
 def commanded_by(given: Sequence[str]) -> int:
@@ -276,7 +305,7 @@ def commanded_by(given: Sequence[str]) -> int:
         return gate((*unknown, *commanded.given))
     if unknown:
         found.error(f"unrecognized arguments: {' '.join(unknown)}")
-    return verify_plan(commanded.status)
+    return dispatched(commanded)
 
 
 def main() -> int:

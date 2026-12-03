@@ -1,12 +1,20 @@
 import os
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 lazy from collections.abc import Callable, Iterator, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.plan.budget import CEILING, budget_of, over_budget, plan_lines, took
 from checks.plan.declaration import Command, Verdict
-from checks.plan.results import RunResult, UnitResult, exit_code, run_status
+from checks.plan.results import (
+    RunResult,
+    UnitResult,
+    at_least,
+    exit_code,
+    run_status,
+)
 from checks.plan.selection import (
     SUITE,
     Passes,
@@ -25,9 +33,11 @@ from checks.plan.selection import (
 )
 from checks.plan.suites import argv
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
+from checks.plan.verdicts import explained
 from checks.plan.verification import exit_code as plan_exit_code
 from checks.plan.verification import projected
-from checks.runtime import notes
+from checks.runtime import durations, notes
+from checks.runtime.budget import OverBudgetError, bounded
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import answer, emit
@@ -63,6 +73,7 @@ class Host:
     execute: Callable[[Command, str], int]
     write: Callable[[str], object]
     tell: Callable[[str], object]
+    ceiling: int = CEILING
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +83,7 @@ class Session:
     declared: Declared
     repo: Repository | None
     recorded: FrozenOrderedSet[str]
+    durations: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +98,9 @@ class State:
     errors: FrozenList[str]
     statuses: FrozenList[Status] = field(default_factory=FrozenList)
     written: FrozenList[str] = field(default_factory=FrozenList)
+    lasted: FrozenOrderedDict[str, int] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +123,10 @@ def log_of(context: Context, name: str) -> str:
     return str(Path(context.logs, f"{name}.log"))
 
 
+def logged(log: str) -> str:
+    return Path(log).read_bytes().decode(errors="replace")
+
+
 def missing_of(host: Host, command: Command) -> str | None:
     program, *_ = command.argv
     located = (
@@ -128,7 +147,7 @@ def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
     started = host.clock()
     status = host.execute(command, log)
     verdict = Verdict("passed" if status == 0 else "failed")
-    return Ran(verdict, log, host.clock() - started)
+    return Ran(explained(verdict, logged(log)), log, host.clock() - started)
 
 
 def stepped(
@@ -140,7 +159,7 @@ def stepped(
     verdict = step(context, FrozenList(selected))
     if verdict.status == "skipped":
         return Ran(verdict)
-    return Ran(verdict, log, host.clock() - started)
+    return Ran(explained(verdict, logged(log)), log, host.clock() - started)
 
 
 def executed(
@@ -171,6 +190,32 @@ def suite_command(host: Host, context: Context, suite: Suite) -> Command:
     return Command(argv(suite, context.pins), env, context.project)
 
 
+def budgeted(
+    session: Session,
+    state: State,
+    name: str,
+    log: str,
+    attempt: Callable[[], Ran],
+) -> Ran:
+    budget = budget_of(state.lasted.get(name), session.host.ceiling)
+    started = session.host.clock()
+    try:
+        with bounded(budget):
+            return attempt()
+    except OverBudgetError:
+        seconds = session.host.clock() - started
+        told = over_budget(round(seconds), budget, log)
+        return Ran(Verdict("failed", told), log, seconds)
+
+
+def timed(session: Session, state: State, reached: Reached, ran: Ran) -> State:
+    if ran.seconds is None or ran.verdict.status not in PASSING:
+        return state
+    lasted = took(state.lasted, reached.name, ran.seconds)
+    durations.remember(session.durations, lasted)
+    return replace(state, lasted=lasted)
+
+
 def result(
     session: Session, reached: Reached, ran: Ran, scoped: Scoped
 ) -> UnitResult:
@@ -181,7 +226,7 @@ def result(
         unit=reached.name,
         scope=scoped.scope,
         key=scoped.key,
-        status=declared_status(verdict, ci=session.run.selection.ci),
+        status=declared_status(verdict, strict=session.run.selection.strict),
         reason=verdict.reason,
         fix=verdict.fix,
         log=ran.log,
@@ -249,7 +294,7 @@ def concluded(
     passed = FrozenList(
         told.scope for told in results if told.status in PASSING
     )
-    told = reported(session, state, results)
+    told = reported(session, timed(session, state, reached, ran), results)
     return remembered(session, told, reached, passed)
 
 
@@ -272,7 +317,13 @@ def checked(session: Session, state: State, unit: Unit) -> State:
     if planned.selected is None:
         return told
     selected = FrozenList() if unit.scope == "project" else planned.selected
-    ran = executed(session.host, project.context, unit, selected)
+    ran = budgeted(
+        session,
+        told,
+        unit.check,
+        log_of(project.context, unit.check),
+        partial(executed, session.host, project.context, unit, selected),
+    )
     reached = Reached(
         "check",
         unit.check,
@@ -292,7 +343,13 @@ def suited(session: Session, state: State, suite: Suite) -> State:
     if planned.selected is None:
         return told
     command = suite_command(session.host, project.context, suite)
-    ran = commanded(session.host, project.context, suite.name, command)
+    ran = budgeted(
+        session,
+        told,
+        suite.name,
+        log_of(project.context, suite.name),
+        partial(commanded, session.host, project.context, suite.name, command),
+    )
     reached = Reached("suite", suite.name, SUITE, planned.scopes)
     return concluded(session, told, reached, ran)
 
@@ -375,6 +432,27 @@ def listed(session: Session, state: State, planned: Plan) -> int:
     return exit_code(run_status((), planned.errors))
 
 
+def told_plan(
+    session: Session, state: State, planned: Plan, tell: Callable[[str], object]
+) -> None:
+    lines = plan_lines(
+        session.run.selection.tier, planned, state.lasted, session.host.ceiling
+    )
+    _ = tell("".join(f"{line}\n" for line in lines))
+
+
+def planned_lines(session: Session, state: State, planned: Plan) -> int:
+    warned(session, planned.errors)
+    told_plan(session, state, planned, session.host.write)
+    return exit_code(run_status((), planned.errors))
+
+
+def announced(session: Session, state: State) -> State:
+    if at_least(session.run.selection.tier, "step"):
+        told_plan(session, state, surveyed(session, state), session.host.tell)
+    return state
+
+
 def dry(session: Session, state: State) -> int:
     planned = surveyed(session, state)
     results = FrozenList(
@@ -390,6 +468,8 @@ def dry(session: Session, state: State) -> int:
             return plan_exit_code(answered.status)
         case "affected":
             return listed(session, state, planned)
+        case "plan":
+            return planned_lines(session, state, planned)
         case _:
             checked = replace(state, errors=planned.errors)
             return finished(session, reported(session, checked, results))
@@ -401,22 +481,28 @@ def carried(session: Session, state: State) -> State:
     )
     if errors:
         return replace(state, errors=errors)
-    return through(session, state)
+    return through(session, announced(session, state))
 
 
 def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
     found = fetched(repo, host, lookup=started.selection.lookup)
     context = context_of(started)
+    kept = durations.location(repo, started.project, started.gate.language)
     session = Session(
         started,
         host,
         declared(started, context),
         repo,
         FrozenOrderedSet(found.keys or ()),
+        kept,
     )
     initial = keyed(started, session.declared, context)
-    state = State(initial, unread(found, started.selection) + initial.errors)
+    state = State(
+        initial,
+        unread(found, started.selection) + initial.errors,
+        lasted=durations.remembered(kept),
+    )
     if started.selection.mode == "run":
         return finished(session, carried(session, state))
     return dry(session, state)
