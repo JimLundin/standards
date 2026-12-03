@@ -6,7 +6,7 @@ A project pins the commit of this repository it uses.
 
 ## Install
 
-The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run, one `NAME=version` per line, which CI can read too. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it) such a skip fails, so CI passes no tree with a unit it didn't run.
+The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it) such a skip fails, so CI passes no tree with a unit it didn't run.
 
 Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. The TypeScript gate installs its npm tools itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
 
@@ -61,7 +61,7 @@ A suite that generates files for an inner TypeScript gate sets `STANDARDS_TYPESC
 
 ### Exceptions
 
-`exceptions.toml` is the only place to relax a check: suppression comments and weakened configs fail. Each entry has a `path` glob, a `rule` and a `reason`; the root `exceptions.toml` lists the rules. An exception that no longer covers a finding fails as stale.
+`exceptions.toml` is the only place to relax a check: suppression comments and weakened configs fail. The root `exceptions.toml` shows an entry and lists the rules. An exception that no longer covers a finding fails as stale.
 
 ### Glossary
 
