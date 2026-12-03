@@ -1,3 +1,4 @@
+import glob
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -32,6 +33,7 @@ from checks.plan.declaration import Command, Unit, Verdict
 from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import MutmutRun, filter_mutmut, mutant_metadata
+from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import (
     RuffRun,
     Swept,
@@ -73,6 +75,11 @@ IMPORTS = (
     "from importlinter.cli import lint_imports_command\nlint_imports_command()"
 )
 ENVIRONMENT = "import sys; print(sys.executable)"
+MUTMUT_SHELL = (
+    "import sys; from mutmut.configuration import config;"
+    " config().do_not_mutate.extend(sys.argv[1:]);"
+    " from mutmut.__main__ import cli; cli(['run'])"
+)
 REPORTED = FrozenOrderedSet(("error", "warning"))
 DIAGNOSTICS = "generalDiagnostics"
 
@@ -518,9 +525,25 @@ def survived(context: Context, sources: Sequence[str], log: Path) -> Outcome:
     return replace(outcome, status=1 if outcome.lines else 0)
 
 
+def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
+    cores = purity.core_modules(read(context.project, PYPROJECT))
+    return FrozenList(path for path in sources if purity.in_shell(path, cores))
+
+
+def mutmut_run(shell: Sequence[str]) -> FrozenList[str]:
+    if not shell:
+        return FrozenList((*UV_RUN, "mutmut", "run"))
+    patterns = FrozenList(map(glob.escape, shell))
+    return FrozenList((*UV_RUN, "python", "-c", MUTMUT_SHELL, *patterns))
+
+
 def mutated(
     sources: Sequence[str], context: Context, _packages: Sequence[str]
 ) -> Verdict:
+    try:
+        shell = shell_only(context, sources)
+    except DecodeError as error:
+        return undecoded(context, "mutation", error)
     probe = executed(context, "mutation", (*UV_RUN, "python", "-c", FORK))
     if probe == NOT_STARTED:
         return NO_UV
@@ -528,15 +551,16 @@ def mutated(
         return NO_FORK
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
-    status = appended((*UV_RUN, "mutmut", "run"), context.project, str(run_log))
+    status = appended(mutmut_run(shell), context.project, str(run_log))
     with Path(log_of(context, "mutation")).open("ab") as log:
         _ = log.write(run_log.read_bytes())
     if status or into(
         context, "mutation", "mutmut-results", (*UV_RUN, "mutmut", "results")
     ):
         return Verdict("failed")
+    mutable = FrozenList(path for path in sources if path not in shell)
     return ruled(
-        context, "mutation", partial(survived, context, sources, run_log)
+        context, "mutation", partial(survived, context, mutable, run_log)
     )
 
 
@@ -563,9 +587,23 @@ def pure(root: str, files: Sequence[str]) -> Outcome:
     )
 
 
+def shell_limit(root: str, files: Sequence[str]) -> Outcome:
+    return rust_shell.python_run(
+        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+    )
+
+
+def shell_share(root: str, files: Sequence[str]) -> Outcome:
+    return rust_shell.python_share_run(
+        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+    )
+
+
 RULES = FrozenOrderedDict[str, Callable[[str, Sequence[str]], Outcome]]({
     "immutability": immutable,
     "purity": pure,
+    "shell": shell_limit,
+    "shell-share": shell_share,
     "structure": structured,
 })
 
@@ -578,8 +616,10 @@ def checked(
     )
 
 
-def rule(check: str, files: Sequence[str]) -> Unit:
-    return Unit(check, "commit", "project", partial(checked, check, files))
+def rule(check: str, files: Sequence[str], side: Side | None = None) -> Unit:
+    return Unit(
+        check, "commit", "project", partial(checked, check, files), side=side
+    )
 
 
 def scanned(
@@ -738,6 +778,8 @@ def units(context: Context) -> FrozenList[Unit]:
         *tests(context),
         rule("immutability", found.files),
         rule("purity", found.files),
+        rule("shell", found.sources, "sources"),
+        rule("shell-share", found.sources, "sources"),
         Unit(
             "slop",
             "commit",

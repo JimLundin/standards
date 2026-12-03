@@ -9,6 +9,8 @@ from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import SHELL, Exceptions
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, summarized
+from checks.rules.python import decisions as python_decisions
+from checks.rules.python.purity import core_modules, in_shell
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CargoPackage,
@@ -33,6 +35,7 @@ MEASURED_KINDS = FrozenOrderedSet((
 ))
 CARGO = "Cargo.toml"
 PACKAGE = "package.json"
+PYPROJECT = "pyproject.toml"
 SHARED = "the shell makes"
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -42,6 +45,7 @@ MOVE = (
 UNMEASURED = "cannot be measured"
 RUST_MEASURE = "make the file parse as Rust so rust-decisions measures it"
 TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
+PYTHON_MEASURE = "make the file parse as Python"
 MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
 
 
@@ -164,6 +168,34 @@ def typescript_records(text: str) -> FrozenList[Function | Failure]:
         if isinstance(
             record, (typescript_measure.Function, typescript_measure.Failure)
         )
+    )
+
+
+def python_item(
+    record: python_decisions.Function | python_decisions.Failure,
+    cores: Sequence[str],
+) -> Function | Failure:
+    match record:
+        case python_decisions.Function():
+            return Function(
+                record.path,
+                record.line,
+                record.function,
+                record.decisions,
+                in_shell(record.path, cores),
+                Role.SHELL_FUNCTION,
+            )
+        case python_decisions.Failure():
+            return Failure(record.path, record.error, PYTHON_MEASURE)
+
+
+def python_records(
+    pyproject: str | None, sources: Mapping[str, str]
+) -> FrozenList[Function | Failure]:
+    cores = core_modules(pyproject)
+    return FrozenList(
+        python_item(record, cores)
+        for record in python_decisions.records(sources)
     )
 
 
@@ -311,13 +343,17 @@ def run(measured: Measured, exceptions: Exceptions, files: str) -> Outcome:
     )
 
 
-def typescript_stale(
-    items: Sequence[Function | Failure], exceptions: Exceptions, *, share: bool
+def manifest_stale(
+    items: Sequence[Function | Failure],
+    exceptions: Exceptions,
+    manifest: str,
+    *,
+    share: bool,
 ) -> FrozenList[str]:
     entries = FrozenList(
         entry
         for entry in exceptions.entries
-        if entry.rule == SHELL and entry.covers(SHELL, PACKAGE) == share
+        if entry.rule == SHELL and entry.covers(SHELL, manifest) == share
     )
     if not entries:
         return FrozenList()
@@ -327,29 +363,55 @@ def typescript_stale(
     unchecked = FrozenList(item.path for item in failures(items))
     if share:
         if unchecked:
-            unchecked += (PACKAGE,)
+            unchecked += (manifest,)
         if excessive_share(functions(items)):
-            found += (Finding(PACKAGE, SHELL),)
+            found += (Finding(manifest, SHELL),)
     return FrozenList(
         f"{issue.path}: {issue.message}"
         for issue in stale_issues(entries, found, unchecked)
     )
 
 
-def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
-    items = typescript_records(measures)
+def manifest_share_run(
+    items: Sequence[Function | Failure], exceptions: Exceptions, manifest: str
+) -> Outcome:
     measured = functions(items)
     return summarized(
-        share_findings(measured, exceptions, PACKAGE)
-        + typescript_stale(items, exceptions, share=True),
+        share_findings(measured, exceptions, manifest)
+        + manifest_stale(items, exceptions, manifest, share=True),
         passing(measured),
     )
 
 
-def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
-    items = typescript_records(measures)
+def manifest_run(
+    items: Sequence[Function | Failure], exceptions: Exceptions, manifest: str
+) -> Outcome:
     return summarized(
         findings(items, exceptions)
-        + typescript_stale(items, exceptions, share=False),
+        + manifest_stale(items, exceptions, manifest, share=False),
         passing(functions(items)),
+    )
+
+
+def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
+    return manifest_share_run(typescript_records(measures), exceptions, PACKAGE)
+
+
+def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
+    return manifest_run(typescript_records(measures), exceptions, PACKAGE)
+
+
+def python_share_run(
+    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+) -> Outcome:
+    return manifest_share_run(
+        python_records(pyproject, sources), exceptions, PYPROJECT
+    )
+
+
+def python_run(
+    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+) -> Outcome:
+    return manifest_run(
+        python_records(pyproject, sources), exceptions, PYPROJECT
     )

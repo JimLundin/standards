@@ -32,6 +32,10 @@ EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT, RECORD_FORMAT, MODE))
 UNUSED = "unused"
 RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
 TYPESCRIPT_RULES = FrozenOrderedSet((API, SHELL))
+SECTIONED = FrozenOrderedDict({
+    "rust": RUST_RULES,
+    "python": FrozenOrderedSet((SHELL,)),
+})
 UNPATHED = FrozenOrderedSet(("drift", FLAKY))
 STR001 = "STR001"
 STR002 = "STR002"
@@ -311,7 +315,7 @@ def oxlint_rule(rule: str) -> str:
 def kind(language: str, rule: str) -> str:
     if (
         rule in EVERY_LANGUAGE
-        or (language == "rust" and rule in RUST_RULES)
+        or rule in SECTIONED.get(language, ())
         or WORKFLOWS.fullmatch(rule)
     ):
         section, _, _ = rule.partition("/")

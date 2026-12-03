@@ -130,6 +130,10 @@ def core_modules(pyproject: str | None) -> FrozenList[str]:
     )
 
 
+def in_shell(path: str, cores: Sequence[str]) -> bool:
+    return bool(cores) and not within(source(path).module, cores)
+
+
 def imported(
     tree: ast.Module, origin: Source
 ) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:

@@ -264,6 +264,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("python", "flaky", "ruff"),
         ("typescript", "flaky", ""),
         ("typescript", "shell", "shell"),
+        ("python", "shell", "shell"),
         ("python", "std", "ruff"),
         ("typescript", "api", "api"),
         ("python", "drift:tool.ruff", "drift"),
