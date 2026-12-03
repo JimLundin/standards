@@ -6,7 +6,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.base.exceptions import EXCEPTIONS
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, keys
-from checks.plan.selection import Project, chosen
+from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, load
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Gate, Unit
@@ -86,14 +86,9 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         generated=generated,
         packages=packages,
         exceptions=read(run.project, EXCEPTIONS),
-        config=read(run.project, CONFIG) or "",
+        config=read(run.project, CONFIG),
     )
     found = keys(
-        facts,
-        context,
-        FrozenList(
-            unit for unit in declared.units if chosen(run.selection, unit)
-        ),
-        suites,
+        facts, context, chosen_units(run.selection, declared.units), suites
     )
     return Keyed(project, found.keys, found.errors)

@@ -1,9 +1,10 @@
 from dataclasses import dataclass, field, replace
 from typing import Literal
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base.values import required
 from checks.plan.declaration import Context, Unit, Verdict
 from checks.plan.results import Kind, Status, Tier, UnitResult, at_least
 from checks.plan.suites import Suite, Suites, active
@@ -15,6 +16,9 @@ type Action = Literal["run", "recorded", "unproven", "declared"]
 
 SUITE = "suite"
 VERIFYING: FrozenOrderedSet[Mode] = FrozenOrderedSet(("verify", "verify-plan"))
+FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
+    PROJECT: FrozenList((SOURCE_CANDIDATE,))
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +82,12 @@ def chosen(selection: Selection, unit: Unit) -> bool:
     return reaches(selection.tier, unit) and (
         selection.checks is None or unit.check in selection.checks
     )
+
+
+def chosen_units(
+    selection: Selection, units: Sequence[Unit]
+) -> FrozenList[Unit]:
+    return FrozenList(unit for unit in units if chosen(selection, unit))
 
 
 def tier_suites(selection: Selection, project: Project) -> FrozenList[Suite]:
@@ -173,6 +183,42 @@ def declared_status(verdict: Verdict, *, ci: bool) -> Status:
     if ci and verdict.status == "skipped" and verdict.fix is not None:
         return "failed"
     return verdict.status
+
+
+def credited(verdict: Verdict, scope: str) -> Verdict:
+    if verdict.status == "failed" and scope in verdict.passed:
+        return Verdict("passed")
+    return verdict
+
+
+def unchanged(
+    check: str,
+    scopes: Sequence[str],
+    before: Mapping[tuple[str, str], str],
+    after: Mapping[tuple[str, str], str],
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (scope, key)
+        for scope in scopes
+        if (key := after.get((check, scope))) is not None
+        and key == before.get((check, scope))
+    )
+
+
+def recordable(
+    check: str,
+    scopes: Sequence[str],
+    before: Mapping[tuple[str, str], str],
+    after: Mapping[tuple[str, str], str],
+) -> FrozenList[tuple[str, str]]:
+    kept = unchanged(check, (*scopes, SOURCE_CANDIDATE), before, after)
+    return FrozenList(
+        (place, required(kept, place))
+        for scope in scopes
+        if scope in kept
+        for place in (scope, *FOLLOWING.get(scope, FrozenList()))
+        if place in kept
+    )
 
 
 def settled_status(action: Action) -> Status | None:

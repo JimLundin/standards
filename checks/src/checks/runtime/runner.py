@@ -13,12 +13,14 @@ from checks.plan.selection import (
     Plan,
     Scoped,
     affected,
-    chosen,
     chosen_suites,
+    chosen_units,
+    credited,
     declared_status,
     plan,
     planned_check,
     planned_suite,
+    recordable,
     selection_errors,
 )
 from checks.plan.suites import argv
@@ -35,6 +37,7 @@ lazy from checks.plan.selection import Selection
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed, Run
+lazy from checks.runtime.notes import Failure
 
 type Keys = FrozenOrderedDict[tuple[str, str], str]
 type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
@@ -82,7 +85,7 @@ class State:
     keyed: Keyed
     errors: FrozenList[str]
     statuses: FrozenList[Status] = field(default_factory=FrozenList)
-    wrote: bool = False
+    written: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,72 +174,58 @@ def suite_command(host: Host, context: Context, suite: Suite) -> Command:
 def result(
     session: Session, reached: Reached, ran: Ran, scoped: Scoped
 ) -> UnitResult:
-    verdict = ran.verdict
-    credited = verdict.status == "failed" and scoped.scope in verdict.passed
+    verdict = credited(ran.verdict, scoped.scope)
     return UnitResult(
         language=session.run.gate.language,
         kind=reached.kind,
         unit=reached.name,
         scope=scoped.scope,
         key=scoped.key,
-        status="passed"
-        if credited
-        else declared_status(verdict, ci=session.run.selection.ci),
-        reason=None if credited else verdict.reason,
-        fix=None if credited else verdict.fix,
+        status=declared_status(verdict, ci=session.run.selection.ci),
+        reason=verdict.reason,
+        fix=verdict.fix,
         log=ran.log,
         seconds=ran.seconds,
-        findings=() if credited else tuple(verdict.findings),
+        findings=tuple(verdict.findings),
     )
 
 
-def source_pass(
-    session: Session, reached: Reached, before: Keys, fresh: Keyed
-) -> Iterator[tuple[str, str]]:
-    place = (reached.check, SOURCE_CANDIDATE)
-    key = fresh.keys.get(place)
-    if (
-        reached.sources is not None
-        and key is not None
-        and key == before.get(place)
-        and reached.sources.proven(fresh.project.context)
-    ):
-        language = session.run.gate.language
-        yield key, f"{language} {reached.check} {SOURCE_CANDIDATE}"
+def sources_proven(reached: Reached, fresh: Keyed) -> bool:
+    return reached.sources is not None and reached.sources.proven(
+        fresh.project.context
+    )
 
 
 def passes_of(
     session: Session,
     reached: Reached,
-    credited: Sequence[str],
+    scopes: Sequence[str],
     before: Keys,
     fresh: Keyed,
 ) -> Iterator[tuple[str, str]]:
-    for scope in credited:
-        place = (reached.check, scope)
-        key = fresh.keys.get(place)
-        if key is None or key != before.get(place):
-            continue
-        yield key, f"{session.run.gate.language} {reached.check} {scope}"
-        if scope == PROJECT:
-            yield from source_pass(session, reached, before, fresh)
+    language = session.run.gate.language
+    return (
+        (key, f"{language} {reached.check} {scope}")
+        for scope, key in recordable(reached.check, scopes, before, fresh.keys)
+        if scope != SOURCE_CANDIDATE or sources_proven(reached, fresh)
+    )
 
 
 def remembered(
-    session: Session, state: State, reached: Reached, credited: Sequence[str]
+    session: Session, state: State, reached: Reached, scopes: Sequence[str]
 ) -> State:
     before = state.keyed.keys
-    if not credited or not before or session.repo is None:
+    if not scopes or not before or session.repo is None:
         return state
     fresh = keyed(session.run, session.declared, context_of(session.run))
     kept = notes.record(
-        session.repo, passes_of(session, reached, credited, before, fresh)
+        session.repo, passes_of(session, reached, scopes, before, fresh)
     )
     return replace(
         state,
         keyed=fresh,
         errors=state.errors + fresh.errors,
-        wrote=state.wrote or bool(kept),
+        written=state.written + kept,
     )
 
 
@@ -257,11 +246,11 @@ def concluded(
     results = FrozenList(
         result(session, reached, ran, scoped) for scoped in reached.scopes
     )
-    credited = FrozenList(
+    passed = FrozenList(
         told.scope for told in results if told.status in PASSING
     )
     told = reported(session, state, results)
-    return remembered(session, told, reached, credited)
+    return remembered(session, told, reached, passed)
 
 
 def passes(session: Session, state: State) -> Passes:
@@ -310,20 +299,24 @@ def suited(session: Session, state: State, suite: Suite) -> State:
 
 def through(session: Session, state: State) -> State:
     after = state
-    for unit in session.declared.units:
-        if chosen(session.run.selection, unit):
-            after = checked(session, after, unit)
+    for unit in chosen_units(session.run.selection, session.declared.units):
+        after = checked(session, after, unit)
     for suite in chosen_suites(session.run.selection, after.keyed.project):
         after = suited(session, after, suite)
     return after
+
+
+def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
+    if failed is not None:
+        told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
+        _ = host.tell(told)
 
 
 def fetched(repo: Repository | None, host: Host, *, lookup: bool) -> Lookup:
     if repo is None:
         return Lookup(None)
     failed = notes.fetch(repo, absent_ok=True)
-    if failed is not None:
-        _ = host.tell(f"{failed.operation} failed: {failed.diagnostic}\n")
+    complained(host, failed)
     return Lookup(
         notes.lookup(repo) if lookup else FrozenList(), fetched=failed is None
     )
@@ -343,10 +336,9 @@ def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
 
 
 def finished(session: Session, state: State) -> int:
-    failed = notes.push(session.repo) if state.wrote and session.repo else None
-    if failed is not None:
-        told = f"{UNPUSHED}: {failed.operation} failed: {failed.diagnostic}\n"
-        _ = session.host.tell(told)
+    repo = session.repo
+    failed = notes.push(repo) if state.written and repo else None
+    complained(session.host, failed, f"{UNPUSHED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
@@ -376,6 +368,13 @@ def warned(session: Session, errors: Sequence[str]) -> None:
         _ = session.host.tell(f"{error}\n")
 
 
+def listed(session: Session, state: State, planned: Plan) -> int:
+    warned(session, planned.errors)
+    for name in affected(state.keyed.project, planned):
+        _ = session.host.write(f"{name}\n")
+    return exit_code(run_status((), planned.errors))
+
+
 def dry(session: Session, state: State) -> int:
     planned = surveyed(session, state)
     results = FrozenList(
@@ -390,10 +389,7 @@ def dry(session: Session, state: State) -> int:
             answer(session.host.write, answered)
             return plan_exit_code(answered.status)
         case "affected":
-            warned(session, planned.errors)
-            for name in affected(state.keyed.project, planned):
-                _ = session.host.write(f"{name}\n")
-            return exit_code("error" if planned.errors else "passed")
+            return listed(session, state, planned)
         case _:
             checked = replace(state, errors=planned.errors)
             return finished(session, reported(session, checked, results))

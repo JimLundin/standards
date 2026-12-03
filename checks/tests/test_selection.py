@@ -23,7 +23,11 @@ from checks.plan.selection import (
     Project,
     Selection,
     affected,
+    chosen_units,
+    credited,
     plan,
+    recordable,
+    unchanged,
 )
 from checks.plan.suites import Suite, Suites, Trigger, load
 from tests.helpers import assert_lines_name_the_fix
@@ -794,3 +798,69 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         ("scrub", "scrub", scrub, "recorded"),
     )
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
+
+
+def test_the_chosen_units_reach_the_tier_and_the_named_checks() -> None:
+    lint, types, format_ = unit("lint"), unit("types", "step"), unit("format")
+    units = (lint, types, format_)
+    assert chosen_units(COMMIT, units) == (lint, format_)
+    named = Selection("commit", checks=FrozenList(("format", "types")))
+    assert chosen_units(named, units) == (format_,)
+    assert chosen_units(COMMIT, ()) == ()
+
+
+def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
+    failed = Verdict(
+        "failed",
+        "a is broken",
+        "fix a",
+        FrozenList((Finding("broken", "a is broken", "a.py", 1),)),
+        FrozenList(("b",)),
+    )
+    assert credited(failed, "b") == Verdict("passed")
+    assert credited(failed, "a") == failed
+    assert credited(replace(failed, status="skipped"), "b").status == "skipped"
+    passed = Verdict("passed", passed=FrozenList(("b",)))
+    assert credited(passed, "b") is passed
+
+
+type Placed = FrozenOrderedDict[tuple[str, str], str]
+
+BEFORE: Placed = FrozenOrderedDict({
+    ("lint", "a"): "1",
+    ("lint", "b"): "2",
+    ("lint", "."): "3",
+    ("lint", "@sources"): "4",
+    ("types", "c"): "5",
+})
+NONE: Placed = FrozenOrderedDict()
+
+
+def changed(**given: str) -> Placed:
+    return BEFORE | {("lint", scope): key for scope, key in given.items()}
+
+
+def test_a_key_is_unchanged_when_the_run_left_it_as_it_was() -> None:
+    after = changed(b="9", d="6")
+    found = unchanged("lint", ("a", "b", "c", "d", "."), BEFORE, after)
+    assert found == {"a": "1", ".": "3"}
+    assert unchanged("types", ("c", "a"), BEFORE, after) == {"c": "5"}
+    assert unchanged("lint", ("a",), BEFORE, NONE) == {}
+    assert unchanged("lint", ("x",), NONE, NONE) == {}
+
+
+def test_the_sources_key_is_recorded_right_after_the_project() -> None:
+    found = recordable("lint", (".", "a"), BEFORE, BEFORE)
+    assert found == ((".", "3"), ("@sources", "4"), ("a", "1"))
+    assert recordable("lint", ("a", "b"), BEFORE, BEFORE) == (
+        ("a", "1"),
+        ("b", "2"),
+    )
+
+
+def test_a_changed_key_records_no_pass() -> None:
+    project = changed(**{".": "9"})
+    assert recordable("lint", (".", "a"), BEFORE, project) == (("a", "1"),)
+    sources = changed(**{"@sources": "9"})
+    assert recordable("lint", (".",), BEFORE, sources) == ((".", "3"),)
+    assert recordable("types", (".",), BEFORE, BEFORE) == ()

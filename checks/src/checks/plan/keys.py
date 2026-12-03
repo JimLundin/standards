@@ -30,7 +30,7 @@ class Facts:
     generated: str
     packages: FrozenOrderedDict[str, str]
     exceptions: str | None
-    config: str
+    config: str | None
 
 
 @dataclass(frozen=True, slots=True)

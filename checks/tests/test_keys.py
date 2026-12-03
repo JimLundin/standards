@@ -1,3 +1,4 @@
+from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -314,6 +315,19 @@ def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
     found = keys(
         facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
     )
+    assert tuple(labelled(found)) == ("api .",)
+
+
+def test_a_project_without_a_config_is_keyed_as_an_empty_config() -> None:
+    api = Unit(
+        "api", "commit", "project", TRUE, sources=Sources("host", bool, bool)
+    )
+    absent = replace(facts("typescript"), config=None)
+    found = keys(absent, context(TYPESCRIPT_FILES), (api,), NO_SUITES)
+    empty = keys(
+        facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
+    )
+    assert found == empty
     assert tuple(labelled(found)) == ("api .",)
 
 

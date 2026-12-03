@@ -348,7 +348,9 @@ def closed_resolution(compiler: JsonValue) -> bool:
     )
 
 
-def standalone_config(source: str, files: Sequence[File]) -> bool:
+def standalone_config(source: str | None, files: Sequence[File]) -> bool:
+    if source is None:
+        return False
     try:
         config = decode_jsonc(source, dict[str, JsonValue])
     except DecodeError:
@@ -376,7 +378,7 @@ def source_candidates(
     candidate: SourceCandidate,
     context: Context,
     files: Sequence[File],
-    config: str,
+    config: str | None,
 ) -> FrozenList[UnitRecord]:
     if (
         context.language != "typescript"
