@@ -30,6 +30,7 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.verdicts import NOT_STARTED
 from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import MutmutRun, filter_mutmut, mutant_metadata
@@ -46,13 +47,7 @@ from checks.rules.repository.tool_config import (
 )
 from checks.runtime import unused
 from checks.runtime.markup import XmlElement, decode_xml
-from checks.runtime.process import (
-    NOT_STARTED,
-    appended,
-    captured,
-    printed,
-    removed,
-)
+from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan.declaration import Context

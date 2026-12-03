@@ -7,18 +7,22 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import project_ignored
-from checks.base.values import required
+from checks.base.values import Outcome, required
 from checks.gates.shared import (
+    accepted,
     docs,
     duplication,
     exceptions,
     listed,
     mode,
+    stopping,
+    unchanged,
     volume,
     workflow,
 )
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
+from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 lazy from checks.plan.declaration import Unit
@@ -579,3 +583,38 @@ def test_volume_counts_the_sources_at_release() -> None:
         )),
         FrozenOrderedDict(),
     )
+
+
+def test_a_stopped_step_ends_with_the_verdict_it_stopped_with() -> None:
+    @stopping
+    def step(found: int | Verdict, *, then: int) -> int:
+        return settled(found) + then
+
+    assert step(1, then=2) == 3
+    assert step(FAILED, then=2) is FAILED
+    assert step.__name__ == "step"
+
+
+def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
+    tmp_path: Path,
+) -> None:
+    given = Context(str(tmp_path), str(STANDARDS), PINS, None, str(tmp_path))
+    clean = Outcome(
+        FrozenList(("ok",)), writes=FrozenOrderedDict({"o.txt": "x"})
+    )
+    assert accepted(given, "lint", lambda: clean) == clean
+    assert (tmp_path / "o.txt").read_text(encoding="utf-8") == "x"
+    with pytest.raises(StoppedError) as stop:
+        _ = accepted(given, "lint", lambda: Outcome(FrozenList(("bad",)), 1))
+    assert stop.value.verdict == Verdict("failed")
+    assert log(given, "lint") == "bad\n"
+
+
+def test_unchanged_stops_only_on_drift(tmp_path: Path) -> None:
+    given = Context(str(tmp_path), str(STANDARDS), PINS, None, str(tmp_path))
+    unchanged(given, "api", drift=False)
+    assert not (tmp_path / "api.log").exists()
+    with pytest.raises(StoppedError) as stop:
+        unchanged(given, "api", drift=True)
+    assert stop.value.verdict.status == "failed"
+    assert "changed" in log(given, "api")

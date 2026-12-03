@@ -42,6 +42,7 @@ from checks.plan import units
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.suites import SUITES, load
 from checks.plan.tools import Tool
+from checks.plan.verdicts import NOT_STARTED
 from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import rust_api, rust_core, rust_layers
@@ -64,7 +65,6 @@ from checks.rules.rust.rust_test_evidence import (
 from checks.runtime.cache import cache_root
 from checks.runtime.markup import XmlElement, decode_xml
 from checks.runtime.process import (
-    NOT_STARTED,
     appended,
     captured,
     inherited,

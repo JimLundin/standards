@@ -8,23 +8,23 @@ from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import EXCEPTIONS, MUTATION, UNUSED, Exceptions
-from checks.base.git_index import project
+from checks.base.exceptions import MUTATION, UNUSED, Exceptions
+from checks.base.git_index import project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.sides import language_of, side_of
-from checks.base.values import Finding, Outcome, normalized, required
+from checks.base.values import Outcome, required
 from checks.gates.shared import (
     SCC,
+    accepted,
     applied,
     began,
     cached,
-    changed,
     checked_policy,
     docs,
     drifted,
@@ -37,8 +37,10 @@ from checks.gates.shared import (
     read,
     ruled,
     stamp,
+    stopping,
     texts,
     told,
+    unchanged,
     undecoded,
     volume,
     workflow,
@@ -46,6 +48,15 @@ from checks.gates.shared import (
 from checks.plan import units
 from checks.plan.declaration import Sources, Unit, Verdict
 from checks.plan.tools import Tool
+from checks.plan.verdicts import (
+    FAILED,
+    StoppedError,
+    exited,
+    present,
+    settled,
+    started,
+    succeeded,
+)
 from checks.rules.repository import rust_shell
 from checks.rules.repository.policy import oxlint_validate
 from checks.rules.repository.tool_config import (
@@ -57,8 +68,11 @@ from checks.rules.repository.tool_config import (
     stryker_config,
 )
 from checks.rules.typescript import (
+    generated,
     knip,
+    node_commands,
     reports,
+    tool_output,
     typescript_api,
     typescript_entry,
     typescript_format,
@@ -66,11 +80,11 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
 from checks.rules.typescript.tsgolint import merged
 from checks.rules.typescript.typescript_stale import Audit, LintAudit
 from checks.runtime.cache import cache_root
 from checks.runtime.process import (
-    NOT_STARTED,
     appended,
     captured,
     copied,
@@ -94,15 +108,6 @@ STRYKER = (
 TOOLS = "typescript/tools"
 MANIFEST = PACKAGE
 LOCK = "package-lock.json"
-LOCKED = FrozenOrderedDict({
-    "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
-    "@effect/tsgo": "EFFECT_TSGO",
-    "knip": "KNIP",
-    "oxfmt": "OXFMT",
-    "oxlint": "OXLINT",
-    "oxlint-tsgolint": "OXLINT_TSGOLINT",
-    "typescript": "TYPESCRIPT",
-})
 STANDARD = "typescript"
 GENERATED = "STANDARDS_TYPESCRIPT_GENERATED"
 OWN_PARTS = ("fixtures/", "oxlint-plugins/", "measure/")
@@ -119,7 +124,9 @@ COMPILER = "tsconfig.json"
 OXLINT = "oxlint.config.ts"
 OXFMT_CONFIG = ".oxfmtrc.json"
 NO_NODE = Verdict("skipped", "node not installed", "install Node")
-UNFORMATTED = re.compile(r"(?P<path>\S.*) \(\d[^)]*\)")
+NO_NPM = Verdict(
+    "skipped", "npm not installed", "install Node, which brings npm"
+)
 SCRIPTS = FrozenList((
     "*.ts",
     "*.tsx",
@@ -162,11 +169,6 @@ MEASURES: FrozenOrderedDict[str, Callable[[str, Exceptions], Outcome]] = (
     })
 )
 ENTRY = "entry"
-LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
-STALE = re.compile(r"exceptions\.toml \((?P<entry>.+?)\): (?P<message>.*)")
-COMPILED = re.compile(
-    r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
-)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STRYKER_CONFIGS = FrozenList(
     f"{prefix}.{kind}.{extension}"
@@ -191,74 +193,6 @@ VITEST_TOOLS = FrozenList(("VITEST", "EFFECT"))
 NO_VITEST = Verdict(
     "skipped", "vitest not installed", "install it with npm install -D vitest"
 )
-NPX = FrozenList(("npx", "--no-install"))
-KNIP_KINDS = FrozenOrderedDict({
-    "files": "unused file",
-    "subpaths": "unused subpath",
-    "dependencies": "unused dependency",
-    "devDependencies": "unused devDependency",
-    "optionalPeerDependencies": "referenced optional peerDependency",
-    "unlisted": "unlisted dependency",
-    "binaries": "unlisted binary",
-    "unresolved": "unresolved import",
-    "exports": "unused export",
-    "nsExports": "export in a used namespace",
-    "types": "unused exported type",
-    "nsTypes": "exported type in a used namespace",
-    "enumMembers": "unused exported enum member",
-    "namespaceMembers": "unused exported namespace member",
-    "duplicates": "duplicate export",
-    "catalog": "unused catalog entry",
-    "catalogReferences": "unresolved catalog reference",
-    "cycles": "circular dependency",
-})
-
-
-class LockedPackage(TypedDict, total=False):
-    version: str
-    dependencies: Mapping[str, str]
-
-
-class ToolsLock(TypedDict):
-    packages: Mapping[str, LockedPackage]
-
-
-class OxlintSpan(TypedDict):
-    line: int
-    column: int
-
-
-class OxlintLabel(TypedDict):
-    span: OxlintSpan
-
-
-class OxlintDiagnostic(TypedDict):
-    message: str
-    code: NotRequired[str]
-    severity: str
-    filename: str
-    labels: NotRequired[Sequence[OxlintLabel]]
-
-
-class OxlintReport(TypedDict):
-    diagnostics: Sequence[OxlintDiagnostic]
-
-
-class KnipSymbol(TypedDict):
-    name: str
-    namespace: NotRequired[str]
-    line: NotRequired[int]
-
-
-type KnipIssues = Sequence[KnipSymbol] | Sequence[Sequence[KnipSymbol]]
-
-
-class KnipRow(TypedDict, extra_items=KnipIssues):
-    file: str
-
-
-class KnipJson(TypedDict):
-    issues: Sequence[KnipRow]
 
 
 def manifest(package: str) -> str:
@@ -315,22 +249,6 @@ def tools_source(standards: str) -> Path:
     return Path(standards, TOOLS)
 
 
-def lock_mismatch(lock: ToolsLock, pins: Mapping[str, str]) -> str | None:
-    packages = lock.get("packages")
-    root = packages.get("", LockedPackage())
-    declared = root.get("dependencies", {})
-    for package, name in LOCKED.items():
-        pin = required(pins, name)
-        resolved = packages.get(f"node_modules/{package}", LockedPackage())
-        found = (declared.get(package), resolved.get("version"))
-        if found != (pin, pin):
-            locked = " and ".join(
-                dict.fromkeys(version or "nothing" for version in found)
-            )
-            return f"locks {package} at {locked}, not {name}={pin}"
-    return None
-
-
 def unlocked(standards: str, pins: Mapping[str, str]) -> str | None:
     source = Path(standards, "tools.env")
     if missing := next((pin for pin in LOCKED.values() if pin not in pins), ""):
@@ -353,29 +271,35 @@ def tools_folder(standards: str) -> Path:
     return cache_root() / "typescript-tools" / sha256(lock).hexdigest()[:16]
 
 
+def renamed(fresh: Path, folder: Path) -> None:
+    try:
+        _ = fresh.rename(folder)
+    except OSError:
+        if not folder.is_dir():
+            raise
+
+
+def carried(source: Path, target: Path, name: str) -> None:
+    _ = (target / name).write_bytes((source / name).read_bytes())
+
+
+@stopping
 def installed_tools(standards: str, log: str) -> Path | Verdict:
     folder = tools_folder(standards)
     if folder.is_dir():
         return folder
-    npm = located("npm", inherited())
-    if npm is None:
-        return Verdict(
-            "skipped", "npm not installed", "install Node, which brings npm"
-        )
+    npm = present(located("npm", inherited()), NO_NPM)
     folder.parent.mkdir(parents=True, exist_ok=True)
     fresh = Path(tempfile.mkdtemp(prefix=f"{folder.name}.", dir=folder.parent))
     try:
-        for name in (MANIFEST, LOCK):
-            source = (tools_source(standards) / name).read_bytes()
-            _ = (fresh / name).write_bytes(source)
+        carried(tools_source(standards), fresh, MANIFEST)
+        carried(tools_source(standards), fresh, LOCK)
         install = (npm, "ci", "--prefix", str(fresh), "--no-audit", "--no-fund")
-        if appended((*install, "--loglevel=error"), str(fresh), log):
-            return Verdict("failed", f"npm ci of {TOOLS} failed")
-        try:
-            _ = fresh.rename(folder)
-        except OSError:
-            if not folder.is_dir():
-                raise
+        succeeded(
+            appended((*install, "--loglevel=error"), str(fresh), log),
+            Verdict("failed", f"npm ci of {TOOLS} failed"),
+        )
+        renamed(fresh, folder)
     finally:
         removed(str(fresh))
     return folder
@@ -390,11 +314,10 @@ def own(context: Context) -> bool:
 
 
 def project_paths(context: Context) -> FrozenList[str]:
-    taken = context.snapshot
     skipped = OWN_PARTS if own(context) else ()
     return FrozenList(
         entry.path
-        for entry in (project(taken) if taken else ())
+        for entry in project_entries(context.snapshot)
         if not entry.path.startswith(skipped)
     )
 
@@ -435,8 +358,7 @@ def format_inputs(context: Context) -> str | None:
     key = config_key(context)
     if key is None:
         return None
-    taken = context.snapshot
-    whole = units.fingerprint(files(project(taken) if taken else ()))
+    whole = units.fingerprint(files(project_entries(context.snapshot)))
     return units.digest((key, whole)) if key else whole
 
 
@@ -491,38 +413,37 @@ def logged_lines(context: Context, name: str) -> FrozenList[str]:
     return FrozenList(text.splitlines())
 
 
-def unformatted(lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(
-            "oxfmt",
-            "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            found["path"],
-        )
-        for line in lines
-        if (found := UNFORMATTED.fullmatch(line))
-    )
+def failing(
+    context: Context, check: str, output: Path, *, failed: bool
+) -> None:
+    if failed:
+        shown(context, check, output)
+        raise StoppedError(FAILED)
 
 
+def completed(status: int, report: Path) -> int:
+    if status > 1 or not report.is_file():
+        raise StoppedError(FAILED)
+    return status
+
+
+def read_or_empty(root: str, path: str) -> str:
+    return read(root, path) or ""
+
+
+@stopping
 def formatted(
     owners: Mapping[str, str], context: Context, selected: Sequence[str]
 ) -> Verdict:
-    wanted = FrozenOrderedSet(selected)
-    paths = FrozenList(
-        path
-        for path in format_paths(context)
-        if not wanted or owners.get(path, "") in wanted or path not in owners
+    paths = typescript_format.selected_paths(
+        format_paths(context), owners, selected
     )
     if not paths:
         return Verdict("passed")
-    tools = prepared_tools(context, "format")
-    if isinstance(tools, Verdict):
-        return tools
-    config = (
-        ()
-        if format_configs(context)
-        else (
-            f"--config={(standard_folder(context) / OXFMT_CONFIG).as_posix()}",
-        )
+    tools = settled(prepared_tools(context, "format"))
+    config = typescript_format.config_flags(
+        format_configs(context),
+        (standard_folder(context) / OXFMT_CONFIG).as_posix(),
     )
     status = into(
         context,
@@ -537,11 +458,10 @@ def formatted(
             *paths,
         ),
     )
-    if status == NOT_STARTED:
-        return NO_NODE
-    return Verdict(
-        "passed" if status == 0 else "failed",
-        findings=unformatted(logged_lines(context, "oxfmt.txt")),
+    return exited(
+        status,
+        NO_NODE,
+        tool_output.unformatted(logged_lines(context, "oxfmt.txt")),
     )
 
 
@@ -570,19 +490,6 @@ def compiler_config(context: Context) -> Path:
     return config
 
 
-def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(
-            found["rule"],
-            found["message"],
-            found["path"],
-            int(found["line"]) if found["line"] else None,
-        )
-        for line in lines
-        if (found := COMPILED.fullmatch(line))
-    )
-
-
 def effect_tsgo(context: Context, tools: Path) -> FrozenList[str]:
     return FrozenList((
         "node",
@@ -593,18 +500,16 @@ def effect_tsgo(context: Context, tools: Path) -> FrozenList[str]:
     ))
 
 
+@stopping
 def typed(context: Context, _: Sequence[str]) -> Verdict:
-    tools = prepared_tools(context, "types")
-    if isinstance(tools, Verdict):
-        return tools
+    tools = settled(prepared_tools(context, "types"))
     status = into(
         context, "types", "effect-tsgo.txt", effect_tsgo(context, tools)
     )
-    if status == NOT_STARTED:
-        return NO_NODE
-    return Verdict(
-        "passed" if status == 0 else "failed",
-        findings=compiled(logged_lines(context, "effect-tsgo.txt")),
+    return exited(
+        status,
+        NO_NODE,
+        tool_output.compiled(logged_lines(context, "effect-tsgo.txt")),
     )
 
 
@@ -684,6 +589,25 @@ def shown(context: Context, check: str, output: Path) -> None:
         _ = written.write(output.read_bytes())
 
 
+def written_out(writes: Mapping[str, str]) -> None:
+    for path, text in writes.items():
+        _ = Path(path).write_bytes(text.encode())
+
+
+def rejected(context: Context, inspection: Path) -> Verdict:
+    if not inspection.is_file():
+        return FAILED
+    validated = ruled(
+        context,
+        "exceptions",
+        lambda: oxlint_validate(
+            read_or_empty(context.project, inspection.as_posix()),
+            exceptions_at(context.project),
+        ),
+    )
+    return Verdict("failed", findings=validated.findings)
+
+
 def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
     context = oxlint.context
     logs = Path(context.logs)
@@ -693,30 +617,22 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
         Path(context.project, OXLINT).as_posix(), context.project, standard
     )
     written = oxlint_inspected(setup, inspection.as_posix())
-    for path, text in written.writes.items():
-        _ = Path(path).write_bytes(text.encode())
+    written_out(written.writes)
     (generated,) = written.lines
     project_config = logs / "oxlint.project.json"
     standard_config = logs / "oxlint.standard.json"
-    status = oxlint.printed(
-        project_config, oxlint.prepared(generated, "--print-config")
-    ) or oxlint.printed(
-        standard_config, oxlint.argv("", "", "--print-config", "-c", standard)
-    )
-    if status == NOT_STARTED:
-        return NO_NODE
-    if status and inspection.is_file():
-        validated = ruled(
-            context,
-            "exceptions",
-            lambda: oxlint_validate(
-                read(context.project, inspection.as_posix()) or "",
-                exceptions_at(context.project),
-            ),
+    status = started(
+        oxlint.printed(
+            project_config, oxlint.prepared(generated, "--print-config")
         )
-        return Verdict("failed", findings=validated.findings)
+        or oxlint.printed(
+            standard_config,
+            oxlint.argv("", "", "--print-config", "-c", standard),
+        ),
+        NO_NODE,
+    )
     if status:
-        return Verdict("failed")
+        return rejected(context, inspection)
     return checked_policy(
         context,
         "typescript",
@@ -729,21 +645,30 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
     )
 
 
-def excepted(context: Context, _: Sequence[str]) -> Verdict:
-    paths = project_paths(context) or listed(context.snapshot, ("*",))
-    if own(context) or not Path(context.project, OXLINT).exists():
-        return checked_policy(context, "typescript", paths)
-    tools = prepared_tools(context, "exceptions")
-    if isinstance(tools, Verdict):
-        return tools
+def project_oxlint(context: Context) -> bool:
+    return not own(context) and Path(context.project, OXLINT).exists()
+
+
+@stopping
+def oxlinted(
+    context: Context, check: str, judge: Callable[[Oxlint], Verdict]
+) -> Verdict:
+    tools = settled(prepared_tools(context, check))
     try:
         run = oxlint_folder(context, tools)
     except OSError as error:
         return Verdict("failed", str(error))
     try:
-        return resolved(Oxlint(context, tools, run, "exceptions"), paths)
+        return judge(Oxlint(context, tools, run, check))
     finally:
         removed(str(run))
+
+
+def excepted(context: Context, _: Sequence[str]) -> Verdict:
+    paths = project_paths(context) or listed(context.snapshot, ("*",))
+    if not project_oxlint(context):
+        return checked_policy(context, "typescript", paths)
+    return oxlinted(context, "exceptions", partial(resolved, paths=paths))
 
 
 def script_paths(context: Context) -> FrozenList[str]:
@@ -762,17 +687,11 @@ def layered(
     return typescript_layers.run(code, found, ui=ui)
 
 
-def layer_map(
-    context: Context, check: str, scripts: Sequence[str]
-) -> Path | Verdict:
+def layer_map(context: Context, check: str, scripts: Sequence[str]) -> Path:
     layers = Path(context.logs, "layers.json")
     if layers.is_file():
         return layers
-    found = applied(context, check, partial(layered, context, scripts))
-    if isinstance(found, Verdict):
-        return found
-    if found.status:
-        return told(context, check, found)
+    found = accepted(context, check, partial(layered, context, scripts))
     _ = layers.write_text(
         "".join(f"{line}\n" for line in found.lines), encoding="utf-8"
     )
@@ -866,47 +785,31 @@ def remeasured(context: Context, layers: Path, since: Trees | None) -> int:
     return status
 
 
-def measured(
-    context: Context, check: str, scripts: Sequence[str]
-) -> Path | Verdict:
+def measured(context: Context, check: str, scripts: Sequence[str]) -> Path:
     since = began(context)
-    if drifted(context, since):
-        return changed(context, check)
+    unchanged(context, check, drift=drifted(context, since))
     layers = layer_map(context, check, scripts)
-    if isinstance(layers, Verdict):
-        return layers
     records = Path(context.logs, MEASURE)
     status = remeasured(context, layers, since)
     shown(context, check, Path(f"{records}.stderr"))
-    if status == NOT_STARTED:
-        return Verdict(
-            "skipped",
-            "typescript-measure not installed",
-            measure_install(context.standards),
-        )
-    if status:
-        shown(context, check, records)
-        return Verdict("failed")
-    if moved(context, since):
-        return changed(context, check)
+    missing = Verdict(
+        "skipped",
+        "typescript-measure not installed",
+        measure_install(context.standards),
+    )
+    failing(context, check, records, failed=started(status, missing) != 0)
+    unchanged(context, check, drift=moved(context, since))
     return records
 
 
-def ui_mounts(context: Context, scripts: Sequence[str]) -> str | Verdict:
-    ui = applied(context, "lint", partial(layered, context, scripts, ui=True))
-    if isinstance(ui, Verdict):
-        return ui
-    if ui.status:
-        return told(context, "lint", ui)
+def ui_mounts(context: Context, scripts: Sequence[str]) -> str:
+    ui = accepted(context, "lint", partial(layered, context, scripts, ui=True))
     if not ui.lines:
         return ""
-    records = measured(context, "lint", scripts)
-    if isinstance(records, Verdict):
-        return records
-    return records.as_posix()
+    return measured(context, "lint", scripts).as_posix()
 
 
-def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str] | Verdict:
+def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
     scope = FrozenOrderedDict({
@@ -916,34 +819,27 @@ def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str] | Verdict:
     for output, flag in zip(
         scope.values(), ("--listFilesOnly", "--showConfig"), strict=True
     ):
-        status = oxlint.reported(output, (*compiler, flag))
-        if status == NOT_STARTED:
-            return NO_NODE
-        if status:
-            shown(context, oxlint.check, output)
-            return Verdict("failed")
+        status = started(oxlint.reported(output, (*compiler, flag)), NO_NODE)
+        failing(context, oxlint.check, output, failed=status != 0)
     return FrozenOrderedDict(
         (name, path.as_posix()) for name, path in scope.items()
     )
 
 
-def type_aware(
-    oxlint: Oxlint, tsgolint: str
-) -> FrozenOrderedDict[str, str] | Verdict:
+def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
     context = oxlint.context
     environment = inherited()
     if not Path(context.project, COMPILER).is_file():
         return environment | FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
-    launcher = script(TSGOLINT)
-    if launcher is None:
-        return Verdict(
+    launcher = present(
+        script(TSGOLINT),
+        Verdict(
             "skipped",
             f"{TSGOLINT} not installed",
             f"reinstall checks with uv sync --project {context.standards}/checks",
-        )
+        ),
+    )
     scope = compiler_scope(oxlint)
-    if isinstance(scope, Verdict):
-        return scope
     return (
         environment
         | scope
@@ -955,7 +851,7 @@ def type_aware(
     )
 
 
-def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
+def tsgolint_binary(oxlint: Oxlint) -> str:
     output = Path(oxlint.context.logs, "tsgolint.path")
     status = captured(
         ("node", "-p", RESOLVE_TSGOLINT),
@@ -963,10 +859,10 @@ def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
         str(output),
         log_of(oxlint.context, oxlint.check),
     )
-    if status == NOT_STARTED:
-        return NO_NODE
-    if status:
-        return Verdict("failed", f"tsgolint is not installed in {oxlint.tools}")
+    succeeded(
+        started(status, NO_NODE),
+        Verdict("failed", f"tsgolint is not installed in {oxlint.tools}"),
+    )
     return output.read_text(encoding="utf-8").strip()
 
 
@@ -981,47 +877,13 @@ def configured_oxlint(
 
 def lint_configs(
     context: Context, setup: OxlintSetup, *, audit: bool = False
-) -> FrozenList[str] | Verdict:
-    found = applied(
+) -> FrozenList[str]:
+    return accepted(
         context, "lint", partial(configured_oxlint, context, setup, audit=audit)
-    )
-    if isinstance(found, Verdict):
-        return found
-    if found.status:
-        return told(context, "lint", found)
-    return found.lines
+    ).lines
 
 
-def line_of(label: OxlintLabel) -> int:
-    span = label.get("span")
-    return span.get("line")
-
-
-def oxlint_finding(diagnostic: OxlintDiagnostic) -> Finding:
-    labels = diagnostic.get("labels", ())
-    return Finding(
-        diagnostic.get("code") or "oxlint",
-        diagnostic.get("message"),
-        normalized(diagnostic.get("filename")),
-        next((line_of(label) for label in labels), None),
-    )
-
-
-def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
-    spans = FrozenList(
-        label.get("span") for label in diagnostic.get("labels", ())
-    )
-    place = "".join(
-        f":{span.get('line')}:{span.get('column')}" for span in spans[:1]
-    )
-    severity = diagnostic.get("severity").capitalize()
-    code = diagnostic.get("code") or "oxlint"
-    return (
-        f"{normalized(diagnostic.get('filename'))}{place}:"
-        f" {diagnostic.get('message')} [{severity}/{code}]"
-    )
-
-
+@stopping
 def oxlint_report(
     oxlint: Oxlint,
     name: str,
@@ -1029,21 +891,14 @@ def oxlint_report(
     env: Mapping[str, str] | None = None,
 ) -> Outcome | Verdict:
     output = Path(oxlint.context.logs, name)
-    status = oxlint.reported(output, argv, env)
-    if status == NOT_STARTED:
-        return NO_NODE
+    status = started(oxlint.reported(output, argv, env), NO_NODE)
     try:
-        diagnostics = decode_json(
-            output.read_bytes().decode(errors="replace"), OxlintReport
-        ).get("diagnostics")
+        return tool_output.oxlint(
+            output.read_bytes().decode(errors="replace"), status
+        )
     except DecodeError:
         shown(oxlint.context, oxlint.check, output)
-        return Verdict("failed")
-    return Outcome(
-        FrozenList(oxlint_line(item) for item in diagnostics),
-        status,
-        findings=FrozenList(oxlint_finding(item) for item in diagnostics),
-    )
+        return FAILED
 
 
 def audit_report(
@@ -1052,30 +907,32 @@ def audit_report(
     config: str,
     scripts: Sequence[str],
     env: Mapping[str, str] | None = None,
-) -> tuple[str, str] | Verdict:
+) -> tuple[str, str]:
     report, scope = (Path(oxlint.context.logs, name) for name in names)
     unmatched = "--no-error-on-unmatched-pattern"
-    if oxlint.reported(
-        scope, oxlint.prepared(config, "--debug=files", unmatched, *scripts)
-    ):
-        return Verdict("failed")
+    succeeded(
+        oxlint.reported(
+            scope, oxlint.prepared(config, "--debug=files", unmatched, *scripts)
+        ),
+        FAILED,
+    )
     status = oxlint.reported(
         report,
         oxlint.prepared(config, "--format=json", unmatched, *scripts),
         env,
     )
-    if status > 1:
-        shown(oxlint.context, oxlint.check, report)
-        return Verdict("failed")
+    failing(oxlint.context, oxlint.check, report, failed=status > 1)
     return report.as_posix(), scope.as_posix()
 
 
-def untyped_rules(oxlint: Oxlint, config: str) -> str | Verdict:
+def untyped_rules(oxlint: Oxlint, config: str) -> str:
     rules = Path(oxlint.context.logs, "oxlint-rules.json")
-    if oxlint.printed(
-        rules, oxlint.prepared(config, "--rules", "--format=json")
-    ):
-        return Verdict("failed")
+    succeeded(
+        oxlint.printed(
+            rules, oxlint.prepared(config, "--rules", "--format=json")
+        ),
+        FAILED,
+    )
     return rules.as_posix()
 
 
@@ -1088,7 +945,7 @@ class AuditPaths:
 
 def audit_of(root: str, paths: tuple[str, str]) -> Audit:
     report, scope = paths
-    return Audit(read(root, report) or "", read(root, scope) or "")
+    return Audit(read_or_empty(root, report), read_or_empty(root, scope))
 
 
 def stale_lint(
@@ -1103,14 +960,14 @@ def stale_lint(
     return typescript_stale.lint(audit, scripts, exceptions_at(root))
 
 
-def globs_of(context: Context, check: str, family: str) -> Outcome | Verdict:
-    return applied(
+def audit_globs(context: Context, check: str, family: str) -> FrozenList[str]:
+    return accepted(
         context,
         check,
         lambda: Outcome(
             typescript_stale.globs(family, exceptions_at(context.project))
         ),
-    )
+    ).lines
 
 
 def audit_paths(
@@ -1119,13 +976,11 @@ def audit_paths(
     configs: Sequence[str],
     scripts: Sequence[str],
     env: Mapping[str, str],
-) -> AuditPaths | Verdict:
+) -> AuditPaths:
     main, *imports = configs
     reported = audit_report(
         oxlint, ("oxlint-audit.json", "oxlint-audit-files"), main, scripts, env
     )
-    if isinstance(reported, Verdict):
-        return reported
     imported = next(
         (
             audit_report(
@@ -1138,14 +993,11 @@ def audit_paths(
         ),
         None,
     )
-    if isinstance(imported, Verdict):
-        return imported
     rules = untyped_rules(oxlint, main) if setup.untyped else None
-    if isinstance(rules, Verdict):
-        return rules
     return AuditPaths(reported, imported, rules)
 
 
+@stopping
 def audited(
     oxlint: Oxlint,
     setup: OxlintSetup,
@@ -1153,49 +1005,23 @@ def audited(
     env: Mapping[str, str],
 ) -> Outcome | Verdict:
     context = oxlint.context
-    globs = globs_of(context, "lint", "lint")
-    if isinstance(globs, Verdict):
-        return globs
-    if globs.status:
-        return told(context, "lint", globs)
-    if not globs.lines:
+    if not audit_globs(context, "lint", "lint"):
         return Outcome()
     configs = lint_configs(context, setup, audit=True)
-    if isinstance(configs, Verdict):
-        return configs
     paths = audit_paths(oxlint, setup, configs, scripts, env)
-    if isinstance(paths, Verdict):
-        return paths
     return applied(
         context, "lint", partial(stale_lint, context, paths, scripts)
-    )
-
-
-def stale_findings(lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(
-            "stale-exception",
-            f"({found['entry']}) {found['message']}",
-            EXCEPTIONS,
-        )
-        for line in lines
-        if (found := STALE.fullmatch(line))
     )
 
 
 def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
     context = oxlint.context
     tsgolint = tsgolint_binary(oxlint)
-    if isinstance(tsgolint, Verdict):
-        return tsgolint
     typed = Path(context.project, COMPILER).is_file()
     mounts = ui_mounts(context, scripts) if typed else ""
-    if isinstance(mounts, Verdict):
-        return mounts
-    kept = not own(context) and Path(context.project, OXLINT).exists()
-    config = Path(context.project) / OXLINT if kept else oxlint.run / OXLINT
+    folder = Path(context.project) if project_oxlint(context) else oxlint.run
     setup = OxlintSetup(
-        config.as_posix(),
+        (folder / OXLINT).as_posix(),
         context.project,
         (oxlint.run / OXLINT).as_posix(),
         FrozenList(scripts),
@@ -1203,11 +1029,7 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
         untyped=not typed,
     )
     configs = lint_configs(context, setup)
-    if isinstance(configs, Verdict):
-        return configs
     env = type_aware(oxlint, tsgolint)
-    if isinstance(env, Verdict):
-        return env
     main, *imports = configs
     parts = (
         oxlint_report(
@@ -1245,7 +1067,7 @@ def combined(
         return skipped
     outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
     lines = FrozenList(line for part in outcomes for line in part.lines)
-    stale = stale_findings(lines)
+    stale = tool_output.stale_findings(lines)
     joined = told(
         context,
         check,
@@ -1268,17 +1090,7 @@ def linted(context: Context, _: Sequence[str]) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
         return Verdict("passed")
-    tools = prepared_tools(context, "lint")
-    if isinstance(tools, Verdict):
-        return tools
-    try:
-        run = oxlint_folder(context, tools)
-    except OSError as error:
-        return Verdict("failed", str(error))
-    try:
-        return lint_run(Oxlint(context, tools, run, "lint"), scripts)
-    finally:
-        removed(str(run))
+    return oxlinted(context, "lint", partial(lint_run, scripts=scripts))
 
 
 def stryker_fallback(context: Context) -> FrozenList[str]:
@@ -1301,22 +1113,22 @@ class Knip:
     tools: Path
     check: str
 
-    def configured(self, mode: str, *, audit: bool) -> str | Verdict:
+    def configured(self, mode: str, *, audit: bool) -> str:
         try:
             fallback = stryker_fallback(self.context)
         except OSError as error:
-            return Verdict("failed", str(error))
+            raise StoppedError(Verdict("failed", str(error))) from error
         setup = knip.KnipSetup(mode, next(iter(fallback), None), audit=audit)
         root = self.context.project
-        found = applied(
-            self.context,
-            self.check,
-            lambda: knip.run(
-                setup, texts(root, knip.FILES), exceptions_at(root)
-            ),
+        found = settled(
+            applied(
+                self.context,
+                self.check,
+                lambda: knip.run(
+                    setup, texts(root, knip.FILES), exceptions_at(root)
+                ),
+            )
         )
-        if isinstance(found, Verdict):
-            return found
         (config,) = found.lines
         return config
 
@@ -1327,63 +1139,48 @@ class Knip:
         flags: Sequence[str],
         *,
         audit: bool = False,
-    ) -> int | Verdict:
+    ) -> int:
         config = self.configured(mode, audit=audit)
-        if isinstance(config, Verdict):
-            return config
         report.unlink(missing_ok=True)
         printed = report.with_suffix(".txt")
         printed.unlink(missing_ok=True)
-        status = appended(
-            (
-                "node",
-                (self.tools / "node_modules/knip/bin/knip.js").as_posix(),
-                "--no-progress",
-                *flags,
-                "--reporter",
-                "json",
-                "--output-file",
-                f"json={report.as_posix()}",
-                "--config",
-                config,
+        status = started(
+            appended(
+                (
+                    "node",
+                    (self.tools / "node_modules/knip/bin/knip.js").as_posix(),
+                    "--no-progress",
+                    *flags,
+                    "--reporter",
+                    "json",
+                    "--output-file",
+                    f"json={report.as_posix()}",
+                    "--config",
+                    config,
+                ),
+                self.context.project,
+                str(printed),
             ),
-            self.context.project,
-            str(printed),
+            NO_NODE,
         )
-        if status == NOT_STARTED:
-            return NO_NODE
         shown(self.context, self.check, printed)
-        if status > 1 or not report.is_file():
-            return Verdict("failed")
-        return status
+        return completed(status, report)
 
+    @stopping
     def reported(
         self, name: str, mode: str, flags: Sequence[str]
     ) -> Outcome | Verdict:
         report = Path(self.context.logs, f"{name}.json")
         status = self.ran(report, mode, ("--reporter", "symbols", *flags))
-        if isinstance(status, Verdict):
-            return status
         try:
-            rows = decode_json(
-                report.read_text(encoding="utf-8"), KnipJson
-            ).get("issues")
+            found = tool_output.knip(report.read_text(encoding="utf-8"))
         except DecodeError as error:
             return undecoded(self.context, self.check, error)
-        return Outcome(
-            status=status,
-            findings=FrozenList(
-                finding for row in rows for finding in knip_findings(row)
-            ),
-        )
+        return Outcome(status=status, findings=found)
 
+    @stopping
     def audited(self) -> Outcome | Verdict:
-        globs = globs_of(self.context, self.check, UNUSED)
-        if isinstance(globs, Verdict):
-            return globs
-        if globs.status:
-            return told(self.context, self.check, globs)
-        if not globs.lines:
+        if not audit_globs(self.context, self.check, UNUSED):
             return Outcome()
         reports = FrozenList(
             Path(self.context.logs, name)
@@ -1395,70 +1192,34 @@ class Knip:
             (("--production",), ()),
             strict=True,
         ):
-            status = self.ran(
-                report, config, (*flags, "--no-exit-code"), audit=True
-            )
-            if isinstance(status, Verdict):
-                return status
+            _ = self.ran(report, config, (*flags, "--no-exit-code"), audit=True)
         root = self.context.project
         return applied(
             self.context,
             self.check,
             lambda: typescript_stale.knip(
                 FrozenList(
-                    read(root, report.as_posix()) or "" for report in reports
+                    read_or_empty(root, report.as_posix()) for report in reports
                 ),
                 exceptions_at(root),
             ),
         )
 
 
-def knip_symbol(
-    item: KnipSymbol | Sequence[KnipSymbol],
-) -> FrozenList[KnipSymbol]:
-    return FrozenList((item,) if isinstance(item, dict) else item)
-
-
-def knip_findings(row: KnipRow) -> FrozenList[Finding]:
-    path = normalized(row.get("file"))
-    return FrozenList(
-        Finding(
-            f"knip/{kind}",
-            f"{KNIP_KINDS.get(kind, kind)} `{', '.join(named(item) for item in group)}`",
-            path,
-            next((item.get("line") for item in group), None),
-        )
-        for kind, items in row.items()
-        if kind not in {"file", "owners"} and not isinstance(items, str)
-        for group in map(knip_symbol, items)
-        if group
-    )
-
-
-def named(symbol: KnipSymbol) -> str:
-    namespace = symbol.get("namespace")
-    name = symbol.get("name")
-    return f"{namespace}.{name}" if namespace else name
-
-
+@stopping
 def unused(context: Context, _: Sequence[str]) -> Verdict:
-    tools = prepared_tools(context, "unused")
-    if isinstance(tools, Verdict):
-        return tools
+    tools = settled(prepared_tools(context, "unused"))
     found = Knip(context, tools, "unused").reported(
         "knip", "production", ("--production",)
     )
     return combined(context, "unused", (found,))
 
 
+@stopping
 def unused_tests(context: Context, _: Sequence[str]) -> Verdict:
-    tools = prepared_tools(context, "unused-tests")
-    if isinstance(tools, Verdict):
-        return tools
+    tools = settled(prepared_tools(context, "unused-tests"))
     run = Knip(context, tools, "unused-tests")
-    found = run.reported("knip-tests", "tests", ())
-    if isinstance(found, Verdict):
-        return found
+    found = settled(run.reported("knip-tests", "tests", ()))
     printed = Path(context.logs, "knip-tests.txt").read_bytes()
     hints = ANSI.sub("", printed.decode(errors="replace"))
     return combined(
@@ -1486,19 +1247,6 @@ def unused_units(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def measure_findings(check: str, lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(
-            check,
-            found["message"],
-            found["path"],
-            int(found["line"]) if found["line"] else None,
-        )
-        for line in lines
-        if not STALE.fullmatch(line) and (found := LOCATED.fullmatch(line))
-    )
-
-
 def manifest_paths(context: Context) -> FrozenList[str]:
     return FrozenList(
         path
@@ -1509,7 +1257,7 @@ def manifest_paths(context: Context) -> FrozenList[str]:
 
 def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
     root = context.project
-    measures = read(root, records.as_posix()) or ""
+    measures = read_or_empty(root, records.as_posix())
     if check == ENTRY:
         return typescript_entry.run(
             measures, texts(root, manifest_paths(context))
@@ -1517,22 +1265,24 @@ def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
     return required(MEASURES, check)(measures, exceptions_at(root))
 
 
+@stopping
 def judged(check: str, context: Context, _: Sequence[str]) -> Verdict:
     since = began(context)
     records = measured(context, check, script_paths(context))
-    if isinstance(records, Verdict):
-        return records
-    found = applied(
-        context, check, partial(measure_outcome, context, check, records)
+    found = settled(
+        applied(
+            context, check, partial(measure_outcome, context, check, records)
+        )
     )
-    if isinstance(found, Verdict):
-        return found
-    if moved(context, since):
-        return changed(context, check)
+    unchanged(context, check, drift=moved(context, since))
     return combined(
         context,
         check,
-        (replace(found, findings=measure_findings(check, found.lines)),),
+        (
+            replace(
+                found, findings=tool_output.measure_findings(check, found.lines)
+            ),
+        ),
     )
 
 
@@ -1567,6 +1317,7 @@ def standard_vitest(context: Context) -> str:
     return VITEST_CONFIG
 
 
+@stopping
 def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     if not Path(context.project, VITEST).exists():
         return NO_VITEST
@@ -1576,33 +1327,21 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
         return Verdict("failed", str(error))
     report = Path(context.logs, f"{check}.json")
     report.unlink(missing_ok=True)
-    status = appended(
-        (
-            *NPX,
-            "vitest",
-            "run",
-            *((f"--config={config}",) if config else ()),
-            "--mode",
-            "full" if check == "test-release" else "fast",
-            "--reporter=verbose",
-            "--reporter=json",
-            f"--outputFile.json={report.as_posix()}",
-            "--includeTaskLocation",
+    status = started(
+        appended(
+            node_commands.vitest_argv(config, check, report.as_posix()),
+            context.project,
+            log_of(context, check),
         ),
-        context.project,
-        log_of(context, check),
+        NO_NODE,
     )
-    if status == NOT_STARTED:
-        return NO_NODE
     try:
-        found = (
-            reports.vitest(report.read_text(encoding="utf-8"), root(context))
-            if report.is_file()
-            else FrozenList[Finding]()
+        found = reports.vitest_report(
+            read(context.project, report.as_posix()), root(context)
         )
     except DecodeError as error:
         return undecoded(context, check, error)
-    return Verdict("passed" if status == 0 else "failed", findings=found)
+    return exited(status, NO_NODE, found)
 
 
 def test_units(context: Context) -> FrozenList[Unit]:
@@ -1634,11 +1373,9 @@ class Stryker:
     vitest: str
     layers: str
 
-    def configured(
-        self, report: tuple[Literal["audit", "report"], str]
-    ) -> str | Verdict:
+    def configured(self, report: tuple[Literal["audit", "report"], str]) -> str:
         root = self.context.project
-        found = applied(
+        found = accepted(
             self.context,
             "mutation",
             lambda: stryker_config(
@@ -1649,10 +1386,6 @@ class Stryker:
                 exceptions_at(root),
             ),
         )
-        if isinstance(found, Verdict):
-            return found
-        if found.status:
-            return told(self.context, "mutation", found)
         (written,) = found.lines
         return written
 
@@ -1661,27 +1394,19 @@ class Stryker:
         log: str,
         report: tuple[Literal["audit", "report"], Path],
         *flags: str,
-    ) -> int | Verdict:
+    ) -> int:
         kind, path = report
         path.unlink(missing_ok=True)
         config = self.configured((kind, path.as_posix()))
-        if isinstance(config, Verdict):
-            return config
         status = appended(
-            (*NPX, "stryker", "run", config, *flags), self.context.project, log
+            node_commands.stryker_argv(config, flags), self.context.project, log
         )
-        if status == NOT_STARTED:
-            return NO_NODE
-        return status
+        return started(status, NO_NODE)
 
+    @stopping
     def audited(self) -> Outcome | Verdict:
         context = self.context
-        globs = globs_of(context, "mutation", MUTATION)
-        if isinstance(globs, Verdict):
-            return globs
-        if globs.status:
-            return told(context, "mutation", globs)
-        if not globs.lines:
+        if not audit_globs(context, "mutation", MUTATION):
             return Outcome()
         report = Path(context.logs, "stryker-audit.json")
         scope = Path(f"{report}.files.json")
@@ -1699,25 +1424,30 @@ class Stryker:
             "--fileLogLevel",
             "off",
         )
-        if isinstance(status, Verdict):
-            return status
-        if status or not report.is_file() or not scope.is_file():
-            shown(context, "mutation", log)
-            return Verdict("failed")
+        failing(
+            context,
+            "mutation",
+            log,
+            failed=status != 0 or not all_files((report, scope)),
+        )
         root = context.project
         return applied(
             context,
             "mutation",
             lambda: typescript_mutation.mutation(
                 typescript_mutation.MutationRun(
-                    read(root, report.as_posix()) or "",
-                    read(root, scope.as_posix()) or "",
+                    read_or_empty(root, report.as_posix()),
+                    read_or_empty(root, scope.as_posix()),
                     root,
                     FrozenList(texts(root, (self.layers,)).values()),
                 ),
                 exceptions_at(root),
             ),
         )
+
+
+def all_files(paths: Sequence[Path]) -> bool:
+    return all(path.is_file() for path in paths)
 
 
 def project_stryker(context: Context) -> str:
@@ -1742,11 +1472,9 @@ def mutation_run(context: Context, layers: Path) -> Verdict:
     except OSError as error:
         return Verdict("failed", str(error))
     report = Path(context.logs, "stryker.json")
-    status = stryker.ran(log_of(context, "mutation"), ("report", report))
-    if isinstance(status, Verdict):
-        return status
-    if status > 1 or not report.is_file():
-        return Verdict("failed")
+    status = completed(
+        stryker.ran(log_of(context, "mutation"), ("report", report)), report
+    )
     try:
         found = reports.stryker(
             report.read_text(encoding="utf-8"), root(context)
@@ -1760,12 +1488,11 @@ def mutation_run(context: Context, layers: Path) -> Verdict:
     )
 
 
+@stopping
 def mutated(context: Context, _: Sequence[str]) -> Verdict:
     if not Path(context.project, STRYKER_CORE).exists():
         return NO_STRYKER
     layers = layer_map(context, "mutation", script_paths(context))
-    if isinstance(layers, Verdict):
-        return layers
     return mutation_run(context, layers)
 
 
@@ -1795,16 +1522,13 @@ def generated_key(root: str, given: str) -> str | None:
     folder = given.removesuffix("/")
     try:
         directory = os.path.realpath(Path(root, folder), strict=True)
-        if not folder or directory != f"{os.path.realpath(root)}/{folder}":
+        if not generated.inside(folder, directory, os.path.realpath(root)):
             return None
         names = sorted(walked(Path(root), f"./{folder}"), key=os.fsencode)
         listing = FrozenList(fingerprinted(Path(root), name) for name in names)
     except OSError:
         return None
-    found = FrozenList(line for line in listing if line is not None)
-    if not names or len(found) != len(names):
-        return None
-    return sha256(b"".join(found)).hexdigest()
+    return generated.listing_key(listing)
 
 
 def units_of(context: Context) -> FrozenList[Unit]:

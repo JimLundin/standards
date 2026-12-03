@@ -79,3 +79,7 @@ def project(taken: Snapshot) -> FrozenList[Entry]:
         for entry in taken.worktree
         if entry.path.startswith(taken.prefix)
     )
+
+
+def project_entries(taken: Snapshot | None) -> FrozenList[Entry]:
+    return project(taken) if taken else FrozenList()

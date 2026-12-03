@@ -11,18 +11,20 @@ from checks.base.values import required
 from checks.cli import gate
 from checks.gates.typescript import (
     LOCK,
-    LOCKED,
     MANIFEST,
     TOOLS,
-    LockedPackage,
-    ToolsLock,
     installed_tools,
-    lock_mismatch,
     tools_folder,
     unlocked,
 )
 from checks.plan.declaration import Verdict
 from checks.plan.units import pins_of
+from checks.rules.typescript.tool_lock import (
+    LOCKED,
+    LockedPackage,
+    ToolsLock,
+    lock_mismatch,
+)
 from checks.runtime.cache import cache_root
 from tests.helpers import STANDARDS, assert_names_the_fix
 from tests.test_gate import ERROR_PLAN, at_pins
@@ -133,6 +135,15 @@ def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
     assert lock_mismatch(lock, PINS) == (
         f"locks knip at {KNIP} and nothing, not KNIP={KNIP}"
     )
+
+
+def test_a_lock_without_its_root_declares_nothing() -> None:
+    first = "@cloudflare/oxlint-config"
+    pin = required(PINS, "CLOUDFLARE_OXLINT_CONFIG")
+    expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
+    assert lock_mismatch(ToolsLock(packages={}), PINS) == expected
+    rootless = ToolsLock(packages={"": LockedPackage(version="1.0.0")})
+    assert lock_mismatch(rootless, PINS) == expected
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:

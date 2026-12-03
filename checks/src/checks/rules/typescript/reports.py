@@ -124,3 +124,7 @@ def stryker(text: str, root: str) -> FrozenList[Finding]:
         for mutant in file.mutants
         if mutant.status in UNSCORED
     )
+
+
+def vitest_report(text: str | None, root: str) -> FrozenList[Finding]:
+    return vitest(text, root) if text is not None else FrozenList()

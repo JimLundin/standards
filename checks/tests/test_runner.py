@@ -18,13 +18,14 @@ from checks.plan.declaration import Command, Sources, Unit, Verdict
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import digest
+from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.keying import Run
-from checks.runtime.process import NOT_STARTED, logged, present
+from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.helpers import assert_lines_name_the_fix, entry
 from tests.test_attribution import NEXTEST, SELECTED

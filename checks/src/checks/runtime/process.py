@@ -7,11 +7,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenOrderedDict
 
+from checks.plan.verdicts import NOT_STARTED
 lazy from checks.plan.declaration import Command
 
 type ProcessResult = subprocess.CompletedProcess[str]
-
-NOT_STARTED = 127
 
 
 def inherited() -> FrozenOrderedDict[str, str]:

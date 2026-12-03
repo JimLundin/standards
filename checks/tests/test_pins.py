@@ -8,9 +8,9 @@ import pytest
 from checks.base.decoding import JsonValue, decode_json, decode_toml
 from checks.base.package_json import load_package_json
 from checks.base.values import required
-from checks.gates.typescript import LOCKED
 from checks.plan.units import pins_of
 from checks.rules.typescript.config_data import json_table
+from checks.rules.typescript.tool_lock import LOCKED
 from tests.helpers import STANDARDS
 
 

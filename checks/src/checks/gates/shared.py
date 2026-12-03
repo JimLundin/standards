@@ -1,7 +1,7 @@
 import hashlib
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from functools import partial
+from functools import partial, wraps
 from pathlib import Path
 lazy from collections.abc import Callable, Iterable, Sequence
 
@@ -13,13 +13,14 @@ from checks.base.git_index import File, project, project_ignored, records
 from checks.base.values import Outcome, required
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.tools import Tool
+from checks.plan.verdicts import NOT_STARTED, StoppedError, settled
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import policy, script_mode, workflows
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.git import blob_name, scripts, tracks_modes, worktree
-from checks.runtime.process import NOT_STARTED, captured
+from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Language
@@ -106,6 +107,24 @@ def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
         target.parent.mkdir(parents=True, exist_ok=True)
         _ = target.write_bytes(text.encode())
     return outcome
+
+
+def stopping[**P, T](step: Callable[P, T]) -> Callable[P, T | Verdict]:
+    @wraps(step)
+    def run(*args: P.args, **kwargs: P.kwargs) -> T | Verdict:
+        try:
+            return step(*args, **kwargs)
+        except StoppedError as stop:
+            return stop.verdict
+
+    return run
+
+
+def accepted(context: Context, check: str, judge: Judge) -> Outcome:
+    found = settled(applied(context, check, judge))
+    if found.status:
+        raise StoppedError(told(context, check, found))
+    return found
 
 
 def ruled(context: Context, check: str, judge: Judge) -> Verdict:
@@ -408,6 +427,11 @@ def changed(context: Context, check: str) -> Verdict:
     with Path(log_of(context, check)).open("ab") as log:
         _ = log.write(f"error: {CHANGED}; {RERUN}\n".encode())
     return MEASURED
+
+
+def unchanged(context: Context, check: str, *, drift: bool) -> None:
+    if drift:
+        raise StoppedError(changed(context, check))
 
 
 def named(since: Trees) -> FrozenList[str]:

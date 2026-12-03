@@ -6,7 +6,7 @@ from ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError
 from checks.base.package_json import MANIFEST, load_package_json
-from checks.base.values import matches
+from checks.base.values import matches, required
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -87,3 +87,18 @@ def owner(path: str, scopes: Sequence[str]) -> str:
         key=len,
         default=".",
     )
+
+
+def selected_paths(
+    paths: Sequence[str], owners: Mapping[str, str], selected: Sequence[str]
+) -> FrozenList[str]:
+    wanted = FrozenOrderedSet(selected)
+    return FrozenList(
+        path
+        for path in paths
+        if not wanted or path not in owners or required(owners, path) in wanted
+    )
+
+
+def config_flags(configs: Sequence[str], standard: str) -> FrozenList[str]:
+    return FrozenList(() if configs else (f"--config={standard}",))
