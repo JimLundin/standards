@@ -362,7 +362,8 @@ if full; then
 			exit "$?"
 		fi
 	fi
-	tools_of[mutation]=cargo-mutants
+	# The mutants' tests run under nextest, as the test unit's do.
+	tools_of[mutation]="cargo-mutants cargo-nextest"
 	tools_of[unused-dependencies]=cargo-machete
 	unit mutation "last 'Found [0-9]+ issues|[0-9]+ mutants? tested.*|No mutants found.*'" run_mutation
 	unit unused-dependencies "last '(didn.t find any|found the following) unused dependencies'" cargo machete
