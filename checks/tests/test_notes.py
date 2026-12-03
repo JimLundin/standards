@@ -397,6 +397,18 @@ def test_a_push_origin_keeps_rejecting_fails_after_three_attempts(
     assert notes.lookup(opened(origin)) == ()
 
 
+def test_a_last_failed_push_still_merges_what_origin_holds(
+    origin: Path,
+) -> None:
+    first = clone(origin, "first")
+    _ = notes.record(first, ((FIRST, "python lint ."),))
+    assert notes.push(first) is None
+    second = clone(origin, "second")
+    _ = notes.record(second, ((SECOND, "python lint ."),))
+    assert notes.push(second, 1) is not None
+    assert notes.lookup(second) == (FIRST, SECOND)
+
+
 def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
     hook(origin, 0)
     project = clone(origin, "project")

@@ -77,10 +77,10 @@ def fetch(repo: Repository, *, absent_ok: bool = False) -> Failure | None:
 
 def pushed(repo: Repository, attempts: int) -> Failure | None:
     failed = attempt(repo, "push", "push", "origin", REF)
-    if failed is None or attempts <= 1:
-        return failed
+    if failed is None:
+        return None
     _ = fetch(repo)
-    return pushed(repo, attempts - 1)
+    return pushed(repo, attempts - 1) if attempts > 1 else failed
 
 
 def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
