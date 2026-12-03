@@ -177,24 +177,43 @@ def passed(
     return FrozenList(name for name in selected if name not in failing)
 
 
+@dataclass(frozen=True, slots=True)
+class Attribution:
+    check: str
+    status: str
+    log: str
+    metadata: str
+    selected: FrozenList[str]
+
+
+def attribution(arguments: Sequence[str]) -> Attribution:
+    positional = operands(arguments)
+    check, status, log, metadata = positional[:4]
+    return Attribution(check, status, log, metadata, positional[4:])
+
+
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    _, _, log, metadata, *_ = operands(arguments)
+    asked = attribution(arguments)
     return Request(
-        FrozenList((log, metadata, *options(arguments, "--artifacts=")))
+        FrozenList((
+            asked.log,
+            asked.metadata,
+            *options(arguments, "--artifacts="),
+        ))
     )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    check, status, log, metadata, *selected = operands(arguments)
+    asked = attribution(arguments)
     return Outcome(
         passed(
-            check,
-            status,
+            asked.check,
+            asked.status,
             Evidence(
-                text(inputs.texts, log),
+                text(inputs.texts, asked.log),
                 text(inputs.texts, option(arguments, "--artifacts=")),
             ),
-            selected,
-            read_metadata(inputs.texts.get(metadata)),
+            asked.selected,
+            read_metadata(inputs.texts.get(asked.metadata)),
         )
     )

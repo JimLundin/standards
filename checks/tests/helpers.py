@@ -7,8 +7,6 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.core.values import Inputs, Outcome
 lazy from checks.core.exceptions import Issue
 
-# The standards checkout: the nearest folder above holding lib.sh, so that
-# mutmut's copy of the tests, under checks/mutants/, finds it too.
 STANDARDS = next(
     folder
     for folder in Path(__file__).resolve().parents
