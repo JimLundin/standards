@@ -93,3 +93,5 @@ checks gate typescript commit typescript/measure
 ```
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
+
+CI (`.github/workflows/standards.yml`) runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes; `checks gate python step --checks=workflows,doc-links,glossary,mode .` covers the root files and runs the root `checks.toml` suites.
