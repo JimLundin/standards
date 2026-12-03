@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import JsonValue, decode_json
+from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -67,6 +67,19 @@ class ScopeInputs:
     merged_path: str
     included: str
     resolved: str
+
+
+def compiler_scope(
+    config: str, included: str | None, resolved: str | None
+) -> ScopeInputs | None:
+    if included and resolved:
+        return ScopeInputs(
+            merged_path=config, included=included, resolved=resolved
+        )
+    if included or resolved:
+        message = "Compiler scope requires both the included files and resolved config"
+        raise DecodeError(message)
+    return None
 
 
 def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
