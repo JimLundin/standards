@@ -1,4 +1,4 @@
-"""typescript/check.sh on the fixture workspaces of typescript/fixtures.
+"""`checks gate typescript` on the fixture workspaces of typescript/fixtures.
 
 The `typescript-fixtures` suite of checks.toml runs this file by name at
 tier step, since its npm install needs Node and the network; a name without
@@ -10,23 +10,23 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-lazy from collections.abc import Iterable, Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
-from checks.base.values import required
+from checks.base.values import Finding, required
 from checks.gates.shared import CHANGED
 from checks.rules.typescript.knip import KnipFields
-from tests.helpers import STANDARDS, entry
-from tests.test_lib import git
+from checks.runtime.git import git as run_git
+from tests.helpers import STANDARDS, Gated, entry, gated
+lazy from checks.plan.results import UnitResult
 
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
@@ -34,29 +34,17 @@ COMPLIANT = "compliant"
 # The standard's config files that a project copies to its root. Oxlint,
 # knip and vitest run on the standard's configs, as in a project without its own.
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
+# The gate's statuses under the short words the tests read them by.
+OUTCOMES = FrozenOrderedDict({
+    "passed": "ok",
+    "recorded": "ok",
+    "flaky": "flaky",
+    "skipped": "skip",
+    "failed": "FAIL",
+    "unproven": "FAIL",
+})
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
-LOGS = re.compile(r"^tier: \w+, logs: (.+)$")
-# Oxlint's unix format, and the stale exceptions typescript-lint-stale prints.
-UNIX = re.compile(
-    r"(?P<path>[^:\s][^:]*):(?P<line>\d+):\d+: .* \[(?:Error|Warning)(?:/(?P<rule>[^\]]+))?\]"
-)
-STALE = re.compile(r"exceptions\.toml \(.+?\): .*")
-# The headings of knip's symbols table, which count its issues, and the
-# symbol a Python finding names.
-KNIP_TITLES = (
-    "Unused|Unlisted|Unresolved|Duplicate|Referenced|Circular|Exports?"
-)
-KNIP_HEADING = re.compile(
-    rf"^(?:{KNIP_TITLES}) [^(\n]+\((\d+)\)$", re.MULTILINE
-)
-SYMBOL = re.compile(r"`([^`]+)`")
-# The problems the measure units' rules print, each on a path and maybe a line.
-LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
 MEASURES = FrozenList(("api", "shell", "shell-share", "entry"))
-TEST_UNITS = FrozenList(("test", "test-release", "mutation"))
-# A mutant Stryker's clear-text reporter lists as one no test killed.
-SURVIVOR = re.compile(r"^\[(?:Survived|NoCoverage)\] ", re.MULTILINE)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -65,6 +53,7 @@ class Verdict:
     outcome: str
     summary: str
     findings: str
+    count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,108 +95,15 @@ class Fixtures:
         return self.run(tier, self.project(tree, files), *flags)
 
     def run(self, tier: str, project: Path, *flags: str) -> Checked:
-        """Runs the bash gate and, unless it only verified recorded passes,
-        holds the Python gate to it on the same tree. A verifying run has no
-        problems to compare, and a Python run there would record a pass the
-        next verification of the tree could reuse."""
-        done = self.done(tier, project, *flags)
-        found = checked(done.returncode, done.stdout)
-        if "--verify" not in flags:
-            self.compare_static(project, found)
-            self.compare_tested(project, found)
-        return found
+        return checked(self.gate(tier, project, *flags))
 
-    def compare_static(self, project: Path, found: Checked) -> None:
-        """Holds the Python gate's lint, unused and measure units to the
-        problems the bash gate found on the same tree."""
-        if "lint" in found.units:
-            assert_same_lint(
-                required(found.units, "lint"),
-                self.gated(project, "commit", "lint"),
-            )
-        for unit, at in (("unused", "commit"), ("unused-tests", "step")):
-            if unit in found.units:
-                assert_same_unused(
-                    required(found.units, unit), self.gated(project, at, unit)
-                )
-        measured = FrozenList(unit for unit in MEASURES if unit in found.units)
-        if measured:
-            gated = self.all_gated(project, "commit", measured)
-            for unit in measured:
-                assert_same_measure(
-                    required(found.units, unit), required(gated, unit)
-                )
-
-    def compare_tested(self, project: Path, found: Checked) -> None:
-        """Holds the Python gate's test and mutation units to the bash
-        gate's on the same tree, in one run of the tier the bash gate ran."""
-        tested = FrozenList(unit for unit in TEST_UNITS if unit in found.units)
-        if not tested:
-            return
-        at = "step" if tested == ("test",) else "release"
-        gated = self.all_gated(project, at, tested)
-        for unit in tested:
-            assert_same_tested(
-                required(found.units, unit), required(gated, unit)
-            )
-
-    def gated(self, project: Path, tier: str, check: str) -> Gated:
-        """Runs one unit of the project through the Python gate: lint and
-        unused at commit, whose run is that of every tier, and unused-tests
-        at step, where the bash gate ran it."""
-        return required(self.all_gated(project, tier, (check,)), check)
-
-    def all_gated(
-        self, project: Path, tier: str, checks: Sequence[str]
-    ) -> FrozenOrderedDict[str, Gated]:
-        """Runs the named units of the project through the Python gate in
-        one run, as the measure units share one measurement."""
-        done = subprocess.run(
-            (
-                sys.executable,
-                "-m",
-                "checks",
-                "gate",
-                "typescript",
-                tier,
-                f"--checks={','.join(checks)}",
-                "--no-cache",
-                str(project),
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "STANDARDS_CACHE": str(self.root / "cache")},
-        )
-        units = FrozenList(
-            decode_json(line, UnitRecord)
-            for line in done.stdout.splitlines()
-            if line.endswith('"record":"unit"}')
-        )
-        assert sorted(unit.unit for unit in units) == sorted(checks), units
-        return FrozenOrderedDict(
-            (
-                unit.unit,
-                Gated(
-                    unit.status,
-                    FrozenList(unit.findings),
-                    Path(unit.log).read_text(
-                        encoding="utf-8", errors="replace"
-                    ),
-                ),
-            )
-            for unit in units
-        )
-
-    def done(
-        self, tier: str, project: Path, *flags: str
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project), *flags),
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "STANDARDS_CACHE": str(self.root / "cache")},
+    def gate(self, tier: str, project: Path, *flags: str) -> Gated:
+        return gated(
+            "typescript",
+            project,
+            tier,
+            *flags,
+            environment={"STANDARDS_CACHE": str(self.root / "cache")},
         )
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
@@ -238,119 +134,6 @@ class Fixtures:
         return project
 
 
-@dataclass(frozen=True, slots=True)
-class UnitFinding:
-    rule: str
-    message: str
-    path: str | None
-    line: int | None
-
-
-@dataclass(frozen=True, slots=True)
-class UnitRecord:
-    unit: str
-    status: str
-    log: str
-    findings: Sequence[UnitFinding] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class Problem:
-    path: str
-    line: int
-    rule: str
-
-
-@dataclass(frozen=True, slots=True)
-class Gated:
-    status: str
-    findings: FrozenList[UnitFinding]
-    log: str
-
-
-def problems(found: Iterable[Problem]) -> FrozenList[Problem]:
-    return FrozenList(
-        sorted(
-            found,
-            key=lambda problem: (problem.path, problem.line, problem.rule),
-        )
-    )
-
-
-def bash_problem(line: str) -> Problem | None:
-    if found := UNIX.fullmatch(line):
-        path, number, rule = found.group("path", "line", "rule")
-        return Problem(path, int(number), rule or "oxlint")
-    if STALE.fullmatch(line):
-        return Problem("exceptions.toml", 0, "stale-exception")
-    return None
-
-
-def bash_problems(findings: str) -> FrozenList[Problem]:
-    return problems(
-        found
-        for line in findings.splitlines()
-        if (found := bash_problem(line)) is not None
-    )
-
-
-def assert_same_lint(bash: Verdict, python: Gated) -> None:
-    """Both gates' lint finds the same problems on a tree: the bash gate's
-    from its log, the Python gate's from its findings."""
-    if bash.summary.startswith("passed (recorded)"):
-        assert python.status == "passed", python
-        return
-    assert (bash.outcome, python.status) in {
-        ("ok", "passed"),
-        ("FAIL", "failed"),
-    }, (bash, python)
-    assert bash_problems(bash.findings) == problems(
-        Problem(finding.path or "", finding.line or 0, finding.rule)
-        for finding in python.findings
-    ), (bash.findings, python.log)
-
-
-def assert_same_unused(bash: Verdict, python: Gated) -> None:
-    """Both gates' knip units find the same problems on a tree: as many
-    issues as the headings of the bash gate's knip table count, each on a row
-    of that table naming its symbol and file, and the same stale exceptions.
-    """
-    if bash.summary.startswith("passed (recorded)"):
-        assert python.status == "passed", python
-        return
-    assert (bash.outcome, python.status) in {
-        ("ok", "passed"),
-        ("FAIL", "failed"),
-    }, (bash, python)
-    issues = FrozenList(
-        finding
-        for finding in python.findings
-        if finding.rule != "stale-exception"
-    )
-    assert sum(map(int, KNIP_HEADING.findall(bash.findings))) == len(issues), (
-        bash.findings,
-        python.findings,
-    )
-    for finding in issues:
-        symbol = SYMBOL.search(finding.message)
-        assert symbol, finding
-        first, *_ = symbol.group(1).split(", ")
-        row = rf"^(?:{re.escape(first)} +)?{re.escape(finding.path or '')}\b"
-        assert re.search(row, bash.findings, re.MULTILINE), (
-            finding,
-            bash.findings,
-        )
-    stale = FrozenList(
-        finding.message
-        for finding in python.findings
-        if finding.rule == "stale-exception"
-    )
-    assert len(stale) == len(STALE.findall(bash.findings)), (
-        bash.findings,
-        stale,
-    )
-
-
 def lay(source: Path, target: Path) -> None:
     if source.is_dir():
         _ = shutil.copytree(
@@ -363,85 +146,67 @@ def lay(source: Path, target: Path) -> None:
         _ = shutil.copyfile(source, target)
 
 
-def measure_line(finding: UnitFinding) -> str:
-    place = f"{finding.path}:{finding.line}" if finding.line else finding.path
-    return f"{place}: {finding.message}"
-
-
-def assert_same_measure(bash: Verdict, python: Gated) -> None:
-    """Both gates' measure units find the same problems on a tree: each a
-    line of the rule's output in the bash gate's log, a finding of the Python
-    gate, and the same number of stale exceptions."""
-    if bash.summary.startswith("passed (recorded)"):
-        assert python.status == "passed", python
-        return
-    assert (bash.outcome, python.status) in {
-        ("ok", "passed"),
-        ("FAIL", "failed"),
-    }, (bash, python)
-    lines = bash.findings.splitlines()
-    issues = FrozenList(
-        finding
-        for finding in python.findings
-        if finding.rule != "stale-exception"
+def finding_line(finding: Finding) -> str:
+    place = (
+        f"{finding.path}:{finding.line}: "
+        if finding.line
+        else f"{finding.path}: "
+        if finding.path
+        else ""
     )
-    assert sorted(map(measure_line, issues)) == sorted(
+    return f"{place}{finding.message} [{finding.rule}]"
+
+
+def verdict_of(result: UnitResult) -> Verdict:
+    log = (
+        Path(result.log).read_text(encoding="utf-8", errors="replace")
+        if result.log
+        else ""
+    )
+    plain = ANSI.sub("", log)
+    *_, last = ("", *plain.splitlines())
+    summary = (
+        "passed (recorded)"
+        if result.status == "recorded"
+        else "no recorded pass"
+        if result.status == "unproven"
+        else result.reason or last
+    )
+    lines = "".join(
+        f"{finding_line(found)}\n"
+        for found in result.findings
+        if found.message not in plain
+    )
+    return Verdict(
+        required(OUTCOMES, result.status),
+        summary,
+        plain + lines,
+        len(result.findings),
+    )
+
+
+def tally(verdict: Verdict) -> str:
+    (line,) = (
         line
-        for line in lines
-        if LOCATED.fullmatch(line) and not STALE.fullmatch(line)
-    ), (bash.findings, python.findings)
-    assert len(python.findings) - len(issues) == len(
-        FrozenList(line for line in lines if STALE.fullmatch(line))
-    ), (bash.findings, python.findings)
+        for line in verdict.findings.splitlines()
+        if line.strip().startswith("Tests ")
+    )
+    return line
 
 
-def assert_same_tested(bash: Verdict, python: Gated) -> None:
-    """Both gates' test and mutation units end alike on a tree, and the
-    Python gate's mutation finds the mutants no test killed that Stryker's
-    clear-text report lists and the same number of stale exceptions."""
-    if bash.summary.startswith("passed (recorded)"):
-        assert python.status == "passed", python
-        return
-    assert (bash.outcome, python.status) in {
-        ("ok", "passed"),
-        ("FAIL", "failed"),
-        ("skip", "skipped"),
-    }, (bash, python)
-    stale = FrozenList(
-        finding
-        for finding in python.findings
-        if finding.rule == "stale-exception"
-    )
-    assert len(stale) == len(STALE.findall(bash.findings)), (
-        bash.findings,
-        python.findings,
-    )
-    survivors = FrozenList(
-        finding
-        for finding in python.findings
-        if finding.rule.startswith("stryker/")
-    )
-    assert len(survivors) == len(SURVIVOR.findall(bash.findings)), (
-        bash.findings,
-        python.findings,
+def checked(run: Gated) -> Checked:
+    return Checked(
+        run.status,
+        FrozenOrderedDict(
+            (result.unit, verdict_of(result)) for result in run.units
+        ),
     )
 
 
-def checked(status: int, stdout: str) -> Checked:
-    lines = stdout.splitlines()
-    logs = next(
-        (Path(found.group(1)) for line in lines if (found := LOGS.match(line))),
-        None,
-    )
-    units: list[tuple[str, Verdict]] = []
-    for line in lines:
-        name, outcome, summary = (*line.split(maxsplit=2), "", "")[:3]
-        if outcome not in OUTCOMES:
-            continue
-        log = logs / f"{name}.log" if logs else None
-        findings = log.read_text() if log and log.exists() else ""
-        units.append((name, Verdict(outcome, summary, ANSI.sub("", findings))))
-    return Checked(status, FrozenOrderedDict(units))
+def git(directory: Path, *arguments: str) -> str:
+    done = run_git(str(directory), *arguments)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
 
 
 @pytest.fixture(scope="session")
@@ -560,7 +325,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
 
     for command in ("npm", "npx"):
         blocked = tmp_path / command
-        _ = blocked.write_text("#!/usr/bin/env bash\nexit 99\n", newline="\n")
+        _ = blocked.write_text("#!/bin/sh\nexit 99\n", newline="\n")
         blocked.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
@@ -1112,7 +877,7 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule(
     lint = required(run.units, "lint")
     findings = lint.findings
     assert lint.outcome == "FAIL"
-    assert required(run.units, "lint").summary == f"{len(breaks)} problems"
+    assert lint.count == len(breaks)
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
@@ -1660,10 +1425,7 @@ def test_step_runs_the_tests_fast_and_skips_the_slow_ones(
     test = required(run.units, "test")
     assert test.outcome == "ok", test.findings
     assert "checks 10 cases" in test.findings
-    summary, _, slowest = test.summary.partition("; slowest tests: ")
-    assert "1 skipped" in summary
-    assert "checks 10 cases" in slowest
-    assert "checks 1000 cases when slow" not in slowest
+    assert "1 skipped" in tally(test)
     assert "Coverage report" not in test.findings
 
 
@@ -1704,9 +1466,7 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     test = required(run.units, "test-release")
     assert test.outcome == "ok", test.findings
     assert "checks 1000 cases when slow" in test.findings
-    summary, _, slowest = test.summary.partition("; slowest tests: ")
-    assert "skipped" not in summary
-    assert "checks 1000 cases when slow" in slowest
+    assert "skipped" not in tally(test)
     assert "Coverage report from v8" in test.findings
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
@@ -1783,8 +1543,8 @@ def test_mutation_preserves_configured_globs_and_excludes_the_shell(
         },
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
-    done = fixtures.done("release", project, "--checks=mutation")
-    mutation = required(checked(done.returncode, done.stdout).units, "mutation")
+    run = fixtures.run("release", project, "--checks=mutation")
+    mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
     assert re.search(
         r"Found 1 of \d+ file\(s\) to be mutated", mutation.findings
@@ -2975,7 +2735,7 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
     wrapper = tmp_path / "typescript-measure"
     _ = wrapper.write_text(
         "\n".join((
-            "#!/usr/bin/env bash",
+            "#!/bin/sh",
             'if [ "$1" != --version ]; then',
             f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}',
             "fi",
@@ -2993,9 +2753,8 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
             "FIXTURE_LATE_SOURCE",
             required(UNDATA, "packages/core/src/callback.ts"),
         )
-        # The tree changes during this run, so the Python gate, run after
-        # it, would measure another tree: it is held to the guard below.
-        _ = gate.done("commit", project, *flags)
+        # The tree changes during this run, so it records no pass.
+        _ = gate.gate("commit", project, *flags)
     assert (project / added).is_file()
     verified = gate.run("step", project, *flags, "--verify")
     for unit in MEASURES:
@@ -3012,11 +2771,11 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
             "FIXTURE_LATE_SOURCE",
             required(UNDATA, "packages/core/src/callback.ts"),
         )
-        gated = gate.all_gated(project, "commit", MEASURES)
+        changed = gate.run("commit", project, *flags)
     for unit in MEASURES:
-        python = required(gated, unit)
-        assert python.status == "failed", (unit, python)
-        assert CHANGED in python.log, (unit, python)
+        verdict = required(changed.units, unit)
+        assert verdict.outcome == "FAIL", (unit, verdict)
+        assert CHANGED in verdict.findings, (unit, verdict)
 
 
 def repin(project: Path, package: str, version: str) -> None:
@@ -3042,9 +2801,9 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     repin(project, "effect", "4.0.0")
     if not vitest:
         shutil.rmtree(project / "node_modules/@effect/vitest")
-    done = fixtures.done("step", project, "--checks=")
-    assert ("is not EFFECT=" in done.stderr) is held, done.stderr
-    assert (done.returncode == 2) is held
+    done = fixtures.gate("step", project, "--checks=")
+    assert ("is not EFFECT=" in done.output) is held, done.output
+    assert (done.status == 2) is held
 
 
 def test_untyped_json_fails_the_typescript_and_javascript_gate(
@@ -3174,11 +2933,11 @@ def test_measurement_reuses_a_pass_only_when_the_program_excludes_the_test(
     write_project_file(project / test, test_before)
     gate = Fixtures(tmp_path, project)
     flags = () if passes else ("--checks=shell",)
-    first = gate.done("commit", project, *flags)
-    assert first.returncode == 0, first.stdout + first.stderr
+    first = gate.gate("commit", project, *flags)
+    assert first.status == 0, first.output
     write_project_file(project / test, "export const fixturePrivate = false;\n")
-    result = gate.done("commit", project, "--verify", "--checks=shell")
-    assert (result.returncode == 0) == passes, result.stdout + result.stderr
+    result = gate.gate("commit", project, "--verify", "--checks=shell")
+    assert (result.status == 0) == passes, result.output
 
 
 def write_project_file(path: Path, text: str) -> None:
@@ -3366,7 +3125,7 @@ def test_oxlint_reports_an_unused_native_disable_as_an_error(
     lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     assert any(
-        "Unused oxlint-disable directive" in line and "[Error]" in line
+        "Unused oxlint-disable directive" in line and "[Error/" in line
         for line in lint.findings.splitlines()
     ), lint.findings
 

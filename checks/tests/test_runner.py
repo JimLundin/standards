@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import count
 from pathlib import Path
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
 import pytest
@@ -13,6 +13,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.base.decoding import decode_json
 from checks.base.git_index import project
 from checks.base.values import Finding, required
+from checks.gates.shared import mode
 from checks.plan.declaration import Command, Sources, Unit, Verdict
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
@@ -21,11 +22,11 @@ from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
-from checks.runtime.git import repository
+from checks.runtime.git import git, repository
 from checks.runtime.keying import Run
 from checks.runtime.process import NOT_STARTED, logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.helpers import assert_lines_name_the_fix
+from tests.helpers import assert_lines_name_the_fix, entry
 from tests.test_attribution import NEXTEST, SELECTED
 from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA
@@ -54,6 +55,9 @@ class FakeGate:
     folders: FrozenList[str] = field(default_factory=FrozenList)
     inputs: str | None = ""
     chain: str = "toolchain"
+    made: FrozenList[Callable[[Context], Unit]] = field(
+        default_factory=FrozenList
+    )
 
     def toolchain(self, context: Context) -> str:
         return f"{self.chain} with {len(context.pins)} pins"
@@ -77,8 +81,8 @@ class FakeGate:
     def generated(self, _: Context, /) -> str | None:
         return self.inputs
 
-    def units(self, _: Context, /) -> FrozenList[Unit]:
-        return self.declared
+    def units(self, context: Context, /) -> FrozenList[Unit]:
+        return self.declared + FrozenList(make(context) for make in self.made)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1017,3 +1021,97 @@ def test_verifying_an_unknown_check_ends_the_run_as_an_error(
     assert not found.units
     assert (found.status, found.run.status) == (2, "error")
     assert_lines_name_the_fix(found.run.errors)
+
+
+def absent(_program: str, _environment: Mapping[str, str]) -> bool:
+    return False
+
+
+def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
+    lint = FakeGate(FrozenList((unit("lint"),)))
+    assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
+    assert calls(work) == ("pass",)
+    bare = replace(host(work), present=absent)
+    in_ci = Selection("commit", ci=True)
+    status = run(started(work, lint, in_ci), bare)
+    assert told(work, status).statuses() == (("lint", ".", "recorded"),)
+    assert status == 0
+    assert not calls(work)
+
+
+def test_a_newly_ignored_file_leaves_the_key(work: Path) -> None:
+    generated = work / "project/target/generated"
+    write(generated, "first build")
+    lint = (unit("lint"),)
+    assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
+    write(work / "project/.gitignore", "target/\n")
+    assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
+    write(generated, "next build")
+    assert gated(work, lint).statuses() == (("lint", ".", "recorded"),)
+
+
+def mode_run(
+    work: Path, project: Path, selection: Selection | None = None
+) -> Told:
+    gate = FakeGate(FrozenList(), made=FrozenList((mode,)))
+    given = replace(started(work, gate, selection), project=str(project))
+    return told(work, run(given, host(work)))
+
+
+def mode_log(found: Told) -> str:
+    (result,) = found.of("mode")
+    return read(result.log)
+
+
+def test_a_staged_script_mode_change_invalidates_the_mode_pass(
+    work: Path,
+) -> None:
+    project = work / "project"
+    script = project / "launch now"
+    write(script, "#!/bin/sh\n")
+    script.chmod(0o755)
+    write(project / "example.txt", "A shell script begins with\n#!/bin/sh\n")
+    _ = git(str(project), "add", "--", "launch now", "example.txt")
+    write(project / "untracked", "#!/bin/sh\n")
+    verify = Selection("commit", "verify")
+    assert mode_run(work, project).statuses() == (("mode", ".", "passed"),)
+    assert mode_run(work, project, verify).status == 0
+    _ = git(str(project), "update-index", "--chmod=-x", "launch now")
+    assert mode_run(work, project, verify).status == 1
+    write(script, "Unstaged work\n")
+    failed = mode_run(work, project)
+    assert failed.status == 1
+    assert "git update-index --chmod=+x -- 'launch now'" in mode_log(failed)
+    write(project / "exceptions.toml", entry("launch now", "mode"))
+    assert mode_run(work, project).status == 0
+    (project / "exceptions.toml").unlink()
+    write(script, "#!/bin/sh\n")
+    _ = git(str(project), "update-index", "--chmod=+x", "--", "launch now")
+    assert mode_run(work, project).status == 0
+
+
+def test_a_nested_project_catches_a_mode_dropped_at_the_root(
+    work: Path,
+) -> None:
+    root = work / "project"
+    script = root / "tools/run"
+    write(script, "#!/bin/sh\n")
+    write(root / "package/README.md", "# Package\n")
+    _ = git(str(root), "config", "core.fileMode", "true")
+    script.chmod(0o755)
+    _ = git(str(root), "add", "--", "tools/run", "package/README.md")
+    nested = root / "package"
+    verify = Selection("commit", "verify")
+    assert mode_run(work, nested).status == 0
+    script.chmod(0o644)
+    assert mode_run(work, nested, verify).status == 1
+    failed = mode_run(work, nested)
+    assert failed.status == 1
+    assert "chmod +x -- tools/run" in mode_log(failed)
+    script.chmod(0o755)
+    assert mode_run(work, nested).status == 0
+    _ = git(str(root), "config", "core.fileMode", "false")
+    script.chmod(0o644)
+    assert mode_run(work, nested).status == 0
+    _ = git(str(root), "update-index", "--chmod=-x", "--", "tools/run")
+    assert mode_run(work, nested).status == 1

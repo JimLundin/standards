@@ -580,3 +580,207 @@ def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
     assert ran(given, "mutation") == NO_FORK
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
     assert ran(given, "mutation") == NO_UV
+
+
+LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
+USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
+EXTRA = "def never_called():\n    return 1\n"
+ABLE = """\
+def test_never_called():
+    return 1
+
+
+class NeverTested:
+    pass
+"""
+NOQA_IN_STRINGS = """\
+MARKER = "# noqa"
+
+
+def quiet(marker: str = "# noqa") -> str:
+    return marker
+"""
+IGNORED_ARGUMENTS = """\
+def handle(_event: int, _: int) -> int:
+    return 1
+
+
+_ = handle(1, 2)
+"""
+UNCOLLECTED_TESTS = """\
+class Helper:
+    def test_method(self):
+        pass
+
+
+def outer():
+    def test_inner():
+        pass
+"""
+
+
+def swept(project: Path, check: str = "unused") -> Verdict:
+    return ran(context(project), check)
+
+
+def found(verdict: Verdict) -> FrozenList[str]:
+    return FrozenList(
+        f"{finding.path}:{finding.line} {finding.message}"
+        for finding in verdict.findings
+    )
+
+
+def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
+    root: Path,
+) -> None:
+    write(
+        root,
+        {
+            "app/__init__.py": "",
+            "app/library.py": LIBRARY,
+            "app/user.py": USER,
+            "exceptions.toml": entry("app/user.py", "unused"),
+        },
+    )
+    verdict = swept(root)
+    assert verdict.status == "failed"
+    (stale,) = found(verdict)
+    assert stale.startswith("app/library.py:5 unused function 'stale'")
+
+
+def test_no_finding_left_after_the_excepted_files_passes(root: Path) -> None:
+    write(
+        root,
+        {
+            "app/__init__.py": "",
+            "app/library.py": LIBRARY,
+            "app/user.py": USER,
+            "exceptions.toml": entry("app/**", "unused"),
+        },
+    )
+    assert swept(root) == Verdict("passed")
+
+
+def test_an_exception_for_both_sides_stays_live_while_either_finds_one(
+    root: Path,
+) -> None:
+    tested = {"tests/test_a.py": "def _dead():\n    return 1\n"}
+    write(
+        root,
+        {
+            "src/app/a.py": "",
+            **tested,
+            "exceptions.toml": entry("**/*.py", "unused"),
+        },
+    )
+    assert swept(root) == Verdict("passed")
+    assert swept(root, "unused-tests") == Verdict("passed")
+    write(root, {"tests/test_a.py": ""})
+    stale = swept(root)
+    assert stale.status == "failed"
+    assert "exceptions.toml (**/*.py, unused): matches no finding" in log(
+        context(root), "unused"
+    )
+    assert swept(root, "unused-tests") == Verdict("passed")
+
+
+def test_a_project_s_vulture_config_does_not_relax_unused(root: Path) -> None:
+    write(
+        root,
+        {
+            "app/__init__.py": "",
+            "app/library.py": LIBRARY,
+            "app/user.py": "from app.library import helper\n\nhelper()\n",
+            "pyproject.toml": '[tool.vulture]\nignore_names = ["stale"]\n',
+        },
+    )
+    (stale,) = found(swept(root))
+    assert "'stale'" in stale
+
+
+def test_unused_reads_an_untracked_file(root: Path) -> None:
+    write(
+        root,
+        {
+            "src/ordered/__init__.py": "",
+            "src/ordered/extra.py": EXTRA.replace("never", "_never"),
+        },
+    )
+    (dead,) = found(swept(root))
+    assert dead.startswith("src/ordered/extra.py:1 ")
+
+
+def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = repository(tmp_path / "test", monkeypatch)
+    monkeypatch.chdir(checkout)
+    write(
+        checkout, {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
+    )
+    assert len(found(swept(checkout))) == 2
+
+
+def test_a_test_function_pytest_never_collects_fails_unused_tests(
+    root: Path,
+) -> None:
+    write(
+        root,
+        {
+            "tests/__init__.py": "",
+            "tests/helpers.py": "def test_never_collected():\n    return 1\n",
+        },
+    )
+    (uncollected,) = found(swept(root, "unused-tests"))
+    assert uncollected.startswith("tests/helpers.py:1 ")
+
+
+def test_test_names_pytest_never_collects_fail_unused_tests(root: Path) -> None:
+    write(
+        root, {"tests/__init__.py": "", "tests/test_mod.py": UNCOLLECTED_TESTS}
+    )
+    assert len(found(swept(root, "unused-tests"))) == 4
+
+
+def test_a_noqa_inside_a_string_hides_nothing_from_unused(root: Path) -> None:
+    write(
+        root, {"src/pkg/__init__.py": "", "src/pkg/extra.py": NOQA_IN_STRINGS}
+    )
+    assert len(found(swept(root))) == 2
+
+
+def test_a_dead_private_variable_fails_unused(root: Path) -> None:
+    write(root, {"src/pkg/__init__.py": "", "src/pkg/extra.py": "_DEAD = 1\n"})
+    (dead,) = found(swept(root))
+    assert "'_DEAD'" in dead
+
+
+def test_an_underscore_argument_passes_unused(root: Path) -> None:
+    write(
+        root, {"src/pkg/__init__.py": "", "src/pkg/extra.py": IGNORED_ARGUMENTS}
+    )
+    assert swept(root) == Verdict("passed")
+
+
+def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
+    write(
+        root,
+        {
+            "app/__init__.py": "",
+            "app/broken.py": "def (:\n",
+            "exceptions.toml": entry("app/**", "unused"),
+        },
+    )
+    verdict = swept(root)
+    assert verdict.status == "failed"
+    assert not verdict.findings
+
+
+def test_a_failed_ast_grep_reports_no_stale_exception(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "slop:x")})
+    monkeypatch.setenv("STATUS", "2")
+    given = context(tools)
+    assert ran(given, "slop") == Verdict("failed")
+    assert "matches no finding" not in log(given, "slop")

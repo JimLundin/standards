@@ -40,26 +40,6 @@ names = ["Basedpyright.typeCheckingMode", "Basedpyright.exclude", "Basedpyright.
 reason = "Basedpyright settings are TOML keys that the drift check reads by name and the tool config forwards to Basedpyright"
 
 [[exception]]
-path = "tests/test_lib.py"
-rule = "suspicious-subprocess-import"
-reason = "drives lib.sh and git in fixture workspaces by name from PATH, as check.sh does, with fixed arguments"
-
-[[exception]]
-path = "tests/test_lib.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "drives lib.sh and git in fixture workspaces by name from PATH, as check.sh does, with fixed arguments"
-
-[[exception]]
-path = "tests/test_lib.py"
-rule = "start-process-with-partial-path"
-reason = "drives lib.sh and git in fixture workspaces by name from PATH, as check.sh does, with fixed arguments"
-
-[[exception]]
-path = "tests/test_lib.py"
-rule = "banned-api"
-reason = "lib.sh is tested by running it in fixture workspaces, which only a subprocess can"
-
-[[exception]]
 path = "src/checks/runtime/process.py"
 rule = "mutation"
 reason = "the process helper sets check=False, which equals the default, so mutating that argument can never be caught; ruff requires it written out"
@@ -112,42 +92,42 @@ reason = "drives git in fixture repositories by name from PATH, with fixed argum
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "banned-api"
-reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "suspicious-subprocess-import"
-reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_snapshot.py"
 rule = "start-process-with-partial-path"
-reason = "compares the snapshot with git and the functions of lib.sh, run in fixture repositories by name from PATH with fixed arguments"
+reason = "compares the snapshot with the git command line, run in fixture repositories by name from PATH with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "suspicious-subprocess-import"
-reason = "drives typescript/check.sh, npm and git in fixture workspaces by name from PATH, as a suite does, with fixed arguments"
+reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "subprocess-without-shell-equals-true"
-reason = "drives typescript/check.sh, npm and git in fixture workspaces by name from PATH, as a suite does, with fixed arguments"
+reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "start-process-with-partial-path"
-reason = "drives typescript/check.sh, npm and git in fixture workspaces by name from PATH, as a suite does, with fixed arguments"
+reason = "installs the fixture workspaces with npm by name from PATH, as a suite does, with fixed arguments"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "banned-api"
-reason = "typescript/check.sh is tested by running it on fixture workspaces, which only a subprocess can"
+reason = "the fixture workspaces are installed with npm, which only a subprocess can run"
 
 [[exception]]
 path = "src/checks/base/comments.py"
@@ -167,12 +147,17 @@ reason = "the TypeScript and TSX grammars for tree-sitter, a pure parser that do
 [[exception]]
 path = "tests/helpers.py"
 rule = "comment"
-reason = "says why STANDARDS searches upward for lib.sh: mutmut runs a copy of the tests under checks/mutants/, a depth the code can't show"
+reason = "says why STANDARDS searches upward for tools.env, as mutmut runs a copy of the tests under checks/mutants/, a depth the code can't show, and what the gate helper stands in for"
 
 [[exception]]
 path = "tests/test_typescript_fixtures.py"
 rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
+
+[[exception]]
+path = "src/checks/rules/rust/attribution.py"
+rule = "slop:long-tuple-unpacking"
+reason = "the command's positional operands, named once where its argv is read; a record type for them would only rename the same five values"
 
 [[exception]]
 path = "src/checks/rules/python/slop.py"
@@ -219,11 +204,6 @@ names = [
     "Scope.excludeFiles",
 ]
 reason = "the test decoder reads these fields by name when validating Oxlint overrides"
-
-[[exception]]
-path = "src/checks/rules/rust/attribution.py"
-rule = "slop:long-tuple-unpacking"
-reason = "the command's positional operands, named once where its argv is read; a record type for them would only rename the same five values"
 
 [[exception]]
 path = "src/checks/rules/rust/cargo.py"

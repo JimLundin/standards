@@ -1,7 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
@@ -1405,3 +1405,108 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
     monkeypatch.delenv("ELIGIBLE")
     assert ran(given, "mutation").status == "failed"
     assert "(app/src/skipped.rs, mutation)" in log(given, "mutation")
+
+
+RUST_MANIFEST = """\
+[package]
+name = "fixture"
+version = "0.1.0"
+edition = "2024"
+description = "Fixture crate"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/JimLundin/standards"
+readme = false
+keywords = ["testing"]
+categories = ["development-tools"]
+publish = false
+"""
+RUST_LIBRARY = """\
+#[must_use]
+pub const fn answer() -> i32 {
+    7
+}
+"""
+UNWRAPPING_INTEGRATION_TEST = """\
+fn parsed(value: Option<i32>) -> i32 {
+    value.unwrap()
+}
+
+#[test]
+fn unwrapping_helper_runs() {
+    assert_eq!(parsed(Some(fixture::answer())), 7);
+}
+"""
+
+
+def crate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: Mapping[str, str]
+) -> Context:
+    project = repository(tmp_path, monkeypatch)
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("CARGO_TERM_COLOR", "never")
+    write(project, files)
+    return context(project)
+
+
+@pytest.mark.skipif(
+    not installed(), reason=f"nightly with {CORE_TARGET} isn't installed"
+)
+def test_core_reuses_the_build_of_an_unchanged_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = crate(
+        tmp_path,
+        monkeypatch,
+        {
+            "Cargo.toml": (
+                '[package]\nname = "fingerprint_fixture"\nversion = "0.1.0"\n'
+                'edition = "2024"\n'
+            ),
+            "src/lib.rs": "#![no_std]\npub const VALUE: u32 = 1;\n",
+            ".gitignore": "target/\n",
+        },
+    )
+    library = ("fingerprint_fixture",)
+    checked = "Checking fingerprint_fixture "
+    assert ran(given, "core", library) == Verdict("passed")
+    assert log(given, "core").count(checked) == 1
+    assert ran(given, "core", library) == Verdict("passed")
+    assert log(given, "core").count(checked) == 1
+
+
+@pytest.mark.skipif(
+    not installed(), reason="the nightly toolchain isn't installed"
+)
+@pytest.mark.parametrize("guarded", [False, True])
+def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, guarded: bool
+) -> None:
+    clippy = (
+        f"{(STANDARDS / 'rust/clippy.toml').read_text(encoding='utf-8')}\n"
+        "allow-unwrap-in-tests = true\n"
+    )
+    wrapped = "\n".join(
+        f"    {line}" if line else ""
+        for line in UNWRAPPING_INTEGRATION_TEST.splitlines()
+    )
+    test = (
+        f"#![cfg(test)]\n\n{UNWRAPPING_INTEGRATION_TEST}"
+        if guarded
+        else f"#[cfg(test)]\nmod integration {{\n{wrapped}\n}}\n"
+    )
+    given = crate(
+        tmp_path,
+        monkeypatch,
+        {
+            "Cargo.toml": RUST_MANIFEST,
+            "clippy.toml": clippy,
+            "src/lib.rs": RUST_LIBRARY,
+            "tests/integration.rs": test,
+            ".gitignore": "target/\n",
+        },
+    )
+    exceptions = ran(given, "exceptions")
+    assert exceptions.status == ("passed" if guarded else "failed")
+    if guarded:
+        assert ran(given, "lint", ("fixture",)) == Verdict("passed")

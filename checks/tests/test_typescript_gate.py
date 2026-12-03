@@ -517,7 +517,7 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
 def test_the_standards_own_check_leaves_out_their_parts() -> None:
     own = context(STANDARDS / "typescript")
     paths = project_paths(own)
-    assert "check.sh" in paths
+    assert "tsconfig.base.json" in paths
     assert not any(
         path.startswith(("fixtures/", "measure/", "oxlint-plugins/"))
         for path in paths

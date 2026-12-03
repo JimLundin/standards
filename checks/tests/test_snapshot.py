@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,18 +8,9 @@ import pytest
 from ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.git_index import Entry, Snapshot, project, records
-from checks.rules.repository.script_mode import shebangs
-from checks.runtime.git import scripts, snapshot
-from tests.helpers import STANDARDS
+from checks.runtime.git import scripts, snapshot, tracks_modes
+from checks.runtime.process import inherited
 
-DRIVER = """\
-set -uo pipefail
-source "$STANDARDS/lib.sh"
-cd "$1" || exit 2
-mode_root=$(git rev-parse --show-toplevel) || exit 2
-shift
-"$@"
-"""
 IDENTITY = (
     "-c",
     "user.name=fixture",
@@ -28,8 +20,34 @@ IDENTITY = (
     "commit.gpgsign=false",
 )
 SCRIPT = "#!/bin/sh\necho ran\n"
-STDOUT = "/dev/stdout"
+GREP = (
+    "grep",
+    "--cached",
+    "--no-full-name",
+    "--no-recurse-submodules",
+    "--no-color",
+    "-G",
+    "-z",
+    "-n",
+    "-o",
+    "-m1",
+    "--text",
+    "-e",
+    "^#!/",
+    "--",
+    ".",
+)
 EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+
+def shebangs(found: str) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        path
+        for path, _, line in (
+            record.rpartition("\0") for record in found.split("\0#!/\n")
+        )
+        if line == "1"
+    )
 
 
 def attempt(
@@ -53,29 +71,63 @@ def commit(directory: Path, message: str = "fixture") -> None:
     _ = git(directory, "commit", "-q", "-m", message)
 
 
+def output(
+    directory: Path | str, *arguments: str, index: Path | None = None
+) -> bytes:
+    environment = {
+        **inherited(),
+        **({"GIT_INDEX_FILE": str(index)} if index else {}),
+    }
+    done = subprocess.run(
+        ("git", "-C", str(directory), *arguments),
+        capture_output=True,
+        check=False,
+        env=environment,
+    )
+    assert done.returncode <= 1, done.stderr
+    return done.stdout
+
+
 @dataclass(frozen=True, slots=True)
-class Bash:
+class Oracle:
     scratch: Path
 
-    def call(self, directory: Path | str, *arguments: str) -> bytes:
-        return subprocess.run(
-            (
-                "env",
-                f"STANDARDS={STANDARDS}",
-                f"STANDARDS_CACHE={self.scratch / 'cache'}",
-                "bash",
-                "-c",
-                DRIVER,
-                "lib.sh",
-                str(directory),
-                *arguments,
-            ),
-            capture_output=True,
-            check=True,
-        ).stdout
+    def staged(self, directory: Path | str, *arguments: str) -> bytes:
+        index = self.scratch / "index"
+        index.unlink(missing_ok=True)
+        real = Path(
+            output(
+                directory,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "index",
+            )
+            .decode()
+            .strip()
+        )
+        if real.is_file():
+            _ = shutil.copyfile(real, index)
+        _ = output(directory, "add", "-A", "--", ".", index=index)
+        return output(directory, *arguments, index=index)
 
-    def text(self, directory: Path | str, *arguments: str) -> str:
-        return self.call(directory, *arguments).decode().strip()
+    def listing(self, directory: Path | str) -> bytes:
+        return self.staged(directory, "ls-files", "-s", "-z", "--", ".")
+
+    def tree(self, directory: Path | str) -> str:
+        prefix = (
+            output(directory, "rev-parse", "--show-prefix").decode().strip()
+        )
+        return (
+            self
+            .staged(
+                directory,
+                "write-tree",
+                *((f"--prefix={prefix}",) if prefix else ()),
+            )
+            .decode()
+            .strip()
+        )
 
 
 def write(
@@ -132,8 +184,8 @@ def dirtied(root: Path) -> None:
 
 
 @pytest.fixture
-def bash(tmp_path: Path) -> Bash:
-    return Bash(tmp_path)
+def oracle(tmp_path: Path) -> Oracle:
+    return Oracle(tmp_path)
 
 
 @pytest.fixture
@@ -172,40 +224,34 @@ def ignored_in_project(taken: Snapshot) -> FrozenList[str]:
     )
 
 
-def assert_agrees_with_bash(
-    bash: Bash, directory: Path, *, file_modes: bool = True
+def assert_agrees_with_git(
+    oracle: Oracle, directory: Path, *, file_modes: bool = True
 ) -> Snapshot:
     taken = taken_in(directory)
     top = taken.root
     whole = records(taken.worktree)
-    assert records(project(taken)) == bash.call(directory, "listing", STDOUT)
-    assert taken.tree == bash.text(directory, "tree_of", ".")
-    assert whole == bash.call(top, "listing", STDOUT)
+    assert records(project(taken)) == oracle.listing(directory)
+    assert taken.tree == oracle.tree(directory)
+    assert whole == oracle.listing(top)
     assert ignored_in_project(taken) == names(
-        bash.call(
-            directory, "git", "ls-files", "-ci", "--exclude-standard", "-z"
-        )
+        output(directory, "ls-files", "-ci", "--exclude-standard", "-z")
     )
-    mode = bash.scratch / "mode"
-    _ = bash.call(top, "mode_snapshot", str(mode))
-    assert records(taken.index) == mode.with_suffix(".index").read_bytes()
-    assert mode.with_suffix(".worktree").read_bytes() == (
-        whole if file_modes else b""
+    assert records(taken.index) == output(
+        top, "ls-files", "-s", "-z", "--", "."
     )
-    assert scripts(top, taken.index) == shebangs(
-        bash.call(top, "mode_scan", STDOUT, "git").decode()
-    )
+    assert file_modes == tracks_modes(top)
+    assert scripts(top, taken.index) == shebangs(output(top, *GREP).decode())
     assert scripts(top, taken.worktree) == shebangs(
-        bash.call(top, "mode_scan", STDOUT, "staged", ".").decode()
+        oracle.staged(top, *GREP).decode()
     )
     return taken
 
 
 @pytest.mark.parametrize("folder", ["", "project", "project/src"])
-def test_a_dirty_worktree_gives_the_listing_and_tree_of_the_bash_gate(
-    bash: Bash, root: Path, folder: str
+def test_a_dirty_worktree_gives_the_listing_and_tree_git_gives(
+    oracle: Oracle, root: Path, folder: str
 ) -> None:
-    taken = assert_agrees_with_bash(bash, root / folder)
+    taken = assert_agrees_with_git(oracle, root / folder)
     assert taken.prefix == (f"{folder}/" if folder else "")
     assert Path(taken.root) == root.resolve()
 
@@ -287,18 +333,20 @@ def test_outside_a_git_worktree_there_is_no_snapshot(tmp_path: Path) -> None:
     assert snapshot(str(tmp_path / "bare.git")) is None
 
 
-def test_a_linked_worktree_has_its_own_snapshot(bash: Bash, root: Path) -> None:
+def test_a_linked_worktree_has_its_own_snapshot(
+    oracle: Oracle, root: Path
+) -> None:
     linked = root.parent / "linked"
     _ = git(root, "worktree", "add", "-q", "-b", "other", str(linked))
     write(linked / "project/only-here.py", "VALUE = 4\n")
     (linked / "kept.txt").unlink()
-    taken = assert_agrees_with_bash(bash, linked / "project")
+    taken = assert_agrees_with_git(oracle, linked / "project")
     assert "project/only-here.py" in paths(taken.worktree)
     assert "project/only-here.py" not in paths(taken_in(root).worktree)
 
 
 def test_an_unmerged_path_keeps_its_three_sides_in_the_index(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     _ = git(root, "add", "-A")
     commit(root, "dirty")
@@ -309,7 +357,7 @@ def test_an_unmerged_path_keeps_its_three_sides_in_the_index(
     write(root / "kept.txt", "ours\n")
     _ = git(root, "commit", "-q", "-a", "-m", "ours")
     assert attempt(root, "merge", "-q", "theirs").returncode == 1
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     sides = FrozenList(
         entry.stage for entry in taken.index if entry.path == "kept.txt"
     )
@@ -318,10 +366,10 @@ def test_an_unmerged_path_keeps_its_three_sides_in_the_index(
 
 
 def test_an_intent_to_add_entry_is_listed_as_git_lists_it(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     _ = git(root, "add", "-N", "new.txt")
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     assert at(taken.index, "new.txt").blob == EMPTY_BLOB
 
 
@@ -335,11 +383,11 @@ def embed(folder: Path) -> str:
 
 
 def test_an_untracked_repository_is_staged_as_a_link_to_its_commit(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     head = embed(root / "vendor/inner")
     _ = git(root, "worktree", "add", "-q", "-b", "agent", "trees/agent")
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     links = FrozenList(
         entry for entry in taken.worktree if entry.mode == "160000"
     )
@@ -348,7 +396,7 @@ def test_an_untracked_repository_is_staged_as_a_link_to_its_commit(
 
 
 def test_a_folder_whose_git_entry_is_no_repository_is_staged_as_files(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     write(root / "moved/.git", "gitdir: /nonexistent/place\n")
     write(root / "moved/tool", SCRIPT, executable=True)
@@ -358,7 +406,7 @@ def test_a_folder_whose_git_entry_is_no_repository_is_staged_as_files(
     write(root / "hollow/kept.txt", "kept\n")
     (root / "hollow/link").symlink_to("kept.txt")
     head = embed(root / "hollow/inner")
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     present = paths(taken.worktree)
     for path in ("moved/tool", "moved/deep/kept.txt", "hollow/kept.txt"):
         assert at(taken.worktree, path).mode.startswith("100")
@@ -379,7 +427,7 @@ def test_an_untracked_repository_with_no_commit_fails_as_git_add_does(
 
 
 def test_a_tracked_link_follows_the_commit_of_its_repository(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     inner = root / "vendor/inner"
     first = embed(inner)
@@ -387,7 +435,7 @@ def test_a_tracked_link_follows_the_commit_of_its_repository(
     commit(root, "linked")
     write(inner / "inner.txt", "moved\n")
     _ = git(inner, "commit", "-q", "-a", "-m", "moved")
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     assert at(taken.index, "vendor/inner").blob == first
     assert (
         at(taken.worktree, "vendor/inner").blob
@@ -396,20 +444,20 @@ def test_a_tracked_link_follows_the_commit_of_its_repository(
 
 
 def test_without_file_modes_a_changed_mode_is_not_staged(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     _ = git(root, "config", "core.fileMode", "false")
-    taken = assert_agrees_with_bash(bash, root, file_modes=False)
+    taken = assert_agrees_with_git(oracle, root, file_modes=False)
     assert at(taken.worktree, "mode.sh").mode == "100644"
 
 
 def test_a_path_that_is_not_utf8_keeps_its_bytes(
-    bash: Bash, root: Path
+    oracle: Oracle, root: Path
 ) -> None:
     name = b"latin-\xff.txt"
     odd = Path(os.fsdecode(os.fsencode(root) + b"/" + name))
     _ = odd.write_bytes(b"bytes\n")
-    taken = assert_agrees_with_bash(bash, root)
+    taken = assert_agrees_with_git(oracle, root)
     assert name + b"\0" in records(taken.worktree)
 
 

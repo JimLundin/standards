@@ -1,19 +1,78 @@
 import re
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Iterable, Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.base.decoding import decode_json
 from checks.base.values import Inputs, Outcome
+from checks.plan.declaration import Command
+from checks.plan.results import UnitResult
+from checks.runtime.process import inherited, logged
 lazy from checks.base.exceptions import Issue
 
-# The standards checkout: the nearest folder above holding lib.sh, so that
-# mutmut's copy of the tests, under checks/mutants/, finds it too.
+# The standards checkout: the nearest folder above holding tools.env, so
+# that mutmut's copy of the tests, under checks/mutants/, finds it too.
 STANDARDS = next(
     folder
     for folder in Path(__file__).resolve().parents
-    if (folder / "lib.sh").is_file()
+    if (folder / "tools.env").is_file()
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Gated:
+    status: int
+    units: FrozenList[UnitResult]
+    output: str
+
+    def outcome(self, unit: str) -> FrozenList[str]:
+        return FrozenList(
+            result.status for result in self.units if result.unit == unit
+        )
+
+    def log(self, unit: str) -> str:
+        (result,) = (found for found in self.units if found.unit == unit)
+        return Path(result.log or "").read_text(encoding="utf-8")
+
+
+def gated(
+    language: str,
+    project: Path,
+    *arguments: str,
+    environment: Mapping[str, str] | None = None,
+) -> Gated:
+    """Runs `checks gate` on the project as a caller would, in a process of
+    its own, and reads the result of each unit from its JSON lines."""
+    output = project.parent / f"{project.name}.gate"
+    status = logged(
+        Command(
+            FrozenList((
+                sys.executable,
+                "-m",
+                "checks",
+                "gate",
+                language,
+                *arguments,
+                str(project),
+            )),
+            FrozenOrderedDict({**inherited(), **(environment or {})}),
+            str(project),
+        ),
+        str(output),
+    )
+    text = output.read_text(encoding="utf-8")
+    return Gated(
+        status,
+        FrozenList(
+            decode_json(line, UnitResult)
+            for line in text.splitlines()
+            if line.endswith('"record":"unit"}')
+        ),
+        text,
+    )
 
 
 def entry(path: str, rule: str, reason: str = "r") -> str:
