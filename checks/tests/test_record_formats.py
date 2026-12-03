@@ -2,9 +2,9 @@ import pytest
 from ordered import FrozenList
 
 from checks.base.comments import parse
-from checks.rules.repository.policy import run
+from checks.rules.repository.policy import Policy, run
 from checks.rules.repository.record_formats import lines
-from tests.helpers import entry, inputs
+from tests.helpers import entry
 
 
 @pytest.mark.parametrize(
@@ -64,8 +64,10 @@ def test_only_flags_delimiters_at_file_io(
 def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
     outcome = run(
-        ("python", "/standards", "external.py", "internal.py"),
-        inputs({
+        Policy(
+            "python", "/standards", FrozenList(("external.py", "internal.py"))
+        ),
+        {
             "exceptions.toml": entry(
                 "external.py",
                 "record-format",
@@ -73,7 +75,7 @@ def test_policy_honors_path_scoped_format_exception() -> None:
             ),
             "external.py": source,
             "internal.py": source,
-        }),
+        },
     )
     assert outcome.status == 1
     assert outcome.lines == (

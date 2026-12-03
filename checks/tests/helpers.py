@@ -7,11 +7,12 @@ lazy from collections.abc import Iterable, Mapping
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import decode_json
-from checks.base.values import Inputs, Outcome
+from checks.base.exceptions import EXCEPTIONS, load
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
 from checks.runtime.process import inherited, logged
-lazy from checks.base.exceptions import Issue
+lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.values import Outcome
 
 # The standards checkout: the nearest folder above holding tools.env, so
 # that mutmut's copy of the tests, under checks/mutants/, finds it too.
@@ -79,8 +80,8 @@ def entry(path: str, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
 
 
-def inputs(texts: Mapping[str, str], stdin: str = "", cwd: str = "") -> Inputs:
-    return Inputs(FrozenOrderedDict(texts), stdin, cwd)
+def excepted(texts: Mapping[str, str]) -> Exceptions:
+    return load(texts.get(EXCEPTIONS))
 
 
 def lines(outcome: Outcome) -> FrozenList[str]:

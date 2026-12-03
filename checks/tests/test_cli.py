@@ -79,10 +79,12 @@ def test_any_other_command_is_refused_with_the_usage(
     arguments: Sequence[str],
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["checks", *arguments])
-    assert main() == 2
+    with pytest.raises(SystemExit) as exit_info:
+        _ = main()
+    assert exit_info.value.code == 2
     captured = capsys.readouterr()
     assert not captured.out
-    assert captured.err.startswith("usage: checks gate")
+    assert captured.err.startswith("usage: checks")
 
 
 def test_module_exits_with_the_status(

@@ -463,16 +463,16 @@ def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
 
 def policy_calls(
     monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[Language, FrozenList[str]]]:
-    called: list[tuple[Language, FrozenList[str]]] = []
+) -> list[tuple[Language, FrozenOrderedDict[str, str]]]:
+    called: list[tuple[Language, FrozenOrderedDict[str, str]]] = []
 
     def recorded(
         _: Context,
         language: Language,
         _paths: Sequence[str],
-        resolved: Sequence[str] = (),
+        resolved: FrozenOrderedDict[str, str] | None = None,
     ) -> Verdict:
-        called.append((language, FrozenList(resolved)))
+        called.append((language, resolved or FrozenOrderedDict()))
         return Verdict("passed")
 
     monkeypatch.setattr("checks.gates.typescript.checked_policy", recorded)
@@ -487,15 +487,13 @@ def test_exceptions_pass_the_resolved_configs_to_policy(
     monkeypatch.setenv("PRINTED", "{}\n")
     assert ran(context(tools), "exceptions", FrozenList()) == Verdict("passed")
     logs = (tools.parent / "logs").as_posix()
-    ((language, (project, inspection, standard)),) = called
+    ((language, resolved),) = called
     assert language == "typescript"
-    assert project == f"--resolved=oxlint.config.ts={logs}/oxlint.project.json"
-    assert inspection == (
-        f"--resolved=oxlint.config.ts#inspection={logs}/oxlint.inspection.json"
-    )
-    assert standard == (
-        f"--resolved=typescript/oxlint.config.ts={logs}/oxlint.standard.json"
-    )
+    assert resolved == {
+        "oxlint.config.ts": f"{logs}/oxlint.project.json",
+        "oxlint.config.ts#inspection": f"{logs}/oxlint.inspection.json",
+        "typescript/oxlint.config.ts": f"{logs}/oxlint.standard.json",
+    }
 
 
 def test_the_standards_own_exceptions_run_policy_without_oxlint(
@@ -510,7 +508,7 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
         str(tools.parent / "logs"),
     )
     assert ran(own, "exceptions", FrozenList()) == Verdict("passed")
-    assert called == [("typescript", FrozenList())]
+    assert called == [("typescript", FrozenOrderedDict())]
     assert not calls(tools)
 
 

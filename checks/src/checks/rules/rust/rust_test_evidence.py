@@ -8,20 +8,9 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
-from checks.base.exceptions import EXCEPTIONS, FLAKY, MUTATION, exceptions_in
+from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.stale import stale_issues
-from checks.base.values import (
-    Finding,
-    Inputs,
-    Outcome,
-    Request,
-    matches,
-    operands,
-    options,
-    posix,
-    required,
-    summarized,
-)
+from checks.base.values import Finding, Outcome, matches, posix, summarized
 from checks.rules.rust.attribution import ANSI
 
 NEXTTEST_STATUS = re.compile(
@@ -66,11 +55,6 @@ NextestList = TypedDict(
 )
 
 
-def flaky_request(arguments: Sequence[str], _: Inputs) -> Request:
-    log, *reports = arguments
-    return Request(FrozenList((EXCEPTIONS, log, *reports[1::2])))
-
-
 def no_retry_needed(
     report: NextestList,
     finished: FrozenOrderedSet[tuple[str, str]],
@@ -88,11 +72,10 @@ def no_retry_needed(
     return matched <= finished and not (matched & retried)
 
 
-def flaky_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    log, *reports = arguments
-    rows = FrozenList(
-        NEXTTEST_STATUS.finditer(ANSI.sub("", required(inputs.texts, log)))
-    )
+def flaky_run(
+    log: str, listings: Mapping[str, str], exceptions: Exceptions
+) -> Outcome:
+    rows = FrozenList(NEXTTEST_STATUS.finditer(ANSI.sub("", log)))
     finished = FrozenOrderedSet(
         (row.group("binary"), row.group("test")) for row in rows
     )
@@ -103,17 +86,13 @@ def flaky_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     stale = FrozenOrderedSet(
         glob
-        for glob, path in zip(reports[::2], reports[1::2], strict=True)
-        if no_retry_needed(
-            decode_json(required(inputs.texts, path), NextestList),
-            finished,
-            retried,
-        )
+        for glob, listing in listings.items()
+        if no_retry_needed(decode_json(listing, NextestList), finished, retried)
     )
     issues = stale_issues(
         FrozenList(
             entry
-            for entry in exceptions_in(inputs).entries
+            for entry in exceptions.entries
             if entry.rule == FLAKY and entry.path in stale
         ),
         (),
@@ -162,16 +141,11 @@ class MutationReport:
     outcomes: Sequence[Trial]
 
 
-def mutation_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    mutants, outcomes, *_ = operands(arguments)
-    return Request(
-        FrozenList((
-            EXCEPTIONS,
-            mutants,
-            outcomes,
-            *options(arguments, "--eligible="),
-        ))
-    )
+@dataclass(frozen=True, slots=True)
+class MutantsRun:
+    mutants: str
+    outcomes: str | None = None
+    eligible: str | None = None
 
 
 def mutation_trials(
@@ -208,12 +182,13 @@ def mutant_finding(item: Mutant, rule: str) -> Finding:
     return Finding(rule, item.name, posix(item.file), line)
 
 
-def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    mutants, outcomes, *unchecked = operands(arguments)
-    discovered = decode_json(required(inputs.texts, mutants), Sequence[Mutant])
+def mutation_run(
+    ran: MutantsRun, unchecked: Sequence[str], exceptions: Exceptions
+) -> Outcome:
+    discovered = decode_json(ran.mutants, Sequence[Mutant])
     report = (
-        decode_json(required(inputs.texts, outcomes), MutationReport)
-        if outcomes in inputs.texts
+        decode_json(ran.outcomes, MutationReport)
+        if ran.outcomes is not None
         else MutationReport(())
     )
     trials = mutation_trials(discovered, report)
@@ -223,19 +198,14 @@ def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 "cargo-mutants did not report a complete mutation run; fix: review the tool log",
             ))
         )
-    eligible = next(iter(options(arguments, "--eligible=")), None)
     omitted = (
-        FrozenOrderedSet(
-            decode_json(required(inputs.texts, eligible), Sequence[Mutant])
-        )
+        FrozenOrderedSet(decode_json(ran.eligible, Sequence[Mutant]))
         - FrozenOrderedSet(discovered)
-        if eligible is not None
+        if ran.eligible is not None
         else FrozenOrderedSet()
     )
     entries = FrozenList(
-        entry
-        for entry in exceptions_in(inputs).entries
-        if entry.rule == MUTATION
+        entry for entry in exceptions.entries if entry.rule == MUTATION
     )
     missed = FrozenList(
         (item, rule)

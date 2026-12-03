@@ -8,14 +8,9 @@ lazy from collections.abc import Container, Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, JsonValue, decode_jsonc
-from checks.base.exceptions import (
-    EXCEPTIONS,
-    exceptions_in,
-    mixed_unused,
-    named,
-)
+from checks.base.exceptions import EXCEPTIONS, Exceptions, mixed_unused, named
 from checks.base.sides import OTHER, Side, language_of, side_of
-from checks.base.values import Inputs, matches, option, options, required
+from checks.base.values import matches, required
 from checks.plan import suites
 from checks.rules.rust.cargo import (
     CargoMetadata,
@@ -241,15 +236,6 @@ def source_candidate_inputs(files: Sequence[File]) -> str:
     )
 
 
-def checks_of(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
-    return FrozenList(
-        check
-        for value in options(arguments, prefix)
-        for check in value.split(",")
-        if check
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class Formatting:
     scopes: FrozenOrderedDict[str, str] = field(
@@ -260,18 +246,10 @@ class Formatting:
     )
 
 
-def format_scoping(arguments: Sequence[str]) -> bool:
-    return "--typescript-format" in arguments and not option(
-        arguments, "--format-config-key="
-    )
-
-
 def format_inputs(
-    arguments: Sequence[str], files: Sequence[File], inputs: Inputs
+    files: Sequence[File], manifests: Mapping[str, str]
 ) -> Formatting:
-    if not format_scoping(arguments):
-        return Formatting()
-    scopes = typescript_format.scopes(files, inputs.texts)
+    scopes = typescript_format.scopes(files, manifests)
     if not scopes:
         return Formatting()
     scripts = FrozenList(
@@ -321,9 +299,9 @@ def project_files(
     metadata: CargoMetadata,
     packages: Sequence[Package],
     loaded: suites.Suites,
-    inputs: Inputs,
+    exceptions: Exceptions,
 ) -> ProjectFiles:
-    entries = exceptions_in(inputs).entries
+    entries = exceptions.entries
     shared = FrozenList(entry.path for entry in named(entries))
     paired_unused = mixed_unused(
         entries, FrozenList(file.path for file in files)
@@ -388,16 +366,20 @@ def standalone_config(source: str, files: Sequence[File]) -> bool:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class SourceCandidate:
+    check: str
+    host: str
+
+
 def source_candidates(
-    arguments: Sequence[str],
+    candidate: SourceCandidate,
     context: Context,
     files: Sequence[File],
     config: str,
 ) -> FrozenList[UnitRecord]:
-    candidates = checks_of(arguments, "--source-candidate=")
     if (
-        not candidates
-        or context.language != "typescript"
+        context.language != "typescript"
         or not standalone_config(config, files)
         or not any(file.path == "tsconfig.json" for file in files)
         or any(
@@ -407,18 +389,13 @@ def source_candidates(
         )
     ):
         return FrozenList()
-    projects = checks_of(arguments, "--project=")
-    inputs = digest((
-        option(arguments, "--source-host="),
-        source_candidate_inputs(files),
-    ))
-    return FrozenList(
+    inputs = digest((candidate.host, source_candidate_inputs(files)))
+    check = candidate.check
+    return FrozenList((
         (
             "unit",
             check,
             SOURCE_CANDIDATE,
             key(context, check, SOURCE_CANDIDATE, inputs),
-        )
-        for check in candidates
-        if check in projects
-    )
+        ),
+    ))

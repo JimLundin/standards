@@ -4,8 +4,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import EXCEPTIONS, exceptions_in
-from checks.base.values import Inputs, Outcome, Request, required, within
+from checks.base.values import within
 from checks.rules.python.pyproject import load_pyproject
 from checks.rules.python.python_source import (
     Finding,
@@ -20,6 +19,9 @@ from checks.rules.python.python_source import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.base.exceptions import Exceptions
+    from checks.base.values import Outcome
 
 PURE_MODULES = FrozenOrderedSet((
     "__future__",
@@ -311,15 +313,13 @@ def check(
     )
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList(("pyproject.toml", EXCEPTIONS, *arguments)))
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    cores = core_modules(inputs.texts.get("pyproject.toml"))
+def run(
+    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+) -> Outcome:
+    cores = core_modules(pyproject)
     trees = FrozenOrderedDict(
-        (path, ast.parse(required(inputs.texts, path), filename=path))
-        for path in arguments
+        (path, ast.parse(text, filename=path))
+        for path, text in sources.items()
         if within(source(path).module, cores)
     )
-    return completed("purity", check(trees, cores), exceptions_in(inputs))
+    return completed("purity", check(trees, cores), exceptions)

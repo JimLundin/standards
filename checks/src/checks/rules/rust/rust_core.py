@@ -1,22 +1,14 @@
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList
 
-from checks.base.exceptions import BOX, EXCEPTIONS, exceptions_in
+from checks.base.exceptions import BOX, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    normalized,
-    operands,
-    summarized,
-    text,
-)
+from checks.base.values import Outcome, normalized, summarized, text
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CompilerMessage,
@@ -25,7 +17,6 @@ from checks.rules.rust.cargo import (
     cargo_records,
     core_packages,
     library_of,
-    read_metadata,
     relative,
 )
 from checks.rules.rust.clippy import KEEP_PLAIN, POINTERS
@@ -166,27 +157,33 @@ def diagnostic_findings(
             yield finding
 
 
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    metadata_path, diagnostics, *files = operands(arguments)
-    fixed = FrozenList((EXCEPTIONS, metadata_path, diagnostics))
-    if metadata_path not in inputs.texts:
-        return Request(fixed)
-    found = libraries(read_metadata(inputs.texts.get(metadata_path)))
+def sources_of(
+    metadata: CargoMetadata, files: Sequence[str]
+) -> FrozenList[str]:
+    found = libraries(metadata)
     roots = FrozenList(library.root for library in found)
-    return Request(
-        FrozenList(dict.fromkeys((*fixed, *roots, *core_files(found, files))))
-    )
+    return FrozenList(dict.fromkeys((*roots, *core_files(found, files))))
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    metadata_path, diagnostics, *files = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+@dataclass(frozen=True, slots=True)
+class CoreRun:
+    metadata: CargoMetadata
+    diagnostics: str | None
+    completed: bool = False
+
+
+def run(
+    ran: CoreRun,
+    files: Sequence[str],
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
+) -> Outcome:
+    metadata = ran.metadata
     found = libraries(metadata)
     root = metadata.root
-    exceptions = exceptions_in(inputs)
     findings = FrozenList((
-        *source_findings(found, files, inputs.texts),
-        *diagnostic_findings(text(inputs.texts, diagnostics), found, root),
+        *source_findings(found, files, sources),
+        *diagnostic_findings(ran.diagnostics or "", found, root),
     ))
     pointers = FrozenList(
         ExceptionFinding(finding.path, BOX)
@@ -200,7 +197,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             ),
             pointers,
         )
-        if "--completed" in arguments and diagnostics in inputs.texts
+        if ran.completed and ran.diagnostics is not None
         else FrozenList()
     )
     names = " ".join(dict.fromkeys(library.name for library in found))

@@ -10,10 +10,10 @@ from markdown_it import MarkdownIt, rules_inline
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import listing
-from checks.base.values import Inputs, Request, normalized, summarized, text
+from checks.base.values import normalized, summarized, text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from markdown_it.parser_inline import RuleFuncInlineType
     from markdown_it.rules_inline import StateInline
@@ -31,30 +31,25 @@ class Link:
 
 @dataclass(frozen=True, slots=True)
 class Scope:
-    index: str
     prefix: str
     files: FrozenOrderedSet[str]
     sources: FrozenList[str]
 
-    def links(self, inputs: Inputs) -> FrozenList[tuple[str, Link]]:
+    def links(self, texts: Mapping[str, str]) -> FrozenList[tuple[str, Link]]:
         return FrozenList(
             (source, link)
             for source in self.sources
-            for destination in destinations(parse(text(inputs.texts, source)))
+            for destination in destinations(parse(text(texts, source)))
             if (link := relative_link(source, destination)) is not None
         )
 
 
-def scope_of(arguments: Sequence[str], inputs: Inputs) -> Scope:
-    index, *prefixes = arguments
-    prefix = next(iter(prefixes), "")
-    files = FrozenOrderedSet(
-        file.path for file in listing(text(inputs.texts, index))
-    )
+def scope_of(index: str, prefix: str) -> Scope:
+    files = FrozenOrderedSet(file.path for file in listing(index))
     sources = FrozenList(
         path for path in files if path.startswith(prefix) and is_markdown(path)
     )
-    return Scope(index, prefix, files, sources)
+    return Scope(prefix, files, sources)
 
 
 def is_markdown(path: str) -> bool:
@@ -125,19 +120,12 @@ def relative_link(source: str, destination: str) -> Link | None:
     )
 
 
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    scope = scope_of(arguments, inputs)
-    return Request(
-        FrozenList(
-            FrozenOrderedSet((
-                scope.index,
-                *scope.sources,
-                *(
-                    link.target
-                    for _, link in scope.links(inputs)
-                    if heading_target(link, scope.files)
-                ),
-            ))
+def targets(scope: Scope, sources: Mapping[str, str]) -> FrozenList[str]:
+    return FrozenList(
+        FrozenOrderedSet(
+            link.target
+            for _, link in scope.links(sources)
+            if heading_target(link, scope.files)
         )
     )
 
@@ -207,19 +195,16 @@ def finding(
     return ""
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    scope = scope_of(arguments, inputs)
-    links = scope.links(inputs)
+def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
+    links = scope.links(texts)
     paths = scope.files | FrozenOrderedSet(
         str(parent)
         for file in scope.files
         for parent in PurePosixPath(file).parents
     )
-    targets = FrozenOrderedSet(
-        link.target for _, link in links if heading_target(link, scope.files)
-    )
     headings = FrozenOrderedDict(
-        (target, anchors(text(inputs.texts, target))) for target in targets
+        (target, anchors(text(texts, target)))
+        for target in targets(scope, texts)
     )
     return summarized(
         FrozenList(

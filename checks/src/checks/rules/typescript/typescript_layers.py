@@ -12,16 +12,7 @@ from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import TYPESCRIPT_PURITY, Exceptions
 from checks.base.package_json import MANIFEST, load_package_json
 from checks.base.sides import tests_of
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    listing,
-    matches,
-    normalized,
-    operands,
-    required,
-)
+from checks.base.values import Outcome, listing, matches, normalized, required
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -220,22 +211,17 @@ def tooling(file: str) -> bool:
     )
 
 
-def mapped(arguments: Sequence[str]) -> FrozenList[str]:
-    files = operands(arguments)
-    if "--code" not in arguments:
-        return files
+def code(files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(file for file in files if not tooling(file))
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(manifests(mapped(arguments)))
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    found = placed(mapped(arguments), inputs.texts)
+def run(
+    files: Sequence[str], manifests: Mapping[str, str], *, ui: bool = False
+) -> Outcome:
+    found = placed(files, manifests)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
-    if "--ui" in arguments:
+    if ui:
         return listing(
             FrozenList(
                 placement.file

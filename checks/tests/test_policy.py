@@ -2,20 +2,21 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.values import Inputs, Outcome, Request
+from checks.base.exceptions import load
+from checks.base.values import Outcome, required
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
-    request,
+    Policy,
+    paths,
     run,
 )
 from tests.helpers import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
     entry,
-    inputs,
     lines,
 )
 
@@ -33,9 +34,10 @@ UNKNOWN = "unknown rule for rust; fix: name a rule the rust checks print, or rem
 UNKNOWN_PYTHON = "unknown rule for python; fix: name a rule the python checks print, or remove the entry"
 
 
-def test_request_lists_project_then_standard_files() -> None:
+def test_paths_list_project_then_standard_files() -> None:
     files = ("src/a.py", "README.md", "tests/conftest.py")
-    assert request(("python", STD, *files), Inputs()) == Request(
+    policy = Policy("python", STD, FrozenList(files))
+    assert paths(policy, load(None)) == (
         FrozenList((
             "exceptions.toml",
             "pyproject.toml",
@@ -48,7 +50,9 @@ def test_request_lists_project_then_standard_files() -> None:
 
 
 def test_policy_passes_a_clean_project() -> None:
-    outcome = run(("python", STD, "a.py"), inputs({"a.py": "x = 1\n"}))
+    outcome = run(
+        Policy("python", STD, FrozenList(("a.py",))), {"a.py": "x = 1\n"}
+    )
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
@@ -67,8 +71,8 @@ def test_policy_reports_leftover_debug_probes(
     tag = f"[DEBUG-{probe_id}]"
     text = "\n".join(probe.format(tag=value) for value in ("[DEBUG-123]", tag))
     outcome = run(
-        (language, STD, file, "README.md"),
-        inputs({file: text, "README.md": tag}),
+        Policy(language, STD, FrozenList((file, "README.md"))),
+        {file: text, "README.md": tag},
     )
     assert lines(outcome) == (
         f"{file}:2: leftover debug tag {tag}; fix: remove the temporary instrumentation",
@@ -90,7 +94,9 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
         "src/a.py": "x = 1  # noqa\n",
         f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a", "--b"]\n',
     }
-    outcome = run(("python", STD, "src/a.py", "pyproject.toml"), inputs(texts))
+    outcome = run(
+        Policy("python", STD, FrozenList(("src/a.py", "pyproject.toml"))), texts
+    )
     assert lines(outcome) == (
         f"exceptions.toml: exception 5 {NEEDS}",
         f"exceptions.toml (gone/**, F401): {UNTRACKED}",
@@ -120,7 +126,9 @@ def test_policy_validates_rust_exceptions() -> None:
         "Cargo.toml": "",
         "src/lib.rs": '#[expect(clippy::a, reason = "x")]\nfn f() {}\n',
     }
-    outcome = run(("rust", STD, "Cargo.toml", "src/lib.rs"), inputs(texts))
+    outcome = run(
+        Policy("rust", STD, FrozenList(("Cargo.toml", "src/lib.rs"))), texts
+    )
     assert lines(outcome) == (
         f"exceptions.toml (src/lib.rs, Bad-Rule): {UNKNOWN}",
         f"exceptions.toml (src/lib.rs, Worse-Rule): {UNKNOWN}",
@@ -150,12 +158,12 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
     files = ("src/lib.rs", "src/tests.rs")
     texts = {"exceptions.toml": entry("src/lib.rs", "clippy::a")}
     refused = run(
-        ("rust", STD, *files),
-        inputs({**texts, "src/lib.rs": inline, "src/tests.rs": tests}),
+        Policy("rust", STD, FrozenList(files)),
+        {**texts, "src/lib.rs": inline, "src/tests.rs": tests},
     )
     passed = run(
-        ("rust", STD, *files),
-        inputs({**texts, "src/lib.rs": moved, "src/tests.rs": tests}),
+        Policy("rust", STD, FrozenList(files)),
+        {**texts, "src/lib.rs": moved, "src/tests.rs": tests},
     )
     assert lines(refused) == (f"src/lib.rs:6: {INLINE_TESTS}", "Found 1 issues")
     assert lines(passed) == ("All checks passed",)
@@ -163,7 +171,9 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
 
 def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     text = "#[cfg(test)]\nmod vectors {}\n"
-    outcome = run(("rust", STD, "tests/a.rs"), inputs({"tests/a.rs": text}))
+    outcome = run(
+        Policy("rust", STD, FrozenList(("tests/a.rs",))), {"tests/a.rs": text}
+    )
     assert_names_the_fix(WRAPPED_TESTS)
     assert "#![cfg(test)]" in WRAPPED_TESTS
     assert "drop" in WRAPPED_TESTS
@@ -173,7 +183,8 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     )
     file_level = "#![cfg(test)]\n\n#[test]\nfn vectors() {}\n"
     passed = run(
-        ("rust", STD, "tests/a.rs"), inputs({"tests/a.rs": file_level})
+        Policy("rust", STD, FrozenList(("tests/a.rs",))),
+        {"tests/a.rs": file_level},
     )
     assert lines(passed) == ("All checks passed",)
 
@@ -184,13 +195,14 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
         + entry("x", "flaky", " "),
         "Cargo.toml": "",
     }
-    outcome = run(("rust", STD, "Cargo.toml"), inputs(texts))
+    outcome = run(Policy("rust", STD, FrozenList(("Cargo.toml",))), texts)
     assert lines(outcome) == (
         f"exceptions.toml: exception 2 {NEEDS}",
         "Found 1 issues",
     )
     python = run(
-        ("python", STD), inputs({"exceptions.toml": entry("test_x", "flaky")})
+        Policy("python", STD, FrozenList()),
+        {"exceptions.toml": entry("test_x", "flaky")},
     )
     first_line, *_ = lines(python)
     assert first_line == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
@@ -201,7 +213,7 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
         "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise")
         + entry("gone/*.ts", "lint/typescript/no-floating-promises")
     }
-    outcome = run(("typescript", STD, "src/a.ts"), inputs(texts))
+    outcome = run(Policy("typescript", STD, FrozenList(("src/a.ts",))), texts)
     assert lines(outcome) == (
         (
             "exceptions.toml (gone/*.ts, lint/typescript/no-floating-promises):"
@@ -211,17 +223,17 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
     )
 
 
-RESOLVED = (
-    "--resolved=oxlint.config.ts=/logs/project.json",
-    "--resolved=typescript/oxlint.config.ts=/logs/standard.json",
-)
+RESOLVED = FrozenOrderedDict({
+    "oxlint.config.ts": "/logs/project.json",
+    "typescript/oxlint.config.ts": "/logs/standard.json",
+})
 
 
-def test_request_lists_the_resolved_configs() -> None:
-    paths = request(("typescript", STD, *RESOLVED, "a.ts"), Inputs()).paths
-    assert paths[-2:] == ("/logs/project.json", "/logs/standard.json")
-    assert "a.ts" in paths
-    assert not any(path.startswith("--") for path in paths)
+def test_paths_list_the_resolved_configs() -> None:
+    policy = Policy("typescript", STD, FrozenList(("a.ts",)), RESOLVED)
+    found = paths(policy, load(None))
+    assert found[-2:] == ("/logs/project.json", "/logs/standard.json")
+    assert "a.ts" in found
 
 
 def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
@@ -233,7 +245,7 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
         "/logs/project.json": '{"rules": {"no-bitwise": "warn"}}',
         "/logs/standard.json": '{"rules": {"no-bitwise": "deny"}}',
     }
-    outcome = run(("typescript", STD, *RESOLVED), inputs(texts))
+    outcome = run(Policy("typescript", STD, FrozenList(), RESOLVED), texts)
     first_line, *_ = lines(outcome)
     assert first_line == (
         "oxlint.config.ts: rules.eslint/no-bitwise is `warn`, weaker than"
@@ -243,21 +255,22 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
 
 
 def test_a_resolved_config_s_file_may_hold_an_equals_sign() -> None:
-    resolved = ("--resolved=oxlint.config.ts=/logs/a=b.json",)
-    paths = request(("typescript", STD, *resolved), Inputs()).paths
-    *_, last_path = paths
+    resolved = FrozenOrderedDict({"oxlint.config.ts": "/logs/a=b.json"})
+    policy = Policy("typescript", STD, FrozenList(), resolved)
+    *_, last_path = paths(policy, load(None))
     assert last_path == "/logs/a=b.json"
 
 
-def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
+def test_paths_name_the_definitions_of_excepted_slop_rules() -> None:
     texts = {
         "exceptions.toml": entry("src/a.py", "slop:for-range-len")
         + entry("src/a.py", "STR001")
         + entry("src/a.py", "slop:no-such-rule")
         + entry("src/b.py", "slop:for-range-len")
     }
-    paths = request(("python", STD, "src/a.py"), inputs(texts)).paths
-    assert paths[-2:] == (
+    policy = Policy("python", STD, FrozenList(("src/a.py",)))
+    found = paths(policy, load(required(texts, "exceptions.toml")))
+    assert found[-2:] == (
         f"{STD}/python/slop/rules/for-range-len.yml",
         f"{STD}/python/slop/rules/no-such-rule.yml",
     )
@@ -278,7 +291,7 @@ def test_policy_validates_slop_and_structure_rules_against_their_definitions(
         "src/a.py": "x = 1\n",
         f"{STD}/python/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
     }
-    outcome = run(("python", STD, "src/a.py"), inputs(texts))
+    outcome = run(Policy("python", STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
         f"exceptions.toml (src/a.py, slop:no-such-rule): {UNKNOWN_PYTHON}",
         f"exceptions.toml (src/a.py, STR009): {UNKNOWN_PYTHON}",
@@ -295,7 +308,7 @@ def test_policy_validates_slop_and_structure_paths() -> None:
         "src/a.py": "x = 1\n",
         f"{STD}/python/slop/rules/for-range-len.yml": "id: for-range-len\n",
     }
-    outcome = run(("python", STD, "src/a.py"), inputs(texts))
+    outcome = run(Policy("python", STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
         f"exceptions.toml (gone.py, slop:for-range-len): {UNTRACKED}",
         f"exceptions.toml (gone.py, STR002): {UNTRACKED}",
@@ -308,7 +321,7 @@ def test_policy_ignores_attributes_outside_rust() -> None:
         "exceptions.toml": entry("a.ts", "lint/style/noVar"),
         "a.ts": '#[expect(clippy::a, reason = "x")]\n',
     }
-    outcome = run(("typescript", STD, "a.ts"), inputs(texts))
+    outcome = run(Policy("typescript", STD, FrozenList(("a.ts",))), texts)
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
@@ -317,7 +330,7 @@ KNIP_FILES = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
 
 def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
     texts = {"knip.json": json.dumps(config), "exceptions.toml": exceptions}
-    return lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+    return lines(run(Policy("typescript", STD, FrozenList(KNIP_FILES)), texts))
 
 
 def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
@@ -404,7 +417,7 @@ def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
 def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
     texts = {"knip.json": "{}", "exceptions.toml": ""}
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
-    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    found = lines(run(Policy("typescript", STD, FrozenList(files)), texts))
     first, _ = found
     assert first.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
 
@@ -454,7 +467,7 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
     None
 ):
     texts = {"exceptions.toml": entry("src/*", "unused") + 'names = ["kept"]\n'}
-    found = lines(run(("typescript", STD, *KNIP_FILES), inputs(texts)))
+    found = lines(run(Policy("typescript", STD, FrozenList(KNIP_FILES)), texts))
     first, *_ = found
     assert first.startswith("exceptions.toml (src/*, unused): names items")
     assert "src/a.ts" in first
@@ -465,7 +478,7 @@ MANIFESTS = ("package.json", "packages/web/package.json")
 
 def named_findings(path: str, names: str) -> FrozenList[str]:
     texts = {"exceptions.toml": entry(path, "unused") + f"names = {names}\n"}
-    return lines(run(("typescript", STD, *MANIFESTS), inputs(texts)))
+    return lines(run(Policy("typescript", STD, FrozenList(MANIFESTS)), texts))
 
 
 def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
@@ -496,8 +509,9 @@ def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
 
 
 def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
-    arguments = ("typescript", STD, "--ignored=src/dead.ts", "src/dead.ts")
-    outcome = run(arguments, inputs({"src/dead.ts": "export const a = 1;\n"}))
+    files = FrozenList(("src/dead.ts",))
+    policy = Policy("typescript", STD, files, ignored=files)
+    outcome = run(policy, {"src/dead.ts": "export const a = 1;\n"})
     assert lines(outcome) == (
         (
             "src/dead.ts: git ignores this tracked file, which hides it from"
@@ -512,7 +526,7 @@ def drift_excepted(
 ) -> FrozenList[str]:
     excepted = {"exceptions.toml": entry("**", rule), **texts}
     files = tuple(path for path in texts if path != "exceptions.toml")
-    return lines(run((language, STD, *files), inputs(excepted)))
+    return lines(run(Policy(language, STD, FrozenList(files)), excepted))
 
 
 def test_a_drift_exception_no_longer_allows_all() -> None:
@@ -582,7 +596,7 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
         "exceptions.toml": entry("**", "drift:pnpm-workspace.yaml"),
     }
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
-    found = lines(run(("typescript", STD, *files), inputs(texts)))
+    found = lines(run(Policy("typescript", STD, FrozenList(files)), texts))
     first, second, _ = found
     assert first == (
         f"exceptions.toml (**, drift:pnpm-workspace.yaml): {STALE}"
@@ -598,7 +612,7 @@ def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
         "pyproject.toml": "",
         f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     }
-    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    outcome = run(Policy("python", STD, FrozenList(("pyproject.toml",))), texts)
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
@@ -610,7 +624,7 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
         "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
         f"{STD}/python/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     }
-    outcome = run(("python", STD, "pyproject.toml"), inputs(texts))
+    outcome = run(Policy("python", STD, FrozenList(("pyproject.toml",))), texts)
     assert lines(outcome) == (
         (
             f"exceptions.toml (pyproject.toml, drift:tool.pytest.addopts:--a): {STALE}"
@@ -636,7 +650,9 @@ def test_policy_rejects_a_slop_definition_without_the_excepted_id(
         "src/a.py": "x = 1\n",
         f"{STD}/python/slop/rules/for-range-len.yml": definition,
     }
-    assert lines(run(("python", STD, "src/a.py"), inputs(texts))) == (
+    assert lines(
+        run(Policy("python", STD, FrozenList(("src/a.py",))), texts)
+    ) == (
         f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
         "Found 1 issues",
     )
@@ -650,7 +666,9 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
         + entry("src/a.py", "simplify-boolean-expression"),
         "src/a.py": "x = 1\n",
     }
-    assert lines(run(("python", STD, "src/a.py"), inputs(notes))) == (
+    assert lines(
+        run(Policy("python", STD, FrozenList(("src/a.py",))), notes)
+    ) == (
         f"exceptions.toml (src/a.py, STR001:): {UNKNOWN_PYTHON}",
         f"exceptions.toml (src/a.py, slop:bogus.rule): {UNKNOWN_PYTHON}",
         "Found 2 issues",
@@ -670,8 +688,8 @@ def test_clean_source_reports_its_stale_policy_exception(
     language: str, path: str, source: str, rule: str
 ) -> None:
     outcome = run(
-        (language, STD, path),
-        inputs({"exceptions.toml": entry(path, rule), path: source}),
+        Policy(language, STD, FrozenList((path,))),
+        {"exceptions.toml": entry(path, rule), path: source},
     )
     assert outcome.lines == (
         f"exceptions.toml ({path}, {rule}): matches no finding; fix: remove the entry",

@@ -3,11 +3,9 @@ lazy from collections.abc import Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.values import Inputs, Outcome, Request
+from checks.base.values import Outcome
 from checks.rules.typescript import typescript_entry
-from tests.helpers import inputs
 
-RECORDS = "m.jsonl"
 SHELL = "packages/shell"
 UI = "packages/ui"
 ADMIN = "packages/admin"
@@ -58,15 +56,7 @@ FUNCTION = json.dumps({
 
 
 def entered(*lines: str, packages: Mapping[str, str] = PACKAGES) -> Outcome:
-    return typescript_entry.run(
-        (RECORDS, *packages), inputs({RECORDS: "\n".join(lines), **packages})
-    )
-
-
-def test_entry_reads_the_measurements_and_package_manifests() -> None:
-    assert typescript_entry.request((RECORDS, *PACKAGES), Inputs()) == Request(
-        FrozenList((RECORDS, *PACKAGES))
-    )
+    return typescript_entry.run("\n".join(lines), packages)
 
 
 def test_one_run_main_and_one_provider_wrapped_root_per_ui_package_pass() -> (

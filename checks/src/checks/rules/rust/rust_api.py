@@ -3,18 +3,11 @@ lazy from collections.abc import Iterator, Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.base.exceptions import API, EXCEPTIONS, exceptions_in
+from checks.base.exceptions import API, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    operands,
-    posix,
-    summarized,
-)
-from checks.rules.rust.cargo import CargoMetadata, is_library, read_metadata
+from checks.base.values import Outcome, posix, summarized
+from checks.rules.rust.cargo import CargoMetadata, is_library
 from checks.rules.rust.rustdoc import (
     Crate,
     FunctionPointer,
@@ -108,24 +101,13 @@ def documents(
     )
 
 
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    metadata_path, *packages = operands(arguments)
-    if metadata_path not in inputs.texts:
-        return Request(FrozenList((EXCEPTIONS, metadata_path)))
-    metadata = read_metadata(inputs.texts.get(metadata_path))
-    return Request(
-        FrozenList((EXCEPTIONS, metadata_path, *documents(metadata, packages)))
-    )
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    metadata_path, *packages = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(metadata_path))
-    crates = FrozenList(
-        read_crate(inputs.texts.get(document))
-        for document in documents(metadata, packages)
-    )
+def run(
+    documented: Sequence[str | None],
+    exceptions: Exceptions,
+    *,
+    completed: bool = False,
+) -> Outcome:
+    crates = FrozenList(read_crate(document) for document in documented)
     findings = FrozenOrderedSet(
         finding for crate in crates for finding in crate_findings(crate)
     )
@@ -139,7 +121,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 for finding in findings
             ),
         )
-        if "--completed" in arguments
+        if completed
         and crates
         and all(isinstance(crate, Crate) for crate in crates)
         else FrozenList()

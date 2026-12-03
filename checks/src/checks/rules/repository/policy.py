@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict
@@ -10,23 +11,14 @@ from checks.base.exceptions import (
     RECORD_FORMAT,
     Exceptions,
     Issue,
-    exceptions_in,
     kind,
+    load,
     slop_definitions,
     slop_rule_files,
     validate,
 )
 from checks.base.stale import Finding, stale_issues
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    matches,
-    operands,
-    options,
-    required,
-    summarized,
-)
+from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.comment_rule import comment_issues
 from checks.rules.repository.drift import (
     DRIFT,
@@ -71,55 +63,55 @@ def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def resolved_files(arguments: Sequence[str]) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (config, file)
-        for option in options(arguments, "--resolved=")
-        for config, _, file in (option.partition("="),)
+@dataclass(frozen=True, slots=True)
+class Policy:
+    language: str
+    standards: str
+    files: FrozenList[str]
+    resolved: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
     )
+    ignored: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
-    language, standards, *files = operands(arguments)
+def snapshot_of(policy: Policy, texts: Mapping[str, str]) -> Snapshot:
     project = FrozenOrderedDict(
         (path, text)
-        for path in project_paths(language, files)
-        if (text := inputs.texts.get(path)) is not None
+        for path in project_paths(policy.language, policy.files)
+        if (text := texts.get(path)) is not None
     )
     shared = FrozenOrderedDict(
         (path, text)
-        for path in required(STANDARD_FILES, language)
-        if (text := inputs.texts.get(f"{standards}/{path}")) is not None
+        for path in required(STANDARD_FILES, policy.language)
+        if (text := texts.get(f"{policy.standards}/{path}")) is not None
     )
     resolved = FrozenOrderedDict(
         (config, text)
-        for config, file in resolved_files(arguments).items()
-        if (text := inputs.texts.get(file)) is not None
+        for config, file in policy.resolved.items()
+        if (text := texts.get(file)) is not None
     )
-    return Snapshot(FrozenList(files), project, shared, resolved)
+    return Snapshot(policy.files, project, shared, resolved)
 
 
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    language, standards, *files = operands(arguments)
+def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
     shared = (
-        f"{standards}/{path}" for path in required(STANDARD_FILES, language)
+        f"{policy.standards}/{path}"
+        for path in required(STANDARD_FILES, policy.language)
     )
     definitions = (
-        slop_rule_files(standards, exceptions_in(inputs)).values()
-        if language == "python"
+        slop_rule_files(policy.standards, exceptions).values()
+        if policy.language == "python"
         else ()
     )
-    return Request(
-        FrozenList((
-            *project_paths(language, files),
-            *shared,
-            *resolved_files(arguments).values(),
-            *definitions,
-        ))
-    )
+    return FrozenList((
+        *project_paths(policy.language, policy.files),
+        *shared,
+        *policy.resolved.values(),
+        *definitions,
+    ))
 
 
-def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
+def ignored(policy: Policy) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
             path,
@@ -128,17 +120,13 @@ def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
                 " fix: stop ignoring it, or remove it from git"
             ),
         )
-        for path in options(arguments, "--ignored=")
+        for path in policy.ignored
     )
 
 
-def oxlint_validate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    (inspection,) = arguments
-    exceptions = exceptions_in(inputs)
+def oxlint_validate(inspection: str, exceptions: Exceptions) -> Outcome:
     issues = oxlint_inspection_drift(
-        "oxlint.config.ts",
-        "typescript/oxlint.config.ts",
-        required(inputs.texts, inspection),
+        "oxlint.config.ts", "typescript/oxlint.config.ts", inspection
     )
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
@@ -190,10 +178,10 @@ def source_path(issue: Issue) -> str:
     return path
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    language, standards, *_ = operands(arguments)
-    snapshot = snapshot_of(arguments, inputs)
-    exceptions = exceptions_in(inputs)
+def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
+    language = policy.language
+    snapshot = snapshot_of(policy, texts)
+    exceptions = load(texts.get(EXCEPTIONS))
     parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
     found = FrozenList(required(DRIFT, language)(snapshot))
@@ -210,7 +198,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         else ()
     )
     slop = (
-        slop_definitions(slop_rule_files(standards, exceptions), inputs.texts)
+        slop_definitions(slop_rule_files(policy.standards, exceptions), texts)
         if language == "python"
         else ()
     )
@@ -254,7 +242,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             unchecked,
         ),
         *drifted,
-        *ignored(arguments),
+        *ignored(policy),
     )
     return summarized(
         FrozenList(f"{issue.path}: {issue.message}" for issue in issues)

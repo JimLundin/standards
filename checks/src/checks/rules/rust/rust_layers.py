@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.base.values import Inputs, Outcome, listing
+from checks.base.values import Outcome, listing
 from checks.rules.rust.cargo import (
     CargoPackage,
     core_packages,
@@ -38,9 +38,8 @@ def layer_issues(
     )
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    metadata_path, *_ = arguments
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+def run(metadata_text: str | None) -> Outcome:
+    metadata = read_metadata(metadata_text)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))

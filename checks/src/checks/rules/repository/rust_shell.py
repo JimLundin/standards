@@ -6,17 +6,9 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
+from checks.base.exceptions import SHELL, Exceptions
 from checks.base.stale import Finding, stale_issues
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    matches,
-    operands,
-    summarized,
-    text,
-)
+from checks.base.values import Outcome, matches, summarized
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CargoPackage,
@@ -254,48 +246,44 @@ def passing(items: Sequence[Function]) -> str:
     return f"shell makes {shell} of {decisions(items)} decisions"
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    metadata, measures, *_ = arguments
-    return Request(FrozenList((EXCEPTIONS, metadata, measures)))
+@dataclass(frozen=True, slots=True)
+class Measured:
+    metadata: str | None
+    measures: str | None
+
+    def read(self) -> bool:
+        return None not in {self.metadata, self.measures}
 
 
-def measures_of(
-    arguments: Sequence[str], inputs: Inputs
-) -> FrozenList[Function | Failure]:
-    metadata, measures, *_ = arguments
+def measures_of(measured: Measured) -> FrozenList[Function | Failure]:
     return records(
-        FrozenList(text(inputs.texts, measures).splitlines()),
-        read_metadata(inputs.texts.get(metadata)),
+        FrozenList((measured.measures or "").splitlines()),
+        read_metadata(measured.metadata),
     )
 
 
-def share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    items = measures_of(arguments, inputs)
+def share_run(measured: Measured, exceptions: Exceptions) -> Outcome:
+    items = measures_of(measured)
     measured_functions = functions(items)
     return summarized(
-        share_findings(measured_functions, exceptions_in(inputs), CARGO)
-        + rust_stale(arguments, inputs, items, share=True),
+        share_findings(measured_functions, exceptions, CARGO)
+        + rust_stale(measured, exceptions, items, share=True),
         passing(measured_functions),
     )
 
 
 def rust_stale(
-    arguments: Sequence[str],
-    inputs: Inputs,
+    measured: Measured,
+    exceptions: Exceptions,
     items: Sequence[Function | Failure],
     *,
     share: bool,
 ) -> FrozenList[str]:
-    metadata, measures, *_ = arguments
-    if (
-        failures(items)
-        or metadata not in inputs.texts
-        or measures not in inputs.texts
-    ):
+    if failures(items) or not measured.read():
         return FrozenList()
     entries = FrozenList(
         entry
-        for entry in exceptions_in(inputs).entries
+        for entry in exceptions.entries
         if entry.rule == SHELL and matches(CARGO, entry.path) == share
     )
     found = FrozenList(
@@ -309,26 +297,18 @@ def rust_stale(
     )
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    _, _, files = arguments
-    items = measures_of(arguments, inputs)
+def run(measured: Measured, exceptions: Exceptions, files: str) -> Outcome:
+    items = measures_of(measured)
     return replace(
         summarized(
-            findings(items, exceptions_in(inputs))
-            + rust_stale(arguments, inputs, items, share=False),
+            findings(items, exceptions)
+            + rust_stale(measured, exceptions, items, share=False),
             passing(functions(items)),
         ),
         writes=FrozenOrderedDict({
             files: json.dumps(shell_files(functions(items)))
         }),
     )
-
-
-def typescript_measures(
-    arguments: Sequence[str], inputs: Inputs
-) -> FrozenList[Function | Failure]:
-    (measures,) = operands(arguments)
-    return typescript_records(text(inputs.texts, measures))
 
 
 def typescript_stale(
@@ -356,9 +336,8 @@ def typescript_stale(
     )
 
 
-def typescript_share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    items = typescript_measures(arguments, inputs)
-    exceptions = exceptions_in(inputs)
+def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
+    items = typescript_records(measures)
     measured = functions(items)
     return summarized(
         share_findings(measured, exceptions, PACKAGE)
@@ -367,9 +346,8 @@ def typescript_share_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
 
 
-def typescript_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    items = typescript_measures(arguments, inputs)
-    exceptions = exceptions_in(inputs)
+def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
+    items = typescript_records(measures)
     return summarized(
         findings(items, exceptions)
         + typescript_stale(items, exceptions, share=False),

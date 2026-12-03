@@ -6,8 +6,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base.exceptions import load
 from checks.base.git_index import Entry, File, Snapshot, parse_record
-from checks.base.values import Inputs, required
+from checks.base.values import required
 from checks.plan import suites
 from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.keys import Facts, keys
@@ -176,17 +177,7 @@ def labelled(
         FrozenList(pins),
     )
     found = project_files(
-        files_of(files),
-        metadata,
-        packages,
-        loaded,
-        Inputs(
-            FrozenOrderedDict(
-                {"exceptions.toml": given.exceptions}
-                if given.exceptions is not None
-                else {}
-            )
-        ),
+        files_of(files), metadata, packages, loaded, load(given.exceptions)
     )
     facts = Facts(
         given.language,
@@ -224,7 +215,7 @@ def rust_units(
             FrozenList(package.name for package in packages),
             FrozenList(pins_of(given.pins)),
         ),
-        Inputs(),
+        load(None),
     )
     return FrozenList((
         *(
@@ -738,7 +729,7 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
         path: manifest,
     })
     files = files_of(FrozenOrderedDict((file, "a1") for file in texts))
-    formatting = format_inputs(("--typescript-format",), files, Inputs(texts))
+    formatting = format_inputs(files, texts)
     workspace = FrozenOrderedSet((".",))
     assert FrozenOrderedSet(formatting.scopes) <= workspace
     assert FrozenOrderedSet(formatting.owners.values()) <= workspace

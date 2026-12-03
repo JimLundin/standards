@@ -2,8 +2,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.base.exceptions import load as load_exceptions
 from checks.base.git_index import Entry, File, Snapshot, project
-from checks.base.values import Inputs
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Sources, Unit, Verdict
 from checks.plan.keys import Facts, Keys, keys
@@ -199,7 +199,11 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
     names = FrozenList(package.name for package in workspace(metadata))
     loaded = load(SUITES, "rust", names, FrozenList(("NODE", "DX")))
     packages = project_files(
-        files_of(FILES), metadata, workspace(metadata), loaded, Inputs()
+        files_of(FILES),
+        metadata,
+        workspace(metadata),
+        loaded,
+        load_exceptions(None),
     ).packages
     for tier in ("commit", "release"):
         given = Facts(

@@ -5,7 +5,7 @@ from ordered import FrozenList
 
 from checks.base.values import Outcome
 from checks.rules.rust.rust_layers import run
-from tests.helpers import assert_lines_name_the_fix, inputs
+from tests.helpers import assert_lines_name_the_fix
 
 CORELESS = (
     "has binaries but no no_std library to hold the pure core; fix: add a"
@@ -33,8 +33,7 @@ def metadata(*packages: Mapping[str, object]) -> str:
 
 
 def core_libraries(*packages: Mapping[str, object]) -> Outcome:
-    texts = {"m.json": metadata(*packages)}
-    outcome = run(("m.json",), inputs(texts))
+    outcome = run(metadata(*packages))
     assert_lines_name_the_fix(outcome.lines if outcome.status else ())
     return outcome
 

@@ -1,5 +1,5 @@
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -8,47 +8,39 @@ from typing import NotRequired, TypedDict
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, JsonValue, decode_json, validate
-from checks.base.exceptions import EXCEPTIONS, exceptions_in, mixed_unused
+from checks.base.exceptions import EXCEPTIONS, mixed_unused
 from checks.base.git_index import project
 from checks.base.sides import language_of, side_of
-from checks.base.values import (
-    Finding,
-    Inputs,
-    Outcome,
-    operands,
-    option,
-    required,
-)
+from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import (
     NO_UVX,
     SCC,
-    Prepare,
-    Rule,
     docs,
     duplication,
     exceptions,
-    gathered,
+    exceptions_at,
     mode,
     read,
     ruled,
+    texts,
     told,
     undecoded,
     volume,
     workflow,
 )
 from checks.plan.declaration import Command, Unit, Verdict
-from checks.rules.python import immutability, purity, python_source, slop
+from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
+from checks.rules.python.mutmut import MutmutRun, filter_mutmut, mutant_metadata
 from checks.rules.repository.tool_config import (
+    RuffRun,
+    Swept,
     basedpyright_config,
-    filter_mutmut,
-    filter_mutmut_request,
     filter_vulture,
-    filter_vulture_request,
     ruff_config,
     ruff_path,
     ruff_stale,
-    ruff_stale_request,
+    vulture_paths,
 )
 from checks.runtime import unused
 from checks.runtime.markup import XmlElement, decode_xml
@@ -67,7 +59,6 @@ lazy from checks.plan.tools import Tool
 LOCK = "uv.lock"
 PYPROJECT = "pyproject.toml"
 CONTRACTS = ".importlinter"
-WITHOUT_EXCEPTIONS = "--without-exceptions"
 NO_LOCK = Verdict("skipped", "no uv.lock")
 NO_UV = Verdict("skipped", "uv not installed", "install uv")
 NO_FORK = Verdict(
@@ -84,11 +75,6 @@ IMPORTS = (
 ENVIRONMENT = "import sys; print(sys.executable)"
 REPORTED = FrozenOrderedSet(("error", "warning"))
 DIAGNOSTICS = "generalDiagnostics"
-RULES = FrozenOrderedDict[str, tuple[Prepare, Rule]]({
-    "immutability": (python_source.request, immutability.run),
-    "purity": (purity.request, purity.run),
-    "structure": (python_source.request, structure_rule.run),
-})
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,13 +150,9 @@ def ruff_of(context: Context) -> FrozenList[str]:
     return FrozenList(("uvx", "-q", f"ruff@{required(context.pins, 'RUFF')}"))
 
 
-def config_line(context: Context, *arguments: str) -> str:
-    text = read(context.project, EXCEPTIONS)
-    inputs = Inputs(
-        FrozenOrderedDict({EXCEPTIONS: text} if text is not None else {}),
-        cwd=context.project,
-    )
-    return "\n".join(ruff_config(arguments, inputs).lines)
+def config_line(context: Context, *, excepted: bool = True) -> str:
+    entries = exceptions_at(context.project).entries if excepted else ()
+    return ruff_config(entries)
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
@@ -253,19 +235,12 @@ def stale_ruff(
     )
     if status > 1:
         return None
-    arguments = FrozenList(("ruff-files", *sources))
-    given = Inputs(
-        FrozenOrderedDict({"ruff-files": logged_text(context, "ruff-files")}),
+    ran = RuffRun(
+        logged_text(context, "ruff-files"),
         logged_text(context, "ruff-findings.json"),
         context.project,
     )
-    inputs = gathered(
-        context.project,
-        partial(ruff_stale_request, arguments),
-        given,
-        FrozenOrderedSet(given.texts),
-    )
-    return ruff_stale(arguments, inputs)
+    return ruff_stale(ran, sources, exceptions_at(context.project))
 
 
 def linted(
@@ -273,7 +248,7 @@ def linted(
 ) -> Verdict:
     try:
         excepted = config_line(context)
-        defaults = config_line(context, WITHOUT_EXCEPTIONS)
+        defaults = config_line(context, excepted=False)
     except DecodeError as error:
         return undecoded(context, "lint", error)
     status = into(
@@ -324,14 +299,11 @@ def types_config(context: Context) -> str | None:
     if configured(context, "[tool.basedpyright]"):
         return PYPROJECT
     root = Path(context.project).as_posix()
-    arguments = FrozenList((standard(context), f"{root}/src", root))
-    inputs = Inputs(
-        FrozenOrderedDict({
-            standard(context): Path(standard(context)).read_text("utf-8")
-        })
-    )
+    path = standard(context)
     try:
-        (config,) = basedpyright_config(arguments, inputs).lines
+        config = basedpyright_config(
+            path, Path(path).read_text("utf-8"), (f"{root}/src", root)
+        )
     except (DecodeError, KeyError) as error:
         _ = Path(log_of(context, "types")).write_text(
             f"types: {error}\n", encoding="utf-8"
@@ -536,8 +508,13 @@ def tests(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def survived(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    outcome = filter_mutmut(arguments, inputs)
+def survived(context: Context, sources: Sequence[str], log: Path) -> Outcome:
+    ran = MutmutRun(
+        logged_text(context, "mutmut-results"),
+        read(context.project, log.as_posix()) or "",
+        texts(context.project, map(mutant_metadata, sources)),
+    )
+    outcome = filter_mutmut(ran, sources, exceptions_at(context.project))
     return replace(outcome, status=1 if outcome.lines else 0)
 
 
@@ -559,13 +536,7 @@ def mutated(
     ):
         return Verdict("failed")
     return ruled(
-        context,
-        "mutation",
-        (filter_mutmut_request, survived),
-        (f"--run-log={run_log.as_posix()}", *sources),
-        Inputs(
-            stdin=logged_text(context, "mutmut-results"), cwd=context.project
-        ),
+        context, "mutation", partial(survived, context, sources, run_log)
     )
 
 
@@ -578,15 +549,32 @@ def mutation(context: Context, sources: Sequence[str]) -> Unit:
     )
 
 
+def structured(root: str, files: Sequence[str]) -> Outcome:
+    return structure_rule.run(texts(root, files), exceptions_at(root))
+
+
+def immutable(root: str, files: Sequence[str]) -> Outcome:
+    return immutability.run(texts(root, files), exceptions_at(root))
+
+
+def pure(root: str, files: Sequence[str]) -> Outcome:
+    return purity.run(
+        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+    )
+
+
+RULES = FrozenOrderedDict[str, Callable[[str, Sequence[str]], Outcome]]({
+    "immutability": immutable,
+    "purity": pure,
+    "structure": structured,
+})
+
+
 def checked(
     check: str, files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
     return ruled(
-        context,
-        check,
-        required(RULES, check),
-        files,
-        Inputs(cwd=context.project),
+        context, check, partial(required(RULES, check), context.project, files)
     )
 
 
@@ -597,9 +585,12 @@ def rule(check: str, files: Sequence[str]) -> Unit:
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    rules = (slop.request, slop.run)
     if not files:
-        return ruled(context, "slop", rules, (), Inputs(cwd=context.project))
+        return ruled(
+            context,
+            "slop",
+            lambda: slop.run("", (), exceptions_at(context.project)),
+        )
     status = into(
         context,
         "slop",
@@ -625,39 +616,26 @@ def scanned(
         return NO_UVX
     if status:
         return Verdict("failed")
+    report = logged_text(context, "ast-grep-findings.jsonl")
     return ruled(
         context,
         "slop",
-        rules,
-        files,
-        Inputs(
-            stdin=logged_text(context, "ast-grep-findings.jsonl"),
-            cwd=context.project,
-        ),
+        lambda: slop.run(report, files, exceptions_at(context.project)),
     )
 
 
-def vultured(arguments: Sequence[str], cwd: str) -> Outcome:
-    found = unused.findings(arguments)
+def vultured(side: Side, paths: Sequence[str], cwd: str) -> Outcome:
+    found = unused.findings(side, paths)
     if found is None:
         return Outcome(status=1)
-    inputs = gathered(
-        cwd,
-        partial(filter_vulture_request, arguments),
-        Inputs(cwd=cwd),
-        FrozenOrderedSet[str](),
+    excepted = exceptions_at(cwd)
+    paired = side == "sources" and mixed_unused(excepted.entries, paths)
+    other = unused.findings("tests", paths) if paired else None
+    report = "".join(f"{line}\n" for line in found)
+    swept = Swept(side, FrozenList(paths), report, other)
+    outcome = filter_vulture(
+        swept, texts(cwd, vulture_paths(paths, excepted)), excepted
     )
-    paths = operands(arguments)
-    paired = option(arguments, "--side=") == "sources" and mixed_unused(
-        exceptions_in(inputs).entries, paths
-    )
-    other = (
-        unused.findings(FrozenList(("--side=tests", *paths)))
-        if paired
-        else None
-    )
-    stdin = "".join(f"{line}\n" for line in found)
-    outcome = filter_vulture(arguments, replace(inputs, stdin=stdin), other)
     failed = bool(outcome.lines) or (paired and other is None)
     return replace(outcome, status=1 if failed else 0)
 
@@ -670,7 +648,7 @@ def swept(
     _: Sequence[str],
 ) -> Verdict:
     try:
-        outcome = vultured((f"--side={side}", *files), context.project)
+        outcome = vultured(side, files, context.project)
     except DecodeError as error:
         return undecoded(context, check, error)
     return told(context, check, outcome)

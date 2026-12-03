@@ -6,19 +6,17 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import starmap
 from pathlib import Path
-lazy from collections.abc import Sequence
+lazy from collections.abc import Callable, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json, decode_toml
-from checks.base.exceptions import EXCEPTIONS, FLAKY, exceptions_in
+from checks.base.exceptions import FLAKY
 from checks.base.git_index import project
-from checks.base.values import Finding, Inputs, required
+from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import (
     MEASURED,
     SCC,
-    Prepare,
-    Rule,
     began,
     cached,
     changed,
@@ -26,6 +24,7 @@ from checks.gates.shared import (
     drifted,
     duplication,
     exceptions,
+    exceptions_at,
     files,
     logged_text,
     mode,
@@ -34,6 +33,7 @@ from checks.gates.shared import (
     ruled,
     sha256,
     stamp,
+    texts,
     undecoded,
     volume,
     workflow,
@@ -57,9 +57,8 @@ from checks.rules.rust.cargo import (
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
 from checks.rules.rust.rust_test_evidence import (
-    flaky_request,
+    MutantsRun,
     flaky_run,
-    mutation_request,
     mutation_run,
 )
 from checks.runtime.cache import cache_root
@@ -252,11 +251,8 @@ def layers(context: Context) -> Layers | Verdict:
     text = described(context)
     if text is None:
         return Layers(problem=UNLISTED)
-    path = metadata_path(context)
     try:
-        outcome = rust_layers.run(
-            (path,), Inputs(FrozenOrderedDict({path: text}))
-        )
+        outcome = rust_layers.run(text)
     except DecodeError as error:
         return Layers(problem=f"core-libraries: {error}")
     if outcome.status:
@@ -270,7 +266,7 @@ def project_files(context: Context) -> units.ProjectFiles | None:
         return None
     try:
         metadata = read_metadata(described(context))
-        excepted = read(context.project, EXCEPTIONS)
+        excepted = exceptions_at(context.project)
         packages = workspace(metadata)
         loaded = load(
             read(context.project, SUITES),
@@ -281,15 +277,7 @@ def project_files(context: Context) -> units.ProjectFiles | None:
     except DecodeError:
         return None
     return units.project_files(
-        files(project(taken)),
-        metadata,
-        packages,
-        loaded,
-        Inputs(
-            FrozenOrderedDict(
-                {EXCEPTIONS: excepted} if excepted is not None else {}
-            )
-        ),
+        files(project(taken)), metadata, packages, loaded, excepted
     )
 
 
@@ -533,19 +521,41 @@ def cored(
             _ = written.write(f"{fix}\n".encode())
         return Verdict("failed", f"the {CORE_TARGET} target {UNINSTALLED}", fix)
     taken = context.snapshot
+    tracked = FrozenList(
+        entry.path for entry in (project(taken) if taken else ())
+    )
     checked = ruled(
         context,
         "core",
-        (rust_core.request, rust_core.run),
-        (
-            metadata_path(context),
-            messages.as_posix(),
-            *(() if status else ("--completed",)),
-            *(entry.path for entry in (project(taken) if taken else ())),
-        ),
-        Inputs(cwd=context.project),
+        partial(core_outcome, context, messages, tracked, completed=not status),
     )
     return outcome_of(context, "core", checked, selected, completed=not status)
+
+
+def core_outcome(
+    context: Context, messages: Path, tracked: Sequence[str], *, completed: bool
+) -> Outcome:
+    root = context.project
+    metadata = read_metadata(read(root, metadata_path(context)))
+    ran = rust_core.CoreRun(
+        metadata, read(root, messages.as_posix()), completed=completed
+    )
+    sources = texts(root, rust_core.sources_of(metadata, tracked))
+    return rust_core.run(ran, tracked, sources, exceptions_at(root))
+
+
+def api_of(
+    context: Context, built: Sequence[str], *, completed: bool
+) -> Outcome:
+    root = context.project
+    metadata = read_metadata(read(root, metadata_path(context)))
+    documents = rust_api.documents(metadata, built)
+    found = texts(root, documents)
+    return rust_api.run(
+        FrozenList(found.get(document) for document in documents),
+        exceptions_at(root),
+        completed=completed,
+    )
 
 
 def documented(
@@ -595,15 +605,7 @@ def apis(
             context, "api", Verdict("failed"), selected, completed=False
         )
     checked = ruled(
-        context,
-        "api",
-        (rust_api.request, rust_api.run),
-        (
-            metadata_path(context),
-            *(("--completed",) if completed else ()),
-            *built,
-        ),
-        Inputs(cwd=context.project),
+        context, "api", partial(api_of, context, built, completed=completed)
     )
     return outcome_of(context, "api", checked, selected, completed=completed)
 
@@ -636,11 +638,16 @@ def measure(context: Context, check: str, since: Trees | None) -> int:
     return status
 
 
+def shell_measured(context: Context) -> rust_shell.Measured:
+    root = context.project
+    return rust_shell.Measured(
+        read(root, metadata_path(context)),
+        read(root, Path(context.logs, DECISIONS).as_posix()),
+    )
+
+
 def decided(
-    context: Context,
-    check: str,
-    rule: tuple[Prepare, Rule],
-    extra: Sequence[str] = (),
+    context: Context, check: str, rule: Callable[[], Outcome]
 ) -> Verdict:
     since = began(context)
     if drifted(context, since):
@@ -651,14 +658,7 @@ def decided(
         return undecoded(context, check, error)
     if status:
         return Verdict("failed")
-    records = Path(context.logs, DECISIONS).as_posix()
-    checked = ruled(
-        context,
-        check,
-        rule,
-        (metadata_path(context), records, *extra),
-        Inputs(cwd=context.project),
-    )
+    checked = ruled(context, check, rule)
     if moved(context, since):
         return changed(context, check)
     return checked
@@ -673,8 +673,11 @@ def shell(context: Context, selected: Sequence[str]) -> Verdict:
     checked = decided(
         context,
         "shell",
-        (rust_shell.request, rust_shell.run),
-        (pending.as_posix(),),
+        lambda: rust_shell.run(
+            shell_measured(context),
+            exceptions_at(context.project),
+            pending.as_posix(),
+        ),
     )
     if checked == MEASURED:
         return checked
@@ -688,7 +691,11 @@ def shell_share(context: Context, _: Sequence[str]) -> Verdict:
     if missing is not None:
         return missing
     return decided(
-        context, "shell-share", (rust_shell.request, rust_shell.share_run)
+        context,
+        "shell-share",
+        lambda: rust_shell.share_run(
+            shell_measured(context), exceptions_at(context.project)
+        ),
     )
 
 
@@ -703,21 +710,14 @@ def proptest_cases(
     return FrozenOrderedDict({PROPTEST: "16"})
 
 
-def exceptions_inputs(context: Context) -> Inputs:
-    text = read(context.project, EXCEPTIONS)
-    return Inputs(
-        FrozenOrderedDict({EXCEPTIONS: text} if text is not None else {})
-    )
-
-
 def nextest_settings(context: Context, junit: Path) -> Path:
-    overrides = nextest_config((), exceptions_inputs(context))
+    overrides = nextest_config(exceptions_at(context.project))
     config = Path(context.logs, "nextest.toml")
     _ = config.write_bytes(
         "".join(
             f"{line}\n"
             for line in (
-                *overrides.lines,
+                *overrides,
                 "[profile.default.junit]",
                 f"path = {json.dumps(junit.as_posix())}",
             )
@@ -793,19 +793,18 @@ def listed_flaky(
             environment(),
         ):
             return Verdict("failed")
-    return ruled(
-        context,
-        check,
-        (flaky_request, flaky_run),
-        (
-            log_of(context, check),
-            *(
-                word
-                for glob, report in reports
-                for word in (glob, report.as_posix())
-            ),
-        ),
-        Inputs(cwd=context.project),
+    return ruled(context, check, partial(flaked, context, check, reports))
+
+
+def flaked(
+    context: Context, check: str, reports: Sequence[tuple[str, Path]]
+) -> Outcome:
+    root = context.project
+    listings = FrozenOrderedDict(
+        (glob, read(root, report.as_posix()) or "") for glob, report in reports
+    )
+    return flaky_run(
+        read(root, log_of(context, check)) or "", listings, exceptions_at(root)
     )
 
 
@@ -823,9 +822,7 @@ def nextested(
     junit.unlink(missing_ok=True)
     try:
         globs = FrozenList(
-            dict.fromkeys(
-                exceptions_in(exceptions_inputs(context)).paths(FLAKY)
-            )
+            dict.fromkeys(exceptions_at(context.project).paths(FLAKY))
         )
         config = nextest_settings(context, junit)
     except DecodeError as error:
@@ -1045,14 +1042,16 @@ def mutants_run(
     return ruled(
         context,
         "mutation",
-        (mutation_request, mutation_run),
-        (
-            (report / "mutants.json").as_posix(),
-            (report / "outcomes.json").as_posix(),
-            f"--eligible={eligible.as_posix()}",
-            *excluded,
+        lambda: mutation_run(
+            MutantsRun(
+                read(context.project, (report / "mutants.json").as_posix())
+                or "",
+                read(context.project, (report / "outcomes.json").as_posix()),
+                read(context.project, eligible.as_posix()),
+            ),
+            excluded,
+            exceptions_at(context.project),
         ),
-        Inputs(cwd=context.project),
     )
 
 

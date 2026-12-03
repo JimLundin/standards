@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.values import Inputs, Request
+from checks.base.exceptions import load
 from checks.rules.rust.cargo import read_metadata
-from checks.rules.rust.rust_api import documents, request, run
+from checks.rules.rust.rust_api import documents, run
 from tests.helpers import assert_findings_name_the_fix, entry
 
 if TYPE_CHECKING:
@@ -121,17 +121,9 @@ def check(
     *,
     completed: bool = True,
 ) -> FrozenList[str]:
-    texts = FrozenOrderedDict({
-        "m.json": METADATA,
-        DOC: document(index, version),
-        "exceptions.toml": exceptions,
-    })
-    arguments = (
-        ("m.json", "demo-core", "--completed")
-        if completed
-        else ("m.json", "demo-core")
+    outcome = run(
+        (document(index, version),), load(exceptions), completed=completed
     )
-    outcome = run(arguments, Inputs(texts))
     if not any(line.startswith("exceptions.toml (") for line in outcome.lines):
         assert_findings_name_the_fix(outcome)
     return outcome.lines
@@ -141,16 +133,6 @@ def test_documents_for_the_named_library_packages() -> None:
     assert documents(read_metadata(METADATA), ("demo-core", "io", "app")) == (
         DOC,
         "C:/work/target/doc/io.json",
-    )
-
-
-def test_request_reads_the_exceptions_and_metadata_first() -> None:
-    assert request(("m.json", "demo-core"), Inputs()) == Request(
-        FrozenList(("exceptions.toml", "m.json"))
-    )
-    texts = FrozenOrderedDict({"m.json": METADATA})
-    assert request(("m.json", "demo-core"), Inputs(texts)) == Request(
-        FrozenList(("exceptions.toml", "m.json", DOC))
     )
 
 
@@ -335,11 +317,7 @@ def test_other_exceptions_leave_api_findings(exceptions: str) -> None:
 
 
 def test_no_exceptions_file_covers_nothing() -> None:
-    texts = FrozenOrderedDict({
-        "m.json": METADATA,
-        DOC: document(EXCEPTED_INDEX),
-    })
-    assert len(run(("m.json", "demo-core"), Inputs(texts)).lines) == 3
+    assert len(run((document(EXCEPTED_INDEX),), load(None)).lines) == 3
 
 
 def test_untested_format() -> None:

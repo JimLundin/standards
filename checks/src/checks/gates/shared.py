@@ -1,31 +1,32 @@
 import hashlib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import partial
 from pathlib import Path
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Iterable, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError
-from checks.base.exceptions import EXCEPTIONS, load
+from checks.base.exceptions import EXCEPTIONS, Exceptions, load
 from checks.base.git_index import File, project, project_ignored, records
-from checks.base.values import Inputs, Outcome, required
+from checks.base.values import Outcome, required
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.tools import Tool
 from checks.rules.docs import doc_links, glossary
-from checks.rules.repository import policy, script_mode, tool_config, workflows
+from checks.rules.docs.doc_links import scope_of
+from checks.rules.repository import policy, script_mode, workflows
+from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.git import blob_name, scripts, tracks_modes, worktree
 from checks.runtime.process import NOT_STARTED, captured
 from checks.runtime.runner import log_of
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Language
-lazy from checks.base.values import Request
 lazy from checks.plan.declaration import Context
+lazy from checks.rules.docs.doc_links import Scope
 
-type Prepare = Callable[[Sequence[str], Inputs], Request]
-type Rule = Callable[[Sequence[str], Inputs], Outcome]
+type Judge = Callable[[], Outcome]
 
 SCC = Tool(
     "SCC",
@@ -42,11 +43,6 @@ FETCHED = FrozenOrderedDict({
     "shellcheck": "SHELLCHECK",
 })
 ERRORS_AS_JSON = "{{range $err := .}}{{json $err}}\\n{{end}}"
-INDEX = "index"
-DOCS = FrozenOrderedDict[str, tuple[Prepare, Rule]]({
-    "doc-links": (doc_links.request, doc_links.run),
-    "glossary": (glossary.request, glossary.run),
-})
 CHANGED = "measurement inputs changed since the check began"
 RERUN = "rerun the check"
 MEASURED = Verdict("failed", CHANGED, RERUN)
@@ -74,26 +70,16 @@ def read(root: str, path: str) -> str | None:
         raise DecodeError(message) from None
 
 
-def gathered(
-    root: str,
-    prepare: Callable[[Inputs], Request],
-    inputs: Inputs,
-    attempted: FrozenOrderedSet[str],
-) -> Inputs:
-    fresh = FrozenList(
-        path for path in prepare(inputs).paths if path not in attempted
+def texts(root: str, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, text)
+        for path in FrozenOrderedSet(paths)
+        if (text := read(root, path)) is not None
     )
-    if not fresh:
-        return inputs
-    texts = FrozenOrderedDict(
-        (path, text) for path in fresh if (text := read(root, path)) is not None
-    )
-    return gathered(
-        root,
-        prepare,
-        replace(inputs, texts=inputs.texts | texts),
-        attempted | FrozenOrderedSet(fresh),
-    )
+
+
+def exceptions_at(root: str) -> Exceptions:
+    return load(read(root, EXCEPTIONS))
 
 
 def told(context: Context, check: str, outcome: Outcome) -> Verdict:
@@ -110,50 +96,46 @@ def undecoded(context: Context, check: str, error: DecodeError) -> Verdict:
     )
 
 
-def ruled(
-    context: Context,
-    check: str,
-    rule: tuple[Prepare, Rule],
-    arguments: Sequence[str],
-    given: Inputs,
-) -> Verdict:
-    prepare, run = rule
+def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
     try:
-        inputs = gathered(
-            given.cwd,
-            partial(prepare, arguments),
-            given,
-            FrozenOrderedSet(given.texts),
-        )
-        outcome = run(arguments, inputs)
+        outcome = judge()
     except DecodeError as error:
         return undecoded(context, check, error)
     for path, text in outcome.writes.items():
-        _ = Path(given.cwd, path).write_bytes(text.encode())
-    return told(context, check, outcome)
+        target = Path(context.project, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _ = target.write_bytes(text.encode())
+    return outcome
+
+
+def ruled(context: Context, check: str, judge: Judge) -> Verdict:
+    found = applied(context, check, judge)
+    if isinstance(found, Verdict):
+        return found
+    return told(context, check, found)
+
+
+def policy_outcome(root: str, asked: Policy) -> Outcome:
+    wanted = policy.paths(asked, exceptions_at(root))
+    return policy.run(asked, texts(root, wanted))
 
 
 def checked_policy(
     context: Context,
     language: Language,
     paths: Sequence[str],
-    resolved: Sequence[str] = (),
+    resolved: FrozenOrderedDict[str, str] | None = None,
 ) -> Verdict:
     taken = context.snapshot
-    ignored = project_ignored(taken) if taken else ()
-    arguments = FrozenList((
+    asked = Policy(
         language,
         Path(context.standards).as_posix(),
-        *resolved,
-        *(f"--ignored={path}" for path in ignored),
-        *paths,
-    ))
+        FrozenList(paths),
+        resolved or FrozenOrderedDict(),
+        project_ignored(taken) if taken else FrozenList(),
+    )
     return ruled(
-        context,
-        "exceptions",
-        (policy.request, policy.run),
-        arguments,
-        Inputs(cwd=context.project),
+        context, "exceptions", partial(policy_outcome, context.project, asked)
     )
 
 
@@ -216,9 +198,7 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
     return ruled(
         context,
         "workflows",
-        (tool_config.with_stdin, workflows.run),
-        (),
-        Inputs(stdin=found, cwd=context.project),
+        lambda: workflows.run(found, exceptions_at(context.project)),
     )
 
 
@@ -246,17 +226,30 @@ def links_key(context: Context) -> str | None:
     return f"{taken.prefix}:{sha256(records(taken.worktree))}"
 
 
+def linked(root: str, scope: Scope) -> Outcome:
+    sources = texts(root, scope.sources)
+    return doc_links.run(
+        scope, sources | texts(root, doc_links.targets(scope, sources))
+    )
+
+
+def defined(root: str, scope: Scope) -> Outcome:
+    return glossary.run(scope, texts(root, glossary.documents(scope)))
+
+
+DOCS: FrozenOrderedDict[str, Callable[[str, Scope], Outcome]] = (
+    FrozenOrderedDict({"doc-links": linked, "glossary": defined})
+)
+
+
 def documented(check: str, context: Context, _: Sequence[str]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
     index = records(taken.worktree).decode(errors="surrogateescape")
+    scope = scope_of(index, taken.prefix)
     return ruled(
-        context,
-        check,
-        required(DOCS, check),
-        (INDEX, taken.prefix),
-        Inputs(FrozenOrderedDict({INDEX: index}), cwd=taken.root),
+        context, check, partial(required(DOCS, check), taken.root, scope)
     )
 
 
@@ -299,7 +292,7 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
         scripts(taken.root, worktree),
     )
     try:
-        excepted = load(read(taken.root, EXCEPTIONS))
+        excepted = exceptions_at(taken.root)
     except DecodeError as error:
         return undecoded(context, "mode", error)
     return told(context, "mode", script_mode.checked(modes, excepted))

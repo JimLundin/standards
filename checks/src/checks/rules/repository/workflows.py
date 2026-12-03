@@ -5,9 +5,9 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList
 
 from checks.base.decoding import decode_json
-from checks.base.exceptions import Exceptions, exceptions_in
 from checks.base.stale import Finding, stale_issues
-from checks.base.values import Inputs, Outcome, summarized
+from checks.base.values import Outcome, summarized
+lazy from checks.base.exceptions import Exceptions
 
 SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
 
@@ -63,10 +63,9 @@ def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
     ) + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
 
 
-def run(_: Sequence[str], inputs: Inputs) -> Outcome:
+def run(errors: str, exceptions: Exceptions) -> Outcome:
     return summarized(
         uncovered(
-            FrozenList(line for line in inputs.stdin.splitlines() if line),
-            exceptions_in(inputs),
+            FrozenList(line for line in errors.splitlines() if line), exceptions
         )
     )

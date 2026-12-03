@@ -7,14 +7,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    absolute,
-    listing,
-    normalized,
-    required,
-)
+from checks.base.values import Outcome, absolute, listing, normalized
 
 
 class CompilerOptions(TypedDict):
@@ -44,13 +37,12 @@ class HeadlessPayload(TypedDict):
     report_semantic: bool
 
 
-def merged(arguments: Sequence[str], _inputs: Inputs) -> Outcome:
-    project_config, standard_config, type_roots = arguments
+def merged(project_config: str, standard_config: str, type_roots: str) -> str:
     config: MergedConfig = {
         "extends": [project_config, standard_config],
         "compilerOptions": {"typeRoots": [type_roots]},
     }
-    return listing((json.dumps(config),))
+    return json.dumps(config)
 
 
 class ResolvedConfig(TypedDict):
@@ -58,10 +50,13 @@ class ResolvedConfig(TypedDict):
 
 
 @dataclass(frozen=True, slots=True)
-class ScopeInputs:
+class Overlay:
     merged_path: str
+    merged: str
+    original: str
     included: str
     resolved: str
+    cwd: str
 
 
 def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
@@ -121,11 +116,9 @@ def overrides_for_root(
     }
 
 
-def declared_roots(
-    merged_path: str, resolved_path: str, inputs: Inputs
-) -> FrozenList[str]:
-    config = decode_json(required(inputs.texts, resolved_path), ResolvedConfig)
-    directory = PurePosixPath(normalized(merged_path)).parent.as_posix()
+def declared_roots(given: Overlay) -> FrozenList[str]:
+    config = decode_json(given.resolved, ResolvedConfig)
+    directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
     return FrozenList(
         normalized(absolute(file, directory))
         for file in config.get("files", ())
@@ -136,16 +129,14 @@ def scoped_payloads(
     payload: HeadlessPayload,
     config: MergedConfig,
     project_config: str,
-    scope: ScopeInputs,
-    inputs: Inputs,
+    given: Overlay,
 ) -> Iterator[HeadlessPayload]:
     root_files = FrozenOrderedSet(
-        normalized(file)
-        for file in required(inputs.texts, scope.included).splitlines()
+        normalized(file) for file in given.included.splitlines()
     )
-    root, other = partition(payload, root_files, inputs.cwd)
+    root, other = partition(payload, root_files, given.cwd)
     if root:
-        files = declared_roots(scope.merged_path, scope.resolved, inputs)
+        files = declared_roots(given)
         yield {
             **payload,
             "configs": root,
@@ -158,13 +149,11 @@ def scoped_payloads(
         yield {**payload, "configs": other}
 
 
-def overlay(
-    path: str, source: str, scope: ScopeInputs, inputs: Inputs
-) -> Outcome:
-    config = decode_json(required(inputs.texts, path), MergedConfig)
+def overlay(given: Overlay, headless: str) -> Outcome:
+    config = decode_json(given.merged, MergedConfig)
     project_config, standard_config = config.get("extends")
     project_config = normalized(project_config)
-    payload = decode_json(inputs.stdin, HeadlessPayload)
+    payload = decode_json(headless, HeadlessPayload)
 
     original_in_project_directory = (
         project_config.removesuffix(".json") + ".standards-original.json"
@@ -176,14 +165,14 @@ def overlay(
     overrides = {
         **(payload.get("source_overrides") or {}),
         project_config: json.dumps(merged_config),
-        original_in_project_directory: required(inputs.texts, source),
+        original_in_project_directory: given.original,
     }
     updated: HeadlessPayload = {**payload, "source_overrides": overrides}
     return listing(
         FrozenList(
             json.dumps(part)
             for part in scoped_payloads(
-                updated, merged_config, project_config, scope, inputs
+                updated, merged_config, project_config, given
             )
         )
     )

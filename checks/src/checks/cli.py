@@ -3,15 +3,16 @@ import os
 import sys
 import tempfile
 import time
-from argparse import ArgumentParser
-from dataclasses import replace
+from argparse import REMAINDER, ArgumentParser
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.values import Inputs, Outcome, required
+from checks.base.values import required
 from checks.gates import python, rust, typescript
 from checks.plan import verification
 from checks.plan.arguments import (
@@ -21,10 +22,9 @@ from checks.plan.arguments import (
     rejection,
     selection_of,
 )
-from checks.plan.declaration import Verdict
 from checks.plan.tools import due
 from checks.plan.verification import projected
-from checks.rules.typescript.tsgolint import ScopeInputs, overlay
+from checks.rules.typescript.tsgolint import Overlay, overlay
 from checks.runtime import process
 from checks.runtime.keying import Run
 from checks.runtime.pins import (
@@ -58,30 +58,29 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
     )
 
 
-def compiler_scope(config: str) -> ScopeInputs:
+def overlaid(config: str, original: str) -> Overlay:
     included = os.environ.get("STANDARDS_COMPILER_FILES")
     resolved = os.environ.get("STANDARDS_COMPILER_RESOLVED")
-    if included and resolved:
-        return ScopeInputs(
-            merged_path=config, included=included, resolved=resolved
+    if not included or not resolved:
+        message = (
+            "Compiler scope requires both the included files and resolved"
+            " config"
         )
-    message = (
-        "Compiler scope requires both the included files and resolved config"
+        raise DecodeError(message)
+    found = read(FrozenList((config, original, included, resolved)))
+    return Overlay(
+        merged_path=config,
+        merged=required(found, config),
+        original=required(found, original),
+        included=required(found, included),
+        resolved=required(found, resolved),
+        cwd=str(Path.cwd()),
     )
-    raise DecodeError(message)
 
 
 def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     try:
-        scope = compiler_scope(config)
-        inputs = Inputs(
-            texts=read(
-                FrozenList((config, original, scope.included, scope.resolved))
-            ),
-            cwd=str(Path.cwd()),
-            stdin=sys.stdin.read(),
-        )
-        outcome = overlay(config, original, scope, inputs)
+        outcome = overlay(overlaid(config, original), sys.stdin.read())
     except DecodeError as error:
         _ = sys.stderr.write(f"{typescript.TSGOLINT}: {error}\n")
         return 1
@@ -91,10 +90,6 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     return outcome.status
 
 
-USAGE = (
-    "usage: checks gate {python,rust,typescript} ... |"
-    " checks verify-plan github STATUS | checks typescript-tools [--install]"
-)
 GATE_USAGE = (
     "checks gate {python,rust,typescript} [commit|step|release]"
     " [--no-cache|--verify|--verify-plan|--affected] [--checks=NAME,...]"
@@ -205,41 +200,6 @@ def gate(argv: Sequence[str]) -> int:
     return run_gate(started, host(pins))
 
 
-def tools_failure(found: Verdict, log: Path) -> int:
-    if log.is_file():
-        _ = sys.stderr.write(log.read_text(encoding="utf-8", errors="replace"))
-    fix = f"; fix: {found.fix}" if found.fix else ""
-    _ = sys.stderr.write(f"{found.reason}{fix}\n")
-    return 1
-
-
-def typescript_install(home: str) -> int:
-    with tempfile.TemporaryDirectory() as logs:
-        log = Path(logs, "npm.log")
-        try:
-            found = typescript.installed_tools(home, str(log))
-        except OSError as error:
-            found = Verdict("failed", str(error))
-        if isinstance(found, Verdict):
-            return tools_failure(found, log)
-    return 0
-
-
-def typescript_tools(*, install: bool) -> int:
-    home = standards().as_posix()
-    try:
-        message = typescript.unlocked(home, read_pins(Path(home)).versions)
-    except DecodeError as error:
-        message = str(error)
-    if message:
-        _ = sys.stderr.write(f"checks typescript-tools: {message}\n")
-        return 2
-    if install and (status := typescript_install(home)):
-        return status
-    told(f"{typescript.tools_folder(home)}\n")
-    return 0
-
-
 def launched(flags: Sequence[str]) -> int:
     binary = os.environ.get(typescript.TSGOLINT_BINARY)
     config = os.environ.get(typescript.MERGED_COMPILER)
@@ -254,31 +214,62 @@ def launched(flags: Sequence[str]) -> int:
     return tsgolint(config, typescript.COMPILER, (binary, *flags))
 
 
-def main() -> int:
-    program, *given = sys.argv
-    arguments = FrozenList(given)
-    if Path(program).stem == typescript.TSGOLINT:
-        return launched(arguments)
-    return commanded(arguments)
+def parser() -> ArgumentParser:
+    parser = ArgumentParser(
+        prog="checks",
+        description="The standards' gates and the checks they run.",
+        allow_abbrev=False,
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    gate_command = commands.add_parser(
+        "gate",
+        help="run a language's gate on a project",
+        usage=GATE_USAGE,
+        add_help=False,
+    )
+    _ = gate_command.add_argument("given", nargs=REMAINDER)
+    plan = commands.add_parser(
+        "verify-plan",
+        help="github STATUS: write the plan on stdin as GitHub step outputs",
+    )
+    formats = plan.add_subparsers(dest="format", required=True)
+    github = formats.add_parser(
+        "github", help="write the plan as GitHub step outputs"
+    )
+    _ = github.add_argument(
+        "status", help="the exit status of the gate that printed the plan"
+    )
+    return parser
 
 
-def commanded(arguments: FrozenList[str]) -> int:
-    match tuple(arguments):
-        case ("gate", *rest):
-            return gate(rest)
-        case ("typescript-tools", *flags) if flags in ([], ["--install"]):
-            return typescript_tools(install=bool(flags))
-        case ("verify-plan", "github", code):
-            try:
-                outcome = verification.github(code, sys.stdin.read())
-            except DecodeError as error:
-                outcome = Outcome(
-                    FrozenList((f"verify-plan: {error}",)), status=1
-                )
-        case _:
-            _ = sys.stderr.write(f"{USAGE}\n")
-            return 2
+def verify_plan(status: str) -> int:
+    try:
+        outcome = verification.github(status, sys.stdin.read())
+    except DecodeError as error:
+        _ = sys.stdout.write(f"verify-plan: {error}\n")
+        return 1
     _ = sys.stdout.buffer.write(
         "".join(f"{line}\n" for line in outcome.lines).encode()
     )
     return outcome.status
+
+
+@dataclass(frozen=True, slots=True)
+class Commanded:
+    command: Literal["gate", "verify-plan"]
+    given: Sequence[str] = ()
+    status: str = ""
+
+
+def main() -> int:
+    program, *given = sys.argv
+    if Path(program).stem == typescript.TSGOLINT:
+        return launched(given)
+    found = parser()
+    parsed, unknown = found.parse_known_args(given)
+    commanded = decode_json(json.dumps(vars(parsed)), Commanded)
+    if commanded.command == "gate":
+        return gate((*unknown, *commanded.given))
+    if unknown:
+        found.error(f"unrecognized arguments: {' '.join(unknown)}")
+    return verify_plan(commanded.status)

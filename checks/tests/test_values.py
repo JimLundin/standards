@@ -6,15 +6,10 @@ from hypothesis import strategies as st
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.values import (
-    Inputs,
     Outcome,
-    Request,
     absolute,
     matches,
     normalized,
-    operands,
-    option,
-    options,
     posix,
     summarized,
     text,
@@ -24,8 +19,6 @@ segments = st.lists(st.sampled_from(("a", "b", ".", "..", "")), max_size=6)
 
 
 def test_defaults_are_empty() -> None:
-    assert Inputs() == Inputs(FrozenOrderedDict(), "", "")
-    assert Request() == Request(FrozenList(), stdin=False)
     assert Outcome() == Outcome(FrozenList(), 0, FrozenOrderedDict())
 
 
@@ -75,16 +68,6 @@ def test_summarized() -> None:
     assert summarized(("a", "b")) == Outcome(
         FrozenList(("a", "b", "Found 2 issues")), 1
     )
-
-
-def test_options_and_operands_split_arguments() -> None:
-    arguments = ("--skip=a", "x", "--skip=b", "--other", "y")
-    assert options(arguments, "--skip=") == ("a", "b")
-    assert operands(arguments) == ("x", "y")
-    assert isinstance(options(arguments, "--skip="), FrozenList)
-    assert isinstance(operands(arguments), FrozenList)
-    assert option(arguments, "--skip=") == "a"
-    assert not option(arguments, "--none=")
 
 
 def test_text_of_a_file_not_read_is_empty() -> None:

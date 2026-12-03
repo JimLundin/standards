@@ -12,21 +12,6 @@ from checks.base.decoding import closed_record
 DRIVE = re.compile(r"[A-Za-z]:/")
 
 
-@dataclass(frozen=True, slots=True)
-class Inputs:
-    texts: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
-    )
-    stdin: str = ""
-    cwd: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class Request:
-    paths: FrozenList[str] = field(default_factory=FrozenList)
-    stdin: bool = False
-
-
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Finding:
@@ -91,18 +76,6 @@ def listing(lines: Sequence[str]) -> Outcome:
     return Outcome(FrozenList(line for line in lines if line))
 
 
-def options(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
-    return FrozenList(
-        argument.removeprefix(prefix)
-        for argument in arguments
-        if argument.startswith(prefix)
-    )
-
-
-def option(arguments: Sequence[str], prefix: str) -> str:
-    return next(iter(options(arguments, prefix)), "")
-
-
 def required[K, V](mapping: Mapping[K, V], key: K) -> V:
     missing = object()
     value = mapping.get(key, missing)
@@ -113,9 +86,3 @@ def required[K, V](mapping: Mapping[K, V], key: K) -> V:
 
 def text(texts: Mapping[str, str], path: str) -> str:
     return texts.get(path, "")
-
-
-def operands(arguments: Sequence[str]) -> FrozenList[str]:
-    return FrozenList(
-        argument for argument in arguments if not argument.startswith("--")
-    )

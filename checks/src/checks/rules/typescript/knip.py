@@ -20,7 +20,6 @@ from checks.base.exceptions import (
     EXCEPTIONS,
     UNUSED,
     Exceptions,
-    exceptions_in,
     named,
     rule_covers,
 )
@@ -30,18 +29,11 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.sides import tests_of
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    listing,
-    matches,
-    operands,
-    required,
-)
+from checks.base.values import Outcome, listing, matches, required
 from checks.rules.typescript.config_data import json_table
 
 CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
+FILES = FrozenList((*CONFIGS, MANIFEST))
 ROOT = "."
 CACHE = "node_modules/.cache/standards"
 WRITTEN = FrozenOrderedDict({
@@ -263,13 +255,10 @@ def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
     }
 
 
-def tests_config(inputs: Inputs, *, audit: bool) -> Mapping[str, JsonValue]:
-    exceptions = (
-        Exceptions(FrozenList(), FrozenList())
-        if audit
-        else exceptions_in(inputs)
-    )
-    config = ignored(config_of(inputs.texts), exceptions)
+def tests_config(
+    texts: Mapping[str, str], exceptions: Exceptions
+) -> Mapping[str, JsonValue]:
+    config = ignored(config_of(texts), exceptions)
     items = named_items(exceptions)
     if not items:
         return config
@@ -316,14 +305,9 @@ def declared_entries(
 
 
 def production_config(
-    inputs: Inputs, *, audit: bool
+    texts: Mapping[str, str], exceptions: Exceptions
 ) -> Mapping[str, JsonValue]:
-    config = config_of(inputs.texts)
-    exceptions = (
-        Exceptions(FrozenList(), FrozenList())
-        if audit
-        else exceptions_in(inputs)
-    )
+    config = config_of(texts)
     return {
         **{
             key: value
@@ -332,7 +316,7 @@ def production_config(
         },
         WORKSPACES: with_names(
             declared_entries(
-                config.fields, load_package_json(inputs.texts.get(MANIFEST))
+                config.fields, load_package_json(texts.get(MANIFEST))
             ),
             named_items(exceptions),
         ),
@@ -350,10 +334,6 @@ CONFIGURED = FrozenOrderedDict({
 })
 
 
-def request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)))
-
-
 def with_fallback_stryker(
     config: Mapping[str, JsonValue], path: str
 ) -> Mapping[str, JsonValue]:
@@ -368,34 +348,40 @@ def with_fallback_stryker(
     }
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    mode, *paths = operands(arguments)
-    audit = "--audit" in arguments
-    written = required(WRITTEN, f"{mode}-audit" if audit else mode)
-    config = required(CONFIGURED, mode)(inputs, audit=audit)
-    if (fallback := next(iter(paths), None)) is not None:
-        config = with_fallback_stryker(config, fallback)
+@dataclass(frozen=True, slots=True)
+class KnipSetup:
+    mode: str
+    fallback: str | None = None
+    audit: bool = False
+
+
+def run(
+    setup: KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
+) -> Outcome:
+    audit = setup.audit
+    written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
+    config = required(CONFIGURED, setup.mode)(
+        texts, Exceptions(FrozenList(), FrozenList()) if audit else exceptions
+    )
+    if setup.fallback is not None:
+        config = with_fallback_stryker(config, setup.fallback)
     return Outcome(
         FrozenList((written,)),
         writes=FrozenOrderedDict({written: json.dumps(config)}),
     )
 
 
-def stale_request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
-
-
-def stale(_: Sequence[str], inputs: Inputs) -> Outcome:
+def stale(printed: str, exceptions: Exceptions) -> Outcome:
     hints = FrozenList(
         (
             found.group(1),
             ROOT if found.group(2) in {None, ROOT_HINT} else found.group(2),
             found.group(3),
         )
-        for line in inputs.stdin.splitlines()
+        for line in printed.splitlines()
         if (found := UNUSED_IGNORE.match(line))
     )
-    paths = manifests(exceptions_in(inputs))
+    paths = manifests(exceptions)
     return listing(
         FrozenList(
             (

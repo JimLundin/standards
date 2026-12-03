@@ -3,12 +3,14 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from ordered import FrozenList
 
-from checks.base.sides import SIDES, side_of
-from checks.base.values import operands, option, posix, required
+from checks.base.sides import side_of
+from checks.base.values import posix, required
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
+
+    from checks.base.sides import Side
 
 
 class Item(Protocol):
@@ -69,18 +71,15 @@ def scanner() -> Scan:
     return cast("Callable[[], Scan]", required(CORE, "Vulture"))()
 
 
-def findings(arguments: Sequence[str]) -> FrozenList[str] | None:
+def findings(side: Side, paths: Sequence[str]) -> FrozenList[str] | None:
     CORE.update({
         "_is_test_file": no_test_file,
         "_ignore_variable": ignored_variable,
     })
     NOQA.update({"ignore_line": no_noqa})
-    side = SIDES.get(option(arguments, "--side="))
     scan = scanner()
     scan.scavenge(
-        FrozenList(
-            file for file in operands(arguments) if side_of(posix(file)) == side
-        )
+        FrozenList(file for file in paths if side_of(posix(file)) == side)
     )
     if scan.exit_code:
         return None

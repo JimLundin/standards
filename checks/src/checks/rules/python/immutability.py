@@ -3,8 +3,6 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import exceptions_in
-from checks.base.values import Inputs, Outcome, required
 from checks.rules.python.data_index import subscriptions
 from checks.rules.python.python_source import (
     Finding,
@@ -16,7 +14,10 @@ from checks.rules.python.python_source import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping
+
+    from checks.base.exceptions import Exceptions
+    from checks.base.values import Outcome
 
 
 UNFROZEN_DATACLASS = Rule(
@@ -308,9 +309,9 @@ def findings(tree: ast.Module) -> FrozenList[Finding]:
     ))
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
+def run(sources: Mapping[str, str], exceptions: Exceptions) -> Outcome:
     found = FrozenOrderedDict(
-        (path, findings(ast.parse(required(inputs.texts, path), filename=path)))
-        for path in arguments
+        (path, findings(ast.parse(text, filename=path)))
+        for path, text in sources.items()
     )
-    return completed("immutability", found, exceptions_in(inputs))
+    return completed("immutability", found, exceptions)

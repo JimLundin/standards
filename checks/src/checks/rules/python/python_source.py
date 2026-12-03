@@ -16,14 +16,7 @@ from checks.base.exceptions import (
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
 from checks.base.values import Finding as Reported
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    matches,
-    posix,
-    summarized,
-)
+from checks.base.values import Outcome, matches, posix, summarized
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -146,10 +139,6 @@ def completed(
         ),
         stale_found(family, FrozenList(found), exceptions, evidence),
     )
-
-
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, *arguments)))
 
 
 def parameters(arguments: ast.arguments) -> FrozenList[ast.arg]:

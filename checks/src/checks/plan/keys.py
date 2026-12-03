@@ -99,14 +99,9 @@ def source_keys(
 ) -> Iterator[Keyed]:
     if unit.sources is None:
         return
-    arguments = (
-        f"--project={unit.check}",
-        f"--source-candidate={unit.check}",
-        f"--source-host={unit.sources.host}",
-    )
     yield from unit_keys(
         units.source_candidates(
-            arguments,
+            units.SourceCandidate(unit.check, unit.sources.host),
             keying(facts, unit.check, tool),
             found.files,
             facts.config,

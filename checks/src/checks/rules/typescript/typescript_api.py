@@ -2,15 +2,17 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.base.exceptions import API, exceptions_in
+from checks.base.exceptions import API
 from checks.base.stale import Finding, stale_issues
-from checks.base.values import Inputs, Outcome, operands, summarized, text
+from checks.base.values import summarized
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import Failure, Reached, records
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from checks.base.exceptions import Exceptions
+    from checks.base.values import Outcome
     from checks.rules.typescript.typescript_measure import Record
 
 ONLY_DATA = "; the core's API takes only data"
@@ -32,10 +34,8 @@ def judged(items: Sequence[Record]) -> FrozenList[Reached | Failure]:
     )
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    (measures,) = operands(arguments)
-    items = judged(records(text(inputs.texts, measures)))
+def run(measures: str, exceptions: Exceptions) -> Outcome:
+    items = judged(records(measures))
     stale = stale_issues(
         FrozenList(entry for entry in exceptions.entries if entry.rule == API),
         FrozenList(

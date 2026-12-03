@@ -1,7 +1,10 @@
-from ordered import FrozenOrderedDict
+lazy from collections.abc import Mapping
 
-from checks.base.values import Inputs
-from checks.rules.docs.doc_links import request, run
+from ordered import FrozenList
+
+from checks.base.values import required
+from checks.rules.docs.doc_links import run, scope_of, targets
+lazy from checks.base.values import Outcome
 
 INDEX = (
     "100644 a 0\tREADME.md\0"
@@ -11,16 +14,22 @@ INDEX = (
 GUIDE = "# What's new?\n"
 
 
+def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
+    return run(scope_of(required(texts, "index"), prefix), texts)
+
+
+def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
+    scope = scope_of(required(texts, "index"), prefix)
+    return FrozenList(dict.fromkeys((*scope.sources, *targets(scope, texts))))
+
+
 def test_missing_relative_file_and_heading_fail() -> None:
-    command = ("index",)
-    inputs = Inputs(
-        FrozenOrderedDict({
-            "index": INDEX,
-            "README.md": "[gone](docs/gone.md) [old](docs/guide.md#old)",
-            "docs/guide.md": GUIDE,
-        })
-    )
-    outcome = run(command, inputs)
+    texts = {
+        "index": INDEX,
+        "README.md": "[gone](docs/gone.md) [old](docs/guide.md#old)",
+        "docs/guide.md": GUIDE,
+    }
+    outcome = checked(texts)
 
     assert outcome.status == 1
     assert outcome.lines == (
@@ -31,76 +40,56 @@ def test_missing_relative_file_and_heading_fail() -> None:
 
 
 def test_relative_files_directories_and_heading_anchors_resolve() -> None:
-    command = ("index",)
-    inputs = Inputs(
-        FrozenOrderedDict({
-            "index": INDEX,
-            "README.md": (
-                "[guide](docs/guide.md#whats-new) [docs](docs/) "
-                "![image](docs/image.png) [web](https://example.org/missing)"
-            ),
-            "docs/guide.md": (
-                f"{GUIDE}[here](#whats-new) [readme](../README.md) "
-                "[email](mailto:docs@example.org)"
-            ),
-        })
-    )
+    texts = {
+        "index": INDEX,
+        "README.md": (
+            "[guide](docs/guide.md#whats-new) [docs](docs/) "
+            "![image](docs/image.png) [web](https://example.org/missing)"
+        ),
+        "docs/guide.md": (
+            f"{GUIDE}[here](#whats-new) [readme](../README.md) "
+            "[email](mailto:docs@example.org)"
+        ),
+    }
 
-    assert request(command, Inputs()).paths == ("index",)
-    assert request(command, inputs).paths == (
-        "index",
-        "README.md",
-        "docs/guide.md",
-    )
-    assert run(command, inputs).status == 0
+    assert read({"index": INDEX}) == ("README.md", "docs/guide.md")
+    assert read(texts) == ("README.md", "docs/guide.md")
+    assert checked(texts).status == 0
 
 
 def test_titles_encoded_paths_unicode_and_duplicate_headings_resolve() -> None:
-    command = ("index",)
-    inputs = Inputs(
-        FrozenOrderedDict({
-            "index": INDEX + "100644 d 0\tdocs/other guide.md\0",
-            "README.md": (
-                '[duplicate](docs/other%20guide.md#caf%C3%A9-1 "Title")\n'
-                "[image](docs/image.png#asset)\n"
-                "`[literal](ignored.md)`\n"
-                "\n```md\n[example](absent.md)\n```\n"
-            ),
-            "docs/other guide.md": "# Café\n\nCafé\n====\n",
-        })
-    )
+    texts = {
+        "index": INDEX + "100644 d 0\tdocs/other guide.md\0",
+        "README.md": (
+            '[duplicate](docs/other%20guide.md#caf%C3%A9-1 "Title")\n'
+            "[image](docs/image.png#asset)\n"
+            "`[literal](ignored.md)`\n"
+            "\n```md\n[example](absent.md)\n```\n"
+        ),
+        "docs/other guide.md": "# Café\n\nCafé\n====\n",
+    }
 
-    assert run(command, inputs).status == 0
+    assert checked(texts).status == 0
 
 
 def test_a_heading_inside_a_code_example_does_not_resolve() -> None:
-    command = ("index",)
-    inputs = Inputs(
-        FrozenOrderedDict({
-            "index": INDEX,
-            "README.md": "[guide](docs/guide.md#example)",
-            "docs/guide.md": "```markdown\n# Example\n```\n",
-        })
-    )
+    texts = {
+        "index": INDEX,
+        "README.md": "[guide](docs/guide.md#example)",
+        "docs/guide.md": "```markdown\n# Example\n```\n",
+    }
 
-    assert run(command, inputs).status == 1
+    assert checked(texts).status == 1
 
 
 def test_nested_projects_can_link_to_ancestors_without_checking_their_links() -> (
     None
 ):
-    command = ("index", "docs/")
-    inputs = Inputs(
-        FrozenOrderedDict({
-            "index": INDEX,
-            "docs/guide.md": "[up](../README.md#here)",
-            "README.md": "# Here\n\n[ignored](missing.md)",
-        })
-    )
+    texts = {
+        "index": INDEX,
+        "docs/guide.md": "[up](../README.md#here)",
+        "README.md": "# Here\n\n[ignored](missing.md)",
+    }
 
-    assert request(command, inputs).paths == (
-        "index",
-        "docs/guide.md",
-        "README.md",
-    )
-    assert run(command, inputs).status == 0
+    assert read(texts, "docs/") == ("docs/guide.md", "README.md")
+    assert checked(texts, "docs/").status == 0

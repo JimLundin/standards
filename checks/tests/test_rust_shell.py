@@ -2,19 +2,19 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.values import Inputs, Request
+from checks.base.exceptions import load
 from checks.rules.repository.rust_shell import (
     TYPESCRIPT_MEASURE,
     Failure,
     Function,
+    Measured,
     Role,
     functions,
     measured,
     records,
-    request,
     run,
     share_run,
     targets,
@@ -22,7 +22,6 @@ from checks.rules.repository.rust_shell import (
     typescript_run,
     typescript_share_run,
 )
-from checks.rules.repository.tool_config import with_named
 from checks.rules.rust.cargo import read_metadata
 from tests.helpers import assert_findings_name_the_fix, entry
 
@@ -90,10 +89,8 @@ def failure(path: str, error: str) -> str:
 def outcome(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int, FrozenList[str]]:
-    texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = run(("m.json", "d.jsonl", "files.json"), Inputs(texts))
+    measured = Measured(METADATA, "\n".join(lines))
+    result = run(measured, load(exceptions), "files.json")
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
     return (
@@ -108,19 +105,11 @@ def outcome(
 def shared(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = share_run(("m.json", "d.jsonl"), Inputs(texts))
+    measured = Measured(METADATA, "\n".join(lines))
+    result = share_run(measured, load(exceptions))
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
     return result.lines, result.status
-
-
-def test_requests_read_the_metadata_and_the_measures() -> None:
-    assert request(("m.json", "d.jsonl", "files.json"), Inputs()) == Request(
-        FrozenList(("exceptions.toml", "m.json", "d.jsonl"))
-    )
 
 
 def test_binaries_libraries_and_shell_packages_are_measured() -> None:
@@ -392,27 +381,15 @@ def typescript(layer: str, path: str, line: int, decisions: int) -> str:
 def typescript_outcome(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = typescript_run(("d.jsonl",), Inputs(texts))
+    result = typescript_run("\n".join(lines), load(exceptions))
     return result.lines, result.status
 
 
 def typescript_shared(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = typescript_share_run(("d.jsonl",), Inputs(texts))
+    result = typescript_share_run("\n".join(lines), load(exceptions))
     return result.lines, result.status
-
-
-def test_typescript_requests_read_the_exceptions_and_the_measures() -> None:
-    assert with_named(("d.jsonl",), Inputs()) == Request(
-        FrozenList(("exceptions.toml", "d.jsonl"))
-    )
 
 
 def test_typescript_shell_and_ui_records_are_the_shell() -> None:

@@ -1,15 +1,8 @@
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    operands,
-    summarized,
-    text,
-)
+from checks.base.values import Outcome, summarized
 from checks.rules.typescript.typescript_layers import (
     OUTER_LAYERS,
     Layer,
@@ -77,21 +70,16 @@ def folders(manifests: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(operands(arguments))
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    measures, *manifests = operands(arguments)
-    measured = records(text(inputs.texts, measures))
+def run(measures: str, manifests: Mapping[str, str]) -> Outcome:
+    measured = records(measures)
     items = entries(measured)
     issues: list[str] = [
         f"{item.path}: {item.error}"
         for item in measured
         if isinstance(item, Failure) and item.layer in OUTER_LAYERS
     ]
-    for folder in folders(manifests):
-        package = package_at(inputs.texts, folder)
+    for folder in folders(FrozenList(manifests)):
+        package = package_at(manifests, folder)
         if isinstance(package, Package):
             match package.layer:
                 case Layer.CORE:

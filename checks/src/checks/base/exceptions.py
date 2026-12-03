@@ -15,7 +15,7 @@ from checks.base.decoding import (
 )
 from checks.base.package_json import MANIFEST
 from checks.base.sides import SIDES, language_of, side_of
-from checks.base.values import Inputs, matches, within
+from checks.base.values import matches, within
 
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
@@ -301,10 +301,6 @@ def mixed_unused(
         for entry in entries
         if entry.rule == UNUSED and not entry.names
     )
-
-
-def exceptions_in(inputs: Inputs) -> Exceptions:
-    return load(inputs.texts.get(EXCEPTIONS))
 
 
 def oxlint_rule(rule: str) -> str:

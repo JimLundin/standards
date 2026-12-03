@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList
+from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import (
     DecodeError,
@@ -10,14 +10,18 @@ from checks.base.decoding import (
     decode_json,
     decode_toml,
 )
+from checks.base.exceptions import load
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Request, matches, required
+from checks.base.values import Outcome, matches, required
+from checks.rules.python.mutmut import MutmutRun, filter_mutmut
 from checks.rules.python.pyproject import Ruff
 from checks.rules.repository.tool_config import (
+    OxlintSetup,
+    RuffRun,
+    StrykerSetup,
+    Swept,
     basedpyright_config,
-    filter_mutmut,
     filter_vulture,
-    filter_vulture_request,
     mutation_exclusions,
     nextest_config,
     oxlint_config,
@@ -25,29 +29,39 @@ from checks.rules.repository.tool_config import (
     ruff_stale,
     stryker_config,
     stryker_config_of,
+    vulture_paths,
 )
-from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
+from tests.helpers import assert_lines_name_the_fix, entry, excepted, lines
+lazy from checks.base.sides import Side
+
+
+def swept(
+    texts: Mapping[str, str], report: str, side: Side, *paths: str
+) -> Outcome:
+    ran = Swept(side, FrozenList(paths), report)
+    return filter_vulture(ran, texts, excepted(texts))
+
+
+def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
+    return oxlint_config(setup, texts, excepted(texts))
 
 
 def test_basedpyright_preserves_settings_and_resolves_local_imports() -> None:
     path = "standards.toml"
     extra_paths = ["/project/src", "/project"]
-    arguments = (path, *extra_paths)
-    texts = {
-        path: """[tool.basedpyright]
+    pyproject = """[tool.basedpyright]
 typeCheckingMode = "recommended"
 extraPaths = ["obsolete"]
 reportMissingImports = "error"
 executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
 """
-    }
     expected = {
         "typeCheckingMode": "recommended",
         "extraPaths": extra_paths,
         "reportMissingImports": "error",
         "executionEnvironments": [{"root": "src", "pythonVersion": "3.15"}],
     }
-    (encoded,) = lines(basedpyright_config(arguments, inputs(texts)))
+    encoded = basedpyright_config(path, pyproject, extra_paths)
     assert decode_json(encoded, dict[str, JsonValue]) == expected
 
 
@@ -57,7 +71,7 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
         + entry("src/a.rs", "api")
         + entry("tests::slow", "flaky")
     }
-    assert lines(nextest_config((), inputs(texts))) == (
+    assert nextest_config(excepted(texts)) == (
         "[[profile.default.overrides]]",
         'filter = "test(#provider_refresh_*)"',
         "retries = 1",
@@ -65,11 +79,11 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
         'filter = "test(#tests::slow)"',
         "retries = 1",
     )
-    assert lines(nextest_config((), inputs({}))) == ()
+    assert nextest_config(load(None)) == ()
 
 
 def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
-    (line,) = lines(ruff_config((), inputs(texts)))
+    line = ruff_config(excepted(texts).entries)
     config = decode_toml(line, Ruff)
     lint = config.get("lint", {})
     ignores = lint.get("extend-per-file-ignores", {})
@@ -129,9 +143,7 @@ def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
         + entry("src/c.ts", "mutation")
         + entry("**/*.test.ts", "lint/typescript/no-floating-promises")
     }
-    outcome = oxlint_config(
-        ("/std/oxlint.config.ts",), inputs(texts, cwd="/work")
-    )
+    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     written = "node_modules/.cache/standards/oxlint.config.mjs"
     assert lines(outcome) == (written,)
     assert outcome.writes == {written: OXLINT_CONFIG}
@@ -142,9 +154,7 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
         "exceptions.toml": entry("a.ts", "lint/@nkzw/no-instanceof")
         + entry("b.ts", "lint/@scope/plugin/a-rule")
     }
-    outcome = oxlint_config(
-        ("/std/oxlint.config.ts",), inputs(texts, cwd="/work")
-    )
+    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     (config,) = outcome.writes.values()
     assert (
         '{ files: ["a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
@@ -158,9 +168,7 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
 
 def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
     texts = {"exceptions.toml": entry("*.ts", "lint/eslint/no-var")}
-    outcome = oxlint_config(
-        ("conf/oxlint.config.ts",), inputs(texts, cwd="C:\\work")
-    )
+    outcome = oxlint(texts, OxlintSetup("conf/oxlint.config.ts", "C:\\work"))
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///C:/work/conf/oxlint.config.ts";' in config
@@ -169,9 +177,7 @@ def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
 
 
 def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
-    outcome = oxlint_config(
-        ("my std/oxlint.config.ts",), inputs({}, cwd="/work")
-    )
+    outcome = oxlint({}, OxlintSetup("my std/oxlint.config.ts", "/work"))
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///work/my%20std/oxlint.config.ts";' in config
@@ -179,10 +185,10 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
 
 
 def test_oxlint_config_imports_the_standard_named() -> None:
-    outcome = oxlint_config(
-        ("--standard=/run/oxlint.config.ts", "/run/p/oxlint.config.ts"),
-        inputs({}, cwd="/work"),
+    setup = OxlintSetup(
+        "/run/p/oxlint.config.ts", "/work", standard="/run/oxlint.config.ts"
     )
+    outcome = oxlint({}, setup)
     (config,) = outcome.writes.values()
     imports = (
         'import config from "file:///run/p/oxlint.config.ts";\n'
@@ -192,8 +198,8 @@ def test_oxlint_config_imports_the_standard_named() -> None:
 
 
 def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
-    outcome = oxlint_config(
-        ("--untyped", "/std/oxlint.config.ts"), inputs({}, cwd="/work")
+    outcome = oxlint(
+        {}, OxlintSetup("/std/oxlint.config.ts", "/work", untyped=True)
     )
     (config,) = outcome.writes.values()
     assert config == (
@@ -212,9 +218,7 @@ def test_oxlint_config_turns_a_standards_plugin_rule_off() -> None:
     texts = {
         "exceptions.toml": entry("src/a.ts", "lint/standards/no-module-state")
     }
-    outcome = oxlint_config(
-        ("/std/oxlint.config.ts",), inputs(texts, cwd="/work")
-    )
+    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     (config,) = outcome.writes.values()
     override = '{ files: ["src/a.ts"], rules: { "standards/no-module-state": "off" } },'
     assert override in config
@@ -230,7 +234,7 @@ def test_filter_mutmut_drops_excepted_modules() -> None:
         "app.cli.y__mutmut_2: survived\n"
         "app.core.z__mutmut_3: survived\n"
     )
-    outcome = filter_mutmut((), inputs(texts, stdin=stdin))
+    outcome = filter_mutmut(MutmutRun(stdin, "", {}), (), excepted(texts))
     assert lines(outcome) == ("app.core.z__mutmut_3: survived",)
     assert outcome.findings == (
         Reported("mutation", "app.core.z__mutmut_3: survived"),
@@ -247,7 +251,7 @@ def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
         "app\\shell\\io.py:9: unused variable 'x' (60% confidence)\n"
         "app/core.py:5: unused function 'f' (60% confidence)\n"
     )
-    outcome = filter_vulture((), inputs(texts, stdin=stdin))
+    outcome = swept(texts, stdin, "sources")
     assert lines(outcome) == (
         "app/core.py:5: unused function 'f' (60% confidence)",
     )
@@ -288,9 +292,7 @@ def filtered_tests(path: str) -> FrozenList[str]:
         f"{path}:{finding} (60% confidence)\n"
         for finding in (*RUN_BY_PYTEST, HELPER)
     )
-    arguments = ("--side=tests", path)
-    texts = {path: TEST_MODULE}
-    return lines(filter_vulture(arguments, inputs(texts, stdin=stdin)))
+    return lines(swept({path: TEST_MODULE}, stdin, "tests", path))
 
 
 def test_filter_vulture_drops_what_pytest_runs_in_a_test_module() -> None:
@@ -335,9 +337,7 @@ def test_filter_vulture_keeps_test_names_pytest_never_collects_in_a_test_module(
         f"{path}:{finding} (60% confidence)" for finding in UNCOLLECTED_FINDINGS
     )
     stdin = "".join(f"{finding}\n" for finding in found)
-    arguments = ("--side=tests", path)
-    texts = {path: UNCOLLECTED}
-    assert lines(filter_vulture(arguments, inputs(texts, stdin=stdin))) == found
+    assert lines(swept({path: UNCOLLECTED}, stdin, "tests", path)) == found
 
 
 NESTED_TEST_CLASS = """\
@@ -357,16 +357,12 @@ def test_filter_vulture_drops_a_test_class_pytest_collects_in_a_test_class() -> 
         f"{path}:2: unused class 'TestInner' (60% confidence)\n"
         f"{path}:3: unused method 'test_runs' (60% confidence)\n"
     )
-    arguments = ("--side=tests", path)
-    texts = {path: NESTED_TEST_CLASS}
-    assert lines(filter_vulture(arguments, inputs(texts, stdin=stdin))) == ()
+    assert lines(swept({path: NESTED_TEST_CLASS}, stdin, "tests", path)) == ()
 
 
-def test_filter_vulture_requests_the_modules_pytest_collects() -> None:
-    arguments = ("--side=tests", "tests/test_a.py", "tests/helpers.py")
-    assert filter_vulture_request(arguments, inputs({})) == Request(
-        FrozenList(("exceptions.toml", "tests/test_a.py")), stdin=True
-    )
+def test_filter_vulture_reads_the_modules_pytest_collects() -> None:
+    paths = ("tests/test_a.py", "tests/helpers.py")
+    assert vulture_paths(paths, load(None)) == ("tests/test_a.py",)
 
 
 ORDERED = "src/ordered/_ordered.py"
@@ -400,15 +396,13 @@ def filtered(
         ORDERED: ORDERED_SOURCE,
     }
     stdin = "".join(f"{finding}\n" for finding in findings)
-    return filter_vulture(("--side=sources", *read), inputs(texts, stdin=stdin))
+    return swept(texts, stdin, "sources", *read)
 
 
-def test_filter_vulture_requests_the_files_a_named_exception_covers() -> None:
+def test_filter_vulture_reads_the_files_a_named_exception_covers() -> None:
     texts = {"exceptions.toml": named_entry("src/**", ("A.f",))}
-    arguments = ("--side=sources", "src/a.py", "tests/b.py")
-    assert filter_vulture_request(arguments, inputs(texts)) == Request(
-        FrozenList(("exceptions.toml", "src/a.py")), stdin=True
-    )
+    paths = ("src/a.py", "tests/b.py")
+    assert vulture_paths(paths, excepted(texts)) == ("src/a.py",)
 
 
 def test_an_exception_naming_an_item_drops_only_that_items_findings() -> None:
@@ -454,7 +448,7 @@ def test_keys():
 
 
 def unit(
-    side: str, path: str, names: Sequence[str], findings: Sequence[str]
+    side: Side, path: str, names: Sequence[str], findings: Sequence[str]
 ) -> FrozenList[str]:
     texts = {
         "exceptions.toml": named_entry(path, names),
@@ -462,8 +456,7 @@ def unit(
         PROBE: PROBE_SOURCE,
     }
     stdin = "".join(f"{finding}\n" for finding in findings)
-    arguments = (f"--side={side}", ORDERED, PROBE)
-    return lines(filter_vulture(arguments, inputs(texts, stdin=stdin)))
+    return lines(swept(texts, stdin, side, ORDERED, PROBE))
 
 
 def stale_name(path: str, name: str) -> str:
@@ -514,9 +507,11 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         "exceptions.toml": entry("src/skip.ts", "mutation"),
         "stryker.json": json.dumps({"testRunner": "vitest"}),
     }
+    setup = StrykerSetup(
+        "stryker.json", "v.ts", "", FrozenOrderedDict({"layers.json": "[]"})
+    )
     outcome = stryker_config(
-        ("stryker.json", "v.ts", "layers.json", "--report=logs/stryker.json"),
-        inputs({**texts, "layers.json": "[]"}),
+        setup, ("report", "logs/stryker.json"), excepted(texts)
     )
     written = "node_modules/.cache/standards/stryker.config.mjs"
     assert lines(outcome) == (written,)
@@ -537,18 +532,18 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
             + entry("src/a.py", "unused-import")
             + entry("src/a.py", "E501")
             + entry("src/skipped.py", "unused-import")
-        ),
-        "files": "/work/src/a.py\n",
+        )
     }
     found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
-    command = ("files", "src/a.py", "src/skipped.py")
-    outcome = ruff_stale(command, inputs(texts, stdin=found, cwd="/work"))
+    tracked = ("src/a.py", "src/skipped.py")
+    ran = RuffRun("/work/src/a.py\n", found, "/work")
+    outcome = ruff_stale(ran, tracked, excepted(texts))
     assert outcome.status == 1
     (stale, summary) = outcome.lines
     assert "exceptions.toml (src/a.py, E501)" in stale
     assert summary == "Found 1 issues"
     clean = ruff_stale(
-        command, inputs({"files": "/work/src/a.py\n"}, stdin="[]")
+        RuffRun("/work/src/a.py\n", "[]", ""), tracked, load(None)
     )
     assert clean.status == 0
 
@@ -561,10 +556,10 @@ def test_vulture_stale_broad_entries_require_a_completed_scope() -> None:
         "src/a.py": "def live():\n    return 1\n",
         "tests/test_a.py": "def test_live():\n    live()\n",
     }
-    command = ("--side=sources", "src/a.py", "tests/test_a.py")
+    paths = ("src/a.py", "tests/test_a.py")
     live = "src/a.py:1: unused function 'live' (60% confidence)\n"
-    assert lines(filter_vulture(command, inputs(texts, stdin=live))) == ()
-    found = lines(filter_vulture(command, inputs(texts)))
+    assert lines(swept(texts, live, "sources", *paths)) == ()
+    found = lines(swept(texts, "", "sources", *paths))
     first, second = found
     assert "exceptions.toml (src/**, unused)" in first
     assert "exceptions.toml (src/a.py, unused)" in second
@@ -576,7 +571,7 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
         f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}'
     }
     found = "\n    pkg.main.x__mutmut_1: survived\n"
-    outcome = filter_mutmut((path,), inputs(texts, stdin=found))
+    outcome = filter_mutmut(MutmutRun(found, "", texts), (path,), load(None))
     assert outcome.findings == (
         Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
     )
@@ -594,15 +589,21 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
         ),
         f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}',
     }
-    command = (path, "pkg/skipped.py")
+    paths = (path, "pkg/skipped.py")
+
+    def mutated(results: str) -> Outcome:
+        return filter_mutmut(
+            MutmutRun(results, "", texts), paths, excepted(texts)
+        )
+
     found = "    pkg.main.x__mutmut_1: survived\n"
-    assert filter_mutmut(command, inputs(texts, stdin=found)).lines == ()
-    stale = filter_mutmut(command, inputs(texts))
+    assert mutated(found).lines == ()
+    stale = mutated("")
     (line,) = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
     assert stale.findings == (Reported("mutation", line, "exceptions.toml"),)
     unchecked = "    pkg.main.x__mutmut_1: not checked\n"
-    assert filter_mutmut(command, inputs(texts, stdin=unchecked)).lines == ()
+    assert mutated(unchecked).lines == ()
 
 
 LAYER_MAP = json.dumps([
@@ -637,27 +638,25 @@ OUTER = (
 def test_mutation_skips_the_excepted_files_and_the_shell_and_ui() -> None:
     texts = {
         "exceptions.toml": entry("src/skip.ts", "mutation")
-        + entry("src/a.ts", "lint/style/noVar"),
-        "layers.json": LAYER_MAP,
+        + entry("src/a.ts", "lint/style/noVar")
     }
-    assert mutation_exclusions(inputs(texts), "layers.json") == (
+    layers = {"layers.json": LAYER_MAP}
+    exceptions = excepted(texts)
+    assert mutation_exclusions(exceptions, layers, audit=False) == (
         "!src/skip.ts",
         *OUTER,
     )
-    assert mutation_exclusions(inputs(texts), None) == ("!src/skip.ts",)
-    assert (
-        mutation_exclusions(inputs(texts), "layers.json", audit=True) == OUTER
-    )
-    _ = texts.pop("exceptions.toml")
-    assert mutation_exclusions(inputs(texts), "layers.json") == OUTER
+    assert mutation_exclusions(exceptions, {}, audit=False) == ("!src/skip.ts",)
+    assert mutation_exclusions(exceptions, layers, audit=True) == OUTER
+    assert mutation_exclusions(load(None), layers, audit=False) == OUTER
 
 
 def test_mutation_rejects_an_invalid_layer_map() -> None:
-    texts = {
+    layers = {
         "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]'
     }
     with pytest.raises(DecodeError, match=r"^layers\.json:"):
-        _ = mutation_exclusions(inputs(texts), "layers.json")
+        _ = mutation_exclusions(load(None), layers, audit=False)
 
 
 def test_a_stryker_config_rejects_non_string_globs() -> None:

@@ -7,13 +7,13 @@ from xml.parsers import expat
 
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.base.values import Inputs, Request, summarized, text
+from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
+    Scope,
     heading_text,
     is_markdown,
     parse,
-    scope_of,
 )
 
 if TYPE_CHECKING:
@@ -72,14 +72,9 @@ def sources(files: FrozenOrderedSet[str], glossary: str) -> FrozenList[str]:
     )
 
 
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    scope = scope_of(arguments, inputs)
+def documents(scope: Scope) -> FrozenList[str]:
     glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
-    return Request(
-        FrozenList((scope.index, *sources(scope.files, glossary)))
-        if glossary
-        else FrozenList((scope.index,))
-    )
+    return sources(scope.files, glossary) if glossary else FrozenList()
 
 
 def glossary_lines(
@@ -242,13 +237,12 @@ def document_findings(
         yield from findings(path, label, glossary, protections)
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    scope = scope_of(arguments, inputs)
+def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
     project = PurePosixPath(scope.prefix)
     glossary_pathname = glossary_path(project, scope.files)
     if not glossary_pathname:
         return summarized(())
-    glossary_tokens = parse(text(inputs.texts, glossary_pathname))
+    glossary_tokens = parse(text(texts, glossary_pathname))
     glossary = FrozenList(terms(glossary_tokens))
     protections = FrozenList(
         whole_phrase(term.preferred) for term in glossary if not term.avoided
@@ -262,7 +256,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
                 for path in sources(scope.files, glossary_pathname)
                 for finding in document_findings(
                     str(PurePosixPath(path).relative_to(project, walk_up=True)),
-                    text(inputs.texts, path),
+                    text(texts, path),
                     glossary_tokens if path == glossary_pathname else (),
                     glossary,
                     protections,

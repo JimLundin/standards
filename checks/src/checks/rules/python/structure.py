@@ -1,11 +1,12 @@
 import ast
 from dataclasses import dataclass, replace
+from itertools import starmap
 from typing import TYPE_CHECKING
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import STR001, STR002, exceptions_in
-from checks.base.values import Inputs, Outcome, required
+from checks.base.exceptions import STR001, STR002
+from checks.base.values import required
 from checks.rules.python.python_source import (
     Finding,
     Rule,
@@ -18,7 +19,10 @@ from checks.rules.python.python_source import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Container, Iterator, Sequence
+    from collections.abc import Container, Iterator, Mapping, Sequence
+
+    from checks.base.exceptions import Exceptions
+    from checks.base.values import Outcome
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -307,10 +311,8 @@ def findings(module: Module, symbols: Container[str]) -> FrozenList[Finding]:
     )
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    modules = FrozenList(
-        parsed(path, required(inputs.texts, path)) for path in arguments
-    )
+def run(sources: Mapping[str, str], exceptions: Exceptions) -> Outcome:
+    modules = FrozenList(starmap(parsed, sources.items()))
     symbols = FrozenOrderedSet(
         definition.name
         for module in modules
@@ -319,4 +321,4 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = FrozenOrderedDict(
         (module.path, findings(module, symbols)) for module in modules
     )
-    return completed("structure", found, exceptions_in(inputs))
+    return completed("structure", found, exceptions)

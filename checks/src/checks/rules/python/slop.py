@@ -6,9 +6,9 @@ lazy from collections.abc import Sequence
 from ordered import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import EXCEPTIONS, SLOP, exceptions_in
+from checks.base.exceptions import SLOP, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.values import Inputs, Outcome, Request, posix
+from checks.base.values import Outcome, posix
 from checks.rules.python.python_source import (
     Finding,
     concluded,
@@ -96,13 +96,8 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
-def request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    exceptions = exceptions_in(inputs)
-    found = at_threshold(matches(inputs.stdin))
+def run(report: str, files: Sequence[str], exceptions: Exceptions) -> Outcome:
+    found = at_threshold(matches(report))
     evidence = FrozenList(
         ExceptionFinding(match.path, match.finding.key()) for match in found
     )
@@ -113,5 +108,5 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             for match in found
             if not excepted(match.path, match.finding, exceptions)
         ),
-        stale_found(SLOP, arguments, exceptions, evidence),
+        stale_found(SLOP, files, exceptions, evidence),
     )
