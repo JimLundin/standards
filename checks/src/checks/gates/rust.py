@@ -48,7 +48,7 @@ from checks.plan.rust_verdicts import (
     nextest_verdict,
 )
 from checks.plan.suites import SUITES, load
-from checks.plan.tools import Tool
+from checks.plan.tools import Tool, install_fix
 from checks.plan.verdicts import (
     FAILED,
     NOT_STARTED,
@@ -129,9 +129,6 @@ DECIDER = "rust-decisions"
 DECISIONS = "decisions.jsonl"
 SHELL_FILES = "shell-files.json"
 PENDING = "shell-files-pending.json"
-NO_DECIDER = Verdict(
-    "skipped", f"{DECIDER} not installed", f"install {DECIDER}"
-)
 FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
 TEST_OUTCOMES = FrozenOrderedDict({
     "failure": "nextest:failure",
@@ -141,21 +138,7 @@ TEST_OUTCOMES = FrozenOrderedDict({
 FLAKY_LINE = re.compile(r"^ *FLAKY ", re.MULTILINE)
 MUTANTS = "cargo-mutants"
 MACHETE = "cargo-machete"
-NO_MUTANTS = Verdict(
-    "skipped", f"{MUTANTS} not installed", f"install {MUTANTS}"
-)
-NO_MACHETE = Verdict(
-    "skipped", f"{MACHETE} not installed", f"install {MACHETE}"
-)
 TESTER = f"cargo-{NEXTEST}"
-NO_NEXTEST = Verdict("skipped", f"{TESTER} not installed", f"install {TESTER}")
-MISSING_TOOLS = FrozenOrderedDict({
-    "cargo": NO_CARGO,
-    TESTER: NO_NEXTEST,
-    DECIDER: NO_DECIDER,
-    MUTANTS: NO_MUTANTS,
-    MACHETE: NO_MACHETE,
-})
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 PASSED = Verdict("passed")
 
@@ -200,17 +183,20 @@ def existing(context: Context, names: Sequence[str]) -> str | None:
     )
 
 
-def installed(*programs: str) -> None:
+def uninstalled(context: Context, program: str) -> Verdict:
+    fix = install_fix(program, tools(context.standards), context.pins)
+    return Verdict("skipped", f"{program} not installed", fix)
+
+
+def installed(context: Context, *programs: str) -> None:
     environ = inherited()
+    absent = (
+        program
+        for program in ("cargo", *programs)
+        if not present(program, environ)
+    )
     _ = settled(
-        next(
-            (
-                required(MISSING_TOOLS, program)
-                for program in ("cargo", *programs)
-                if not present(program, environ)
-            ),
-            None,
-        )
+        next((uninstalled(context, program) for program in absent), None)
     )
 
 
@@ -259,7 +245,7 @@ def described(context: Context) -> str | None:
 
 @stopping
 def layers(context: Context) -> Layers:
-    installed()
+    installed(context)
     return rust_layers.layered(described(context))
 
 
@@ -634,7 +620,7 @@ def decided(
 
 @stopping
 def shell(context: Context, selected: Sequence[str]) -> Verdict:
-    installed(DECIDER)
+    installed(context, DECIDER)
     pending = Path(context.logs, PENDING)
     pending.unlink(missing_ok=True)
     checked = decided(
@@ -655,7 +641,7 @@ def shell(context: Context, selected: Sequence[str]) -> Verdict:
 
 @stopping
 def shell_share(context: Context, _: Sequence[str]) -> Verdict:
-    installed(DECIDER)
+    installed(context, DECIDER)
     return decided(
         context,
         "shell-share",
@@ -808,7 +794,7 @@ def unpassed(
 def nextested(
     check: str, context: Context, selected: Sequence[str], *, release: bool
 ) -> Verdict:
-    installed(TESTER)
+    installed(context, TESTER)
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
     try:
@@ -1008,7 +994,7 @@ def mutants_run(
 
 @stopping
 def mutated(context: Context, _: Sequence[str]) -> Verdict:
-    installed(MUTANTS, TESTER)
+    installed(context, MUTANTS, TESTER)
     excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
@@ -1019,7 +1005,7 @@ def mutated(context: Context, _: Sequence[str]) -> Verdict:
 
 @stopping
 def unused_dependencies(context: Context, _: Sequence[str]) -> Verdict:
-    installed(MACHETE)
+    installed(context, MACHETE)
     log = log_of(context, "unused-dependencies")
     status = ran(
         appended(

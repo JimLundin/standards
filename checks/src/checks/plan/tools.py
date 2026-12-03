@@ -56,6 +56,29 @@ def mismatch(tool: Tool, pins: Pins, found: str, source: str) -> str | None:
     )
 
 
+def program_of(tool: Tool) -> str:
+    first, *rest = tool.version
+    return "-".join((first, *rest[:1])) if first == "cargo" else first
+
+
+def install_fix(
+    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
+) -> str:
+    found = next(
+        (
+            tool
+            for tool in tools
+            if program_of(tool) == program and tool.pin in pins
+        ),
+        None,
+    )
+    if found is None:
+        return f"install {program}"
+    return (
+        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
+    )
+
+
 def cache_parts(
     variables: Mapping[str, str], home: str, *, windows: bool
 ) -> FrozenList[str]:

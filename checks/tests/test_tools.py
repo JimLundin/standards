@@ -9,7 +9,9 @@ from checks.plan.tools import (
     cache_parts,
     decode_pins,
     due,
+    install_fix,
     mismatch,
+    program_of,
 )
 from tests.helpers import assert_names_the_fix
 
@@ -98,4 +100,36 @@ def test_without_a_cache_variable_the_cache_is_in_the_home() -> None:
     assert cache_parts(empty, "/home", windows=True) == expected
     assert cache_parts({"LOCALAPPDATA": "/local"}, "/home", windows=False) == (
         expected
+    )
+
+
+def test_a_cargo_subcommand_is_the_program_cargo_runs() -> None:
+    nextest = Tool("NEXTEST", FrozenList(("cargo", "nextest", "--version")), "")
+    assert program_of(nextest) == "cargo-nextest"
+    assert program_of(Tool("CARGO", FrozenList(("cargo",)), "")) == "cargo"
+    assert program_of(NODE) == "node"
+
+
+def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
+    nextest = Tool(
+        "NEXTEST",
+        FrozenList(("cargo", "nextest", "--version")),
+        "cargo install --locked cargo-nextest@{}",
+    )
+    pins = FrozenOrderedDict({"NEXTEST": "0.9.152", **PINS.versions})
+    tools = FrozenList((NODE, nextest))
+    assert install_fix("cargo-nextest", tools, pins) == (
+        "run cargo install --locked cargo-nextest@0.9.152"
+    )
+    assert install_fix("node", tools, pins) == (
+        "run nvm install 26.13.1, or another way to put Node 26.13.1 on PATH"
+    )
+
+
+def test_a_tool_without_a_pin_or_a_declaration_is_installed_by_name() -> None:
+    assert install_fix("cargo", FrozenList((NODE,)), PINS.versions) == (
+        "install cargo"
+    )
+    assert install_fix("node", FrozenList((NODE,)), FrozenOrderedDict()) == (
+        "install node"
     )

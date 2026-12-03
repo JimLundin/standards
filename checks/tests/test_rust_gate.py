@@ -9,16 +9,7 @@ from ordered import FrozenList
 
 from checks.base.values import Finding, required
 from checks.cli import GATES
-from checks.gates.rust import (
-    BANS,
-    CORE_TARGET,
-    GATE,
-    NO_CARGO,
-    NO_DECIDER,
-    NO_NEXTEST,
-    declared,
-    lints,
-)
+from checks.gates.rust import BANS, CORE_TARGET, GATE, NO_CARGO, declared, lints
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.rust_verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.plan.units import pins_of
@@ -31,6 +22,21 @@ from tests.test_shared import repository, write
 lazy from checks.plan.declaration import Step, Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+
+
+def uninstalled(program: str, install: str) -> Verdict:
+    return Verdict("skipped", f"{program} not installed", f"run {install}")
+
+
+def cargo_installed(program: str, pin: str) -> Verdict:
+    install = f"cargo install --locked {program}@{required(PINS, pin)}"
+    return uninstalled(program, install)
+
+
+NO_DECIDER = uninstalled(
+    "rust-decisions", f"cargo install --locked --path {STANDARDS}/rust/measure"
+)
+NO_NEXTEST = cargo_installed("cargo-nextest", "NEXTEST")
 CARGO = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
@@ -1348,8 +1354,8 @@ def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_st
     (release.parent / "bin/cargo-mutants").unlink()
     assert step(given, FrozenList()) == NO_CARGO
     reinstalled_cargo(release)
-    assert step(given, FrozenList()) == Verdict(
-        "skipped", "cargo-mutants not installed", "install cargo-mutants"
+    assert step(given, FrozenList()) == cargo_installed(
+        "cargo-mutants", "CARGO_MUTANTS"
     )
     reinstalled(release, "cargo-mutants")
     (release.parent / "bin/cargo-nextest").unlink()
@@ -1377,8 +1383,8 @@ def test_unused_dependencies_runs_cargo_machete_and_skips_without_it(
     (release.parent / "bin/cargo-machete").unlink()
     assert step(given, FrozenList()) == NO_CARGO
     reinstalled_cargo(release)
-    assert step(given, FrozenList()) == Verdict(
-        "skipped", "cargo-machete not installed", "install cargo-machete"
+    assert step(given, FrozenList()) == cargo_installed(
+        "cargo-machete", "CARGO_MACHETE"
     )
     assert not recorded(release, "calls")
 
