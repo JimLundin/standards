@@ -1,0 +1,348 @@
+import json
+import re
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.base.decoding import JsonValue, decode_json
+from checks.base.values import Finding, required
+from checks.cli import GATES
+from checks.gates.typescript import (
+    GATE,
+    NO_NODE,
+    format_inputs,
+    generated_key,
+    project_paths,
+    tools_folder,
+    units_of,
+)
+from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.units import pins_of
+from checks.runtime.git import worktree
+from tests.helpers import STANDARDS, assert_names_the_fix
+from tests.test_shared import repository, write
+lazy from checks.plan.declaration import Unit
+
+PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+NODE = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+case "$*" in
+*--version*) echo v0.0.0 ;;
+*oxfmt*) printf '%s' "$OXFMT"; exit "${OXFMT_STATUS:-0}" ;;
+*effect-tsgo*) printf '%s' "$TSGO"; exit "${TSGO_STATUS:-0}" ;;
+*--print-config*) printf '%s' "$PRINTED"; exit "${PRINT_STATUS:-0}" ;;
+esac
+"""
+ORDER = (
+    "exceptions",
+    "workflows",
+    "doc-links",
+    "glossary",
+    "mode",
+    "format",
+    "types",
+    "duplication",
+    "volume",
+)
+WORKSPACE = FrozenOrderedDict({
+    "package.json": json.dumps({"name": "root", "workspaces": ["packages/*"]}),
+    "packages/a/package.json": json.dumps({"name": "a"}),
+    "packages/a/src/x.ts": "export const x = 1;\n",
+    "src/y.ts": "export const y = 1;\n",
+    "package-lock.json": "{}\n",
+    "README.md": "# Read me\n",
+})
+UNFORMATTED = """\
+Checking formatting...
+
+packages/a/src/x.ts (0ms)
+
+Format issues found in above 1 files. Run without `--check` to fix.
+"""
+COMPILED = """\
+src/y.ts(3,7): warning TS377136: `effect/Path#Path` is an unstable API.
+src/y.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+error TS5083: Cannot read file 'missing.json'.
+"""
+OXLINT_CONFIG = (
+    'import standard from "#standards/oxlint";\nexport default standard;\n'
+)
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    work = repository(tmp_path, monkeypatch)
+    monkeypatch.chdir(work)
+    return work
+
+
+@pytest.fixture
+def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = root.parent / "bin"
+    write(folder, {"node": NODE})
+    (folder / "node").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    monkeypatch.setenv("CALLS", str(root.parent / "calls"))
+    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    for name in ("OXFMT", "TSGO", "PRINTED"):
+        monkeypatch.setenv(name, "")
+    tools_folder(str(STANDARDS)).mkdir(parents=True)
+    return root
+
+
+def context(project: Path) -> Context:
+    return Context(
+        str(project),
+        str(STANDARDS),
+        PINS,
+        worktree(str(project)),
+        str(project.parent / "logs"),
+    )
+
+
+def unit(given: Context, check: str) -> Unit:
+    return next(found for found in units_of(given) if found.check == check)
+
+
+def ran(given: Context, check: str, selected: FrozenList[str]) -> Verdict:
+    match unit(given, check).run:
+        case Command() as command:
+            raise AssertionError(command)
+        case Verdict() as verdict:
+            return verdict
+        case step:
+            return step(given, selected)
+
+
+def calls(project: Path) -> FrozenList[str]:
+    found = project.parent / "calls"
+    if not found.is_file():
+        return FrozenList()
+    return FrozenList(found.read_text(encoding="utf-8").splitlines())
+
+
+def test_the_typescript_gate_is_declared() -> None:
+    assert required(GATES, "typescript") is GATE
+    assert GATE.language == "typescript"
+
+
+def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
+    write(root, {"tsconfig.json": "{}\n", "src/a.ts": ""})
+    declared = units_of(context(root))
+    assert tuple(found.check for found in declared) == ORDER
+    tools = {found.check: found.tools for found in declared if found.tools}
+    assert tools == {
+        "workflows": ("ACTIONLINT", "SHELLCHECK"),
+        "format": ("OXFMT",),
+        "types": ("TYPESCRIPT", "EFFECT_TSGO"),
+        "volume": ("SCC",),
+    }
+    (root / "tsconfig.json").unlink()
+    names = FrozenList(found.check for found in units_of(context(root)))
+    assert "types" not in names
+
+
+def test_the_toolchain_is_the_node_version(tools: Path) -> None:
+    assert GATE.toolchain(context(tools)) == "v0.0.0"
+    generated = GATE.generated(context(tools))
+    assert generated is not None
+    assert not generated
+
+
+def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
+    root: Path,
+) -> None:
+    write(root, WORKSPACE)
+    scoped = GATE.packages(context(root))
+    assert FrozenList(scoped) == (".", "packages/a")
+    assert unit(context(root), "format").scope == "packages"
+    write(root, {".oxfmtrc.json": "{}\n"})
+    assert not GATE.packages(context(root))
+    assert unit(context(root), "format").scope == "project"
+    kept = format_inputs(context(root))
+    write(root, {".oxfmtrc.json": '{"semi": false}\n'})
+    changed = format_inputs(context(root))
+    assert kept is not None
+    assert changed is not None
+    assert kept != changed
+
+
+def test_format_checks_the_selected_packages_with_the_standard_config(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, WORKSPACE)
+    monkeypatch.setenv("OXFMT", UNFORMATTED)
+    monkeypatch.setenv("OXFMT_STATUS", "1")
+    verdict = ran(context(tools), "format", FrozenList(("packages/a",)))
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
+    (call,) = calls(tools)
+    standard = (STANDARDS / "typescript/.oxfmtrc.json").as_posix()
+    assert f" --check --no-error-on-unmatched-pattern --config={standard} " in (
+        f"{call} "
+    )
+    checked = call.split()
+    assert "packages/a/src/x.ts" in checked
+    assert "README.md" in checked
+    assert "package.json" in checked
+    assert "src/y.ts" not in checked
+    assert "package-lock.json" not in checked
+    log = Path(tools.parent / "logs/format.log").read_text(encoding="utf-8")
+    assert "packages/a/src/x.ts (0ms)" in log
+
+
+def test_format_keeps_a_project_config_and_checks_every_file(
+    tools: Path,
+) -> None:
+    write(tools, {**WORKSPACE, ".oxfmtrc.jsonc": "{}\n"})
+    assert ran(context(tools), "format", FrozenList()) == Verdict("passed")
+    (call,) = calls(tools)
+    assert "--config=" not in call
+    assert "src/y.ts" in call.split()
+
+
+def test_format_passes_without_files_and_skips_without_node(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert ran(context(tools), "format", FrozenList()) == Verdict("passed")
+    assert not calls(tools)
+    write(tools, {"a.ts": ""})
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert ran(context(tools), "format", FrozenList()) == NO_NODE
+
+
+def test_types_reports_the_errors_effect_tsgo_found(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"tsconfig.json": "{}\n", "src/y.ts": ""})
+    monkeypatch.setenv("TSGO", COMPILED)
+    monkeypatch.setenv("TSGO_STATUS", "2")
+    verdict = ran(context(tools), "types", FrozenList())
+    assert verdict == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "TS2322",
+                "Type 'string' is not assignable to type 'number'.",
+                "src/y.ts",
+                1,
+            ),
+            Finding("TS5083", "Cannot read file 'missing.json'."),
+        )),
+    )
+    (call,) = calls(tools)
+    config = tools.parent / "logs/tsconfig.json"
+    assert call.endswith(
+        f" tsc@{required(PINS, 'TYPESCRIPT')} -p {config.as_posix()}"
+    )
+    real = tools.resolve().as_posix()
+    merged = config.read_text(encoding="utf-8")
+    assert decode_json(merged, dict[str, JsonValue]) == {
+        "extends": [
+            f"{real}/tsconfig.json",
+            (STANDARDS / "typescript/tsconfig.base.json").as_posix(),
+        ],
+        "compilerOptions": {"typeRoots": [f"{real}/node_modules/@types"]},
+    }
+    monkeypatch.setenv("TSGO", "")
+    monkeypatch.setenv("TSGO_STATUS", "0")
+    assert ran(context(tools), "types", FrozenList()) == Verdict("passed")
+
+
+def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "tsconfig.json": "{}\n",
+            "a.ts": "",
+            "oxlint.config.ts": OXLINT_CONFIG,
+        },
+    )
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    for check in ("exceptions", "format", "types"):
+        verdict = ran(context(tools), check, FrozenList())
+        assert verdict == NO_NODE
+    assert NO_NODE.reason
+    assert_names_the_fix(f"{NO_NODE.reason}; fix: {NO_NODE.fix}")
+
+
+def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
+    monkeypatch.setenv("PRINTED", "oxlint said no\n")
+    monkeypatch.setenv("PRINT_STATUS", "1")
+    verdict = ran(context(tools), "exceptions", FrozenList())
+    assert verdict == Verdict("failed")
+    (printed,) = calls(tools)
+    found = re.search(r" (\S+) (\S+) --config=\1 --print-config$", printed)
+    assert found is not None
+    virtual, generated = found.groups()
+    assert virtual.startswith(f"{tools.resolve().as_posix()}/.standards-run.")
+    inspection = tools.parent / "logs/oxlint.inspection.json.mjs"
+    assert generated == inspection.as_posix()
+    log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
+    assert "oxlint said no" in log
+    folder = tools_folder(str(STANDARDS))
+    assert FrozenList(folder.iterdir()) == ()
+    monkeypatch.setenv("PRINTED", "{}\n")
+    monkeypatch.setenv("PRINT_STATUS", "0")
+    _ = ran(context(tools), "exceptions", FrozenList())
+    *_, prepared, standard = calls(tools)
+    assert prepared.endswith(" --print-config")
+    _, run, _, *flags = standard.split(" ")
+    assert flags == ["", "", "--print-config", "-c", run]
+    assert run.endswith("/oxlint.config.ts")
+    assert FrozenList(folder.iterdir()) == ()
+
+
+def test_the_standards_own_check_leaves_out_their_parts() -> None:
+    own = context(STANDARDS / "typescript")
+    paths = project_paths(own)
+    assert "check.sh" in paths
+    assert not any(
+        path.startswith(("fixtures/", "measure/", "oxlint-plugins/"))
+        for path in paths
+    )
+    assert unit(own, "format").scope == "project"
+
+
+def summed(root: Path, names: FrozenList[str]) -> str:
+    return sha256(
+        b"".join(
+            f"{sha256((root / name).read_bytes()).hexdigest()}  {name}".encode()
+            + b"\0"
+            for name in names
+        )
+    ).hexdigest()
+
+
+def test_the_generated_inputs_are_fingerprinted_in_byte_order(
+    root: Path,
+) -> None:
+    write(root, {"gen/b.ts": "b", "gen/A/z.ts": "z", "gen/a.ts": "a"})
+    expected = summed(
+        root, FrozenList(("./gen/A/z.ts", "./gen/a.ts", "./gen/b.ts"))
+    )
+    assert generated_key(str(root), "gen") == expected
+    assert generated_key(str(root), "gen/") == expected
+
+
+def test_generated_inputs_that_cannot_be_fingerprinted_give_no_key(
+    root: Path,
+) -> None:
+    write(root, {"gen/a.ts": "a"})
+    (root / "empty").mkdir()
+    assert generated_key(str(root), "empty") is None
+    assert generated_key(str(root), "missing") is None
+    assert generated_key(str(root), "") is None
+    (root / "linked").symlink_to(root / "gen")
+    assert generated_key(str(root), "linked") is None
+    (root / "gen/b.ts").symlink_to(root / "gen/a.ts")
+    assert generated_key(str(root), "gen") is None

@@ -130,14 +130,20 @@ def ruled(
     return told(context, check, outcome)
 
 
-def policed(language: Language, context: Context, _: Sequence[str]) -> Verdict:
+def checked_policy(
+    context: Context,
+    language: Language,
+    paths: Sequence[str],
+    resolved: Sequence[str] = (),
+) -> Verdict:
     taken = context.snapshot
     ignored = project_ignored(taken) if taken else ()
     arguments = FrozenList((
         language,
         Path(context.standards).as_posix(),
+        *resolved,
         *(f"--ignored={path}" for path in ignored),
-        *listed(taken, ("*",)),
+        *paths,
     ))
     return ruled(
         context,
@@ -146,6 +152,10 @@ def policed(language: Language, context: Context, _: Sequence[str]) -> Verdict:
         arguments,
         Inputs(cwd=context.project),
     )
+
+
+def policed(language: Language, context: Context, _: Sequence[str]) -> Verdict:
+    return checked_policy(context, language, listed(context.snapshot, ("*",)))
 
 
 def exceptions(language: Language) -> Unit:

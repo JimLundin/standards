@@ -33,7 +33,7 @@ from tests.helpers import (
 )
 from tests.test_runner import FakeGate
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context
+lazy from checks.plan.declaration import Context, Gate
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
@@ -147,12 +147,17 @@ def test_a_language_outside_the_three_is_rejected(
     assert "language" in rejected(capsys)
 
 
+def undeclared(monkeypatch: pytest.MonkeyPatch) -> None:
+    at_pins(monkeypatch)
+    monkeypatch.setattr("checks.cli.GATES", FrozenOrderedDict[str, Gate]())
+
+
 def test_a_revision_that_resolves_is_accepted(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    at_pins(monkeypatch)
+    undeclared(monkeypatch)
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
     assert gate(("typescript", "--duplication-base=HEAD")) == 2
@@ -179,7 +184,7 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
     environment: Mapping[str, str],
     refusal: str,
 ) -> None:
-    at_pins(monkeypatch)
+    undeclared(monkeypatch)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     assert gate(("typescript", *argv)) == 2

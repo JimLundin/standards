@@ -14,7 +14,7 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.shell_data import unit_records
 from checks.base.values import required
-from checks.gates import python, rust
+from checks.gates import python, rust, typescript
 from checks.plan.declaration import Context
 from checks.plan.selection import Passes, Project, Selection, plan
 from checks.plan.suites import SUITES as SUITES_FILE
@@ -25,6 +25,7 @@ from checks.runtime import keying, notes, stream
 from checks.runtime.git import repository, worktree
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
 from tests.test_selection import keyed
+lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 
 MISSING = "no-such-tool-of-the-standards"
@@ -2009,17 +2010,25 @@ def gate_run(argv: Sequence[str], project: Path) -> Answer:
     return Answer(done.returncode, done.stdout)
 
 
-def bash_gate(project: Path, *arguments: str, tier: Tier = "commit") -> Answer:
+def bash_gate(
+    project: Path,
+    *arguments: str,
+    tier: Tier = "commit",
+    language: Language = "rust",
+) -> Answer:
     return gate_run(
-        (str(STANDARDS / "rust/check.sh"), tier, *arguments), project
+        (str(STANDARDS / language / "check.sh"), tier, *arguments), project
     )
 
 
 def python_gate(
-    project: Path, *arguments: str, tier: Tier = "commit"
+    project: Path,
+    *arguments: str,
+    tier: Tier = "commit",
+    language: Language = "rust",
 ) -> Answer:
     return gate_run(
-        (sys.executable, "-m", "checks", "gate", "rust", tier, *arguments),
+        (sys.executable, "-m", "checks", "gate", language, tier, *arguments),
         project,
     )
 
@@ -2295,3 +2304,158 @@ def test_the_rust_gate_keys_the_release_tests_of_libraries_as_the_bash_gate_does
     assert python_gate(project, "--verify-plan", tier="release") == (
         bash_gate(project, "--verify-plan", tier="release")
     )
+
+
+TYPESCRIPT_UNITS = FrozenOrderedSet((
+    "exceptions",
+    "workflows",
+    "doc-links",
+    "glossary",
+    "mode",
+    "format",
+    "types",
+    "duplication",
+    "volume",
+))
+
+
+def pinned_node() -> None:
+    node = which("node")
+    pin = required(pins_of((STANDARDS / "tools.env").read_text()), "NODE")
+    if (
+        node is None
+        or subprocess.check_output((node, "--version"), text=True).strip()
+        != f"v{pin}"
+    ):
+        pytest.skip("the pinned Node is not installed")
+
+
+def typescript_keys(
+    project: Path, logs: Path, tier: Tier = "commit"
+) -> FrozenOrderedDict[tuple[str, str], str]:
+    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+    run = keying.Run(
+        typescript.GATE,
+        Selection(tier, "verify-plan"),
+        str(project),
+        str(STANDARDS),
+        pins,
+        str(logs),
+    )
+    context = keying.context_of(run)
+    found = keying.keyed(run, keying.declared(run, context), context)
+    assert found.errors == ()
+    return found.keys
+
+
+def declared_plan(answer: Answer) -> tuple[str, JsonValue]:
+    plan = decode_json(answer.stdout, dict[str, JsonValue])
+    missing = plan.get("missing")
+    checks = plan.get("checks")
+    assert isinstance(missing, list)
+    assert isinstance(checks, list)
+    return (
+        json.dumps(plan.get("suites")),
+        [
+            *(
+                found
+                for found in missing
+                if isinstance(found, dict)
+                and found.get("unit") in TYPESCRIPT_UNITS
+            ),
+            *(check for check in checks if check in TYPESCRIPT_UNITS),
+        ],
+    )
+
+
+def same_plans(project: Path) -> tuple[str, JsonValue]:
+    bash, python = (
+        declared_plan(gate(project, "--verify-plan", language="typescript"))
+        for gate in (bash_gate, python_gate)
+    )
+    assert bash == python
+    return python
+
+
+@pytest.mark.parametrize(
+    "part", ["typescript", "typescript/oxlint-plugins", "typescript/measure"]
+)
+def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
+    tmp_path: Path, part: str
+) -> None:
+    pinned_node()
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / part
+    for tier in ("commit", "release"):
+        keys = typescript_keys(project, tmp_path, tier)
+        bash = bash_keys(project, tier, None, "typescript")
+        assert keys.items() <= bash.items()
+        assert (("volume", ".") in keys) == (tier == "release")
+    keys = typescript_keys(project, tmp_path)
+    scopes = (
+        (("format", "."), ("format", "core"))
+        if part == "typescript/measure"
+        else (("format", "."),)
+    )
+    assert FrozenList(keys) == (
+        ("exceptions", "."),
+        ("doc-links", "."),
+        ("glossary", "."),
+        ("mode", "."),
+        *scopes,
+        *((("types", "."),) if part != "typescript" else ()),
+    )
+    _ = same_plans(project)
+    ran = python_gate(
+        project, "--checks=doc-links,glossary", language="typescript"
+    )
+    assert ran.status == 0
+    assert (
+        bash_gate(project, "--checks=mode", language="typescript").status == 0
+    )
+    _ = same_plans(project)
+    repo = repository(str(project))
+    assert repo is not None
+    _ = notes.record(
+        repo,
+        (
+            (key, f"typescript {check} {scope}")
+            for (check, scope), key in keys.items()
+            if check in {"exceptions", "format", "types"}
+        ),
+    )
+    _, missing = same_plans(project)
+    assert missing == []
+    checked = (
+        "--checks=format,types" if part != "typescript" else "--checks=format"
+    )
+    bash, python = (
+        gate(project, checked, "--verify-plan", language="typescript")
+        for gate in (bash_gate, python_gate)
+    )
+    assert bash == python
+    assert python.status == 0
+
+
+def test_the_typescript_gate_keys_generated_inputs_as_the_bash_gate_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pinned_node()
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / "typescript/oxlint-plugins"
+    generated = project / "generated"
+    (generated / "nested").mkdir(parents=True)
+    _ = (generated / "b.d.ts").write_text("export type B = 1\n")
+    _ = (generated / "nested/a.d.ts").write_text("export type A = 1\n")
+    _ = (generated / "A.d.ts").write_text("export type Z = 1\n")
+    plain = typescript_keys(project, tmp_path)
+    monkeypatch.setenv("STANDARDS_TYPESCRIPT_GENERATED", "generated/")
+    keys = typescript_keys(project, tmp_path)
+    assert (
+        keys.items() <= bash_keys(project, "commit", None, "typescript").items()
+    )
+    assert keys != plain
