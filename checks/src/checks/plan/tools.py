@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
+from checks.base.schema import InvalidInputError
 from checks.base.values import required
 from checks.plan.results import at_least
 from checks.plan.units import pins_of
@@ -32,7 +32,7 @@ def decode_pins(text: str) -> Pins:
     versions = pins_of(text)
     if PYTHON not in versions:
         message = "tools.env pins no PYTHON; fix: add a PYTHON=version line"
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     return Pins(python=required(versions, PYTHON), versions=versions)
 
 

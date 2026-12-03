@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -15,6 +15,7 @@ from checks.rules.rust.cargo import (
     relative,
     workspace,
 )
+lazy from checks.base.schema import Records
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 COULD_NOT = r"could not (?:compile|document) `([^`]+)`"
@@ -52,6 +53,7 @@ REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
 class Evidence:
     log: str
     built_artifacts: str = ""
+    records: Records = field(default_factory=FrozenOrderedDict)
 
 
 def found(pattern: re.Pattern[str], text: str) -> FrozenList[str]:
@@ -100,7 +102,7 @@ def failed_or_unowned(
 
 
 def built_packages(
-    artifacts: str, packages: Sequence[Package], root: str
+    evidence: Evidence, packages: Sequence[Package], root: str
 ) -> FrozenOrderedSet[str]:
     manifests = FrozenOrderedDict(
         (f"{package.path}/Cargo.toml".removeprefix("/"), package.name)
@@ -108,7 +110,9 @@ def built_packages(
     )
     return FrozenOrderedSet(
         name
-        for artifact in cargo_records(artifacts.splitlines())
+        for artifact in cargo_records(
+            evidence.built_artifacts, evidence.records
+        )
         if isinstance(artifact, Artifact)
         if (name := manifests.get(relative(artifact.manifest_path, root)))
         is not None
@@ -128,8 +132,9 @@ def tests_failed(
 
 
 def failed_or_unreached(
-    check: str, plain: str, artifacts: str, metadata: CargoMetadata
+    check: str, evidence: Evidence, metadata: CargoMetadata
 ) -> FrozenOrderedSet[str] | None:
+    plain = ANSI.sub("", evidence.log)
     packages = workspace(metadata)
     if check in TESTS:
         return tests_failed(plain, packages)
@@ -142,7 +147,7 @@ def failed_or_unreached(
     failing = failed_or_unowned(plain, packages, root)
     if failing is None or check not in REACHED_ONLY_WHERE_BUILT:
         return failing
-    built = built_packages(artifacts, packages, root)
+    built = built_packages(evidence, packages, root)
 
     return failing | FrozenOrderedSet(
         package.name for package in packages if package.name not in built
@@ -158,9 +163,7 @@ def passed(
 ) -> FrozenList[str]:
     if status == "0":
         return FrozenList(selected)
-    failing = failed_or_unreached(
-        check, ANSI.sub("", evidence.log), evidence.built_artifacts, metadata
-    )
+    failing = failed_or_unreached(check, evidence, metadata)
 
     if failing is None or not any(name in failing for name in selected):
         return FrozenList()

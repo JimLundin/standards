@@ -11,7 +11,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError, decode_json
+from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
 from checks.gates import python, rust, typescript
 from checks.plan import verification
@@ -24,10 +24,18 @@ from checks.plan.arguments import (
 )
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.tools import due
-from checks.plan.verification import projected
+from checks.plan.verification import VerificationPlan, projected
 from checks.rules.rust.target_cache import TARGET
-from checks.rules.typescript.tsgolint import Overlay, compiler_scope, overlay
+from checks.rules.typescript.tsgolint import (
+    HeadlessPayload,
+    MergedConfig,
+    Overlay,
+    ResolvedConfig,
+    compiler_scope,
+    overlay,
+)
 from checks.runtime import process
+from checks.runtime.decoder import decode_json
 from checks.runtime.keying import Run
 from checks.runtime.mtimes import record, restore
 from checks.runtime.pins import (
@@ -69,18 +77,21 @@ def overlaid(config: str, original: str) -> Overlay:
     found = read(FrozenList((config, original, scope.included, scope.resolved)))
     return Overlay(
         merged_path=config,
-        merged=required(found, config),
+        merged=decode_json(required(found, config), MergedConfig),
         original=required(found, original),
         included=required(found, scope.included),
-        resolved=required(found, scope.resolved),
+        resolved=decode_json(required(found, scope.resolved), ResolvedConfig),
         cwd=str(Path.cwd()),
     )
 
 
 def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     try:
-        outcome = overlay(overlaid(config, original), sys.stdin.read())
-    except DecodeError as error:
+        outcome = overlay(
+            overlaid(config, original),
+            decode_json(sys.stdin.read(), HeadlessPayload),
+        )
+    except InvalidInputError as error:
         _ = sys.stderr.write(f"{typescript.TSGOLINT}: {error}\n")
         return 1
     for payload in outcome.lines:
@@ -135,7 +146,7 @@ def based(parser: ArgumentParser, arguments: Arguments) -> Arguments:
 def gate_arguments(argv: Sequence[str]) -> Arguments:
     parser = gate_parser()
     parsed = vars(parser.parse_intermixed_args(argv))
-    flags = decode_json(json.dumps(parsed), Flags)
+    flags = valid(decode_json(json.dumps(parsed), Flags))
     if message := rejection(flags):
         parser.error(message)
     arguments = arguments_of(flags)
@@ -192,7 +203,7 @@ def gate(argv: Sequence[str]) -> int:
     home = standards()
     try:
         pins = read_pins(home)
-    except DecodeError as error:
+    except InvalidInputError as error:
         _ = sys.stderr.write(f"checks gate: {error}\n")
         return 2
     os.environ.update(UV_PYTHON=pins.python)
@@ -264,8 +275,10 @@ def parser() -> ArgumentParser:
 
 def verify_plan(status: str) -> int:
     try:
-        outcome = verification.github(status, sys.stdin.read())
-    except DecodeError as error:
+        outcome = verification.github(
+            status, decode_json(sys.stdin.read(), VerificationPlan)
+        )
+    except InvalidInputError as error:
         _ = sys.stdout.write(f"verify-plan: {error}\n")
         return 1
     _ = sys.stdout.buffer.write(
@@ -300,7 +313,7 @@ def dispatched(commanded: Commanded) -> int:
 def commanded_by(given: Sequence[str]) -> int:
     found = parser()
     parsed, unknown = found.parse_known_args(given)
-    commanded = decode_json(json.dumps(vars(parsed)), Commanded)
+    commanded = valid(decode_json(json.dumps(vars(parsed)), Commanded))
     if commanded.command == "gate":
         return gate((*unknown, *commanded.given))
     if unknown:

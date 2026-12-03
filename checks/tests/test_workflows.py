@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from checks.base.decoding import DecodeError
-from checks.base.exceptions import load
-from checks.rules.repository.workflows import actionlint_failed, run
-from tests.helpers import assert_findings_name_the_fix, entry
+from checks.base.schema import InvalidInputError
+from checks.rules.repository.workflows import actionlint_failed
+from tests.helpers import assert_findings_name_the_fix, entry, load
+from tests.texts import workflows_run as run
 
 FINDING = json.dumps({
     "message": 'context "runner" is not allowed here',
@@ -53,7 +53,7 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
 
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
-    with pytest.raises(DecodeError, match="ActionlintError in line"):
+    with pytest.raises(InvalidInputError, match="ActionlintError in line"):
         _ = run(malformed, load(None))
 
 

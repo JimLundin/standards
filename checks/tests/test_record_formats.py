@@ -2,9 +2,10 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.base.comments import parse
-from checks.rules.repository.policy import Policy, run
+from checks.rules.repository.policy import Policy
 from checks.rules.repository.record_formats import lines
 from tests.helpers import entry
+from tests.texts import policy_run as run
 
 
 @pytest.mark.parametrize(

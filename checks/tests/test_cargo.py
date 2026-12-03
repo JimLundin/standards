@@ -4,22 +4,22 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError
+from checks.base.schema import InvalidInputError
 from checks.rules.rust.cargo import (
     Artifact,
     Package,
     Resolved,
-    cargo_records,
     closure,
     dependencies,
     dependents,
     owned,
     owner,
     reach,
-    read_metadata,
     relative,
     workspace,
 )
+from checks.runtime.metadata import read_metadata
+from tests.texts import cargo_records
 
 ROOT = "C:\\work"
 
@@ -135,13 +135,13 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
 
 
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
-    with pytest.raises(DecodeError, match="packages"):
+    with pytest.raises(InvalidInputError, match="packages"):
         _ = read_metadata('{"packages":[{"name":42}]}')
 
 
 def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
-    with pytest.raises(DecodeError, match="manifest_path"):
+    with pytest.raises(InvalidInputError, match="manifest_path"):
         _ = tuple(cargo_records((line,)))
 
 
@@ -273,7 +273,7 @@ def test_metadata_without_dependencies_has_an_empty_graph() -> None:
 
 
 def test_a_resolved_node_without_its_package_is_rejected() -> None:
-    with pytest.raises(DecodeError, match="package entry"):
+    with pytest.raises(InvalidInputError, match="package entry"):
         _ = read_metadata(
             json.dumps({"packages": [], "resolve": {"nodes": [node("lost")]}})
         )

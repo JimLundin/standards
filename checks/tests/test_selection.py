@@ -29,8 +29,9 @@ from checks.plan.selection import (
     recordable,
     unchanged,
 )
-from checks.plan.suites import Suite, Suites, Trigger, load
-from tests.helpers import assert_lines_name_the_fix
+from checks.plan.suites import Suite, Suites, Trigger
+from tests.helpers import assert_lines_name_the_fix, tsconfig
+from tests.helpers import load_suites as load
 
 MEMBERS = FrozenList(("proto", "client", "app"))
 TRUE = Command(FrozenList(("true",)))
@@ -771,7 +772,7 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         "",
         FrozenOrderedDict(),
         None,
-        "",
+        tsconfig(""),
     )
     declared = (unit("format"), unit("lint"))
     keys_found = derive(

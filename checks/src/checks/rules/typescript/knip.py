@@ -9,13 +9,6 @@ lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import (
-    DecodeError,
-    JsonValue,
-    decode_json,
-    decode_jsonc,
-    validate,
-)
 from checks.base.exceptions import (
     EXCEPTIONS,
     UNUSED,
@@ -25,8 +18,21 @@ from checks.base.exceptions import (
 )
 from checks.base.package_json import (
     MANIFEST,
+    PACKAGE_MANIFEST,
     PackageManifest,
     load_package_json,
+)
+from checks.base.schema import (
+    JSON_TABLE,
+    JSONC_TABLE,
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+    recorded,
+    sought,
 )
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, required
@@ -88,24 +94,44 @@ class Config:
     fields: KnipFields
 
 
-def validated_fields(source: Mapping[str, JsonValue]) -> KnipFields:
-    _ = validate(source, KnipFields)
-    return cast("KnipFields", source)
+KNIP_FIELDS: Schema[KnipFields] = Schema("KnipFields", "data")
 
 
-def config_of(texts: Mapping[str, str]) -> Config:
+def written_as(path: str) -> Schema[dict[str, JsonValue]]:
+    return JSONC_TABLE if path.endswith(".jsonc") else JSON_TABLE
+
+
+def config_wanted(
+    texts: Mapping[str, str], records: Records
+) -> FrozenList[Wanted]:
+    path = next((path for path in CONFIGS if path in texts), None)
+    if path is None:
+        return FrozenList()
+    source = required(texts, path)
+    table = Wanted(written_as(path), source)
+    raw = records.get(table, Malformed(""))
+    if isinstance(raw, Malformed):
+        return FrozenList((table,))
+    return FrozenList((table, Wanted(KNIP_FIELDS, json.dumps(raw))))
+
+
+def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
+    return config_wanted(texts, records) + sought(
+        PACKAGE_MANIFEST, texts.get(MANIFEST)
+    )
+
+
+def fields_of(raw: Mapping[str, JsonValue]) -> KnipFields:
+    return cast("KnipFields", raw)
+
+
+def config_of(texts: Mapping[str, str], records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
         return Config(next(iter(CONFIGS)), KnipFields())
-    source = required(texts, path)
-    decode = decode_jsonc if path.endswith(".jsonc") else decode_json
-    try:
-        raw = decode(source, dict[str, JsonValue])
-        fields = validated_fields(raw)
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
-    return Config(path, fields)
+    raw = accepted(records, written_as(path), required(texts, path), path)
+    _ = accepted(records, KNIP_FIELDS, json.dumps(raw), path)
+    return Config(path, fields_of(raw))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -256,9 +282,9 @@ def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
 
 
 def tests_config(
-    texts: Mapping[str, str], exceptions: Exceptions
+    texts: Mapping[str, str], exceptions: Exceptions, records: Records
 ) -> Mapping[str, JsonValue]:
-    config = ignored(config_of(texts), exceptions)
+    config = ignored(config_of(texts, records), exceptions)
     items = named_items(exceptions)
     if not items:
         return config
@@ -305,9 +331,9 @@ def declared_entries(
 
 
 def production_config(
-    texts: Mapping[str, str], exceptions: Exceptions
+    texts: Mapping[str, str], exceptions: Exceptions, records: Records
 ) -> Mapping[str, JsonValue]:
-    config = config_of(texts)
+    config = config_of(texts, records)
     return {
         **{
             key: value
@@ -316,7 +342,10 @@ def production_config(
         },
         WORKSPACES: with_names(
             declared_entries(
-                config.fields, load_package_json(texts.get(MANIFEST))
+                config.fields,
+                load_package_json(
+                    recorded(records, PACKAGE_MANIFEST, texts.get(MANIFEST))
+                ),
             ),
             named_items(exceptions),
         ),
@@ -356,12 +385,17 @@ class KnipSetup:
 
 
 def run(
-    setup: KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
+    setup: KnipSetup,
+    texts: Mapping[str, str],
+    exceptions: Exceptions,
+    records: Records,
 ) -> Outcome:
     audit = setup.audit
     written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
     config = required(CONFIGURED, setup.mode)(
-        texts, Exceptions(FrozenList(), FrozenList()) if audit else exceptions
+        texts,
+        Exceptions(FrozenList(), FrozenList()) if audit else exceptions,
+        records,
     )
     if setup.fallback is not None:
         config = with_fallback_stryker(config, setup.fallback)

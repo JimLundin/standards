@@ -3,10 +3,9 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.base.decoding import DecodeError
-from checks.base.exceptions import load
-from checks.rules.python.slop import run
-from tests.helpers import entry
+from checks.base.schema import InvalidInputError
+from tests.helpers import entry, load
+from tests.texts import slop_run as run
 lazy from checks.base.values import Outcome
 
 SENTINEL = "sentinel-fallback-function"
@@ -129,7 +128,7 @@ def test_a_malformed_record_reports_its_line_and_field(
 ) -> None:
     location = f" in {field}" if field else ""
     message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
-    with pytest.raises(DecodeError, match=message):
+    with pytest.raises(InvalidInputError, match=message):
         _ = scanned(finding("src/a.py", 0), line)
 
 

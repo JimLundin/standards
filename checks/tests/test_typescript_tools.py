@@ -6,7 +6,6 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.base.decoding import decode_json
 from checks.base.values import required
 from checks.cli import gate
 from checks.gates.typescript import (
@@ -26,7 +25,7 @@ from checks.rules.typescript.tool_lock import (
     lock_mismatch,
 )
 from checks.runtime.cache import cache_root
-from tests.helpers import STANDARDS, assert_names_the_fix
+from tests.helpers import STANDARDS, assert_names_the_fix, decode_json
 from tests.test_gate import ERROR_PLAN, at_pins
 from tests.test_shared import write
 

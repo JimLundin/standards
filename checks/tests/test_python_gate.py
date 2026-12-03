@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.decoding import JsonValue, decode_json
+from checks.base.schema import JsonValue
 from checks.base.values import Finding, required
 from checks.cli import GATES
 from checks.gates.python import GATE, NO_FORK, NO_LOCK, NO_UV, units
@@ -13,7 +13,7 @@ from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
 from checks.runtime.git import worktree
-from tests.helpers import STANDARDS, entry
+from tests.helpers import STANDARDS, decode_json, entry
 from tests.test_shared import repository, write
 lazy from checks.plan.declaration import Unit
 

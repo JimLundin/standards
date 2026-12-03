@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import decode_json
 from checks.base.exceptions import MUTATION, Exceptions
+from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, normalized
 from checks.rules.typescript.typescript_layers import Layer, Mapped
@@ -36,29 +36,33 @@ class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(source: str, cwd: str) -> FrozenOrderedSet[str]:
+def mutation_scope(
+    scope: Sequence[str] | Malformed, cwd: str
+) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         normalized(path).removeprefix(f"{normalized(cwd)}/")
-        for path in decode_json(source, list[str])
+        for path in valid(scope)
     )
 
 
 @dataclass(frozen=True, slots=True)
 class MutationRun:
-    report: str
-    scope: str
+    report: MutationReport | Malformed
+    scope: Sequence[str] | Malformed
     cwd: str
-    layer_maps: FrozenList[str] = field(default_factory=FrozenList)
+    layer_maps: FrozenList[Sequence[Mapped] | Malformed] = field(
+        default_factory=FrozenList
+    )
     files: FrozenList[str] = field(default_factory=FrozenList)
 
 
 def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
-    files = decode_json(ran.report, MutationReport).files
+    files = valid(ran.report).files
     checked = mutation_scope(ran.scope, ran.cwd)
     candidates = ran.files + FrozenList(
         item.get("path")
         for layer_map in ran.layer_maps
-        for item in decode_json(layer_map, list[Mapped])
+        for item in valid(layer_map)
         if item.get("layer") == Layer.CORE
     )
     unchecked = FrozenList(

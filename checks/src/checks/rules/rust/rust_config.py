@@ -1,7 +1,7 @@
 from typing import Literal, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.decoding import TomlValue, decode_toml
+from checks.base.schema import Malformed, Schema, TomlValue, valid
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
@@ -64,8 +64,14 @@ class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
 
 
-def cargo_lints(source: str | None) -> CargoLints:
-    manifest = decode_toml(source or "", CargoManifest)
+CARGO_MANIFEST: Schema[CargoManifest] = Schema("CargoManifest", "toml")
+CARGO_CONFIG: Schema[CargoConfig] = Schema("CargoConfig", "toml")
+NEXTEST_CONFIG: Schema[NextestConfig] = Schema("NextestConfig", "toml")
+MUTANTS_CONFIG: Schema[MutantsConfig] = Schema("MutantsConfig", "toml")
+
+
+def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
+    manifest = valid(document)
     package = manifest.get("lints", CargoLints())
     workspace = manifest.get("workspace", CargoWorkspace())
     if package and not package.get("workspace", False):
@@ -73,8 +79,8 @@ def cargo_lints(source: str | None) -> CargoLints:
     return workspace.get("lints", CargoLints())
 
 
-def proptest_cases(source: str | None) -> int | None:
-    config = decode_toml(source or "", CargoConfig)
+def proptest_cases(document: CargoConfig | Malformed) -> int | None:
+    config = valid(document)
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
     value = setting.get("value") if isinstance(setting, dict) else setting
@@ -89,8 +95,8 @@ def proptest_cases(source: str | None) -> int | None:
     raise ValueError(msg)
 
 
-def nextest_retries(source: str | None) -> bool:
-    config = decode_toml(source or "", NextestConfig)
+def nextest_retries(document: NextestConfig | Malformed) -> bool:
+    config = valid(document)
     return "retries" in config or any(
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))

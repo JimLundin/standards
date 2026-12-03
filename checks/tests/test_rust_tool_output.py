@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
 
-from checks.base.decoding import decode_json
 from checks.base.values import Finding
 from checks.rules.rust.cargo import (
     CompilerMessage,
@@ -17,11 +16,12 @@ from checks.rules.rust.tool_output import (
     REPORTED,
     clippy_finding,
     clippy_findings,
-    compiler_messages,
     primary,
     rendered_messages,
     tally,
 )
+from tests.helpers import decode_json
+from tests.texts import compiler_messages
 
 ROOT = "/work"
 MAIN = "/work/app/src/main.rs"

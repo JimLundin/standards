@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, TypedDict
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.comments import node_text, typescript_syntax
-from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import TYPESCRIPT_PURITY, Exceptions
-from checks.base.package_json import MANIFEST, load_package_json
+from checks.base.package_json import MANIFEST, Manifests, load_package_json
+from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
 
@@ -138,9 +138,9 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
+def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
     path = manifest(folder)
-    data = load_package_json(texts.get(path), path=path)
+    data = load_package_json(manifests.get(path), path=path)
     standards = data.get("standards") or {}
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
@@ -151,16 +151,17 @@ def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
     )
 
 
-def nearest(file: str, texts: Mapping[str, str]) -> str:
+def nearest(file: str, manifests: Manifests) -> str:
     return next(
-        (folder for folder in folders(file) if manifest(folder) in texts), ""
+        (folder for folder in folders(file) if manifest(folder) in manifests),
+        "",
     )
 
 
-def placed(files: Sequence[str], texts: Mapping[str, str]) -> Placed:
+def placed(files: Sequence[str], manifests: Manifests) -> Placed:
     found = Placed(FrozenList(), FrozenOrderedSet())
     for file in files:
-        match package_at(texts, nearest(file, texts)):
+        match package_at(manifests, nearest(file, manifests)):
             case Package() as package:
                 placements = (*found.placements, Placement(file, package))
                 found = replace(found, placements=FrozenList(placements))
@@ -216,7 +217,7 @@ def code(files: Sequence[str]) -> FrozenList[str]:
 
 
 def run(
-    files: Sequence[str], manifests: Mapping[str, str], *, ui: bool = False
+    files: Sequence[str], manifests: Manifests, *, ui: bool = False
 ) -> Outcome:
     found = placed(files, manifests)
     if issues := layer_issues(found.unknown):
@@ -240,12 +241,10 @@ def run(
     return listing((json.dumps(items),))
 
 
-def outer_files(source: str, path: str) -> FrozenList[str]:
-    try:
-        items = decode_json(source, list[Mapped])
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+def outer_files(
+    layer_map: Sequence[Mapped] | Malformed, path: str
+) -> FrozenList[str]:
+    items = valid(layer_map, path)
     return FrozenList(
         item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
     )

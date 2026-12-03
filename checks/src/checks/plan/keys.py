@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -10,7 +10,9 @@ from checks.plan import units
 from checks.plan.declaration import Verdict
 from checks.plan.selection import SUITE
 from checks.plan.suites import active, line
+lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Snapshot
+lazy from checks.base.schema import JsonValue, Malformed
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan.declaration import Context, Unit
 lazy from checks.plan.results import Tier
@@ -29,8 +31,8 @@ class Facts:
     toolchain: str
     generated: str
     packages: FrozenOrderedDict[str, str]
-    exceptions: str | None
-    config: str | None
+    exceptions: ExceptionDocument | Malformed | None
+    config: Mapping[str, JsonValue] | Malformed | None
 
 
 @dataclass(frozen=True, slots=True)

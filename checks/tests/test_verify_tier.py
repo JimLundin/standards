@@ -8,10 +8,11 @@ lazy from pathlib import Path
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_yaml
+from checks.base.schema import valid
 from checks.base.values import required
 from checks.plan.declaration import Command
 from checks.plan.units import pins_of
+from checks.runtime.decoder import decode_yaml
 from checks.runtime.git import git
 from checks.runtime.process import inherited, logged
 from tests.helpers import STANDARDS
@@ -94,7 +95,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def steps() -> FrozenList[Step]:
     text = (ACTION / "action.yml").read_text(encoding="utf-8")
-    runs = decode_yaml(text, Action).get("runs")
+    runs = valid(decode_yaml(text, Action)).get("runs")
     return FrozenList(runs.get("steps"))
 
 

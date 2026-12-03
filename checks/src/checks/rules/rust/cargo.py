@@ -5,7 +5,17 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.schema import (
+    InvalidInputError,
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+    decoded,
+    valid,
+)
 from checks.base.values import normalized
 
 LAYERS = FrozenOrderedSet(("core", "shell"))
@@ -219,12 +229,13 @@ def package_for(
             return package
 
 
-def read_metadata(source: str | None) -> CargoMetadata:
-    payload = (
-        decode_json(source, MetadataPayload)
-        if source is not None
-        else MetadataPayload()
+def metadata_of(document: MetadataPayload | Malformed | None) -> CargoMetadata:
+    return metadata_from(
+        valid(document) if document is not None else MetadataPayload()
     )
+
+
+def metadata_from(payload: MetadataPayload) -> CargoMetadata:
     return CargoMetadata(
         payload.workspace_root,
         payload.target_directory,
@@ -270,7 +281,7 @@ def is_library(target: Target) -> bool:
     return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-class IncompleteMetadataError(DecodeError):
+class IncompleteMetadataError(InvalidInputError):
     def __init__(self, package: str, field: str) -> None:
         super().__init__(f"Cargo metadata for {package} needs {field}")
 
@@ -368,19 +379,43 @@ class CompilerMessage:
     message: Diagnostic
 
 
-def cargo_records(lines: Sequence[str]) -> Iterator[Artifact | CompilerMessage]:
-    for line in lines:
+CARGO_RECORD: Schema[CargoRecord] = Schema("CargoRecord")
+ARTIFACT: Schema[Artifact] = Schema("Artifact")
+COMPILER_MESSAGE: Schema[CompilerMessage] = Schema("CompilerMessage")
+DETAILED: FrozenOrderedDict[str, Schema[object]] = FrozenOrderedDict({
+    "compiler-artifact": ARTIFACT,
+    "compiler-message": COMPILER_MESSAGE,
+})
+
+
+def cargo_wanted(text: str, records: Records) -> FrozenList[Wanted]:
+    reasons = FrozenList(
+        Wanted(CARGO_RECORD, line)
+        for line in text.splitlines()
+        if line.lstrip().startswith("{")
+    )
+    return reasons + FrozenList(
+        Wanted(schema, wanted.text)
+        for wanted in reasons
+        if isinstance(record := records.get(wanted), CargoRecord)
+        and (schema := DETAILED.get(record.reason)) is not None
+    )
+
+
+def cargo_records(
+    text: str, records: Records
+) -> Iterator[Artifact | CompilerMessage]:
+    for line in text.splitlines():
         if not line.lstrip().startswith("{"):
             continue
-        try:
-            reason = decode_json(line, CargoRecord).reason
-        except DecodeError:
+        record = decoded(records, CARGO_RECORD, line)
+        if isinstance(record, Malformed):
             continue
-        match reason:
+        match record.reason:
             case "compiler-artifact":
-                yield decode_json(line, Artifact)
+                yield accepted(records, ARTIFACT, line)
             case "compiler-message":
-                yield decode_json(line, CompilerMessage)
+                yield accepted(records, COMPILER_MESSAGE, line)
             case _:
                 pass
 

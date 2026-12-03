@@ -7,6 +7,7 @@ from checks.base.stale import Finding, stale_issues
 from checks.base.values import summarized
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import Failure, Reached, records
+lazy from checks.base.schema import Records
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,8 +35,8 @@ def judged(items: Sequence[Record]) -> FrozenList[Reached | Failure]:
     )
 
 
-def run(measures: str, exceptions: Exceptions) -> Outcome:
-    items = judged(records(measures))
+def run(measures: str, exceptions: Exceptions, known: Records) -> Outcome:
+    items = judged(records(measures, known))
     stale = stale_issues(
         FrozenList(entry for entry in exceptions.entries if entry.rule == API),
         FrozenList(

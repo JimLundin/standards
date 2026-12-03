@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import within
-from checks.rules.python.pyproject import load_pyproject
+from checks.rules.python.pyproject import Pyproject, load_pyproject
 from checks.rules.python.python_source import (
     Finding,
     Source,
@@ -16,6 +16,7 @@ from checks.rules.python.python_source import (
     source,
     unquoted,
 )
+lazy from checks.base.schema import Malformed
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -119,7 +120,7 @@ ONLY_DATA = (
 )
 
 
-def core_modules(pyproject: str | None) -> FrozenList[str]:
+def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
         f"{container}.{found.group()}"
@@ -318,7 +319,9 @@ def check(
 
 
 def run(
-    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+    pyproject: Pyproject | Malformed | None,
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
 ) -> Outcome:
     cores = core_modules(pyproject)
     trees = FrozenOrderedDict(

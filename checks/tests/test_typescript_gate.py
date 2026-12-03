@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import JsonValue, decode_json
+from checks.base.schema import JsonValue
 from checks.base.values import Finding, required
 from checks.cli import GATES
 from checks.gates.shared import MEASURED
@@ -28,7 +28,7 @@ from checks.plan.units import pins_of
 from checks.rules.repository import rust_shell
 from checks.runtime.git import worktree
 from checks.runtime.process import script
-from tests.helpers import STANDARDS, assert_names_the_fix, entry
+from tests.helpers import STANDARDS, assert_names_the_fix, decode_json, entry
 from tests.test_shared import repository, write
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit

@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.markup import XmlElement
+from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome
 from checks.rules.python.tool_output import (
     failed_case,
@@ -16,9 +16,8 @@ from checks.rules.python.tool_output import (
     lint_outcome,
     reported,
     ruff_finding,
-    ruff_findings,
-    type_findings,
 )
+from tests.texts import ruff_findings, type_findings
 
 ROOT = "/work"
 FOUND = Finding("E501", "line too long", "a.py", 3)
@@ -70,7 +69,7 @@ def test_ruff_findings_decode_the_json_report() -> None:
     ])
     assert ruff_findings(report, ROOT) == (FOUND,)
     assert ruff_findings("[]", ROOT) == ()
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = ruff_findings("{}", ROOT)
 
 
@@ -137,7 +136,7 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
 
 @pytest.mark.parametrize("report", ["[]", "{}", '{"generalDiagnostics": {}}'])
 def test_type_findings_refuse_a_report_of_another_shape(report: str) -> None:
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = type_findings(report, ROOT)
 
 

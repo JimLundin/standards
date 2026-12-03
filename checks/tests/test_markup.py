@@ -1,8 +1,8 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.markup import XmlElement
+from checks.base.schema import InvalidInputError
 from checks.runtime.markup import decode_xml
 
 
@@ -39,5 +39,5 @@ EXPANDING_ENTITIES = "".join((
 def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str
 ) -> None:
-    with pytest.raises(DecodeError, match=error):
+    with pytest.raises(InvalidInputError, match=error):
         _ = decode_xml(text)

@@ -5,8 +5,8 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import SLOP, Exceptions
+from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, posix
 from checks.rules.python.python_source import (
@@ -48,12 +48,10 @@ class Match:
     min_file_count: int
 
 
-def parse_match(line: str, number: int) -> Match:
-    try:
-        record = decode_json(line, AstGrepRecord)
-    except DecodeError as error:
-        message = f"ast-grep line {number}: {error}"
-        raise DecodeError(message) from None
+AST_GREP_RECORD: Schema[AstGrepRecord] = Schema("AstGrepRecord")
+
+
+def parse_match(record: AstGrepRecord) -> Match:
     start = record.get("range").start
     finding = Finding(
         start.line + 1,
@@ -69,11 +67,26 @@ def parse_match(line: str, number: int) -> Match:
     )
 
 
-def matches(stdin: str) -> FrozenList[Match]:
+def numbered(stdin: str) -> FrozenList[tuple[int, str]]:
     return FrozenList(
-        parse_match(line, number)
+        (number, line)
         for number, line in enumerate(stdin.splitlines(), 1)
         if line.strip()
+    )
+
+
+def wanted(report: str) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(AST_GREP_RECORD, line) for _, line in numbered(report)
+    )
+
+
+def matches(stdin: str, records: Records) -> FrozenList[Match]:
+    return FrozenList(
+        parse_match(
+            accepted(records, AST_GREP_RECORD, line, f"ast-grep line {number}")
+        )
+        for number, line in numbered(stdin)
     )
 
 
@@ -96,8 +109,10 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
-def run(report: str, files: Sequence[str], exceptions: Exceptions) -> Outcome:
-    found = at_threshold(matches(report))
+def run(
+    report: str, files: Sequence[str], exceptions: Exceptions, records: Records
+) -> Outcome:
+    found = at_threshold(matches(report, records))
     evidence = FrozenList(
         ExceptionFinding(match.path, match.finding.key()) for match in found
     )

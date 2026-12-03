@@ -1,6 +1,7 @@
 from ordered.types import FrozenList
 
-from checks.rules.repository.policy import Policy, run
+from checks.rules.repository.policy import Policy
+from tests.texts import policy_run as run
 
 
 def test_direct_adapters_require_a_declared_schema() -> None:

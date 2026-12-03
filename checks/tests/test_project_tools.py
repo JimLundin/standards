@@ -1,8 +1,9 @@
 import sys
 lazy from pathlib import Path
 
-from checks.rules.rust.cargo import read_metadata, workspace
+from checks.rules.rust.cargo import workspace
 from checks.runtime.git import git
+from checks.runtime.metadata import read_metadata
 from checks.runtime.process import run
 
 

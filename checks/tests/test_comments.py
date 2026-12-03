@@ -2,9 +2,10 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.comments import Comment, comments, is_source, sources
-from checks.base.exceptions import Issue, load
+from checks.base.exceptions import Issue
 from checks.base.values import required
 from checks.rules.repository.suppressions import suppressions
+from tests.helpers import load
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:

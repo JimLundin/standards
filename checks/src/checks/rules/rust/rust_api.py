@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -15,8 +16,12 @@ from checks.rules.rust.rustdoc import (
     TraitBound,
     TraitObject,
     UnsupportedFormat,
+    crate_wanted,
     read_crate,
 )
+
+if TYPE_CHECKING:
+    from checks.base.schema import Records, Wanted
 
 ALLOWED = FrozenOrderedSet((
     "core::borrow::Borrow",
@@ -101,13 +106,26 @@ def documents(
     )
 
 
+def wanted(
+    documented: Sequence[str | None], records: Records
+) -> FrozenList[Wanted]:
+    return FrozenList(
+        found
+        for document in documented
+        for found in crate_wanted(document, records)
+    )
+
+
 def run(
     documented: Sequence[str | None],
     exceptions: Exceptions,
+    records: Records,
     *,
     completed: bool = False,
 ) -> Outcome:
-    crates = FrozenList(read_crate(document) for document in documented)
+    crates = FrozenList(
+        read_crate(document, records) for document in documented
+    )
     findings = FrozenOrderedSet(
         finding for crate in crates for finding in crate_findings(crate)
     )

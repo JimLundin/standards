@@ -4,7 +4,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import closed_record
+from checks.base.schema import closed_record
 lazy from checks.base.sides import Language
 lazy from checks.base.values import Finding
 

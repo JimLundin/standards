@@ -4,15 +4,20 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError
-from checks.base.exceptions import load
+from checks.base.schema import InvalidInputError
 from checks.base.values import required
-from checks.rules.repository import rust_shell
 from checks.rules.typescript import typescript_mutation, typescript_stale
-from checks.rules.typescript.typescript_mutation import MutationRun
-from checks.rules.typescript.typescript_stale import Audit, LintAudit
-from tests.helpers import entry, excepted
+from tests.helpers import entry, excepted, load
+from tests.texts import (
+    audit,
+    lint_audit,
+    mutation_run,
+    stale_knip,
+    typescript_run,
+    typescript_share_run,
+)
 lazy from checks.base.values import Outcome
+lazy from checks.rules.typescript.typescript_stale import LintAudit
 
 PATH = "src/a.ts"
 GLOB = "src/*.ts"
@@ -24,9 +29,9 @@ IMPORT_FILES = "import-files"
 
 
 def audited(texts: Mapping[str, str], *, imports: bool) -> LintAudit:
-    return LintAudit(
-        Audit(required(texts, MAIN), required(texts, MAIN_FILES)),
-        Audit(required(texts, IMPORTS), required(texts, IMPORT_FILES))
+    return lint_audit(
+        audit(required(texts, MAIN), required(texts, MAIN_FILES)),
+        audit(required(texts, IMPORTS), required(texts, IMPORT_FILES))
         if imports
         else None,
         texts.get("rules.json"),
@@ -41,11 +46,11 @@ def linted(
 
 
 def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
-    ran = MutationRun(
+    ran = mutation_run(
         required(texts, MAIN),
         required(texts, MAIN_FILES),
         cwd,
-        files=FrozenList((PATH,)),
+        FrozenList((PATH,)),
     )
     return typescript_mutation.mutation(ran, excepted(texts))
 
@@ -53,8 +58,8 @@ def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
 def shell(texts: Mapping[str, str]) -> tuple[Outcome, Outcome]:
     measures, exceptions = required(texts, MAIN), load(texts.get(EXCEPTIONS))
     return (
-        rust_shell.typescript_run(measures, exceptions),
-        rust_shell.typescript_share_run(measures, exceptions),
+        typescript_run(measures, exceptions),
+        typescript_share_run(measures, exceptions),
     )
 
 
@@ -106,7 +111,7 @@ def test_lint_audit_does_not_use_ignored_or_unparsed_files_as_evidence() -> (
 
 
 def test_an_incomplete_lint_report_fails_without_reporting_staleness() -> None:
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = linted(
             {
                 EXCEPTIONS: entry(PATH, "lint/eslint/no-debugger"),
@@ -126,8 +131,8 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
         }),
     }
     reports = (required(texts, MAIN), required(texts, IMPORTS))
-    assert typescript_stale.knip(reports, excepted(texts)).status == 0
-    stale = typescript_stale.knip(
+    assert stale_knip(reports, excepted(texts)).status == 0
+    stale = stale_knip(
         (required(texts, MAIN), required(texts, MAIN)), excepted(texts)
     )
     assert stale.status == 1
@@ -136,7 +141,7 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
         "exceptions.toml (src/a.ts, unused): matches no finding; fix: remove the entry",
         "Found 2 issues",
     )
-    assert typescript_stale.knip(reports, load("")).status == 0
+    assert stale_knip(reports, load("")).status == 0
 
 
 def test_surviving_mutants_keep_a_mutation_exception_live() -> None:

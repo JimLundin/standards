@@ -9,14 +9,15 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import Literal
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
 from checks.base.git_index import project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
+from checks.base.package_json import PackageManifest
+from checks.base.schema import InvalidInputError, Malformed, Records, valid
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, required
 from checks.gates.shared import (
@@ -60,11 +61,13 @@ from checks.plan.verdicts import (
 from checks.rules.repository import rust_shell
 from checks.rules.repository.policy import oxlint_validate
 from checks.rules.repository.tool_config import (
+    OxlintRead,
     OxlintSetup,
     StrykerSetup,
     oxlint_config,
     oxlint_inspected,
     oxlint_paths,
+    oxlint_wanted,
     stryker_config,
 )
 from checks.rules.typescript import (
@@ -77,13 +80,25 @@ from checks.rules.typescript import (
     typescript_entry,
     typescript_format,
     typescript_layers,
+    typescript_measure,
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript.reports import StrykerReport, VitestReport
 from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
+from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.tsgolint import merged
-from checks.rules.typescript.typescript_stale import Audit, LintAudit
+from checks.rules.typescript.typescript_config import OxlintInspection
+from checks.rules.typescript.typescript_layers import Mapped
+from checks.rules.typescript.typescript_stale import (
+    Audit,
+    KnipReport,
+    LintAudit,
+    LintReport,
+    LintRule,
+)
 from checks.runtime.cache import cache_root
+from checks.runtime.decoder import decode_json
 from checks.runtime.process import (
     appended,
     captured,
@@ -94,6 +109,7 @@ from checks.runtime.process import (
     script,
 )
 from checks.runtime.runner import log_of
+from checks.runtime.schemas import known, optional, staged
 lazy from checks.base.git_index import File
 lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
@@ -160,13 +176,13 @@ WITNESS = "tests.outside-program"
 WORKSPACE_CONFIGS = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
 PRUNED = FrozenOrderedSet((".git", "node_modules"))
 MEASURE_TOOLS = FrozenList(("TS_MEASURE",))
-MEASURES: FrozenOrderedDict[str, Callable[[str, Exceptions], Outcome]] = (
-    FrozenOrderedDict({
-        "api": typescript_api.run,
-        "shell": rust_shell.typescript_run,
-        "shell-share": rust_shell.typescript_share_run,
-    })
-)
+MEASURES: FrozenOrderedDict[
+    str, Callable[[str, Exceptions, Records], Outcome]
+] = FrozenOrderedDict({
+    "api": typescript_api.run,
+    "shell": rust_shell.typescript_run,
+    "shell-share": rust_shell.typescript_share_run,
+})
 ENTRY = "entry"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STRYKER_CONFIGS = FrozenList(
@@ -254,8 +270,10 @@ def unlocked(standards: str, pins: Mapping[str, str]) -> str | None:
         return f"{source} pins no {missing}; fix: add a {missing}=version line"
     lock = tools_source(standards) / LOCK
     try:
-        decoded = decode_json(lock.read_text(encoding="utf-8"), ToolsLock)
-    except (OSError, DecodeError) as error:
+        decoded = valid(
+            decode_json(lock.read_text(encoding="utf-8"), ToolsLock)
+        )
+    except (OSError, InvalidInputError) as error:
         return f"{lock}: {error}"
     mismatch = lock_mismatch(decoded, pins)
     fix = (
@@ -361,20 +379,27 @@ def format_inputs(context: Context) -> str | None:
     return units.digest((key, whole)) if key else whole
 
 
+def manifests_at(
+    root: str, paths: Iterable[str]
+) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
+    return FrozenOrderedDict(
+        (path, decode_json(text, PackageManifest))
+        for path, text in texts(root, paths).items()
+    )
+
+
 def manifests(
     context: Context, listing: Sequence[File]
-) -> FrozenOrderedDict[str, str]:
+) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
     if not any(
         file.path == PACKAGE and file.mode in REGULAR for file in listing
     ):
         return FrozenOrderedDict()
-    manifest = read(context.project, PACKAGE)
-    members = typescript_format.member_manifests(listing, manifest)
-    return FrozenOrderedDict(
-        (path, text)
-        for path in (PACKAGE, *members)
-        if (text := read(context.project, path)) is not None
+    manifest = optional(
+        decode_json, read(context.project, PACKAGE), PackageManifest
     )
+    members = typescript_format.member_manifests(listing, manifest)
+    return manifests_at(context.project, (PACKAGE, *members))
 
 
 def formatting(context: Context) -> units.Formatting:
@@ -383,10 +408,10 @@ def formatting(context: Context) -> units.Formatting:
         return units.Formatting()
     listing = files(project(taken))
     try:
-        texts = manifests(context, listing)
-    except DecodeError:
+        found = manifests(context, listing)
+    except InvalidInputError:
         return units.Formatting()
-    return units.format_inputs(listing, texts)
+    return units.format_inputs(listing, found)
 
 
 def prepared_tools(context: Context, check: str) -> Path | Verdict:
@@ -601,7 +626,10 @@ def rejected(context: Context, inspection: Path) -> Verdict:
         context,
         "exceptions",
         lambda: oxlint_validate(
-            read_or_empty(context.project, inspection.as_posix()),
+            decode_json(
+                read_or_empty(context.project, inspection.as_posix()),
+                OxlintInspection,
+            ),
             exceptions_at(context.project),
         ),
     )
@@ -683,7 +711,7 @@ def layered(
     context: Context, scripts: Sequence[str], *, ui: bool = False
 ) -> Outcome:
     code = typescript_layers.code(scripts)
-    found = texts(context.project, typescript_layers.manifests(code))
+    found = manifests_at(context.project, typescript_layers.manifests(code))
     return typescript_layers.run(code, found, ui=ui)
 
 
@@ -870,8 +898,13 @@ def configured_oxlint(
     context: Context, setup: OxlintSetup, *, audit: bool
 ) -> Outcome:
     found = texts(context.project, oxlint_paths(setup))
+    read = OxlintRead(
+        found,
+        manifests_at(context.project, typescript_layers.manifests(setup.files)),
+        known(oxlint_wanted(setup, found)),
+    )
     return oxlint_config(
-        setup, found, exceptions_at(context.project), audit=audit
+        setup, read, exceptions_at(context.project), audit=audit
     )
 
 
@@ -894,9 +927,12 @@ def oxlint_report(
     status = started(oxlint.reported(output, argv, env), NO_NODE)
     try:
         return tool_output.oxlint(
-            output.read_bytes().decode(errors="replace"), status
+            decode_json(
+                output.read_bytes().decode(errors="replace"), OxlintReport
+            ),
+            status,
         )
-    except DecodeError:
+    except InvalidInputError:
         shown(oxlint.context, oxlint.check, output)
         return FAILED
 
@@ -945,7 +981,10 @@ class AuditPaths:
 
 def audit_of(root: str, paths: tuple[str, str]) -> Audit:
     report, scope = paths
-    return Audit(read_or_empty(root, report), read_or_empty(root, scope))
+    return Audit(
+        decode_json(read_or_empty(root, report), LintReport),
+        read_or_empty(root, scope),
+    )
 
 
 def stale_lint(
@@ -955,7 +994,11 @@ def stale_lint(
     audit = LintAudit(
         audit_of(root, paths.main),
         audit_of(root, paths.imports) if paths.imports else None,
-        read(root, paths.rules) if paths.rules else None,
+        optional(
+            decode_json,
+            read(root, paths.rules) if paths.rules else None,
+            list[LintRule],
+        ),
     )
     return typescript_stale.lint(audit, scripts, exceptions_at(root))
 
@@ -1107,6 +1150,13 @@ def stryker_fallback(context: Context) -> FrozenList[str]:
     return FrozenList((STRYKER_FALLBACK,))
 
 
+def knip_written(setup: knip.KnipSetup, root: str) -> Outcome:
+    found = texts(root, knip.FILES)
+    return knip.run(
+        setup, found, exceptions_at(root), staged(partial(knip.wanted, found))
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Knip:
     context: Context
@@ -1122,11 +1172,7 @@ class Knip:
         root = self.context.project
         found = settled(
             applied(
-                self.context,
-                self.check,
-                lambda: knip.run(
-                    setup, texts(root, knip.FILES), exceptions_at(root)
-                ),
+                self.context, self.check, partial(knip_written, setup, root)
             )
         )
         (config,) = found.lines
@@ -1173,8 +1219,10 @@ class Knip:
         report = Path(self.context.logs, f"{name}.json")
         status = self.ran(report, mode, ("--reporter", "symbols", *flags))
         try:
-            found = tool_output.knip(report.read_text(encoding="utf-8"))
-        except DecodeError as error:
+            found = tool_output.knip(
+                decode_json(report.read_text(encoding="utf-8"), KnipJson)
+            )
+        except InvalidInputError as error:
             return undecoded(self.context, self.check, error)
         return Outcome(status=status, findings=found)
 
@@ -1199,7 +1247,10 @@ class Knip:
             self.check,
             lambda: typescript_stale.knip(
                 FrozenList(
-                    read_or_empty(root, report.as_posix()) for report in reports
+                    decode_json(
+                        read_or_empty(root, report.as_posix()), KnipReport
+                    )
+                    for report in reports
                 ),
                 exceptions_at(root),
             ),
@@ -1258,11 +1309,12 @@ def manifest_paths(context: Context) -> FrozenList[str]:
 def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
     root = context.project
     measures = read_or_empty(root, records.as_posix())
+    lines = known(typescript_measure.wanted(measures))
     if check == ENTRY:
         return typescript_entry.run(
-            measures, texts(root, manifest_paths(context))
+            measures, manifests_at(root, manifest_paths(context)), lines
         )
-    return required(MEASURES, check)(measures, exceptions_at(root))
+    return required(MEASURES, check)(measures, exceptions_at(root), lines)
 
 
 @stopping
@@ -1337,9 +1389,14 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     )
     try:
         found = reports.vitest_report(
-            read(context.project, report.as_posix()), root(context)
+            optional(
+                decode_json,
+                read(context.project, report.as_posix()),
+                VitestReport,
+            ),
+            root(context),
         )
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     return exited(status, NO_NODE, found)
 
@@ -1366,6 +1423,15 @@ def test_units(context: Context) -> FrozenList[Unit]:
     ))
 
 
+def layer_maps_at(
+    root: str, paths: Iterable[str]
+) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
+    return FrozenOrderedDict(
+        (path, decode_json(text, list[Mapped]))
+        for path, text in texts(root, paths).items()
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Stryker:
     context: Context
@@ -1380,7 +1446,10 @@ class Stryker:
             "mutation",
             lambda: stryker_config(
                 StrykerSetup(
-                    self.config, self.vitest, root, texts(root, (self.layers,))
+                    self.config,
+                    self.vitest,
+                    root,
+                    layer_maps_at(root, (self.layers,)),
                 ),
                 report,
                 exceptions_at(root),
@@ -1436,10 +1505,15 @@ class Stryker:
             "mutation",
             lambda: typescript_mutation.mutation(
                 typescript_mutation.MutationRun(
-                    read_or_empty(root, report.as_posix()),
-                    read_or_empty(root, scope.as_posix()),
+                    decode_json(
+                        read_or_empty(root, report.as_posix()),
+                        typescript_mutation.MutationReport,
+                    ),
+                    decode_json(
+                        read_or_empty(root, scope.as_posix()), list[str]
+                    ),
                     root,
-                    FrozenList(texts(root, (self.layers,)).values()),
+                    FrozenList(layer_maps_at(root, (self.layers,)).values()),
                 ),
                 exceptions_at(root),
             ),
@@ -1477,9 +1551,10 @@ def mutation_run(context: Context, layers: Path) -> Verdict:
     )
     try:
         found = reports.stryker(
-            report.read_text(encoding="utf-8"), root(context)
+            decode_json(report.read_text(encoding="utf-8"), StrykerReport),
+            root(context),
         )
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "mutation", error)
     return combined(
         context,

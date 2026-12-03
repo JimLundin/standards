@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.schema import InvalidInputError, JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
 
 
@@ -52,10 +52,10 @@ class ResolvedConfig(TypedDict):
 @dataclass(frozen=True, slots=True)
 class Overlay:
     merged_path: str
-    merged: str
+    merged: MergedConfig | Malformed
     original: str
     included: str
-    resolved: str
+    resolved: ResolvedConfig | Malformed
     cwd: str
 
 
@@ -71,7 +71,7 @@ def compiler_scope(included: str | None, resolved: str | None) -> Evidence:
     message = (
         "Compiler scope requires both the included files and resolved config"
     )
-    raise DecodeError(message)
+    raise InvalidInputError(message)
 
 
 def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
@@ -132,7 +132,7 @@ def overrides_for_root(
 
 
 def declared_roots(given: Overlay) -> FrozenList[str]:
-    config = decode_json(given.resolved, ResolvedConfig)
+    config = valid(given.resolved)
     directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
     return FrozenList(
         normalized(absolute(file, directory))
@@ -164,11 +164,11 @@ def scoped_payloads(
         yield {**payload, "configs": other}
 
 
-def overlay(given: Overlay, headless: str) -> Outcome:
-    config = decode_json(given.merged, MergedConfig)
+def overlay(given: Overlay, headless: HeadlessPayload | Malformed) -> Outcome:
+    config = valid(given.merged)
     project_config, standard_config = config.get("extends")
     project_config = normalized(project_config)
-    payload = decode_json(headless, HeadlessPayload)
+    payload = valid(headless)
 
     original_in_project_directory = (
         project_config.removesuffix(".json") + ".standards-original.json"

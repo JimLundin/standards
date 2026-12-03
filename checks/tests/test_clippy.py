@@ -2,8 +2,9 @@ from datetime import date
 
 import pytest
 
-from checks.base.decoding import DecodeError
-from checks.rules.rust.clippy import PLAIN, POINTERS, clippy_config, rendered
+from checks.base.schema import InvalidInputError
+from checks.rules.rust.clippy import PLAIN, POINTERS, rendered
+from tests.texts import clippy_config
 
 
 def merged(base: str, standard: str, *, core: bool) -> str:
@@ -67,5 +68,5 @@ def test_workspace_clippy_keeps_the_standard_bans_alongside_project_settings() -
     "setting", ['"serde_json::Value"', '[{ reason = "typed payloads" }]']
 )
 def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
-    with pytest.raises(DecodeError, match="disallowed-types"):
+    with pytest.raises(InvalidInputError, match="disallowed-types"):
         _ = clippy_config(f"disallowed-types = {setting}")

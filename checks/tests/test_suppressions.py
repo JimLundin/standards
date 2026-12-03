@@ -2,14 +2,14 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.comments import Attribute, parse, sources
-from checks.base.exceptions import Exceptions, Issue, load
+from checks.base.exceptions import Exceptions, Issue
 from checks.rules.repository.suppressions import (
     attribute_lints,
     markers,
     suppressions,
     used_attributes,
 )
-from tests.helpers import assert_each_names_the_fix
+from tests.helpers import assert_each_names_the_fix, load
 
 ALLOW = (
     " silences a lint; fix: change the code so the lint passes, or, if it"

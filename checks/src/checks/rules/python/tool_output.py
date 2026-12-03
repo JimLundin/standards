@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import JsonValue, decode_json, validate
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, relative
 lazy from checks.base.markup import XmlElement
 
@@ -49,11 +49,10 @@ def ruff_finding(root: str, found: RuffFinding) -> Finding:
     )
 
 
-def ruff_findings(report: str, root: str) -> FrozenList[Finding]:
-    return FrozenList(
-        ruff_finding(root, item)
-        for item in decode_json(report, list[RuffFinding])
-    )
+def ruff_findings(
+    report: Sequence[RuffFinding] | Malformed, root: str
+) -> FrozenList[Finding]:
+    return FrozenList(ruff_finding(root, item) for item in valid(report))
 
 
 def finding_line(finding: Finding) -> str:
@@ -92,12 +91,16 @@ def diagnosed(root: str, found: Diagnostic) -> Finding:
     )
 
 
-def type_findings(report: str, root: str) -> FrozenList[Finding]:
-    decoded = decode_json(report, Mapping[str, JsonValue])
-    diagnostics = validate(decoded.get(DIAGNOSTICS), list[Diagnostic])
+def diagnostics_of(report: Mapping[str, JsonValue] | Malformed) -> JsonValue:
+    return valid(report).get(DIAGNOSTICS)
+
+
+def type_findings(
+    diagnostics: Sequence[Diagnostic] | Malformed, root: str
+) -> FrozenList[Finding]:
     return FrozenList(
         diagnosed(root, item)
-        for item in diagnostics
+        for item in valid(diagnostics)
         if item.get("severity") in REPORTED
     )
 

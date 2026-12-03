@@ -3,7 +3,7 @@ from typing import TypedDict
 
 from pydantic import BaseModel, Field
 
-from checks.base.decoding import DecodeError, TomlValue, decode_toml
+from checks.base.schema import Malformed, Schema, TomlValue, valid
 
 
 class BannedApiEntry(TypedDict):
@@ -80,13 +80,12 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
+PYPROJECT: Schema[Pyproject] = Schema("Pyproject", "toml")
+
+
 def load_pyproject(
-    text: str | None, *, path: str = "pyproject.toml"
+    document: Pyproject | Malformed | None, *, path: str = "pyproject.toml"
 ) -> Pyproject:
-    if text is None:
+    if document is None:
         return Pyproject()
-    try:
-        return decode_toml(text, Pyproject)
-    except DecodeError as error:
-        msg = f"{path}: {error}"
-        raise DecodeError(msg) from error
+    return valid(document, path)

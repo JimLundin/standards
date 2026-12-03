@@ -5,7 +5,12 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, closed_record, decode_json
+from checks.base.schema import (
+    InvalidInputError,
+    Malformed,
+    closed_record,
+    valid,
+)
 from checks.base.values import Outcome
 from checks.plan.suites import NAME
 from checks.plan.units import SHA1_OBJECT_NAME_LENGTH
@@ -81,7 +86,7 @@ def valid_record(record: MissingPass) -> bool:
 def verify(status: Status, plan: VerificationPlan) -> VerificationPlan:
     if plan.status != status:
         message = "Verification plan disagrees with the process exit status"
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     missing = FrozenOrderedSet(record.unit for record in plan.missing)
     selected = FrozenOrderedSet((*plan.checks, *plan.suites))
     if (
@@ -93,7 +98,7 @@ def verify(status: Status, plan: VerificationPlan) -> VerificationPlan:
         message = (
             "Verification plan has an invalid missing pass or unit selection"
         )
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     return plan
 
 
@@ -107,11 +112,11 @@ def exit_status(value: str) -> Status:
             return "error"
         case _:
             message = f"Invalid verification exit status {value}"
-            raise DecodeError(message)
+            raise InvalidInputError(message)
 
 
-def github(code: str, stdin: str) -> Outcome:
-    plan = verify(exit_status(code), decode_json(stdin, VerificationPlan))
+def github(code: str, sent: VerificationPlan | Malformed) -> Outcome:
+    plan = verify(exit_status(code), valid(sent))
     return Outcome(
         FrozenList((
             f"missing={'true' if plan.status == 'missing' else 'false'}",

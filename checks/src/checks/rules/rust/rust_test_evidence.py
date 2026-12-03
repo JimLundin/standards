@@ -7,8 +7,8 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import JsonValue, decode_json
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import stale_issues
 from checks.base.values import Finding, Outcome, matches, posix, summarized
 from checks.rules.rust.attribution import ANSI
@@ -73,7 +73,9 @@ def no_retry_needed(
 
 
 def flaky_run(
-    log: str, listings: Mapping[str, str], exceptions: Exceptions
+    log: str,
+    listings: Mapping[str, NextestList | Malformed],
+    exceptions: Exceptions,
 ) -> Outcome:
     rows = FrozenList(NEXTTEST_STATUS.finditer(ANSI.sub("", log)))
     finished = FrozenOrderedSet(
@@ -87,7 +89,7 @@ def flaky_run(
     stale = FrozenOrderedSet(
         glob
         for glob, listing in listings.items()
-        if no_retry_needed(decode_json(listing, NextestList), finished, retried)
+        if no_retry_needed(valid(listing), finished, retried)
     )
     issues = stale_issues(
         FrozenList(
@@ -143,9 +145,9 @@ class MutationReport:
 
 @dataclass(frozen=True, slots=True)
 class MutantsRun:
-    mutants: str
-    outcomes: str | None = None
-    eligible: str | None = None
+    mutants: Sequence[Mutant] | Malformed
+    outcomes: MutationReport | Malformed | None = None
+    eligible: Sequence[Mutant] | Malformed | None = None
 
 
 def mutation_trials(
@@ -185,11 +187,9 @@ def mutant_finding(item: Mutant, rule: str) -> Finding:
 def mutation_run(
     ran: MutantsRun, unchecked: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    discovered = decode_json(ran.mutants, Sequence[Mutant])
+    discovered = valid(ran.mutants)
     report = (
-        decode_json(ran.outcomes, MutationReport)
-        if ran.outcomes is not None
-        else MutationReport(())
+        valid(ran.outcomes) if ran.outcomes is not None else MutationReport(())
     )
     trials = mutation_trials(discovered, report)
     if trials is None:
@@ -199,8 +199,7 @@ def mutation_run(
             ))
         )
     omitted = (
-        FrozenOrderedSet(decode_json(ran.eligible, Sequence[Mutant]))
-        - FrozenOrderedSet(discovered)
+        FrozenOrderedSet(valid(ran.eligible)) - FrozenOrderedSet(discovered)
         if ran.eligible is not None
         else FrozenOrderedSet()
     )

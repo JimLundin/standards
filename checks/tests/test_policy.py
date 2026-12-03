@@ -4,21 +4,21 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load
 from checks.base.values import Outcome, required
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
     Policy,
     paths,
-    run,
 )
 from tests.helpers import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
     entry,
     lines,
+    load,
 )
+from tests.texts import policy_run as run
 
 STD = "C:/standards"
 NEEDS = (

@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_json
 from checks.base.exceptions import MUTATION, Exceptions
+from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing
@@ -80,14 +80,14 @@ def mutant_result(line: str, paths: Mapping[str, str]) -> MutmutResult:
 class MutmutRun:
     results: str
     log: str
-    metadata: Mapping[str, str]
+    metadata: Mapping[str, MutmutMetadata | Malformed]
 
 
 def filter_mutmut(
     ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     metadata = FrozenOrderedDict(
-        (path, decode_json(data, MutmutMetadata).exit_code_by_key)
+        (path, valid(data).exit_code_by_key)
         for path in paths
         if (data := ran.metadata.get(mutant_metadata(path))) is not None
     )

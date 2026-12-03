@@ -3,16 +3,16 @@ from hashlib import sha256
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.git_index import Entry, Snapshot, project_entries
+from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.rules.typescript.generated import inside, listing_key
 from checks.rules.typescript.node_commands import NPX, stryker_argv, vitest_argv
-from checks.rules.typescript.reports import vitest_report
 from checks.rules.typescript.typescript_format import (
     config_flags,
     selected_paths,
 )
+from tests.texts import vitest_report
 
 PATHS = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))
 OWNERS = FrozenOrderedDict({"a.ts": ".", "web/b.ts": "web", "api/c.ts": "api"})
@@ -117,7 +117,7 @@ def test_a_missing_vitest_report_has_no_findings() -> None:
     assert vitest_report(report, "/root") == (
         Finding("vitest", "boom", "a.test.ts"),
     )
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = vitest_report("", "/root")
 
 

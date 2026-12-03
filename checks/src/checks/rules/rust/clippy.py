@@ -5,7 +5,7 @@ from typing import NotRequired, TypedDict
 import tomli_w
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import TomlValue, decode_toml
+from checks.base.schema import Malformed, Schema, TomlValue, valid
 
 POINTERS = FrozenList((
     "alloc::boxed::Box",
@@ -81,8 +81,11 @@ def ban(value: BanSetting) -> ClippyBan:
     )
 
 
-def clippy_config(source: str) -> ClippyConfig:
-    raw = decode_toml(source, ClippyPayload)
+CLIPPY: Schema[ClippyPayload] = Schema("ClippyPayload", "toml")
+
+
+def clippy_config(document: ClippyPayload | Malformed) -> ClippyConfig:
+    raw = valid(document)
     return ClippyConfig(
         FrozenList(map(ban, raw.get("disallowed-types", ()))),
         FrozenList(map(ban, raw.get("disallowed-methods", ()))),

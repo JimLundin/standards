@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Outcome
-from checks.rules.typescript import typescript_entry
+from tests.texts import entry_run
 
 SHELL = "packages/shell"
 UI = "packages/ui"
@@ -56,7 +56,7 @@ FUNCTION = json.dumps({
 
 
 def entered(*lines: str, packages: Mapping[str, str] = PACKAGES) -> Outcome:
-    return typescript_entry.run("\n".join(lines), packages)
+    return entry_run("\n".join(lines), packages)
 
 
 def test_one_run_main_and_one_provider_wrapped_root_per_ui_package_pass() -> (

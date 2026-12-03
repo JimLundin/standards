@@ -3,13 +3,14 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError
+from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
 from checks.rules.rust.cargo import (
     CargoPackage,
+    MetadataPayload,
     core_packages,
     manifest_of,
-    read_metadata,
+    metadata_of,
     relative,
     target_kinds,
 )
@@ -41,8 +42,8 @@ def layer_issues(
     )
 
 
-def run(metadata_text: str | None) -> Outcome:
-    metadata = read_metadata(metadata_text)
+def run(document: MetadataPayload | Malformed | None) -> Outcome:
+    metadata = metadata_of(document)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
@@ -65,12 +66,12 @@ class Layers:
     problem: str | None = None
 
 
-def layered(metadata_text: str | None) -> Layers:
-    if metadata_text is None:
+def layered(document: MetadataPayload | Malformed | None) -> Layers:
+    if document is None:
         return Layers(problem=UNLISTED)
     try:
-        outcome = run(metadata_text)
-    except DecodeError as error:
+        outcome = run(document)
+    except InvalidInputError as error:
         return Layers(problem=f"core-libraries: {error}")
     if outcome.status:
         return Layers(problem="\n".join(outcome.lines) or UNLISTED)

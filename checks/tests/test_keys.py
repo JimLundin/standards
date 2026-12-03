@@ -3,15 +3,21 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load as load_exceptions
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Sources, Unit, Verdict
 from checks.plan.keys import Facts, Keys, keys
-from checks.plan.suites import Suites, active, line, load
+from checks.plan.suites import Suites, active, line
 from checks.plan.units import project_files
-from checks.rules.rust.cargo import read_metadata, workspace
-from tests.helpers import assert_lines_name_the_fix
+from checks.rules.rust.cargo import workspace
+from checks.runtime.metadata import read_metadata
+from tests.helpers import (
+    assert_lines_name_the_fix,
+    exception_document,
+    tsconfig,
+)
+from tests.helpers import load as load_exceptions
+from tests.helpers import load_suites as load
 from tests.test_units import FILES, METADATA, PINS, SUITES, files_of
 lazy from checks.base.sides import Language
 
@@ -72,8 +78,8 @@ def facts(language: Language = "python", **given: str) -> Facts:
         toolchain="uv 0.13.8",
         generated=given.get("generated", ""),
         packages=FrozenOrderedDict(),
-        exceptions=given.get("exceptions"),
-        config=given.get("config", ""),
+        exceptions=exception_document(given.get("exceptions")),
+        config=tsconfig(given.get("config", "")),
     )
 
 
@@ -215,7 +221,7 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
             "",
             FrozenOrderedDict(packages),
             None,
-            "",
+            tsconfig(""),
         )
         found = keys(
             given,

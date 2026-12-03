@@ -7,12 +7,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import (
-    DecodeError,
-    Recoverable,
-    TomlValue,
-    decode_toml,
-)
+from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import required
 from checks.plan.results import TIERS
 
@@ -207,20 +202,15 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 def load(
-    text: str | None,
+    document: SuiteDocument | Malformed | None,
     language: str,
     packages: Sequence[str],
     pinned: Sequence[str] = (),
 ) -> Suites:
-    try:
-        data = (
-            decode_toml(text, SuiteDocument)
-            if text is not None
-            else SuiteDocument()
-        )
-    except DecodeError as error:
-        problem = f"{SUITES}: {error}; fix: correct the TOML there"
+    if isinstance(document, Malformed):
+        problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
         return Suites(FrozenList(), FrozenList((problem,)))
+    data = document if document is not None else SuiteDocument()
     problems = FrozenList(
         f"{SUITES}: unknown table `{key}`; fix: remove it, or make it a {SUITE}"
         for key in data

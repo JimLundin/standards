@@ -1,12 +1,19 @@
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import SHELL, Exceptions
+from checks.base.schema import (
+    InvalidInputError,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+)
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, summarized
 from checks.rules.python import decisions as python_decisions
@@ -14,12 +21,14 @@ from checks.rules.python.purity import core_modules, in_shell
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CargoPackage,
-    read_metadata,
+    MetadataPayload,
+    metadata_of,
     relative,
     source_of,
 )
 from checks.rules.typescript import typescript_measure
 from checks.rules.typescript.typescript_layers import OUTER_LAYERS, Layer
+lazy from checks.rules.python.pyproject import Pyproject
 
 LIMIT = 2
 SHARE = 0.25
@@ -97,17 +106,19 @@ class DecisionRecord:
     decisions: int | None = None
 
 
-class MissingMeasurementsError(DecodeError):
+class MissingMeasurementsError(InvalidInputError):
     def __init__(self, path: str) -> None:
         super().__init__(
             f"rust-decisions record for {path} lacks function measurements"
         )
 
 
+DECISION_RECORD: Schema[DecisionRecord] = Schema("DecisionRecord")
+
+
 def measured(
-    line: str, roots: Mapping[str, bool], root: str
+    record: DecisionRecord, roots: Mapping[str, bool], root: str
 ) -> Function | Failure:
-    record = decode_json(line, DecisionRecord)
     path = relative(record.path, root)
     match record:
         case DecisionRecord(error=str() as error):
@@ -129,15 +140,28 @@ def measured(
             raise MissingMeasurementsError(path)
 
 
+def measure_lines(measures: str) -> FrozenList[str]:
+    return FrozenList(
+        line
+        for line in measures.splitlines()
+        if line.strip() and not line.startswith("warning: ")
+    )
+
+
+def wanted(measures: str | None) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(DECISION_RECORD, line) for line in measure_lines(measures or "")
+    )
+
+
 def records(
-    lines: Sequence[str], metadata: CargoMetadata
+    measures: str, metadata: CargoMetadata, known: Records
 ) -> FrozenList[Function | Failure]:
     roots = targets(metadata)
     root = metadata.root
     found = (
-        measured(line, roots, root)
-        for line in lines
-        if line.strip() and not line.startswith("warning: ")
+        measured(accepted(known, DECISION_RECORD, line), roots, root)
+        for line in measure_lines(measures)
     )
     return FrozenList(dict.fromkeys(found))
 
@@ -161,10 +185,12 @@ def typescript_item(
             return Failure(record.path, record.error, TYPESCRIPT_MEASURE)
 
 
-def typescript_records(text: str) -> FrozenList[Function | Failure]:
+def typescript_records(
+    text: str, known: Records
+) -> FrozenList[Function | Failure]:
     return FrozenList(
         typescript_item(record)
-        for record in typescript_measure.records(text)
+        for record in typescript_measure.records(text, known)
         if isinstance(
             record, (typescript_measure.Function, typescript_measure.Failure)
         )
@@ -190,7 +216,7 @@ def python_item(
 
 
 def python_records(
-    pyproject: str | None, sources: Mapping[str, str]
+    pyproject: Pyproject | Malformed | None, sources: Mapping[str, str]
 ) -> FrozenList[Function | Failure]:
     cores = core_modules(pyproject)
     return FrozenList(
@@ -271,13 +297,14 @@ def shell_files(items: Sequence[Function]) -> FrozenList[str]:
     )
 
 
-def exclusions(text: str | None) -> FrozenList[str] | None:
-    if text is None:
+def exclusions(
+    listed: Sequence[str] | Malformed | None,
+) -> FrozenList[str] | None:
+    if listed is None:
         return FrozenList()
-    try:
-        return FrozenList(decode_json(text, Sequence[str]))
-    except DecodeError:
+    if isinstance(listed, Malformed):
         return None
+    return FrozenList(listed)
 
 
 def passing(items: Sequence[Function]) -> str:
@@ -289,17 +316,19 @@ def passing(items: Sequence[Function]) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Measured:
-    metadata: str | None
+    metadata: MetadataPayload | Malformed | None
     measures: str | None
+    records: Records = field(default_factory=FrozenOrderedDict)
 
     def read(self) -> bool:
-        return None not in {self.metadata, self.measures}
+        return self.metadata is not None and self.measures is not None
 
 
 def measures_of(measured: Measured) -> FrozenList[Function | Failure]:
     return records(
-        FrozenList((measured.measures or "").splitlines()),
-        read_metadata(measured.metadata),
+        measured.measures or "",
+        metadata_of(measured.metadata),
+        measured.records,
     )
 
 
@@ -402,16 +431,26 @@ def manifest_run(
     )
 
 
-def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return manifest_share_run(typescript_records(measures), exceptions, PACKAGE)
+def typescript_share_run(
+    measures: str, exceptions: Exceptions, known: Records
+) -> Outcome:
+    return manifest_share_run(
+        typescript_records(measures, known), exceptions, PACKAGE
+    )
 
 
-def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return manifest_run(typescript_records(measures), exceptions, PACKAGE)
+def typescript_run(
+    measures: str, exceptions: Exceptions, known: Records
+) -> Outcome:
+    return manifest_run(
+        typescript_records(measures, known), exceptions, PACKAGE
+    )
 
 
 def python_share_run(
-    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+    pyproject: Pyproject | Malformed | None,
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
 ) -> Outcome:
     return manifest_share_run(
         python_records(pyproject, sources), exceptions, PYPROJECT
@@ -419,7 +458,9 @@ def python_share_run(
 
 
 def python_run(
-    pyproject: str | None, sources: Mapping[str, str], exceptions: Exceptions
+    pyproject: Pyproject | Malformed | None,
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
 ) -> Outcome:
     return manifest_run(
         python_records(pyproject, sources), exceptions, PYPROJECT

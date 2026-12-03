@@ -1,0 +1,132 @@
+import pkgutil
+from importlib import import_module
+lazy from collections.abc import Mapping
+
+import pytest
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+import checks.base
+import checks.plan
+import checks.rules.python
+import checks.rules.repository
+import checks.rules.rust
+import checks.rules.typescript
+from checks.base.exceptions import EXCEPTION_DOCUMENT
+from checks.base.schema import (
+    JSON_TABLE,
+    JSONC_TABLE,
+    InvalidInputError,
+    Malformed,
+    Schema,
+    Wanted,
+    accepted,
+    decoded,
+    recorded,
+    sought,
+    valid,
+)
+from checks.runtime.decoder import decode_json
+from checks.runtime.schemas import KINDS, decode, known, optional, staged
+from checks.runtime.schemas import decoded as decoded_records
+from tests.helpers import entry
+lazy from checks.base.schema import Records
+
+CORE = (
+    checks.base,
+    checks.plan,
+    checks.rules.python,
+    checks.rules.repository,
+    checks.rules.rust,
+    checks.rules.typescript,
+)
+TABLE = '{"a": 1}'
+COMMENTED = '{"a": 1} // one'
+REFUSED = Malformed("Invalid JSON for dict (1 validation error)")
+
+
+def members(module: str) -> FrozenList[object]:
+    found: Mapping[str, object] = vars(import_module(module))
+    return FrozenList(found.values())
+
+
+def declared_schemas() -> FrozenOrderedSet[Schema[object]]:
+    return FrozenOrderedSet(
+        value
+        for package in CORE
+        for module in pkgutil.iter_modules(package.__path__)
+        for value in members(f"{package.__name__}.{module.name}")
+        if isinstance(value, Schema)
+    )
+
+
+def test_the_shell_knows_the_type_of_every_schema_the_core_declares() -> None:
+    declared = declared_schemas()
+    names = FrozenOrderedSet(schema.name for schema in declared)
+    assert sorted(names) == sorted(KINDS)
+    assert len(declared) == len(KINDS)
+
+
+def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
+    assert decode(Wanted(JSON_TABLE, TABLE)) == {"a": 1}
+    assert decode(Wanted(JSON_TABLE, COMMENTED)) == REFUSED
+    assert decode(Wanted(JSONC_TABLE, COMMENTED)) == {"a": 1}
+    document = decode(Wanted(EXCEPTION_DOCUMENT, entry("a.py", "comment")))
+    assert document == {
+        "exception": [{"path": "a.py", "rule": "comment", "reason": "r"}]
+    }
+    assert decode(Wanted(EXCEPTION_DOCUMENT, "[[exception]")) == Malformed(
+        "Invalid TOML at line 1, column 12"
+    )
+
+
+def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
+    first = Wanted(JSON_TABLE, TABLE)
+    stale: Records = FrozenOrderedDict({first: {"kept": True}})
+    second = Wanted(JSON_TABLE, "[1]")
+    records = decoded_records(FrozenList((first, second)), stale)
+    assert records == {first: {"kept": True}, second: REFUSED}
+    assert decoded(records, JSON_TABLE, TABLE) == {"kept": True}
+    assert known(FrozenList((first,))) == {first: {"a": 1}}
+
+
+def nested(records: Records) -> FrozenList[Wanted]:
+    outer = Wanted(JSON_TABLE, '{"inner": "{}"}')
+    if outer not in records:
+        return FrozenList((outer,))
+    table = accepted(records, JSON_TABLE, outer.text)
+    return FrozenList((outer, Wanted(JSON_TABLE, str(table.get("inner")))))
+
+
+def test_staging_decodes_until_nothing_new_is_wanted() -> None:
+    records = staged(nested)
+    assert records == {
+        Wanted(JSON_TABLE, '{"inner": "{}"}'): {"inner": "{}"},
+        Wanted(JSON_TABLE, "{}"): {},
+    }
+    assert staged(nested, records) == records
+
+
+def test_a_text_that_was_not_read_is_not_decoded() -> None:
+    assert optional(decode_json, None, dict[str, int]) is None
+    assert optional(decode_json, TABLE, dict[str, int]) == {"a": 1}
+    assert sought(JSON_TABLE, None, TABLE) == (Wanted(JSON_TABLE, TABLE),)
+    records = known(sought(JSON_TABLE, TABLE))
+    assert recorded(records, JSON_TABLE, None) is None
+    assert recorded(records, JSON_TABLE, TABLE) == {"a": 1}
+
+
+def test_a_record_the_shell_did_not_decode_is_a_fault_not_a_finding() -> None:
+    with pytest.raises(KeyError, match="dict"):
+        _ = decoded(FrozenOrderedDict(), JSON_TABLE, TABLE)
+
+
+def test_a_malformed_record_is_refused_where_the_core_needs_it() -> None:
+    records = known(sought(JSON_TABLE, COMMENTED, TABLE))
+    assert valid({"a": 1}) == {"a": 1}
+    assert accepted(records, JSON_TABLE, TABLE, "a.json") == {"a": 1}
+    with pytest.raises(InvalidInputError) as plain:
+        _ = accepted(records, JSON_TABLE, COMMENTED)
+    assert str(plain.value) == REFUSED.message
+    with pytest.raises(InvalidInputError) as named:
+        _ = accepted(records, JSON_TABLE, COMMENTED, "a.json")
+    assert str(named.value) == f"a.json: {REFUSED.message}"

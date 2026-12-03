@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Outcome, required
 from checks.rules.repository.tool_config import (
     OXLINT_CONFIG,
@@ -14,7 +13,9 @@ from checks.rules.repository.tool_config import (
     oxlint_paths,
 )
 from checks.rules.typescript import typescript_layers
-from tests.helpers import entry, excepted
+from tests.helpers import decode_json, entry, excepted
+from tests.texts import layers_of, oxlint_read
+lazy from checks.base.schema import JsonValue
 
 USE = 'use "core", "shell" or "ui"'
 
@@ -47,7 +48,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
         "packages/app/package.json": manifest("ui"),
         "packages/model/package.json": manifest(),
     }
-    outcome = typescript_layers.run(
+    outcome = layers_of(
         (
             "scripts/build.ts",
             "packages/io/src/core/read.ts",
@@ -91,7 +92,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
 
 
 def test_a_file_outside_any_package_is_core() -> None:
-    assert typescript_layers.run(("a.ts",), {}) == Outcome(
+    assert layers_of(("a.ts",), {}) == Outcome(
         FrozenList(('[{"layer": "core", "folder": ".", "path": "a.ts"}]',))
     )
 
@@ -102,9 +103,7 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
         "b/package.json": manifest(["ui"]),
         "c/package.json": manifest("shell"),
     }
-    outcome = typescript_layers.run(
-        ("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), texts
-    )
+    outcome = layers_of(("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), texts)
     assert outcome == Outcome(
         FrozenList((
             f'a/package.json: standards.layer is "Shell"; {USE}',
@@ -159,7 +158,7 @@ def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
         "/std/oxlint.config.ts", "/work", files=FrozenList(files)
     )
-    return oxlint_config(setup, texts, excepted(texts))
+    return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
 
 
 def overrides(
@@ -601,13 +600,13 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
         "vitest.setup.ts",
         "src/view.tsx",
     )
-    result = typescript_layers.run(typescript_layers.code(files), {})
+    result = layers_of(typescript_layers.code(files), {})
     (code,) = result.lines
     assert decode_json(code, list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "src/a.ts"},
         {"layer": "core", "folder": ".", "path": "src/view.tsx"},
     ]
-    (all_files,) = typescript_layers.run(files, {}).lines
+    (all_files,) = layers_of(files, {}).lines
     assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
 
 
@@ -615,11 +614,11 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
     folder = "ui\tpackage"
     path = f"{folder}/new\nview.tsx"
     texts = {f"{folder}/package.json": manifest("ui")}
-    (document,) = typescript_layers.run((path,), texts).lines
+    (document,) = layers_of((path,), texts).lines
     assert decode_json(document, list[dict[str, str]]) == [
         {"layer": "ui", "folder": folder, "path": path}
     ]
 
 
 def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
-    assert typescript_layers.run((), {}) == Outcome(FrozenList(("[]",)))
+    assert layers_of((), {}) == Outcome(FrozenList(("[]",)))

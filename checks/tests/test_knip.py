@@ -3,10 +3,11 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import required
 from checks.rules.typescript import knip
-from tests.helpers import entry, excepted
+from tests.helpers import decode_json, entry, excepted
+from tests.texts import knip_run
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
 WRITTEN_TESTS = "node_modules/.cache/standards/knip-tests.json"
@@ -22,7 +23,7 @@ TESTS = (
 def written(
     run_name: str, path: str, texts: Mapping[str, str]
 ) -> Mapping[str, object]:
-    outcome = knip.run(knip.KnipSetup(run_name), texts, excepted(texts))
+    outcome = knip_run(knip.KnipSetup(run_name), texts, excepted(texts))
     assert outcome.lines == (path,)
     return decode_json(required(outcome.writes, path), dict[str, JsonValue])
 
@@ -200,5 +201,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
 
 
 def test_knip_reports_the_invalid_field_from_its_config() -> None:
-    with pytest.raises(DecodeError, match=r"knip.json: Invalid data.*entry"):
+    with pytest.raises(
+        InvalidInputError, match=r"knip.json: Invalid data.*entry"
+    ):
         _ = production({"knip.json": '{"entry":false}'})

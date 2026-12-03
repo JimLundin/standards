@@ -6,7 +6,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import load
 from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.base.values import required
 from checks.plan import suites
@@ -24,7 +23,10 @@ from checks.plan.units import (
     project_files,
     project_inputs,
 )
-from checks.rules.rust.cargo import read_metadata, workspace
+from checks.rules.rust.cargo import workspace
+from checks.runtime.metadata import read_metadata
+from tests.helpers import exception_document, load, load_suites, tsconfig
+from tests.texts import manifests
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
@@ -170,7 +172,7 @@ def labelled(
     pins = pins_of(given.pins)
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
-    loaded = suites.load(
+    loaded = load_suites(
         given.suites,
         given.language,
         FrozenList(package.name for package in packages),
@@ -186,8 +188,8 @@ def labelled(
         given.toolchain,
         given.generated,
         FrozenOrderedDict(found.packages),
-        given.exceptions,
-        given.config,
+        exception_document(given.exceptions),
+        tsconfig(given.config),
     )
     context = declaration.Context(
         ROOT, "/standards", pins, snapshot(files), "/logs"
@@ -209,7 +211,7 @@ def rust_units(
         files_of(files),
         metadata,
         packages,
-        suites.load(
+        load_suites(
             given.suites,
             "rust",
             FrozenList(package.name for package in packages),
@@ -285,7 +287,7 @@ def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
 def test_a_tier_runs_the_suites_its_triggers_name() -> None:
     names = FrozenList(("proto", "client", "home", "app"))
     pins = pins_of(PINS)
-    loaded = suites.load(SUITES, "rust", names, FrozenList(pins))
+    loaded = load_suites(SUITES, "rust", names, FrozenList(pins))
     assert not loaded.problems
     assert FrozenList(
         (suite.name, "\t".join(suites.argv(suite, pins)))
@@ -472,7 +474,7 @@ def test_a_key_does_not_depend_on_the_tier() -> None:
 
 
 def test_suite_problems_are_reported() -> None:
-    loaded = suites.load("[other]\n", "rust", FrozenList(), FrozenList())
+    loaded = load_suites("[other]\n", "rust", FrozenList(), FrozenList())
     assert loaded.problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[suite]]",
     )
@@ -585,7 +587,7 @@ def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
-    loaded = suites.load(
+    loaded = load_suites(
         SUITES, "rust", FrozenList(("app",)), FrozenList(("DX",))
     )
     assert (
@@ -805,7 +807,7 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
         path: manifest,
     })
     files = files_of(FrozenOrderedDict((file, "a1") for file in texts))
-    formatting = format_inputs(files, texts)
+    formatting = format_inputs(files, manifests(texts))
     workspace = FrozenOrderedSet((".",))
     assert FrozenOrderedSet(formatting.scopes) <= workspace
     assert FrozenOrderedSet(formatting.owners.values()) <= workspace

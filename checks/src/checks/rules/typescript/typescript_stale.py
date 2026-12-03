@@ -5,7 +5,6 @@ lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import JsonValue, decode_json
 from checks.base.exceptions import (
     TYPESCRIPT_PURITY,
     UNUSED,
@@ -15,6 +14,7 @@ from checks.base.exceptions import (
     kind,
     oxlint_rule,
 )
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, normalized, summarized
 from checks.rules.typescript.typescript_layers import (
@@ -81,14 +81,14 @@ def purity_findings(
 
 @dataclass(frozen=True, slots=True)
 class Audit:
-    report: str
+    report: LintReport | Malformed
     scope: str
 
 
 def lint_report(
     audit: Audit, files: Sequence[str]
 ) -> tuple[Sequence[Diagnostic], FrozenList[str]]:
-    diagnostics = decode_json(audit.report, LintReport).diagnostics
+    diagnostics = valid(audit.report).diagnostics
     checked = FrozenOrderedSet(
         normalized(path) for path in audit.scope.splitlines()
     )
@@ -111,7 +111,7 @@ class LintRule:
 class LintAudit:
     main: Audit
     imports: Audit | None = None
-    untyped_rules: str | None = None
+    untyped_rules: Sequence[LintRule] | Malformed | None = None
 
 
 def lint_entries(
@@ -122,7 +122,7 @@ def lint_entries(
         return entries
     skipped = FrozenOrderedSet(
         f"lint/{rule.scope}/{rule.value}"
-        for rule in decode_json(audit.untyped_rules, list[LintRule])
+        for rule in valid(audit.untyped_rules)
         if rule.type_aware
     )
     return FrozenList(entry for entry in entries if entry.rule not in skipped)
@@ -186,11 +186,13 @@ class KnipReport:
     issues: Sequence[KnipIssue]
 
 
-def knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
+def knip(
+    reports: Sequence[KnipReport | Malformed], exceptions: Exceptions
+) -> Outcome:
     found = FrozenList(
         Finding(normalized(item.get("file")), UNUSED)
         for report in reports
-        for item in decode_json(report, KnipReport).issues
+        for item in valid(report).issues
         if any(
             value
             for key, value in item.items()

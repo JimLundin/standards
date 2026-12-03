@@ -4,7 +4,13 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenOrderedDict
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.schema import (
+    InvalidInputError,
+    JsonValue,
+    Malformed,
+    Schema,
+    valid,
+)
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]
@@ -97,13 +103,17 @@ def checked_severities(config: OxlintConfig, path: str) -> None:
 
 def reject_severity(path: str, setting: str, value: JsonValue) -> None:
     message = f"{path}: {setting} has unknown Oxlint severity in {value!r}"
-    raise DecodeError(message)
+    raise InvalidInputError(message)
+
+
+OXLINT_INSPECTION: Schema[OxlintInspection] = Schema("OxlintInspection")
+OXLINT_SETTINGS: Schema[OxlintConfig] = Schema("OxlintConfig")
 
 
 def oxlint_inspection_of(
-    text: str, path: str, standard_path: str
+    document: OxlintInspection | Malformed, path: str, standard_path: str
 ) -> OxlintInspection:
-    inspected = decode_json(text, OxlintInspection)
+    inspected = valid(document)
     for config in inspected.standard:
         checked_severities(config, standard_path)
     for config in inspected.project:
@@ -111,8 +121,10 @@ def oxlint_inspection_of(
     return inspected
 
 
-def oxlint_config_of(text: str, path: str) -> OxlintConfig:
-    config = decode_json(text, OxlintConfig)
+def oxlint_config_of(
+    document: OxlintConfig | Malformed, path: str
+) -> OxlintConfig:
+    config = valid(document)
     checked_severities(config, path)
     return config
 

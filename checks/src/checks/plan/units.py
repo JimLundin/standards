@@ -7,8 +7,8 @@ lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, JsonValue, decode_jsonc
 from checks.base.exceptions import EXCEPTIONS, Exceptions, mixed_unused, named
+from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import OTHER, Side, language_of, side_of
 from checks.base.values import matches, required
 from checks.plan import suites
@@ -21,6 +21,7 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.typescript import typescript_format
 lazy from checks.base.git_index import File
+lazy from checks.base.package_json import Manifests
 
 type UnitRecord = tuple[Literal["unit"], str, str, str]
 
@@ -268,9 +269,7 @@ class Formatting:
     )
 
 
-def format_inputs(
-    files: Sequence[File], manifests: Mapping[str, str]
-) -> Formatting:
+def format_inputs(files: Sequence[File], manifests: Manifests) -> Formatting:
     scopes = typescript_format.scopes(files, manifests)
     if not scopes:
         return Formatting()
@@ -370,12 +369,10 @@ def closed_resolution(compiler: JsonValue) -> bool:
     )
 
 
-def standalone_config(source: str | None, files: Sequence[File]) -> bool:
-    if source is None:
-        return False
-    try:
-        config = decode_jsonc(source, dict[str, JsonValue])
-    except DecodeError:
+def standalone_config(
+    config: Mapping[str, JsonValue] | Malformed | None, files: Sequence[File]
+) -> bool:
+    if config is None or isinstance(config, Malformed):
         return False
     configured = config.get("files")
     listed = FrozenOrderedSet(file.path for file in files)
@@ -400,7 +397,7 @@ def source_candidates(
     candidate: SourceCandidate,
     context: Context,
     files: Sequence[File],
-    config: str | None,
+    config: Mapping[str, JsonValue] | Malformed | None,
 ) -> FrozenList[UnitRecord]:
     if (
         context.language != "typescript"

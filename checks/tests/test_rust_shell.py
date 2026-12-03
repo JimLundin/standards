@@ -4,31 +4,32 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import load
+from checks.base.schema import InvalidInputError
 from checks.rules.repository.rust_shell import (
     PYTHON_MEASURE,
     TYPESCRIPT_MEASURE,
     Failure,
     Function,
-    Measured,
     Role,
-    exclusions,
     functions,
-    measured,
-    python_records,
-    python_run,
-    python_share_run,
-    records,
     run,
     share_run,
     targets,
+)
+from checks.runtime.metadata import read_metadata
+from tests.helpers import assert_findings_name_the_fix, decode_json, entry, load
+from tests.texts import (
+    exclusions,
+    measured_of,
+    python_records,
+    python_run,
+    python_share_run,
     typescript_records,
     typescript_run,
     typescript_share_run,
 )
-from checks.rules.rust.cargo import read_metadata
-from tests.helpers import assert_findings_name_the_fix, entry
+from tests.texts import shell_measured as measured
+from tests.texts import shell_records as records
 
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -94,7 +95,7 @@ def failure(path: str, error: str) -> str:
 def outcome(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int, FrozenList[str]]:
-    measured = Measured(METADATA, "\n".join(lines))
+    measured = measured_of(METADATA, "\n".join(lines))
     result = run(measured, load(exceptions), "files.json")
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
@@ -110,7 +111,7 @@ def outcome(
 def shared(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    measured = Measured(METADATA, "\n".join(lines))
+    measured = measured_of(METADATA, "\n".join(lines))
     result = share_run(measured, load(exceptions))
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
@@ -298,7 +299,7 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
 
 
 def test_malformed_measurement_fails_the_shell_check() -> None:
-    with pytest.raises(DecodeError, match="DecisionRecord"):
+    with pytest.raises(InvalidInputError, match="DecisionRecord"):
         _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))
 
 

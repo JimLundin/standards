@@ -3,11 +3,11 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load
 from checks.base.values import required
-from checks.rules.python.purity import core_modules, run
 from checks.rules.python.python_source import source
-from tests.helpers import assert_lines_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, entry, load
+from tests.texts import core_modules
+from tests.texts import purity_run as run
 lazy from checks.base.values import Outcome
 
 ONLY_DATA = (

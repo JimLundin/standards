@@ -1,9 +1,9 @@
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import BOX, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
@@ -21,6 +21,7 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.rust.clippy import KEEP_PLAIN, POINTERS
 from checks.rules.rust.rust_api import Finding
+lazy from checks.base.schema import Records
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -147,10 +148,10 @@ def diagnostic_finding(
 
 
 def diagnostic_findings(
-    text: str, found: Sequence[Library], root: str
+    ran: CoreRun, found: Sequence[Library], root: str
 ) -> Iterator[Finding]:
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(text.splitlines()):
+    for record in cargo_records(ran.diagnostics or "", ran.records):
         if not isinstance(record, CompilerMessage):
             continue
         if (finding := diagnostic_finding(record, sources, root)) is not None:
@@ -170,6 +171,7 @@ class CoreRun:
     metadata: CargoMetadata
     diagnostics: str | None
     completed: bool = False
+    records: Records = field(default_factory=FrozenOrderedDict)
 
 
 def run(
@@ -183,7 +185,7 @@ def run(
     root = metadata.root
     findings = FrozenList((
         *source_findings(found, files, sources),
-        *diagnostic_findings(ran.diagnostics or "", found, root),
+        *diagnostic_findings(ran, found, root),
     ))
     pointers = FrozenList(
         ExceptionFinding(finding.path, BOX)

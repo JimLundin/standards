@@ -1,13 +1,13 @@
 import glob
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.git_index import project_entries
+from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import (
@@ -40,18 +40,23 @@ from checks.plan.verdicts import (
 from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import (
+    MutmutMetadata,
     MutmutRun,
     filter_mutmut,
     module_results,
     mutant_metadata,
     mutant_patterns,
 )
+from checks.rules.python.pyproject import Pyproject
 from checks.rules.python.python_commands import (
     conftests,
     import_linter,
     release_arguments,
 )
 from checks.rules.python.tool_output import (
+    Diagnostic,
+    RuffFinding,
+    diagnostics_of,
     failures,
     lint_outcome,
     reported,
@@ -59,6 +64,7 @@ from checks.rules.python.tool_output import (
     type_findings,
 )
 from checks.rules.repository import rust_shell
+from checks.rules.repository.tool_config import RuffFinding as StaleFinding
 from checks.rules.repository.tool_config import (
     RuffRun,
     Swept,
@@ -70,9 +76,11 @@ from checks.rules.repository.tool_config import (
     vulture_paths,
 )
 from checks.runtime import unused
+from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
+from checks.runtime.schemas import known, optional
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
@@ -161,7 +169,7 @@ def executed(context: Context, check: str, argv: Sequence[str]) -> int:
 def formatted(context: Context, _: Sequence[str]) -> Verdict:
     try:
         excepted = config_line(context)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "format", error)
     status = executed(
         context,
@@ -213,7 +221,9 @@ def stale_ruff(
     ensured(FAILED, condition=status <= 1)
     ran = RuffRun(
         logged_text(context, "ruff-files"),
-        logged_text(context, "ruff-findings.json"),
+        decode_json(
+            logged_text(context, "ruff-findings.json"), list[StaleFinding]
+        ),
         context.project,
     )
     return ruff_stale(ran, sources, exceptions_at(context.project))
@@ -226,7 +236,7 @@ def linted(
     try:
         excepted = config_line(context)
         defaults = config_line(context, excepted=False)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "lint", error)
     status = into(
         context,
@@ -245,14 +255,15 @@ def linted(
     ensured(FAILED, condition=started(status, NO_UVX) <= 1)
     try:
         found = ruff_findings(
-            logged_text(context, "ruff.json"), context.project
+            decode_json(logged_text(context, "ruff.json"), list[RuffFinding]),
+            context.project,
         )
         stale = (
             stale_ruff(context, defaults, sources)
             if defaults != excepted
             else Outcome()
         )
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "lint", error)
     return told(context, "lint", lint_outcome(found, status, stale))
 
@@ -264,9 +275,11 @@ def types_config(context: Context) -> str | None:
     path = standard(context)
     try:
         config = basedpyright_config(
-            path, Path(path).read_text("utf-8"), (f"{root}/src", root)
+            path,
+            decode_toml(Path(path).read_text("utf-8"), Pyproject),
+            (f"{root}/src", root),
         )
-    except (DecodeError, KeyError) as error:
+    except (InvalidInputError, KeyError) as error:
         _ = Path(log_of(context, "types")).write_text(
             f"types: {error}\n", encoding="utf-8"
         )
@@ -307,10 +320,13 @@ def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
         NO_UVX,
     )
     try:
-        found = type_findings(
-            logged_text(context, "basedpyright.json"), context.project
+        report = decode_json(
+            logged_text(context, "basedpyright.json"), Mapping[str, JsonValue]
         )
-    except DecodeError as error:
+        found = type_findings(
+            validate(diagnostics_of(report), list[Diagnostic]), context.project
+        )
+    except InvalidInputError as error:
         return undecoded(context, "types", error)
     return told(context, "types", reported(found, status))
 
@@ -349,7 +365,7 @@ def failed_tests(context: Context, check: str, report: Path) -> Verdict:
             if report.is_file()
             else FrozenList[Finding]()
         )
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     return Verdict("failed", findings=found)
 
@@ -412,14 +428,19 @@ def survived(context: Context, modules: Sequence[str], log: Path) -> Outcome:
     ran = MutmutRun(
         module_results(logged_text(context, "mutmut-results"), modules),
         read(context.project, log.as_posix()) or "",
-        texts(context.project, map(mutant_metadata, modules)),
+        FrozenOrderedDict(
+            (path, decode_json(text, MutmutMetadata))
+            for path, text in texts(
+                context.project, map(mutant_metadata, modules)
+            ).items()
+        ),
     )
     outcome = filter_mutmut(ran, modules, exceptions_at(context.project))
     return replace(outcome, status=1 if outcome.lines else 0)
 
 
 def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
-    cores = purity.core_modules(read(context.project, PYPROJECT))
+    cores = purity.core_modules(pyproject_at(context.project))
     return FrozenList(path for path in sources if purity.in_shell(path, cores))
 
 
@@ -445,7 +466,7 @@ def mutated(
 ) -> Verdict:
     try:
         shell = shell_only(context, sources)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "mutation", error)
     probe = executed(context, "mutation", (*UV_RUN, "python", "-c", FORK))
     succeeded(started(probe, NO_UV), NO_FORK)
@@ -487,6 +508,10 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     ))
 
 
+def pyproject_at(root: str) -> Pyproject | Malformed | None:
+    return optional(decode_toml, read(root, PYPROJECT), Pyproject)
+
+
 def structured(root: str, files: Sequence[str]) -> Outcome:
     return structure_rule.run(texts(root, files), exceptions_at(root))
 
@@ -497,19 +522,19 @@ def immutable(root: str, files: Sequence[str]) -> Outcome:
 
 def pure(root: str, files: Sequence[str]) -> Outcome:
     return purity.run(
-        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+        pyproject_at(root), texts(root, files), exceptions_at(root)
     )
 
 
 def shell_limit(root: str, files: Sequence[str]) -> Outcome:
     return rust_shell.python_run(
-        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+        pyproject_at(root), texts(root, files), exceptions_at(root)
     )
 
 
 def shell_share(root: str, files: Sequence[str]) -> Outcome:
     return rust_shell.python_share_run(
-        read(root, PYPROJECT), texts(root, files), exceptions_at(root)
+        pyproject_at(root), texts(root, files), exceptions_at(root)
     )
 
 
@@ -544,7 +569,7 @@ def scanned(
         return ruled(
             context,
             "slop",
-            lambda: slop.run("", (), exceptions_at(context.project)),
+            lambda: slop.run("", (), exceptions_at(context.project), known(())),
         )
     status = into(
         context,
@@ -572,7 +597,12 @@ def scanned(
     return ruled(
         context,
         "slop",
-        lambda: slop.run(report, files, exceptions_at(context.project)),
+        lambda: slop.run(
+            report,
+            files,
+            exceptions_at(context.project),
+            known(slop.wanted(report)),
+        ),
     )
 
 
@@ -598,7 +628,7 @@ def swept(
 ) -> Verdict:
     try:
         outcome = vultured(side, files, context.project)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     return told(context, check, outcome)
 

@@ -5,7 +5,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_json
 from checks.base.values import required
 from checks.cli import gate, gate_tools, main
 from checks.gates import python, rust, typescript
@@ -30,6 +29,7 @@ from tests.helpers import (
     STANDARDS,
     assert_lines_name_the_fix,
     assert_names_the_fix,
+    decode_json,
 )
 from tests.test_runner import FakeGate
 lazy from checks.base.sides import Language

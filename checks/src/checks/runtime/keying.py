@@ -3,12 +3,15 @@ from pathlib import Path
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import EXCEPTIONS
+from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
+from checks.base.schema import JsonValue
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, keys
 from checks.plan.selection import Project, chosen_units
-from checks.plan.suites import SUITES, load
+from checks.plan.suites import SUITES, SuiteDocument, load
+from checks.runtime.decoder import decode_jsonc, decode_toml
 from checks.runtime.git import worktree
+from checks.runtime.schemas import optional
 lazy from checks.plan.declaration import Gate, Unit
 lazy from checks.plan.selection import Selection
 
@@ -65,7 +68,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     language = run.gate.language
     packages = run.gate.packages(context)
     suites = load(
-        read(run.project, SUITES),
+        optional(decode_toml, read(run.project, SUITES), SuiteDocument),
         language,
         FrozenList(packages),
         FrozenList(run.pins),
@@ -85,8 +88,12 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,
-        exceptions=read(run.project, EXCEPTIONS),
-        config=read(run.project, CONFIG),
+        exceptions=optional(
+            decode_toml, read(run.project, EXCEPTIONS), ExceptionDocument
+        ),
+        config=optional(
+            decode_jsonc, read(run.project, CONFIG), dict[str, JsonValue]
+        ),
     )
     found = keys(
         facts, context, chosen_units(run.selection, declared.units), suites

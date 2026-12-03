@@ -69,7 +69,7 @@ A suite that generates files for an inner TypeScript gate sets `STANDARDS_TYPESC
 
 An exception is legitimate only under one of these allowances, and its reason starts with the allowance's name and a colon, then says how the case meets the condition. A reviewer, not a check, holds each entry to it.
 
-- `shell-effect`: `banned-api`, ruff's subprocess rules and Oxlint's `lint/import/no-nodejs-modules`, in a shell file whose job is the effect itself and that holds no logic that could move to the core; or a test of the shell that can only run the real program.
+- `shell-effect`: `banned-api`, ruff's subprocess rules and Oxlint's `lint/import/no-nodejs-modules`, in a shell file whose job is the effect itself and that holds no logic that could move to the core; or the shell's decoder, the one file that parses the text the shell read into the schemas the core declares and holds no other logic; or a test of the shell that can only run the real program.
 - `pure-package`: `PUR001:<package>` or `purity:<module>`, for a package that does no I/O when the core uses it. The reason says what it computes.
 - `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
 - `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.

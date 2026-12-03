@@ -1,7 +1,7 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
+from checks.base.schema import InvalidInputError
 from checks.plan.tools import (
     Pins,
     Tool,
@@ -35,7 +35,7 @@ def test_tools_env_decodes_into_the_python_pin_and_every_version() -> None:
 
 
 def test_tools_env_without_a_python_pin_is_invalid() -> None:
-    with pytest.raises(DecodeError) as raised:
+    with pytest.raises(InvalidInputError) as raised:
         _ = decode_pins("UV=0.13.8\n")
     assert_names_the_fix(str(raised.value))
 

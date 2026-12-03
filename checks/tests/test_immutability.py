@@ -3,10 +3,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load
 from checks.base.values import required
 from checks.rules.python.immutability import run
-from tests.helpers import assert_lines_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, entry, load
 lazy from checks.base.values import Outcome
 
 MUTABLE = (

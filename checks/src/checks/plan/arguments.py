@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
 
-from checks.base.decoding import closed_record
+from checks.base.schema import closed_record
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.results import at_least
 from checks.plan.selection import Selection

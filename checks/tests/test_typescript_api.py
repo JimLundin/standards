@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping
 from ordered.types import FrozenList
 
 from checks.base.values import required
-from checks.rules.typescript import typescript_api
 from tests.helpers import entry, excepted
+from tests.texts import typescript_api_run
 lazy from checks.base.values import Outcome
 
 RECORDS = "measure.jsonl"
@@ -44,7 +44,7 @@ def unread(path: str, layer: str) -> str:
 
 
 def run(texts: Mapping[str, str]) -> Outcome:
-    return typescript_api.run(required(texts, RECORDS), excepted(texts))
+    return typescript_api_run(required(texts, RECORDS), excepted(texts))
 
 
 def test_each_thing_a_core_export_reaches_that_isnt_data_is_a_finding() -> None:

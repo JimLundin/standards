@@ -7,9 +7,14 @@ lazy from collections.abc import Callable, Iterable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError
-from checks.base.exceptions import EXCEPTIONS, Exceptions, load
+from checks.base.exceptions import (
+    EXCEPTIONS,
+    ExceptionDocument,
+    Exceptions,
+    load,
+)
 from checks.base.git_index import File, project, project_ignored, records
+from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required, stamped_status
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.tools import Tool
@@ -26,9 +31,11 @@ from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import policy, script_mode, workflows
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
+from checks.runtime.decoder import decode_toml
 from checks.runtime.git import blob_name, scripts, tracks_modes, worktree
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
+from checks.runtime.schemas import known, optional, staged
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -75,7 +82,7 @@ def read(root: str, path: str) -> str | None:
         return found.read_bytes().decode().replace("\r\n", "\n")
     except UnicodeDecodeError as error:
         message = f"{path} is not UTF-8: {error.reason} at byte {error.start}"
-        raise DecodeError(message) from None
+        raise InvalidInputError(message) from None
 
 
 def texts(root: str, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
@@ -87,7 +94,9 @@ def texts(root: str, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
 
 
 def exceptions_at(root: str) -> Exceptions:
-    return load(read(root, EXCEPTIONS))
+    return load(
+        optional(decode_toml, read(root, EXCEPTIONS), ExceptionDocument)
+    )
 
 
 def told(context: Context, check: str, outcome: Outcome) -> Verdict:
@@ -98,7 +107,9 @@ def told(context: Context, check: str, outcome: Outcome) -> Verdict:
     )
 
 
-def undecoded(context: Context, check: str, error: DecodeError) -> Verdict:
+def undecoded(
+    context: Context, check: str, error: InvalidInputError
+) -> Verdict:
     return told(
         context, check, Outcome(FrozenList((f"{check}: {error}",)), status=1)
     )
@@ -107,7 +118,7 @@ def undecoded(context: Context, check: str, error: DecodeError) -> Verdict:
 def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
     try:
         outcome = judge()
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     for path, text in outcome.writes.items():
         target = Path(context.project, path)
@@ -142,8 +153,10 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
 
 
 def policy_outcome(root: str, asked: Policy) -> Outcome:
-    wanted = policy.paths(asked, exceptions_at(root))
-    return policy.run(asked, texts(root, wanted))
+    found = texts(root, policy.paths(asked, exceptions_at(root)))
+    return policy.run(
+        asked, found, staged(partial(policy.wanted, asked, found))
+    )
 
 
 def checked_policy(
@@ -219,7 +232,11 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
     return ruled(
         context,
         "workflows",
-        lambda: workflows.run(found, exceptions_at(context.project)),
+        lambda: workflows.run(
+            found,
+            exceptions_at(context.project),
+            known(workflows.wanted(found)),
+        ),
     )
 
 
@@ -322,7 +339,7 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     )
     try:
         excepted = exceptions_at(taken.root)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "mode", error)
     return told(context, "mode", script_mode.checked(modes, excepted))
 

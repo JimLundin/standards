@@ -1,13 +1,16 @@
 import json
+from dataclasses import replace
+from functools import partial
 from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.exceptions import Issue
+from checks.base.schema import InvalidInputError, Records, Wanted
 from checks.rules.repository.drift import (
+    WANTED,
     Snapshot,
     hypothesis_profiles,
     printed,
@@ -16,8 +19,14 @@ from checks.rules.repository.drift import (
     typescript_drift,
     vitest_runs,
 )
-from checks.rules.rust.rust_config import proptest_cases
+from checks.runtime.schemas import staged
 from tests.helpers import assert_each_names_the_fix
+from tests.texts import proptest_cases
+
+
+def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
+    held = replace(bare, records=records)
+    return FrozenList(each for want in WANTED.values() for each in want(held))
 
 
 def snapshot(
@@ -26,12 +35,13 @@ def snapshot(
     files: Sequence[str] = (),
     resolved: Mapping[str, str] | None = None,
 ) -> Snapshot:
-    return Snapshot(
+    bare = Snapshot(
         FrozenList(files or tuple(project)),
         FrozenOrderedDict(project),
         FrozenOrderedDict(standards),
         FrozenOrderedDict(resolved or {}),
     )
+    return replace(bare, records=staged(partial(wanted_of, bare)))
 
 
 def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
@@ -1047,7 +1057,7 @@ def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
         project.update({"stryker.config.json": malformed})
     else:
         standard.update({"typescript/stryker.config.json": malformed})
-    with pytest.raises(DecodeError, match=r".+"):
+    with pytest.raises(InvalidInputError, match=r".+"):
         _ = tuple(typescript_drift(snapshot(project, standard)))
 
 

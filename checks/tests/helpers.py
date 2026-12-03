@@ -2,15 +2,22 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-lazy from collections.abc import Iterable, Mapping
+lazy from collections.abc import Iterable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_json
-from checks.base.exceptions import EXCEPTIONS, load
+from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
+from checks.base.exceptions import load as load_exceptions
+from checks.base.package_json import PackageManifest
+from checks.base.schema import JsonValue, Malformed, valid
+from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
+from checks.plan.suites import SuiteDocument, Suites
+from checks.rules.python.pyproject import Pyproject
+from checks.runtime import decoder
 from checks.runtime.process import inherited, logged
+from checks.runtime.schemas import optional
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.values import Outcome
 
@@ -76,6 +83,51 @@ def entry(path: str, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
 
 
+def load(text: str | None) -> Exceptions:
+    return load_exceptions(
+        optional(decoder.decode_toml, text, ExceptionDocument)
+    )
+
+
+def load_suites(
+    text: str | None,
+    language: str,
+    packages: Sequence[str],
+    pinned: Sequence[str] = (),
+) -> Suites:
+    return suites.load(
+        optional(decoder.decode_toml, text, SuiteDocument),
+        language,
+        packages,
+        pinned,
+    )
+
+
+def decode_json[T](text: str, schema: type[T]) -> T:
+    return valid(decoder.decode_json(text, schema))
+
+
+def decode_jsonc[T](text: str, schema: type[T]) -> T:
+    return valid(decoder.decode_jsonc(text, schema))
+
+
+def decode_toml[T](text: str, schema: type[T]) -> T:
+    return valid(decoder.decode_toml(text, schema))
+
+
+def pyproject(text: str | None) -> Pyproject | Malformed | None:
+    return optional(decoder.decode_toml, text, Pyproject)
+
+
+def manifests(
+    texts: Mapping[str, str],
+) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
+    return FrozenOrderedDict(
+        (path, decoder.decode_json(text, PackageManifest))
+        for path, text in texts.items()
+    )
+
+
 def excepted(texts: Mapping[str, str]) -> Exceptions:
     return load(texts.get(EXCEPTIONS))
 
@@ -112,3 +164,13 @@ def assert_lines_name_the_fix(found: Iterable[str]) -> None:
 
 def assert_findings_name_the_fix(outcome: Outcome) -> None:
     assert_lines_name_the_fix(outcome.lines[:-1] if outcome.status else ())
+
+
+def exception_document(
+    text: str | None,
+) -> ExceptionDocument | Malformed | None:
+    return optional(decoder.decode_toml, text, ExceptionDocument)
+
+
+def tsconfig(text: str | None) -> Mapping[str, JsonValue] | Malformed | None:
+    return optional(decoder.decode_jsonc, text, dict[str, JsonValue])

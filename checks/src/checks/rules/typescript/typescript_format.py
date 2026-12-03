@@ -4,8 +4,13 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError
-from checks.base.package_json import MANIFEST, load_package_json
+from checks.base.package_json import (
+    MANIFEST,
+    Manifests,
+    PackageManifest,
+    load_package_json,
+)
+from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import matches, required
 lazy from checks.base.git_index import File
 
@@ -27,7 +32,7 @@ def pattern_supported(pattern: str) -> bool:
 
 
 def member_manifests(
-    files: Sequence[File], manifest: str | None
+    files: Sequence[File], manifest: PackageManifest | Malformed | None
 ) -> FrozenList[str]:
     if any(
         file.mode not in {"100644", "100755"}
@@ -40,7 +45,7 @@ def member_manifests(
         return FrozenList()
     try:
         declared = load_package_json(manifest).get("workspaces", ())
-    except DecodeError:
+    except InvalidInputError:
         return FrozenList()
     if isinstance(declared, dict):
         declared = declared.get("packages", ())
@@ -60,8 +65,8 @@ def member_manifests(
     )
 
 
-def scopes(files: Sequence[File], texts: Mapping[str, str]) -> FrozenList[str]:
-    candidates = member_manifests(files, texts.get(MANIFEST))
+def scopes(files: Sequence[File], manifests: Manifests) -> FrozenList[str]:
+    candidates = member_manifests(files, manifests.get(MANIFEST))
     directories = FrozenList(PurePosixPath(path).parent for path in candidates)
     if any(
         part.startswith(".") or part == "node_modules"
@@ -71,10 +76,10 @@ def scopes(files: Sequence[File], texts: Mapping[str, str]) -> FrozenList[str]:
         return FrozenList()
     try:
         names = FrozenList(
-            load_package_json(texts.get(path), path=path).get("name")
+            load_package_json(manifests.get(path), path=path).get("name")
             for path in candidates
         )
-    except DecodeError:
+    except InvalidInputError:
         return FrozenList()
     if not all(names) or len(FrozenOrderedSet(names)) != len(names):
         return FrozenList()

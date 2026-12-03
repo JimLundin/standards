@@ -4,8 +4,8 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_json
 from checks.base.exceptions import EXCEPTIONS
+from checks.base.schema import Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
 
 UNFORMATTED = re.compile(r"(?P<path>\S.*) \(\d[^)]*\)")
@@ -150,8 +150,8 @@ def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
     )
 
 
-def oxlint(text: str, status: int) -> Outcome:
-    diagnostics = decode_json(text, OxlintReport).get("diagnostics")
+def oxlint(report: OxlintReport | Malformed, status: int) -> Outcome:
+    diagnostics = valid(report).get("diagnostics")
     return Outcome(
         FrozenList(oxlint_line(item) for item in diagnostics),
         status,
@@ -187,6 +187,6 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
     )
 
 
-def knip(text: str) -> FrozenList[Finding]:
-    rows = decode_json(text, KnipJson).get("issues")
+def knip(report: KnipJson | Malformed) -> FrozenList[Finding]:
+    rows = valid(report).get("issues")
     return FrozenList(finding for row in rows for finding in knip_findings(row))

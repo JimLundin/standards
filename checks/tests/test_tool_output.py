@@ -1,7 +1,7 @@
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError, decode_json
+from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
 from checks.rules.typescript.tool_output import (
     KNIP_KINDS,
@@ -9,17 +9,17 @@ from checks.rules.typescript.tool_output import (
     KnipSymbol,
     OxlintDiagnostic,
     compiled,
-    knip,
     knip_findings,
     knip_symbol,
     measure_findings,
     named,
-    oxlint,
     oxlint_finding,
     oxlint_line,
     stale_findings,
     unformatted,
 )
+from tests.helpers import decode_json
+from tests.texts import knip, oxlint
 
 DIAGNOSTIC = """{
     "message": "no",
@@ -138,7 +138,7 @@ def test_an_oxlint_report_keeps_its_status() -> None:
         )),
     )
     assert oxlint('{"diagnostics": []}', 0) == Outcome()
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = oxlint("not json", 0)
 
 
@@ -172,5 +172,5 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
         Finding("knip/files", "unused file `a.ts`", "a.ts", None),
         Finding("knip/types", "unused exported type `T`", "b.ts", 1),
     )
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = knip("{}")

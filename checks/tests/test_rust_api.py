@@ -4,10 +4,10 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load
-from checks.rules.rust.cargo import read_metadata
-from checks.rules.rust.rust_api import documents, run
-from tests.helpers import assert_findings_name_the_fix, entry
+from checks.rules.rust.rust_api import documents
+from checks.runtime.metadata import read_metadata
+from tests.helpers import assert_findings_name_the_fix, entry, load
+from tests.texts import api_run as run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

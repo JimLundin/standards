@@ -7,7 +7,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json
 from checks.base.exceptions import (
     EXCEPTIONS,
     FLAKY,
@@ -19,6 +18,14 @@ from checks.base.exceptions import (
     mixed_unused,
     named,
     oxlint_rule,
+)
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    valid,
 )
 from checks.base.sides import collected, side_of, tests_of
 from checks.base.stale import Finding as ExceptionFinding
@@ -34,10 +41,12 @@ from checks.base.values import (
     required,
     text,
 )
-from checks.rules.python.pyproject import load_pyproject
+from checks.rules.python.pyproject import Pyproject, load_pyproject
 from checks.rules.python.python_source import concluded, stale_found
 from checks.rules.typescript import typescript_entry, typescript_layers
-from checks.rules.typescript.typescript_measure import entries, records
+from checks.rules.typescript.typescript_layers import Mapped
+from checks.rules.typescript.typescript_measure import entries, records, wanted
+lazy from checks.base.package_json import Manifests
 lazy from checks.base.sides import Side
 
 TEST_IGNORES = FrozenList((
@@ -71,7 +80,7 @@ class RuffFinding(TypedDict):
 @dataclass(frozen=True, slots=True)
 class RuffRun:
     files: str
-    report: str
+    report: Sequence[RuffFinding] | Malformed
     cwd: str
 
 
@@ -81,7 +90,7 @@ def ruff_stale(
     scanned = FrozenOrderedSet(
         relative(path, ran.cwd) for path in ran.files.splitlines()
     )
-    found = decode_json(ran.report, list[RuffFinding])
+    found = valid(ran.report)
     invalid = FrozenOrderedSet(
         relative(item.get("filename"), ran.cwd)
         for item in found
@@ -108,7 +117,7 @@ def ruff_stale(
 
 
 def basedpyright_config(
-    path: str, pyproject: str, extra_paths: Sequence[str]
+    path: str, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
 ) -> str:
     project = load_pyproject(pyproject, path=path)
     config = project.tool.basedpyright
@@ -219,13 +228,27 @@ def oxlint_inspected(setup: OxlintSetup, inspection: str) -> Outcome:
     return oxlint_inspection(inspection, setup.shared(), setup.imports())
 
 
+@dataclass(frozen=True, slots=True)
+class OxlintRead:
+    texts: Mapping[str, str]
+    manifests: Manifests
+    measured: Records
+
+
+def oxlint_wanted(
+    setup: OxlintSetup, texts: Mapping[str, str]
+) -> FrozenList[Wanted]:
+    return wanted(text(texts, setup.mounts))
+
+
 def oxlint_config(
     setup: OxlintSetup,
-    texts: Mapping[str, str],
+    read: OxlintRead,
     exceptions: Exceptions,
     *,
     audit: bool = False,
 ) -> Outcome:
+    texts = read.texts
     imports = setup.imports()
     options = (
         "\toptions: { ...standard.options, ...config.options,"
@@ -234,11 +257,11 @@ def oxlint_config(
     )
     if audit:
         exceptions = Exceptions(FrozenList(), FrozenList())
-    placed = typescript_layers.placed(setup.files, texts)
+    placed = typescript_layers.placed(setup.files, read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
     mounts = typescript_entry.mounts(
-        entries(records(text(texts, setup.mounts)))
+        entries(records(text(texts, setup.mounts), read.measured))
     )
     overrides = typescript_layers.ui_hooks(placed.placements) + "".join(
         oxlint_override(entry) for entry in exceptions.entries
@@ -557,18 +580,17 @@ class StrykerConfig:
     threshold: int | float | None
 
 
+type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
+
+STRYKER_FIELDS: Schema[StrykerFields] = Schema("StrykerFields")
+
+
 def stryker_config_of(
-    text: str | None, *, path: str = "stryker.config.json"
+    document: StrykerFields | Malformed | None,
+    *,
+    path: str = "stryker.config.json",
 ) -> StrykerConfig:
-    try:
-        fields = (
-            decode_json(text, StrykerFields)
-            if text is not None
-            else StrykerFields()
-        )
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+    fields = valid(document, path) if document is not None else StrykerFields()
     thresholds = fields.get("thresholds", {})
     return StrykerConfig(
         fields,
@@ -579,7 +601,7 @@ def stryker_config_of(
 
 
 def mutation_exclusions(
-    exceptions: Exceptions, layer_maps: Mapping[str, str], *, audit: bool
+    exceptions: Exceptions, layer_maps: LayerMaps, *, audit: bool
 ) -> FrozenList[str]:
     outer_files = (
         file
@@ -658,8 +680,8 @@ class StrykerSetup:
     config: str
     vitest: str
     cwd: str
-    layer_maps: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
+    layer_maps: LayerMaps = field(
+        default_factory=FrozenOrderedDict[str, "Sequence[Mapped] | Malformed"]
     )
 
 

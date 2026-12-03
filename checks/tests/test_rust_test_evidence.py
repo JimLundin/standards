@@ -2,12 +2,9 @@ import json
 lazy from collections.abc import Mapping
 
 from checks.base.values import Finding, Outcome, required
-from checks.rules.rust.rust_test_evidence import (
-    MutantsRun,
-    flaky_run,
-    mutation_run,
-)
+from checks.rules.rust.rust_test_evidence import mutation_run
 from tests.helpers import entry, excepted
+from tests.texts import flaky_run, mutants_run
 
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
@@ -16,7 +13,7 @@ def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
 
 
 def mutated(texts: Mapping[str, str], *unchecked: str) -> Outcome:
-    ran = MutantsRun(
+    ran = mutants_run(
         required(texts, "mutants.json"),
         texts.get("outcomes.json"),
         texts.get("eligible.json"),

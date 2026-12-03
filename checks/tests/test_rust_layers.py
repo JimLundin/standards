@@ -4,8 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList
 
 from checks.base.values import Outcome
-from checks.rules.rust.rust_layers import UNLISTED, Layers, layered, run
+from checks.rules.rust.rust_layers import UNLISTED, Layers
 from tests.helpers import assert_lines_name_the_fix
+from tests.texts import layered
+from tests.texts import layers_run as run
 
 CORELESS = (
     "has binaries but no no_std library to hold the pure core; fix: add a"

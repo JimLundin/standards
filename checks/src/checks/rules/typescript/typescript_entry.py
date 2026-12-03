@@ -1,4 +1,4 @@
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
@@ -16,6 +16,8 @@ from checks.rules.typescript.typescript_measure import (
     entries,
     records,
 )
+lazy from checks.base.package_json import Manifests
+lazy from checks.base.schema import Records
 
 RUN_MAIN = "runMain"
 CREATE_ROOT = "createRoot"
@@ -70,8 +72,8 @@ def folders(manifests: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def run(measures: str, manifests: Mapping[str, str]) -> Outcome:
-    measured = records(measures)
+def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
+    measured = records(measures, known)
     items = entries(measured)
     issues: list[str] = [
         f"{item.path}: {item.error}"

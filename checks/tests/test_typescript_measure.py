@@ -3,15 +3,15 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.base.decoding import DecodeError
+from checks.base.schema import InvalidInputError
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import (
     Entry,
     Failure,
     Function,
     Reached,
-    records,
 )
+from tests.texts import records
 
 CORE = "packages/core"
 
@@ -114,5 +114,5 @@ def test_blank_lines_and_warnings_have_no_measurements() -> None:
     ],
 )
 def test_a_malformed_record_fails_with_its_line_number(record: str) -> None:
-    with pytest.raises(DecodeError, match="typescript-measure line 2"):
+    with pytest.raises(InvalidInputError, match="typescript-measure line 2"):
         _ = records(f"warning: something\n{record}\n")

@@ -7,6 +7,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.comments import is_source, sources
 from checks.base.exceptions import (
     COMMENT,
+    EXCEPTION_DOCUMENT,
     EXCEPTIONS,
     RECORD_FORMAT,
     Exceptions,
@@ -15,7 +16,16 @@ from checks.base.exceptions import (
     load,
     slop_definitions,
     slop_rule_files,
+    slop_wanted,
     validate,
+)
+from checks.base.schema import (
+    Malformed,
+    Records,
+    Wanted,
+    decoded,
+    recorded,
+    sought,
 )
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, required, summarized
@@ -24,14 +34,16 @@ from checks.rules.repository.drift import (
     DRIFT,
     PROJECT_FILES,
     STANDARD_FILES,
+    WANTED,
     Snapshot,
     oxlint_inspection_drift,
 )
 from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import suppressions, used_attributes
 from checks.rules.repository.untyped_adapters import issues as untyped_adapters
-from checks.rules.rust.clippy import clippy_config
+from checks.rules.rust.clippy import CLIPPY, clippy_config
 from checks.rules.rust.rust_syntax import type_issues
+lazy from checks.rules.typescript.typescript_config import OxlintInspection
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -74,7 +86,9 @@ class Policy:
     ignored: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def snapshot_of(policy: Policy, texts: Mapping[str, str]) -> Snapshot:
+def snapshot_of(
+    policy: Policy, texts: Mapping[str, str], records: Records
+) -> Snapshot:
     project = FrozenOrderedDict(
         (path, text)
         for path in project_paths(policy.language, policy.files)
@@ -90,7 +104,7 @@ def snapshot_of(policy: Policy, texts: Mapping[str, str]) -> Snapshot:
         for config, file in policy.resolved.items()
         if (text := texts.get(file)) is not None
     )
-    return Snapshot(policy.files, project, shared, resolved)
+    return Snapshot(policy.files, project, shared, resolved, records)
 
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
@@ -124,7 +138,9 @@ def ignored(policy: Policy) -> FrozenList[Issue]:
     )
 
 
-def oxlint_validate(inspection: str, exceptions: Exceptions) -> Outcome:
+def oxlint_validate(
+    inspection: OxlintInspection | Malformed, exceptions: Exceptions
+) -> Outcome:
     issues = oxlint_inspection_drift(
         "oxlint.config.ts", "typescript/oxlint.config.ts", inspection
     )
@@ -178,10 +194,29 @@ def source_path(issue: Issue) -> str:
     return path
 
 
-def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
+def wanted(
+    policy: Policy, texts: Mapping[str, str], records: Records
+) -> FrozenList[Wanted]:
+    document = sought(EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
+    asked = document + required(WANTED, policy.language)(
+        snapshot_of(policy, texts, records)
+    )
+    if not all(item in records for item in document):
+        return asked
+    exceptions = load(
+        recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
+    )
+    return asked + slop_wanted(
+        slop_rule_files(policy.standards, exceptions), texts
+    )
+
+
+def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
     language = policy.language
-    snapshot = snapshot_of(policy, texts)
-    exceptions = load(texts.get(EXCEPTIONS))
+    snapshot = snapshot_of(policy, texts, records)
+    exceptions = load(
+        recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
+    )
     parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
     found = FrozenList(required(DRIFT, language)(snapshot))
@@ -192,13 +227,17 @@ def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
     )
     banned_types = (
         clippy_config(
-            snapshot.standards.get("rust/clippy.toml", "")
+            decoded(
+                records, CLIPPY, snapshot.standards.get("rust/clippy.toml", "")
+            )
         ).disallowed_types
         if language == "rust"
         else ()
     )
     slop = (
-        slop_definitions(slop_rule_files(policy.standards, exceptions), texts)
+        slop_definitions(
+            slop_rule_files(policy.standards, exceptions), texts, records
+        )
         if language == "python"
         else ()
     )

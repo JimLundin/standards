@@ -3,10 +3,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import load
 from checks.base.values import required
 from checks.rules.python.structure import run
-from tests.helpers import entry
+from tests.helpers import entry, load
 lazy from checks.base.values import Outcome
 
 WRAPS = "STR001 `f` adds no behaviour; inline it"

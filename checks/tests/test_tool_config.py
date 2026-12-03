@@ -2,15 +2,9 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList
 
-from checks.base.decoding import (
-    DecodeError,
-    JsonValue,
-    decode_json,
-    decode_toml,
-)
-from checks.base.exceptions import load
+from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required
 from checks.rules.python.mutmut import (
@@ -23,23 +17,36 @@ from checks.rules.python.mutmut import (
 from checks.rules.python.pyproject import Ruff
 from checks.rules.repository.tool_config import (
     OxlintSetup,
-    RuffRun,
     StrykerSetup,
     Swept,
-    basedpyright_config,
     filter_vulture,
-    mutation_exclusions,
     nextest_config,
     oxlint_config,
     pairs_tests,
     ruff_config,
     ruff_stale,
     stryker_config,
-    stryker_config_of,
     swept_outcome,
     vulture_paths,
 )
-from tests.helpers import assert_lines_name_the_fix, entry, excepted, lines
+from tests.helpers import (
+    assert_lines_name_the_fix,
+    decode_json,
+    decode_toml,
+    entry,
+    excepted,
+    lines,
+    load,
+)
+from tests.texts import (
+    basedpyright_config,
+    layer_maps,
+    mutation_exclusions,
+    mutmut_run,
+    oxlint_read,
+    ruff_run,
+    stryker_config_of,
+)
 lazy from checks.base.sides import Side
 
 
@@ -51,7 +58,7 @@ def swept(
 
 
 def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
-    return oxlint_config(setup, texts, excepted(texts))
+    return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
 
 
 def test_basedpyright_preserves_settings_and_resolves_local_imports() -> None:
@@ -516,7 +523,7 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         "stryker.json": json.dumps({"testRunner": "vitest"}),
     }
     setup = StrykerSetup(
-        "stryker.json", "v.ts", "", FrozenOrderedDict({"layers.json": "[]"})
+        "stryker.json", "v.ts", "", layer_maps({"layers.json": "[]"})
     )
     outcome = stryker_config(
         setup, ("report", "logs/stryker.json"), excepted(texts)
@@ -544,14 +551,14 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
     }
     found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
     tracked = ("src/a.py", "src/skipped.py")
-    ran = RuffRun("/work/src/a.py\n", found, "/work")
+    ran = ruff_run("/work/src/a.py\n", found, "/work")
     outcome = ruff_stale(ran, tracked, excepted(texts))
     assert outcome.status == 1
     (stale, summary) = outcome.lines
     assert "exceptions.toml (src/a.py, E501)" in stale
     assert summary == "Found 1 issues"
     clean = ruff_stale(
-        RuffRun("/work/src/a.py\n", "[]", ""), tracked, load(None)
+        ruff_run("/work/src/a.py\n", "[]", ""), tracked, load(None)
     )
     assert clean.status == 0
 
@@ -579,7 +586,7 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
         f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}'
     }
     found = "\n    pkg.main.x__mutmut_1: survived\n"
-    outcome = filter_mutmut(MutmutRun(found, "", texts), (path,), load(None))
+    outcome = filter_mutmut(mutmut_run(found, "", texts), (path,), load(None))
     assert outcome.findings == (
         Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
     )
@@ -601,7 +608,7 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
 
     def mutated(results: str) -> Outcome:
         return filter_mutmut(
-            MutmutRun(results, "", texts), paths, excepted(texts)
+            mutmut_run(results, "", texts), paths, excepted(texts)
         )
 
     found = "    pkg.main.x__mutmut_1: survived\n"
@@ -663,12 +670,12 @@ def test_mutation_rejects_an_invalid_layer_map() -> None:
     layers = {
         "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]'
     }
-    with pytest.raises(DecodeError, match=r"^layers\.json:"):
+    with pytest.raises(InvalidInputError, match=r"^layers\.json:"):
         _ = mutation_exclusions(load(None), layers, audit=False)
 
 
 def test_a_stryker_config_rejects_non_string_globs() -> None:
-    with pytest.raises(DecodeError, match=r"^stryker\.json: .*mutate"):
+    with pytest.raises(InvalidInputError, match=r"^stryker\.json: .*mutate"):
         _ = stryker_config_of(
             json.dumps({"mutate": ["src/**", 3]}), path="stryker.json"
         )

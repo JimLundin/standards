@@ -10,6 +10,7 @@ from checks.rules.rust.cargo import (
     cargo_records,
     relative,
 )
+lazy from checks.base.schema import Records
 lazy from checks.rules.rust.cargo import Diagnostic
 
 REPORTED = FrozenList(("error", "warning"))
@@ -21,10 +22,12 @@ def primary(message: Diagnostic) -> DiagnosticSpan | None:
     return next((span for span in message.spans if span.is_primary), None)
 
 
-def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
+def compiler_messages(
+    text: str, records: Records
+) -> FrozenList[CompilerMessage]:
     return FrozenList(
         record
-        for record in cargo_records(text.splitlines())
+        for record in cargo_records(text, records)
         if isinstance(record, CompilerMessage)
     )
 

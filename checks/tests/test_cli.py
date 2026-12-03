@@ -9,8 +9,9 @@ lazy from pathlib import Path
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.decoding import JsonValue, decode_json
 from checks.cli import main, read
+from tests.helpers import decode_json
+lazy from checks.base.schema import JsonValue
 
 
 @pytest.fixture

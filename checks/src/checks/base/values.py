@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import closed_record
+from checks.base.schema import closed_record
 
 DRIVE = re.compile(r"[A-Za-z]:/")
 

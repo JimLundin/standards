@@ -5,13 +5,13 @@ lazy from pathlib import Path
 
 import pytest
 
-from checks.base.decoding import JsonValue, decode_json, decode_toml
-from checks.base.package_json import load_package_json
+from checks.base.package_json import PackageManifest
+from checks.base.schema import JsonValue
 from checks.base.values import required
 from checks.plan.units import pins_of
 from checks.rules.typescript.config_data import json_table
 from checks.rules.typescript.tool_lock import LOCKED
-from tests.helpers import STANDARDS
+from tests.helpers import STANDARDS, decode_json, decode_toml
 
 
 class PackageVersion(TypedDict):
@@ -34,10 +34,11 @@ def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
 
 def test_ts_measure_is_pinned_at_the_version_of_typescript_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = load_package_json(
+    manifest = decode_json(
         (STANDARDS / "typescript/measure/package.json").read_text(
             encoding="utf-8"
-        )
+        ),
+        PackageManifest,
     )
     assert required(pins, "TS_MEASURE") == manifest.get("version")
 

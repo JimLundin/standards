@@ -4,7 +4,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-from checks.base.decoding import decode_json
+from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, summarized
 lazy from checks.base.exceptions import Exceptions
@@ -25,8 +25,17 @@ def actionlint_failed(status: int, errors: str) -> bool:
     return status > 1 or (status == 1 and not errors)
 
 
-def error_of(line: str) -> ActionlintError:
-    return decode_json(line, ActionlintError)
+ACTIONLINT_ERROR: Schema[ActionlintError] = Schema("ActionlintError")
+
+
+def reported_lines(errors: str) -> FrozenList[str]:
+    return FrozenList(line for line in errors.splitlines() if line)
+
+
+def wanted(errors: str) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(ACTIONLINT_ERROR, line) for line in reported_lines(errors)
+    )
 
 
 def rule_of(error: ActionlintError) -> str:
@@ -47,8 +56,12 @@ def reported(error: ActionlintError) -> str:
     )
 
 
-def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
-    errors = FrozenList(map(error_of, lines))
+def uncovered(
+    lines: Sequence[str], exceptions: Exceptions, records: Records
+) -> FrozenList[str]:
+    errors = FrozenList(
+        accepted(records, ACTIONLINT_ERROR, line) for line in lines
+    )
     raw = FrozenList(
         Finding(error.filepath, rule_of(error)) for error in errors
     )
@@ -67,9 +80,5 @@ def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
     ) + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
 
 
-def run(errors: str, exceptions: Exceptions) -> Outcome:
-    return summarized(
-        uncovered(
-            FrozenList(line for line in errors.splitlines() if line), exceptions
-        )
-    )
+def run(errors: str, exceptions: Exceptions, records: Records) -> Outcome:
+    return summarized(uncovered(reported_lines(errors), exceptions, records))

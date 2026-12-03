@@ -2,8 +2,8 @@ from xml.etree.ElementTree import Element, ParseError, fromstring
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
 from checks.base.markup import XmlElement
+from checks.base.schema import InvalidInputError
 
 
 def xml_element(element: Element) -> XmlElement:
@@ -20,5 +20,5 @@ def decode_xml(text: str) -> XmlElement:
     except ParseError as error:
         line, column = error.position
         message = f"Invalid XML at line {line}, column {column + 1}"
-        raise DecodeError(message) from None
+        raise InvalidInputError(message) from None
     return xml_element(root)

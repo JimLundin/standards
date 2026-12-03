@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import camel_record, decode_json
+from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
 
 UNSCORED = FrozenOrderedDict({
@@ -96,8 +96,8 @@ def test_file(root: str, file: VitestFile) -> FrozenList[Finding]:
     return FrozenList((Finding("vitest", message, path),))
 
 
-def vitest(text: str, root: str) -> FrozenList[Finding]:
-    report = decode_json(text, VitestReport)
+def vitest(report: VitestReport | Malformed, root: str) -> FrozenList[Finding]:
+    report = valid(report)
     return FrozenList(
         finding
         for file in report.test_results
@@ -116,8 +116,10 @@ def survivor(path: str, mutant: StrykerMutant) -> Finding:
     )
 
 
-def stryker(text: str, root: str) -> FrozenList[Finding]:
-    report = decode_json(text, StrykerReport)
+def stryker(
+    report: StrykerReport | Malformed, root: str
+) -> FrozenList[Finding]:
+    report = valid(report)
     return FrozenList(
         survivor(relative(root, path), mutant)
         for path, file in report.files.items()
@@ -126,5 +128,7 @@ def stryker(text: str, root: str) -> FrozenList[Finding]:
     )
 
 
-def vitest_report(text: str | None, root: str) -> FrozenList[Finding]:
-    return vitest(text, root) if text is not None else FrozenList()
+def vitest_report(
+    report: VitestReport | Malformed | None, root: str
+) -> FrozenList[Finding]:
+    return vitest(report, root) if report is not None else FrozenList()

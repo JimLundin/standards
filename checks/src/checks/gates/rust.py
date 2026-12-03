@@ -10,9 +10,9 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, decode_toml
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import project
+from checks.base.schema import InvalidInputError, Records, valid
 from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import (
     MEASURED,
@@ -47,7 +47,7 @@ from checks.plan.rust_verdicts import (
     library_verdicts,
     nextest_verdict,
 )
-from checks.plan.suites import SUITES, load
+from checks.plan.suites import SUITES, SuiteDocument, load
 from checks.plan.tools import Tool, install_fix
 from checks.plan.verdicts import (
     FAILED,
@@ -63,7 +63,7 @@ from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import ANSI, Evidence, passed
-from checks.rules.rust.cargo import read_metadata, workspace
+from checks.rules.rust.cargo import MetadataPayload, cargo_wanted, workspace
 from checks.rules.rust.cargo_commands import (
     MUTATED,
     NEXTEST,
@@ -73,10 +73,13 @@ from checks.rules.rust.cargo_commands import (
     sources_below,
     wraps_sccache,
 )
-from checks.rules.rust.clippy import clippy_config, rendered
+from checks.rules.rust.clippy import ClippyPayload, clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
 from checks.rules.rust.rust_test_evidence import (
+    Mutant,
     MutantsRun,
+    MutationReport,
+    NextestList,
     flaky_run,
     mutation_run,
 )
@@ -86,7 +89,9 @@ from checks.rules.rust.tool_output import (
     rendered_messages,
 )
 from checks.runtime.cache import cache_root
+from checks.runtime.decoder import decode_json, decode_toml
 from checks.runtime.markup import decode_xml
+from checks.runtime.metadata import read_metadata
 from checks.runtime.process import (
     appended,
     captured,
@@ -96,6 +101,7 @@ from checks.runtime.process import (
     run,
 )
 from checks.runtime.runner import log_of
+from checks.runtime.schemas import known, optional, staged
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
@@ -247,7 +253,9 @@ def described(context: Context) -> str | None:
 @stopping
 def layers(context: Context) -> Layers:
     installed(context)
-    return rust_layers.layered(described(context))
+    return rust_layers.layered(
+        optional(decode_json, described(context), MetadataPayload)
+    )
 
 
 def project_files(context: Context) -> units.ProjectFiles | None:
@@ -259,12 +267,12 @@ def project_files(context: Context) -> units.ProjectFiles | None:
         excepted = exceptions_at(context.project)
         packages = workspace(metadata)
         loaded = load(
-            read(context.project, SUITES),
+            optional(decode_toml, read(context.project, SUITES), SuiteDocument),
             "rust",
             FrozenList(package.name for package in packages),
             FrozenList(context.pins),
         )
-    except DecodeError:
+    except InvalidInputError:
         return None
     return units.project_files(
         files(project(taken)), metadata, packages, loaded, excepted
@@ -295,10 +303,10 @@ def formatting(context: Context) -> Command:
 
 def declares_lints(context: Context) -> bool:
     try:
-        manifest = decode_toml(
-            read(context.project, MANIFEST) or "", CargoManifest
+        manifest = valid(
+            decode_toml(read(context.project, MANIFEST) or "", CargoManifest)
         )
-    except DecodeError:
+    except InvalidInputError:
         return False
     return "lints" in manifest or "lints" in manifest.get("workspace", {})
 
@@ -328,7 +336,7 @@ def lints(context: Context) -> FrozenList[str]:
     fragment = read(
         Path(context.standards, "rust").as_posix(), "Cargo.fragment.toml"
     )
-    manifest = decode_toml(fragment or "", CargoManifest)
+    manifest = valid(decode_toml(fragment or "", CargoManifest))
     return fragment_lints(manifest.get("lints", CargoLints()))
 
 
@@ -352,12 +360,16 @@ def configured(context: Context, layer: str, folder: Path) -> None:
     own = existing(context, CLIPPY_CONFIGS)
     base = Path(context.project, own) if own else standard
     config = rendered(
-        clippy_config(text_at(base)),
-        clippy_config(text_at(standard)),
+        clippy_config(decode_toml(text_at(base), ClippyPayload)),
+        clippy_config(decode_toml(text_at(standard), ClippyPayload)),
         core=layer == "core",
     )
     folder.mkdir(parents=True, exist_ok=True)
     rewritten(folder / "clippy.toml", config.encode())
+
+
+def cargo_known(text: str | None) -> Records:
+    return staged(partial(cargo_wanted, text or ""))
 
 
 def credited(
@@ -365,11 +377,11 @@ def credited(
 ) -> FrozenList[str]:
     try:
         metadata = metadata_of(context)
-    except DecodeError:
+    except InvalidInputError:
         return FrozenList()
+    artifacts = logged_text(str(Path(context.logs, f"{check}.jsonl")))
     evidence = Evidence(
-        logged_text(log_of(context, check)),
-        logged_text(str(Path(context.logs, f"{check}.jsonl"))),
+        logged_text(log_of(context, check)), artifacts, cargo_known(artifacts)
     )
     return passed(check, "1", evidence, selected, metadata)
 
@@ -381,7 +393,7 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
     try:
         flags = lints(context)
         configured(context, "lint", folder)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "lint", error)
     status = started(
         captured(
@@ -403,8 +415,9 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
         NO_CARGO,
     )
     try:
-        messages = compiler_messages(logged_text(str(report)))
-    except DecodeError as error:
+        emitted = logged_text(str(report))
+        messages = compiler_messages(emitted, cargo_known(emitted))
+    except InvalidInputError as error:
         return undecoded(context, "lint", error)
     with Path(log_of(context, "lint")).open("ab") as log:
         _ = log.write(rendered_messages(messages).encode())
@@ -452,7 +465,7 @@ def cored(
     folder = cache_root() / "clippy" / checkout / "core"
     try:
         configured(context, "core", folder)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "core", error)
     log = log_of(context, "core")
     messages = Path(context.logs, "core.jsonl")
@@ -494,8 +507,9 @@ def core_outcome(
 ) -> Outcome:
     root = context.project
     metadata = read_metadata(read(root, metadata_path(context)))
+    diagnostics = read(root, messages.as_posix())
     ran = rust_core.CoreRun(
-        metadata, read(root, messages.as_posix()), completed=completed
+        metadata, diagnostics, completed, cargo_known(diagnostics)
     )
     sources = texts(root, rust_core.sources_of(metadata, tracked))
     return rust_core.run(ran, tracked, sources, exceptions_at(root))
@@ -508,9 +522,11 @@ def api_of(
     metadata = read_metadata(read(root, metadata_path(context)))
     documents = rust_api.documents(metadata, built)
     found = texts(root, documents)
+    sources = FrozenList(found.get(document) for document in documents)
     return rust_api.run(
-        FrozenList(found.get(document) for document in documents),
+        sources,
         exceptions_at(root),
+        staged(partial(rust_api.wanted, sources)),
         completed=completed,
     )
 
@@ -597,9 +613,13 @@ def measure(context: Context, check: str, since: Trees | None) -> int:
 
 def shell_measured(context: Context) -> rust_shell.Measured:
     root = context.project
+    measures = read(root, Path(context.logs, DECISIONS).as_posix())
     return rust_shell.Measured(
-        read(root, metadata_path(context)),
-        read(root, Path(context.logs, DECISIONS).as_posix()),
+        optional(
+            decode_json, read(root, metadata_path(context)), MetadataPayload
+        ),
+        measures,
+        known(rust_shell.wanted(measures)),
     )
 
 
@@ -611,7 +631,7 @@ def decided(
     unchanged(context, check, drift=drifted(context, since))
     try:
         status = measure(context, check, since)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     succeeded(status, FAILED)
     checked = ruled(context, check, rule)
@@ -751,7 +771,8 @@ def flaked(
 ) -> Outcome:
     root = context.project
     listings = FrozenOrderedDict(
-        (glob, read(root, report.as_posix()) or "") for glob, report in reports
+        (glob, decode_json(read(root, report.as_posix()) or "", NextestList))
+        for glob, report in reports
     )
     return flaky_run(
         read(root, log_of(context, check)) or "", listings, exceptions_at(root)
@@ -770,7 +791,7 @@ def junit_run(context: Context, check: str, junit: Path) -> TestRun | Verdict:
         return (
             test_run(logged_text(str(junit))) if junit.is_file() else TestRun()
         )
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
 
 
@@ -803,7 +824,7 @@ def nextested(
             dict.fromkeys(exceptions_at(context.project).paths(FLAKY))
         )
         config = nextest_settings(context, junit)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, check, error)
     status = started(
         appended(
@@ -924,7 +945,11 @@ def shell_files(context: Context) -> Path:
 def shell_exclusions(context: Context) -> FrozenList[str] | None:
     found = shell_files(context)
     return rust_shell.exclusions(
-        logged_text(str(found)) if found.is_file() else None
+        optional(
+            decode_json,
+            logged_text(str(found)) if found.is_file() else None,
+            Sequence[str],
+        )
     )
 
 
@@ -934,9 +959,18 @@ def mutation_outcome(
     root = context.project
     return mutation_run(
         MutantsRun(
-            read(root, (report / "mutants.json").as_posix()) or "",
-            read(root, (report / "outcomes.json").as_posix()),
-            read(root, eligible.as_posix()),
+            decode_json(
+                read(root, (report / "mutants.json").as_posix()) or "",
+                Sequence[Mutant],
+            ),
+            optional(
+                decode_json,
+                read(root, (report / "outcomes.json").as_posix()),
+                MutationReport,
+            ),
+            optional(
+                decode_json, read(root, eligible.as_posix()), Sequence[Mutant]
+            ),
         ),
         excluded,
         exceptions_at(root),
@@ -999,7 +1033,7 @@ def mutated(context: Context, _: Sequence[str]) -> Verdict:
     excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
-    except DecodeError as error:
+    except InvalidInputError as error:
         return undecoded(context, "mutation", error)
     return mutants_run(context, mutants_flags(options, excluded), excluded)
 

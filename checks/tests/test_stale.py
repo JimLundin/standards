@@ -1,6 +1,5 @@
-from checks.base.exceptions import load
 from checks.base.stale import Finding, stale_issues
-from tests.helpers import entry
+from tests.helpers import entry, load
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:

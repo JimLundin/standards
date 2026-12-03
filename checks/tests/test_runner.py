@@ -10,7 +10,6 @@ import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import decode_json
 from checks.base.git_index import project
 from checks.base.values import Finding, required
 from checks.gates.shared import mode
@@ -21,13 +20,13 @@ from checks.plan.units import digest
 from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
-from checks.rules.rust.cargo import read_metadata
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.keying import Run
+from checks.runtime.metadata import read_metadata
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.helpers import assert_lines_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, decode_json, entry
 from tests.test_attribution import NEXTEST, SELECTED
 from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA

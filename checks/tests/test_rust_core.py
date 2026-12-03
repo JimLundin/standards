@@ -4,17 +4,17 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList
 
 from checks.base.values import Outcome, required
-from checks.rules.rust.cargo import read_metadata
 from checks.rules.rust.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
     TESTS_ONLY,
     UNCONDITIONAL,
-    CoreRun,
     run,
     sources_of,
 )
+from checks.runtime.metadata import read_metadata
 from tests.helpers import assert_findings_name_the_fix, entry, excepted
+from tests.texts import core_run
 
 ROOT = "C:\\work"
 CORE_ROOT = "core/src/lib.rs"
@@ -82,7 +82,7 @@ def core(
         for path in sources_of(metadata, files)
         if path in texts
     }
-    ran = CoreRun(metadata, texts.get("d.jsonl"), completed)
+    ran = core_run(metadata, texts.get("d.jsonl"), completed=completed)
     return run(ran, files, sources, excepted(texts))
 
 

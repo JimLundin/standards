@@ -1,12 +1,8 @@
+from collections.abc import Mapping
 from typing import TypedDict
 lazy from collections.abc import Sequence
 
-from checks.base.decoding import (
-    DecodeError,
-    JsonValue,
-    Recoverable,
-    decode_json,
-)
+from checks.base.schema import JsonValue, Malformed, Recoverable, Schema, valid
 
 MANIFEST = "package.json"
 
@@ -27,13 +23,14 @@ class PackageManifest(TypedDict, total=False):
     workspaces: Sequence[str] | WorkspacePackages
 
 
+type Manifests = Mapping[str, PackageManifest | Malformed]
+
+PACKAGE_MANIFEST: Schema[PackageManifest] = Schema("PackageManifest")
+
+
 def load_package_json(
-    source: str | None, *, path: str = MANIFEST
+    document: PackageManifest | Malformed | None, *, path: str = MANIFEST
 ) -> PackageManifest:
-    if source is None:
+    if document is None:
         return {}
-    try:
-        return decode_json(source, PackageManifest)
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+    return valid(document, path)

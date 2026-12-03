@@ -9,24 +9,14 @@ rule = "PUR001:tomli_w"
 reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
 
 [[exception]]
-path = "src/checks/base/decoding.py"
+path = "src/checks/runtime/decoder.py"
 rule = "banned-api"
-reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"
+reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
 
 [[exception]]
-path = "src/checks/base/decoding.py"
+path = "src/checks/base/schema.py"
 rule = "PUR001:pydantic"
 reason = "pure-package: pydantic's type adapter validates in-memory data against a declared schema and does no I/O"
-
-[[exception]]
-path = "src/checks/base/decoding.py"
-rule = "PUR001:yaml"
-reason = "pure-package: PyYAML's safe loader parses an in-memory ast-grep definition into plain values and does no I/O"
-
-[[exception]]
-path = "src/checks/base/decoding.py"
-rule = "PUR003"
-reason = "the decoding boundary takes a declared Python type to validate incoming records"
 
 [[exception]]
 path = "src/checks/rules/python/pyproject.py"
@@ -199,11 +189,6 @@ reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON w
 path = "src/checks/rules/rust/rustdoc.py"
 rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"
-
-[[exception]]
-path = "src/checks/base/decoding.py"
-rule = "slop:empty-exception-subclass"
-reason = "Callers catch DecodeError separately from other ValueErrors to report a malformed payload without exposing its contents."
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"

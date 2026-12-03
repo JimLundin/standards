@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 import pytest
 lazy from ordered.types import FrozenList
 
-from checks.base.decoding import DecodeError, decode_json
+from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.plan.results import (
     RunResult,
@@ -14,6 +14,7 @@ from checks.plan.results import (
     run_status,
 )
 from checks.runtime.stream import emit
+from tests.helpers import decode_json
 
 SKIPPED = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
@@ -63,12 +64,12 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
 
 
 def test_a_field_the_record_does_not_declare_is_an_error() -> None:
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = decode_json(SKIPPED.replace("{", '{"extra":1,', 1), UnitResult)
 
 
 def test_the_record_field_marks_a_unit_line() -> None:
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = decode_json(
             SKIPPED.replace('"record":"unit"', '"record":"run"'), UnitResult
         )
@@ -81,7 +82,7 @@ def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
         _ = replace(unit("passed"), log="/logs/lint.log")
     with pytest.raises(ValueError, match="both a log and its seconds"):
         _ = replace(unit("passed"), seconds=0.0)
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = decode_json(
             SKIPPED.replace('"seconds":null', '"seconds":1.5'), UnitResult
         )
@@ -92,7 +93,7 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
     assert replace(unit("skipped"), fix=None).reason is not None
     with pytest.raises(ValueError, match="beside the reason"):
         _ = replace(unit("skipped"), reason=None)
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = decode_json(
             SKIPPED.replace('"cargo-machete not installed"', "null"), UnitResult
         )

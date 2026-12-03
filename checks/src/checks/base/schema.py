@@ -1,0 +1,160 @@
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from typing import Annotated, TypeIs, cast
+lazy from collections.abc import Mapping, Sequence
+
+from ordered.types import FrozenList, FrozenOrderedDict
+from pydantic import BeforeValidator, ConfigDict, Field, RootModel, with_config
+from pydantic.alias_generators import to_camel
+
+closed_record = with_config(ConfigDict(extra="forbid"))
+camel_record = with_config(ConfigDict(alias_generator=to_camel))
+
+
+type JsonValue = (
+    bool
+    | int
+    | float
+    | str
+    | Sequence[JsonValue]
+    | Mapping[str, JsonValue]
+    | None
+)
+type TomlValue = (
+    bool
+    | int
+    | float
+    | str
+    | datetime
+    | date
+    | time
+    | list[TomlValue]
+    | dict[str, TomlValue]
+)
+
+
+def invalid_toml_value(_: object) -> None:
+    return None
+
+
+type Recoverable[T] = Annotated[
+    T | Annotated[None, BeforeValidator(invalid_toml_value)],
+    Field(union_mode="left_to_right"),
+]
+
+
+class JsonRoot[T](RootModel[T]):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Malformed:
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class Schema[T]:
+    name: str
+    form: str = "json"
+
+
+@dataclass(frozen=True, slots=True)
+class Wanted:
+    schema: Schema[object]
+    text: str
+
+
+type Records = FrozenOrderedDict[Wanted, object]
+
+
+def is_mapping(value: object) -> TypeIs[Mapping[object, object]]:
+    return isinstance(value, dict)
+
+
+def is_schema_sequence(value: object) -> TypeIs[Sequence[object]]:
+    return isinstance(value, list | tuple)
+
+
+def allows_untyped(value: object) -> bool:
+    if is_mapping(value):
+        added_fields_are_untyped = (
+            value.get("extra_behavior") == "allow"
+            and value.get("extras_schema") is None
+        )
+        return (
+            value.get("type") == "any"
+            or added_fields_are_untyped
+            or any(map(allows_untyped, value.values()))
+        )
+    return is_schema_sequence(value) and any(map(allows_untyped, value))
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    origin: str
+    name: str
+    count: int
+
+
+def refusal_message(
+    refusal: Refusal, fields: object, locations: Sequence[object]
+) -> str:
+    named_fields = dict.fromkeys(
+        field
+        for location in locations
+        if is_schema_sequence(location)
+        and isinstance(field := next(iter(location), None), str)
+        and is_mapping(fields)
+        and field in fields
+    )
+    location = f" in {', '.join(named_fields)}" if named_fields else ""
+    noun = "error" if refusal.count == 1 else "errors"
+    return (
+        f"Invalid {refusal.origin} for {refusal.name}{location}"
+        f" ({refusal.count} validation {noun})"
+    )
+
+
+class InvalidInputError(ValueError):
+    def __init__(self, detail: str, origin: str = "") -> None:
+        super().__init__(f"{origin}: {detail}" if origin else detail)
+
+
+def valid[T](record: T | Malformed, origin: str = "") -> T:
+    if isinstance(record, Malformed):
+        raise InvalidInputError(record.message, origin)
+    return record
+
+
+def decoded[T](
+    records: Records, schema: Schema[T], source: str
+) -> T | Malformed:
+    missing = object()
+    record = records.get(Wanted(schema, source), missing)
+    if record is missing:
+        raise KeyError(schema.name)
+    return cast("T | Malformed", record)
+
+
+def accepted[T](
+    records: Records, schema: Schema[T], source: str, origin: str = ""
+) -> T:
+    return valid(decoded(records, schema, source), origin)
+
+
+def recorded[T](
+    records: Records, schema: Schema[T], source: str | None
+) -> T | Malformed | None:
+    return decoded(records, schema, source) if source is not None else None
+
+
+def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(schema, source) for source in sources if source is not None
+    )
+
+
+JSON_TABLE: Schema[dict[str, JsonValue]] = Schema("dict[str, JsonValue]")
+JSONC_TABLE: Schema[dict[str, JsonValue]] = Schema(
+    "commented dict[str, JsonValue]", "jsonc"
+)

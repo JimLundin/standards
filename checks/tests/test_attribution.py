@@ -4,8 +4,9 @@ lazy from collections.abc import Sequence
 lazy from ordered.types import FrozenList
 
 from checks.rules.rust.attribution import Evidence, passed
-from checks.rules.rust.cargo import read_metadata
+from checks.runtime.metadata import read_metadata
 from tests.test_units import METADATA, ROOT
+from tests.texts import evidence
 
 SELECTED = ("proto", "client", "home", "app")
 CLIPPY = """\
@@ -43,7 +44,7 @@ EVERY = built(*SELECTED)
 def passing(
     check: str, status: str, log: str, *selected: str, artifacts: str = EVERY
 ) -> FrozenList[str]:
-    return attributed(check, status, Evidence(log, artifacts), selected)
+    return attributed(check, status, evidence(log, artifacts), selected)
 
 
 def attributed(
@@ -224,7 +225,7 @@ def test_a_check_without_evidence_records_nothing_when_it_fails() -> None:
 
 
 def test_a_missing_log_fails_every_package() -> None:
-    assert attributed("lint", "1", Evidence("", ""), SELECTED) == ()
+    assert attributed("lint", "1", evidence("", ""), SELECTED) == ()
 
 
 def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
@@ -243,10 +244,10 @@ def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
         "reason": "compiler-artifact",
         "manifest_path": f"{ROOT}/lib/Cargo.toml",
     })
-    evidence = Evidence(
+    given = evidence(
         "error: x\n --> lib/src/lib.rs:1:1\n", f"{registry}\n{lib}\n"
     )
-    assert attributed("lint", "1", evidence, ("tool", "lib"), metadata) == ()
+    assert attributed("lint", "1", given, ("tool", "lib"), metadata) == ()
 
 
 def test_the_root_package_s_artifact_reaches_it() -> None:
@@ -262,8 +263,8 @@ def test_the_root_package_s_artifact_reaches_it() -> None:
         + "\n"
         for path in (f"{ROOT}/Cargo.toml", f"{ROOT}/lib/Cargo.toml")
     )
-    evidence = Evidence("error: x\n --> lib/src/lib.rs:1:1\n", artifacts)
-    assert attributed("lint", "1", evidence, ("tool", "lib"), metadata) == (
+    given = evidence("error: x\n --> lib/src/lib.rs:1:1\n", artifacts)
+    assert attributed("lint", "1", given, ("tool", "lib"), metadata) == (
         "tool",
     )
 
