@@ -1,16 +1,17 @@
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Literal, TypedDict
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.exceptions import EXCEPTIONS, FLAKY, MUTATION, exceptions_in
 from checks.base.stale import stale_issues
 from checks.base.values import (
+    Finding,
     Inputs,
     Outcome,
     Request,
@@ -36,7 +37,10 @@ NEXTTEST_STATUS = re.compile(
     """,
     re.MULTILINE | re.VERBOSE,
 )
-MUTATION_FINDINGS = FrozenOrderedSet(("MissedMutant", "Timeout"))
+MUTATION_FINDINGS = FrozenOrderedDict({
+    "MissedMutant": "cargo-mutants:missed",
+    "Timeout": "cargo-mutants:timeout",
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,9 +124,20 @@ def flaky_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 @dataclass(frozen=True, slots=True)
+class Position:
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
+class Span:
+    start: Position
+
+
+@dataclass(frozen=True, slots=True)
 class Mutant:
     file: str
     name: str
+    span: Span | None = None
 
 
 class Mutated(TypedDict, extra_items=JsonValue):
@@ -188,6 +203,11 @@ def mutation_path_matches(path: str, glob: str) -> bool:
     )
 
 
+def mutant_finding(item: Mutant, rule: str) -> Finding:
+    line = item.span.start.line if item.span else None
+    return Finding(rule, item.name, posix(item.file), line)
+
+
 def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     mutants, outcomes, *unchecked = operands(arguments)
     discovered = decode_json(required(inputs.texts, mutants), Sequence[Mutant])
@@ -218,14 +238,14 @@ def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if entry.rule == MUTATION
     )
     missed = FrozenList(
-        (posix(item.file), item.name)
+        (item, rule)
         for item, summary in trials
-        if summary in MUTATION_FINDINGS
+        if (rule := MUTATION_FINDINGS.get(summary)) is not None
     )
     uncertain = (
         *unchecked,
         *(posix(item.file) for item in omitted),
-        *(file for file, _ in missed),
+        *(posix(item.file) for item, _ in missed),
     )
     issues = stale_issues(
         FrozenList(
@@ -237,15 +257,23 @@ def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         ),
         (),
     )
-    return summarized(
-        FrozenList((
-            *(
-                f"{file}: {name}; fix: add a test that catches the mutant, or a `mutation` exception with its reason"
-                for file, name in missed
-                if not any(
-                    mutation_path_matches(file, entry.path) for entry in entries
-                )
-            ),
-            *(f"{issue.path}: {issue.message}" for issue in issues),
-        ))
+    reported = FrozenList(
+        mutant_finding(item, rule)
+        for item, rule in missed
+        if not any(
+            mutation_path_matches(posix(item.file), entry.path)
+            for entry in entries
+        )
+    )
+    return replace(
+        summarized(
+            FrozenList((
+                *(
+                    f"{found.path}: {found.message}; fix: add a test that catches the mutant, or a `mutation` exception with its reason"
+                    for found in reported
+                ),
+                *(f"{issue.path}: {issue.message}" for issue in issues),
+            ))
+        ),
+        findings=reported,
     )

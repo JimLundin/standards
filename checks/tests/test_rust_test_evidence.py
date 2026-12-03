@@ -1,5 +1,6 @@
 import json
 
+from checks.base.values import Finding
 from checks.commands import run
 from tests.helpers import entry, inputs
 
@@ -101,6 +102,44 @@ def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
     )
     _ = texts.pop("exceptions.toml")
     assert run(arguments, inputs(texts)).status == 0
+
+
+def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
+    texts = {
+        "mutants.json": json.dumps([
+            {"file": "src/core.rs", "name": "missed"},
+            {
+                "file": "src/core.rs",
+                "name": "slow",
+                "span": {"start": {"line": 7, "column": 5}},
+            },
+            {"file": "src/core.rs", "name": "caught"},
+        ]),
+        "outcomes.json": json.dumps({
+            "outcomes": [
+                mutation_report("src/core.rs", "missed", "MissedMutant"),
+                {
+                    "scenario": {
+                        "Mutant": {
+                            "file": "src/core.rs",
+                            "name": "slow",
+                            "span": {"start": {"line": 7, "column": 5}},
+                        }
+                    },
+                    "summary": "Timeout",
+                },
+                mutation_report("src/core.rs", "caught", "CaughtMutant"),
+            ]
+        }),
+    }
+    outcome = run(
+        ("rust-mutation", "mutants.json", "outcomes.json"), inputs(texts)
+    )
+    assert outcome.findings == (
+        Finding("cargo-mutants:missed", "missed", "src/core.rs"),
+        Finding("cargo-mutants:timeout", "slow", "src/core.rs", 7),
+    )
+    assert outcome.status == 1
 
 
 def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:

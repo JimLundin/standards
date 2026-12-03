@@ -48,6 +48,19 @@ case "$*" in
 	printf '%s' "${NEXTEST_LOG:-}" >&2
 	exit "${NEXTEST_STATUS:-0}" ;;
 *"nextest list"*) printf '%s' "$LISTED"; exit "${LIST_STATUS:-0}" ;;
+*"mutants --workspace"*) printf '%s' "${ELIGIBLE:-[]}"; exit 0 ;;
+*mutants*)
+	printf '%s\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
+	for word in "$@"; do
+		[ "${previous:-}" != --output ] || output=$word
+		previous=$word
+	done
+	mkdir -p "$output/mutants.out"
+	printf '%s' "${MUTANTS:-[]}" >"$output/mutants.out/mutants.json"
+	[ -z "${OUTCOMES:-}" ] ||
+		printf '%s' "$OUTCOMES" >"$output/mutants.out/outcomes.json"
+	exit "${MUTANTS_STATUS:-0}" ;;
+*machete*) echo "unused: ${UNUSED:-none}"; exit "${MACHETE_STATUS:-0}" ;;
 *" test "*)
 	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
 	exit "${TEST_STATUS:-0}" ;;
@@ -83,6 +96,10 @@ ORDER = (
     "shell-share",
     "test",
     "test-release",
+    "mutation",
+    "unused-dependencies",
+    "duplication",
+    "volume",
 )
 
 
@@ -265,6 +282,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         "shell-share": "project",
         "test": "packages",
         "test-release": "packages",
+        **dict.fromkeys(ORDER[13:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
@@ -275,6 +293,10 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     for check in ORDER[9:11]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
+    assert all(found.tier == "release" for found in units[13:])
+    assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
+    assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
+    assert unit(given, "volume").tools == ("SCC",)
 
 
 def test_core_and_api_report_the_libraries_they_cannot_check(
@@ -989,7 +1011,12 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[-3:] == ("test", "test-release", "doctest")
+    assert checks_of(given)[11:15] == (
+        "test",
+        "test-release",
+        "doctest",
+        "mutation",
+    )
     _ = (nextest / "core/src/lib.rs").rename(nextest / "core/lib.rs")
     write(nextest, {"target/debug/src/lib.rs": NO_STD})
     assert "doctest" not in checks_of(given)
@@ -1178,3 +1205,150 @@ def test_a_flaky_exception_no_test_needed_fails_the_tests(
     _ = (nextest / "exceptions.toml").write_bytes(b"\xff")
     assert ran(given, "test", ("core",)).status == "failed"
     assert last_line(given, "test").startswith("test: ")
+
+
+MISSED_FILE = "app/src/main.rs"
+MISSED_NAME = "replace main with ()"
+
+
+def missed() -> dict[str, str]:
+    return {"file": MISSED_FILE, "name": MISSED_NAME}
+
+
+@pytest.fixture
+def release(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ("cargo-mutants", "cargo-machete"):
+        stub = tools.parent / "bin" / name
+        _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
+        stub.chmod(0o755)
+    for name in (
+        "MUTANTS",
+        "OUTCOMES",
+        "MUTANTS_STATUS",
+        "ELIGIBLE",
+        "MACHETE_STATUS",
+        "UNUSED",
+        "PROPTEST_CASES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    return tools
+
+
+def mutants_call(project: Path) -> tuple[str, str]:
+    call = next(
+        found
+        for found in recorded(project, "calls")
+        if "mutants --workspace" not in found and "mutants" in found
+    )
+    options, output = call.split(" --output ")
+    return options, output
+
+
+def outcomes(summary: str) -> str:
+    return json.dumps({
+        "outcomes": [
+            {"scenario": "Baseline", "summary": "Success"},
+            {"scenario": {"Mutant": missed()}, "summary": summary},
+        ]
+    })
+
+
+def test_mutation_runs_cargo_mutants_without_the_shell_files(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(release)
+    _ = shell_files(given).write_text('["app/src/main.rs"]', encoding="utf-8")
+    monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
+    monkeypatch.setenv("OUTCOMES", outcomes("CaughtMutant"))
+    assert ran(given, "mutation") == Verdict("passed")
+    options, output = mutants_call(release)
+    assert options == (
+        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml"
+        " --profile test --exclude app/src/main.rs"
+    )
+    assert Path(output).parent == Path(given.logs)
+    assert recorded(release, "proptests") == ("32",)
+    assert (
+        last_call(release)
+        == "+nightly mutants --workspace --no-config --list --json"
+    )
+    monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
+    monkeypatch.setenv("MUTANTS_STATUS", "2")
+    survived = ran(given, "mutation")
+    assert (survived.status, survived.findings) == (
+        "failed",
+        (Finding("cargo-mutants:missed", MISSED_NAME, MISSED_FILE),),
+    )
+    assert "app/src/main.rs: replace main with ()" in log(given, "mutation")
+    monkeypatch.setenv("MUTANTS_STATUS", "4")
+    assert ran(given, "mutation") == Verdict("failed")
+    assert "mutants --workspace" not in last_call(release)
+
+
+@pytest.mark.usefixtures("nextest")
+def test_mutation_keeps_the_project_s_own_config_and_profile(
+    release: Path,
+) -> None:
+    given = context(release)
+    write(release, {"Cargo.toml": "[profile.mutants]\ninherits = 'test'\n"})
+    _ = ran(given, "mutation")
+    options, _ = mutants_call(release)
+    assert options == (
+        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml"
+        " --test-tool nextest"
+    )
+    write(release, {".cargo/mutants.toml": ""})
+    _ = ran(given, "mutation")
+    options, _ = mutants_call(release)
+    assert options == "+nightly mutants --test-tool nextest"
+
+
+def test_mutation_measures_the_shell_files_it_lacks(
+    release: Path, decider: Path
+) -> None:
+    given = context(release)
+    assert ran(given, "mutation") == Verdict("passed")
+    assert len(recorded(decider, "decisions")) == 1
+    options, _ = mutants_call(release)
+    assert options.endswith(" --exclude app/src/main.rs")
+    _ = shell_files(given).write_text("not json", encoding="utf-8")
+    assert ran(given, "mutation") == Verdict(
+        "failed", "could not read the shell files"
+    )
+
+
+def test_mutation_skips_without_cargo_mutants_and_fails_when_cargo_cannot_start(
+    release: Path,
+) -> None:
+    given = context(release)
+    step = stepped(given, "mutation")
+    (release.parent / "bin/cargo").chmod(0o644)
+    failed = step(given, FrozenList())
+    assert failed.status == "failed"
+    assert failed.reason is not None
+    assert "Permission denied" in failed.reason
+    (release.parent / "bin/cargo-mutants").unlink()
+    assert step(given, FrozenList()) == Verdict(
+        "skipped", "cargo-mutants not installed", "install cargo-mutants"
+    )
+
+
+def test_unused_dependencies_runs_cargo_machete_and_names_it_when_missing(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(release)
+    assert ran(given, "unused-dependencies") == Verdict("passed")
+    assert last_call(release) == "+nightly machete"
+    assert log(given, "unused-dependencies") == "unused: none\n"
+    monkeypatch.setenv("MACHETE_STATUS", "1")
+    assert ran(given, "unused-dependencies") == Verdict("failed")
+    step = stepped(given, "unused-dependencies")
+    (release.parent / "bin/cargo").chmod(0o644)
+    failed = step(given, FrozenList())
+    assert failed.status == "failed"
+    assert failed.reason is not None
+    assert "Permission denied" in failed.reason
+    (release.parent / "bin/cargo-machete").unlink()
+    assert step(given, FrozenList()) == Verdict(
+        "failed", "cargo-machete not installed", "install cargo-machete"
+    )

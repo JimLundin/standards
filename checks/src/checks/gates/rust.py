@@ -11,7 +11,7 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import DecodeError, decode_toml
+from checks.base.decoding import DecodeError, decode_json, decode_toml
 from checks.base.exceptions import EXCEPTIONS, FLAKY, exceptions_in
 from checks.base.git_index import project
 from checks.base.values import Finding, Inputs, required
@@ -20,6 +20,7 @@ from checks.gates.shared import (
     Prepare,
     Rule,
     docs,
+    duplication,
     exceptions,
     files,
     mode,
@@ -27,6 +28,7 @@ from checks.gates.shared import (
     ruled,
     sha256,
     undecoded,
+    volume,
     workflow,
 )
 from checks.plan import units
@@ -47,7 +49,12 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
-from checks.rules.rust.rust_test_evidence import flaky_request, flaky_run
+from checks.rules.rust.rust_test_evidence import (
+    flaky_request,
+    flaky_run,
+    mutation_request,
+    mutation_run,
+)
 from checks.runtime.git import worktree
 from checks.runtime.markup import XmlElement, decode_xml
 from checks.runtime.process import (
@@ -117,6 +124,15 @@ TEST_OUTCOMES = FrozenOrderedDict({
     **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
 })
 FLAKY_LINE = re.compile(r"^ *FLAKY ", re.MULTILINE)
+MUTANTS = "cargo-mutants"
+MACHETE = "cargo-machete"
+NO_MUTANTS = Verdict(
+    "skipped", f"{MUTANTS} not installed", f"install {MUTANTS}"
+)
+NO_MACHETE = Verdict("failed", f"{MACHETE} not installed", f"install {MACHETE}")
+UNREAD_SHELL = Verdict("failed", "could not read the shell files")
+MUTATED = FrozenOrderedSet((0, 2, 3))
+MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -999,6 +1015,144 @@ def tests(context: Context) -> FrozenList[Unit]:
     ))
 
 
+def unstarted(log: str) -> Verdict:
+    *_, error = ("", *logged_text(log).splitlines())
+    return Verdict("failed", error or None)
+
+
+def mutation_options(context: Context) -> FrozenList[str]:
+    if Path(context.project, ".cargo", "mutants.toml").exists():
+        return FrozenList()
+    manifest = read(context.project, MANIFEST) or ""
+    return FrozenList((
+        "--config",
+        Path(context.standards, "rust", "mutants.toml").as_posix(),
+        *(() if MUTANTS_PROFILE.search(manifest) else ("--profile", "test")),
+    ))
+
+
+def shell_exclusions(context: Context) -> FrozenList[str] | None:
+    found = Path(context.logs, SHELL_FILES)
+    if not found.is_file() and present(DECIDER, inherited()):
+        _ = shell(context, FrozenList())
+    if not found.is_file():
+        return FrozenList()
+    try:
+        return FrozenList(decode_json(logged_text(str(found)), Sequence[str]))
+    except DecodeError:
+        return None
+
+
+def mutants_run(
+    context: Context, options: Sequence[str], excluded: Sequence[str]
+) -> Verdict:
+    log = log_of(context, "mutation")
+    output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
+    environ = environment(**{PROPTEST: "32"})
+    status = appended(
+        (
+            *cargo_of(context),
+            "mutants",
+            *options,
+            "--output",
+            output.as_posix(),
+        ),
+        context.project,
+        log,
+        environ,
+    )
+    if status == NOT_STARTED:
+        return unstarted(log)
+    eligible = output / "eligible.json"
+    report = output / "mutants.out"
+    if (
+        status not in MUTATED
+        or captured(
+            (
+                *cargo_of(context),
+                "mutants",
+                "--workspace",
+                "--no-config",
+                "--list",
+                "--json",
+            ),
+            context.project,
+            str(eligible),
+            log,
+            environ,
+        )
+        or not (report / "mutants.json").is_file()
+    ):
+        return Verdict("failed")
+    return ruled(
+        context,
+        "mutation",
+        (mutation_request, mutation_run),
+        (
+            (report / "mutants.json").as_posix(),
+            (report / "outcomes.json").as_posix(),
+            f"--eligible={eligible.as_posix()}",
+            *excluded,
+        ),
+        Inputs(cwd=context.project),
+    )
+
+
+def mutated(context: Context, _: Sequence[str]) -> Verdict:
+    if not present(MUTANTS, inherited()):
+        return NO_MUTANTS
+    excluded = shell_exclusions(context)
+    if excluded is None:
+        return UNREAD_SHELL
+    try:
+        options = mutation_options(context)
+    except DecodeError as error:
+        return undecoded(context, "mutation", error)
+    tester = present(f"cargo-{NEXTEST}", inherited())
+    return mutants_run(
+        context,
+        (
+            *options,
+            *(("--test-tool", NEXTEST) if tester else ()),
+            *(word for path in excluded for word in ("--exclude", path)),
+        ),
+        excluded,
+    )
+
+
+def unused_dependencies(context: Context, _: Sequence[str]) -> Verdict:
+    if not present(MACHETE, inherited()):
+        return NO_MACHETE
+    log = log_of(context, "unused-dependencies")
+    status = appended(
+        (*cargo_of(context), "machete"), context.project, log, inherited()
+    )
+    if status == NOT_STARTED:
+        return unstarted(log)
+    return Verdict("passed" if status == 0 else "failed")
+
+
+def releases(context: Context) -> FrozenList[Unit]:
+    return FrozenList((
+        Unit(
+            "mutation",
+            "release",
+            "project",
+            mutated,
+            tools=FrozenList(("CARGO_MUTANTS",)),
+        ),
+        Unit(
+            "unused-dependencies",
+            "release",
+            "project",
+            unused_dependencies,
+            tools=FrozenList(("CARGO_MACHETE",)),
+        ),
+        duplication(context, "rust"),
+        volume("rs"),
+    ))
+
+
 def libraries_units(layered: Layers) -> FrozenList[Unit]:
     if layered.problem is not None:
         return FrozenList((
@@ -1056,6 +1210,7 @@ def declared(context: Context) -> FrozenList[Unit]:
             inputs=suite_scoped_inputs,
         ),
         *tests(context),
+        *releases(context),
     ))
 
 

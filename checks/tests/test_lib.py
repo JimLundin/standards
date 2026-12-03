@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from shlex import join, quote
 from shutil import which
 lazy from collections.abc import Mapping, Sequence
@@ -11,7 +11,7 @@ lazy from pathlib import Path
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.decoding import decode_json
+from checks.base.decoding import JsonValue, decode_json
 from checks.base.shell_data import unit_records
 from checks.base.values import required
 from checks.gates import python, rust
@@ -1999,24 +1999,6 @@ def test_each_unit_keys_the_repository_as_the_bash_gate_does(
     )
 
 
-RUST_DECLARED = FrozenOrderedSet((
-    "exceptions",
-    "workflows",
-    "doc-links",
-    "glossary",
-    "mode",
-    "format",
-    "lint",
-    "core",
-    "api",
-    "shell",
-    "shell-share",
-    "test",
-    "test-release",
-    "doctest",
-))
-
-
 def gate_run(argv: Sequence[str], project: Path) -> Answer:
     done = subprocess.run(
         ("env", "-u", "CI", *argv, str(project)),
@@ -2042,25 +2024,33 @@ def python_gate(
     )
 
 
-def declared_only(answer: Answer) -> Answer:
-    found = answer.plan()
-    missing = tuple(
-        item for item in found.missing if item.unit in RUST_DECLARED
+def verified_unit(line: str) -> tuple[str, str | None] | None:
+    match decode_json(line, dict[str, JsonValue]):
+        case {
+            "record": "unit",
+            "unit": str() as unit,
+            "key": str() | None as key,
+        }:
+            return unit, key
+        case _:
+            return None
+
+
+def verified_units(answer: Answer) -> FrozenList[tuple[str, str | None]]:
+    return FrozenList(
+        found
+        for line in answer.stdout.splitlines()
+        if (found := verified_unit(line)) is not None
     )
-    kept = (
-        replace(
-            found,
-            missing=missing,
-            checks=tuple(
-                name for name in found.checks if name in RUST_DECLARED
-            ),
-        )
-        if missing or found.status != "missing"
-        else VerificationPlan(status="proven", missing=(), checks=(), suites=())
+
+
+def bash_verified_units(answer: Answer) -> FrozenList[tuple[str, str | None]]:
+    return FrozenList(
+        (name, key if under == "under" else None)
+        for line in answer.stdout.splitlines()
+        if not line.startswith("tier: ")
+        for name, *_, under, key in (line.split(),)
     )
-    written: list[str] = []
-    stream.answer(written.append, kept)
-    return Answer(exit_code(kept.status), "".join(written))
 
 
 def rust_keys(
@@ -2101,7 +2091,7 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
     )
     assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
     first = python_gate(project, "--verify-plan")
-    assert first == declared_only(bash_gate(project, "--verify-plan"))
+    assert first == bash_gate(project, "--verify-plan")
     assert (first.status, first.plan().checks) == (
         1,
         [
@@ -2119,7 +2109,7 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
     assert ran.status == 0
     assert bash_gate(project, "--checks=mode,format").status == 0
     second = python_gate(project, "--verify-plan")
-    assert second == declared_only(bash_gate(project, "--verify-plan"))
+    assert second == bash_gate(project, "--verify-plan")
     assert second.plan().checks == ["lint", "shell", "shell-share"]
     repo = repository(str(project))
     assert repo is not None
@@ -2135,7 +2125,7 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         ),
     )
     third = python_gate(project, "--verify-plan")
-    assert third == declared_only(bash_gate(project, "--verify-plan"))
+    assert third == bash_gate(project, "--verify-plan")
     assert (third.status, third.plan().status) == (0, "proven")
 
 
@@ -2151,8 +2141,13 @@ def test_the_rust_gate_keys_and_proves_the_test_units_as_the_bash_gate_does(
     assert last == ("test", "rust-decisions")
     assert step.items() <= bash_keys(project, "step", None, "rust").items()
     release = rust_keys(project, tmp_path, "release")
-    *_, last = release
-    assert last == ("test-release", "rust-decisions")
+    assert FrozenList(release)[-5:] == (
+        ("test-release", "rust-decisions"),
+        ("mutation", "."),
+        ("unused-dependencies", "."),
+        ("duplication", "."),
+        ("volume", "."),
+    )
     assert ("test", "rust-decisions") not in release
     assert (
         release.items() <= bash_keys(project, "release", None, "rust").items()
@@ -2161,9 +2156,18 @@ def test_the_rust_gate_keys_and_proves_the_test_units_as_the_bash_gate_does(
         release, ("test-release", "rust-decisions")
     )
     released = python_gate(project, "--verify-plan", tier="release")
-    assert released == declared_only(
-        bash_gate(project, "--verify-plan", tier="release")
-    )
+    assert released == bash_gate(project, "--verify-plan", tier="release")
+    assert FrozenOrderedSet((
+        "test-release",
+        "mutation",
+        "unused-dependencies",
+        "duplication",
+        "volume",
+    )) <= FrozenOrderedSet(released.plan().checks)
+    verified = python_gate(project, "--verify", tier="release")
+    bash_verified = bash_gate(project, "--verify", tier="release")
+    assert verified.status == bash_verified.status == 1
+    assert verified_units(verified) == bash_verified_units(bash_verified)
     assert "test-release" in released.plan().checks
     first = python_gate(project, "--verify-plan", tier="step")
     assert first == bash_gate(project, "--verify-plan", tier="step")
@@ -2258,8 +2262,8 @@ def test_the_rust_gate_keys_core_and_api_of_libraries_as_the_bash_gate_does(
         ("shell-share", "."),
     )
     assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
-    assert python_gate(project, "--verify-plan") == declared_only(
-        bash_gate(project, "--verify-plan")
+    assert python_gate(project, "--verify-plan") == bash_gate(
+        project, "--verify-plan"
     )
 
 
@@ -2278,12 +2282,16 @@ def test_the_rust_gate_keys_the_release_tests_of_libraries_as_the_bash_gate_does
     logs = tmp_path / "logs"
     logs.mkdir()
     keys = rust_keys(project, logs, "release")
-    assert FrozenList(keys)[-3:] == (
+    assert FrozenList(keys)[-7:] == (
         ("test-release", "kernel"),
         ("test-release", "app"),
         ("doctest", "."),
+        ("mutation", "."),
+        ("unused-dependencies", "."),
+        ("duplication", "."),
+        ("volume", "."),
     )
     assert keys.items() <= bash_keys(project, "release", None, "rust").items()
     assert python_gate(project, "--verify-plan", tier="release") == (
-        declared_only(bash_gate(project, "--verify-plan", tier="release"))
+        bash_gate(project, "--verify-plan", tier="release")
     )
