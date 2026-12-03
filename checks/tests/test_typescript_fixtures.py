@@ -53,6 +53,9 @@ SYMBOL = re.compile(r"`([^`]+)`")
 # The problems the measure units' rules print, each on a path and maybe a line.
 LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
 MEASURES = FrozenList(("api", "shell", "shell-share", "entry"))
+TEST_UNITS = FrozenList(("test", "test-release", "mutation"))
+# A mutant Stryker's clear-text reporter lists as one no test killed.
+SURVIVOR = re.compile(r"^\[(?:Survived|NoCoverage)\] ", re.MULTILINE)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -104,6 +107,13 @@ class Fixtures:
     def run(self, tier: str, project: Path, *flags: str) -> Checked:
         done = self.done(tier, project, *flags)
         found = checked(done.returncode, done.stdout)
+        self.compare_static(project, found)
+        self.compare_tested(project, found)
+        return found
+
+    def compare_static(self, project: Path, found: Checked) -> None:
+        """Holds the Python gate's lint, unused and measure units to the
+        problems the bash gate found on the same tree."""
         if "lint" in found.units:
             assert_same_lint(
                 required(found.units, "lint"),
@@ -121,7 +131,19 @@ class Fixtures:
                 assert_same_measure(
                     required(found.units, unit), required(gated, unit)
                 )
-        return found
+
+    def compare_tested(self, project: Path, found: Checked) -> None:
+        """Holds the Python gate's test and mutation units to the bash
+        gate's on the same tree, in one run of the tier the bash gate ran."""
+        tested = FrozenList(unit for unit in TEST_UNITS if unit in found.units)
+        if not tested:
+            return
+        at = "step" if tested == ("test",) else "release"
+        gated = self.all_gated(project, at, tested)
+        for unit in tested:
+            assert_same_tested(
+                required(found.units, unit), required(gated, unit)
+            )
 
     def gated(self, project: Path, tier: str, check: str) -> Gated:
         """Runs one unit of the project through the Python gate: lint and
@@ -365,6 +387,38 @@ def assert_same_measure(bash: Verdict, python: Gated) -> None:
     assert len(python.findings) - len(issues) == len(
         FrozenList(line for line in lines if STALE.fullmatch(line))
     ), (bash.findings, python.findings)
+
+
+def assert_same_tested(bash: Verdict, python: Gated) -> None:
+    """Both gates' test and mutation units end alike on a tree, and the
+    Python gate's mutation finds the mutants no test killed that Stryker's
+    clear-text report lists and the same number of stale exceptions."""
+    if bash.summary.startswith("passed (recorded)"):
+        assert python.status == "passed", python
+        return
+    assert (bash.outcome, python.status) in {
+        ("ok", "passed"),
+        ("FAIL", "failed"),
+        ("skip", "skipped"),
+    }, (bash, python)
+    stale = FrozenList(
+        finding
+        for finding in python.findings
+        if finding.rule == "stale-exception"
+    )
+    assert len(stale) == len(STALE.findall(bash.findings)), (
+        bash.findings,
+        python.findings,
+    )
+    survivors = FrozenList(
+        finding
+        for finding in python.findings
+        if finding.rule.startswith("stryker/")
+    )
+    assert len(survivors) == len(SURVIVOR.findall(bash.findings)), (
+        bash.findings,
+        python.findings,
+    )
 
 
 def checked(status: int, stdout: str) -> Checked:

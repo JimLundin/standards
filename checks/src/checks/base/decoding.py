@@ -14,11 +14,13 @@ from pydantic import (
     ValidationError,
     with_config,
 )
+from pydantic.alias_generators import to_camel
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source
 
 closed_record = with_config(ConfigDict(extra="forbid"))
+camel_record = with_config(ConfigDict(alias_generator=to_camel))
 
 NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
 

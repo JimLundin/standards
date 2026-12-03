@@ -2,7 +2,7 @@ import ast
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 from urllib.parse import quote
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -709,12 +709,30 @@ STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
 STRYKER_AUDIT_CONFIG = "node_modules/.cache/standards/stryker.audit.mjs"
 
 
+def stryker_report(report: str) -> str:
+    reporters = "config?.reporters ?? schema.properties.reporters.default"
+    return ", " + ", ".join((
+        f'reporters: [...new Set([...({reporters}), "json"])]',
+        f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
+    ))
+
+
+def stryker_audit(report: str) -> str:
+    return ", " + ", ".join((
+        'reporters: ["json", "standards-mutation-scope"]',
+        'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
+        "thresholds: { ...config?.thresholds, break: null }",
+        f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
+        "incremental: false",
+    ))
+
+
 def stryker_wrapper(
     path: str,
     excluded: Sequence[str],
     vitest_config: str,
     cwd: str,
-    audit_report: str = "",
+    report: tuple[Literal["audit", "report"], str] | None = None,
 ) -> Outcome:
     json_config = path.endswith(".json")
     config = json.dumps(file_url(absolute(path, cwd)))
@@ -726,19 +744,15 @@ def stryker_wrapper(
         if json_config and vitest_config
         else ""
     )
+    kind, report_path = report or ("", "")
     audit = (
-        ", "
-        + ", ".join((
-            'reporters: ["json", "standards-mutation-scope"]',
-            'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
-            "thresholds: { ...config?.thresholds, break: null }",
-            f"jsonReporter: {{ fileName: {json.dumps(audit_report)} }}",
-            "incremental: false",
-        ))
-        if audit_report
+        stryker_audit(report_path)
+        if kind == "audit"
+        else stryker_report(report_path)
+        if kind == "report"
         else ""
     )
-    written = STRYKER_AUDIT_CONFIG if audit_report else STRYKER_JS_CONFIG
+    written = STRYKER_AUDIT_CONFIG if kind == "audit" else STRYKER_JS_CONFIG
     source = (
         f"import config from {config}{import_attributes};\n"
         'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
@@ -763,7 +777,15 @@ def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             mutation_exclusions(inputs, layer_map, audit=True),
             vitest_config,
             inputs.cwd,
-            audit_report,
+            ("audit", audit_report),
+        )
+    if report := option(arguments, "--report="):
+        return stryker_wrapper(
+            path,
+            mutation_exclusions(inputs, layer_map),
+            vitest_config,
+            inputs.cwd,
+            ("report", report),
         )
     if layer_map is not None and (
         excluded := mutation_exclusions(inputs, layer_map)

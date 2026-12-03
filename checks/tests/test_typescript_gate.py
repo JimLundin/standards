@@ -2,7 +2,7 @@ import json
 import re
 from hashlib import sha256
 from pathlib import Path
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
@@ -14,6 +14,8 @@ from checks.gates.shared import MEASURED
 from checks.gates.typescript import (
     GATE,
     NO_NODE,
+    NO_STRYKER,
+    NO_VITEST,
     TSGOLINT,
     format_inputs,
     generated_key,
@@ -87,6 +89,9 @@ ORDER = (
     "shell",
     "shell-share",
     "entry",
+    "test",
+    "test-release",
+    "mutation",
     "duplication",
     "volume",
 )
@@ -259,19 +264,27 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "shell": ("TS_MEASURE",),
         "shell-share": ("TS_MEASURE",),
         "entry": ("TS_MEASURE",),
+        "test": ("VITEST", "EFFECT"),
+        "test-release": ("VITEST", "EFFECT"),
+        "mutation": ("STRYKER", "VITEST", "EFFECT"),
         "volume": ("SCC",),
     }
-    tiers = {found.check: found.tier for found in declared}
-    assert (required(tiers, "unused"), required(tiers, "unused-tests")) == (
-        "commit",
-        "step",
-    )
+    tiers = {found.check: (found.tier, found.last) for found in declared}
+    assert {
+        check: required(tiers, check)
+        for check in ("unused", "unused-tests", "test", "test-release")
+    } == {
+        "unused": ("commit", "release"),
+        "unused-tests": ("step", "release"),
+        "test": ("step", "step"),
+        "test-release": ("release", "release"),
+    }
     (root / "tsconfig.json").unlink()
     (root / "package.json").unlink()
     names = FrozenList(found.check for found in units_of(context(root)))
-    assert "types" not in names
-    assert "unused" not in names
-    assert "unused-tests" not in names
+    for check in ("types", "unused", "unused-tests", "test", "test-release"):
+        assert check not in names
+    assert "mutation" in names
 
 
 def test_the_toolchain_is_the_node_version(tools: Path) -> None:
@@ -1163,3 +1176,353 @@ def test_a_project_with_more_than_one_compiler_config_has_no_source_proof(
     assert sources.available(context(measure))
     (measure / "tsconfig.json").unlink()
     assert unit(context(measure), "shell").sources is None
+
+
+NPX = """\
+#!/bin/sh
+printf 'npx %s\\n' "$*" >>"$CALLS"
+case "$*" in
+*vitest*)
+	for argument; do
+		case $argument in
+		--outputFile.json=*) report=${argument#--outputFile.json=} ;;
+		esac
+	done
+	[ -z "${VITEST_REPORT:-}" ] || printf '%s' "$VITEST_REPORT" >"$report"
+	printf 'vitest printed\\n'
+	exit "${VITEST_STATUS:-0}" ;;
+*stryker*)
+	report=$(sed -n 's/.*jsonReporter: { fileName: "\\([^"]*\\)".*/\\1/p' "$4")
+	case $4 in
+	*audit*)
+		printf '%s' "$STRYKER_AUDIT" >"$report"
+		printf '%s' "$STRYKER_SCOPE" >"$report.files.json"
+		printf 'stryker audited\\n'
+		exit "${STRYKER_AUDIT_STATUS:-0}" ;;
+	esac
+	[ -z "${STRYKER_REPORT:-}" ] || printf '%s' "$STRYKER_REPORT" >"$report"
+	printf 'stryker printed\\n'
+	exit "${STRYKER_STATUS:-0}" ;;
+esac
+"""
+VITEST_REPORT = """{
+  "numTotalTests": 3,
+  "success": false,
+  "testResults": [
+    {
+      "name": "{root}/src/a.test.ts",
+      "status": "failed",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": ["greet"],
+          "fullName": "greet names the guest",
+          "status": "failed",
+          "title": "names the guest",
+          "failureMessages": [
+            "AssertionError: expected 'Hi' to be 'Hello'\\n    at src/a.test.ts:4:3"
+          ],
+          "location": {"line": 3, "column": 2}
+        },
+        {
+          "fullName": "greet passes",
+          "status": "passed",
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "name": "{root}/src/b.test.ts",
+      "status": "failed",
+      "message": "Failed to load url ./missing.ts\\nin src/b.test.ts",
+      "assertionResults": []
+    },
+    {
+      "name": "{root}/src/c.test.ts",
+      "status": "passed",
+      "message": "",
+      "assertionResults": [
+        {"fullName": "c passes", "status": "passed", "failureMessages": []}
+      ]
+    }
+  ]
+}"""
+TEST_FINDINGS = FrozenList((
+    Finding(
+        "vitest",
+        "greet names the guest: AssertionError: expected 'Hi' to be 'Hello'",
+        "src/a.test.ts",
+        3,
+    ),
+    Finding("vitest", "Failed to load url ./missing.ts", "src/b.test.ts"),
+))
+
+
+def mutant(status: str, line: int, **fields: str) -> JsonValue:
+    return {
+        "id": str(line),
+        "mutatorName": "EqualityOperator",
+        "status": status,
+        "location": {
+            "start": {"line": line, "column": 1},
+            "end": {"line": line, "column": 9},
+        },
+        **fields,
+    }
+
+
+def stryker_report(files: Mapping[str, Sequence[JsonValue]]) -> str:
+    return json.dumps({
+        "schemaVersion": "2",
+        "thresholds": {"high": 100, "low": 100},
+        "files": {
+            path: {"language": "typescript", "source": "", "mutants": mutants}
+            for path, mutants in files.items()
+        },
+    })
+
+
+@pytest.fixture
+def npx(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tools.parent / "bin"
+    write(folder, {"npx": NPX})
+    (folder / "npx").chmod(0o755)
+    for name in ("VITEST_REPORT", "STRYKER_REPORT"):
+        monkeypatch.setenv(name, "")
+    write(
+        tools,
+        {
+            "package.json": "{}\n",
+            "node_modules/vitest/package.json": "{}\n",
+            "node_modules/@stryker-mutator/core/package.json": "{}\n",
+            "src/a.ts": "export const a = (b: number) => b === 1;\n",
+        },
+    )
+    return tools
+
+
+def npx_calls(project: Path) -> FrozenList[str]:
+    return FrozenList(
+        call.removeprefix("npx ")
+        for call in calls(project)
+        if call.startswith("npx ")
+    )
+
+
+@pytest.mark.parametrize(
+    ("check", "mode"), [("test", "fast"), ("test-release", "full")]
+)
+def test_the_tests_report_the_failures_in_vitest_json(
+    npx: Path, monkeypatch: pytest.MonkeyPatch, check: str, mode: str
+) -> None:
+    root = npx.resolve().as_posix()
+    monkeypatch.setenv("VITEST_REPORT", VITEST_REPORT.replace("{root}", root))
+    monkeypatch.setenv("VITEST_STATUS", "1")
+    verdict = ran(context(npx), check, FrozenList())
+    assert verdict == Verdict("failed", findings=TEST_FINDINGS)
+    report = (npx.parent / f"logs/{check}.json").as_posix()
+    assert npx_calls(npx) == (
+        (
+            "--no-install vitest run"
+            " --config=node_modules/.cache/standards/vitest.config.ts"
+            f" --mode {mode} --reporter=verbose --reporter=json"
+            f" --outputFile.json={report} --includeTaskLocation"
+        ),
+    )
+    for name in ("vitest.config.ts", "vitest.setup.ts"):
+        copied = npx / "node_modules/.cache/standards" / name
+        standard = STANDARDS / "typescript" / name
+        assert copied.read_bytes() == standard.read_bytes()
+    log = (npx.parent / f"logs/{check}.log").read_text(encoding="utf-8")
+    assert "vitest printed" in log
+    monkeypatch.setenv("VITEST_STATUS", "0")
+    monkeypatch.setenv("VITEST_REPORT", '{"testResults": []}')
+    assert ran(context(npx), check, FrozenList()) == Verdict("passed")
+
+
+@pytest.mark.parametrize("kept", ["vitest.config.mts", "vite.config.ts"])
+def test_the_tests_run_on_a_vitest_config_the_project_keeps(
+    npx: Path, kept: str
+) -> None:
+    write(npx, {kept: "export default {};\n"})
+    assert ran(context(npx), "test", FrozenList()) == Verdict("passed")
+    (call,) = npx_calls(npx)
+    assert "--config" not in call
+    assert not (npx / "node_modules/.cache/standards").exists()
+
+
+def test_the_tests_fail_naming_a_vitest_report_they_cannot_read(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VITEST_REPORT", '{"testResults": 3}')
+    monkeypatch.setenv("VITEST_STATUS", "1")
+    verdict = ran(context(npx), "test", FrozenList())
+    assert verdict.status == "failed"
+    assert not verdict.findings
+    log = (npx.parent / "logs/test.log").read_text(encoding="utf-8")
+    assert "test: " in log
+    monkeypatch.setenv("VITEST_REPORT", "")
+    assert ran(context(npx), "test", FrozenList()) == Verdict("failed")
+
+
+def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    removed = npx / "node_modules"
+    for path in sorted(removed.rglob("*"), reverse=True):
+        _ = path.unlink() if path.is_file() else path.rmdir()
+    expected = {
+        "test": NO_VITEST,
+        "test-release": NO_VITEST,
+        "mutation": NO_STRYKER,
+    }
+    for check, skipped in expected.items():
+        assert ran(context(npx), check, FrozenList()) == skipped
+        assert skipped.status == "skipped"
+        assert_names_the_fix(f"{skipped.reason}; fix: {skipped.fix}")
+    assert not npx_calls(npx)
+    write(
+        npx,
+        {
+            "node_modules/vitest/package.json": "{}\n",
+            "node_modules/@stryker-mutator/core/package.json": "{}\n",
+        },
+    )
+    monkeypatch.setenv("PATH", str(npx / "nowhere"))
+    for check in expected:
+        assert ran(context(npx), check, FrozenList()) == NO_NODE
+
+
+def generated_config(project: Path, name: str) -> str:
+    written = project / "node_modules/.cache/standards" / name
+    return written.read_text(encoding="utf-8")
+
+
+def test_mutation_reports_the_mutants_the_stryker_report_shows(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = npx.resolve().as_posix()
+    monkeypatch.setenv(
+        "STRYKER_REPORT",
+        stryker_report({
+            f"{root}/src/a.ts": [
+                mutant("Survived", 1, replacement="b !== 1"),
+                mutant("NoCoverage", 2),
+                mutant("Killed", 3),
+                mutant("Timeout", 4),
+            ],
+            "src/b.ts": [mutant("Killed", 1)],
+        }),
+    )
+    monkeypatch.setenv("STRYKER_STATUS", "1")
+    verdict = ran(context(npx), "mutation", FrozenList())
+    assert verdict == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "stryker/Survived",
+                "EqualityOperator mutant survived: b !== 1",
+                "src/a.ts",
+                1,
+            ),
+            Finding(
+                "stryker/NoCoverage",
+                "EqualityOperator mutant ran under no test",
+                "src/a.ts",
+                2,
+            ),
+        )),
+    )
+    report = (npx.parent / "logs/stryker.json").as_posix()
+    (call,) = npx_calls(npx)
+    assert call == (
+        "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
+    )
+    config = generated_config(npx, "stryker.config.mjs")
+    standard = (STANDARDS / "typescript/stryker.config.json").as_uri()
+    assert f'import config from "{standard}"' in config
+    assert 'configFile: "node_modules/.cache/standards/vitest.config.ts"' in (
+        config
+    )
+    assert f'jsonReporter: {{ fileName: "{report}" }}' in config
+    log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
+    assert "stryker printed" in log
+    monkeypatch.setenv("STRYKER_REPORT", stryker_report({"src/a.ts": []}))
+    monkeypatch.setenv("STRYKER_STATUS", "0")
+    assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
+
+
+@pytest.mark.parametrize("kept", ["stryker.conf.json", ".stryker.config.mjs"])
+def test_mutation_wraps_the_stryker_config_the_project_keeps(
+    npx: Path, monkeypatch: pytest.MonkeyPatch, kept: str
+) -> None:
+    write(npx, {kept: '{"testRunner": "vitest"}\n'})
+    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
+    assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
+    config = generated_config(npx, "stryker.config.mjs")
+    assert f'import config from "{(npx / kept).resolve().as_uri()}"' in config
+    assert ("configFile" in config) is kept.endswith(".json")
+
+
+@pytest.mark.parametrize("status", ["1", "2"])
+def test_mutation_fails_without_a_report_and_audits_nothing(
+    npx: Path, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
+    monkeypatch.setenv("STRYKER_STATUS", status)
+    if status == "2":
+        monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
+    assert ran(context(npx), "mutation", FrozenList()) == Verdict("failed")
+    assert len(npx_calls(npx)) == 1
+    monkeypatch.setenv("STRYKER_STATUS", "0")
+    monkeypatch.setenv("STRYKER_REPORT", "not json")
+    verdict = ran(context(npx), "mutation", FrozenList())
+    assert verdict.status == "failed"
+    assert not verdict.findings
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_mutation_audits_an_exception_against_every_mutant(
+    npx: Path, monkeypatch: pytest.MonkeyPatch, *, live: bool
+) -> None:
+    write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
+    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
+    monkeypatch.setenv(
+        "STRYKER_AUDIT",
+        stryker_report({
+            "src/a.ts": [mutant("Survived" if live else "Killed", 1)]
+        }),
+    )
+    monkeypatch.setenv("STRYKER_SCOPE", '["src/a.ts"]')
+    verdict = ran(context(npx), "mutation", FrozenList())
+    _, audit = npx_calls(npx)
+    assert audit == (
+        "--no-install stryker run node_modules/.cache/standards/stryker.audit.mjs"
+        " --logLevel info --fileLogLevel off"
+    )
+    scope = npx / "node_modules/.cache/standards/stryker-scope.config.mjs"
+    standard = STANDARDS / "typescript/stryker-scope.config.mjs"
+    assert scope.read_bytes() == standard.read_bytes()
+    report = (npx.parent / "logs/stryker-audit.json").as_posix()
+    config = generated_config(npx, "stryker.audit.mjs")
+    assert f'jsonReporter: {{ fileName: "{report}" }}' in config
+    if live:
+        assert verdict == Verdict("passed")
+        return
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert finding.rule == "stale-exception"
+    assert finding.message.startswith("(src/a.ts, mutation)")
+
+
+def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
+    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
+    monkeypatch.setenv("STRYKER_AUDIT", "")
+    monkeypatch.setenv("STRYKER_SCOPE", "")
+    monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
+    assert ran(context(npx), "mutation", FrozenList()) == Verdict("failed")
+    log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
+    assert "stryker audited" in log

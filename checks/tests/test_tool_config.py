@@ -611,6 +611,33 @@ def test_stryker_config_adds_the_vitest_table_a_config_lacks() -> None:
     }
 
 
+def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
+    texts = {
+        "exceptions.toml": entry("src/skip.ts", "mutation"),
+        "stryker.json": json.dumps({"testRunner": "vitest"}),
+    }
+    outcome = run(
+        (
+            "stryker-config",
+            "stryker.json",
+            "v.ts",
+            "layers.json",
+            "--report=logs/stryker.json",
+        ),
+        inputs({**texts, "layers.json": "[]"}),
+    )
+    written = "node_modules/.cache/standards/stryker.config.mjs"
+    assert lines(outcome) == (written,)
+    source = required(outcome.writes, written)
+    assert 'mutate: [...mutate, ...["!src/skip.ts"]]' in source
+    assert '{ ...config.vitest, configFile: "v.ts" }' in source
+    assert (
+        "reporters: [...new Set([...(config?.reporters ??"
+        ' schema.properties.reporters.default), "json"])]'
+    ) in source
+    assert 'jsonReporter: { fileName: "logs/stryker.json" }' in source
+
+
 def test_command_runner_does_not_receive_the_vitest_runner_config() -> None:
     texts = {
         "stryker.json": json.dumps({

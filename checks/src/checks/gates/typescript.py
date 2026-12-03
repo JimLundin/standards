@@ -14,7 +14,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import EXCEPTIONS, UNUSED
+from checks.base.exceptions import EXCEPTIONS, MUTATION, UNUSED
 from checks.base.git_index import project
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.sides import language_of, side_of
@@ -52,10 +52,12 @@ from checks.rules.repository.tool_config import (
     exceptions_only,
     oxlint_config,
     oxlint_request,
+    stryker_config,
     with_named,
 )
 from checks.rules.typescript import (
     knip,
+    reports,
     typescript_api,
     typescript_entry,
     typescript_format,
@@ -169,6 +171,23 @@ STRYKER_CONFIGS = FrozenList(
     for extension in ("json", "js", "mjs", "cjs")
 )
 STRYKER_FALLBACK = f"{knip.CACHE}/stryker-fallback.json"
+STRYKER_CORE = "node_modules/@stryker-mutator/core"
+STRYKER_SCOPE = "stryker-scope.config.mjs"
+STRYKER_TOOLS = FrozenList(("STRYKER", "VITEST", "EFFECT"))
+NO_STRYKER = Verdict(
+    "skipped",
+    "@stryker-mutator/core not installed",
+    "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
+)
+VITEST = "node_modules/vitest"
+VITEST_CONFIGS = FrozenList(("vitest.config.*", "vite.config.*"))
+VITEST_FILES = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
+VITEST_CONFIG = f"{knip.CACHE}/vitest.config.ts"
+VITEST_TOOLS = FrozenList(("VITEST", "EFFECT"))
+NO_VITEST = Verdict(
+    "skipped", "vitest not installed", "install it with npm install -D vitest"
+)
+NPX = FrozenList(("npx", "--no-install"))
 KNIP_KINDS = FrozenOrderedDict({
     "files": "unused file",
     "subpaths": "unused subpath",
@@ -1503,6 +1522,210 @@ def measure_units(context: Context) -> FrozenList[Unit]:
     )
 
 
+def root(context: Context) -> str:
+    return Path(context.project).resolve().as_posix()
+
+
+def standard_vitest(context: Context) -> str:
+    folder = Path(context.project)
+    if any(next(folder.glob(glob), None) for glob in VITEST_CONFIGS):
+        return ""
+    folder /= knip.CACHE
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in VITEST_FILES:
+        source = standard_folder(context) / name
+        _ = (folder / name).write_bytes(source.read_bytes())
+    return VITEST_CONFIG
+
+
+def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
+    if not Path(context.project, VITEST).exists():
+        return NO_VITEST
+    try:
+        config = standard_vitest(context)
+    except OSError as error:
+        return Verdict("failed", str(error))
+    report = Path(context.logs, f"{check}.json")
+    report.unlink(missing_ok=True)
+    status = appended(
+        (
+            *NPX,
+            "vitest",
+            "run",
+            *((f"--config={config}",) if config else ()),
+            "--mode",
+            "full" if check == "test-release" else "fast",
+            "--reporter=verbose",
+            "--reporter=json",
+            f"--outputFile.json={report.as_posix()}",
+            "--includeTaskLocation",
+        ),
+        context.project,
+        log_of(context, check),
+    )
+    if status == NOT_STARTED:
+        return NO_NODE
+    try:
+        found = (
+            reports.vitest(report.read_text(encoding="utf-8"), root(context))
+            if report.is_file()
+            else FrozenList[Finding]()
+        )
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    return Verdict("passed" if status == 0 else "failed", findings=found)
+
+
+def test_units(context: Context) -> FrozenList[Unit]:
+    if not Path(context.project, MANIFEST).is_file():
+        return FrozenList()
+    return FrozenList((
+        Unit(
+            "test",
+            "step",
+            "project",
+            partial(vitested, "test"),
+            last="step",
+            tools=VITEST_TOOLS,
+        ),
+        Unit(
+            "test-release",
+            "release",
+            "project",
+            partial(vitested, "test-release"),
+            tools=VITEST_TOOLS,
+        ),
+    ))
+
+
+@dataclass(frozen=True, slots=True)
+class Stryker:
+    context: Context
+    config: str
+    vitest: str
+    layers: str
+
+    def configured(self, *flags: str) -> str | Verdict:
+        found = applied(
+            self.context,
+            "mutation",
+            (with_named, stryker_config),
+            (self.config, self.vitest, self.layers, *flags),
+        )
+        if isinstance(found, Verdict):
+            return found
+        if found.status:
+            return told(self.context, "mutation", found)
+        (written,) = found.lines
+        return written
+
+    def ran(
+        self, log: str, report: tuple[str, Path], *flags: str
+    ) -> int | Verdict:
+        kind, path = report
+        path.unlink(missing_ok=True)
+        config = self.configured(f"--{kind}={path.as_posix()}")
+        if isinstance(config, Verdict):
+            return config
+        status = appended(
+            (*NPX, "stryker", "run", config, *flags), self.context.project, log
+        )
+        if status == NOT_STARTED:
+            return NO_NODE
+        return status
+
+    def audited(self) -> Outcome | Verdict:
+        context = self.context
+        globs = applied(
+            context,
+            "mutation",
+            (exceptions_only, typescript_stale.globs),
+            (MUTATION,),
+        )
+        if isinstance(globs, Verdict):
+            return globs
+        if globs.status:
+            return told(context, "mutation", globs)
+        if not globs.lines:
+            return Outcome()
+        report = Path(context.logs, "stryker-audit.json")
+        scope = Path(f"{report}.files.json")
+        scope.unlink(missing_ok=True)
+        source = standard_folder(context) / STRYKER_SCOPE
+        _ = Path(context.project, knip.CACHE, STRYKER_SCOPE).write_bytes(
+            source.read_bytes()
+        )
+        log = Path(context.logs, "stryker-audit.log")
+        status = self.ran(
+            str(log),
+            ("audit", report),
+            "--logLevel",
+            "info",
+            "--fileLogLevel",
+            "off",
+        )
+        if isinstance(status, Verdict):
+            return status
+        if status or not report.is_file() or not scope.is_file():
+            shown(context, "mutation", log)
+            return Verdict("failed")
+        return applied(
+            context,
+            "mutation",
+            (with_named, typescript_stale.mutation),
+            (report.as_posix(), scope.as_posix(), self.layers),
+        )
+
+
+def project_stryker(context: Context) -> str:
+    return next(
+        (
+            name
+            for name in STRYKER_CONFIGS
+            if Path(context.project, name).exists()
+        ),
+        (standard_folder(context) / "stryker.config.json").as_posix(),
+    )
+
+
+def mutation_run(context: Context, layers: Path) -> Verdict:
+    try:
+        stryker = Stryker(
+            context,
+            project_stryker(context),
+            standard_vitest(context),
+            layers.as_posix(),
+        )
+    except OSError as error:
+        return Verdict("failed", str(error))
+    report = Path(context.logs, "stryker.json")
+    status = stryker.ran(log_of(context, "mutation"), ("report", report))
+    if isinstance(status, Verdict):
+        return status
+    if status > 1 or not report.is_file():
+        return Verdict("failed")
+    try:
+        found = reports.stryker(
+            report.read_text(encoding="utf-8"), root(context)
+        )
+    except DecodeError as error:
+        return undecoded(context, "mutation", error)
+    return combined(
+        context,
+        "mutation",
+        (Outcome(status=status, findings=found), stryker.audited()),
+    )
+
+
+def mutated(context: Context, _: Sequence[str]) -> Verdict:
+    if not Path(context.project, STRYKER_CORE).exists():
+        return NO_STRYKER
+    layers = layer_map(context, "mutation", script_paths(context))
+    if isinstance(layers, Verdict):
+        return layers
+    return mutation_run(context, layers)
+
+
 def walked(root: Path, folder: str) -> FrozenList[str]:
     with os.scandir(root / folder) as found:
         entries = FrozenList(found)
@@ -1553,6 +1776,8 @@ def units_of(context: Context) -> FrozenList[Unit]:
         *types(context),
         *unused_units(context),
         *measure_units(context),
+        *test_units(context),
+        Unit("mutation", "release", "project", mutated, tools=STRYKER_TOOLS),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))
