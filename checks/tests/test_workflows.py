@@ -4,7 +4,7 @@ import pytest
 
 from checks.base.decoding import DecodeError
 from checks.base.exceptions import load
-from checks.rules.repository.workflows import run
+from checks.rules.repository.workflows import actionlint_failed, run
 from tests.helpers import assert_findings_name_the_fix, entry
 
 FINDING = json.dumps({
@@ -62,3 +62,20 @@ def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
     found = run("", load(excepting))
     assert found.status == 1
     assert "matches no finding" in next(iter(found.lines))
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "failed"),
+    [
+        (0, "", False),
+        (0, "{}", False),
+        (1, "{}", False),
+        (1, "", True),
+        (2, "{}", True),
+        (127, "", True),
+    ],
+)
+def test_actionlint_fails_on_a_crash_or_an_error_status_without_errors(
+    status: int, errors: str, *, failed: bool
+) -> None:
+    assert actionlint_failed(status, errors) is failed

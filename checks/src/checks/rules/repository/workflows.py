@@ -21,6 +21,10 @@ class ActionlintError:
     kind: str
 
 
+def actionlint_failed(status: int, errors: str) -> bool:
+    return status > 1 or (status == 1 and not errors)
+
+
 def error_of(line: str) -> ActionlintError:
     return decode_json(line, ActionlintError)
 

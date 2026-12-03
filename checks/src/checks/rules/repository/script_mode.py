@@ -1,3 +1,4 @@
+import hashlib
 from dataclasses import dataclass
 from shlex import quote
 lazy from collections.abc import Sequence
@@ -17,6 +18,12 @@ class Modes:
     scripts: FrozenOrderedSet[str]
     worktree: FrozenList[File]
     worktree_scripts: FrozenOrderedSet[str]
+
+
+def mode_version(index: bytes, worktree: bytes, exceptions: str | None) -> str:
+    digests = (hashlib.sha256(index), hashlib.sha256(worktree))
+    found = ":".join(digest.hexdigest() for digest in digests)
+    return f"{found}:{exceptions or 'missing'}"
 
 
 def violations(

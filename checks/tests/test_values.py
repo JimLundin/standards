@@ -11,6 +11,7 @@ from checks.base.values import (
     matches,
     normalized,
     posix,
+    stamped_status,
     summarized,
     text,
 )
@@ -78,3 +79,25 @@ def test_text_of_a_file_not_read_is_empty() -> None:
 def test_normalized_keeps_leading_parents() -> None:
     assert normalized("../../a") == "../../a"
     assert normalized("a/../../../b") == "../../b"
+
+
+@pytest.mark.parametrize(
+    ("stamp", "status"),
+    [
+        ("3\nproject\nstandards\n", 3),
+        ("0\nproject\nstandards", 0),
+        ("3\nproject\nother\n", None),
+        ("3\nproject\n", None),
+        ("3\nproject\nstandards\nmore\n", None),
+        ("", None),
+    ],
+)
+def test_a_stamp_gives_its_status_only_for_the_trees_it_measured(
+    stamp: str, status: int | None
+) -> None:
+    assert stamped_status(stamp, ("project", "standards")) == status
+
+
+def test_an_empty_stamp_has_no_status_even_for_no_trees() -> None:
+    assert stamped_status("", ()) is None
+    assert stamped_status("4\n", ()) == 4

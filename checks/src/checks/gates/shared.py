@@ -10,10 +10,17 @@ from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.decoding import DecodeError
 from checks.base.exceptions import EXCEPTIONS, Exceptions, load
 from checks.base.git_index import File, project, project_ignored, records
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome, required, stamped_status
 from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.tools import Tool
-from checks.plan.verdicts import NOT_STARTED, StoppedError, settled
+from checks.plan.verdicts import (
+    FAILED,
+    StoppedError,
+    ensured,
+    settled,
+    started,
+    succeeded,
+)
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import policy, script_mode, workflows
@@ -166,7 +173,7 @@ def exceptions(language: Language) -> Unit:
     return Unit("exceptions", "commit", "project", partial(policed, language))
 
 
-def fetch(context: Context, name: str) -> Verdict | None:
+def fetch(context: Context, name: str) -> None:
     pin = required(context.pins, required(FETCHED, name))
     status = captured(
         ("uvx", "-q", "--from", f"{name}-py=={pin}", name, "--version"),
@@ -174,19 +181,15 @@ def fetch(context: Context, name: str) -> Verdict | None:
         str(Path(context.logs, f"{name}.version")),
         log_of(context, "workflows"),
     )
-    if status == NOT_STARTED:
-        return NO_UVX
-    if status:
-        source = f"https://pypi.org/project/{name}-py/{pin}/"
-        return Verdict("failed", f"{name} {pin} not fetched from {source}")
-    return None
+    source = f"https://pypi.org/project/{name}-py/{pin}/"
+    unfetched = Verdict("failed", f"{name} {pin} not fetched from {source}")
+    succeeded(started(status, NO_UVX), unfetched)
 
 
+@stopping
 def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
     for name in FETCHED:
-        unfetched = fetch(context, name)
-        if unfetched is not None:
-            return unfetched
+        fetch(context, name)
     config = Path(context.logs, "actionlint.yaml")
     errors = Path(context.logs, "actionlint.jsonl")
     _ = config.write_bytes(b"")
@@ -212,8 +215,7 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
         log_of(context, "workflows"),
     )
     found = errors.read_bytes().decode()
-    if status > 1 or (status == 1 and not found):
-        return Verdict("failed")
+    ensured(FAILED, condition=not workflows.actionlint_failed(status, found))
     return ruled(
         context,
         "workflows",
@@ -284,13 +286,21 @@ def docs(check: str, context: Context) -> Unit:
     )
 
 
+def tracked(taken: Snapshot) -> FrozenList[Entry]:
+    return taken.worktree if tracks_modes(taken.root) else FrozenList()
+
+
 def mode_key(context: Context) -> str | None:
     taken = context.snapshot
-    if taken is None:
-        return None
-    worktree = records(taken.worktree) if tracks_modes(taken.root) else b""
-    exceptions = blob_name(str(Path(taken.root, EXCEPTIONS))) or "missing"
-    return f"{sha256(records(taken.index))}:{sha256(worktree)}:{exceptions}"
+    return (
+        script_mode.mode_version(
+            records(taken.index),
+            records(tracked(taken)),
+            blob_name(str(Path(taken.root, EXCEPTIONS))),
+        )
+        if taken is not None
+        else None
+    )
 
 
 def files(entries: Sequence[Entry]) -> FrozenList[File]:
@@ -303,7 +313,7 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    worktree = taken.worktree if tracks_modes(taken.root) else FrozenList()
+    worktree = tracked(taken)
     modes = Modes(
         files(taken.index),
         scripts(taken.root, taken.index),
@@ -443,10 +453,8 @@ def stamp(status: int, since: Trees) -> str:
 
 
 def cached(stamped: Path, since: Trees | None) -> int | None:
-    if since is None or not stamped.is_file():
-        return None
-    match logged_text(str(stamped)).splitlines():
-        case [status, *measured] if FrozenList(measured) == named(since):
-            return int(status)
-        case _:
-            return None
+    return (
+        stamped_status(logged_text(str(stamped)), named(since))
+        if since is not None
+        else None
+    )
