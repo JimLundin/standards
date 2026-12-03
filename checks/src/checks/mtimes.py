@@ -27,6 +27,7 @@ CONFIG_FOLDER = ".cargo"
 
 @dataclass(frozen=True, slots=True)
 class Plan:
+    root: str
     commit: str
     changed: FrozenList[str]
 
@@ -58,6 +59,12 @@ def known(directory: str, commit: str) -> bool:
     )
 
 
+def checkout_with(directory: str, commit: str) -> str | None:
+    shown = git(directory, "rev-parse", "--show-toplevel")
+    root = shown.stdout.strip()
+    return root if shown.returncode == 0 and known(root, commit) else None
+
+
 def changed_since(directory: str, commit: str) -> FrozenList[str] | None:
     diff = git(directory, "diff", "--name-only", "-z", "--no-renames", commit)
     return nul_separated(diff.stdout) if diff.returncode == 0 else None
@@ -70,15 +77,16 @@ def plan(directory: str, target: str) -> Plan | str:
     commit = built_from(folder)
     if not COMMIT.fullmatch(commit):
         return f"{target}/{BUILT_FROM} holds no commit"
-    if not known(directory, commit):
+    root = checkout_with(directory, commit)
+    if root is None:
         return f"{target}/{BUILT_FROM} names {commit}, absent from the checkout"
-    changed = changed_since(directory, commit)
+    changed = changed_since(root, commit)
     if changed is None:
         return f"git diff against {commit} failed"
     config = FrozenList(path for path in changed if build_config(path))
     if config:
         return f"{', '.join(config)} changed since {commit}"
-    return Plan(commit, changed)
+    return Plan(root, commit, changed)
 
 
 def date(directory: str, paths: Sequence[str], when: int | None) -> None:
@@ -89,8 +97,8 @@ def date(directory: str, paths: Sequence[str], when: int | None) -> None:
             os.utime(located, times, follow_symlinks=False)
 
 
-def redate(directory: str, built: Plan) -> str | None:
-    listed = git(directory, "ls-files", "-z")
+def redate(built: Plan) -> str | None:
+    listed = git(built.root, "ls-files", "-z")
     if listed.returncode != 0:
         return "git ls-files failed"
     changed = FrozenOrderedSet(built.changed)
@@ -98,8 +106,8 @@ def redate(directory: str, built: Plan) -> str | None:
         path for path in nul_separated(listed.stdout) if path not in changed
     )
     try:
-        date(directory, built.changed, None)
-        date(directory, settled, SETTLED)
+        date(built.root, built.changed, None)
+        date(built.root, settled, SETTLED)
     except OSError as error:
         return f"re-dating failed: {error}"
     return None
@@ -113,7 +121,7 @@ def restore(directory: str, target: str) -> Outcome:
     built = plan(directory, target)
     if isinstance(built, str):
         return full_build(built)
-    failed = redate(directory, built)
+    failed = redate(built)
     if failed is not None:
         return full_build(failed)
     reused = (

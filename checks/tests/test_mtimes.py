@@ -181,6 +181,35 @@ def test_an_unknown_command_names_the_fix(project: Path) -> None:
     assert_names_the_fix(line)
 
 
+def test_a_workspace_below_the_repository_root_dates_its_changes(
+    project: Path,
+) -> None:
+    write(project, "rust/.gitignore", "/target/\n")
+    write(project, "rust/src/lib.rs", "first\n")
+    first = commit(project, "workspace")
+    write(project, "rust/target/.built-from", f"{first}\n")
+    write(project, "rust/src/lib.rs", "changed\n")
+    _ = commit(project, "second")
+    outcome = mtimes.run(("restore", "target"), str(project / "rust"))
+    assert outcome.lines[1:] == ("rust/src/lib.rs",)
+    assert mtime(project, "rust/src/lib.rs") > mtimes.SETTLED
+    assert mtime(project, "core/src/lib.rs") == mtimes.SETTLED
+
+
+def test_a_config_change_above_the_workspace_falls_back_to_a_full_build(
+    project: Path,
+) -> None:
+    write(project, "rust/.gitignore", "/target/\n")
+    first = commit(project, "workspace")
+    write(project, "rust/target/.built-from", f"{first}\n")
+    write(project, ".cargo/config.toml", "changed\n")
+    _ = commit(project, "second")
+    outcome = mtimes.run(("restore", "target"), str(project / "rust"))
+    assert outcome.lines == (
+        f"mtimes: full build: .cargo/config.toml changed since {first}",
+    )
+
+
 def test_a_symlink_is_dated_without_following_it(project: Path) -> None:
     (project / "link").symlink_to("missing")
     first = commit(project, "link")

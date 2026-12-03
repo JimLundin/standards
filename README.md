@@ -182,18 +182,19 @@ The composite action at `.github/actions/rust-target-cache` caches a Rust projec
 - `prefix`, the first part of the cache key, `rust-target` by default;
 - `token`, the token that lists and deletes caches on save, the job's `github.token` by default.
 
-The key is `<prefix>-<runner OS>-<toolchain>-<lockfile>`, where the toolchain part hashes `rustc -V` and `rust-toolchain.toml` or `rust-toolchain`, and the lockfile part hashes `Cargo.lock`. Its family is the key without the lockfile part. `restore` falls back to the newest cache of the same family, so a lockfile change still reuses the dependencies it left alone. A toolchain change starts a new family. Give each job that builds with other flags, features or targets its own `prefix`. The action returns `cache-hit` and `key`.
+The key is `<prefix>-<runner OS>-<toolchain>-<lockfile>`, where the toolchain part hashes `rustc -V` and `rust-toolchain.toml` or `rust-toolchain`, and the lockfile part hashes `Cargo.lock`. Its family is the key without the lockfile part. `restore` falls back to the newest cache of the same family, so a lockfile change still reuses the dependencies it left alone. A toolchain change starts a new family. Give each job that builds with other flags, features or targets its own `prefix`. The key step fails when `rustc` is missing. The action returns `cache-hit` and `key`.
 
-`restore` restores the cache, sets `CARGO_INCREMENTAL=1` for the rest of the job through `GITHUB_ENV`, and runs `checks mtimes restore`. Cargo hashes the incremental setting into each crate, so a job that mixes the two compiles twice, and no later step may set it to `0`. The checkout dates every file to the checkout time, which would make cargo rebuild every workspace crate. `checks mtimes restore` reads the commit the cache was built from in `target/.built-from`, dates every tracked file back to 2000-01-01, and gives the files changed between that commit and the working tree the current time. Cargo then rebuilds only the crates whose sources changed and the crates that depend on them. It prints the changed files.
+`restore` restores the cache, sets `CARGO_INCREMENTAL=1` for the rest of the job through `GITHUB_ENV`, and runs `checks mtimes restore`. Cargo hashes the incremental setting into each crate, so a job that mixes the two compiles twice, and no later step may set it to `0`. The checkout dates every file to the checkout time, which would make cargo rebuild every workspace crate. `checks mtimes restore` reads the commit the cache was built from in `target/.built-from`, dates every tracked file of the repository back to 2000-01-01, and gives the files changed between that commit and the working tree the current time. It works on the whole repository, so a workspace below the repository root sees changes to path dependencies and config files outside it. Cargo then rebuilds only the crates whose sources changed and the crates that depend on them. It prints the changed files.
 
 It leaves the checkout's times alone, so cargo rebuilds every workspace crate and reuses only the dependencies whose fingerprints still match, when:
 
 - the restore found no cache;
 - `target/.built-from` is missing or holds no commit;
 - the commit is absent from the checkout, after one shallow fetch of it from `origin`;
-- a build config file changed since that commit: any `Cargo.toml`, `Cargo.lock`, `build.rs`, `rust-toolchain.toml`, `rust-toolchain`, `clippy.toml` or `.clippy.toml`, or any file under a `.cargo/` folder.
+- a build config file changed since that commit: any `Cargo.toml`, `Cargo.lock`, `build.rs`, `rust-toolchain.toml`, `rust-toolchain`, `clippy.toml` or `.clippy.toml`, or any file under a `.cargo/` folder, anywhere in the repository;
+- a Git command fails.
 
-Its line then starts `mtimes: full build:` and names the reason. A full build is no failure: the step passes.
+Its line then starts `mtimes: full build:` and names the reason. A full build is no failure: the step passes. If re-dating itself fails partway, the changed files already carry the current time, so cargo rebuilds more, never less.
 
 `save` does nothing unless the run's ref is the repository's default branch, as the event payload names it, so pull requests and merge queues read the cache and never write it. On the default branch, `checks mtimes record` writes the commit to `target/.built-from`, the action deletes every cache of the same family on that branch through the GitHub REST API, and then saves `target/` under the key. A cache of `target/` is large, and keeping one per family keeps the repository under GitHub's 10 GB cache limit. Listing and deleting caches needs the `actions: write` permission on the job's token.
 
