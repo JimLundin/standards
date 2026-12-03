@@ -13,7 +13,7 @@ FETCHED = "refs/notes/origin/checks"
 UNION = "cat_sort_uniq"
 PUSH_ATTEMPTS = 3
 REF_ABSENT = 2
-USERINFO = re.compile(r"(?<=://)[^/@\s]+@")
+USERINFO = re.compile(r"(?<=://)[^/\s]+@")
 
 
 @dataclass(frozen=True, slots=True)

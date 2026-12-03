@@ -234,24 +234,26 @@ def test_a_failed_merge_reports_its_diagnostic(origin: Path) -> None:
     assert failure.diagnostic
 
 
-def test_credentials_in_a_diagnostic_are_redacted(origin: Path) -> None:
+def test_credentials_in_a_diagnostic_are_redacted() -> None:
     assert (
         notes.redacted(
             "fatal: unable to access 'https://user:token@example.com/x.git/'"
         )
         == "fatal: unable to access 'https://***@example.com/x.git/'"
     )
+    assert notes.redacted("https://user:p@ss@example.com/x.git") == (
+        "https://***@example.com/x.git"
+    )
     assert notes.redacted("see https://example.com/x.git") == (
         "see https://example.com/x.git"
     )
-    project = clone(origin, "project")
-    _ = git(
-        Path(project),
-        "remote",
-        "set-url",
-        "origin",
-        "https://user:secret-token@127.0.0.1:1/x.git",
+    url = "https://user:secret-token@example.com/x.git"
+    done = subprocess.CompletedProcess(
+        ("git", "fetch", url), 128, "", f"fatal: repository '{url}' not found\n"
     )
-    lines = notes.run(("fetch", "--if-present"), project).lines
-    assert lines
-    assert not any("secret-token" in line for line in lines)
+    lines = notes.reported(notes.failures(("fetch", ("fetch", url), done)))
+    command = "`git fetch https://***@example.com/x.git`"
+    assert lines == (
+        f"could not fetch recorded passes: the fetch {command} exited 128",
+        "  fatal: repository 'https://***@example.com/x.git' not found",
+    )
