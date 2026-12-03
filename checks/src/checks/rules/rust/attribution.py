@@ -4,16 +4,7 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    normalized,
-    operands,
-    option,
-    options,
-    text,
-)
+from checks.base.values import normalized
 from checks.rules.rust.cargo import (
     Artifact,
     CargoMetadata,
@@ -21,7 +12,6 @@ from checks.rules.rust.cargo import (
     cargo_records,
     dependents,
     owner,
-    read_metadata,
     relative,
     workspace,
 )
@@ -175,26 +165,3 @@ def passed(
     if failing is None or not any(name in failing for name in selected):
         return FrozenList()
     return FrozenList(name for name in selected if name not in failing)
-
-
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    _, _, log, metadata, *_ = operands(arguments)
-    return Request(
-        FrozenList((log, metadata, *options(arguments, "--artifacts=")))
-    )
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    check, status, log, metadata, *selected = operands(arguments)
-    return Outcome(
-        passed(
-            check,
-            status,
-            Evidence(
-                text(inputs.texts, log),
-                text(inputs.texts, option(arguments, "--artifacts=")),
-            ),
-            selected,
-            read_metadata(inputs.texts.get(metadata)),
-        )
-    )

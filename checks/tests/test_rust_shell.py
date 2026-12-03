@@ -4,11 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError
-from checks.base.shell_data import paths
+from checks.base.decoding import DecodeError, decode_json
 from checks.base.values import Inputs, Request
-from checks.commands import request as tool_request
-from checks.commands import run as tool_run
 from checks.rules.repository.rust_shell import (
     TYPESCRIPT_MEASURE,
     Failure,
@@ -18,13 +15,14 @@ from checks.rules.repository.rust_shell import (
     measured,
     records,
     request,
-    roots,
-    roots_request,
     run,
     share_run,
     targets,
     typescript_records,
+    typescript_run,
+    typescript_share_run,
 )
+from checks.rules.repository.tool_config import with_named
 from checks.rules.rust.cargo import read_metadata
 from tests.helpers import assert_findings_name_the_fix, entry
 
@@ -101,7 +99,9 @@ def outcome(
     return (
         result.lines,
         result.status,
-        paths(result.writes.get("files.json", "")),
+        FrozenList(
+            decode_json(result.writes.get("files.json", "[]"), list[str])
+        ),
     )
 
 
@@ -118,9 +118,6 @@ def shared(
 
 
 def test_requests_read_the_metadata_and_the_measures() -> None:
-    assert roots_request(("m.json",), Inputs()) == Request(
-        FrozenList(("m.json",))
-    )
     assert request(("m.json", "d.jsonl", "files.json"), Inputs()) == Request(
         FrozenList(("exceptions.toml", "m.json", "d.jsonl"))
     )
@@ -132,15 +129,6 @@ def test_binaries_libraries_and_shell_packages_are_measured() -> None:
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
     }
-    (payload,) = roots(
-        ("m.json",), Inputs(FrozenOrderedDict({"m.json": METADATA}))
-    ).lines
-    assert paths(payload) == (
-        f"{ROOT}\\src/main.rs",
-        f"{ROOT}\\src/lib.rs",
-        f"{ROOT}\\io/src/lib.rs",
-    )
-    assert roots(("m.json",), Inputs()).lines == ("[]",)
 
 
 def test_measures_are_read_relative_to_the_workspace() -> None:
@@ -407,7 +395,7 @@ def typescript_outcome(
     texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    result = tool_run(("typescript-shell", "d.jsonl"), Inputs(texts))
+    result = typescript_run(("d.jsonl",), Inputs(texts))
     return result.lines, result.status
 
 
@@ -417,17 +405,14 @@ def typescript_shared(
     texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    result = tool_run(("typescript-shell-share", "d.jsonl"), Inputs(texts))
+    result = typescript_share_run(("d.jsonl",), Inputs(texts))
     return result.lines, result.status
 
 
 def test_typescript_requests_read_the_exceptions_and_the_measures() -> None:
-    assert tool_request(("typescript-shell", "d.jsonl"), Inputs()) == Request(
+    assert with_named(("d.jsonl",), Inputs()) == Request(
         FrozenList(("exceptions.toml", "d.jsonl"))
     )
-    assert tool_request(
-        ("typescript-shell-share", "d.jsonl"), Inputs()
-    ) == Request(FrozenList(("exceptions.toml", "d.jsonl")))
 
 
 def test_typescript_shell_and_ui_records_are_the_shell() -> None:

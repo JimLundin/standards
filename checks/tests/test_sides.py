@@ -1,6 +1,4 @@
-from checks.base.shell_data import side_records
-from checks.base.sides import run, side_of
-from tests.helpers import inputs
+from checks.base.sides import side_of
 
 
 def test_files_under_tests_named_test_or_conftest_are_tests() -> None:
@@ -45,17 +43,3 @@ def test_rust_tests_rs_files_and_files_under_tests_are_tests() -> None:
 def test_a_file_that_is_not_python_has_no_side() -> None:
     for path in ("tests/data.json", "pyproject.toml", "src/a.spec.css"):
         assert side_of(path) is None, path
-
-
-def test_sides_names_the_side_of_each_python_file_it_reads() -> None:
-    listed = (
-        "100644 abc 0\tpkg/core \t\n.py\0"
-        "100644 def 0\ttests/test_core.py\0"
-        "100644 fed 0\tREADME.md\0"
-        "100644 cba 0\tsrc/lib.rs\0"
-    )
-    (payload,) = run(("listing", "python"), inputs({"listing": listed})).lines
-    assert side_records(payload) == (
-        ("sources", "pkg/core \t\n.py"),
-        ("tests", "tests/test_core.py"),
-    )

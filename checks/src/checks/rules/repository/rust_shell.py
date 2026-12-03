@@ -254,17 +254,6 @@ def passing(items: Sequence[Function]) -> str:
     return f"shell makes {shell} of {decisions(items)} decisions"
 
 
-def roots_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    (metadata,) = operands(arguments)
-    return Request(FrozenList((metadata,)))
-
-
-def roots(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    (path,) = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(path))
-    return Outcome(FrozenList((json.dumps(FrozenList(targets(metadata))),)))
-
-
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     metadata, measures, *_ = arguments
     return Request(FrozenList((EXCEPTIONS, metadata, measures)))

@@ -155,11 +155,6 @@ rule = "comment"
 reason = "each fixture depends on how Oxlint, oxfmt, vitest or Stryker behaves, such as where a rule prints or how many runs a mode gives, which the fixture's code can't show"
 
 [[exception]]
-path = "src/checks/rules/rust/attribution.py"
-rule = "slop:long-tuple-unpacking"
-reason = "the command's positional operands, named once where its argv is read; a record type for them would only rename the same five values"
-
-[[exception]]
 path = "src/checks/rules/python/slop.py"
 rule = "unused"
 names = ["AstGrepRecord.ruleId"]

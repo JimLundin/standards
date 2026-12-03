@@ -26,7 +26,7 @@ from checks.plan.declaration import Verdict
 from checks.plan.units import pins_of
 from checks.runtime.cache import cache_root
 from tests.helpers import STANDARDS, assert_names_the_fix
-from tests.test_gate import ERROR_PLAN, UNDECLARED, at_pins
+from tests.test_gate import ERROR_PLAN, at_pins
 from tests.test_shared import write
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -322,7 +322,6 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     captured = capsys.readouterr()
     assert not captured.out
     assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
-    assert UNDECLARED not in captured.err
     assert gate(("python", "--verify")) == 1
     assert "KNIP" not in capsys.readouterr().err
 

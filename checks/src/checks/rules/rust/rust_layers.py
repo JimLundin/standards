@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from ordered import FrozenList
 
-from checks.base.values import Inputs, Outcome, Request, listing
+from checks.base.values import Inputs, Outcome, listing
 from checks.rules.rust.cargo import (
     CargoPackage,
     core_packages,
@@ -36,11 +36,6 @@ def layer_issues(
         for package in packages
         if (problem := package.layer_problem) is not None
     )
-
-
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    metadata, *_ = arguments
-    return Request(FrozenList((metadata,)))
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:

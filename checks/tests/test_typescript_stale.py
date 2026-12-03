@@ -4,7 +4,8 @@ lazy from collections.abc import Mapping
 import pytest
 
 from checks.base.decoding import DecodeError
-from checks.commands import run
+from checks.rules.repository import rust_shell
+from checks.rules.typescript import typescript_stale
 from tests.helpers import entry, inputs
 
 PATH = "src/a.ts"
@@ -40,16 +41,11 @@ def test_lint_and_purity_exceptions_each_need_a_matching_diagnostic() -> None:
         MAIN_FILES: PATH,
         IMPORT_FILES: PATH,
     }
-    args = (
-        "typescript-lint-stale",
-        MAIN,
-        MAIN_FILES,
-        IMPORTS,
-        IMPORT_FILES,
-        f"--file={PATH}",
+    args = (MAIN, MAIN_FILES, IMPORTS, IMPORT_FILES, f"--file={PATH}")
+    assert typescript_stale.lint(args, inputs(texts)).status == 0
+    outcome = typescript_stale.lint(
+        args, inputs({**texts, MAIN: oxlint_report()})
     )
-    assert run(args, inputs(texts)).status == 0
-    outcome = run(args, inputs({**texts, MAIN: oxlint_report()}))
     assert outcome.status == 1
     assert outcome.lines == (
         "exceptions.toml (src/a.ts, lint/eslint/no-debugger): matches no finding; fix: remove the entry",
@@ -61,27 +57,26 @@ def test_lint_audit_does_not_use_ignored_or_unparsed_files_as_evidence() -> (
     None
 ):
     skipped = "src/skipped.ts"
-    args = (
-        "typescript-lint-stale",
-        MAIN,
-        MAIN_FILES,
-        f"--file={PATH}",
-        f"--file={skipped}",
-    )
+    args = (MAIN, MAIN_FILES, f"--file={PATH}", f"--file={skipped}")
     texts = {
         EXCEPTIONS: entry(GLOB, "lint/eslint/no-debugger"),
         MAIN_FILES: PATH,
         MAIN: oxlint_report(),
     }
-    assert run(args, inputs(texts)).status == 0
+    assert typescript_stale.lint(args, inputs(texts)).status == 0
     syntax_error = oxlint_report({"filename": PATH, "message": "syntax error"})
-    assert run(args[:-1], inputs({**texts, MAIN: syntax_error})).status == 0
+    assert (
+        typescript_stale.lint(
+            args[:-1], inputs({**texts, MAIN: syntax_error})
+        ).status
+        == 0
+    )
 
 
 def test_an_incomplete_lint_report_fails_without_reporting_staleness() -> None:
     with pytest.raises(DecodeError):
-        _ = run(
-            ("typescript-lint-stale", MAIN, MAIN_FILES, f"--file={PATH}"),
+        _ = typescript_stale.lint(
+            (MAIN, MAIN_FILES, f"--file={PATH}"),
             inputs({
                 EXCEPTIONS: entry(PATH, "lint/eslint/no-debugger"),
                 MAIN_FILES: PATH,
@@ -98,20 +93,25 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
             "issues": [{"file": PATH, "exports": [{"name": "f"}]}]
         }),
     }
-    args = ("typescript-knip-stale", MAIN, IMPORTS)
-    assert run(args, inputs(texts)).status == 0
-    stale = run(args, inputs({**texts, IMPORTS: texts.get(MAIN, "")}))
+    args = (MAIN, IMPORTS)
+    assert typescript_stale.knip(args, inputs(texts)).status == 0
+    stale = typescript_stale.knip(
+        args, inputs({**texts, IMPORTS: texts.get(MAIN, "")})
+    )
     assert stale.status == 1
     assert stale.lines == (
         "exceptions.toml (src/*.ts, unused): matches no finding; fix: remove the entry",
         "exceptions.toml (src/a.ts, unused): matches no finding; fix: remove the entry",
         "Found 2 issues",
     )
-    assert run(args, inputs({**texts, EXCEPTIONS: ""})).status == 0
+    assert (
+        typescript_stale.knip(args, inputs({**texts, EXCEPTIONS: ""})).status
+        == 0
+    )
 
 
 def test_surviving_mutants_keep_a_mutation_exception_live() -> None:
-    args = ("typescript-mutation-stale", MAIN, MAIN_FILES, f"--file={PATH}")
+    args = (MAIN, MAIN_FILES, f"--file={PATH}")
     texts = {
         EXCEPTIONS: entry(GLOB, "mutation"),
         MAIN_FILES: json.dumps([PATH]),
@@ -120,21 +120,23 @@ def test_surviving_mutants_keep_a_mutation_exception_live() -> None:
         report = json.dumps({
             "files": {PATH: {"mutants": [{"status": status}]}}
         })
-        outcome = run(args, inputs({**texts, MAIN: report}))
+        outcome = typescript_stale.mutation(
+            args, inputs({**texts, MAIN: report})
+        )
         assert outcome.status == (1 if status == "Killed" else 0)
 
 
 def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate_scope() -> (
     None
 ):
-    args = ("typescript-mutation-stale", MAIN, MAIN_FILES, f"--file={PATH}")
+    args = (MAIN, MAIN_FILES, f"--file={PATH}")
     texts = {
         EXCEPTIONS: entry(PATH, "mutation"),
         MAIN: '{"files":{}}',
         MAIN_FILES: "[]",
     }
-    assert run(args, inputs(texts)).status == 0
-    done = run(
+    assert typescript_stale.mutation(args, inputs(texts)).status == 0
+    done = typescript_stale.mutation(
         args,
         inputs(
             {**texts, MAIN_FILES: json.dumps([f"/project/{PATH}"])},
@@ -159,11 +161,11 @@ def test_shell_share_owns_a_glob_covering_both_the_manifest_and_sources() -> (
     None
 ):
     texts = {EXCEPTIONS: entry("**", "shell"), MAIN: shell_record(PATH, 3)}
-    assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
-    assert run(("typescript-shell-share", MAIN), inputs(texts)).status == 0
+    assert rust_shell.typescript_run((MAIN,), inputs(texts)).status == 0
+    assert rust_shell.typescript_share_run((MAIN,), inputs(texts)).status == 0
     updated = inputs({**texts, MAIN: shell_record(PATH, 1)})
-    assert run(("typescript-shell", MAIN), updated).status == 0
-    stale = run(("typescript-shell-share", MAIN), updated)
+    assert rust_shell.typescript_run((MAIN,), updated).status == 0
+    stale = rust_shell.typescript_share_run((MAIN,), updated)
     assert stale.status == 1
     assert "exceptions.toml (**, shell)" in next(iter(stale.lines))
 
@@ -175,11 +177,11 @@ def test_shell_file_and_manifest_exceptions_stay_live_until_their_finding_goes()
         EXCEPTIONS: entry(GLOB, "shell") + entry("package.json", "shell"),
         MAIN: shell_record(PATH, 20),
     }
-    assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
-    assert run(("typescript-shell-share", MAIN), inputs(texts)).status == 0
+    assert rust_shell.typescript_run((MAIN,), inputs(texts)).status == 0
+    assert rust_shell.typescript_share_run((MAIN,), inputs(texts)).status == 0
     updated = inputs({**texts, MAIN: shell_record(PATH, 1)})
-    file = run(("typescript-shell", MAIN), updated)
-    share = run(("typescript-shell-share", MAIN), updated)
+    file = rust_shell.typescript_run((MAIN,), updated)
+    share = rust_shell.typescript_share_run((MAIN,), updated)
     assert file.status == share.status == 1
     assert "exceptions.toml (src/*.ts, shell)" in next(iter(file.lines))
     assert "exceptions.toml (package.json, shell)" in next(iter(share.lines))
@@ -195,12 +197,12 @@ def test_an_unmeasured_file_leaves_shell_share_liveness_unknown() -> None:
             "error": "out of program",
         }),
     }
-    assert run(("typescript-shell", MAIN), inputs(texts)).status == 0
-    assert run(("typescript-shell-share", MAIN), inputs(texts)).status == 0
+    assert rust_shell.typescript_run((MAIN,), inputs(texts)).status == 0
+    assert rust_shell.typescript_share_run((MAIN,), inputs(texts)).status == 0
 
 
 def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:
-    args = ("typescript-lint-stale", MAIN, MAIN_FILES, f"--file={PATH}")
+    args = (MAIN, MAIN_FILES, f"--file={PATH}")
     rule = "lint/typescript/no-floating-promises"
     texts = {
         EXCEPTIONS: entry(PATH, rule),
@@ -208,5 +210,10 @@ def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:
         MAIN_FILES: PATH,
         "rules.json": '[{"scope":"typescript","value":"no-floating-promises","type_aware":true}]',
     }
-    assert run((*args, "--untyped-rules=rules.json"), inputs(texts)).status == 0
-    assert run(args, inputs(texts)).status == 1
+    assert (
+        typescript_stale.lint(
+            (*args, "--untyped-rules=rules.json"), inputs(texts)
+        ).status
+        == 0
+    )
+    assert typescript_stale.lint(args, inputs(texts)).status == 1

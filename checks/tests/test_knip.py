@@ -6,7 +6,7 @@ from ordered import FrozenList
 
 from checks.base.decoding import DecodeError, JsonValue, decode_json
 from checks.base.values import Inputs, Request, required
-from checks.commands import request, run
+from checks.rules.typescript import knip
 from tests.helpers import entry, inputs
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
@@ -23,7 +23,7 @@ TESTS = (
 def written(
     run_name: str, path: str, texts: Mapping[str, str]
 ) -> Mapping[str, object]:
-    outcome = run(("knip-config", run_name), inputs(texts))
+    outcome = knip.run((run_name,), inputs(texts))
     assert outcome.lines == (path,)
     return decode_json(required(outcome.writes, path), dict[str, JsonValue])
 
@@ -33,7 +33,7 @@ def production(texts: Mapping[str, str]) -> Mapping[str, object]:
 
 
 def test_knip_config_reads_the_knip_config_manifest_and_exceptions() -> None:
-    assert request(("knip-config",), Inputs()) == Request(
+    assert knip.request((), Inputs()) == Request(
         FrozenList((
             "knip.json",
             "knip.jsonc",
@@ -194,7 +194,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
         )
         + named("package.json", '["pnpm"]')
     }
-    outcome = run(("knip-stale",), inputs(texts, HINTS))
+    outcome = knip.stale((), inputs(texts, HINTS))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
@@ -208,7 +208,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
 
 
 def test_knip_stale_reads_the_exceptions_and_knip_s_output() -> None:
-    assert request(("knip-stale",), Inputs()) == Request(
+    assert knip.stale_request((), Inputs()) == Request(
         FrozenList(("exceptions.toml",)), stdin=True
     )
 

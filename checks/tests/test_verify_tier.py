@@ -94,7 +94,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def steps() -> FrozenList[Step]:
     text = (ACTION / "action.yml").read_text(encoding="utf-8")
-    return FrozenList(decode_yaml(text, Action)["runs"]["steps"])
+    runs = decode_yaml(text, Action).get("runs")
+    return FrozenList(runs.get("steps"))
 
 
 def head(checkout: Path) -> str:
@@ -128,11 +129,14 @@ def act(
     log = ""
     done = 0
     for number, step in enumerate(steps()):
-        assert step["shell"] == "python"
+        assert step.get("shell") == "python"
         name = f"step-{number}"
         script = work / f"{name}.py"
-        _ = script.write_text(step["run"], encoding="utf-8")
-        settings = {key: inputs[value] for key, value in step["env"].items()}
+        _ = script.write_text(step.get("run"), encoding="utf-8")
+        settings = {
+            key: required(inputs, value)
+            for key, value in step.get("env").items()
+        }
         done = logged(
             Command(
                 FrozenList((sys.executable, str(script))),

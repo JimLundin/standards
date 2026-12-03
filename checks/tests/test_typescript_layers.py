@@ -6,8 +6,13 @@ from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Inputs, Outcome, Request, required
-from checks.commands import request, run
-from checks.rules.repository.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
+from checks.rules.repository.tool_config import (
+    OXLINT_CONFIG,
+    OXLINT_IMPORTS,
+    oxlint_config,
+    oxlint_request,
+)
+from checks.rules.typescript import typescript_layers
 from tests.helpers import entry, inputs
 
 USE = 'use "core", "shell" or "ui"'
@@ -19,9 +24,8 @@ def manifest(layer: object = None) -> str:
 
 
 def test_layers_read_the_manifest_of_every_folder_above_a_file() -> None:
-    assert request(
-        ("typescript-layers", "packages/a/src/x.ts", "packages/a/b.ts", "y.ts"),
-        Inputs(),
+    assert typescript_layers.request(
+        ("packages/a/src/x.ts", "packages/a/b.ts", "y.ts"), Inputs()
     ) == Request(
         FrozenList((
             "packages/a/src/package.json",
@@ -40,9 +44,8 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
         "packages/app/package.json": manifest("ui"),
         "packages/model/package.json": manifest(),
     }
-    outcome = run(
+    outcome = typescript_layers.run(
         (
-            "typescript-layers",
             "scripts/build.ts",
             "packages/io/src/core/read.ts",
             "packages/io/plugins/pure/src/a.ts",
@@ -85,7 +88,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
 
 
 def test_a_file_outside_any_package_is_core() -> None:
-    assert run(("typescript-layers", "a.ts"), inputs({})) == Outcome(
+    assert typescript_layers.run(("a.ts",), inputs({})) == Outcome(
         FrozenList(('[{"layer": "core", "folder": ".", "path": "a.ts"}]',))
     )
 
@@ -96,9 +99,8 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
         "b/package.json": manifest(["ui"]),
         "c/package.json": manifest("shell"),
     }
-    outcome = run(
-        ("typescript-layers", "a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"),
-        inputs(texts),
+    outcome = typescript_layers.run(
+        ("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), inputs(texts)
     )
     assert outcome == Outcome(
         FrozenList((
@@ -153,9 +155,8 @@ class UiOverride(Scope):
 def overrides(
     texts: Mapping[str, str], *files: str
 ) -> FrozenList[ImportOverride]:
-    outcome = run(
-        ("oxlint-config", "/std/oxlint.config.ts", *files),
-        inputs(texts, cwd="/work"),
+    outcome = oxlint_config(
+        ("/std/oxlint.config.ts", *files), inputs(texts, cwd="/work")
     )
     config = outcome.writes.get(OXLINT_IMPORTS, "")
     return FrozenList(
@@ -207,8 +208,8 @@ NESTED_FILES = (
 
 
 def test_oxlint_config_reads_the_sources_and_their_manifests() -> None:
-    assert request(
-        ("oxlint-config", "/std/oxlint.config.ts", "p/x.ts"), Inputs()
+    assert oxlint_request(
+        ("/std/oxlint.config.ts", "p/x.ts"), Inputs()
     ) == Request(
         FrozenList((
             "exceptions.toml",
@@ -309,9 +310,8 @@ def ui_bans(config: str) -> FrozenList[UiOverride]:
 def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
     None
 ):
-    outcome = run(
-        ("oxlint-config", "/std/oxlint.config.ts", *NESTED_FILES),
-        inputs(NESTED, cwd="/work"),
+    outcome = oxlint_config(
+        ("/std/oxlint.config.ts", *NESTED_FILES), inputs(NESTED, cwd="/work")
     )
     config = required(outcome.writes, OXLINT_IMPORTS)
     hooks_config = required(outcome.writes, OXLINT_CONFIG)
@@ -351,8 +351,8 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         "a/package.json": named("@w/a", "ui"),
         "b/package.json": named("@w/b", "ui"),
     }
-    outcome = run(
-        ("oxlint-config", "/std/oxlint.config.ts", "a/x.tsx", "b/y.tsx"),
+    outcome = oxlint_config(
+        ("/std/oxlint.config.ts", "a/x.tsx", "b/y.tsx"),
         inputs(texts, cwd="/work"),
     )
     config = required(outcome.writes, OXLINT_IMPORTS)
@@ -582,8 +582,8 @@ def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
 
 def test_oxlint_config_writes_nothing_on_an_unknown_layer() -> None:
     texts = {"package.json": manifest("domain")}
-    assert run(
-        ("oxlint-config", "/std/oxlint.config.ts", "x.ts"), inputs(texts)
+    assert oxlint_config(
+        ("/std/oxlint.config.ts", "x.ts"), inputs(texts)
     ) == Outcome(
         FrozenList((f'package.json: standards.layer is "domain"; {USE}',)), 1
     )
@@ -606,13 +606,13 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
         "vitest.setup.ts",
         "src/view.tsx",
     )
-    result = run(("typescript-layers", "--code", *files), inputs({}))
+    result = typescript_layers.run(("--code", *files), inputs({}))
     (code,) = result.lines
     assert decode_json(code, list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "src/a.ts"},
         {"layer": "core", "folder": ".", "path": "src/view.tsx"},
     ]
-    (all_files,) = run(("typescript-layers", *files), inputs({})).lines
+    (all_files,) = typescript_layers.run((*files,), inputs({})).lines
     assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
 
 
@@ -620,11 +620,11 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
     folder = "ui\tpackage"
     path = f"{folder}/new\nview.tsx"
     texts = {f"{folder}/package.json": manifest("ui")}
-    (document,) = run(("typescript-layers", path), inputs(texts)).lines
+    (document,) = typescript_layers.run((path,), inputs(texts)).lines
     assert decode_json(document, list[dict[str, str]]) == [
         {"layer": "ui", "folder": folder, "path": path}
     ]
 
 
 def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
-    assert run(("typescript-layers",), Inputs()) == Outcome(FrozenList(("[]",)))
+    assert typescript_layers.run((), Inputs()) == Outcome(FrozenList(("[]",)))

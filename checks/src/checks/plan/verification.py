@@ -1,14 +1,12 @@
-import json
 import re
-from dataclasses import asdict, dataclass
-from itertools import batched
+from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, closed_record, decode_json
-from checks.base.values import Inputs, Outcome
+from checks.base.values import Outcome
 from checks.plan.suites import NAME
 from checks.plan.units import SHA1_OBJECT_NAME_LENGTH
 lazy from checks.plan.results import Kind, UnitResult
@@ -34,35 +32,6 @@ class VerificationPlan:
     missing: Sequence[MissingPass]
     checks: Sequence[str]
     suites: Sequence[str]
-
-
-def emit(status: Status, records: str) -> VerificationPlan:
-    if status != "missing":
-        return VerificationPlan(status=status, missing=(), checks=(), suites=())
-    fields = FrozenList(
-        batched(records.removesuffix("\0").split("\0"), 4, strict=True)
-    )
-    return VerificationPlan(
-        status=status,
-        missing=tuple(
-            MissingPass(scope=scope, unit=name, key=key)
-            for _, scope, name, key in fields
-        ),
-        checks=tuple(
-            sorted(
-                FrozenOrderedSet(
-                    name for kind, _, name, _ in fields if kind == "check"
-                )
-            )
-        ),
-        suites=tuple(
-            sorted(
-                FrozenOrderedSet(
-                    name for kind, _, name, _ in fields if kind == "suite"
-                )
-            )
-        ),
-    )
 
 
 def named(unproven: Sequence[UnitResult], kind: Kind) -> FrozenList[str]:
@@ -141,24 +110,12 @@ def exit_status(value: str) -> Status:
             raise DecodeError(message)
 
 
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    match tuple(arguments):
-        case ("emit", code):
-            status = exit_status(code)
-            plan = verify(status, emit(status, inputs.stdin))
-        case ("validate", code) | ("github", code):
-            plan = verify(
-                exit_status(code), decode_json(inputs.stdin, VerificationPlan)
-            )
-        case _:
-            message = "Use verify-plan emit, validate or github with the process exit status"
-            raise DecodeError(message)
-    if tuple(arguments)[:1] == ("github",):
-        return Outcome(
-            FrozenList((
-                f"missing={'true' if plan.status == 'missing' else 'false'}",
-                f"checks={','.join(plan.checks)}",
-                f"suites={','.join(plan.suites)}",
-            ))
-        )
-    return Outcome(FrozenList((json.dumps(asdict(plan)),)))
+def github(code: str, stdin: str) -> Outcome:
+    plan = verify(exit_status(code), decode_json(stdin, VerificationPlan))
+    return Outcome(
+        FrozenList((
+            f"missing={'true' if plan.status == 'missing' else 'false'}",
+            f"checks={','.join(plan.checks)}",
+            f"suites={','.join(plan.suites)}",
+        ))
+    )

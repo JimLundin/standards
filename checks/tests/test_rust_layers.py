@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
-from checks.base.values import Inputs, Outcome, Request
-from checks.rules.rust.rust_layers import request, run
+from checks.base.values import Outcome
+from checks.rules.rust.rust_layers import run
 from tests.helpers import assert_lines_name_the_fix, inputs
 
 CORELESS = (
@@ -12,10 +12,6 @@ CORELESS = (
     " `#![no_std]` library package for the core, or set"
     ' package.metadata.standards.layer = "shell" on this package'
 )
-
-
-def test_request_reads_the_metadata() -> None:
-    assert request(("m.json",), Inputs()) == Request(FrozenList(("m.json",)))
 
 
 def package(

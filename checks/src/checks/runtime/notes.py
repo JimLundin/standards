@@ -1,18 +1,10 @@
 import re
-from dataclasses import dataclass, field
-lazy from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+lazy from collections.abc import Iterable
 
 from ordered import FrozenList
 
-from checks.base.values import Outcome
-from checks.runtime.git import (
-    annotate,
-    annotated,
-    git,
-    has_remote,
-    repository,
-    top,
-)
+from checks.runtime.git import annotate, annotated, git, has_remote, top
 lazy from checks.runtime.git import Repository
 
 REF = "refs/notes/checks"
@@ -29,12 +21,6 @@ USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
 class Failure:
     operation: str
     diagnostic: str
-
-
-@dataclass(frozen=True, slots=True)
-class Reply:
-    outcome: Outcome = field(default_factory=Outcome)
-    diagnostic: str = ""
 
 
 def redacted(diagnostic: str) -> str:
@@ -91,41 +77,3 @@ def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
         return None
     _ = fetch(repo)
     return push(repo, attempts - 1) if attempts > 1 else failed
-
-
-def looked_up(repo: Repository | None, *, strict: bool) -> Reply:
-    keys = lookup(repo) if repo else None
-    if keys is None:
-        return Reply(Outcome(status=1 if strict else 0))
-    return Reply(Outcome(keys))
-
-
-def fetched(repo: Repository, *, absent_ok: bool) -> Reply:
-    failed = fetch(repo, absent_ok=absent_ok)
-    if failed is None:
-        return Reply()
-    told = f"{failed.operation} failed: {failed.diagnostic}\n"
-    return Reply(Outcome(status=1), told if absent_ok else "")
-
-
-def run(arguments: Sequence[str], directory: str) -> Reply:
-    command, *rest = arguments
-    repo = repository(directory)
-    match command:
-        case "lookup":
-            return looked_up(repo, strict=tuple(rest) == ("--strict",))
-        case "record":
-            passes = zip(rest[::2], rest[1::2], strict=True)
-            kept = record(repo, passes) if repo else FrozenList[str]()
-            return Reply(Outcome(kept))
-        case "fetch":
-            if_present = tuple(rest) == ("--if-present",)
-            return fetched(repo, absent_ok=if_present) if repo else Reply()
-        case "push":
-            return Reply(Outcome(status=1 if repo and push(repo) else 0))
-        case _:
-            unknown = (
-                f"unknown notes command {command}; fix: use `lookup`, `record`,"
-                " `fetch` or `push`"
-            )
-            return Reply(Outcome(FrozenList((unknown,)), 2))

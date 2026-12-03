@@ -3,7 +3,7 @@ import json
 from ordered import FrozenList
 
 from checks.base.values import Request
-from checks.commands import request
+from checks.rules.repository.tool_config import with_named
 from checks.rules.typescript.typescript_api import run
 from tests.helpers import entry, inputs
 
@@ -43,7 +43,7 @@ def unread(path: str, layer: str) -> str:
 
 
 def test_it_reads_the_exceptions_and_the_records() -> None:
-    assert request(("typescript-api", RECORDS), inputs({})) == Request(
+    assert with_named((RECORDS,), inputs({})) == Request(
         FrozenList(("exceptions.toml", RECORDS))
     )
 

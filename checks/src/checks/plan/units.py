@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Literal
 lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -13,32 +14,20 @@ from checks.base.exceptions import (
     mixed_unused,
     named,
 )
-from checks.base.git_index import File, listing
-from checks.base.package_json import MANIFEST
-from checks.base.sides import OTHER, SIDES, Side, language_of, side_of
-from checks.base.values import (
-    Inputs,
-    Outcome,
-    Request,
-    matches,
-    operands,
-    option,
-    options,
-    required,
-    text,
-)
+from checks.base.sides import OTHER, Side, language_of, side_of
+from checks.base.values import Inputs, matches, option, options, required
 from checks.plan import suites
 from checks.rules.rust.cargo import (
     CargoMetadata,
     Package,
     dependencies,
     owned,
-    read_metadata,
     relative,
-    workspace,
 )
 from checks.rules.typescript import typescript_format
-lazy from checks.base.shell_data import UnitRecord
+lazy from checks.base.git_index import File
+
+type UnitRecord = tuple[Literal["unit"], str, str, str]
 
 VERSION = "1"
 PROJECT = "."
@@ -52,7 +41,6 @@ READ_BY_NO_CHECK = FrozenList((
     "**/COPYING*",
     ".github/**",
 ))
-RUST_SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
 RUST_INPUTS = FrozenList((
     "**/*.rs",
     "**/Cargo.toml",
@@ -253,81 +241,6 @@ def source_candidate_inputs(files: Sequence[File]) -> str:
     )
 
 
-def paths_of(
-    arguments: Sequence[str],
-) -> FrozenOrderedDict[str, FrozenList[str]]:
-    return FrozenOrderedDict(
-        (check, FrozenList(globs.split(",")))
-        for check, _, globs in (
-            value.partition("=") for value in options(arguments, "--paths=")
-        )
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class Sides:
-    sides: FrozenOrderedDict[str, Side]
-    problems: FrozenList[str]
-
-
-def parsed_side(value: str) -> tuple[str, Side | None]:
-    check, _, side = value.partition("=")
-    return check, SIDES.get(side)
-
-
-def side_problem(value: str, projects: Sequence[str]) -> str:
-    option = f"--side={value}"
-    check, _, side = value.partition("=")
-    if side not in SIDES:
-        return (
-            f"{option}: unknown side `{side}`; fix: name `sources` or `tests`"
-        )
-    return outside_project(option, check, projects, "the side")
-
-
-def outside_project(
-    option: str, check: str, projects: Sequence[str], what: str
-) -> str:
-    if check in projects:
-        return ""
-    return (
-        f"{option}: `{check}` is not a check of --project; fix: add it to"
-        f" --project, or remove {what}"
-    )
-
-
-def paths_problems(arguments: Sequence[str]) -> FrozenList[str]:
-    projects = checks_of(arguments, "--project=")
-    return FrozenList(
-        problem
-        for value in options(arguments, "--paths=")
-        for check, _, _ in (value.partition("="),)
-        if (
-            problem := outside_project(
-                f"--paths={value}", check, projects, "the paths"
-            )
-        )
-    )
-
-
-def sides_of(arguments: Sequence[str]) -> Sides:
-    projects = checks_of(arguments, "--project=")
-    values = options(arguments, "--side=")
-    sides: FrozenOrderedDict[str, Side] = FrozenOrderedDict({
-        check: side
-        for check, side in map(parsed_side, values)
-        if side and check in projects
-    })
-    return Sides(
-        sides,
-        FrozenList(
-            problem
-            for value in values
-            if (problem := side_problem(value, projects))
-        ),
-    )
-
-
 def checks_of(arguments: Sequence[str], prefix: str) -> FrozenList[str]:
     return FrozenList(
         check
@@ -402,13 +315,6 @@ class ProjectFiles:
     paired_unused: bool
     packages: Mapping[str, str]
 
-    def side_for(self, check: str, sides: Sides) -> Side | None:
-        return (
-            None
-            if check == "unused" and self.paired_unused
-            else sides.sides.get(check)
-        )
-
 
 def project_files(
     files: Sequence[File],
@@ -441,82 +347,6 @@ def project_files(
         shared,
         paired_unused,
         package_inputs(files, packages, exclusive),
-    )
-
-
-def project_records(
-    arguments: Sequence[str],
-    context: Context,
-    files: ProjectFiles,
-    formatting: Mapping[str, str],
-) -> FrozenList[UnitRecord]:
-    sides = sides_of(arguments)
-    paths = paths_of(arguments)
-    format_config = option(arguments, "--format-config-key=")
-    return FrozenList((
-        *(
-            (
-                "unit",
-                check,
-                PROJECT,
-                key(
-                    context,
-                    check,
-                    PROJECT,
-                    digest((format_config, fingerprint(files.all)))
-                    if check == "format" and format_config
-                    else read_by_globs(files.all, globs)
-                    if (globs := paths.get(check)) is not None
-                    else project_inputs(
-                        files.rust_inputs
-                        if context.language == "rust"
-                        and check in RUST_SUITE_SCOPED
-                        else files.all,
-                        files.side_for(check, sides),
-                        files.shared,
-                    ),
-                ),
-            )
-            for check in checks_of(arguments, "--project=")
-            if check != "format" or not formatting
-        ),
-        *(
-            ("unit", "format", scope, key(context, "format", scope, digest))
-            for scope, digest in formatting.items()
-        ),
-    ))
-
-
-def format_manifests(
-    arguments: Sequence[str], inputs: Inputs, listed: str
-) -> FrozenList[str]:
-    if not format_scoping(arguments):
-        return FrozenList()
-    files = listing(text(inputs.texts, listed))
-    if not any(
-        file.path == MANIFEST and file.mode in {"100644", "100755"}
-        for file in files
-    ):
-        return FrozenList()
-    return FrozenList((
-        MANIFEST,
-        *typescript_format.member_manifests(files, inputs.texts.get(MANIFEST)),
-    ))
-
-
-def request(arguments: Sequence[str], inputs: Inputs) -> Request:
-    _, _, listed, *_ = operands(arguments)
-    return Request(
-        FrozenList((
-            listed,
-            suites.SUITES,
-            EXCEPTIONS,
-            *options(arguments, "--metadata="),
-            *options(arguments, "--pins="),
-            *format_manifests(arguments, inputs, listed),
-            *("tsconfig.json",)
-            * bool(options(arguments, "--source-candidate=")),
-        ))
     )
 
 
@@ -591,90 +421,4 @@ def source_candidates(
         )
         for check in candidates
         if check in projects
-    )
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    language, tier, listed = operands(arguments)
-    context = Context(
-        language,
-        option(arguments, "--standards="),
-        option(arguments, "--toolchain="),
-        FrozenOrderedDict(
-            (name, version)
-            for name, _, version in (
-                tool.partition("=") for tool in options(arguments, "--tool=")
-            )
-        ),
-        option(arguments, "--input-key="),
-    )
-    files = listing(text(inputs.texts, listed))
-    metadata = read_metadata(inputs.texts.get(option(arguments, "--metadata=")))
-    packages = workspace(metadata)
-    formatting = format_inputs(arguments, files, inputs)
-    sides = sides_of(arguments)
-    pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
-    loaded = suites.load(
-        inputs.texts.get(suites.SUITES),
-        language,
-        FrozenList(package.name for package in packages),
-        FrozenList(pins),
-    )
-    project = project_files(files, metadata, packages, loaded, inputs)
-    chosen = FrozenList(
-        (suite, triggers)
-        for suite in loaded.entries
-        if (triggers := suites.active(suite, tier))
-    )
-    stray = paths_problems(arguments)
-    records: FrozenList[UnitRecord] = FrozenList((
-        *project_records(arguments, context, project, formatting.scopes),
-        *source_candidates(
-            arguments, context, files, text(inputs.texts, "tsconfig.json")
-        ),
-        *(
-            ("unit", check, name, key(context, check, name, inputs))
-            for check in checks_of(arguments, "--package=")
-            for name, inputs in project.packages.items()
-        ),
-        *(
-            (
-                "unit",
-                "suite",
-                suite.name,
-                key(
-                    context,
-                    f"suite {suites.line(suite)}",
-                    suite.name,
-                    suite_inputs(
-                        triggers,
-                        suite.owns,
-                        files,
-                        project.packages,
-                        FrozenList(
-                            f"{tool}={required(pins, tool)}"
-                            for tool in suite.tools
-                        ),
-                    ),
-                ),
-            )
-            for suite, triggers in chosen
-        ),
-        *(("package", package.name) for package in packages),
-        *(("package", scope) for scope in formatting.scopes),
-        *(
-            ("format-file", path, scope)
-            for path, scope in formatting.owners.items()
-        ),
-        *(
-            ("suite", suite.name, "\t".join(suites.argv(suite, pins)))
-            for suite, _ in chosen
-        ),
-        *(("problem", problem) for problem in loaded.problems),
-        *(("problem", problem) for problem in sides.problems),
-        *(("problem", problem) for problem in stray),
-    ))
-    return Outcome(
-        FrozenList((json.dumps(records),)),
-        1 if loaded.problems or sides.problems or stray else 0,
     )

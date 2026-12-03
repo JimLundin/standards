@@ -1,13 +1,9 @@
-import json
 from dataclasses import dataclass
 from typing import Literal
-lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.git_index import listing
-from checks.base.values import Inputs, Outcome, Request, matches, required, text
-lazy from checks.base.shell_data import SideRecord
+from checks.base.values import matches, required
 
 type Side = Literal["sources", "tests"]
 type Language = Literal["python", "rust", "typescript"]
@@ -81,18 +77,3 @@ def side_of(path: str) -> Side | None:
     if any(matches(path, glob) for glob in tests_of(language)):
         return "tests"
     return "sources"
-
-
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    path, _ = arguments
-    return Request(FrozenList((path,)))
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, language = arguments
-    records: FrozenList[SideRecord] = FrozenList(
-        (side, file.path)
-        for file in listing(text(inputs.texts, path))
-        if language_of(file.path) == language and (side := side_of(file.path))
-    )
-    return Outcome(FrozenList((json.dumps(records),)))

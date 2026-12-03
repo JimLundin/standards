@@ -1,12 +1,11 @@
 from dataclasses import replace
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.shell_data import UnitRecord, unit_records
+from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Finding
-from checks.plan import units as unit_keys
 from checks.plan.declaration import (
     Command,
     Context,
@@ -15,6 +14,8 @@ from checks.plan.declaration import (
     Unit,
     Verdict,
 )
+from checks.plan.keys import Facts
+from checks.plan.keys import keys as derive
 from checks.plan.results import Kind, Status, Tier, UnitResult
 from checks.plan.selection import (
     Passes,
@@ -25,7 +26,7 @@ from checks.plan.selection import (
     plan,
 )
 from checks.plan.suites import Suite, Suites, Trigger, load
-from tests.helpers import assert_lines_name_the_fix, inputs
+from tests.helpers import assert_lines_name_the_fix
 
 MEMBERS = FrozenList(("proto", "client", "app"))
 TRUE = Command(FrozenList(("true",)))
@@ -748,32 +749,35 @@ tier = "release"
 """
 
 
-def keyed(
-    records: Sequence[UnitRecord],
-) -> Iterator[tuple[tuple[str, str], str]]:
-    for record in records:
-        match record:
-            case ("unit", check, scope, key):
-                yield (check, scope), key
-            case _:
-                pass
-
-
-def test_planning_reads_the_keys_and_suites_the_units_command_derives() -> None:
-    texts = {
-        "listing": f"100644 {'a' * 40} 0\tsrc/app.py\0",
-        "checks.toml": CHECKS_TOML,
-    }
-    arguments = (
+def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
+    entry = Entry("src/app.py", "100644", "a" * 40)
+    snapshot = Snapshot(
+        "/project",
+        "",
+        "tree",
+        FrozenList((entry,)),
+        FrozenList((entry,)),
+        FrozenList(),
+    )
+    facts = Facts(
         "python",
         "commit",
-        "listing",
-        "--standards=tree",
-        "--toolchain=uv 0.13.8",
-        "--project=format,lint",
+        "tree",
+        "uv 0.13.8",
+        "",
+        FrozenOrderedDict(),
+        None,
+        "",
     )
-    outcome = unit_keys.run(arguments, inputs(texts))
-    keys = FrozenOrderedDict(keyed(unit_records("".join(outcome.lines))))
+    declared = (unit("format"), unit("lint"))
+    keys_found = derive(
+        facts,
+        replace(CONTEXT, snapshot=snapshot),
+        declared,
+        load(CHECKS_TOML, "python", FrozenList()),
+    )
+    assert not keys_found.errors
+    keys = keys_found.keys
     within = Project(
         "python",
         FrozenList(),
@@ -783,12 +787,7 @@ def test_planning_reads_the_keys_and_suites_the_units_command_derives() -> None:
     lint, scrub = (keys.get(("lint", ".")), keys.get(("suite", "scrub")))
     assert lint is not None
     assert scrub is not None
-    found = planned(
-        VERIFY,
-        (unit("format"), unit("lint")),
-        passes(keys, (lint, scrub)),
-        within,
-    )
+    found = planned(VERIFY, declared, passes(keys, (lint, scrub)), within)
     assert actions(found) == (
         ("format", ".", keys.get(("format", ".")), "unproven"),
         ("lint", ".", lint, "recorded"),

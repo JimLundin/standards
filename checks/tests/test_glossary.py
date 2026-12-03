@@ -1,7 +1,7 @@
 from ordered import FrozenOrderedDict
 
 from checks.base.values import Inputs
-from checks.commands import request, run
+from checks.rules.docs.glossary import request, run
 
 GLOSSARY = (
     "# Terms\n\n"
@@ -21,7 +21,7 @@ INDEX = (
     "100644 d 0\tother/README.md\0"
     "100644 e 0\tother/GLOSSARY.md\0"
 )
-COMMAND = ("glossary", "index", "docs/")
+COMMAND = ("index", "docs/")
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Inputs:
@@ -73,7 +73,7 @@ def test_corrected_docs_and_glossary_declarations_pass() -> None:
         "# Factory\n"
         "```\n"
     )
-    assert run(("glossary", "index"), inputs(markdown)).status == 0
+    assert run(("index",), inputs(markdown)).status == 0
     assert run(COMMAND, inputs(markdown)).status == 0
 
 

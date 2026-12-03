@@ -1,9 +1,9 @@
 import ast
 import json
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import Literal, TypedDict
 from urllib.parse import quote
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -20,7 +20,6 @@ from checks.base.exceptions import (
     named,
     oxlint_rule,
 )
-from checks.base.package_json import load_package_json
 from checks.base.sides import SIDES, collected, side_of, tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
@@ -48,10 +47,6 @@ from checks.rules.python.python_source import (
 )
 from checks.rules.typescript import typescript_entry, typescript_layers
 from checks.rules.typescript.typescript_measure import entries, records
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
 
 TEST_IGNORES = FrozenList((
     "assert",
@@ -128,11 +123,6 @@ def ruff_stale(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return concluded("ruff", (), stale) if stale else Outcome()
 
 
-def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    path, *_ = arguments
-    return Request(FrozenList((path,)))
-
-
 def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *extra_paths = arguments
     project = load_pyproject(required(inputs.texts, path), path=path)
@@ -141,23 +131,6 @@ def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         message = f"{path}: missing tool.basedpyright"
         raise KeyError(message)
     return listing((json.dumps({**config, "extraPaths": extra_paths}),))
-
-
-def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    (path,) = arguments
-    manifest = load_package_json(required(inputs.texts, path))
-    match manifest:
-        case {"version": version}:
-            return listing((version,))
-        case _:
-            message = f"{path}: missing version"
-            return Outcome(FrozenList((message,)), status=1)
-
-
-def globs(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    (rule,) = arguments
-    paths = exceptions_in(inputs).paths(rule)
-    return Outcome(FrozenList((json.dumps(paths),)))
 
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
@@ -694,17 +667,6 @@ def mutation_exclusions(
     return FrozenList(f"!{glob}" for glob in (*exceptions, *outer_files))
 
 
-def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    path, *maps = arguments
-    excepted = mutation_exclusions(inputs, next(iter(maps), None))
-    if not excepted:
-        return Outcome()
-    config = stryker_config_of(inputs.texts.get(path), path=path)
-    return listing((",".join((*config.mutate, *excepted)),))
-
-
-STRYKER_CONFIG = "node_modules/.cache/standards/stryker.config.json"
-
 STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
 STRYKER_AUDIT_CONFIG = "node_modules/.cache/standards/stryker.audit.mjs"
 
@@ -779,30 +741,12 @@ def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             inputs.cwd,
             ("audit", audit_report),
         )
-    if report := option(arguments, "--report="):
-        return stryker_wrapper(
-            path,
-            mutation_exclusions(inputs, layer_map),
-            vitest_config,
-            inputs.cwd,
-            ("report", report),
-        )
-    if layer_map is not None and (
-        excluded := mutation_exclusions(inputs, layer_map)
-    ):
-        return stryker_wrapper(path, excluded, vitest_config, inputs.cwd)
-    if not vitest_config or not path.endswith(".json"):
-        return Outcome()
-    config = stryker_config_of(inputs.texts.get(path), path=path)
-    if config.fields.get("testRunner") != "vitest":
-        return Outcome()
-    copy = {
-        **config.fields,
-        "vitest": {**config.vitest, "configFile": vitest_config},
-    }
-    return Outcome(
-        FrozenList((STRYKER_CONFIG,)),
-        writes=FrozenOrderedDict({STRYKER_CONFIG: json.dumps(copy)}),
+    return stryker_wrapper(
+        path,
+        mutation_exclusions(inputs, layer_map),
+        vitest_config,
+        inputs.cwd,
+        ("report", option(arguments, "--report=")),
     )
 
 
@@ -844,22 +788,3 @@ def with_named(arguments: Sequence[str], _inputs: Inputs) -> Request:
 
 def with_stdin(_: Sequence[str], _inputs: Inputs) -> Request:
     return Request(FrozenList((EXCEPTIONS,)), stdin=True)
-
-
-type Step[T] = Callable[[Sequence[str], Inputs], T]
-
-COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
-    FrozenOrderedDict({
-        "ruff-config": (exceptions_only, ruff_config),
-        "ruff-stale": (ruff_stale_request, ruff_stale),
-        "basedpyright-config": (named_config, basedpyright_config),
-        "installed-version": (named_config, installed_version),
-        "globs": (exceptions_only, globs),
-        "oxlint-config": (oxlint_request, oxlint_config),
-        "filter-mutmut": (filter_mutmut_request, filter_mutmut),
-        "filter-vulture": (filter_vulture_request, filter_vulture),
-        "stryker-mutate": (with_named, stryker_mutate),
-        "stryker-config": (with_named, stryker_config),
-        "nextest-config": (exceptions_only, nextest_config),
-    })
-)

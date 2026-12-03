@@ -1,7 +1,7 @@
 [project]
 name = "checks"
 version = "0.1.0"
-description = "The tools behind the standards' check scripts"
+description = "The standards' gates and the checks they run"
 requires-python = ">=3.15"
 dependencies = [
     "markdown-it-py",
@@ -43,14 +43,14 @@ root_package = "checks"
 name = "the shell is above the core"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "cli", "gates", "runtime", "commands : plan : rules : base"]
+layers = ["(__main__)", "cli", "gates", "runtime", "plan : rules : base"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "the core is layered"
 type = "layers"
 containers = ["checks"]
-layers = ["commands", "plan", "rules", "base"]
+layers = ["plan", "rules", "base"]
 
 [[tool.importlinter.contracts]]
 name = "language rules are independent"

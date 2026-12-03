@@ -6,7 +6,6 @@ import tomli_w
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import TomlValue, decode_toml
-from checks.base.values import Inputs, Outcome, Request
 
 POINTERS = FrozenList((
     "alloc::boxed::Box",
@@ -127,18 +126,3 @@ def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
         ),
     })
     return tomli_w.dumps(merged)
-
-
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    base, standard, _, _ = arguments
-    return Request(FrozenList(dict.fromkeys((base, standard))))
-
-
-def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    base, standard, written, layer = arguments
-    config = rendered(
-        clippy_config(inputs.texts.get(base, "")),
-        clippy_config(inputs.texts.get(standard, "")),
-        core=layer == "core",
-    )
-    return Outcome(writes=FrozenOrderedDict({written: config}))

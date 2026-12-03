@@ -11,7 +11,6 @@ from checks.plan.declaration import Verdict
 from checks.plan.selection import SUITE
 from checks.plan.suites import active, line
 lazy from checks.base.git_index import Snapshot
-lazy from checks.base.shell_data import UnitRecord
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan.declaration import Context, Unit
 lazy from checks.plan.results import Tier
@@ -90,13 +89,9 @@ def keying(facts: Facts, check: str = "", tool: str = "") -> units.Context:
     )
 
 
-def unit_keys(records: Sequence[UnitRecord]) -> Iterator[Keyed]:
-    for record in records:
-        match record:
-            case ("unit", check, scope, key):
-                yield (check, scope), key
-            case _:
-                pass
+def unit_keys(records: Sequence[units.UnitRecord]) -> Iterator[Keyed]:
+    for _, check, scope, key in records:
+        yield (check, scope), key
 
 
 def source_keys(

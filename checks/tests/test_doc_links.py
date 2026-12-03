@@ -1,7 +1,7 @@
 from ordered import FrozenOrderedDict
 
 from checks.base.values import Inputs
-from checks.commands import request, run
+from checks.rules.docs.doc_links import request, run
 
 INDEX = (
     "100644 a 0\tREADME.md\0"
@@ -12,7 +12,7 @@ GUIDE = "# What's new?\n"
 
 
 def test_missing_relative_file_and_heading_fail() -> None:
-    command = ("doc-links", "index")
+    command = ("index",)
     inputs = Inputs(
         FrozenOrderedDict({
             "index": INDEX,
@@ -31,7 +31,7 @@ def test_missing_relative_file_and_heading_fail() -> None:
 
 
 def test_relative_files_directories_and_heading_anchors_resolve() -> None:
-    command = ("doc-links", "index")
+    command = ("index",)
     inputs = Inputs(
         FrozenOrderedDict({
             "index": INDEX,
@@ -56,7 +56,7 @@ def test_relative_files_directories_and_heading_anchors_resolve() -> None:
 
 
 def test_titles_encoded_paths_unicode_and_duplicate_headings_resolve() -> None:
-    command = ("doc-links", "index")
+    command = ("index",)
     inputs = Inputs(
         FrozenOrderedDict({
             "index": INDEX + "100644 d 0\tdocs/other guide.md\0",
@@ -74,7 +74,7 @@ def test_titles_encoded_paths_unicode_and_duplicate_headings_resolve() -> None:
 
 
 def test_a_heading_inside_a_code_example_does_not_resolve() -> None:
-    command = ("doc-links", "index")
+    command = ("index",)
     inputs = Inputs(
         FrozenOrderedDict({
             "index": INDEX,
@@ -89,7 +89,7 @@ def test_a_heading_inside_a_code_example_does_not_resolve() -> None:
 def test_nested_projects_can_link_to_ancestors_without_checking_their_links() -> (
     None
 ):
-    command = ("doc-links", "index", "docs/")
+    command = ("index", "docs/")
     inputs = Inputs(
         FrozenOrderedDict({
             "index": INDEX,

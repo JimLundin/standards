@@ -10,7 +10,6 @@ from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import (
     Inputs,
     Outcome,
-    Request,
     absolute,
     listing,
     normalized,
@@ -43,10 +42,6 @@ class HeadlessPayload(TypedDict):
     source_overrides: Mapping[str, str] | None
     report_syntactic: bool
     report_semantic: bool
-
-
-def merged_request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request()
 
 
 def merged(arguments: Sequence[str], _inputs: Inputs) -> Outcome:
@@ -164,7 +159,7 @@ def scoped_payloads(
 
 
 def overlay(
-    path: str, source: str, scope: ScopeInputs | None, inputs: Inputs
+    path: str, source: str, scope: ScopeInputs, inputs: Inputs
 ) -> Outcome:
     config = decode_json(required(inputs.texts, path), MergedConfig)
     project_config, standard_config = config.get("extends")
@@ -184,9 +179,6 @@ def overlay(
         original_in_project_directory: required(inputs.texts, source),
     }
     updated: HeadlessPayload = {**payload, "source_overrides": overrides}
-    if not scope:
-        return listing((json.dumps(updated),))
-
     return listing(
         FrozenList(
             json.dumps(part)

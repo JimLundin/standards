@@ -4,11 +4,8 @@ from pathlib import Path
 import pytest
 from ordered import FrozenList
 
-from checks.base.values import Outcome
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
-from checks.runtime.notes import Reply
-from tests.helpers import assert_names_the_fix
 lazy from checks.runtime.git import Repository
 
 FIRST = "1" * 40
@@ -24,7 +21,6 @@ MANY = 300
 SPREAD = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
 SPACE = 2**160
 FAN = 2
-FAILED = Reply(Outcome(status=1))
 
 
 def git(directory: str | Path, *arguments: str) -> str:
@@ -86,7 +82,7 @@ def attempts(origin: Path) -> int:
     return len((origin / "attempts").read_text().splitlines())
 
 
-def bash_record(directory: str | Path, key: str, message: str) -> None:
+def git_record(directory: str | Path, key: str, message: str) -> None:
     add = ("notes", f"--ref={notes.REF}", "add", "-f", "-m", message, key)
     _ = git(directory, *IDENTITY, *add)
 
@@ -117,10 +113,10 @@ def test_a_recorded_pass_is_looked_up_by_its_key(origin: Path) -> None:
     assert message(project.workdir, FIRST) == ("python lint .",)
 
 
-def test_passes_the_bash_gate_recorded_are_looked_up(origin: Path) -> None:
+def test_passes_git_notes_recorded_are_looked_up(origin: Path) -> None:
     project = local(origin, "project")
     for key in (SECOND, THIRD, FIRST):
-        bash_record(project.workdir, key, f"python lint {key}")
+        git_record(project.workdir, key, f"python lint {key}")
     assert notes.lookup(project) == (FIRST, SECOND, THIRD)
     assert listed(project.workdir)[1::2] == (FIRST, SECOND, THIRD)
 
@@ -128,13 +124,13 @@ def test_passes_the_bash_gate_recorded_are_looked_up(origin: Path) -> None:
 def test_passes_recorded_here_are_the_notes_git_would_write(
     origin: Path,
 ) -> None:
-    here, bash = local(origin, "here"), local(origin, "bash")
+    here, cli = local(origin, "here"), local(origin, "cli")
     passes = ((SECOND, "rust lint ."), (FIRST, "python lint ."), (THIRD, "x"))
     assert notes.record(here, passes) == (SECOND, FIRST, THIRD)
     for key, text in passes:
-        bash_record(bash.workdir, key, text)
-    assert listed(here.workdir) == listed(bash.workdir)
-    assert tree(here.workdir) == tree(bash.workdir)
+        git_record(cli.workdir, key, text)
+    assert listed(here.workdir) == listed(cli.workdir)
+    assert tree(here.workdir) == tree(cli.workdir)
     assert message(here.workdir, SECOND) == ("rust lint .",)
     note, *_ = listed(here.workdir)
     assert git(here.workdir, "cat-file", "-p", note) == "python lint .\n"
@@ -142,10 +138,10 @@ def test_passes_recorded_here_are_the_notes_git_would_write(
 
 def test_each_side_replaces_a_pass_the_other_recorded(origin: Path) -> None:
     project = local(origin, "project")
-    bash_record(project.workdir, FIRST, "python lint .")
+    git_record(project.workdir, FIRST, "python lint .")
     assert notes.record(project, ((FIRST, "python format ."),)) == (FIRST,)
     assert message(project.workdir, FIRST) == ("python format .",)
-    bash_record(project.workdir, FIRST, "python types .")
+    git_record(project.workdir, FIRST, "python types .")
     assert message(project.workdir, FIRST) == ("python types .",)
     assert notes.lookup(project) == (FIRST,)
 
@@ -186,8 +182,6 @@ def test_notes_that_cannot_be_read_are_not_an_empty_list(origin: Path) -> None:
     blob = git(project.workdir, "hash-object", "-w", "file").strip()
     _ = git(project.workdir, "update-ref", notes.REF, blob)
     assert notes.lookup(project) is None
-    assert notes.run(("lookup",), project.workdir) == Reply()
-    assert notes.run(("lookup", "--strict"), project.workdir) == FAILED
 
 
 def test_passes_are_read_from_and_recorded_into_the_folders_git_fans_out(
@@ -324,10 +318,10 @@ def test_a_pushed_pass_is_fetched_by_another_clone(origin: Path) -> None:
     assert listed(origin) == listed(first.workdir)
 
 
-def test_a_pass_the_bash_gate_pushed_is_fetched_here(origin: Path) -> None:
-    bash, here = clone(origin, "bash"), clone(origin, "here")
-    bash_record(bash.workdir, FIRST, "python lint .")
-    _ = git(bash.workdir, "push", "-q", "origin", notes.REF)
+def test_a_pass_git_notes_pushed_is_fetched_here(origin: Path) -> None:
+    cli, here = clone(origin, "cli"), clone(origin, "here")
+    git_record(cli.workdir, FIRST, "python lint .")
+    _ = git(cli.workdir, "push", "-q", "origin", notes.REF)
     _ = notes.record(here, ((SECOND, "python format ."),))
     assert notes.fetch(here) is None
     assert notes.lookup(here) == (FIRST, SECOND)
@@ -411,70 +405,31 @@ def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
     assert attempts(origin) == 1
 
 
-def test_the_command_dispatches_to_each_operation(origin: Path) -> None:
-    project = clone(origin, "project").workdir
-    kept = Reply(Outcome(FrozenList((FIRST,))))
-    assert notes.run(("record", FIRST, "python lint ."), project) == kept
-    assert notes.run(("lookup",), project) == kept
-    assert notes.run(("lookup", "--strict"), project) == kept
-    assert notes.run(("push",), project) == Reply()
-    assert notes.run(("fetch",), project) == Reply()
-    assert notes.run(("fetch", "--if-present"), project) == Reply()
-    assert message(origin, FIRST) == ("python lint .",)
-    unknown = notes.run(("move",), project)
-    assert unknown == Reply(
-        Outcome(
-            FrozenList((
-                (
-                    "unknown notes command move; fix: use `lookup`, `record`,"
-                    " `fetch` or `push`"
-                ),
-            )),
-            2,
-        )
-    )
-    first_line, *_ = unknown.outcome.lines
-    assert_names_the_fix(first_line)
-
-
-def test_a_key_without_its_message_is_refused(origin: Path) -> None:
-    project = clone(origin, "project").workdir
-    with pytest.raises(ValueError, match="zip"):
-        _ = notes.run(("record", FIRST, "python lint .", SECOND), project)
-
-
-def test_the_command_outside_a_repository_keeps_nothing(
+def test_a_folder_outside_git_is_no_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
-    outside = str(tmp_path)
-    assert repository(outside) is None
-    assert notes.run(("lookup",), outside) == Reply()
-    assert notes.run(("lookup", "--strict"), outside) == FAILED
-    assert notes.run(("record", FIRST, "python lint ."), outside) == Reply()
-    assert notes.run(("fetch",), outside) == Reply()
-    assert notes.run(("fetch", "--if-present"), outside) == Reply()
-    assert notes.run(("push",), outside) == Reply()
+    assert repository(str(tmp_path)) is None
 
 
-def test_a_failed_fetch_and_push_fail_the_command_quietly(origin: Path) -> None:
+def test_a_failed_fetch_and_push_are_failures(origin: Path) -> None:
     project = clone(origin, "project")
-    assert notes.run(("fetch",), project.workdir) == FAILED
-    assert notes.run(("fetch", "--if-present"), project.workdir) == Reply()
+    assert notes.fetch(project) is not None
+    assert notes.fetch(project, absent_ok=True) is None
     hook(origin, ALWAYS)
     _ = notes.record(project, ((FIRST, "python lint ."),))
-    assert notes.run(("push",), project.workdir) == FAILED
+    assert notes.push(project) is not None
 
 
-def test_the_command_tells_why_recorded_passes_could_not_be_fetched(
+def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     origin: Path,
 ) -> None:
     project = local(origin, "project")
     missing = origin.parent / "missing.git"
     _ = git(project.workdir, "remote", "add", "origin", str(missing))
-    assert notes.run(("fetch",), project.workdir) == FAILED
-    reply = notes.run(("fetch", "--if-present"), project.workdir)
-    assert reply.outcome == Outcome(status=1)
-    told = f"git fetch failed: fatal: '{missing}' does not appear to be"
-    assert reply.diagnostic.startswith(told)
-    assert reply.diagnostic.endswith("and the repository exists.\n")
+    failed = notes.fetch(project, absent_ok=True)
+    assert failed is not None
+    assert failed.operation == "git fetch"
+    told = f"fatal: '{missing}' does not appear to be"
+    assert failed.diagnostic.startswith(told)
+    assert failed.diagnostic.endswith("and the repository exists.")

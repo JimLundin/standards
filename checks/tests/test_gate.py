@@ -33,13 +33,15 @@ from tests.helpers import (
 )
 from tests.test_runner import FakeGate
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Gate
+lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
 
-UNDECLARED = "gate is not yet declared; fix: run"
 ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
+PROVEN_PLAN = (
+    '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
+)
 REFUSAL = (
     "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner"
     " allows"
@@ -148,52 +150,48 @@ def test_a_language_outside_the_three_is_rejected(
     assert "language" in rejected(capsys)
 
 
-def undeclared(monkeypatch: pytest.MonkeyPatch) -> None:
-    at_pins(monkeypatch)
-    monkeypatch.setattr("checks.cli.GATES", FrozenOrderedDict[str, Gate]())
-
-
 def test_a_revision_that_resolves_is_accepted(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    undeclared(monkeypatch)
+    declare(monkeypatch)
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    assert gate(("typescript", "--duplication-base=HEAD")) == 2
-    assert capsys.readouterr().err == (
-        f"the typescript {UNDECLARED} typescript/check.sh\n"
-    )
+    assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 0
+    assert not capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
-    ("argv", "environment", "refusal"),
+    ("argv", "environment"),
     [
-        (("step",), {"CI": "true"}, UNDECLARED),
-        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}, UNDECLARED),
-        (("step", "--verify"), {}, UNDECLARED),
-        (("--verify-plan", "release"), {}, UNDECLARED),
-        (("release", "--affected"), {}, UNDECLARED),
+        (("step",), {"CI": "true"}),
+        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}),
+        (("step", "--verify"), {}),
+        (("--verify-plan", "release"), {}),
+        (("release", "--affected"), {}),
     ],
 )
-@pytest.mark.usefixtures("project")
 def test_step_and_release_run_in_ci_with_the_switch_or_dry(
+    project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     argv: FrozenList[str],
     environment: Mapping[str, str],
-    refusal: str,
 ) -> None:
-    undeclared(monkeypatch)
+    declare(monkeypatch)
+    _ = git(str(project), "init", "-q")
+    _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
-    assert gate(("typescript", *argv)) == 2
+    status = gate(("rust", *argv))
     captured = capsys.readouterr()
-    assert refusal in captured.err
-    assert_names_the_fix(captured.err)
-    planned = "--verify-plan" in argv
-    assert captured.out == (ERROR_PLAN if planned else "")
+    assert status == 0, captured
+    assert REFUSAL not in captured.err
+    if "--verify-plan" in argv:
+        assert captured.out == PROVEN_PLAN
+    elif "--affected" not in argv:
+        assert captured.out.startswith('{"tier":')
 
 
 def declare(monkeypatch: pytest.MonkeyPatch, *units: Unit) -> None:
