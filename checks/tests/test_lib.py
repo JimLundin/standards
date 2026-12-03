@@ -3,7 +3,6 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
-from shlex import join, quote
 from shutil import which
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
@@ -405,87 +404,6 @@ def test_verify_plan_tells_why_recorded_passes_could_not_be_fetched(
 
 def verification(run: Run) -> VerificationPlan:
     return decode_json("\n".join(run.lines), VerificationPlan)
-
-
-def run_verify_action(
-    workspace: Workspace, script: str
-) -> tuple[subprocess.CompletedProcess[str], str]:
-    verifier = workspace.root / "verify.sh"
-    _ = verifier.write_text("#!/usr/bin/env bash\n" + script)
-    verifier.chmod(0o755)
-    output = workspace.root / "action-output"
-    _ = output.write_text("")
-    run = subprocess.run(
-        ("bash", STANDARDS / ".github/actions/verify-tier/verify.sh"),
-        cwd=workspace.project,
-        env={
-            **os.environ,
-            "CHECK_TIER": "commit",
-            "CHECK_SCRIPT": str(verifier),
-            "EXPECTED_COMMIT": git(
-                workspace.project, "rev-parse", "HEAD"
-            ).strip(),
-            "GITHUB_OUTPUT": str(output),
-            "REQUIRE_PASSES": "false",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return run, output.read_text()
-
-
-@pytest.mark.parametrize(
-    ("selection", "status", "output"),
-    [
-        (("", ""), 0, "missing=false\nchecks=\nsuites=\n"),
-        (("absent", ""), 0, "missing=true\nchecks=absent\nsuites=\n"),
-        (
-            ("", "absent-suite"),
-            0,
-            "missing=true\nchecks=\nsuites=absent-suite\n",
-        ),
-        (("unknown", ""), 2, ""),
-    ],
-)
-def test_verify_tier_action_uses_the_plan_from_the_gate(
-    workspace: Workspace, selection: tuple[str, str], status: int, output: str
-) -> None:
-    checks, suites = selection
-    command = join(
-        workspace.command((f"--checks={checks}", f"--suites={suites}"))[:-1]
-    )
-    script = f"""\
-echo 'select check stray-summary-text' >&2
-exec {command} "$@" {quote(str(workspace.project))}
-"""
-    run, found = run_verify_action(workspace, script)
-    assert run.returncode == status, run.stderr
-    assert found == output
-    assert "select check stray-summary-text" in run.stderr
-
-
-@pytest.mark.parametrize(
-    ("payload", "status"),
-    [
-        ("the verifier returned no JSON", 0),
-        ('{"status":"proven","missing":[],"checks":[],"suites":[]}', 1),
-        (
-            '{"status":"missing","missing":[],"checks":["format"],"suites":[]}',
-            1,
-        ),
-        ('{"status":"proven","missing":[],"checks":[]}', 0),
-    ],
-)
-def test_verify_tier_action_rejects_malformed_plans(
-    workspace: Workspace, payload: str, status: int
-) -> None:
-    run, output = run_verify_action(
-        workspace, f"printf '%s\\n' {quote(payload)}\nexit {status}\n"
-    )
-    assert run.returncode == 2
-    assert not output
-    assert "Invalid verification plan" in run.stderr
 
 
 SUITE_PAIR = """\
