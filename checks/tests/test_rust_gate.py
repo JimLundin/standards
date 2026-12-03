@@ -187,6 +187,12 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
+def reinstalled_cargo(project: Path) -> None:
+    stub = project.parent / "bin/cargo"
+    _ = stub.write_text(CARGO, encoding="utf-8")
+    stub.chmod(0o755)
+
+
 def context(project: Path) -> Context:
     return Context(
         str(project),
@@ -309,6 +315,10 @@ def test_core_and_api_report_the_libraries_they_cannot_check(
     monkeypatch.setenv("METADATA_STATUS", "101")
     assert ran(given, "core") == Verdict("failed", UNLISTED)
     assert ran(given, "api") == UNDESCRIBED
+    (tools.parent / "bin/cargo").unlink()
+    assert ran(given, "core") == NO_CARGO
+    assert ran(given, "api") == NO_CARGO
+    reinstalled_cargo(tools)
     monkeypatch.delenv("METADATA_STATUS")
     monkeypatch.setenv("METADATA", metadata(tools, layered="core"))
     core = ran(given, "core")
@@ -883,7 +893,7 @@ def test_shell_measures_each_time_outside_a_worktree(decider: Path) -> None:
     assert len(recorded(decider, "decisions")) == 2
 
 
-def test_shell_units_skip_without_rust_decisions_and_fail_bad_metadata(
+def test_shell_units_skip_without_rust_decisions_or_cargo_and_fail_bad_metadata(
     decider: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given = context(decider)
@@ -892,7 +902,13 @@ def test_shell_units_skip_without_rust_decisions_and_fail_bad_metadata(
         verdict = ran(given, check)
         assert verdict.status == "failed"
         assert log(given, check).startswith(f"{check}: ")
+    (decider.parent / "bin/cargo").unlink()
+    assert ran(given, "shell") == NO_CARGO
+    assert ran(given, "shell-share") == NO_CARGO
+    assert not recorded(decider, "decisions")
     (decider.parent / "bin/rust-decisions").unlink()
+    assert ran(given, "shell") == NO_CARGO
+    reinstalled_cargo(decider)
     assert ran(given, "shell") == NO_DECIDER
     assert ran(given, "shell-share") == NO_DECIDER
     assert not recorded(decider, "decisions")
@@ -1322,23 +1338,28 @@ def test_mutation_measures_the_shell_files_it_lacks(
     )
 
 
-def test_mutation_skips_without_cargo_mutants_and_fails_when_cargo_cannot_start(
+def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_start(
     release: Path,
 ) -> None:
     given = context(release)
     step = stepped(given, "mutation")
-    (release.parent / "bin/cargo").chmod(0o644)
+    write(release.parent / "bin", {"cargo": "#!/nonexistent/sh\n"})
     failed = step(given, FrozenList())
     assert failed.status == "failed"
     assert failed.reason is not None
-    assert "Permission denied" in failed.reason
+    assert "No such file or directory" in failed.reason
+    (release.parent / "bin/cargo").unlink()
+    assert step(given, FrozenList()) == NO_CARGO
     (release.parent / "bin/cargo-mutants").unlink()
+    assert step(given, FrozenList()) == NO_CARGO
+    reinstalled_cargo(release)
     assert step(given, FrozenList()) == Verdict(
         "skipped", "cargo-mutants not installed", "install cargo-mutants"
     )
+    assert not recorded(release, "calls")
 
 
-def test_unused_dependencies_runs_cargo_machete_and_names_it_when_missing(
+def test_unused_dependencies_runs_cargo_machete_and_skips_without_it(
     release: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given = context(release)
@@ -1348,15 +1369,20 @@ def test_unused_dependencies_runs_cargo_machete_and_names_it_when_missing(
     monkeypatch.setenv("MACHETE_STATUS", "1")
     assert ran(given, "unused-dependencies") == Verdict("failed")
     step = stepped(given, "unused-dependencies")
-    (release.parent / "bin/cargo").chmod(0o644)
+    write(release.parent / "bin", {"cargo": "#!/nonexistent/sh\n"})
     failed = step(given, FrozenList())
     assert failed.status == "failed"
     assert failed.reason is not None
-    assert "Permission denied" in failed.reason
+    assert "No such file or directory" in failed.reason
+    (release.parent / "bin/cargo").unlink()
+    assert step(given, FrozenList()) == NO_CARGO
     (release.parent / "bin/cargo-machete").unlink()
+    assert step(given, FrozenList()) == NO_CARGO
+    reinstalled_cargo(release)
     assert step(given, FrozenList()) == Verdict(
-        "failed", "cargo-machete not installed", "install cargo-machete"
+        "skipped", "cargo-machete not installed", "install cargo-machete"
     )
+    assert not recorded(release, "calls")
 
 
 def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(

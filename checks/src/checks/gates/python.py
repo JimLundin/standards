@@ -363,12 +363,15 @@ def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
     config = types_config(context)
     if config is None:
         return Verdict("failed")
-    if into(
+    probe = into(
         context,
         "types",
         "environment",
         ("uv", "run", "--frozen", "-q", "python", "-c", ENVIRONMENT),
-    ):
+    )
+    if probe == NOT_STARTED:
+        return NO_UV
+    if probe:
         return Verdict("failed")
     status = into(
         context,

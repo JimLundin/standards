@@ -129,7 +129,15 @@ MACHETE = "cargo-machete"
 NO_MUTANTS = Verdict(
     "skipped", f"{MUTANTS} not installed", f"install {MUTANTS}"
 )
-NO_MACHETE = Verdict("failed", f"{MACHETE} not installed", f"install {MACHETE}")
+NO_MACHETE = Verdict(
+    "skipped", f"{MACHETE} not installed", f"install {MACHETE}"
+)
+MISSING_TOOLS = FrozenOrderedDict({
+    "cargo": NO_CARGO,
+    DECIDER: NO_DECIDER,
+    MUTANTS: NO_MUTANTS,
+    MACHETE: NO_MACHETE,
+})
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 MUTATED = FrozenOrderedSet((0, 2, 3))
 MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
@@ -187,6 +195,18 @@ def existing(context: Context, names: Sequence[str]) -> str | None:
     )
 
 
+def uninstalled(*programs: str) -> Verdict | None:
+    environ = inherited()
+    return next(
+        (
+            required(MISSING_TOOLS, program)
+            for program in ("cargo", *programs)
+            if not present(program, environ)
+        ),
+        None,
+    )
+
+
 def cargo_of(context: Context) -> FrozenList[str]:
     if existing(context, TOOLCHAINS):
         return FrozenList(("cargo",))
@@ -226,7 +246,10 @@ def described(context: Context) -> str | None:
     return Path(metadata_path(context)).read_bytes().decode()
 
 
-def layers(context: Context) -> Layers:
+def layers(context: Context) -> Layers | Verdict:
+    missing = uninstalled()
+    if missing is not None:
+        return missing
     text = described(context)
     if text is None:
         return Layers(problem=UNLISTED)
@@ -709,8 +732,9 @@ def decided(
 
 
 def shell(context: Context, selected: Sequence[str]) -> Verdict:
-    if not present(DECIDER, inherited()):
-        return NO_DECIDER
+    missing = uninstalled(DECIDER)
+    if missing is not None:
+        return missing
     pending = Path(context.logs, PENDING)
     pending.unlink(missing_ok=True)
     checked = decided(
@@ -727,8 +751,9 @@ def shell(context: Context, selected: Sequence[str]) -> Verdict:
 
 
 def shell_share(context: Context, _: Sequence[str]) -> Verdict:
-    if not present(DECIDER, inherited()):
-        return NO_DECIDER
+    missing = uninstalled(DECIDER)
+    if missing is not None:
+        return missing
     return decided(
         context, "shell-share", (rust_shell.request, rust_shell.share_run)
     )
@@ -1099,8 +1124,9 @@ def mutants_run(
 
 
 def mutated(context: Context, _: Sequence[str]) -> Verdict:
-    if not present(MUTANTS, inherited()):
-        return NO_MUTANTS
+    missing = uninstalled(MUTANTS)
+    if missing is not None:
+        return missing
     excluded = shell_exclusions(context)
     if excluded is None:
         return UNREAD_SHELL
@@ -1121,8 +1147,9 @@ def mutated(context: Context, _: Sequence[str]) -> Verdict:
 
 
 def unused_dependencies(context: Context, _: Sequence[str]) -> Verdict:
-    if not present(MACHETE, inherited()):
-        return NO_MACHETE
+    missing = uninstalled(MACHETE)
+    if missing is not None:
+        return missing
     log = log_of(context, "unused-dependencies")
     status = appended(
         (*cargo_of(context), "machete"), context.project, log, inherited()
@@ -1153,7 +1180,12 @@ def releases(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def libraries_units(layered: Layers) -> FrozenList[Unit]:
+def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
+    if isinstance(layered, Verdict):
+        return FrozenList(
+            Unit(check, "commit", "packages", layered)
+            for check in ("core", "api")
+        )
     if layered.problem is not None:
         return FrozenList((
             Unit(

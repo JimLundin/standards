@@ -390,6 +390,20 @@ def test_types_reads_a_config_the_project_keeps(
     assert " --project pyproject.toml " in call
 
 
+def test_types_skips_without_uv_and_fails_when_its_environment_does(
+    tools: Path,
+) -> None:
+    write(tools, {"a.py": "", "uv.lock": ""})
+    given = context(tools)
+    _ = (tools.parent / "bin/uv").write_text(
+        "#!/bin/sh\nexit 1\n", encoding="utf-8"
+    )
+    assert ran(given, "types") == Verdict("failed")
+    (tools.parent / "bin/uv").unlink()
+    assert ran(given, "types") == NO_UV
+    assert not (tools.parent / "calls").exists()
+
+
 def test_the_python_rules_run_in_process_and_report_findings(
     root: Path,
 ) -> None:
