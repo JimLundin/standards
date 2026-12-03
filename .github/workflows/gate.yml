@@ -8,7 +8,7 @@ on:
         type: boolean
         required: true
       push-passes:
-        description: Keep the token in the checkout, so the gate can push its recorded passes
+        description: Push the recorded passes to origin's refs/notes/checks at the end of the job
         type: boolean
         required: true
 
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.push-passes }}
+          persist-credentials: false
 
       - id: pins
         run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
@@ -177,3 +177,25 @@ jobs:
           tier: ${{ inputs.release && 'release' || 'step' }}
           project: ${{ matrix.part }}
           require-passes: "true"
+
+      - if: ${{ !cancelled() && inputs.push-passes }}
+        env:
+          TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: "4"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+          GIT_CONFIG_KEY_1: user.name
+          GIT_CONFIG_VALUE_1: standards
+          GIT_CONFIG_KEY_2: user.email
+          GIT_CONFIG_VALUE_2: checks@standards.invalid
+          GIT_CONFIG_KEY_3: http.https://github.com/.extraheader
+        run: |
+          git rev-parse -q --verify refs/notes/checks >/dev/null || exit 0
+          GIT_CONFIG_VALUE_3="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_3
+          for _ in 1 2 3; do
+            git push origin refs/notes/checks && exit 0
+            git fetch origin +refs/notes/checks:refs/notes/origin/checks
+            git notes --ref=refs/notes/checks merge -q -s cat_sort_uniq refs/notes/origin/checks
+          done
+          exit 1
