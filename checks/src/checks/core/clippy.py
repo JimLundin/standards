@@ -5,8 +5,16 @@ from typing import NotRequired, TypedDict
 import tomli_w
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import TomlValue, decode_toml
-from checks.core.values import Inputs, Outcome, Request
+from checks.core.schema import TomlValue
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    Schema,
+    Wanted,
+    accepted,
+    text,
+)
 
 POINTERS = FrozenList((
     "alloc::boxed::Box",
@@ -82,8 +90,10 @@ def ban(value: BanSetting) -> ClippyBan:
     )
 
 
-def clippy_config(source: str) -> ClippyConfig:
-    raw = decode_toml(source, ClippyPayload)
+CLIPPY: Schema[ClippyPayload] = Schema("ClippyPayload", "toml")
+
+
+def clippy_config(raw: ClippyPayload) -> ClippyConfig:
     return ClippyConfig(
         FrozenList(map(ban, raw.get("disallowed-types", ()))),
         FrozenList(map(ban, raw.get("disallowed-methods", ()))),
@@ -129,16 +139,26 @@ def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
     return tomli_w.dumps(merged)
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     base, standard, _, _ = arguments
-    return Request(FrozenList(dict.fromkeys((base, standard))))
+    return Request(
+        FrozenList(dict.fromkeys((base, standard))),
+        wanted=FrozenList(
+            Wanted(CLIPPY, text(inputs.texts, path))
+            for path in (base, standard)
+        ),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     base, standard, written, layer = arguments
     config = rendered(
-        clippy_config(inputs.texts.get(base, "")),
-        clippy_config(inputs.texts.get(standard, "")),
+        clippy_config(
+            accepted(inputs.records, CLIPPY, text(inputs.texts, base))
+        ),
+        clippy_config(
+            accepted(inputs.records, CLIPPY, text(inputs.texts, standard))
+        ),
         core=layer == "core",
     )
     return Outcome(writes=FrozenOrderedDict({written: config}))

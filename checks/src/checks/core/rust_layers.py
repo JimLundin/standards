@@ -6,7 +6,8 @@ from checks.core.cargo import (
     CargoPackage,
     core_packages,
     manifest_of,
-    read_metadata,
+    metadata_at,
+    metadata_document,
     relative,
     target_kinds,
 )
@@ -40,12 +41,15 @@ def layer_issues(
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     metadata, *_ = arguments
-    return Request(FrozenList((metadata,)))
+    return Request(
+        FrozenList((metadata,)),
+        documents=FrozenList((metadata_document(metadata),)),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     metadata_path, *_ = arguments
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+    metadata = metadata_at(inputs, metadata_path)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))

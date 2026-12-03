@@ -1,10 +1,12 @@
+import json
 from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.decoding import JsonValue, decode_json, validate
+from checks.core.values import Records, Schema, Wanted, accepted
+lazy from checks.core.schema import JsonValue
 
 FORMATS = FrozenOrderedSet((61,))
 
@@ -127,15 +129,41 @@ def reference(trait: TraitReference) -> Reference:
     return Reference(str(trait.get("id")), trait.get("path", "None"))
 
 
-def effects(node: JsonValue) -> Iterator[Effect]:
+OBJECT_PAYLOAD: Schema[ObjectPayload] = Schema("ObjectPayload", "data")
+BOUND_PAYLOAD: Schema[BoundPayload] = Schema("BoundPayload", "data")
+
+
+def unchecked(node: JsonValue) -> Iterator[Wanted]:
     if isinstance(node, list):
         for value in node:
-            yield from effects(value)
+            yield from unchecked(value)
     if not isinstance(node, dict):
         return
     match node:
         case {"dyn_trait": payload}:
-            traits = validate(payload, ObjectPayload).get("traits")
+            yield Wanted(OBJECT_PAYLOAD, json.dumps(payload))
+        case {"function_pointer": _}:
+            pass
+        case fields:
+            if "trait_bound" in fields:
+                yield Wanted(
+                    BOUND_PAYLOAD, json.dumps(fields.get("trait_bound"))
+                )
+            for value in fields.values():
+                yield from unchecked(value)
+
+
+def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
+    if isinstance(node, list):
+        for value in node:
+            yield from effects(value, records)
+    if not isinstance(node, dict):
+        return
+    match node:
+        case {"dyn_trait": payload}:
+            traits = accepted(records, OBJECT_PAYLOAD, json.dumps(payload)).get(
+                "traits"
+            )
             yield TraitObject(
                 FrozenList(reference(bound.get("trait")) for bound in traits)
             )
@@ -143,10 +171,14 @@ def effects(node: JsonValue) -> Iterator[Effect]:
             yield FunctionPointer()
         case fields:
             if "trait_bound" in fields:
-                bound = validate(fields.get("trait_bound"), BoundPayload)
+                bound = accepted(
+                    records,
+                    BOUND_PAYLOAD,
+                    json.dumps(fields.get("trait_bound")),
+                )
                 yield TraitBound(reference(bound.get("trait")))
             for value in fields.values():
-                yield from effects(value)
+                yield from effects(value, records)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +203,7 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
         yield inner.impl.trait.get("args")
 
 
-def api_item(item: RustdocItem) -> Item:
+def api_item(item: RustdocItem, records: Records) -> Item:
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
     return Item(
@@ -182,7 +214,7 @@ def api_item(item: RustdocItem) -> Item:
         FrozenList(
             effect
             for part in item_parts(item.inner)
-            for effect in effects(part)
+            for effect in effects(part, records)
         ),
     )
 
@@ -225,17 +257,52 @@ class UnsupportedFormat:
     version: int | None
 
 
-def read_crate(source: str | None) -> Crate | UnsupportedFormat:
+RUSTDOC_ENVELOPE: Schema[RustdocEnvelope] = Schema("RustdocEnvelope")
+RUSTDOC_PAYLOAD: Schema[RustdocPayload] = Schema("RustdocPayload")
+
+
+def crate_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
+    if source is None:
+        return FrozenList()
+    envelope = Wanted(RUSTDOC_ENVELOPE, source)
+    version = records.get(envelope)
+    if (
+        not isinstance(version, RustdocEnvelope)
+        or version.format_version not in FORMATS
+    ):
+        return FrozenList((envelope,))
+    payload = Wanted(RUSTDOC_PAYLOAD, source)
+    document = records.get(payload)
+    index = (
+        document.index
+        if isinstance(document, RustdocPayload)
+        else FrozenOrderedDict[str, RustdocItem]()
+    )
+    return FrozenList((
+        envelope,
+        payload,
+        *(
+            wanted
+            for item in index.values()
+            for part in item_parts(item.inner)
+            for wanted in unchecked(part)
+        ),
+    ))
+
+
+def read_crate(
+    source: str | None, records: Records
+) -> Crate | UnsupportedFormat:
     if source is None:
         return UnsupportedFormat(None)
-    version = decode_json(source, RustdocEnvelope).format_version
+    version = accepted(records, RUSTDOC_ENVELOPE, source).format_version
     if version not in FORMATS:
         return UnsupportedFormat(version)
-    document = decode_json(source, RustdocPayload)
+    document = accepted(records, RUSTDOC_PAYLOAD, source)
     excluded = foreign_methods(document.index)
     return Crate(
         FrozenList(
-            api_item(item)
+            api_item(item, records)
             for identifier, item in document.index.items()
             if item.crate_id == 0
             and identifier not in excluded

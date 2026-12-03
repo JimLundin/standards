@@ -1,11 +1,17 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.tools import request, run
+from checks.core.tools import request
+from checks.core.tools import run as execute
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import inputs
+from tests.helpers import inputs, ran, reads
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 RECORDS = "m.jsonl"
 SHELL = "packages/shell"
@@ -65,8 +71,8 @@ def entered(*lines: str, packages: Mapping[str, str] = PACKAGES) -> Outcome:
 
 
 def test_entry_reads_the_measurements_and_package_manifests() -> None:
-    assert request(
-        ("typescript-entry", RECORDS, *PACKAGES), Inputs()
+    assert reads(
+        request(("typescript-entry", RECORDS, *PACKAGES), Inputs())
     ) == Request(FrozenList((RECORDS, *PACKAGES)))
 
 

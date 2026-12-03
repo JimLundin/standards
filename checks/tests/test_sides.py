@@ -1,6 +1,6 @@
-from checks.core.shell_data import side_records
+from checks.core.shell_data import SideRecord
 from checks.core.sides import run, side_of
-from tests.helpers import inputs
+from tests.helpers import inputs, parsed_json
 
 
 def test_files_under_tests_named_test_or_conftest_are_tests() -> None:
@@ -55,7 +55,7 @@ def test_sides_names_the_side_of_each_python_file_it_reads() -> None:
         "100644 cba 0\tsrc/lib.rs\0"
     )
     (payload,) = run(("listing", "python"), inputs({"listing": listed})).lines
-    assert side_records(payload) == (
+    assert tuple(parsed_json(payload, list[SideRecord])) == (
         ("sources", "pkg/core \t\n.py"),
         ("tests", "tests/test_core.py"),
     )

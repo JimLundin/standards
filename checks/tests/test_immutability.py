@@ -1,10 +1,18 @@
+lazy from collections.abc import Sequence
+
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.immutability import run
+from checks.core.immutability import run as execute
 from checks.core.python_source import request
 from checks.core.values import Inputs, Request
-from tests.helpers import assert_lines_name_the_fix, entry
+from tests.helpers import assert_lines_name_the_fix, entry, ran, reads
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 MUTABLE = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
@@ -29,7 +37,7 @@ def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
 
 
 def test_request_reads_the_exceptions_and_the_sources() -> None:
-    assert request(("a.py", "b.py"), Inputs()) == Request(
+    assert reads(request(("a.py", "b.py"), Inputs())) == Request(
         FrozenList(("exceptions.toml", "a.py", "b.py"))
     )
 

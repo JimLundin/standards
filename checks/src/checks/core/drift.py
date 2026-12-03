@@ -1,31 +1,35 @@
 import ast
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.clippy import clippy_config
-from checks.core.decoding import (
-    DecodeError,
-    JsonValue,
-    decode_jsonc,
-    decode_toml,
-)
+from checks.core.clippy import CLIPPY, clippy_config
 from checks.core.exceptions import Issue
-from checks.core.knip import config_of, refusals
-from checks.core.pyproject import load_pyproject
+from checks.core.knip import config_of, config_wanted, refusals
+from checks.core.pyproject import PYPROJECT, load_pyproject
 from checks.core.rust_config import (
-    MutantsConfig,
+    CARGO_CONFIG,
+    CARGO_MANIFEST,
+    MUTANTS_CONFIG,
+    NEXTEST_CONFIG,
     cargo_lints,
     nextest_retries,
     proptest_cases,
 )
-from checks.core.tool_config import StrykerConfig, stryker_config_of
+from checks.core.tool_config import (
+    STRYKER_FIELDS,
+    StrykerConfig,
+    stryker_config_of,
+)
 from checks.core.typescript_config import (
+    OXLINT_INSPECTION,
     OXLINT_RANKS,
+    OXLINT_SETTINGS,
     OxlintConfig,
+    OxlintInspection,
     RuleSetting,
     Severity,
     TsConfig,
@@ -33,13 +37,24 @@ from checks.core.typescript_config import (
     oxlint_inspection_of,
     rule_severity,
 )
-from checks.core.values import required, text
+from checks.core.values import (
+    InvalidInputError,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+    decoded,
+    required,
+    text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.core.pyproject import Basedpyright, ImportLinter, Ruff
     from checks.core.rust_config import CargoLints, Lint, LintLevel
+    from checks.core.schema import JsonValue
 
 WEAK = FrozenOrderedSet((
     "off",
@@ -105,6 +120,15 @@ class Snapshot:
     project: FrozenOrderedDict[str, str]
     standards: FrozenOrderedDict[str, str]
     resolved: FrozenOrderedDict[str, str]
+    records: Records = field(default_factory=FrozenOrderedDict)
+
+
+def recorded[T](
+    snapshot: Snapshot, schema: Schema[T], source: str | None
+) -> T | Malformed | None:
+    if source is not None:
+        return decoded(snapshot.records, schema, source)
+    return None
 
 
 def drift(path: str, key: str, problem: str, fix: str) -> Issue:
@@ -328,13 +352,19 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
     )
 
 
+PYTHON_STANDARD = "python/pyproject.toml"
+
+
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
-    standard_path = "python/pyproject.toml"
+    standard_path = PYTHON_STANDARD
     standard = load_pyproject(
-        snapshot.standards.get(standard_path), path=standard_path
+        recorded(snapshot, PYPROJECT, snapshot.standards.get(standard_path)),
+        path=standard_path,
     ).tool
-    project = load_pyproject(snapshot.project.get(path)).tool
+    project = load_pyproject(
+        recorded(snapshot, PYPROJECT, snapshot.project.get(path))
+    ).tool
     if project.ruff:
         yield from ruff_drift(standard.ruff, project.ruff)
     if project.basedpyright:
@@ -479,10 +509,10 @@ def rust_lint_drift(
 
 
 def clippy_drift(
-    standard_source: str | None, project_source: str
+    standard_source: str | None, project_source: str, records: Records
 ) -> Iterator[Issue]:
-    standard = clippy_config(standard_source or "")
-    project = clippy_config(project_source)
+    standard = clippy_config(accepted(records, CLIPPY, standard_source or ""))
+    project = clippy_config(accepted(records, CLIPPY, project_source))
     for key, wanted, actual in (
         (
             "disallowed-types",
@@ -508,22 +538,58 @@ def clippy_drift(
         )
 
 
-def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    fragment = cargo_lints(snapshot.standards.get("rust/Cargo.fragment.toml"))
-    lints = cargo_lints(snapshot.project.get("Cargo.toml"))
-    if lints:
-        yield from rust_lint_drift(fragment, lints)
-    clippy = snapshot.project.get(
+CARGO_FRAGMENT = "rust/Cargo.fragment.toml"
+CLIPPY_STANDARD = "rust/clippy.toml"
+MUTANTS = ".cargo/mutants.toml"
+NEXTEST = ".config/nextest.toml"
+CARGO_SETTINGS = ".cargo/config.toml"
+
+
+def project_clippy(snapshot: Snapshot) -> str | None:
+    return snapshot.project.get(
         "clippy.toml", snapshot.project.get(".clippy.toml")
     )
+
+
+def rust_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
+    clippy = project_clippy(snapshot)
+    return FrozenList((
+        Wanted(CARGO_MANIFEST, snapshot.standards.get(CARGO_FRAGMENT) or ""),
+        Wanted(CARGO_MANIFEST, snapshot.project.get("Cargo.toml") or ""),
+        Wanted(CLIPPY, snapshot.standards.get(CLIPPY_STANDARD) or ""),
+        *((Wanted(CLIPPY, clippy),) if clippy is not None else ()),
+        Wanted(MUTANTS_CONFIG, text(snapshot.project, MUTANTS)),
+        Wanted(NEXTEST_CONFIG, snapshot.project.get(NEXTEST) or ""),
+        Wanted(CARGO_CONFIG, snapshot.project.get(CARGO_SETTINGS) or ""),
+    ))
+
+
+def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
+    fragment = cargo_lints(
+        accepted(
+            snapshot.records,
+            CARGO_MANIFEST,
+            snapshot.standards.get(CARGO_FRAGMENT) or "",
+        )
+    )
+    lints = cargo_lints(
+        accepted(
+            snapshot.records,
+            CARGO_MANIFEST,
+            snapshot.project.get("Cargo.toml") or "",
+        )
+    )
+    if lints:
+        yield from rust_lint_drift(fragment, lints)
+    clippy = project_clippy(snapshot)
     if clippy is not None:
         yield from clippy_drift(
-            snapshot.standards.get("rust/clippy.toml"), clippy
+            snapshot.standards.get(CLIPPY_STANDARD), clippy, snapshot.records
         )
     yield from present(
-        ".cargo/mutants.toml",
-        decode_toml(
-            snapshot.project.get(".cargo/mutants.toml", ""), MutantsConfig
+        MUTANTS,
+        accepted(
+            snapshot.records, MUTANTS_CONFIG, text(snapshot.project, MUTANTS)
         ),
         FrozenList((
             "exclude_globs",
@@ -533,9 +599,15 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )),
         "mutants",
     )
-    if nextest_retries(snapshot.project.get(".config/nextest.toml")):
+    if nextest_retries(
+        accepted(
+            snapshot.records,
+            NEXTEST_CONFIG,
+            snapshot.project.get(NEXTEST) or "",
+        )
+    ):
         yield Issue(
-            ".config/nextest.toml",
+            NEXTEST,
             (
                 "retries hide failing tests; fix: remove them and make each test"
                 " deterministic, or, if one can't be, a `flaky` exception naming"
@@ -543,10 +615,16 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
             ),
             "drift:nextest.retries",
         )
-    cases = proptest_cases(snapshot.project.get(".cargo/config.toml"))
+    cases = proptest_cases(
+        accepted(
+            snapshot.records,
+            CARGO_CONFIG,
+            snapshot.project.get(CARGO_SETTINGS) or "",
+        )
+    )
     if cases is not None and cases < PROPTEST_CASES:
         yield drift(
-            ".cargo/config.toml",
+            CARGO_SETTINGS,
             "env.PROPTEST_CASES",
             f"PROPTEST_CASES is below {PROPTEST_CASES}",
             f"set it to at least {PROPTEST_CASES}",
@@ -694,7 +772,7 @@ def oxlint_drift(
 
 
 def oxlint_inspection_drift(
-    path: str, standard_path: str, inspection: str
+    path: str, standard_path: str, inspection: OxlintInspection
 ) -> Iterator[Issue]:
     inspected = oxlint_inspection_of(inspection, path, standard_path)
     if not inspected.extends_standard:
@@ -712,15 +790,24 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
         return
     standard_path = f"typescript/{path}"
     if inspection := snapshot.resolved.get(f"{path}#inspection"):
-        yield from oxlint_inspection_drift(path, standard_path, inspection)
+        yield from oxlint_inspection_drift(
+            path,
+            standard_path,
+            accepted(snapshot.records, OXLINT_INSPECTION, inspection),
+        )
     resolved = snapshot.resolved.get(path)
     if resolved is not None:
         standard = snapshot.resolved.get(standard_path)
         yield from oxlint_drift(
-            oxlint_config_of(standard, standard_path)
+            oxlint_config_of(
+                accepted(snapshot.records, OXLINT_SETTINGS, standard),
+                standard_path,
+            )
             if standard is not None
             else OxlintConfig(),
-            oxlint_config_of(resolved, path),
+            oxlint_config_of(
+                accepted(snapshot.records, OXLINT_SETTINGS, resolved), path
+            ),
         )
 
 
@@ -751,19 +838,58 @@ def stryker_drift(
     )
 
 
-def compiler_options(source: str | None) -> Mapping[str, JsonValue]:
+TSCONFIG: Schema[TsConfig] = Schema("TsConfig", "jsonc")
+OXLINT = "oxlint.config.ts"
+TSCONFIG_BASE = "typescript/tsconfig.base.json"
+STRYKER = "stryker.config.json"
+STRYKER_STANDARD = f"typescript/{STRYKER}"
+
+
+def compiler_options(
+    source: str | None, records: Records
+) -> Mapping[str, JsonValue]:
     if source is None:
         return FrozenOrderedDict()
-    return decode_jsonc(source, TsConfig).compiler_options
+    return accepted(records, TSCONFIG, source).compiler_options
+
+
+def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
+    sources: FrozenList[tuple[Schema[object], str | None]] = FrozenList((
+        (OXLINT_INSPECTION, snapshot.resolved.get(f"{OXLINT}#inspection")),
+        (OXLINT_SETTINGS, snapshot.resolved.get(OXLINT)),
+        (OXLINT_SETTINGS, snapshot.resolved.get(f"typescript/{OXLINT}")),
+        (TSCONFIG, snapshot.project.get("tsconfig.json")),
+        (TSCONFIG, snapshot.standards.get(TSCONFIG_BASE)),
+        (STRYKER_FIELDS, snapshot.project.get(STRYKER)),
+        (STRYKER_FIELDS, snapshot.standards.get(STRYKER_STANDARD)),
+    ))
+    return FrozenList(
+        Wanted(schema, source)
+        for schema, source in sources
+        if source is not None
+    ) + config_wanted(snapshot.project, snapshot.records)
+
+
+def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(PYPROJECT, source)
+        for source in (
+            snapshot.standards.get(PYTHON_STANDARD),
+            snapshot.project.get("pyproject.toml"),
+        )
+        if source is not None
+    )
 
 
 def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
     folder = "typescript/"
     yield from typescript_oxlint_drift(snapshot)
     compiler = "compilerOptions"
-    options = compiler_options(snapshot.project.get("tsconfig.json"))
+    options = compiler_options(
+        snapshot.project.get("tsconfig.json"), snapshot.records
+    )
     base = compiler_options(
-        snapshot.standards.get(f"{folder}tsconfig.base.json")
+        snapshot.standards.get(TSCONFIG_BASE), snapshot.records
     )
     switches = FrozenOrderedSet((
         "strict",
@@ -772,7 +898,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
     for switch in switches:
         if switch in options and not isinstance(options.get(switch), bool):
             message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
-            raise DecodeError(message)
+            raise InvalidInputError(message)
     switched_off = FrozenList(
         name
         for name, value in base.items()
@@ -789,13 +915,17 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
         for name in switched_off
     )
-    stryker = snapshot.project.get("stryker.config.json")
+    stryker = snapshot.project.get(STRYKER)
     if stryker is not None:
         yield from stryker_drift(
             stryker_config_of(
-                snapshot.standards.get(f"{folder}stryker.config.json")
+                recorded(
+                    snapshot,
+                    STRYKER_FIELDS,
+                    snapshot.standards.get(STRYKER_STANDARD),
+                )
             ),
-            stryker_config_of(stryker),
+            stryker_config_of(recorded(snapshot, STRYKER_FIELDS, stryker)),
         )
     vitest = next(
         (
@@ -814,7 +944,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
             vitest_runs(text(snapshot.project, vitest)),
         )
-    knip = config_of(snapshot.project)
+    knip = config_of(snapshot.project, snapshot.records)
     yield from (
         refusal(
             knip.path,
@@ -844,4 +974,9 @@ DRIFT = FrozenOrderedDict({
     "python": python_drift,
     "rust": rust_drift,
     "typescript": typescript_drift,
+})
+WANTED = FrozenOrderedDict({
+    "python": python_wanted,
+    "rust": rust_wanted,
+    "typescript": typescript_wanted,
 })

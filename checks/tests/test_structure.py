@@ -1,12 +1,18 @@
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.python_source import request
-from checks.core.structure import run
+from checks.core.structure import run as execute
 from checks.core.values import Inputs, Request
-from tests.helpers import entry
+from tests.helpers import entry, ran, reads
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 WRAPS = "STR001 `f` adds no behaviour; inline it"
 TARGET = "def g(x):\n    return x + 1\n\n"
@@ -23,7 +29,7 @@ def findings(
 
 
 def test_request_reads_the_exceptions_and_the_sources() -> None:
-    assert request(("a.py", "b.py"), Inputs()) == Request(
+    assert reads(request(("a.py", "b.py"), Inputs())) == Request(
         FrozenList(("exceptions.toml", "a.py", "b.py"))
     )
 

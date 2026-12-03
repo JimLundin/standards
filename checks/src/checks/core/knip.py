@@ -10,15 +10,9 @@ lazy from collections.abc import Iterator
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.config_data import json_table
-from checks.core.decoding import (
-    DecodeError,
-    JsonValue,
-    decode_json,
-    decode_jsonc,
-    validate,
-)
 from checks.core.exceptions import (
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     UNUSED,
     Exceptions,
     exceptions_in,
@@ -28,13 +22,21 @@ from checks.core.exceptions import (
 from checks.core.package_json import (
     MANIFEST,
     PackageManifest,
-    load_package_json,
+    manifest_at,
+    manifest_document,
 )
+from checks.core.schema import JSON_TABLE, JSONC_TABLE, JsonValue
 from checks.core.sides import tests_of
 from checks.core.values import (
     Inputs,
+    Malformed,
     Outcome,
+    Records,
     Request,
+    Schema,
+    Wanted,
+    accepted,
+    decoded,
     listing,
     matches,
     operands,
@@ -96,24 +98,40 @@ class Config:
     fields: KnipFields
 
 
-def validated_fields(source: Mapping[str, JsonValue]) -> KnipFields:
-    _ = validate(source, KnipFields)
-    return cast("KnipFields", source)
+KNIP_FIELDS: Schema[KnipFields] = Schema("KnipFields", "data")
 
 
-def config_of(texts: Mapping[str, str]) -> Config:
+def written_as(path: str) -> Schema[dict[str, JsonValue]]:
+    return JSONC_TABLE if path.endswith(".jsonc") else JSON_TABLE
+
+
+def config_wanted(
+    texts: Mapping[str, str], records: Records
+) -> FrozenList[Wanted]:
+    path = next((path for path in CONFIGS if path in texts), None)
+    if path is None:
+        return FrozenList()
+    source = required(texts, path)
+    table = Wanted(written_as(path), source)
+    if table not in records:
+        return FrozenList((table,))
+    raw = decoded(records, written_as(path), source)
+    if isinstance(raw, Malformed):
+        return FrozenList((table,))
+    return FrozenList((table, Wanted(KNIP_FIELDS, json.dumps(raw))))
+
+
+def fields_of(raw: Mapping[str, JsonValue]) -> KnipFields:
+    return cast("KnipFields", raw)
+
+
+def config_of(texts: Mapping[str, str], records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
         return Config(next(iter(CONFIGS)), KnipFields())
-    source = required(texts, path)
-    decode = decode_jsonc if path.endswith(".jsonc") else decode_json
-    try:
-        raw = decode(source, dict[str, JsonValue])
-        fields = validated_fields(raw)
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
-    return Config(path, fields)
+    raw = accepted(records, written_as(path), required(texts, path), path)
+    _ = accepted(records, KNIP_FIELDS, json.dumps(raw), path)
+    return Config(path, fields_of(raw))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -269,7 +287,7 @@ def tests_config(inputs: Inputs, *, audit: bool) -> Mapping[str, JsonValue]:
         if audit
         else exceptions_in(inputs)
     )
-    config = ignored(config_of(inputs.texts), exceptions)
+    config = ignored(config_of(inputs.texts, inputs.records), exceptions)
     items = named_items(exceptions)
     if not items:
         return config
@@ -318,7 +336,7 @@ def declared_entries(
 def production_config(
     inputs: Inputs, *, audit: bool
 ) -> Mapping[str, JsonValue]:
-    config = config_of(inputs.texts)
+    config = config_of(inputs.texts, inputs.records)
     exceptions = (
         Exceptions(FrozenList(), FrozenList())
         if audit
@@ -331,9 +349,7 @@ def production_config(
             if key != ENTRY
         },
         WORKSPACES: with_names(
-            declared_entries(
-                config.fields, load_package_json(inputs.texts.get(MANIFEST))
-            ),
+            declared_entries(config.fields, manifest_at(inputs, MANIFEST)),
             named_items(exceptions),
         ),
         "includeEntryExports": True,
@@ -350,8 +366,12 @@ CONFIGURED = FrozenOrderedDict({
 })
 
 
-def request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)))
+def request(_: Sequence[str], inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((*CONFIGS, MANIFEST, EXCEPTIONS)),
+        documents=FrozenList((EXCEPTIONS_FILE, manifest_document(MANIFEST))),
+        wanted=config_wanted(inputs.texts, inputs.records),
+    )
 
 
 def with_fallback_stryker(
@@ -382,7 +402,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 
 def stale_request(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
+    return Request(
+        FrozenList((EXCEPTIONS,)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+    )
 
 
 def stale(_: Sequence[str], inputs: Inputs) -> Outcome:

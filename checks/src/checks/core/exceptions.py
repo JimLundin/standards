@@ -6,16 +6,20 @@ lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.decoding import (
-    DecodeError,
-    Recoverable,
-    TomlValue,
-    decode_toml,
-    decode_yaml,
-)
 from checks.core.package_json import MANIFEST
+from checks.core.schema import Recoverable, TomlValue
 from checks.core.sides import SIDES, language_of, side_of
-from checks.core.values import Inputs, matches, within
+from checks.core.values import (
+    Document,
+    Inputs,
+    Malformed,
+    Records,
+    Schema,
+    decoded,
+    matches,
+    recorded,
+    within,
+)
 
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
@@ -250,19 +254,20 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
     exception: Sequence[Recoverable[ExceptionFields]]
 
 
-def load(text: str | None) -> Exceptions:
-    try:
-        data = (
-            decode_toml(text, ExceptionDocument)
-            if text is not None
-            else ExceptionDocument()
-        )
-    except DecodeError as error:
+EXCEPTION_DOCUMENT: Schema[ExceptionDocument] = Schema(
+    "ExceptionDocument", "toml"
+)
+EXCEPTIONS_FILE = Document(EXCEPTIONS, EXCEPTION_DOCUMENT)
+
+
+def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
+    if isinstance(document, Malformed):
         problem = Issue(
             EXCEPTIONS,
-            f"invalid TOML: {error}; fix: correct the TOML where the error points",
+            f"invalid TOML: {document.message}; fix: correct the TOML where the error points",
         )
         return Exceptions(FrozenList(), FrozenList((problem,)))
+    data = document if document is not None else ExceptionDocument()
     entries: FrozenList[ExceptionEntry] = FrozenList()
     problems: FrozenList[Issue] = FrozenList()
     for index, exception in enumerate(data.get("exception", ())):
@@ -304,7 +309,7 @@ def mixed_unused(
 
 
 def exceptions_in(inputs: Inputs) -> Exceptions:
-    return load(inputs.texts.get(EXCEPTIONS))
+    return load(recorded(inputs, EXCEPTION_DOCUMENT, EXCEPTIONS))
 
 
 def oxlint_rule(rule: str) -> str:
@@ -375,22 +380,26 @@ class SlopDefinition(TypedDict):
     id: str
 
 
-def defines_slop_rule(source: str, key: SlopKey) -> bool:
-    try:
-        definition = decode_yaml(source, SlopDefinition)
-    except DecodeError:
-        return False
-    return definition.get("id") == key.rule_id
+SLOP_DEFINITION: Schema[SlopDefinition] = Schema("SlopDefinition", "yaml")
+
+
+def defines_slop_rule(
+    definition: SlopDefinition | Malformed, key: SlopKey
+) -> bool:
+    return (
+        not isinstance(definition, Malformed)
+        and definition.get("id") == key.rule_id
+    )
 
 
 def slop_definitions(
-    files: Mapping[SlopKey, str], texts: Mapping[str, str]
+    files: Mapping[SlopKey, str], texts: Mapping[str, str], records: Records
 ) -> FrozenOrderedSet[SlopKey]:
     return FrozenOrderedSet(
         key
         for key, path in files.items()
         if (source := texts.get(path)) is not None
-        and defines_slop_rule(source, key)
+        and defines_slop_rule(decoded(records, SLOP_DEFINITION, source), key)
     )
 
 

@@ -4,10 +4,23 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.cargo import read_metadata
-from checks.core.rust_api import documents, request, run
+from checks.core.rust_api import documents, request
+from checks.core.rust_api import run as execute
 from checks.core.values import Inputs, Request
-from tests.helpers import assert_findings_name_the_fix, entry
+from tests.helpers import (
+    assert_findings_name_the_fix,
+    entry,
+    metadata_of,
+    prepared,
+    ran,
+    reads,
+)
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -138,18 +151,20 @@ def check(
 
 
 def test_documents_for_the_named_library_packages() -> None:
-    assert documents(read_metadata(METADATA), ("demo-core", "io", "app")) == (
+    assert documents(metadata_of(METADATA), ("demo-core", "io", "app")) == (
         DOC,
         "C:/work/target/doc/io.json",
     )
 
 
 def test_request_reads_the_exceptions_and_metadata_first() -> None:
-    assert request(("m.json", "demo-core"), Inputs()) == Request(
+    assert reads(request(("m.json", "demo-core"), Inputs())) == Request(
         FrozenList(("exceptions.toml", "m.json"))
     )
     texts = FrozenOrderedDict({"m.json": METADATA})
-    assert request(("m.json", "demo-core"), Inputs(texts)) == Request(
+    arguments = ("m.json", "demo-core")
+    known = prepared(request, arguments, Inputs(texts))
+    assert reads(request(arguments, known)) == Request(
         FrozenList(("exceptions.toml", "m.json", DOC))
     )
 

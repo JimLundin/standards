@@ -1,10 +1,19 @@
 import json
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.attribution import request, run
+from checks.core.attribution import request
+from checks.core.attribution import run as execute
 from checks.core.values import Inputs, Request
+from tests.helpers import ran, reads
 from tests.test_units import METADATA, ROOT
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 SELECTED = ("proto", "client", "home", "app")
 CLIPPY = """\
@@ -52,11 +61,11 @@ def passing(
 
 
 def test_request_reads_the_log_the_metadata_and_the_artifacts() -> None:
-    assert request(("lint", "1", "run.log", "m.json", "a"), Inputs()) == (
-        Request(FrozenList(("run.log", "m.json")))
-    )
+    assert reads(
+        request(("lint", "1", "run.log", "m.json", "a"), Inputs())
+    ) == (Request(FrozenList(("run.log", "m.json"))))
     arguments = ("core", "1", "run.log", "m.json", "--artifacts=c.jsonl", "a")
-    assert request(arguments, Inputs()) == Request(
+    assert reads(request(arguments, Inputs())) == Request(
         FrozenList(("run.log", "m.json", "c.jsonl"))
     )
 

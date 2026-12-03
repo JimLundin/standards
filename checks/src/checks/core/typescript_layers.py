@@ -8,19 +8,21 @@ from typing import TYPE_CHECKING, TypedDict
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.comments import node_text, typescript_syntax
-from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import TYPESCRIPT_PURITY, Exceptions
-from checks.core.package_json import MANIFEST, load_package_json
+from checks.core.package_json import MANIFEST, manifest_at, manifest_document
 from checks.core.sides import tests_of
 from checks.core.values import (
     Inputs,
     Outcome,
     Request,
+    Schema,
+    accepted,
     listing,
     matches,
     normalized,
     operands,
     required,
+    text,
 )
 
 if TYPE_CHECKING:
@@ -147,9 +149,8 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def package_at(texts: Mapping[str, str], folder: str) -> Package | Unknown:
-    path = manifest(folder)
-    data = load_package_json(texts.get(path), path=path)
+def package_at(inputs: Inputs, folder: str) -> Package | Unknown:
+    data = manifest_at(inputs, manifest(folder))
     standards = data.get("standards") or {}
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
@@ -166,10 +167,10 @@ def nearest(file: str, texts: Mapping[str, str]) -> str:
     )
 
 
-def placed(files: Sequence[str], texts: Mapping[str, str]) -> Placed:
+def placed(files: Sequence[str], inputs: Inputs) -> Placed:
     found = Placed(FrozenList(), FrozenOrderedSet())
     for file in files:
-        match package_at(texts, nearest(file, texts)):
+        match package_at(inputs, nearest(file, inputs.texts)):
             case Package() as package:
                 placements = (*found.placements, Placement(file, package))
                 found = replace(found, placements=FrozenList(placements))
@@ -228,11 +229,12 @@ def mapped(arguments: Sequence[str]) -> FrozenList[str]:
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(manifests(mapped(arguments)))
+    paths = manifests(mapped(arguments))
+    return Request(paths, documents=FrozenList(map(manifest_document, paths)))
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    found = placed(mapped(arguments), inputs.texts)
+    found = placed(mapped(arguments), inputs)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
     if "--ui" in arguments:
@@ -254,12 +256,11 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return listing((json.dumps(items),))
 
 
-def outer_files(source: str, path: str) -> FrozenList[str]:
-    try:
-        items = decode_json(source, list[Mapped])
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+LAYER_MAP: Schema[list[Mapped]] = Schema("list[Mapped]")
+
+
+def outer_files(inputs: Inputs, path: str) -> FrozenList[str]:
+    items = accepted(inputs.records, LAYER_MAP, text(inputs.texts, path), path)
     return FrozenList(
         item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
     )

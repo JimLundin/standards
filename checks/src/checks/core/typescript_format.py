@@ -1,13 +1,13 @@
 import re
 from pathlib import PurePosixPath
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import DecodeError
-from checks.core.package_json import MANIFEST, load_package_json
-from checks.core.values import matches
+from checks.core.package_json import MANIFEST, PACKAGE_MANIFEST, PackageManifest
+from checks.core.values import Malformed, matches, recorded
 lazy from checks.core.git_index import File
+lazy from checks.core.values import Inputs
 
 LITERAL_OR_SINGLE_WILDCARD = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
 UNSAFE_ARGUMENT = re.compile(r"[*?\[\]{}\\]|^[-!]")
@@ -27,7 +27,7 @@ def pattern_supported(pattern: str) -> bool:
 
 
 def member_manifests(
-    files: Sequence[File], manifest: str | None
+    files: Sequence[File], manifest: PackageManifest | Malformed | None
 ) -> FrozenList[str]:
     if any(
         file.mode not in {"100644", "100755"}
@@ -38,10 +38,9 @@ def member_manifests(
         return FrozenList()
     if not any(file.path == MANIFEST for file in files):
         return FrozenList()
-    try:
-        declared = load_package_json(manifest).get("workspaces", ())
-    except DecodeError:
+    if isinstance(manifest, Malformed):
         return FrozenList()
+    declared = (manifest or PackageManifest()).get("workspaces", ())
     if isinstance(declared, dict):
         declared = declared.get("packages", ())
     patterns = FrozenList(
@@ -60,8 +59,10 @@ def member_manifests(
     )
 
 
-def scopes(files: Sequence[File], texts: Mapping[str, str]) -> FrozenList[str]:
-    candidates = member_manifests(files, texts.get(MANIFEST))
+def scopes(files: Sequence[File], inputs: Inputs) -> FrozenList[str]:
+    candidates = member_manifests(
+        files, recorded(inputs, PACKAGE_MANIFEST, MANIFEST)
+    )
     directories = FrozenList(PurePosixPath(path).parent for path in candidates)
     if any(
         part.startswith(".") or part == "node_modules"
@@ -69,14 +70,19 @@ def scopes(files: Sequence[File], texts: Mapping[str, str]) -> FrozenList[str]:
         for part in directory.parts
     ):
         return FrozenList()
-    try:
-        names = FrozenList(
-            load_package_json(texts.get(path), path=path).get("name")
-            for path in candidates
-        )
-    except DecodeError:
-        return FrozenList()
-    if not all(names) or len(FrozenOrderedSet(names)) != len(names):
+    manifests = FrozenList(
+        recorded(inputs, PACKAGE_MANIFEST, path) for path in candidates
+    )
+    names = FrozenList(
+        manifest.get("name")
+        for manifest in manifests
+        if manifest is not None and not isinstance(manifest, Malformed)
+    )
+    if (
+        len(names) != len(candidates)
+        or not all(names)
+        or len(FrozenOrderedSet(names)) != len(names)
+    ):
         return FrozenList()
     return FrozenList(map(str, directories))
 

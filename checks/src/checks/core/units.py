@@ -11,30 +11,41 @@ from checks.core.cargo import (
     CargoMetadata,
     Package,
     dependencies,
+    metadata_at,
+    metadata_document,
     owned,
-    read_metadata,
     relative,
     workspace,
 )
-from checks.core.decoding import DecodeError, JsonValue, decode_jsonc
 from checks.core.exceptions import (
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     exceptions_in,
     mixed_unused,
     named,
 )
 from checks.core.git_index import File, listing
-from checks.core.package_json import MANIFEST
+from checks.core.package_json import (
+    MANIFEST,
+    PACKAGE_MANIFEST,
+    manifest_document,
+)
+from checks.core.schema import JSONC_TABLE, JsonValue
 from checks.core.sides import OTHER, SIDES, Side, language_of, side_of
 from checks.core.values import (
+    Document,
     Inputs,
+    Malformed,
     Outcome,
     Request,
+    decoded,
     matches,
     operands,
     option,
     options,
+    recorded,
     required,
+    sought,
     text,
 )
 lazy from checks.core.shell_data import UnitRecord
@@ -386,7 +397,7 @@ def format_inputs(
 ) -> Formatting:
     if not format_scoping(arguments):
         return Formatting()
-    scopes = typescript_format.scopes(files, inputs.texts)
+    scopes = typescript_format.scopes(files, inputs)
     if not scopes:
         return Formatting()
     scripts = FrozenList(
@@ -528,12 +539,18 @@ def format_manifests(
         return FrozenList()
     return FrozenList((
         MANIFEST,
-        *typescript_format.member_manifests(files, inputs.texts.get(MANIFEST)),
+        *typescript_format.member_manifests(
+            files, recorded(inputs, PACKAGE_MANIFEST, MANIFEST)
+        ),
     ))
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     _, _, listed, *_ = operands(arguments)
+    manifests = format_manifests(arguments, inputs, listed)
+    configs = FrozenList(
+        ("tsconfig.json",) * bool(options(arguments, "--source-candidate="))
+    )
     return Request(
         FrozenList((
             listed,
@@ -541,10 +558,18 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
             EXCEPTIONS,
             *options(arguments, "--metadata="),
             *options(arguments, "--pins="),
-            *format_manifests(arguments, inputs, listed),
-            *("tsconfig.json",)
-            * bool(options(arguments, "--source-candidate=")),
-        ))
+            *manifests,
+            *configs,
+        )),
+        documents=FrozenList((
+            Document(suites.SUITES, suites.SUITE_DOCUMENT),
+            EXCEPTIONS_FILE,
+            *map(metadata_document, options(arguments, "--metadata=")),
+            *map(manifest_document, manifests),
+        )),
+        wanted=FrozenList(
+            sought(inputs, JSONC_TABLE, config) for config in configs
+        ),
     )
 
 
@@ -568,10 +593,10 @@ def closed_resolution(compiler: JsonValue) -> bool:
     )
 
 
-def standalone_config(source: str, files: Sequence[File]) -> bool:
-    try:
-        config = decode_jsonc(source, dict[str, JsonValue])
-    except DecodeError:
+def standalone_config(
+    config: Mapping[str, JsonValue] | Malformed, files: Sequence[File]
+) -> bool:
+    if isinstance(config, Malformed):
         return False
     configured = config.get("files")
     listed = FrozenOrderedSet(file.path for file in files)
@@ -590,13 +615,18 @@ def source_candidates(
     arguments: Sequence[str],
     context: Context,
     files: Sequence[File],
-    config: str,
+    known: Inputs,
 ) -> FrozenList[UnitRecord]:
     candidates = checks_of(arguments, "--source-candidate=")
     if (
         not candidates
         or context.language != "typescript"
-        or not standalone_config(config, files)
+        or not standalone_config(
+            decoded(
+                known.records, JSONC_TABLE, text(known.texts, "tsconfig.json")
+            ),
+            files,
+        )
         or not any(file.path == "tsconfig.json" for file in files)
         or any(
             file.mode not in {"100644", "100755"}
@@ -637,13 +667,13 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         option(arguments, "--input-key="),
     )
     files = listing(text(inputs.texts, listed))
-    metadata = read_metadata(inputs.texts.get(option(arguments, "--metadata=")))
+    metadata = metadata_at(inputs, option(arguments, "--metadata="))
     packages = workspace(metadata)
     formatting = format_inputs(arguments, files, inputs)
     sides = sides_of(arguments)
     pins = pins_of(text(inputs.texts, option(arguments, "--pins=")))
     loaded = suites.load(
-        inputs.texts.get(suites.SUITES),
+        recorded(inputs, suites.SUITE_DOCUMENT, suites.SUITES),
         language,
         FrozenList(package.name for package in packages),
         FrozenList(pins),
@@ -657,9 +687,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     stray = paths_problems(arguments)
     records: FrozenList[UnitRecord] = FrozenList((
         *project_records(arguments, context, project, formatting.scopes),
-        *source_candidates(
-            arguments, context, files, text(inputs.texts, "tsconfig.json")
-        ),
+        *source_candidates(arguments, context, files, inputs),
         *module_records(arguments, context, files),
         *(
             ("unit", check, name, key(context, check, name, inputs))

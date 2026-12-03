@@ -47,7 +47,7 @@ TOOLS = FrozenOrderedDict({
     "knip-config": (knip.request, knip.run),
     "knip-stale": (knip.stale_request, knip.stale),
     "mode": (script_mode.request, script_mode.run),
-    "oxlint-validate": (tool_config.with_named, policy.oxlint_validate),
+    "oxlint-validate": (policy.oxlint_validate_request, policy.oxlint_validate),
     "passed": (attribution.request, attribution.run),
     "policy": (policy.request, policy.run),
     "purity": (purity.request, purity.run),
@@ -67,7 +67,7 @@ TOOLS = FrozenOrderedDict({
     "sides": (sides.request, sides.run),
     "slop": (slop.request, slop.run),
     "structure": (python_source.request, structure.run),
-    "typescript-api": (tool_config.with_named, typescript_api.run),
+    "typescript-api": (typescript_api.request, typescript_api.run),
     "typescript-entry": (typescript_entry.request, typescript_entry.run),
     "typescript-layers": (typescript_layers.request, typescript_layers.run),
     "typescript-audit-globs": (
@@ -78,19 +78,25 @@ TOOLS = FrozenOrderedDict({
         typescript_stale.lint_request,
         typescript_stale.lint,
     ),
-    "typescript-knip-stale": (tool_config.with_named, typescript_stale.knip),
+    "typescript-knip-stale": (
+        typescript_stale.knip_request,
+        typescript_stale.knip,
+    ),
     "typescript-mutation-stale": (
-        tool_config.with_named,
+        typescript_stale.mutation_request,
         typescript_stale.mutation,
     ),
-    "typescript-shell": (tool_config.with_named, rust_shell.typescript_run),
+    "typescript-shell": (
+        rust_shell.typescript_request,
+        rust_shell.typescript_run,
+    ),
     "typescript-shell-share": (
-        tool_config.with_named,
+        rust_shell.typescript_request,
         rust_shell.typescript_share_run,
     ),
     "units": (units.request, units.run),
-    "verify-plan": (tool_config.with_stdin, verification.run),
-    "workflows": (tool_config.with_stdin, workflows.run),
+    "verify-plan": (verification.request, verification.run),
+    "workflows": (workflows.request, workflows.run),
     **tool_config.COMMANDS,
 })
 

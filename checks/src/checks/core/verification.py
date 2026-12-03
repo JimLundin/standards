@@ -7,10 +7,19 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import DecodeError, closed_record, decode_json
+from checks.core.exceptions import EXCEPTIONS, EXCEPTIONS_FILE
+from checks.core.schema import closed_record
 from checks.core.suites import NAME
 from checks.core.units import SHA1_OBJECT_NAME_LENGTH
-from checks.core.values import Inputs, Outcome
+from checks.core.values import (
+    Inputs,
+    InvalidInputError,
+    Outcome,
+    Request,
+    Schema,
+    Wanted,
+    accepted,
+)
 
 type Status = Literal["proven", "missing", "error"]
 KEY = re.compile(rf"-|[0-9A-Fa-f]{{{SHA1_OBJECT_NAME_LENGTH}}}")
@@ -69,7 +78,7 @@ def valid_record(record: MissingPass) -> bool:
 def verify(status: Status, plan: VerificationPlan) -> VerificationPlan:
     if plan.status != status:
         message = "Verification plan disagrees with the process exit status"
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     missing = FrozenOrderedSet(record.unit for record in plan.missing)
     selected = FrozenOrderedSet((*plan.checks, *plan.suites))
     if (
@@ -81,7 +90,7 @@ def verify(status: Status, plan: VerificationPlan) -> VerificationPlan:
         message = (
             "Verification plan has an invalid missing pass or unit selection"
         )
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     return plan
 
 
@@ -95,7 +104,23 @@ def exit_status(value: str) -> Status:
             return "error"
         case _:
             message = f"Invalid verification exit status {value}"
-            raise DecodeError(message)
+            raise InvalidInputError(message)
+
+
+VERIFICATION_PLAN: Schema[VerificationPlan] = Schema("VerificationPlan")
+
+
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS,)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+        wanted=FrozenList(
+            Wanted(VERIFICATION_PLAN, inputs.stdin)
+            for mode in tuple(arguments)[:1]
+            if mode != "emit"
+        ),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
@@ -105,11 +130,12 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
             plan = verify(status, emit(status, inputs.stdin))
         case ("validate", code) | ("github", code):
             plan = verify(
-                exit_status(code), decode_json(inputs.stdin, VerificationPlan)
+                exit_status(code),
+                accepted(inputs.records, VERIFICATION_PLAN, inputs.stdin),
             )
         case _:
             message = "Use verify-plan emit, validate or github with the process exit status"
-            raise DecodeError(message)
+            raise InvalidInputError(message)
     if tuple(arguments)[:1] == ("github",):
         return Outcome(
             FrozenList((

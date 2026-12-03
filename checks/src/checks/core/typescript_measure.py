@@ -1,14 +1,10 @@
 from dataclasses import dataclass
-lazy from collections.abc import Sequence
+lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList
 
-from checks.core.decoding import (
-    DecodeError,
-    JsonRoot,
-    closed_record,
-    decode_json,
-)
+from checks.core.schema import JsonRoot, closed_record
+from checks.core.values import Records, Schema, Wanted, accepted
 lazy from checks.core.typescript_layers import Layer
 
 
@@ -62,20 +58,28 @@ class Measurement(JsonRoot[Record]):
     pass
 
 
-def decoded(line: str, number: int) -> Record:
-    try:
-        return decode_json(line, Measurement).root
-    except DecodeError as error:
-        message = f"typescript-measure line {number}: {error}"
-        raise DecodeError(message) from None
+MEASUREMENT: Schema[Measurement] = Schema("Measurement")
 
 
-def records(text: str) -> FrozenList[Record]:
+def numbered(text: str) -> Iterator[tuple[int, str]]:
+    return (
+        (number, line)
+        for number, line in enumerate(text.splitlines(), 1)
+        if line.strip() and not line.startswith("warning: ")
+    )
+
+
+def wanted(text: str) -> FrozenList[Wanted]:
+    return FrozenList(Wanted(MEASUREMENT, line) for _, line in numbered(text))
+
+
+def records(text: str, known: Records) -> FrozenList[Record]:
     return FrozenList(
         dict.fromkeys(
-            decoded(line, number)
-            for number, line in enumerate(text.splitlines(), 1)
-            if line.strip() and not line.startswith("warning: ")
+            accepted(
+                known, MEASUREMENT, line, f"typescript-measure line {number}"
+            ).root
+            for number, line in numbered(text)
         )
     )
 

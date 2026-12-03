@@ -9,18 +9,29 @@ from checks.core import typescript_measure
 from checks.core.cargo import (
     CargoMetadata,
     CargoPackage,
-    read_metadata,
+    metadata_at,
+    metadata_document,
     relative,
     source_of,
 )
-from checks.core.decoding import DecodeError, decode_json
-from checks.core.exceptions import EXCEPTIONS, SHELL, Exceptions, exceptions_in
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    SHELL,
+    Exceptions,
+    exceptions_in,
+)
 from checks.core.stale import Finding, stale_issues
 from checks.core.typescript_layers import OUTER_LAYERS, Layer
 from checks.core.values import (
     Inputs,
+    InvalidInputError,
     Outcome,
+    Records,
     Request,
+    Schema,
+    Wanted,
+    accepted,
     matches,
     operands,
     summarized,
@@ -101,7 +112,10 @@ class DecisionRecord:
     decisions: int | None = None
 
 
-class MissingMeasurementsError(DecodeError):
+DECISION_RECORD: Schema[DecisionRecord] = Schema("DecisionRecord")
+
+
+class MissingMeasurementsError(InvalidInputError):
     def __init__(self, path: str) -> None:
         super().__init__(
             f"rust-decisions record for {path} lacks function measurements"
@@ -109,9 +123,8 @@ class MissingMeasurementsError(DecodeError):
 
 
 def measured(
-    line: str, roots: Mapping[str, bool], root: str
+    record: DecisionRecord, roots: Mapping[str, bool], root: str
 ) -> Function | Failure:
-    record = decode_json(line, DecisionRecord)
     path = relative(record.path, root)
     match record:
         case DecisionRecord(error=str() as error):
@@ -133,15 +146,22 @@ def measured(
             raise MissingMeasurementsError(path)
 
 
+def measurements(lines: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        line
+        for line in lines
+        if line.strip() and not line.startswith("warning: ")
+    )
+
+
 def records(
-    lines: Sequence[str], metadata: CargoMetadata
+    lines: Sequence[str], metadata: CargoMetadata, known: Records
 ) -> FrozenList[Function | Failure]:
     roots = targets(metadata)
     root = metadata.root
     found = (
-        measured(line, roots, root)
-        for line in lines
-        if line.strip() and not line.startswith("warning: ")
+        measured(accepted(known, DECISION_RECORD, line), roots, root)
+        for line in measurements(lines)
     )
     return FrozenList(dict.fromkeys(found))
 
@@ -165,10 +185,12 @@ def typescript_item(
             return Failure(record.path, record.error, TYPESCRIPT_MEASURE)
 
 
-def typescript_records(text: str) -> FrozenList[Function | Failure]:
+def typescript_records(
+    text: str, known: Records
+) -> FrozenList[Function | Failure]:
     return FrozenList(
         typescript_item(record)
-        for record in typescript_measure.records(text)
+        for record in typescript_measure.records(text, known)
         if isinstance(
             record, (typescript_measure.Function, typescript_measure.Failure)
         )
@@ -256,18 +278,28 @@ def passing(items: Sequence[Function]) -> str:
 
 def roots_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     (metadata,) = operands(arguments)
-    return Request(FrozenList((metadata,)))
+    return Request(
+        FrozenList((metadata,)),
+        documents=FrozenList((metadata_document(metadata),)),
+    )
 
 
 def roots(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     (path,) = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(path))
+    metadata = metadata_at(inputs, path)
     return Outcome(FrozenList((json.dumps(FrozenList(targets(metadata))),)))
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     metadata, measures, *_ = arguments
-    return Request(FrozenList((EXCEPTIONS, metadata, measures)))
+    return Request(
+        FrozenList((EXCEPTIONS, metadata, measures)),
+        documents=FrozenList((EXCEPTIONS_FILE, metadata_document(metadata))),
+        wanted=FrozenList(
+            Wanted(DECISION_RECORD, line)
+            for line in measurements(text(inputs.texts, measures).splitlines())
+        ),
+    )
 
 
 def measures_of(
@@ -276,7 +308,8 @@ def measures_of(
     metadata, measures, *_ = arguments
     return records(
         FrozenList(text(inputs.texts, measures).splitlines()),
-        read_metadata(inputs.texts.get(metadata)),
+        metadata_at(inputs, metadata),
+        inputs.records,
     )
 
 
@@ -339,7 +372,19 @@ def typescript_measures(
     arguments: Sequence[str], inputs: Inputs
 ) -> FrozenList[Function | Failure]:
     (measures,) = operands(arguments)
-    return typescript_records(text(inputs.texts, measures))
+    return typescript_records(text(inputs.texts, measures), inputs.records)
+
+
+def typescript_request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS, *operands(arguments))),
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+        wanted=FrozenList(
+            line
+            for measures in operands(arguments)
+            for line in typescript_measure.wanted(text(inputs.texts, measures))
+        ),
+    )
 
 
 def typescript_stale(

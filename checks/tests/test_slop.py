@@ -1,13 +1,18 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError
-from checks.core.slop import request, run
-from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import entry
+from checks.core.slop import request
+from checks.core.slop import run as execute
+from checks.core.values import Inputs, InvalidInputError, Outcome, Request
+from tests.helpers import entry, ran, reads
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 SENTINEL = "sentinel-fallback-function"
 GUARD = "isinstance-guard-raise"
@@ -49,7 +54,7 @@ def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
 
 
 def test_request_reads_the_exceptions_and_the_findings_on_stdin() -> None:
-    assert request((), Inputs()) == Request(
+    assert reads(request((), Inputs())) == Request(
         FrozenList(("exceptions.toml",)), stdin=True
     )
 
@@ -138,7 +143,7 @@ def test_a_malformed_record_reports_its_line_and_field(
 ) -> None:
     location = f" in {field}" if field else ""
     message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
-    with pytest.raises(DecodeError, match=message):
+    with pytest.raises(InvalidInputError, match=message):
         _ = scanned(finding("src/a.py", 0), line)
 
 

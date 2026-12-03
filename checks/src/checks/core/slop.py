@@ -1,15 +1,29 @@
 from collections import Counter
 from dataclasses import dataclass
 from typing import TypedDict
-lazy from collections.abc import Sequence
+lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList
 
-from checks.core.decoding import DecodeError, decode_json
-from checks.core.exceptions import EXCEPTIONS, SLOP, exceptions_in
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    SLOP,
+    exceptions_in,
+)
 from checks.core.python_source import Finding, describe, excepted, stale_lines
 from checks.core.stale import Finding as ExceptionFinding
-from checks.core.values import Inputs, Outcome, Request, posix, summarized
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Records,
+    Request,
+    Schema,
+    Wanted,
+    accepted,
+    posix,
+    summarized,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +57,10 @@ class Match:
     min_file_count: int
 
 
-def parse_match(line: str, number: int) -> Match:
-    try:
-        record = decode_json(line, AstGrepRecord)
-    except DecodeError as error:
-        message = f"ast-grep line {number}: {error}"
-        raise DecodeError(message) from None
+AST_GREP_RECORD: Schema[AstGrepRecord] = Schema("AstGrepRecord")
+
+
+def parse_match(record: AstGrepRecord) -> Match:
     start = record.get("range").start
     finding = Finding(
         start.line + 1,
@@ -64,11 +76,20 @@ def parse_match(line: str, number: int) -> Match:
     )
 
 
-def matches(stdin: str) -> FrozenList[Match]:
-    return FrozenList(
-        parse_match(line, number)
+def numbered(stdin: str) -> Iterator[tuple[int, str]]:
+    return (
+        (number, line)
         for number, line in enumerate(stdin.splitlines(), 1)
         if line.strip()
+    )
+
+
+def matches(stdin: str, records: Records) -> FrozenList[Match]:
+    return FrozenList(
+        parse_match(
+            accepted(records, AST_GREP_RECORD, line, f"ast-grep line {number}")
+        )
+        for number, line in numbered(stdin)
     )
 
 
@@ -91,13 +112,20 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
-def request(_arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
+def request(_arguments: Sequence[str], inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS,)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+        wanted=FrozenList(
+            Wanted(AST_GREP_RECORD, line) for _, line in numbered(inputs.stdin)
+        ),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
-    found = at_threshold(matches(inputs.stdin))
+    found = at_threshold(matches(inputs.stdin, inputs.records))
     evidence = FrozenList(
         ExceptionFinding(match.path, match.finding.key()) for match in found
     )

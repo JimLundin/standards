@@ -1,12 +1,15 @@
 from typing import TypedDict
 lazy from collections.abc import Sequence
 
-from checks.core.decoding import (
-    DecodeError,
-    JsonValue,
-    Recoverable,
-    decode_json,
+from checks.core.values import (
+    Document,
+    Inputs,
+    InvalidInputError,
+    Malformed,
+    Schema,
+    recorded,
 )
+lazy from checks.core.schema import JsonValue, Recoverable
 
 MANIFEST = "package.json"
 
@@ -27,13 +30,24 @@ class PackageManifest(TypedDict, total=False):
     workspaces: Sequence[str] | WorkspacePackages
 
 
+PACKAGE_MANIFEST: Schema[PackageManifest] = Schema("PackageManifest")
+
+
+def manifest_document(path: str) -> Document:
+    return Document(path, PACKAGE_MANIFEST)
+
+
 def load_package_json(
-    source: str | None, *, path: str = MANIFEST
+    document: PackageManifest | Malformed | None, *, path: str = MANIFEST
 ) -> PackageManifest:
-    if source is None:
+    if document is None:
         return {}
-    try:
-        return decode_json(source, PackageManifest)
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+    if isinstance(document, Malformed):
+        raise InvalidInputError(document.message, path)
+    return document
+
+
+def manifest_at(inputs: Inputs, path: str) -> PackageManifest:
+    return load_package_json(
+        recorded(inputs, PACKAGE_MANIFEST, path), path=path
+    )

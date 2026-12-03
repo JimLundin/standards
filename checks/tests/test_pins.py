@@ -6,11 +6,11 @@ lazy from pathlib import Path
 import pytest
 
 from checks.core.config_data import json_table
-from checks.core.decoding import JsonValue, decode_json, decode_toml
-from checks.core.package_json import load_package_json
+from checks.core.package_json import PackageManifest
+from checks.core.schema import JsonValue
 from checks.core.units import pins_of
 from checks.core.values import required
-from tests.helpers import STANDARDS
+from tests.helpers import STANDARDS, parsed_json, parsed_toml
 
 
 class PackageVersion(TypedDict):
@@ -23,7 +23,7 @@ class ManifestVersion(TypedDict):
 
 def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = decode_toml(
+    manifest = parsed_toml(
         (STANDARDS / "rust/measure/Cargo.toml").read_text(encoding="utf-8"),
         ManifestVersion,
     )
@@ -33,10 +33,11 @@ def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
 
 def test_ts_measure_is_pinned_at_the_version_of_typescript_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = load_package_json(
+    manifest = parsed_json(
         (STANDARDS / "typescript/measure/package.json").read_text(
             encoding="utf-8"
-        )
+        ),
+        PackageManifest,
     )
     assert required(pins, "TS_MEASURE") == manifest.get("version")
 
@@ -79,7 +80,7 @@ def test_npm_install_uses_the_tool_pin(
 ) -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     expected = required(pins, pin)
-    lock = decode_json(
+    lock = parsed_json(
         npm_file(f"{folder}/package-lock.json").read_text(encoding="utf-8"),
         NpmLock,
     )
@@ -92,7 +93,7 @@ def test_npm_install_uses_the_tool_pin(
         required(packages, f"node_modules/{package}").get("version") == expected
     ), f"{folder} lock resolution"
     if folder == "oxlint-plugins":
-        manifest = decode_json(
+        manifest = parsed_json(
             npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
             dict[str, JsonValue],
         )
@@ -102,7 +103,7 @@ def test_npm_install_uses_the_tool_pin(
 
 def test_package_fragment_uses_the_tool_pins() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    fragment = decode_json(
+    fragment = parsed_json(
         npm_file("package.fragment.json").read_text(encoding="utf-8"),
         dict[str, JsonValue],
     )

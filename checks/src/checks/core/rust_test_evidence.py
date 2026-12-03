@@ -8,13 +8,22 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.core.attribution import ANSI
-from checks.core.decoding import JsonValue, decode_json
-from checks.core.exceptions import EXCEPTIONS, FLAKY, MUTATION, exceptions_in
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    FLAKY,
+    MUTATION,
+    exceptions_in,
+)
+from checks.core.schema import JsonValue
 from checks.core.stale import stale_issues
 from checks.core.values import (
+    Document,
     Inputs,
     Outcome,
     Request,
+    Schema,
+    accepted,
     matches,
     operands,
     options,
@@ -62,9 +71,18 @@ NextestList = TypedDict(
 )
 
 
+NEXTEST_LIST: Schema[NextestList] = Schema("NextestList")
+
+
 def flaky_request(arguments: Sequence[str], _: Inputs) -> Request:
     log, *reports = arguments
-    return Request(FrozenList((EXCEPTIONS, log, *reports[1::2])))
+    return Request(
+        FrozenList((EXCEPTIONS, log, *reports[1::2])),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(Document(path, NEXTEST_LIST) for path in reports[1::2]),
+        )),
+    )
 
 
 def no_retry_needed(
@@ -101,7 +119,9 @@ def flaky_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         glob
         for glob, path in zip(reports[::2], reports[1::2], strict=True)
         if no_retry_needed(
-            decode_json(required(inputs.texts, path), NextestList),
+            accepted(
+                inputs.records, NEXTEST_LIST, required(inputs.texts, path)
+            ),
             finished,
             retried,
         )
@@ -147,15 +167,20 @@ class MutationReport:
     outcomes: Sequence[Trial]
 
 
+MUTANTS: Schema[Sequence[Mutant]] = Schema("Sequence[Mutant]")
+MUTATION_REPORT: Schema[MutationReport] = Schema("cargo MutationReport")
+
+
 def mutation_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     mutants, outcomes, *_ = operands(arguments)
+    eligible = options(arguments, "--eligible=")
     return Request(
-        FrozenList((
-            EXCEPTIONS,
-            mutants,
-            outcomes,
-            *options(arguments, "--eligible="),
-        ))
+        FrozenList((EXCEPTIONS, mutants, outcomes, *eligible)),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            Document(outcomes, MUTATION_REPORT),
+            *(Document(path, MUTANTS) for path in (mutants, *eligible)),
+        )),
     )
 
 
@@ -190,9 +215,13 @@ def mutation_path_matches(path: str, glob: str) -> bool:
 
 def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     mutants, outcomes, *unchecked = operands(arguments)
-    discovered = decode_json(required(inputs.texts, mutants), Sequence[Mutant])
+    discovered = accepted(
+        inputs.records, MUTANTS, required(inputs.texts, mutants)
+    )
     report = (
-        decode_json(required(inputs.texts, outcomes), MutationReport)
+        accepted(
+            inputs.records, MUTATION_REPORT, required(inputs.texts, outcomes)
+        )
         if outcomes in inputs.texts
         else MutationReport(())
     )
@@ -206,7 +235,7 @@ def mutation_run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     eligible = next(iter(options(arguments, "--eligible=")), None)
     omitted = (
         FrozenOrderedSet(
-            decode_json(required(inputs.texts, eligible), Sequence[Mutant])
+            accepted(inputs.records, MUTANTS, required(inputs.texts, eligible))
         )
         - FrozenOrderedSet(discovered)
         if eligible is not None

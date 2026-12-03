@@ -1,10 +1,18 @@
+lazy from collections.abc import Sequence
+
 import pytest
 from ordered.types import FrozenList
 
 from checks.core.comments import parse
-from checks.core.policy import run
+from checks.core.policy import request
+from checks.core.policy import run as execute
 from checks.core.record_formats import lines
-from tests.helpers import entry, inputs
+from tests.helpers import entry, inputs, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
 
 
 @pytest.mark.parametrize(

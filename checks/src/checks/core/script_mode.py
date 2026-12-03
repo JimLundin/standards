@@ -3,14 +3,22 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.exceptions import EXCEPTIONS, MODE, exceptions_in
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    MODE,
+    exceptions_in,
+)
 from checks.core.git_index import File, listing
 from checks.core.stale import Finding, stale_issues
 from checks.core.values import Inputs, Outcome, Request, summarized, text
 
 
 def request(arguments: Sequence[str], _: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, *arguments)))
+    return Request(
+        FrozenList((EXCEPTIONS, *arguments)),
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+    )
 
 
 def shebangs(source: str) -> FrozenOrderedSet[str]:

@@ -10,11 +10,10 @@ lazy from pathlib import Path
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import decode_json
 from checks.core.units import pins_of
 from checks.core.values import required
 from checks.core.verification import VerificationPlan
-from tests.helpers import STANDARDS, assert_names_the_fix, entry
+from tests.helpers import STANDARDS, assert_names_the_fix, entry, parsed_json
 
 MISSING = "no-such-tool-of-the-standards"
 SKIPPED = (
@@ -411,7 +410,7 @@ def test_an_unreachable_origin_warns_and_the_run_goes_on(
 
 
 def verification(run: Run) -> VerificationPlan:
-    return decode_json("\n".join(run.lines), VerificationPlan)
+    return parsed_json("\n".join(run.lines), VerificationPlan)
 
 
 def run_verify_action(

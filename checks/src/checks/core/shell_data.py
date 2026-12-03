@@ -2,7 +2,14 @@ from typing import Literal
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError, decode_json
+from checks.core.schema import STRINGS
+from checks.core.values import (
+    InvalidInputError,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+)
 
 type UnitRecord = (
     tuple[Literal["unit"], str, str, str]
@@ -14,22 +21,26 @@ type UnitRecord = (
 type SideRecord = tuple[Literal["sources", "tests"], str]
 
 
-def unit_records(text: str) -> FrozenList[UnitRecord]:
-    return FrozenList(decode_json(text, list[UnitRecord]))
+UNIT_RECORDS: Schema[list[UnitRecord]] = Schema("list[UnitRecord]")
+SIDE_RECORDS: Schema[list[SideRecord]] = Schema("list[SideRecord]")
+PROJECTED: FrozenOrderedDict[str, Schema[object]] = FrozenOrderedDict({
+    "units": UNIT_RECORDS,
+    "sides": SIDE_RECORDS,
+})
 
 
-def side_records(text: str) -> FrozenList[SideRecord]:
-    return FrozenList(decode_json(text, list[SideRecord]))
+def paths_wanted(text: str) -> FrozenList[Wanted]:
+    return FrozenList((Wanted(STRINGS, text),))
 
 
-def paths(text: str) -> FrozenList[str]:
-    return FrozenList(decode_json(text, list[str]))
+def paths(text: str, records: Records) -> FrozenList[str]:
+    return FrozenList(accepted(records, STRINGS, text))
 
 
 def scalar_stream(values: FrozenList[str]) -> bytes:
     if any("\0" in value for value in values):
         message = "shell values cannot contain NUL"
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     return "".join(f"{value}\0" for value in values).encode()
 
 
@@ -87,8 +98,9 @@ def format_columns(
     })
 
 
-def side_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
-    records = side_records(text)
+def side_columns(
+    records: FrozenList[SideRecord],
+) -> FrozenOrderedDict[str, FrozenList[str]]:
     return FrozenOrderedDict({
         "files": FrozenList(path for _, path in records),
         "sources": FrozenList(
@@ -98,15 +110,25 @@ def side_columns(text: str) -> FrozenOrderedDict[str, FrozenList[str]]:
     })
 
 
-def projections(kind: str, text: str) -> FrozenOrderedDict[str, bytes]:
+def projection_wanted(kind: str, text: str) -> FrozenList[Wanted]:
+    return FrozenList(
+        Wanted(schema, text) for schema in (PROJECTED.get(kind),) if schema
+    )
+
+
+def projections(
+    kind: str, text: str, known: Records
+) -> FrozenOrderedDict[str, bytes]:
     match kind:
         case "units":
-            records = unit_records(text)
+            records = FrozenList(accepted(known, UNIT_RECORDS, text))
             columns = unit_columns(records) | format_columns(records)
         case "sides":
-            columns = side_columns(text)
+            columns = side_columns(
+                FrozenList(accepted(known, SIDE_RECORDS, text))
+            )
         case _:
-            raise DecodeError(kind)
+            raise InvalidInputError(kind)
     return FrozenOrderedDict(
         (name, scalar_stream(values)) for name, values in columns.items()
     )

@@ -3,8 +3,18 @@ lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.cargo import CargoMetadata, is_library, read_metadata
-from checks.core.exceptions import API, EXCEPTIONS, exceptions_in
+from checks.core.cargo import (
+    CargoMetadata,
+    is_library,
+    metadata_at,
+    metadata_document,
+)
+from checks.core.exceptions import (
+    API,
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    exceptions_in,
+)
 from checks.core.rustdoc import (
     Crate,
     FunctionPointer,
@@ -12,6 +22,7 @@ from checks.core.rustdoc import (
     TraitBound,
     TraitObject,
     UnsupportedFormat,
+    crate_wanted,
     read_crate,
 )
 from checks.core.stale import Finding as ExceptionFinding
@@ -110,20 +121,29 @@ def documents(
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     metadata_path, *packages = operands(arguments)
+    decoding = FrozenList((EXCEPTIONS_FILE, metadata_document(metadata_path)))
     if metadata_path not in inputs.texts:
-        return Request(FrozenList((EXCEPTIONS, metadata_path)))
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+        return Request(
+            FrozenList((EXCEPTIONS, metadata_path)), documents=decoding
+        )
+    crates = documents(metadata_at(inputs, metadata_path), packages)
     return Request(
-        FrozenList((EXCEPTIONS, metadata_path, *documents(metadata, packages)))
+        FrozenList((EXCEPTIONS, metadata_path, *crates)),
+        documents=decoding,
+        wanted=FrozenList(
+            wanted
+            for crate in crates
+            for wanted in crate_wanted(inputs.texts.get(crate), inputs.records)
+        ),
     )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
     metadata_path, *packages = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+    metadata = metadata_at(inputs, metadata_path)
     crates = FrozenList(
-        read_crate(inputs.texts.get(document))
+        read_crate(inputs.texts.get(document), inputs.records)
         for document in documents(metadata, packages)
     )
     findings = FrozenOrderedSet(

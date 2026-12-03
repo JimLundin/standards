@@ -1,7 +1,17 @@
+lazy from collections.abc import Sequence
+
 from ordered.types import FrozenOrderedDict
 
-from checks.core.tools import request, run
+from checks.core.tools import request
+from checks.core.tools import run as execute
 from checks.core.values import Inputs
+from tests.helpers import ran
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 GLOSSARY = (
     "# Terms\n\n"

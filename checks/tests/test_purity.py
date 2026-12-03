@@ -3,10 +3,24 @@ lazy from collections.abc import Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.purity import core_modules, request, run
+from checks.core.purity import core_modules, request
+from checks.core.purity import run as execute
+from checks.core.pyproject import Pyproject
 from checks.core.python_source import source
 from checks.core.values import Inputs, Request
-from tests.helpers import assert_lines_name_the_fix, entry
+from tests.helpers import (
+    assert_lines_name_the_fix,
+    entry,
+    parsed_toml,
+    ran,
+    reads,
+)
+lazy from checks.core.values import Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 ONLY_DATA = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -48,7 +62,7 @@ def findings(
 
 
 def test_request_reads_pyproject_exceptions_and_operands() -> None:
-    assert request(("a.py",), Inputs()) == Request(
+    assert reads(request(("a.py",), Inputs())) == Request(
         FrozenList(("pyproject.toml", "exceptions.toml", "a.py"))
     )
 
@@ -73,7 +87,10 @@ def test_request_reads_pyproject_exceptions_and_operands() -> None:
     ],
 )
 def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
-    assert core_modules(pyproject) == expected
+    document = (
+        parsed_toml(pyproject, Pyproject) if pyproject is not None else None
+    )
+    assert core_modules(document) == expected
 
 
 @pytest.mark.parametrize(

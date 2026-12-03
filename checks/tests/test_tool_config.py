@@ -4,32 +4,49 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList
 
-from checks.core.decoding import (
-    DecodeError,
-    JsonValue,
-    decode_json,
-    decode_toml,
-)
 from checks.core.pyproject import Ruff
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Outcome, Request, matches, required
-from tests.helpers import assert_lines_name_the_fix, entry, inputs, lines
+from checks.core.schema import JsonValue
+from checks.core.tools import request
+from checks.core.tools import run as execute
+from checks.core.values import (
+    Inputs,
+    InvalidInputError,
+    Outcome,
+    Request,
+    matches,
+    required,
+)
+from tests.helpers import (
+    assert_lines_name_the_fix,
+    entry,
+    inputs,
+    lines,
+    parsed_json,
+    parsed_toml,
+    prepared,
+    ran,
+    reads,
+)
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
 
 
 def test_each_subcommand_requests_exceptions_and_what_it_names() -> None:
     for command in ("ruff-config", "nextest-config", "oxlint-config"):
-        assert request((command,), Inputs()) == Request(
+        assert reads(request((command,), Inputs())) == Request(
             FrozenList(("exceptions.toml",))
         )
-    assert request(("globs", "mutation"), Inputs()) == Request(
+    assert reads(request(("globs", "mutation"), Inputs())) == Request(
         FrozenList(("exceptions.toml",))
     )
     for command in ("stryker-mutate", "stryker-config"):
-        assert request((command, "x.json", "v.ts"), Inputs()) == Request(
+        assert reads(request((command, "x.json", "v.ts"), Inputs())) == Request(
             FrozenList(("exceptions.toml", "x.json", "v.ts"))
         )
     for command in ("filter-mutmut", "filter-vulture"):
-        assert request((command,), Inputs()) == Request(
+        assert reads(request((command,), Inputs())) == Request(
             FrozenList(("exceptions.toml",)), stdin=True
         )
 
@@ -38,7 +55,7 @@ def test_basedpyright_preserves_settings_and_resolves_local_imports() -> None:
     path = "standards.toml"
     extra_paths = ["/project/src", "/project"]
     arguments = ("basedpyright-config", path, *extra_paths)
-    assert request(arguments, Inputs()) == Request(FrozenList((path,)))
+    assert reads(request(arguments, Inputs())) == Request(FrozenList((path,)))
     texts = {
         path: """[tool.basedpyright]
 typeCheckingMode = "recommended"
@@ -54,13 +71,13 @@ executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
         "executionEnvironments": [{"root": "src", "pythonVersion": "3.15"}],
     }
     (encoded,) = lines(run(arguments, inputs(texts)))
-    assert decode_json(encoded, dict[str, JsonValue]) == expected
+    assert parsed_json(encoded, dict[str, JsonValue]) == expected
 
 
 def test_installed_version_reports_the_named_packages_version() -> None:
     path = "node_modules/vitest/package.json"
     arguments = ("installed-version", path)
-    assert request(arguments, Inputs()) == Request(FrozenList((path,)))
+    assert reads(request(arguments, Inputs())) == Request(FrozenList((path,)))
     texts = {path: '{"name":"vitest","version":"26.13.1","type":"module"}'}
     assert lines(run(arguments, inputs(texts))) == ("26.13.1",)
 
@@ -84,7 +101,7 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
 
 def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     (line,) = lines(run(("ruff-config",), inputs(texts)))
-    config = decode_toml(line, Ruff)
+    config = parsed_toml(line, Ruff)
     lint = config.get("lint", {})
     ignores = lint.get("extend-per-file-ignores", {})
     return {glob: FrozenList(rules) for glob, rules in ignores.items()}
@@ -394,7 +411,7 @@ def test_filter_vulture_requests_the_modules_pytest_collects() -> None:
         "tests/test_a.py",
         "tests/helpers.py",
     )
-    assert request(arguments, inputs({})) == Request(
+    assert reads(request(arguments, inputs({}))) == Request(
         FrozenList(("exceptions.toml", "tests/test_a.py")), stdin=True
     )
 
@@ -438,7 +455,8 @@ def filtered(
 def test_filter_vulture_requests_the_files_a_named_exception_covers() -> None:
     texts = {"exceptions.toml": named_entry("src/**", ("A.f",))}
     arguments = ("filter-vulture", "--side=sources", "src/a.py", "tests/b.py")
-    assert request(arguments, inputs(texts)) == Request(
+    found = request(arguments, prepared(request, arguments, inputs(texts)))
+    assert reads(found) == Request(
         FrozenList(("exceptions.toml", "src/a.py")), stdin=True
     )
 
@@ -556,7 +574,7 @@ def test_stryker_mutate_rejects_non_string_globs() -> None:
         "exceptions.toml": entry("src/skip.ts", "mutation"),
         "stryker.json": json.dumps({"mutate": ["src/**", 3]}),
     }
-    with pytest.raises(DecodeError, match=r"^stryker\.json: .*mutate"):
+    with pytest.raises(InvalidInputError, match=r"^stryker\.json: .*mutate"):
         _ = run(("stryker-mutate", "stryker.json"), inputs(texts))
 
 
@@ -582,7 +600,7 @@ def test_stryker_config_points_a_copy_at_the_vitest_config() -> None:
     )
     written = "node_modules/.cache/standards/stryker.config.json"
     assert lines(outcome) == (written,)
-    assert decode_json(
+    assert parsed_json(
         required(outcome.writes, written), dict[str, JsonValue]
     ) == {
         "testRunner": "vitest",
@@ -600,7 +618,7 @@ def test_stryker_config_adds_the_vitest_table_a_config_lacks() -> None:
     }
     outcome = run(("stryker-config", "stryker.json", "v.ts"), inputs(texts))
     (config,) = outcome.writes.values()
-    assert decode_json(config, dict[str, JsonValue]) == {
+    assert parsed_json(config, dict[str, JsonValue]) == {
         "testRunner": "vitest",
         "mutate": ["src/**"],
         "vitest": {"configFile": "v.ts"},
@@ -655,8 +673,8 @@ def test_stryker_mutate_skips_the_shell_and_ui_files_of_the_layer_map() -> None:
             },
         ]),
     }
-    assert request(
-        ("stryker-mutate", "stryker.json", "layers.json"), Inputs()
+    assert reads(
+        request(("stryker-mutate", "stryker.json", "layers.json"), Inputs())
     ) == Request(FrozenList(("exceptions.toml", "stryker.json", "layers.json")))
     assert lines(
         run(("stryker-mutate", "stryker.json", "layers.json"), inputs(texts))
@@ -682,7 +700,7 @@ def test_stryker_mutate_rejects_an_invalid_layer_map() -> None:
         "stryker.json": json.dumps({"mutate": ["src/**"]}),
         "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]',
     }
-    with pytest.raises(DecodeError, match=r"^layers\.json:"):
+    with pytest.raises(InvalidInputError, match=r"^layers\.json:"):
         _ = run(
             ("stryker-mutate", "stryker.json", "layers.json"), inputs(texts)
         )

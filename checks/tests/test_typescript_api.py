@@ -1,11 +1,19 @@
 import json
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
 from checks.core.tools import request
-from checks.core.typescript_api import run
+from checks.core.typescript_api import request as prepare
+from checks.core.typescript_api import run as execute
 from checks.core.values import Request
-from tests.helpers import entry, inputs
+from tests.helpers import entry, inputs, ran, reads
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(prepare, execute, arguments, given)
+
 
 RECORDS = "measure.jsonl"
 ONLY_DATA = "; the core's API takes only data"
@@ -43,7 +51,7 @@ def unread(path: str, layer: str) -> str:
 
 
 def test_it_reads_the_exceptions_and_the_records() -> None:
-    assert request(("typescript-api", RECORDS), inputs({})) == Request(
+    assert reads(request(("typescript-api", RECORDS), inputs({}))) == Request(
         FrozenList(("exceptions.toml", RECORDS))
     )
 

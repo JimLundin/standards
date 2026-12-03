@@ -2,6 +2,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
+from checks.core.package_json import manifest_document
 from checks.core.typescript_layers import (
     OUTER_LAYERS,
     Layer,
@@ -9,7 +10,13 @@ from checks.core.typescript_layers import (
     manifest,
     package_at,
 )
-from checks.core.typescript_measure import Entry, Failure, entries, records
+from checks.core.typescript_measure import (
+    Entry,
+    Failure,
+    entries,
+    records,
+    wanted,
+)
 from checks.core.values import (
     Inputs,
     Outcome,
@@ -72,13 +79,20 @@ def folders(manifests: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(operands(arguments))
+def request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    measures, *manifests = operands(arguments)
+    return Request(
+        operands(arguments),
+        documents=FrozenList(
+            manifest_document(manifest(folder)) for folder in folders(manifests)
+        ),
+        wanted=wanted(text(inputs.texts, measures)),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     measures, *manifests = operands(arguments)
-    measured = records(text(inputs.texts, measures))
+    measured = records(text(inputs.texts, measures), inputs.records)
     items = entries(measured)
     issues: list[str] = [
         f"{item.path}: {item.error}"
@@ -86,7 +100,7 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if isinstance(item, Failure) and item.layer in OUTER_LAYERS
     ]
     for folder in folders(manifests):
-        package = package_at(inputs.texts, folder)
+        package = package_at(inputs, folder)
         if isinstance(package, Package):
             match package.layer:
                 case Layer.CORE:

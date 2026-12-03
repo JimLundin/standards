@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
 
@@ -9,10 +9,22 @@ from checks.core.rust_core import (
     TESTS_ONLY,
     UNCONDITIONAL,
     request,
-    run,
 )
+from checks.core.rust_core import run as execute
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import assert_findings_name_the_fix, entry, inputs
+from tests.helpers import (
+    assert_findings_name_the_fix,
+    entry,
+    inputs,
+    prepared,
+    ran,
+    reads,
+)
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 ROOT = "C:\\work"
 CORE_ROOT = "core/src/lib.rs"
@@ -90,8 +102,9 @@ def checked(
 
 def test_request_reads_the_core_sources_once_the_metadata_is_known() -> None:
     fixed = ("exceptions.toml", "m.json", "d.jsonl")
-    assert request(ARGUMENTS, Inputs()) == Request(FrozenList(fixed))
-    assert request(ARGUMENTS, inputs({"m.json": METADATA})) == Request(
+    assert reads(request(ARGUMENTS, Inputs())) == Request(FrozenList(fixed))
+    known = prepared(request, ARGUMENTS, inputs({"m.json": METADATA}))
+    assert reads(request(ARGUMENTS, known)) == Request(
         FrozenList((*fixed, CORE_ROOT, "core/src/a.rs"))
     )
 

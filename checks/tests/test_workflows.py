@@ -1,10 +1,18 @@
 import json
+lazy from collections.abc import Sequence
 
 import pytest
 
-from checks.core.decoding import DecodeError
-from checks.core.workflows import run
-from tests.helpers import assert_findings_name_the_fix, entry, inputs
+from checks.core.values import InvalidInputError
+from checks.core.workflows import request
+from checks.core.workflows import run as execute
+from tests.helpers import assert_findings_name_the_fix, entry, inputs, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 FINDING = json.dumps({
     "message": 'context "runner" is not allowed here',
@@ -52,7 +60,7 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
 
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
-    with pytest.raises(DecodeError, match="ActionlintError in line"):
+    with pytest.raises(InvalidInputError, match="ActionlintError in line"):
         _ = run((), inputs({}, malformed))
 
 

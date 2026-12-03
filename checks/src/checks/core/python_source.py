@@ -7,6 +7,7 @@ from ordered.types import FrozenList
 
 from checks.core.exceptions import (
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     Exceptions,
     kind,
     python_finding_key,
@@ -113,7 +114,10 @@ def completed(
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, *arguments)))
+    return Request(
+        FrozenList((EXCEPTIONS, *arguments)),
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+    )
 
 
 def parameters(arguments: ast.arguments) -> FrozenList[ast.arg]:

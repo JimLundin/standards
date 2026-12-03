@@ -4,9 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import read_metadata, workspace
+from checks.core.cargo import workspace
 from checks.core.git_index import File, parse_record
-from checks.core.shell_data import UnitRecord, unit_records
+from checks.core.shell_data import UnitRecord
 from checks.core.units import (
     Context,
     digest,
@@ -14,9 +14,15 @@ from checks.core.units import (
     key,
     package_inputs,
     request,
-    run,
 )
+from checks.core.units import run as execute
 from checks.core.values import Inputs, Outcome, Request, required
+from tests.helpers import metadata_of, parsed_json, ran, reads
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({
@@ -155,7 +161,7 @@ def outcome(
 
 def records(outcome: Outcome) -> FrozenList[UnitRecord]:
     (row,) = outcome.lines
-    return unit_records(row)
+    return FrozenList(parsed_json(row, list[UnitRecord]))
 
 
 def keyed(
@@ -200,7 +206,7 @@ def test_request_reads_the_listing_suites_exceptions_metadata_and_pins() -> (
     None
 ):
     arguments = ("rust", "step", "l", "--metadata=m.json", "--pins=t.env")
-    assert request(arguments, Inputs()) == (
+    assert reads(request(arguments, Inputs())) == (
         Request(
             FrozenList((
                 "l",
@@ -211,7 +217,7 @@ def test_request_reads_the_listing_suites_exceptions_metadata_and_pins() -> (
             ))
         )
     )
-    assert request(("python", "step", "l"), Inputs()) == Request(
+    assert reads(request(("python", "step", "l"), Inputs())) == Request(
         FrozenList(("l", "checks.toml", "exceptions.toml"))
     )
 
@@ -453,7 +459,7 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     whole = fingerprint(files)
     scoped = package_inputs(
         files,
-        workspace(read_metadata(METADATA)),
+        workspace(metadata_of(METADATA)),
         (
             "web/package.json",
             "web/tsconfig.json",

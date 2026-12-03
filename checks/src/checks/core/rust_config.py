@@ -1,7 +1,8 @@
 from typing import Literal, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.core.decoding import TomlValue, decode_toml
+from checks.core.schema import TomlValue
+from checks.core.values import Schema
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
@@ -64,8 +65,13 @@ class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
 
 
-def cargo_lints(source: str | None) -> CargoLints:
-    manifest = decode_toml(source or "", CargoManifest)
+CARGO_MANIFEST: Schema[CargoManifest] = Schema("CargoManifest", "toml")
+CARGO_CONFIG: Schema[CargoConfig] = Schema("CargoConfig", "toml")
+MUTANTS_CONFIG: Schema[MutantsConfig] = Schema("MutantsConfig", "toml")
+NEXTEST_CONFIG: Schema[NextestConfig] = Schema("NextestConfig", "toml")
+
+
+def cargo_lints(manifest: CargoManifest) -> CargoLints:
     package = manifest.get("lints", CargoLints())
     workspace = manifest.get("workspace", CargoWorkspace())
     if package and not package.get("workspace", False):
@@ -73,8 +79,7 @@ def cargo_lints(source: str | None) -> CargoLints:
     return workspace.get("lints", CargoLints())
 
 
-def proptest_cases(source: str | None) -> int | None:
-    config = decode_toml(source or "", CargoConfig)
+def proptest_cases(config: CargoConfig) -> int | None:
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
     value = setting.get("value") if isinstance(setting, dict) else setting
@@ -89,8 +94,7 @@ def proptest_cases(source: str | None) -> int | None:
     raise ValueError(msg)
 
 
-def nextest_retries(source: str | None) -> bool:
-    config = decode_toml(source or "", NextestConfig)
+def nextest_retries(config: NextestConfig) -> bool:
     return "retries" in config or any(
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))

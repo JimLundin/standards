@@ -1,5 +1,13 @@
-from checks.core.policy import run
-from tests.helpers import inputs
+lazy from collections.abc import Sequence
+
+from checks.core.policy import request
+from checks.core.policy import run as execute
+from tests.helpers import inputs, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
 
 
 def test_direct_adapters_require_a_declared_schema() -> None:

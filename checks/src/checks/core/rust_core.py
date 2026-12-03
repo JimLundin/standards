@@ -11,19 +11,27 @@ from checks.core.cargo import (
     Diagnostic,
     Library,
     cargo_records,
+    cargo_wanted,
     core_packages,
     library_of,
-    read_metadata,
+    metadata_at,
+    metadata_document,
     relative,
 )
 from checks.core.clippy import KEEP_PLAIN, POINTERS
-from checks.core.exceptions import BOX, EXCEPTIONS, exceptions_in
+from checks.core.exceptions import (
+    BOX,
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    exceptions_in,
+)
 from checks.core.rust_api import Finding
 from checks.core.stale import Finding as ExceptionFinding
 from checks.core.stale import stale_issues
 from checks.core.values import (
     Inputs,
     Outcome,
+    Records,
     Request,
     normalized,
     operands,
@@ -156,10 +164,10 @@ def diagnostic_finding(
 
 
 def diagnostic_findings(
-    text: str, found: Sequence[Library], root: str
+    lines: Sequence[str], records: Records, found: Sequence[Library], root: str
 ) -> Iterator[Finding]:
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(text.splitlines()):
+    for record in cargo_records(lines, records):
         if not isinstance(record, CompilerMessage):
             continue
         if (finding := diagnostic_finding(record, sources, root)) is not None:
@@ -169,24 +177,34 @@ def diagnostic_findings(
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
     metadata_path, diagnostics, *files = operands(arguments)
     fixed = FrozenList((EXCEPTIONS, metadata_path, diagnostics))
+    decoding = FrozenList((EXCEPTIONS_FILE, metadata_document(metadata_path)))
     if metadata_path not in inputs.texts:
-        return Request(fixed)
-    found = libraries(read_metadata(inputs.texts.get(metadata_path)))
+        return Request(fixed, documents=decoding)
+    found = libraries(metadata_at(inputs, metadata_path))
     roots = FrozenList(library.root for library in found)
     return Request(
-        FrozenList(dict.fromkeys((*fixed, *roots, *core_files(found, files))))
+        FrozenList(dict.fromkeys((*fixed, *roots, *core_files(found, files)))),
+        documents=decoding,
+        wanted=cargo_wanted(
+            text(inputs.texts, diagnostics).splitlines(), inputs.records
+        ),
     )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     metadata_path, diagnostics, *files = operands(arguments)
-    metadata = read_metadata(inputs.texts.get(metadata_path))
+    metadata = metadata_at(inputs, metadata_path)
     found = libraries(metadata)
     root = metadata.root
     exceptions = exceptions_in(inputs)
     findings = FrozenList((
         *source_findings(found, files, inputs.texts),
-        *diagnostic_findings(text(inputs.texts, diagnostics), found, root),
+        *diagnostic_findings(
+            text(inputs.texts, diagnostics).splitlines(),
+            inputs.records,
+            found,
+            root,
+        ),
     ))
     pointers = FrozenList(
         ExceptionFinding(finding.path, BOX)

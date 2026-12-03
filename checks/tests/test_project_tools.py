@@ -1,8 +1,9 @@
 import sys
 lazy from pathlib import Path
 
-from checks.core.cargo import read_metadata, workspace
+from checks.core.cargo import workspace
 from checks.git import git
+from checks.metadata import read_metadata
 from checks.process import run
 
 

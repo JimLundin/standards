@@ -11,6 +11,7 @@ from checks import git
 from checks.core.tools import TOOLS, request, run
 from checks.core.values import Inputs, Request
 from checks.shell import gather, main, read
+from tests.helpers import reads
 
 
 @pytest.fixture
@@ -80,7 +81,7 @@ def test_tools_dispatch_to_each_tool() -> None:
         "stryker-config",
         "nextest-config",
     )
-    assert request(("immutability", "a.py"), Inputs()) == Request(
+    assert reads(request(("immutability", "a.py"), Inputs())) == Request(
         FrozenList(("exceptions.toml", "a.py"))
     )
     texts = FrozenOrderedDict({"a.py": "x = 1\n"})

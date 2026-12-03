@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.exceptions import EXCEPTIONS, exceptions_in
-from checks.core.pyproject import load_pyproject
+from checks.core.exceptions import EXCEPTIONS, EXCEPTIONS_FILE, exceptions_in
+from checks.core.pyproject import PYPROJECT, load_pyproject
 from checks.core.python_source import (
     Finding,
     Source,
@@ -16,10 +16,21 @@ from checks.core.python_source import (
     source,
     unquoted,
 )
-from checks.core.values import Inputs, Outcome, Request, required, within
+from checks.core.values import (
+    Document,
+    Inputs,
+    Outcome,
+    Request,
+    recorded,
+    required,
+    within,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
+    from checks.core.pyproject import Pyproject
+    from checks.core.values import Malformed
 
 PURE_MODULES = FrozenOrderedSet((
     "__future__",
@@ -117,7 +128,7 @@ ONLY_DATA = (
 )
 
 
-def core_modules(pyproject: str | None) -> FrozenList[str]:
+def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
         f"{container}.{found.group()}"
@@ -312,11 +323,17 @@ def check(
 
 
 def request(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList(("pyproject.toml", EXCEPTIONS, *arguments)))
+    return Request(
+        FrozenList(("pyproject.toml", EXCEPTIONS, *arguments)),
+        documents=FrozenList((
+            Document("pyproject.toml", PYPROJECT),
+            EXCEPTIONS_FILE,
+        )),
+    )
 
 
 def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
-    cores = core_modules(inputs.texts.get("pyproject.toml"))
+    cores = core_modules(recorded(inputs, PYPROJECT, "pyproject.toml"))
     trees = FrozenOrderedDict(
         (path, ast.parse(required(inputs.texts, path), filename=path))
         for path in arguments

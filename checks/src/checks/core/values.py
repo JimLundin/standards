@@ -11,18 +11,47 @@ DRIVE = re.compile(r"[A-Za-z]:/")
 
 
 @dataclass(frozen=True, slots=True)
+class Malformed:
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class Schema[T]:
+    name: str
+    form: str = "json"
+
+
+@dataclass(frozen=True, slots=True)
+class Wanted:
+    schema: Schema[object]
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Document:
+    path: str
+    schema: Schema[object]
+
+
+type Records = FrozenOrderedDict[Wanted, object]
+
+
+@dataclass(frozen=True, slots=True)
 class Inputs:
     texts: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
     stdin: str = ""
     cwd: str = ""
+    records: Records = field(default_factory=FrozenOrderedDict)
 
 
 @dataclass(frozen=True, slots=True)
 class Request:
     paths: FrozenList[str] = field(default_factory=FrozenList)
     stdin: bool = False
+    documents: FrozenList[Document] = field(default_factory=FrozenList)
+    wanted: FrozenList[Wanted] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,3 +136,35 @@ def operands(arguments: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         argument for argument in arguments if not argument.startswith("--")
     )
+
+
+class InvalidInputError(ValueError):
+    def __init__(self, detail: str, origin: str = "") -> None:
+        super().__init__(f"{origin}: {detail}" if origin else detail)
+
+
+def decoded[T](
+    records: Records, schema: Schema[T], source: str
+) -> T | Malformed:
+    return cast("T | Malformed", required(records, Wanted(schema, source)))
+
+
+def recorded[T](
+    inputs: Inputs, schema: Schema[T], path: str
+) -> T | Malformed | None:
+    if path in inputs.texts:
+        return decoded(inputs.records, schema, required(inputs.texts, path))
+    return None
+
+
+def sought(inputs: Inputs, schema: Schema[object], path: str) -> Wanted:
+    return Wanted(schema, text(inputs.texts, path))
+
+
+def accepted[T](
+    records: Records, schema: Schema[T], source: str, origin: str = ""
+) -> T:
+    record = decoded(records, schema, source)
+    if isinstance(record, Malformed):
+        raise InvalidInputError(record.message, origin)
+    return record

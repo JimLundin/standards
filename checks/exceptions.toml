@@ -9,24 +9,14 @@ rule = "PUR001:tomli_w"
 reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
 
 [[exception]]
-path = "src/checks/core/decoding.py"
+path = "src/checks/decoder.py"
 rule = "banned-api"
-reason = "the typed decoder validates TOML parser output and uses Pydantic to enforce the caller's schema"
+reason = "shell-effect: the shell's decoder turns the text the shell read into the schema a core module declared, with the TOML and YAML parsers, and hands back the typed record or the reason the text is malformed"
 
 [[exception]]
-path = "src/checks/core/decoding.py"
+path = "src/checks/core/schema.py"
 rule = "PUR001:pydantic"
-reason = "pure-package: pydantic's type adapter validates in-memory data against a declared schema and does no I/O"
-
-[[exception]]
-path = "src/checks/core/decoding.py"
-rule = "PUR001:yaml"
-reason = "pure-package: PyYAML's safe loader parses an in-memory ast-grep definition into plain values and does no I/O"
-
-[[exception]]
-path = "src/checks/core/decoding.py"
-rule = "PUR003"
-reason = "the decoding boundary takes a declared Python type to validate incoming records"
+reason = "pure-package: pydantic's config, JSON value and validator types declare the schemas the shell decodes into, and do no I/O"
 
 [[exception]]
 path = "src/checks/core/pyproject.py"
@@ -192,11 +182,6 @@ rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"
 
 [[exception]]
-path = "src/checks/core/decoding.py"
-rule = "slop:empty-exception-subclass"
-reason = "Callers catch DecodeError separately from other ValueErrors to report a malformed payload without exposing its contents."
-
-[[exception]]
 path = "src/checks/core/doc_links.py"
 rule = "PUR001:markdown_it"
 reason = "pure-package: markdown-it parses in-memory Markdown text into tokens and does no I/O"
@@ -231,6 +216,12 @@ path = "src/checks/core/glossary.py"
 rule = "unused"
 names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
 reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
+
+[[exception]]
+path = "src/checks/metadata.py"
+rule = "unused"
+names = ["read_metadata"]
+reason = "external-caller: project tools outside this package call read_metadata on the text cargo metadata prints, the helper the README publishes for project tools"
 
 [[exception]]
 path = "src/checks/core/cargo.py"

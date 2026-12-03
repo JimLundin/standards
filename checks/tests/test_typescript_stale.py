@@ -1,11 +1,18 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 
-from checks.core.decoding import DecodeError
-from checks.core.tools import run
-from tests.helpers import entry, inputs
+from checks.core.tools import request
+from checks.core.tools import run as execute
+from checks.core.values import InvalidInputError
+from tests.helpers import entry, inputs, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 PATH = "src/a.ts"
 GLOB = "src/*.ts"
@@ -79,7 +86,7 @@ def test_lint_audit_does_not_use_ignored_or_unparsed_files_as_evidence() -> (
 
 
 def test_an_incomplete_lint_report_fails_without_reporting_staleness() -> None:
-    with pytest.raises(DecodeError):
+    with pytest.raises(InvalidInputError):
         _ = run(
             ("typescript-lint-stale", MAIN, MAIN_FILES, f"--file={PATH}"),
             inputs({

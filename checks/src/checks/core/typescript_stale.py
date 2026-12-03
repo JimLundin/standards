@@ -5,9 +5,9 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     MUTATION,
     TYPESCRIPT_PURITY,
     UNUSED,
@@ -17,19 +17,23 @@ from checks.core.exceptions import (
     kind,
     oxlint_rule,
 )
+from checks.core.schema import STRINGS, JsonValue
 from checks.core.stale import Finding, stale_issues
 from checks.core.typescript_layers import (
     CORE,
     IMPORT_RULE,
     LAYER_LINT_RULES,
+    LAYER_MAP,
     Layer,
-    Mapped,
     within,
 )
 from checks.core.values import (
+    Document,
     Inputs,
     Outcome,
     Request,
+    Schema,
+    accepted,
     normalized,
     operands,
     option,
@@ -54,6 +58,9 @@ class Diagnostic:
 @dataclass(frozen=True, slots=True)
 class LintReport:
     diagnostics: Sequence[Diagnostic]
+
+
+LINT_REPORT: Schema[LintReport] = Schema("LintReport")
 
 
 def result(issues: Sequence[Issue]) -> Outcome:
@@ -96,8 +103,8 @@ def purity_findings(
 def lint_report(
     report: str, scope: str, files: Sequence[str], inputs: Inputs
 ) -> tuple[Sequence[Diagnostic], FrozenList[str]]:
-    diagnostics = decode_json(
-        required(inputs.texts, report), LintReport
+    diagnostics = accepted(
+        inputs.records, LINT_REPORT, required(inputs.texts, report)
     ).diagnostics
     checked = FrozenOrderedSet(
         normalized(path) for path in required(inputs.texts, scope).splitlines()
@@ -117,6 +124,9 @@ class LintRule:
     type_aware: bool
 
 
+LINT_RULES: Schema[list[LintRule]] = Schema("list[LintRule]")
+
+
 def lint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     rule_list = option(arguments, "--untyped-rules=")
     return Request(
@@ -124,7 +134,15 @@ def lint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
             EXCEPTIONS,
             *operands(arguments),
             *((rule_list,) if rule_list else ()),
-        ))
+        )),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(
+                Document(report, LINT_REPORT)
+                for report in operands(arguments)[::2]
+            ),
+            *((Document(rule_list, LINT_RULES),) if rule_list else ()),
+        )),
     )
 
 
@@ -137,8 +155,8 @@ def lint_entries(
         return entries
     skipped = FrozenOrderedSet(
         f"lint/{rule.scope}/{rule.value}"
-        for rule in decode_json(
-            required(inputs.texts, rule_list), list[LintRule]
+        for rule in accepted(
+            inputs.records, LINT_RULES, required(inputs.texts, rule_list)
         )
         if rule.type_aware
     )
@@ -205,12 +223,25 @@ class KnipReport:
     issues: Sequence[KnipIssue]
 
 
+KNIP_REPORT: Schema[KnipReport] = Schema("KnipReport")
+
+
+def knip_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS, *operands(arguments))),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(Document(report, KNIP_REPORT) for report in arguments),
+        )),
+    )
+
+
 def knip(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     found = FrozenList(
         Finding(normalized(item.get("file")), UNUSED)
         for report in arguments
-        for item in decode_json(
-            required(inputs.texts, report), KnipReport
+        for item in accepted(
+            inputs.records, KNIP_REPORT, required(inputs.texts, report)
         ).issues
         if any(
             value
@@ -245,21 +276,43 @@ class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(source: str, cwd: str) -> FrozenOrderedSet[str]:
+MUTATION_REPORT: Schema[MutationReport] = Schema("stryker MutationReport")
+
+
+def mutation_scope(paths: Sequence[str], cwd: str) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
-        normalized(path).removeprefix(f"{normalized(cwd)}/")
-        for path in decode_json(source, list[str])
+        normalized(path).removeprefix(f"{normalized(cwd)}/") for path in paths
+    )
+
+
+def mutation_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    report, scope, *layer_maps = operands(arguments)
+    return Request(
+        FrozenList((EXCEPTIONS, *operands(arguments))),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            Document(report, MUTATION_REPORT),
+            Document(scope, STRINGS),
+            *(Document(layer_map, LAYER_MAP) for layer_map in layer_maps),
+        )),
     )
 
 
 def mutation(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     report, scope, *layer_maps = operands(arguments)
-    files = decode_json(required(inputs.texts, report), MutationReport).files
-    checked = mutation_scope(required(inputs.texts, scope), inputs.cwd)
+    files = accepted(
+        inputs.records, MUTATION_REPORT, required(inputs.texts, report)
+    ).files
+    checked = mutation_scope(
+        accepted(inputs.records, STRINGS, required(inputs.texts, scope)),
+        inputs.cwd,
+    )
     candidates = options(arguments, "--file=") + FrozenList(
         item.get("path")
         for layer_map in layer_maps
-        for item in decode_json(required(inputs.texts, layer_map), list[Mapped])
+        for item in accepted(
+            inputs.records, LAYER_MAP, required(inputs.texts, layer_map)
+        )
         if item.get("layer") == Layer.CORE
     )
     unchecked = FrozenList(

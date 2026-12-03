@@ -1,7 +1,14 @@
 import json
+lazy from collections.abc import Sequence
 
-from checks.core.tools import run
-from tests.helpers import entry, inputs
+from checks.core.tools import request
+from checks.core.tools import run as execute
+from tests.helpers import entry, inputs, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
 
 
 def test_nextest_checks_exceptions_against_the_tool_filter() -> None:

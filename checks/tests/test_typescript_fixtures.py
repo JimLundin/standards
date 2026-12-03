@@ -13,11 +13,11 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.decoding import JsonValue, decode_json
 from checks.core.knip import KnipFields
+from checks.core.schema import JsonValue
 from checks.core.units import pins_of
 from checks.core.values import required
-from tests.helpers import STANDARDS, entry
+from tests.helpers import STANDARDS, entry, parsed_json
 from tests.test_lib import git
 
 TYPESCRIPT = STANDARDS / "typescript"
@@ -384,7 +384,7 @@ DEPENDENCIES = FrozenList(("dependencies", "devDependencies"))
 
 
 def piped(manifest: str) -> FrozenOrderedDict[str, str]:
-    fields = decode_json(
+    fields = parsed_json(
         (FIXTURES / COMPLIANT / manifest).read_text(), dict[str, JsonValue]
     )
     keys = FrozenList(fields)
@@ -460,7 +460,7 @@ def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
     _ = git(project, "rm", "-q", "stryker.config.json")
     if unused_package:
         path = project / "package.json"
-        manifest = decode_json(path.read_text(), dict[str, JsonValue])
+        manifest = parsed_json(path.read_text(), dict[str, JsonValue])
         dependencies = required(manifest, "devDependencies")
         assert isinstance(dependencies, dict)
         _ = path.write_text(
@@ -593,7 +593,7 @@ def test_a_default_entry_nothing_declares_fails_unused(
 def test_a_declared_entry_keeps_its_file_and_imports(
     fixtures: Fixtures,
 ) -> None:
-    config = decode_json(KNIP, KnipFields)
+    config = parsed_json(KNIP, KnipFields)
     declared: KnipFields = {**config, "entry": ["src/cli.ts!"]}
     run = fixtures.check(
         "commit", files={**CLI, "knip.json": json.dumps(declared)}
@@ -1456,7 +1456,7 @@ def test_mutation_preserves_configured_globs_and_excludes_the_shell(
     fixtures: Fixtures, extension: str
 ) -> None:
     base = (TYPESCRIPT / "stryker.config.json").read_text()
-    options = decode_json(base, dict[str, JsonValue])
+    options = parsed_json(base, dict[str, JsonValue])
     json_config = json.dumps({
         **options,
         "mutate": [

@@ -6,16 +6,21 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.values import (
     Inputs,
+    InvalidInputError,
     Outcome,
     Request,
+    Schema,
+    Wanted,
     absolute,
+    accepted,
     listing,
     normalized,
     required,
+    sought,
 )
+lazy from checks.core.schema import JsonValue
 
 
 class CompilerOptions(TypedDict):
@@ -78,7 +83,7 @@ def compiler_scope(
         )
     if included or resolved:
         message = "Compiler scope requires both the included files and resolved config"
-        raise DecodeError(message)
+        raise InvalidInputError(message)
     return None
 
 
@@ -142,7 +147,9 @@ def overrides_for_root(
 def declared_roots(
     merged_path: str, resolved_path: str, inputs: Inputs
 ) -> FrozenList[str]:
-    config = decode_json(required(inputs.texts, resolved_path), ResolvedConfig)
+    config = accepted(
+        inputs.records, RESOLVED_CONFIG, required(inputs.texts, resolved_path)
+    )
     directory = PurePosixPath(normalized(merged_path)).parent.as_posix()
     return FrozenList(
         normalized(absolute(file, directory))
@@ -176,13 +183,33 @@ def scoped_payloads(
         yield {**payload, "configs": other}
 
 
+MERGED_CONFIG: Schema[MergedConfig] = Schema("MergedConfig")
+HEADLESS_PAYLOAD: Schema[HeadlessPayload] = Schema("HeadlessPayload")
+RESOLVED_CONFIG: Schema[ResolvedConfig] = Schema("ResolvedConfig")
+
+
+def overlay_wanted(
+    path: str, scope: ScopeInputs | None, inputs: Inputs
+) -> FrozenList[Wanted]:
+    return FrozenList((
+        sought(inputs, MERGED_CONFIG, path),
+        Wanted(HEADLESS_PAYLOAD, inputs.stdin),
+        *(
+            sought(inputs, RESOLVED_CONFIG, resolved)
+            for resolved in ((scope.resolved,) if scope else ())
+        ),
+    ))
+
+
 def overlay(
     path: str, source: str, scope: ScopeInputs | None, inputs: Inputs
 ) -> Outcome:
-    config = decode_json(required(inputs.texts, path), MergedConfig)
+    config = accepted(
+        inputs.records, MERGED_CONFIG, required(inputs.texts, path)
+    )
     project_config, standard_config = config.get("extends")
     project_config = normalized(project_config)
-    payload = decode_json(inputs.stdin, HeadlessPayload)
+    payload = accepted(inputs.records, HEADLESS_PAYLOAD, inputs.stdin)
 
     original_in_project_directory = (
         project_config.removesuffix(".json") + ".standards-original.json"

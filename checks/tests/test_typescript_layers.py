@@ -4,11 +4,17 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import JsonValue, decode_json
 from checks.core.tool_config import OXLINT_CONFIG, OXLINT_IMPORTS
-from checks.core.tools import request, run
+from checks.core.tools import request
+from checks.core.tools import run as execute
 from checks.core.values import Inputs, Outcome, Request, required
-from tests.helpers import entry, inputs
+from tests.helpers import entry, inputs, parsed_json, ran, reads
+lazy from checks.core.schema import JsonValue
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 USE = 'use "core", "shell" or "ui"'
 
@@ -19,9 +25,16 @@ def manifest(layer: object = None) -> str:
 
 
 def test_layers_read_the_manifest_of_every_folder_above_a_file() -> None:
-    assert request(
-        ("typescript-layers", "packages/a/src/x.ts", "packages/a/b.ts", "y.ts"),
-        Inputs(),
+    assert reads(
+        request(
+            (
+                "typescript-layers",
+                "packages/a/src/x.ts",
+                "packages/a/b.ts",
+                "y.ts",
+            ),
+            Inputs(),
+        )
     ) == Request(
         FrozenList((
             "packages/a/src/package.json",
@@ -54,7 +67,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
     )
     (document,) = outcome.lines
     assert outcome.status == 0
-    assert decode_json(document, list[dict[str, str]]) == [
+    assert parsed_json(document, list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "scripts/build.ts"},
         {
             "layer": "shell",
@@ -159,7 +172,7 @@ def overrides(
     )
     config = outcome.writes.get(OXLINT_IMPORTS, "")
     return FrozenList(
-        decode_json(line.strip().removesuffix(","), ImportOverride)
+        parsed_json(line.strip().removesuffix(","), ImportOverride)
         for line in config.splitlines()
         if '"no-restricted-imports"' in line
     )
@@ -207,8 +220,8 @@ NESTED_FILES = (
 
 
 def test_oxlint_config_reads_the_sources_and_their_manifests() -> None:
-    assert request(
-        ("oxlint-config", "/std/oxlint.config.ts", "p/x.ts"), Inputs()
+    assert reads(
+        request(("oxlint-config", "/std/oxlint.config.ts", "p/x.ts"), Inputs())
     ) == Request(
         FrozenList((
             "exceptions.toml",
@@ -300,7 +313,7 @@ IN_BROWSER = (
 
 def ui_bans(config: str) -> FrozenList[UiOverride]:
     return FrozenList(
-        decode_json(line.strip().removesuffix(","), UiOverride)
+        parsed_json(line.strip().removesuffix(","), UiOverride)
         for line in config.splitlines()
         if "no-restricted-globals" in line
     )
@@ -608,12 +621,12 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
     )
     result = run(("typescript-layers", "--code", *files), inputs({}))
     (code,) = result.lines
-    assert decode_json(code, list[dict[str, str]]) == [
+    assert parsed_json(code, list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "src/a.ts"},
         {"layer": "core", "folder": ".", "path": "src/view.tsx"},
     ]
     (all_files,) = run(("typescript-layers", *files), inputs({})).lines
-    assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
+    assert len(parsed_json(all_files, list[dict[str, str]])) == len(files)
 
 
 def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
@@ -621,7 +634,7 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
     path = f"{folder}/new\nview.tsx"
     texts = {f"{folder}/package.json": manifest("ui")}
     (document,) = run(("typescript-layers", path), inputs(texts)).lines
-    assert decode_json(document, list[dict[str, str]]) == [
+    assert parsed_json(document, list[dict[str, str]]) == [
         {"layer": "ui", "folder": folder, "path": path}
     ]
 

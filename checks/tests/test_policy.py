@@ -1,10 +1,11 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList
 
-from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request, run
+from checks.core.policy import INLINE_TESTS, WRAPPED_TESTS, request
+from checks.core.policy import run as execute
 from checks.core.values import Inputs, Outcome, Request
 from tests.helpers import (
     assert_lines_name_the_fix,
@@ -12,7 +13,15 @@ from tests.helpers import (
     entry,
     inputs,
     lines,
+    prepared,
+    ran,
+    reads,
 )
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 STD = "C:/standards"
 NEEDS = (
@@ -30,7 +39,7 @@ UNKNOWN_PYTHON = "unknown rule for python; fix: name a rule the python checks pr
 
 def test_request_lists_project_then_standard_files() -> None:
     files = ("src/a.py", "README.md", "tests/conftest.py")
-    assert request(("python", STD, *files), Inputs()) == Request(
+    assert reads(request(("python", STD, *files), Inputs())) == Request(
         FrozenList((
             "exceptions.toml",
             "pyproject.toml",
@@ -251,7 +260,10 @@ def test_request_reads_the_definitions_of_excepted_slop_rules() -> None:
         + entry("src/a.py", "slop:no-such-rule")
         + entry("src/b.py", "slop:for-range-len")
     }
-    paths = request(("python", STD, "src/a.py"), inputs(texts)).paths
+    arguments = ("python", STD, "src/a.py")
+    paths = request(
+        arguments, prepared(request, arguments, inputs(texts))
+    ).paths
     assert paths[-2:] == (
         f"{STD}/python/slop/rules/for-range-len.yml",
         f"{STD}/python/slop/rules/no-such-rule.yml",

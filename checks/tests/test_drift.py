@@ -1,12 +1,14 @@
 import json
+from dataclasses import replace
+from functools import partial
 from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError
 from checks.core.drift import (
+    WANTED,
     Snapshot,
     hypothesis_profiles,
     printed,
@@ -16,8 +18,23 @@ from checks.core.drift import (
     vitest_runs,
 )
 from checks.core.exceptions import Issue
-from checks.core.rust_config import proptest_cases
-from tests.helpers import assert_each_names_the_fix
+from checks.core.rust_config import CARGO_CONFIG, proptest_cases
+from checks.core.values import InvalidInputError, Wanted, accepted
+from tests.helpers import assert_each_names_the_fix, known, staged
+lazy from checks.core.values import Records
+
+
+def wanted(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
+    known = replace(bare, records=records)
+    return FrozenList(
+        item for language in WANTED.values() for item in language(known)
+    )
+
+
+def cases(config: str) -> int | None:
+    return proptest_cases(
+        accepted(known(CARGO_CONFIG, config), CARGO_CONFIG, config)
+    )
 
 
 def snapshot(
@@ -26,12 +43,13 @@ def snapshot(
     files: Sequence[str] = (),
     resolved: Mapping[str, str] | None = None,
 ) -> Snapshot:
-    return Snapshot(
+    bare = Snapshot(
         FrozenList(files or tuple(project)),
         FrozenOrderedDict(project),
         FrozenOrderedDict(standards),
         FrozenOrderedDict(resolved or {}),
     )
+    return replace(bare, records=staged(partial(wanted, bare)))
 
 
 def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
@@ -569,13 +587,13 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
     ],
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(config) == expected
+    assert cases(config) == expected
 
 
 @pytest.mark.parametrize("value", ['"many"', "-1", "true"])
 def test_invalid_proptest_cases(value: str) -> None:
     with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
-        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
+        _ = cases(f"[env]\nPROPTEST_CASES = {value}\n")
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
@@ -1047,7 +1065,7 @@ def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
         project.update({"stryker.config.json": malformed})
     else:
         standard.update({"typescript/stryker.config.json": malformed})
-    with pytest.raises(DecodeError, match=r".+"):
+    with pytest.raises(InvalidInputError, match=r".+"):
         _ = tuple(typescript_drift(snapshot(project, standard)))
 
 

@@ -1,7 +1,7 @@
 import pytest
 
-from checks.core.decoding import DecodeError
 from checks.core.tsgolint import ScopeInputs, compiler_scope
+from checks.core.values import InvalidInputError
 
 CONFIG = "tsconfig.merged.json"
 INCLUDED = "included.json"
@@ -27,6 +27,6 @@ def test_no_evidence_gives_no_compiler_scope(absent: str | None) -> None:
 def test_half_the_evidence_is_refused(
     included: str | None, resolved: str | None
 ) -> None:
-    with pytest.raises(DecodeError) as refused:
+    with pytest.raises(InvalidInputError) as refused:
         _ = compiler_scope(CONFIG, included, resolved)
     assert str(refused.value) == BOTH

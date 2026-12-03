@@ -3,9 +3,15 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
 
-from checks.core.rust_layers import request, run
+from checks.core.rust_layers import request
+from checks.core.rust_layers import run as execute
 from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import assert_lines_name_the_fix, inputs
+from tests.helpers import assert_lines_name_the_fix, inputs, ran, reads
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
 
 CORELESS = (
     "has binaries but no no_std library to hold the pure core; fix: add a"
@@ -15,7 +21,9 @@ CORELESS = (
 
 
 def test_request_reads_the_metadata() -> None:
-    assert request(("m.json",), Inputs()) == Request(FrozenList(("m.json",)))
+    assert reads(request(("m.json",), Inputs())) == Request(
+        FrozenList(("m.json",))
+    )
 
 
 def package(

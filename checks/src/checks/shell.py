@@ -7,13 +7,25 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import mtimes, notes, process, unused
-from checks.core.decoding import DecodeError
 from checks.core.exceptions import exceptions_in, mixed_unused
-from checks.core.shell_data import paths, projections, scalar_stream
+from checks.core.shell_data import (
+    paths,
+    paths_wanted,
+    projection_wanted,
+    projections,
+    scalar_stream,
+)
 from checks.core.tool_config import filter_vulture
 from checks.core.tools import request, run
-from checks.core.tsgolint import compiler_scope, overlay
-from checks.core.values import Inputs, Outcome, operands, option
+from checks.core.tsgolint import compiler_scope, overlay, overlay_wanted
+from checks.core.values import (
+    Inputs,
+    InvalidInputError,
+    Outcome,
+    operands,
+    option,
+)
+from checks.schemas import decoded, gathered, settled
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -24,26 +36,18 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
     )
 
 
-def collect(
-    arguments: FrozenList[str], inputs: Inputs, attempted: FrozenOrderedSet[str]
-) -> Inputs:
-    fresh = FrozenList(
-        path
-        for path in request(arguments, inputs).paths
-        if path not in attempted
-    )
-    if not fresh:
-        return inputs
-    gathered = Inputs(inputs.texts | read(fresh), cwd=inputs.cwd)
-    return collect(arguments, gathered, attempted | FrozenOrderedSet(fresh))
-
-
 def gather(arguments: FrozenList[str]) -> Inputs:
-    inputs = collect(
-        arguments, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
+    inputs = gathered(
+        request,
+        read,
+        arguments,
+        Inputs(cwd=str(Path.cwd())),
+        FrozenOrderedSet[str](),
     )
     if request(arguments, inputs).stdin:
-        return replace(inputs, stdin=sys.stdin.read())
+        return settled(
+            request, arguments, replace(inputs, stdin=sys.stdin.read())
+        )
     return inputs
 
 
@@ -52,8 +56,12 @@ def vulture(arguments: FrozenList[str]) -> Outcome:
     if found is None:
         return Outcome(status=1)
     command = FrozenList(("filter-vulture", *arguments))
-    inputs = collect(
-        command, Inputs(cwd=str(Path.cwd())), FrozenOrderedSet[str]()
+    inputs = gathered(
+        request,
+        read,
+        command,
+        Inputs(cwd=str(Path.cwd())),
+        FrozenOrderedSet[str](),
     )
     paths = operands(arguments)
     paired = option(arguments, "--side=") == "sources" and mixed_unused(
@@ -85,7 +93,12 @@ def dispatch(arguments: FrozenList[str]) -> Outcome:
 
 def project_shell(kind: str, path: str, target: str) -> int:
     try:
-        columns = projections(kind, Path(path).read_text(encoding="utf-8"))
+        text = Path(path).read_text(encoding="utf-8")
+        columns = projections(
+            kind,
+            text,
+            decoded(projection_wanted(kind, text), FrozenOrderedDict()),
+        )
         directory = Path(target)
         directory.mkdir(exist_ok=True)
         for name, payload in columns.items():
@@ -98,7 +111,9 @@ def project_shell(kind: str, path: str, target: str) -> int:
 
 def shell_paths(path: str) -> int:
     try:
-        payload = scalar_stream(paths(Path(path).read_text(encoding="utf-8")))
+        text = Path(path).read_text(encoding="utf-8")
+        known = decoded(paths_wanted(text), FrozenOrderedDict())
+        payload = scalar_stream(paths(text, known))
     except (OSError, ValueError) as error:
         _ = sys.stderr.write(f"{path}: invalid paths data {error}\n")
         return 1
@@ -119,8 +134,13 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
             cwd=str(Path.cwd()),
             stdin=sys.stdin.read(),
         )
-        outcome = overlay(config, original, scope, inputs)
-    except DecodeError as error:
+        known = decoded(
+            overlay_wanted(config, scope, inputs), FrozenOrderedDict()
+        )
+        outcome = overlay(
+            config, original, scope, replace(inputs, records=known)
+        )
+    except InvalidInputError as error:
         _ = sys.stderr.write(f"tsgolint-run: {error}\n")
         return 1
     for payload in outcome.lines:
@@ -142,7 +162,7 @@ def main() -> int:
             pass
     try:
         outcome = dispatch(arguments)
-    except DecodeError as error:
+    except InvalidInputError as error:
         command = next(iter(arguments), "checks")
         outcome = Outcome(FrozenList((f"{command}: {error}",)), status=1)
     for path, text in outcome.writes.items():

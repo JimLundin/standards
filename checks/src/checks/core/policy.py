@@ -3,20 +3,23 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.clippy import clippy_config
+from checks.core.clippy import CLIPPY, clippy_config
 from checks.core.comment_rule import comment_issues
 from checks.core.comments import is_source, sources
 from checks.core.drift import (
     DRIFT,
     PROJECT_FILES,
     STANDARD_FILES,
+    WANTED,
     Snapshot,
     oxlint_inspection_drift,
 )
 from checks.core.exceptions import (
     COMMENT,
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     RECORD_FORMAT,
+    SLOP_DEFINITION,
     Exceptions,
     Issue,
     exceptions_in,
@@ -29,11 +32,14 @@ from checks.core.record_formats import record_format_issues
 from checks.core.rust_syntax import type_issues
 from checks.core.stale import Finding, stale_issues
 from checks.core.suppressions import suppressions, used_attributes
+from checks.core.typescript_config import OXLINT_INSPECTION
 from checks.core.untyped_adapters import issues as untyped_adapters
 from checks.core.values import (
+    Document,
     Inputs,
     Outcome,
     Request,
+    accepted,
     matches,
     operands,
     options,
@@ -96,7 +102,9 @@ def snapshot_of(arguments: Sequence[str], inputs: Inputs) -> Snapshot:
         for config, file in resolved_files(arguments).items()
         if (text := inputs.texts.get(file)) is not None
     )
-    return Snapshot(FrozenList(files), project, shared, resolved)
+    return Snapshot(
+        FrozenList(files), project, shared, resolved, inputs.records
+    )
 
 
 def request(arguments: Sequence[str], inputs: Inputs) -> Request:
@@ -115,7 +123,12 @@ def request(arguments: Sequence[str], inputs: Inputs) -> Request:
             *shared,
             *resolved_files(arguments).values(),
             *definitions,
-        ))
+        )),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(Document(path, SLOP_DEFINITION) for path in definitions),
+        )),
+        wanted=required(WANTED, language)(snapshot_of(arguments, inputs)),
     )
 
 
@@ -132,13 +145,29 @@ def ignored(arguments: Sequence[str]) -> FrozenList[Issue]:
     )
 
 
+def oxlint_validate_request(
+    arguments: Sequence[str], _inputs: Inputs
+) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS, *operands(arguments))),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(Document(path, OXLINT_INSPECTION) for path in arguments),
+        )),
+    )
+
+
 def oxlint_validate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     (inspection,) = arguments
     exceptions = exceptions_in(inputs)
     issues = oxlint_inspection_drift(
         "oxlint.config.ts",
         "typescript/oxlint.config.ts",
-        required(inputs.texts, inspection),
+        accepted(
+            inputs.records,
+            OXLINT_INSPECTION,
+            required(inputs.texts, inspection),
+        ),
     )
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
@@ -204,13 +233,19 @@ def run(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     )
     banned_types = (
         clippy_config(
-            snapshot.standards.get("rust/clippy.toml", "")
+            accepted(
+                inputs.records,
+                CLIPPY,
+                snapshot.standards.get("rust/clippy.toml", ""),
+            )
         ).disallowed_types
         if language == "rust"
         else ()
     )
     slop = (
-        slop_definitions(slop_rule_files(standards, exceptions), inputs.texts)
+        slop_definitions(
+            slop_rule_files(standards, exceptions), inputs.texts, inputs.records
+        )
         if language == "python"
         else ()
     )

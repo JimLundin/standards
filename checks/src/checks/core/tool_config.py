@@ -8,9 +8,9 @@ from urllib.parse import quote
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import typescript_entry, typescript_layers
-from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.exceptions import (
     EXCEPTIONS,
+    EXCEPTIONS_FILE,
     FLAKY,
     MUTATION,
     UNUSED,
@@ -21,25 +21,39 @@ from checks.core.exceptions import (
     named,
     oxlint_rule,
 )
-from checks.core.package_json import load_package_json
-from checks.core.pyproject import load_pyproject
+from checks.core.package_json import (
+    PACKAGE_MANIFEST,
+    load_package_json,
+    manifest_document,
+)
+from checks.core.pyproject import PYPROJECT, load_pyproject
 from checks.core.python_source import stale_lines
+from checks.core.schema import JsonValue
 from checks.core.sides import SIDES, collected, side_of, tests_of
 from checks.core.stale import Finding as ExceptionFinding
 from checks.core.stale import stale_issues
-from checks.core.typescript_measure import entries, records
+from checks.core.typescript_measure import entries, records, wanted
 from checks.core.values import (
+    Document,
     Inputs,
+    InvalidInputError,
+    Malformed,
     Outcome,
     Request,
+    Schema,
+    Wanted,
     absolute,
+    accepted,
+    decoded,
     listing,
     matches,
     normalized,
     operands,
     option,
     posix,
+    recorded,
     required,
+    sought,
     summarized,
     text,
 )
@@ -81,9 +95,17 @@ class RuffFinding(TypedDict):
     filename: str
 
 
-def ruff_stale_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+RUFF_FINDINGS: Schema[list[RuffFinding]] = Schema("list[RuffFinding]")
+
+
+def ruff_stale_request(arguments: Sequence[str], inputs: Inputs) -> Request:
     files, *_ = arguments
-    return Request(FrozenList((EXCEPTIONS, files)), stdin=True)
+    return Request(
+        FrozenList((EXCEPTIONS, files)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+        wanted=FrozenList((Wanted(RUFF_FINDINGS, inputs.stdin),)),
+    )
 
 
 def ruff_path(path: str, cwd: str) -> str:
@@ -96,7 +118,7 @@ def ruff_stale(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         ruff_path(path, inputs.cwd)
         for path in required(inputs.texts, listing_path).splitlines()
     )
-    found = decode_json(inputs.stdin, list[RuffFinding])
+    found = accepted(inputs.records, RUFF_FINDINGS, inputs.stdin)
     invalid = FrozenOrderedSet(
         ruff_path(item.get("filename"), inputs.cwd)
         for item in found
@@ -123,14 +145,26 @@ def ruff_stale(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     return summarized(stale) if stale else Outcome()
 
 
-def named_config(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def basedpyright_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     path, *_ = arguments
-    return Request(FrozenList((path,)))
+    return Request(
+        FrozenList((path,)), documents=FrozenList((Document(path, PYPROJECT),))
+    )
+
+
+def installed_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+    path, *_ = arguments
+    return Request(
+        FrozenList((path,)), documents=FrozenList((manifest_document(path),))
+    )
 
 
 def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     path, *extra_paths = arguments
-    project = load_pyproject(required(inputs.texts, path), path=path)
+    project = load_pyproject(
+        decoded(inputs.records, PYPROJECT, required(inputs.texts, path)),
+        path=path,
+    )
     config = project.tool.basedpyright
     if config is None:
         message = f"{path}: missing tool.basedpyright"
@@ -140,7 +174,9 @@ def basedpyright_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
 
 def installed_version(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     (path,) = arguments
-    manifest = load_package_json(required(inputs.texts, path))
+    manifest = load_package_json(
+        decoded(inputs.records, PACKAGE_MANIFEST, required(inputs.texts, path))
+    )
     match manifest:
         case {"version": version}:
             return listing((version,))
@@ -247,11 +283,16 @@ def oxlint_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         if audit
         else exceptions_in(inputs)
     )
-    placed = typescript_layers.placed(files, inputs.texts)
+    placed = typescript_layers.placed(files, inputs)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
     mounts = typescript_entry.mounts(
-        entries(records(text(inputs.texts, option(arguments, "--mounts="))))
+        entries(
+            records(
+                text(inputs.texts, option(arguments, "--mounts=")),
+                inputs.records,
+            )
+        )
     )
     overrides = typescript_layers.ui_hooks(placed.placements) + "".join(
         oxlint_override(entry) for entry in exceptions.entries
@@ -297,15 +338,19 @@ def mutant_metadata(path: str) -> str:
     return f"mutants/{path}.meta"
 
 
+MUTMUT_METADATA: Schema[MutmutMetadata] = Schema("MutmutMetadata")
+
+
 def filter_mutmut_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
     report = option(arguments, "--run-log=")
+    metadata = FrozenList(map(mutant_metadata, operands(arguments)))
     return Request(
-        FrozenList((
-            EXCEPTIONS,
-            *filter(None, (report,)),
-            *map(mutant_metadata, operands(arguments)),
-        )),
+        FrozenList((EXCEPTIONS, *filter(None, (report,)), *metadata)),
         stdin=True,
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *(Document(path, MUTMUT_METADATA) for path in metadata),
+        )),
     )
 
 
@@ -333,7 +378,7 @@ def filter_mutmut(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     exceptions = exceptions_in(inputs)
     paths = operands(arguments)
     metadata = FrozenOrderedDict(
-        (path, decode_json(data, MutmutMetadata).exit_code_by_key)
+        (path, accepted(inputs.records, MUTMUT_METADATA, data).exit_code_by_key)
         for path in paths
         if (data := inputs.texts.get(mutant_metadata(path))) is not None
     )
@@ -598,7 +643,11 @@ def filter_vulture_request(arguments: Sequence[str], inputs: Inputs) -> Request:
         if collected(path := posix(file))
         or any(matches(path, entry.path) for entry in entries)
     )
-    return Request(FrozenList((EXCEPTIONS, *covered)), stdin=True)
+    return Request(
+        FrozenList((EXCEPTIONS, *covered)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+    )
 
 
 StrykerThresholds = TypedDict(
@@ -623,18 +672,17 @@ class StrykerConfig:
     threshold: int | float | None
 
 
+STRYKER_FIELDS: Schema[StrykerFields] = Schema("StrykerFields")
+
+
 def stryker_config_of(
-    text: str | None, *, path: str = "stryker.config.json"
+    document: StrykerFields | Malformed | None,
+    *,
+    path: str = "stryker.config.json",
 ) -> StrykerConfig:
-    try:
-        fields = (
-            decode_json(text, StrykerFields)
-            if text is not None
-            else StrykerFields()
-        )
-    except DecodeError as error:
-        detail = f"{path}: {error}"
-        raise DecodeError(detail) from None
+    if isinstance(document, Malformed):
+        raise InvalidInputError(document.message, path)
+    fields = document if document is not None else StrykerFields()
     thresholds = fields.get("thresholds", {})
     return StrykerConfig(
         fields,
@@ -648,7 +696,7 @@ def mutation_exclusions(
     inputs: Inputs, layer_map: str | None, *, audit: bool = False
 ) -> FrozenList[str]:
     outer_files = (
-        typescript_layers.outer_files(text(inputs.texts, layer_map), layer_map)
+        typescript_layers.outer_files(inputs, layer_map)
         if layer_map is not None
         else ()
     )
@@ -661,7 +709,9 @@ def stryker_mutate(arguments: Sequence[str], inputs: Inputs) -> Outcome:
     excepted = mutation_exclusions(inputs, next(iter(maps), None))
     if not excepted:
         return Outcome()
-    config = stryker_config_of(inputs.texts.get(path), path=path)
+    config = stryker_config_of(
+        recorded(inputs, STRYKER_FIELDS, path), path=path
+    )
     return listing((",".join((*config.mutate, *excepted)),))
 
 
@@ -733,7 +783,9 @@ def stryker_config(arguments: Sequence[str], inputs: Inputs) -> Outcome:
         return stryker_wrapper(path, excluded, vitest_config, inputs.cwd)
     if not vitest_config or not path.endswith(".json"):
         return Outcome()
-    config = stryker_config_of(inputs.texts.get(path), path=path)
+    config = stryker_config_of(
+        recorded(inputs, STRYKER_FIELDS, path), path=path
+    )
     if config.fields.get("testRunner") != "vitest":
         return Outcome()
     copy = {
@@ -760,30 +812,56 @@ def nextest_config(_: Sequence[str], inputs: Inputs) -> Outcome:
     )
 
 
+def stryker_request(
+    arguments: Sequence[str], inputs: Inputs, config: str, maps: Sequence[str]
+) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS, *operands(arguments))),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            Document(config, STRYKER_FIELDS),
+        )),
+        wanted=FrozenList(
+            sought(inputs, typescript_layers.LAYER_MAP, layer_map)
+            for layer_map in maps[:1]
+        ),
+    )
+
+
+def stryker_mutate_request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    path, *maps = arguments
+    return stryker_request(arguments, inputs, path, maps)
+
+
+def stryker_config_request(arguments: Sequence[str], inputs: Inputs) -> Request:
+    path, _, *maps = operands(arguments)
+    return stryker_request(arguments, inputs, path, maps)
+
+
 def exceptions_only(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)))
+    return Request(
+        FrozenList((EXCEPTIONS,)), documents=FrozenList((EXCEPTIONS_FILE,))
+    )
 
 
-def oxlint_request(arguments: Sequence[str], _inputs: Inputs) -> Request:
+def oxlint_request(arguments: Sequence[str], inputs: Inputs) -> Request:
     files = operands(arguments)
     _, *sources = files or ("",)
     measured = option(arguments, "--mounts=")
+    manifests = typescript_layers.manifests(sources)
     return Request(
         FrozenList((
             EXCEPTIONS,
             *((measured,) if measured else ()),
-            *typescript_layers.manifests(sources),
+            *manifests,
             *sources,
-        ))
+        )),
+        documents=FrozenList((
+            EXCEPTIONS_FILE,
+            *map(manifest_document, manifests),
+        )),
+        wanted=wanted(text(inputs.texts, measured)),
     )
-
-
-def with_named(arguments: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS, *operands(arguments))))
-
-
-def with_stdin(_: Sequence[str], _inputs: Inputs) -> Request:
-    return Request(FrozenList((EXCEPTIONS,)), stdin=True)
 
 
 type Step[T] = Callable[[Sequence[str], Inputs], T]
@@ -792,14 +870,14 @@ COMMANDS: FrozenOrderedDict[str, tuple[Step[Request], Step[Outcome]]] = (
     FrozenOrderedDict({
         "ruff-config": (exceptions_only, ruff_config),
         "ruff-stale": (ruff_stale_request, ruff_stale),
-        "basedpyright-config": (named_config, basedpyright_config),
-        "installed-version": (named_config, installed_version),
+        "basedpyright-config": (basedpyright_request, basedpyright_config),
+        "installed-version": (installed_request, installed_version),
         "globs": (exceptions_only, globs),
         "oxlint-config": (oxlint_request, oxlint_config),
         "filter-mutmut": (filter_mutmut_request, filter_mutmut),
         "filter-vulture": (filter_vulture_request, filter_vulture),
-        "stryker-mutate": (with_named, stryker_mutate),
-        "stryker-config": (with_named, stryker_config),
+        "stryker-mutate": (stryker_mutate_request, stryker_mutate),
+        "stryker-config": (stryker_config_request, stryker_config),
         "nextest-config": (exceptions_only, nextest_config),
     })
 )

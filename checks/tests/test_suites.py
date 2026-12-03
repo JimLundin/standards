@@ -3,8 +3,9 @@ lazy from collections.abc import Sequence
 import pytest
 from ordered.types import FrozenList
 
-from checks.core.suites import Suite, Suites, Trigger, active
+from checks.core.suites import Suite, SuiteDocument, Suites, Trigger, active
 from checks.core.suites import load as load_suites
+from checks.decoder import decode_toml
 from tests.helpers import assert_lines_name_the_fix
 
 PACKAGES = ("proto", "client", "app")
@@ -41,7 +42,8 @@ def load(
     packages: Sequence[str],
     pinned: Sequence[str] = (),
 ) -> Suites:
-    loaded = load_suites(text, language, packages, pinned)
+    document = decode_toml(text, SuiteDocument) if text is not None else None
+    loaded = load_suites(document, language, packages, pinned)
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
@@ -208,7 +210,10 @@ def test_every_problem_of_a_suite_is_reported() -> None:
         "checks.toml: suite 3 when 2 names no workspace package `ghost`; fix: name a package of the workspace, or remove `ghost`",
         "checks.toml: suite 3 when 2 names no workspace package `spirit`; fix: name a package of the workspace, or remove `spirit`",
     )
-    rust_only = '[[suite]]\nname = "a"\ncommand = "b"\n[[suite.when]]\ntier = "x"\npaths = "p"\npackages = ["proto"]\n'
+    rust_only = (
+        '[[suite]]\nname = "a"\ncommand = "b"\n[[suite.when]]\ntier = "x"\n'
+        'paths = "p"\npackages = ["proto"]\n'
+    )
     assert load(rust_only, "python", ()).problems == (
         "checks.toml: suite 1 when 1 has no valid tier; fix: set `tier` to `commit` or `step` or `release`",
         'checks.toml: suite 1 when 1 paths must be a list of strings; fix: write it as a list of non-empty strings, such as `paths = ["x"]`',

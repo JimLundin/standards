@@ -4,10 +4,22 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-from checks.core.decoding import decode_json
-from checks.core.exceptions import Exceptions, exceptions_in
+from checks.core.exceptions import (
+    EXCEPTIONS,
+    EXCEPTIONS_FILE,
+    Exceptions,
+    exceptions_in,
+)
 from checks.core.stale import Finding, stale_issues
-from checks.core.values import Inputs, Outcome, summarized
+from checks.core.values import (
+    Inputs,
+    Outcome,
+    Request,
+    Schema,
+    Wanted,
+    accepted,
+    summarized,
+)
 
 SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
 
@@ -21,8 +33,7 @@ class ActionlintError:
     kind: str
 
 
-def error_of(line: str) -> ActionlintError:
-    return decode_json(line, ActionlintError)
+ACTIONLINT_ERROR: Schema[ActionlintError] = Schema("ActionlintError")
 
 
 def rule_of(error: ActionlintError) -> str:
@@ -43,8 +54,9 @@ def reported(error: ActionlintError) -> str:
     )
 
 
-def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
-    errors = FrozenList(map(error_of, lines))
+def uncovered(
+    errors: Sequence[ActionlintError], exceptions: Exceptions
+) -> FrozenList[str]:
     raw = FrozenList(
         Finding(error.filepath, rule_of(error)) for error in errors
     )
@@ -63,10 +75,24 @@ def uncovered(lines: Sequence[str], exceptions: Exceptions) -> FrozenList[str]:
     ) + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
 
 
-def run(_: Sequence[str], inputs: Inputs) -> Outcome:
-    return summarized(
-        uncovered(
-            FrozenList(line for line in inputs.stdin.splitlines() if line),
-            exceptions_in(inputs),
-        )
+def reports(stdin: str) -> FrozenList[str]:
+    return FrozenList(line for line in stdin.splitlines() if line)
+
+
+def request(_: Sequence[str], inputs: Inputs) -> Request:
+    return Request(
+        FrozenList((EXCEPTIONS,)),
+        stdin=True,
+        documents=FrozenList((EXCEPTIONS_FILE,)),
+        wanted=FrozenList(
+            Wanted(ACTIONLINT_ERROR, line) for line in reports(inputs.stdin)
+        ),
     )
+
+
+def run(_: Sequence[str], inputs: Inputs) -> Outcome:
+    errors = FrozenList(
+        accepted(inputs.records, ACTIONLINT_ERROR, line)
+        for line in reports(inputs.stdin)
+    )
+    return summarized(uncovered(errors, exceptions_in(inputs)))

@@ -1,10 +1,24 @@
-from checks.core.clippy import clippy_config
-from checks.core.comments import rust_source
-from checks.core.policy import run
-from checks.core.rust_syntax import type_issues
-from tests.helpers import entry, inputs
+lazy from collections.abc import Sequence
 
-BANS = clippy_config(
+from checks.core.clippy import CLIPPY, ClippyConfig, clippy_config
+from checks.core.comments import rust_source
+from checks.core.policy import request
+from checks.core.policy import run as execute
+from checks.core.rust_syntax import type_issues
+from checks.core.values import accepted
+from tests.helpers import entry, inputs, known, ran
+lazy from checks.core.values import Inputs, Outcome
+
+
+def clippy_of(text: str) -> ClippyConfig:
+    return clippy_config(accepted(known(CLIPPY, text), CLIPPY, text))
+
+
+def run(arguments: Sequence[str], given: Inputs) -> Outcome:
+    return ran(request, execute, arguments, given)
+
+
+BANS = clippy_of(
     'disallowed-types = [{ path = "serde_json::Value", reason = "fix: use a declared type" }]'
 ).disallowed_types
 
