@@ -1,0 +1,213 @@
+name: Gate
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Run the release tier after commit and step
+        type: boolean
+        required: true
+      push-passes:
+        description: Push the recorded passes to origin's refs/notes/checks at the end of the job
+        type: boolean
+        required: true
+
+jobs:
+  part:
+    name: ${{ matrix.language }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            part: checks
+            rust: true
+            node: true
+          - language: python
+            part: python/ordered
+          - language: rust
+            part: rust/measure
+            rust: true
+          - language: typescript
+            part: typescript
+            node: true
+          - language: typescript
+            part: typescript/oxlint-plugins
+            node: true
+          - language: typescript
+            part: typescript/measure
+            node: true
+          - language: python
+            part: .
+            only: workflows,doc-links,glossary,mode
+            node: true
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      LANGUAGE: ${{ matrix.language }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
+
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
+
+      - if: matrix.rust
+        working-directory: rust
+        run: rustup toolchain install
+
+      - if: matrix.rust
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: >-
+            cargo-nextest@${{ steps.pins.outputs.NEXTEST }},
+            sccache@${{ steps.pins.outputs.SCCACHE }},
+            cargo-mutants@${{ steps.pins.outputs.CARGO_MUTANTS }},
+            cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
+          fallback: none
+
+      - if: matrix.part == 'rust/measure'
+        uses: ./.github/actions/rust-target-cache
+        with:
+          mode: restore
+          directory: rust/measure
+
+      - if: matrix.rust
+        working-directory: rust/measure
+        run: cargo install --locked --path .
+
+      - if: matrix.node || inputs.release
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.pins.outputs.NODE }}
+          package-manager-cache: false
+
+      - if: matrix.node
+        run: |
+          npm ci --prefix typescript/oxlint-plugins
+          npm ci --prefix typescript/measure
+          npm install -g ./typescript/measure
+
+      - if: inputs.release
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - if: inputs.release
+        env:
+          SCC: ${{ steps.pins.outputs.SCC }}
+        run: |
+          go install "github.com/boyter/scc/v4@v$SCC"
+          go env GOPATH | sed 's|$|/bin|' >> "$GITHUB_PATH"
+
+      - if: matrix.only
+        env:
+          ONLY: ${{ matrix.only }}
+        run: >-
+          uv run --frozen -q --project checks python -I -m checks
+          gate "$LANGUAGE" step "--checks=$ONLY" "$PART"
+
+      - id: commit
+        if: ${{ !matrix.only }}
+        uses: ./.github/actions/verify-tier
+        with:
+          directory: .
+          commit: ${{ github.sha }}
+          language: ${{ matrix.language }}
+          tier: commit
+          project: ${{ matrix.part }}
+
+      - if: steps.commit.outputs.missing == 'true'
+        env:
+          CHECKS: ${{ steps.commit.outputs.checks }}
+          SUITES: ${{ steps.commit.outputs.suites }}
+        run: >-
+          uv run --frozen -q --project checks python -I -m checks
+          gate "$LANGUAGE" commit "--checks=$CHECKS" "--suites=$SUITES" "$PART"
+
+      - id: step
+        if: ${{ !matrix.only }}
+        uses: ./.github/actions/verify-tier
+        with:
+          directory: .
+          commit: ${{ github.sha }}
+          language: ${{ matrix.language }}
+          tier: step
+          project: ${{ matrix.part }}
+
+      - if: steps.step.outputs.missing == 'true'
+        env:
+          CHECKS: ${{ steps.step.outputs.checks }}
+          SUITES: ${{ steps.step.outputs.suites }}
+        run: >-
+          uv run --frozen -q --project checks python -I -m checks
+          gate "$LANGUAGE" step "--checks=$CHECKS" "--suites=$SUITES" "$PART"
+
+      - id: release
+        if: ${{ inputs.release && !matrix.only }}
+        uses: ./.github/actions/verify-tier
+        with:
+          directory: .
+          commit: ${{ github.sha }}
+          language: ${{ matrix.language }}
+          tier: release
+          project: ${{ matrix.part }}
+
+      - if: steps.release.outputs.missing == 'true'
+        env:
+          CHECKS: ${{ steps.release.outputs.checks }}
+          SUITES: ${{ steps.release.outputs.suites }}
+        run: >-
+          uv run --frozen -q --project checks python -I -m checks
+          gate "$LANGUAGE" release "--checks=$CHECKS" "--suites=$SUITES" "$PART"
+
+      - if: ${{ !matrix.only }}
+        uses: ./.github/actions/verify-tier
+        with:
+          directory: .
+          commit: ${{ github.sha }}
+          language: ${{ matrix.language }}
+          tier: ${{ inputs.release && 'release' || 'step' }}
+          project: ${{ matrix.part }}
+          require-passes: "true"
+
+      - if: matrix.part == 'rust/measure'
+        uses: ./.github/actions/rust-target-cache
+        with:
+          mode: save
+          directory: rust/measure
+
+      - if: ${{ !cancelled() && inputs.push-passes }}
+        env:
+          TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: "4"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+          GIT_CONFIG_KEY_1: user.name
+          GIT_CONFIG_VALUE_1: standards
+          GIT_CONFIG_KEY_2: user.email
+          GIT_CONFIG_VALUE_2: checks@standards.invalid
+          GIT_CONFIG_KEY_3: http.https://github.com/.extraheader
+        run: |
+          git rev-parse -q --verify refs/notes/checks >/dev/null || exit 0
+          GIT_CONFIG_VALUE_3="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_3
+          for _ in 1 2 3; do
+            git push origin refs/notes/checks && exit 0
+            git fetch origin +refs/notes/checks:refs/notes/origin/checks
+            git notes --ref=refs/notes/checks merge -q -s cat_sort_uniq refs/notes/origin/checks
+          done
+          exit 1

@@ -1,8 +1,10 @@
-from checks.core.clippy import clippy_config
-from checks.core.comments import rust_source
-from checks.core.policy import run
-from checks.core.rust_syntax import type_issues
-from tests.helpers import entry, inputs
+from ordered import FrozenList
+
+from checks.base.comments import rust_source
+from checks.rules.repository.policy import Policy, run
+from checks.rules.rust.clippy import clippy_config
+from checks.rules.rust.rust_syntax import type_issues
+from tests.helpers import entry
 
 BANS = clippy_config(
     'disallowed-types = [{ path = "serde_json::Value", reason = "fix: use a declared type" }]'
@@ -35,13 +37,13 @@ fn packet() {
 def test_required_external_value_has_a_file_scoped_exception() -> None:
     source = "fn packet() { let _ = serde_json::Value::Null; }"
     result = run(
-        ("rust", "/std", "vendor.rs", "internal.rs"),
-        inputs({
+        Policy("rust", "/std", FrozenList(("vendor.rs", "internal.rs"))),
+        {
             "vendor.rs": source,
             "internal.rs": source,
             "exceptions.toml": entry("vendor.rs", "record-format"),
             "/std/rust/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
-        }),
+        },
     )
     assert result.status == 1
     diagnostic, summary = result.lines

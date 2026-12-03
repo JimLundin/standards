@@ -1,5 +1,5 @@
-from checks.core.exceptions import load
-from checks.core.stale import Finding, stale_issues
+from checks.base.exceptions import load
+from checks.base.stale import Finding, stale_issues
 from tests.helpers import entry
 
 

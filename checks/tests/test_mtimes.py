@@ -3,10 +3,11 @@ lazy from pathlib import Path
 import pytest
 from ordered import FrozenList
 
-from checks import mtimes
-from checks.core.values import Outcome
-from checks.git import git as run_git
-from tests.helpers import assert_names_the_fix
+from checks.cli import commanded_by
+from checks.rules.rust import target_cache
+from checks.runtime import mtimes
+from checks.runtime.git import git as run_git
+from checks.runtime.mtimes import Told
 
 SOURCES = ("Cargo.toml", "Cargo.lock", "core/src/lib.rs", "shell/src/main.rs")
 
@@ -45,7 +46,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def built(project: Path, commit: str) -> None:
-    write(project, f"target/{mtimes.BUILT_FROM}", f"{commit}\n")
+    write(project, f"target/{target_cache.BUILT_FROM}", f"{commit}\n")
 
 
 def mtime(project: Path, path: str) -> int:
@@ -56,8 +57,8 @@ def head(project: Path) -> str:
     return git(project, "rev-parse", "HEAD").strip()
 
 
-def restored(project: Path) -> Outcome:
-    return mtimes.run(("restore", "target"), str(project))
+def restored(project: Path) -> Told:
+    return mtimes.restore(str(project), "target")
 
 
 def test_only_the_files_changed_since_the_build_are_newer(
@@ -69,16 +70,16 @@ def test_only_the_files_changed_since_the_build_are_newer(
     outcome = restored(project)
     assert outcome.status == 0
     assert outcome.lines[1:] == ("core/src/lib.rs",)
-    assert mtime(project, "shell/src/main.rs") == mtimes.SETTLED
-    assert mtime(project, "Cargo.toml") == mtimes.SETTLED
-    assert mtime(project, "core/src/lib.rs") > mtimes.SETTLED
+    assert mtime(project, "shell/src/main.rs") == target_cache.SETTLED
+    assert mtime(project, "Cargo.toml") == target_cache.SETTLED
+    assert mtime(project, "core/src/lib.rs") > target_cache.SETTLED
 
 
 def test_an_uncommitted_edit_counts_as_changed(project: Path) -> None:
     built(project, head(project))
     write(project, "shell/src/main.rs", "edited\n")
     assert restored(project).lines[1:] == ("shell/src/main.rs",)
-    assert mtime(project, "shell/src/main.rs") > mtimes.SETTLED
+    assert mtime(project, "shell/src/main.rs") > target_cache.SETTLED
 
 
 def test_a_deleted_source_is_listed_and_skipped(project: Path) -> None:
@@ -87,13 +88,19 @@ def test_a_deleted_source_is_listed_and_skipped(project: Path) -> None:
     _ = commit(project, "second")
     outcome = restored(project)
     assert outcome.lines[1:] == ("shell/src/main.rs",)
-    assert mtime(project, "core/src/lib.rs") == mtimes.SETTLED
+    assert mtime(project, "core/src/lib.rs") == target_cache.SETTLED
 
 
-def test_the_default_target_is_target(project: Path) -> None:
+def test_the_command_restores_the_default_target(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     built(project, head(project))
-    assert mtimes.run(("restore",), str(project)).lines == (
-        f"mtimes: reusing target built from {head(project)}, 0 files changed",
+    monkeypatch.chdir(project)
+    assert commanded_by(("mtimes", "restore")) == 0
+    assert capsys.readouterr().out == (
+        f"mtimes: reusing target built from {head(project)}, 0 files changed\n"
     )
 
 
@@ -116,10 +123,10 @@ def test_a_changed_build_config_falls_back_to_a_full_build(
     write(project, path, "changed\n")
     _ = commit(project, "second")
     outcome = restored(project)
-    assert outcome == Outcome(
+    assert outcome == Told(
         FrozenList((f"mtimes: full build: {path} changed since {first}",))
     )
-    assert mtime(project, "core/src/lib.rs") > mtimes.SETTLED
+    assert mtime(project, "core/src/lib.rs") > target_cache.SETTLED
 
 
 def test_a_missing_target_or_stamp_falls_back_to_a_full_build(
@@ -132,7 +139,7 @@ def test_a_missing_target_or_stamp_falls_back_to_a_full_build(
     assert restored(project).lines == (
         "mtimes: full build: target/.built-from holds no commit",
     )
-    assert mtime(project, "core/src/lib.rs") > mtimes.SETTLED
+    assert mtime(project, "core/src/lib.rs") > target_cache.SETTLED
 
 
 def test_an_unknown_commit_falls_back_to_a_full_build(project: Path) -> None:
@@ -155,30 +162,37 @@ def test_a_shallow_checkout_fetches_the_built_commit(
     _ = git(tmp_path, "clone", "-q", "--depth=1", project.as_uri(), "shallow")
     _ = git(project, "config", "uploadpack.allowAnySHA1InWant", "true")
     built(shallow, first)
-    outcome = mtimes.run(("restore", "target"), str(shallow))
+    outcome = mtimes.restore(str(shallow), "target")
     assert outcome.lines[1:] == ("core/src/lib.rs",)
 
 
 def test_record_writes_the_head_commit(project: Path) -> None:
     (project / "target").mkdir()
-    outcome = mtimes.run(("record", "target"), str(project))
-    stamp = str(project / "target" / mtimes.BUILT_FROM)
-    assert outcome.status == 0
-    assert dict(outcome.writes) == {stamp: f"{head(project)}\n"}
+    outcome = mtimes.record(str(project), "target")
+    stamp = project / "target" / target_cache.BUILT_FROM
+    assert outcome == Told(
+        FrozenList((f"mtimes: target built from {head(project)}",))
+    )
+    assert stamp.read_text(encoding="utf-8") == f"{head(project)}\n"
 
 
-def test_record_without_a_target_fails(project: Path) -> None:
-    outcome = mtimes.run(("record", "target"), str(project))
-    assert outcome == Outcome(
-        FrozenList(("mtimes: no target or no commit to record",)), 1
+def test_record_without_a_target_fails(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(project)
+    assert commanded_by(("mtimes", "record")) == 1
+    assert capsys.readouterr().out == (
+        "mtimes: no target or no commit to record\n"
     )
 
 
-def test_an_unknown_command_names_the_fix(project: Path) -> None:
-    outcome = mtimes.run(("save",), str(project))
-    assert outcome.status == 2
-    (line,) = outcome.lines
-    assert_names_the_fix(line)
+@pytest.mark.usefixtures("project")
+def test_an_unknown_command_is_refused() -> None:
+    with pytest.raises(SystemExit) as refused:
+        _ = commanded_by(("mtimes", "save"))
+    assert refused.value.code == 2
 
 
 def test_a_workspace_below_the_repository_root_dates_its_changes(
@@ -190,10 +204,10 @@ def test_a_workspace_below_the_repository_root_dates_its_changes(
     write(project, "rust/target/.built-from", f"{first}\n")
     write(project, "rust/src/lib.rs", "changed\n")
     _ = commit(project, "second")
-    outcome = mtimes.run(("restore", "target"), str(project / "rust"))
+    outcome = mtimes.restore(str(project / "rust"), "target")
     assert outcome.lines[1:] == ("rust/src/lib.rs",)
-    assert mtime(project, "rust/src/lib.rs") > mtimes.SETTLED
-    assert mtime(project, "core/src/lib.rs") == mtimes.SETTLED
+    assert mtime(project, "rust/src/lib.rs") > target_cache.SETTLED
+    assert mtime(project, "core/src/lib.rs") == target_cache.SETTLED
 
 
 def test_a_config_change_above_the_workspace_falls_back_to_a_full_build(
@@ -204,7 +218,7 @@ def test_a_config_change_above_the_workspace_falls_back_to_a_full_build(
     write(project, "rust/target/.built-from", f"{first}\n")
     write(project, ".cargo/config.toml", "changed\n")
     _ = commit(project, "second")
-    outcome = mtimes.run(("restore", "target"), str(project / "rust"))
+    outcome = mtimes.restore(str(project / "rust"), "target")
     assert outcome.lines == (
         f"mtimes: full build: .cargo/config.toml changed since {first}",
     )
@@ -215,4 +229,4 @@ def test_a_symlink_is_dated_without_following_it(project: Path) -> None:
     first = commit(project, "link")
     built(project, first)
     assert restored(project).status == 0
-    assert int((project / "link").lstat().st_mtime) == mtimes.SETTLED
+    assert int((project / "link").lstat().st_mtime) == target_cache.SETTLED

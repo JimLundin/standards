@@ -1,6 +1,6 @@
 import pytest
 
-from checks.core.decoding import decode_jsonc
+from checks.base.decoding import decode_jsonc
 
 
 def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:

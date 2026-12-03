@@ -3,9 +3,9 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered import FrozenList
 
-from checks.core.policy import run
-from checks.core.values import required
-from tests.helpers import entry, inputs, lines
+from checks.base.values import required
+from checks.rules.repository.policy import Policy, run
+from tests.helpers import entry, lines
 
 STD = "C:/standards"
 RESHAPE = (
@@ -17,7 +17,7 @@ RESHAPE = (
 
 def checked(language: str, texts: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(path for path in texts if path != "exceptions.toml")
-    found = run((language, STD, *files), inputs(texts))
+    found = run(Policy(language, STD, files), texts)
     return lines(found)
 
 

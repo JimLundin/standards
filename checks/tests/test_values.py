@@ -5,17 +5,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import (
-    Inputs,
+from checks.base.values import (
     Outcome,
-    Request,
     absolute,
     matches,
     normalized,
-    operands,
-    option,
-    options,
     posix,
+    relative,
+    stamped_status,
     summarized,
     text,
 )
@@ -24,8 +21,6 @@ segments = st.lists(st.sampled_from(("a", "b", ".", "..", "")), max_size=6)
 
 
 def test_defaults_are_empty() -> None:
-    assert Inputs() == Inputs(FrozenOrderedDict(), "", "")
-    assert Request() == Request(FrozenList(), stdin=False)
     assert Outcome() == Outcome(FrozenList(), 0, FrozenOrderedDict())
 
 
@@ -77,16 +72,6 @@ def test_summarized() -> None:
     )
 
 
-def test_options_and_operands_split_arguments() -> None:
-    arguments = ("--skip=a", "x", "--skip=b", "--other", "y")
-    assert options(arguments, "--skip=") == ("a", "b")
-    assert operands(arguments) == ("x", "y")
-    assert isinstance(options(arguments, "--skip="), FrozenList)
-    assert isinstance(operands(arguments), FrozenList)
-    assert option(arguments, "--skip=") == "a"
-    assert not option(arguments, "--none=")
-
-
 def test_text_of_a_file_not_read_is_empty() -> None:
     assert text({"a": "x"}, "a") == "x"
     assert not text({"a": "x"}, "b")
@@ -95,3 +80,40 @@ def test_text_of_a_file_not_read_is_empty() -> None:
 def test_normalized_keeps_leading_parents() -> None:
     assert normalized("../../a") == "../../a"
     assert normalized("a/../../../b") == "../../b"
+
+
+@pytest.mark.parametrize(
+    ("path", "found"),
+    [
+        ("/work/app/a.py", "app/a.py"),
+        ("app/./b/../a.py", "app/a.py"),
+        ("C:\\work\\a.py", "C:/work/a.py"),
+        ("/elsewhere/a.py", "/elsewhere/a.py"),
+    ],
+)
+def test_a_path_is_made_relative_to_its_directory(
+    path: str, found: str
+) -> None:
+    assert relative(path, "/work/") == found
+
+
+@pytest.mark.parametrize(
+    ("stamp", "status"),
+    [
+        ("3\nproject\nstandards\n", 3),
+        ("0\nproject\nstandards", 0),
+        ("3\nproject\nother\n", None),
+        ("3\nproject\n", None),
+        ("3\nproject\nstandards\nmore\n", None),
+        ("", None),
+    ],
+)
+def test_a_stamp_gives_its_status_only_for_the_trees_it_measured(
+    stamp: str, status: int | None
+) -> None:
+    assert stamped_status(stamp, ("project", "standards")) == status
+
+
+def test_an_empty_stamp_has_no_status_even_for_no_trees() -> None:
+    assert stamped_status("", ()) is None
+    assert stamped_status("4\n", ()) == 4

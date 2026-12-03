@@ -1,3 +1,3 @@
-from checks.shell import main
+from checks.cli import main
 
 raise SystemExit(main())

@@ -2,12 +2,12 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.decoding import DecodeError
-from checks.core.slop import request, run
-from checks.core.values import Inputs, Outcome, Request
+from checks.base.decoding import DecodeError
+from checks.base.exceptions import load
+from checks.rules.python.slop import run
 from tests.helpers import entry
+lazy from checks.base.values import Outcome
 
 SENTINEL = "sentinel-fallback-function"
 GUARD = "isinstance-guard-raise"
@@ -42,16 +42,7 @@ def finding(
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
-    texts = FrozenOrderedDict(
-        {"exceptions.toml": exceptions} if exceptions is not None else {}
-    )
-    return run((), Inputs(texts, "".join(f"{f}\n" for f in findings)))
-
-
-def test_request_reads_the_exceptions_and_the_findings_on_stdin() -> None:
-    assert request((), Inputs()) == Request(
-        FrozenList(("exceptions.toml",)), stdin=True
-    )
+    return run("".join(f"{f}\n" for f in findings), (), load(exceptions))
 
 
 def test_a_rule_below_its_file_count_passes() -> None:
@@ -164,13 +155,11 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
 def test_a_slop_exception_needs_a_finding_at_the_file_threshold() -> None:
     path = "src/a.py"
     rule = f"slop:{SENTINEL}"
-    texts = FrozenOrderedDict({
-        "exceptions.toml": entry("src/*.py", rule) + entry(path, rule)
-    })
+    exceptions = load(entry("src/*.py", rule) + entry(path, rule))
     one = f"{finding(path, 2)}\n"
-    live = run((path,), Inputs(texts, f"{one}{finding(path, 9)}\n"))
+    live = run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
     assert live.status == 0
-    stale = run((path,), Inputs(texts, one))
+    stale = run(one, (path,), exceptions)
     assert stale.status == 1
     assert tuple(
         label
@@ -179,4 +168,4 @@ def test_a_slop_exception_needs_a_finding_at_the_file_threshold() -> None:
         f"exceptions.toml (src/*.py, {rule})",
         f"exceptions.toml ({path}, {rule})",
     )
-    assert run(("other.py",), Inputs(texts)).status == 0
+    assert run("", ("other.py",), exceptions).status == 0

@@ -1,6 +1,6 @@
 import sys
 
-from checks.process import pipe
+from checks.runtime.process import pipe
 
 PAYLOAD = b"first\nsecond\n"
 ECHOED = 0

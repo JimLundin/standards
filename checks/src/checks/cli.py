@@ -1,0 +1,315 @@
+import json
+import os
+import sys
+import tempfile
+import time
+from argparse import REMAINDER, ArgumentParser
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Literal
+lazy from collections.abc import Sequence
+
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.base.decoding import DecodeError, decode_json
+from checks.base.values import required
+from checks.gates import python, rust, typescript
+from checks.plan import verification
+from checks.plan.arguments import (
+    Flags,
+    arguments_of,
+    refused,
+    rejection,
+    selection_of,
+)
+from checks.plan.budget import CEILING_VARIABLE, ceiling_of
+from checks.plan.tools import due
+from checks.plan.verification import projected
+from checks.rules.rust.target_cache import TARGET
+from checks.rules.typescript.tsgolint import Overlay, compiler_scope, overlay
+from checks.runtime import process
+from checks.runtime.keying import Run
+from checks.runtime.mtimes import record, restore
+from checks.runtime.pins import (
+    RUNTIME,
+    python_folder,
+    read_pins,
+    standards,
+    unpinned,
+)
+from checks.runtime.revision import commit
+from checks.runtime.runner import Host
+from checks.runtime.runner import run as run_gate
+from checks.runtime.stream import answer
+lazy from checks.base.sides import Language
+lazy from checks.plan.arguments import Arguments
+lazy from checks.plan.declaration import Gate
+lazy from checks.plan.tools import Pins, Tool
+
+GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict({
+    "python": python.GATE,
+    "rust": rust.GATE,
+    "typescript": typescript.GATE,
+})
+
+
+def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, Path(path).read_bytes().decode().replace("\r\n", "\n"))
+        for path in paths
+        if Path(path).is_file()
+    )
+
+
+def overlaid(config: str, original: str) -> Overlay:
+    scope = compiler_scope(
+        os.environ.get("STANDARDS_COMPILER_FILES"),
+        os.environ.get("STANDARDS_COMPILER_RESOLVED"),
+    )
+    found = read(FrozenList((config, original, scope.included, scope.resolved)))
+    return Overlay(
+        merged_path=config,
+        merged=required(found, config),
+        original=required(found, original),
+        included=required(found, scope.included),
+        resolved=required(found, scope.resolved),
+        cwd=str(Path.cwd()),
+    )
+
+
+def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
+    try:
+        outcome = overlay(overlaid(config, original), sys.stdin.read())
+    except DecodeError as error:
+        _ = sys.stderr.write(f"{typescript.TSGOLINT}: {error}\n")
+        return 1
+    for payload in outcome.lines:
+        if status := process.pipe(payload.encode(), *command):
+            return status
+    return outcome.status
+
+
+GATE_USAGE = (
+    "checks gate {python,rust,typescript} [commit|step|release]"
+    " [--no-cache|--verify|--verify-plan|--affected|--plan]"
+    " [--checks=NAME,...]"
+    " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
+)
+
+
+def gate_parser() -> ArgumentParser:
+    parser = ArgumentParser(
+        prog="checks gate", usage=GATE_USAGE, allow_abbrev=False
+    )
+    _ = parser.add_argument(
+        "language", choices=("python", "rust", "typescript")
+    )
+    _ = parser.add_argument("words", nargs="*")
+    for flag in (
+        "--no-cache",
+        "--verify",
+        "--verify-plan",
+        "--affected",
+        "--plan",
+    ):
+        _ = parser.add_argument(flag, action="store_true")
+    _ = parser.add_argument("--checks", metavar="NAME,...")
+    _ = parser.add_argument("--suite", metavar="NAME")
+    _ = parser.add_argument("--suites", metavar="NAME,...")
+    _ = parser.add_argument("--duplication-base", metavar="REV")
+    return parser
+
+
+def based(parser: ArgumentParser, arguments: Arguments) -> Arguments:
+    base = arguments.duplication_base
+    if base is None:
+        return arguments
+    resolved = commit(arguments.project, base)
+    if resolved is None:
+        parser.error(
+            f"--duplication-base cannot resolve {base} to a git commit"
+        )
+    return replace(arguments, duplication_base=resolved)
+
+
+def gate_arguments(argv: Sequence[str]) -> Arguments:
+    parser = gate_parser()
+    parsed = vars(parser.parse_intermixed_args(argv))
+    flags = decode_json(json.dumps(parsed), Flags)
+    if message := rejection(flags):
+        parser.error(message)
+    arguments = arguments_of(flags)
+    folder = Path(arguments.project).is_dir()
+    if message := refused(arguments, os.environ, folder=folder):
+        parser.error(message)
+    return based(parser, arguments)
+
+
+def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
+    match arguments.language:
+        case "python":
+            declared = python.tools(home.as_posix())
+        case "rust":
+            declared = rust.tools(home.as_posix())
+        case "typescript":
+            declared = typescript.tools(home.as_posix())
+    return due(FrozenList((*RUNTIME, *declared)), arguments.tier)
+
+
+def told(text: str) -> None:
+    _ = sys.stdout.write(text)
+    _ = sys.stdout.flush()
+
+
+def host(pins: Pins) -> Host:
+    return Host(
+        environment=FrozenOrderedDict(os.environ),
+        python=python_folder(pins.python),
+        clock=time.monotonic,
+        present=process.present,
+        execute=process.logged,
+        write=told,
+        tell=sys.stderr.write,
+        ceiling=ceiling_of(os.environ.get(CEILING_VARIABLE)).seconds,
+    )
+
+
+def unlocked(arguments: Arguments, home: Path, pins: Pins) -> str | None:
+    if arguments.language != "typescript":
+        return None
+    return typescript.unlocked(home.as_posix(), pins.versions)
+
+
+def untried(arguments: Arguments, message: str) -> int:
+    _ = sys.stderr.write(f"{message}\n")
+    if arguments.mode == "verify-plan":
+        answer(told, projected((), (message,)))
+    return 2
+
+
+def gate(argv: Sequence[str]) -> int:
+    arguments = gate_arguments(argv)
+    home = standards()
+    try:
+        pins = read_pins(home)
+    except DecodeError as error:
+        _ = sys.stderr.write(f"checks gate: {error}\n")
+        return 2
+    os.environ.update(UV_PYTHON=pins.python)
+    os.chdir(arguments.project)
+    message = unpinned(gate_tools(arguments, home), pins, home) or unlocked(
+        arguments, home, pins
+    )
+    if message:
+        return untried(arguments, message)
+    started = Run(
+        gate=required(GATES, arguments.language),
+        selection=selection_of(arguments, os.environ),
+        project=str(Path.cwd()),
+        home=str(home),
+        pins=pins.versions,
+        logs=tempfile.mkdtemp(),
+        duplication_base=arguments.duplication_base,
+    )
+    return run_gate(started, host(pins))
+
+
+def launched(flags: Sequence[str]) -> int:
+    binary = os.environ.get(typescript.TSGOLINT_BINARY)
+    config = os.environ.get(typescript.MERGED_COMPILER)
+    if not binary or not config:
+        needed = (
+            f"{typescript.TSGOLINT_BINARY} and {typescript.MERGED_COMPILER}"
+        )
+        _ = sys.stderr.write(
+            f"{typescript.TSGOLINT}: run it through the TypeScript gate's lint, which sets {needed}\n"
+        )
+        return 2
+    return tsgolint(config, typescript.COMPILER, (binary, *flags))
+
+
+def parser() -> ArgumentParser:
+    parser = ArgumentParser(
+        prog="checks",
+        description="The standards' gates and the checks they run.",
+        allow_abbrev=False,
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    gate_command = commands.add_parser(
+        "gate",
+        help="run a language's gate on a project",
+        usage=GATE_USAGE,
+        add_help=False,
+    )
+    _ = gate_command.add_argument("given", nargs=REMAINDER)
+    plan = commands.add_parser(
+        "verify-plan",
+        help="github STATUS: write the plan on stdin as GitHub step outputs",
+    )
+    formats = plan.add_subparsers(dest="format", required=True)
+    github = formats.add_parser(
+        "github", help="write the plan as GitHub step outputs"
+    )
+    _ = github.add_argument(
+        "status", help="the exit status of the gate that printed the plan"
+    )
+    mtimes = commands.add_parser(
+        "mtimes",
+        help="restore|record [TARGET]: date a cached Rust target's sources",
+    )
+    _ = mtimes.add_argument("mode", choices=("restore", "record"))
+    _ = mtimes.add_argument("target", nargs="?", default=TARGET)
+    return parser
+
+
+def verify_plan(status: str) -> int:
+    try:
+        outcome = verification.github(status, sys.stdin.read())
+    except DecodeError as error:
+        _ = sys.stdout.write(f"verify-plan: {error}\n")
+        return 1
+    _ = sys.stdout.buffer.write(
+        "".join(f"{line}\n" for line in outcome.lines).encode()
+    )
+    return outcome.status
+
+
+def dated(mode: str, target: str) -> int:
+    done = restore(".", target) if mode == "restore" else record(".", target)
+    _ = sys.stdout.write("".join(f"{line}\n" for line in done.lines))
+    return done.status
+
+
+@dataclass(frozen=True, slots=True)
+class Commanded:
+    command: Literal["gate", "verify-plan", "mtimes"]
+    given: Sequence[str] = ()
+    status: str = ""
+    mode: str = ""
+    target: str = ""
+
+
+def dispatched(commanded: Commanded) -> int:
+    match commanded.command:
+        case "mtimes":
+            return dated(commanded.mode, commanded.target)
+        case _:
+            return verify_plan(commanded.status)
+
+
+def commanded_by(given: Sequence[str]) -> int:
+    found = parser()
+    parsed, unknown = found.parse_known_args(given)
+    commanded = decode_json(json.dumps(vars(parsed)), Commanded)
+    if commanded.command == "gate":
+        return gate((*unknown, *commanded.given))
+    if unknown:
+        found.error(f"unrecognized arguments: {' '.join(unknown)}")
+    return dispatched(commanded)
+
+
+def main() -> int:
+    program, *given = sys.argv
+    if Path(program).stem == typescript.TSGOLINT:
+        return launched(given)
+    return commanded_by(given)

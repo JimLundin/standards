@@ -1,25 +1,83 @@
 import re
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Iterable, Mapping
 
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.values import Inputs, Outcome
-lazy from checks.core.exceptions import Issue
+from checks.base.decoding import decode_json
+from checks.base.exceptions import EXCEPTIONS, load
+from checks.plan.declaration import Command
+from checks.plan.results import UnitResult
+from checks.runtime.process import inherited, logged
+lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.values import Outcome
 
 STANDARDS = next(
     folder
     for folder in Path(__file__).resolve().parents
-    if (folder / "lib.sh").is_file()
+    if (folder / "tools.env").is_file()
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Gated:
+    status: int
+    units: FrozenList[UnitResult]
+    output: str
+
+    def outcome(self, unit: str) -> FrozenList[str]:
+        return FrozenList(
+            result.status for result in self.units if result.unit == unit
+        )
+
+    def log(self, unit: str) -> str:
+        (result,) = (found for found in self.units if found.unit == unit)
+        return Path(result.log or "").read_text(encoding="utf-8")
+
+
+def gated(
+    language: str,
+    project: Path,
+    *arguments: str,
+    environment: Mapping[str, str] | None = None,
+) -> Gated:
+    output = project.parent / f"{project.name}.gate"
+    status = logged(
+        Command(
+            FrozenList((
+                sys.executable,
+                "-m",
+                "checks",
+                "gate",
+                language,
+                *arguments,
+                str(project),
+            )),
+            FrozenOrderedDict({**inherited(), **(environment or {})}),
+            str(project),
+        ),
+        str(output),
+    )
+    text = output.read_text(encoding="utf-8")
+    return Gated(
+        status,
+        FrozenList(
+            decode_json(line, UnitResult)
+            for line in text.splitlines()
+            if line.endswith('"record":"unit"}')
+        ),
+        text,
+    )
 
 
 def entry(path: str, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
 
 
-def inputs(texts: Mapping[str, str], stdin: str = "", cwd: str = "") -> Inputs:
-    return Inputs(FrozenOrderedDict(texts), stdin, cwd)
+def excepted(texts: Mapping[str, str]) -> Exceptions:
+    return load(texts.get(EXCEPTIONS))
 
 
 def lines(outcome: Outcome) -> FrozenList[str]:

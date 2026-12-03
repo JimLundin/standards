@@ -1,11 +1,12 @@
 import json
+lazy from collections.abc import Mapping
 
 from ordered import FrozenList
 
-from checks.core.tools import request
-from checks.core.typescript_api import run
-from checks.core.values import Request
-from tests.helpers import entry, inputs
+from checks.base.values import required
+from checks.rules.typescript import typescript_api
+from tests.helpers import entry, excepted
+lazy from checks.base.values import Outcome
 
 RECORDS = "measure.jsonl"
 ONLY_DATA = "; the core's API takes only data"
@@ -42,10 +43,8 @@ def unread(path: str, layer: str) -> str:
     })
 
 
-def test_it_reads_the_exceptions_and_the_records() -> None:
-    assert request(("typescript-api", RECORDS), inputs({})) == Request(
-        FrozenList(("exceptions.toml", RECORDS))
-    )
+def run(texts: Mapping[str, str]) -> Outcome:
+    return typescript_api.run(required(texts, RECORDS), excepted(texts))
 
 
 def test_each_thing_a_core_export_reaches_that_isnt_data_is_a_finding() -> None:
@@ -59,7 +58,7 @@ def test_each_thing_a_core_export_reaches_that_isnt_data_is_a_finding() -> None:
             "is a class with methods, `run`",
         ),
     ))
-    outcome = run([RECORDS], inputs({RECORDS: records}))
+    outcome = run({RECORDS: records})
     assert outcome.lines == FrozenList((
         f"packages/core/src/a.ts:2: `Runner` is a class with methods, `run`{ONLY_DATA}",
         f"packages/core/src/b.ts:3: `promised` reaches `Promise`{ONLY_DATA}",
@@ -77,7 +76,7 @@ def test_an_api_exception_clears_its_files_findings() -> None:
         RECORDS: records,
         "exceptions.toml": entry("packages/core/src/a.ts", "api"),
     }
-    assert run([RECORDS], inputs(texts)).lines == FrozenList((
+    assert run(texts).lines == FrozenList((
         f"packages/core/src/b.ts:2: `g` reaches `Promise`{ONLY_DATA}",
         "Found 1 issues",
     ))
@@ -90,7 +89,7 @@ def test_a_core_file_that_cant_be_read_fails_and_another_layers_doesnt() -> (
         unread("packages/core/src/gone.ts", "core"),
         unread("packages/shell/src/gone.ts", "shell"),
     ))
-    assert run([RECORDS], inputs({RECORDS: records})).lines == FrozenList((
+    assert run({RECORDS: records}).lines == FrozenList((
         "packages/core/src/gone.ts: cannot be judged: not in the project",
         "Found 1 issues",
     ))
@@ -105,7 +104,7 @@ def test_a_files_findings_list_its_unread_failure_then_its_lines_in_order() -> (
         reached(path, 1, "early", "reaches `Promise`"),
         unread(path, "core"),
     ))
-    assert run([RECORDS], inputs({RECORDS: records})).lines == FrozenList((
+    assert run({RECORDS: records}).lines == FrozenList((
         f"{path}: cannot be judged: not in the project",
         f"{path}:1: `early` reaches `Promise`{ONLY_DATA}",
         f"{path}:3: `late` reaches `Promise`{ONLY_DATA}",
@@ -121,12 +120,12 @@ def test_an_api_glob_stays_live_until_its_last_finding_is_removed() -> None:
         RECORDS: reached(path, 3, "f", "reaches `Promise`"),
         "exceptions.toml": exceptions,
     }
-    assert run([RECORDS], inputs(live)).status == 0
-    stale = run([RECORDS], inputs({**live, RECORDS: counted(path)}))
+    assert run(live).status == 0
+    stale = run({**live, RECORDS: counted(path)})
     assert stale.status == 1
     assert any(glob in line for line in stale.lines)
     assert any(path in line for line in stale.lines)
-    assert run([RECORDS], inputs({RECORDS: counted(path)})).status == 0
+    assert run({RECORDS: counted(path)}).status == 0
 
 
 def test_an_unmeasured_file_cannot_prove_an_api_exception_stale() -> None:
@@ -135,4 +134,4 @@ def test_an_unmeasured_file_cannot_prove_an_api_exception_stale() -> None:
         RECORDS: unread(path, "core"),
         "exceptions.toml": entry(path, "api"),
     }
-    assert run([RECORDS], inputs(texts)).lines == ("All checks passed",)
+    assert run(texts).lines == ("All checks passed",)

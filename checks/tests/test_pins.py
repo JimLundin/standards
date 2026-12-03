@@ -5,11 +5,12 @@ lazy from pathlib import Path
 
 import pytest
 
-from checks.core.config_data import json_table
-from checks.core.decoding import JsonValue, decode_json, decode_toml
-from checks.core.package_json import load_package_json
-from checks.core.units import pins_of
-from checks.core.values import required
+from checks.base.decoding import JsonValue, decode_json, decode_toml
+from checks.base.package_json import load_package_json
+from checks.base.values import required
+from checks.plan.units import pins_of
+from checks.rules.typescript.config_data import json_table
+from checks.rules.typescript.tool_lock import LOCKED
 from tests.helpers import STANDARDS
 
 
@@ -62,13 +63,7 @@ def npm_file(path: str) -> Path:
 @pytest.mark.parametrize(
     ("folder", "package", "pin"),
     [
-        ("oxlint-install", "oxlint", "OXLINT"),
-        ("oxlint-install", "oxlint-tsgolint", "OXLINT_TSGOLINT"),
-        (
-            "oxlint-install",
-            "@cloudflare/oxlint-config",
-            "CLOUDFLARE_OXLINT_CONFIG",
-        ),
+        *(("tools", package, pin) for package, pin in LOCKED.items()),
         ("oxlint-plugins", "oxlint", "OXLINT"),
         ("oxlint-plugins", "@oxlint/plugins", "OXLINT"),
         ("oxlint-plugins", "@stryker-mutator/core", "STRYKER"),
@@ -91,13 +86,12 @@ def test_npm_install_uses_the_tool_pin(
     assert (
         required(packages, f"node_modules/{package}").get("version") == expected
     ), f"{folder} lock resolution"
-    if folder == "oxlint-plugins":
-        manifest = decode_json(
-            npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
-            dict[str, JsonValue],
-        )
-        manifest_pins = json_table(manifest.get(group))
-        assert manifest_pins.get(package) == expected, f"{folder} manifest"
+    manifest = decode_json(
+        npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
+        dict[str, JsonValue],
+    )
+    manifest_pins = json_table(manifest.get(group))
+    assert manifest_pins.get(package) == expected, f"{folder} manifest"
 
 
 def test_package_fragment_uses_the_tool_pins() -> None:

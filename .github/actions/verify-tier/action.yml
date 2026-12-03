@@ -11,12 +11,15 @@ inputs:
   commit:
     description: Exact commit to verify
     required: true
+  language:
+    description: Gate to verify, python, rust or typescript
+    required: true
   tier:
     description: Standards tier to verify
     required: true
-  script:
-    description: Gate executable relative to the checkout, or an absolute path
-    required: true
+  project:
+    description: Project folder relative to the checkout
+    default: "."
   require-passes:
     description: Fail if any pass is missing
     default: "false"
@@ -35,12 +38,88 @@ outputs:
 runs:
   using: composite
   steps:
-    - id: verify
-      shell: bash
+    - id: clean
+      shell: python
       working-directory: ${{ inputs.directory }}
       env:
-        CHECK_SCRIPT: ${{ inputs.script }}
         CHECK_TIER: ${{ inputs.tier }}
         EXPECTED_COMMIT: ${{ inputs.commit }}
+      run: |
+        import os
+        import subprocess
+        import sys
+
+        tier = os.environ["CHECK_TIER"]
+        if tier not in ("commit", "step", "release"):
+            sys.exit(f"::error::Unknown standards tier {tier}")
+        expected = os.environ["EXPECTED_COMMIT"]
+        actual = subprocess.run(
+            ("git", "rev-parse", "HEAD"), capture_output=True, text=True, check=False
+        ).stdout.strip()
+        changes = subprocess.run(
+            ("git", "status", "--porcelain", "--untracked-files=all"),
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+        if actual != expected or changes:
+            print(
+                f"::error::Expected a clean checkout of {expected}, found {actual}",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+    - id: verify
+      shell: python
+      working-directory: ${{ inputs.directory }}
+      env:
+        CHECK_LANGUAGE: ${{ inputs.language }}
+        CHECK_PROJECT: ${{ inputs.project }}
+        CHECK_TIER: ${{ inputs.tier }}
         REQUIRE_PASSES: ${{ inputs.require-passes }}
-      run: bash "$GITHUB_ACTION_PATH/verify.sh"
+      run: |
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        standards = Path(os.environ["GITHUB_ACTION_PATH"]).resolve().parents[2]
+        pins = dict(
+            line.split("=", 1)
+            for line in (standards / "tools.env").read_text(encoding="utf-8").splitlines()
+            if "=" in line and not line.startswith("#")
+        )
+        environment = {**os.environ, "UV_PYTHON": pins["PYTHON"]}
+        checks = (
+            "uv", "run", "--frozen", "-q", "--project", str(standards / "checks"),
+            "python", "-I", "-m", "checks",
+        )
+        gate = subprocess.run(
+            (
+                *checks, "gate", os.environ["CHECK_LANGUAGE"], os.environ["CHECK_TIER"],
+                "--verify-plan", os.environ["CHECK_PROJECT"],
+            ),
+            stdout=subprocess.PIPE,
+            text=True,
+            env=environment,
+            check=False,
+        )
+        selection = subprocess.run(
+            (*checks, "verify-plan", "github", str(gate.returncode)),
+            input=gate.stdout,
+            capture_output=True,
+            text=True,
+            env=environment,
+            check=False,
+        )
+        if selection.returncode:
+            print(
+                f"::error::Invalid verification plan: {selection.stdout.strip()}",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if gate.returncode == 1 and os.environ["REQUIRE_PASSES"] == "true":
+            sys.exit(1)
+        if gate.returncode not in (0, 1):
+            sys.exit(gate.returncode)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write(selection.stdout)

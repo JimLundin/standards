@@ -2,12 +2,11 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList
 
-from checks.core.decoding import DecodeError, JsonValue, decode_json
-from checks.core.tools import request, run
-from checks.core.values import Inputs, Request, required
-from tests.helpers import entry, inputs
+from checks.base.decoding import DecodeError, JsonValue, decode_json
+from checks.base.values import required
+from checks.rules.typescript import knip
+from tests.helpers import entry, excepted
 
 WRITTEN = "node_modules/.cache/standards/knip.json"
 WRITTEN_TESTS = "node_modules/.cache/standards/knip-tests.json"
@@ -23,7 +22,7 @@ TESTS = (
 def written(
     run_name: str, path: str, texts: Mapping[str, str]
 ) -> Mapping[str, object]:
-    outcome = run(("knip-config", run_name), inputs(texts))
+    outcome = knip.run(knip.KnipSetup(run_name), texts, excepted(texts))
     assert outcome.lines == (path,)
     return decode_json(required(outcome.writes, path), dict[str, JsonValue])
 
@@ -32,15 +31,8 @@ def production(texts: Mapping[str, str]) -> Mapping[str, object]:
     return written("production", WRITTEN, texts)
 
 
-def test_knip_config_reads_the_knip_config_manifest_and_exceptions() -> None:
-    assert request(("knip-config",), Inputs()) == Request(
-        FrozenList((
-            "knip.json",
-            "knip.jsonc",
-            "package.json",
-            "exceptions.toml",
-        ))
-    )
+def test_knip_config_reads_the_knip_config_and_the_manifest() -> None:
+    assert knip.FILES == ("knip.json", "knip.jsonc", "package.json")
 
 
 def test_the_test_files_leave_production_as_ignored_files() -> None:
@@ -194,7 +186,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
         )
         + named("package.json", '["pnpm"]')
     }
-    outcome = run(("knip-stale",), inputs(texts, HINTS))
+    outcome = knip.stale(HINTS, excepted(texts))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
@@ -204,12 +196,6 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
             "exceptions.toml (package.json): unused name `pnpm` matches no"
             " finding; fix: remove it from `names`"
         ),
-    )
-
-
-def test_knip_stale_reads_the_exceptions_and_knip_s_output() -> None:
-    assert request(("knip-stale",), Inputs()) == Request(
-        FrozenList(("exceptions.toml",)), stdin=True
     )
 
 

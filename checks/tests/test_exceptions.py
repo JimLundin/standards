@@ -1,9 +1,9 @@
 import pytest
 from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.decoding import TomlValue
-from checks.core.decoding import validate as validate_payload
-from checks.core.exceptions import (
+from checks.base.decoding import TomlValue
+from checks.base.decoding import validate as validate_payload
+from checks.base.exceptions import (
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -16,7 +16,7 @@ from checks.core.exceptions import (
     read_python_key,
     validate,
 )
-from checks.core.exceptions import parse_entry as parse_fields
+from checks.base.exceptions import parse_entry as parse_fields
 from tests.helpers import assert_each_names_the_fix, assert_names_the_fix, entry
 
 NEEDS = (
@@ -264,6 +264,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("python", "flaky", "ruff"),
         ("typescript", "flaky", ""),
         ("typescript", "shell", "shell"),
+        ("python", "shell", "shell"),
         ("python", "std", "ruff"),
         ("typescript", "api", "api"),
         ("python", "drift:tool.ruff", "drift"),

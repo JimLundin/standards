@@ -1,18 +1,20 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList
 
-from checks.core.rust_core import (
+from checks.base.values import Outcome, required
+from checks.rules.rust.cargo import read_metadata
+from checks.rules.rust.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
     TESTS_ONLY,
     UNCONDITIONAL,
-    request,
+    CoreRun,
     run,
+    sources_of,
 )
-from checks.core.values import Inputs, Outcome, Request
-from tests.helpers import assert_findings_name_the_fix, entry, inputs
+from tests.helpers import assert_findings_name_the_fix, entry, excepted
 
 ROOT = "C:\\work"
 CORE_ROOT = "core/src/lib.rs"
@@ -43,7 +45,6 @@ METADATA = json.dumps({
     ],
 })
 FILES = (CORE_ROOT, "core/src/a.rs", "core/README.md", SHELL_ROOT)
-ARGUMENTS = ("m.json", "d.jsonl", *FILES)
 CLEAN = "#![no_std]\n"
 
 
@@ -69,6 +70,22 @@ def diagnostic(
     })
 
 
+def core(
+    texts: Mapping[str, str],
+    files: Sequence[str] = FILES,
+    *,
+    completed: bool = False,
+) -> Outcome:
+    metadata = read_metadata(texts.get("m.json"))
+    sources = {
+        path: required(texts, path)
+        for path in sources_of(metadata, files)
+        if path in texts
+    }
+    ran = CoreRun(metadata, texts.get("d.jsonl"), completed)
+    return run(ran, files, sources, excepted(texts))
+
+
 def checked(
     *diagnostics: str,
     root: str = CLEAN,
@@ -83,16 +100,15 @@ def checked(
     }
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    outcome = run(ARGUMENTS, inputs(texts))
+    outcome = core(texts)
     assert_findings_name_the_fix(outcome)
     return outcome
 
 
-def test_request_reads_the_core_sources_once_the_metadata_is_known() -> None:
-    fixed = ("exceptions.toml", "m.json", "d.jsonl")
-    assert request(ARGUMENTS, Inputs()) == Request(FrozenList(fixed))
-    assert request(ARGUMENTS, inputs({"m.json": METADATA})) == Request(
-        FrozenList((*fixed, CORE_ROOT, "core/src/a.rs"))
+def test_the_core_sources_are_the_core_files_the_metadata_names() -> None:
+    assert sources_of(read_metadata(METADATA), FILES) == (
+        CORE_ROOT,
+        "core/src/a.rs",
     )
 
 
@@ -101,9 +117,7 @@ def test_a_clean_core_passes() -> None:
         Outcome(FrozenList(("no_std: core",)))
     )
     empty = json.dumps({"workspace_root": ROOT, "packages": []})
-    assert run(("m.json", "d.jsonl"), inputs({"m.json": empty})) == Outcome(
-        FrozenList(("no libraries",))
-    )
+    assert core({"m.json": empty}, ()) == Outcome(FrozenList(("no libraries",)))
 
 
 def test_the_root_declares_no_std_unconditionally() -> None:
@@ -194,9 +208,7 @@ def test_every_core_library_is_named() -> None:
         "packages": [package("core", "lib"), package("wire", "rlib")],
     })
     texts = {"m.json": metadata, CORE_ROOT: CLEAN, "wire/src/lib.rs": CLEAN}
-    assert run(("m.json", "d.jsonl"), inputs(texts)).lines == (
-        "no_std: core wire",
-    )
+    assert core(texts, ()).lines == ("no_std: core wire",)
 
 
 def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
@@ -206,10 +218,10 @@ def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
         CORE_ROOT: CLEAN,
         "exceptions.toml": entry("core/**/*.rs", "box"),
     }
-    completed = run((*ARGUMENTS, "--completed"), inputs(texts))
+    completed = core(texts, completed=True)
     first, *_ = completed.lines
     assert completed.status == 1
     assert "exceptions.toml (core/**/*.rs, box)" in first
-    assert run(ARGUMENTS, inputs(texts)).status == 0
+    assert core(texts).status == 0
     texts |= {"d.jsonl": diagnostic("use of a disallowed type `alloc::rc::Rc`")}
-    assert run((*ARGUMENTS, "--completed"), inputs(texts)).status == 0
+    assert core(texts, completed=True).status == 0

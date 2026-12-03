@@ -2,7 +2,7 @@ from math import inf
 
 import pytest
 
-from checks.core.decoding import (
+from checks.base.decoding import (
     DecodeError,
     decode_json,
     decode_jsonc,

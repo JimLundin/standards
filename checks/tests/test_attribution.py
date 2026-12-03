@@ -1,9 +1,10 @@
 import json
+lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+lazy from ordered import FrozenList
 
-from checks.core.attribution import request, run
-from checks.core.values import Inputs, Request
+from checks.rules.rust.attribution import Evidence, passed
+from checks.rules.rust.cargo import read_metadata
 from tests.test_units import METADATA, ROOT
 
 SELECTED = ("proto", "client", "home", "app")
@@ -42,23 +43,17 @@ EVERY = built(*SELECTED)
 def passing(
     check: str, status: str, log: str, *selected: str, artifacts: str = EVERY
 ) -> FrozenList[str]:
-    texts = FrozenOrderedDict({
-        "run.log": log,
-        "m.json": METADATA,
-        "a.jsonl": artifacts,
-    })
-    arguments = (check, status, "run.log", "m.json", "--artifacts=a.jsonl")
-    return run((*arguments, *selected), Inputs(texts)).lines
+    return attributed(check, status, Evidence(log, artifacts), selected)
 
 
-def test_request_reads_the_log_the_metadata_and_the_artifacts() -> None:
-    assert request(("lint", "1", "run.log", "m.json", "a"), Inputs()) == (
-        Request(FrozenList(("run.log", "m.json")))
-    )
-    arguments = ("core", "1", "run.log", "m.json", "--artifacts=c.jsonl", "a")
-    assert request(arguments, Inputs()) == Request(
-        FrozenList(("run.log", "m.json", "c.jsonl"))
-    )
+def attributed(
+    check: str,
+    status: str,
+    evidence: Evidence,
+    selected: Sequence[str],
+    metadata: str = METADATA,
+) -> FrozenList[str]:
+    return passed(check, status, evidence, selected, read_metadata(metadata))
 
 
 def test_a_passing_run_passes_every_selected_package() -> None:
@@ -229,9 +224,7 @@ def test_a_check_without_evidence_records_nothing_when_it_fails() -> None:
 
 
 def test_a_missing_log_fails_every_package() -> None:
-    texts = FrozenOrderedDict({"m.json": METADATA})
-    arguments = ("lint", "1", "run.log", "m.json", *SELECTED)
-    assert run(arguments, Inputs(texts)).lines == ()
+    assert attributed("lint", "1", Evidence("", ""), SELECTED) == ()
 
 
 def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
@@ -250,13 +243,10 @@ def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
         "reason": "compiler-artifact",
         "manifest_path": f"{ROOT}/lib/Cargo.toml",
     })
-    texts = FrozenOrderedDict({
-        "run.log": "error: x\n --> lib/src/lib.rs:1:1\n",
-        "m.json": metadata,
-        "a.jsonl": f"{registry}\n{lib}\n",
-    })
-    arguments = ("lint", "1", "run.log", "m.json", "--artifacts=a.jsonl")
-    assert run((*arguments, "tool", "lib"), Inputs(texts)).lines == ()
+    evidence = Evidence(
+        "error: x\n --> lib/src/lib.rs:1:1\n", f"{registry}\n{lib}\n"
+    )
+    assert attributed("lint", "1", evidence, ("tool", "lib"), metadata) == ()
 
 
 def test_the_root_package_s_artifact_reaches_it() -> None:
@@ -272,13 +262,10 @@ def test_the_root_package_s_artifact_reaches_it() -> None:
         + "\n"
         for path in (f"{ROOT}/Cargo.toml", f"{ROOT}/lib/Cargo.toml")
     )
-    texts = FrozenOrderedDict({
-        "run.log": "error: x\n --> lib/src/lib.rs:1:1\n",
-        "m.json": metadata,
-        "a.jsonl": artifacts,
-    })
-    arguments = ("lint", "1", "run.log", "m.json", "--artifacts=a.jsonl")
-    assert run((*arguments, "tool", "lib"), Inputs(texts)).lines == ("tool",)
+    evidence = Evidence("error: x\n --> lib/src/lib.rs:1:1\n", artifacts)
+    assert attributed("lint", "1", evidence, ("tool", "lib"), metadata) == (
+        "tool",
+    )
 
 
 def test_a_failed_test_outside_the_workspace_records_nothing() -> None:

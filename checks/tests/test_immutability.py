@@ -1,10 +1,13 @@
+lazy from collections.abc import Mapping, Sequence
+
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.immutability import run
-from checks.core.python_source import request
-from checks.core.values import Inputs, Request
+from checks.base.exceptions import load
+from checks.base.values import required
+from checks.rules.python.immutability import run
 from tests.helpers import assert_lines_name_the_fix, entry
+lazy from checks.base.values import Outcome
 
 MUTABLE = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
@@ -17,27 +20,26 @@ UNORDERED = (
 HASHED = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
 
 
+def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
+    return run(
+        FrozenOrderedDict((path, required(texts, path)) for path in paths),
+        load(texts.get("exceptions.toml")),
+    )
+
+
 def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
     texts = FrozenOrderedDict({"m.py": source})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    outcome = run(("m.py",), Inputs(texts))
+    outcome = checked(("m.py",), texts)
     assert_lines_name_the_fix(
         line for line in outcome.lines[:-1] if line.startswith("m.py:")
     )
     return FrozenList(line.removeprefix("m.py:") for line in outcome.lines[:-1])
 
 
-def test_request_reads_the_exceptions_and_the_sources() -> None:
-    assert request(("a.py", "b.py"), Inputs()) == Request(
-        FrozenList(("exceptions.toml", "a.py", "b.py"))
-    )
-
-
 def test_clean_file() -> None:
-    outcome = run(
-        ("m.py",), Inputs(FrozenOrderedDict({"m.py": "x = (1, 2)\n"}))
-    )
+    outcome = checked(("m.py",), FrozenOrderedDict({"m.py": "x = (1, 2)\n"}))
     assert tuple(outcome.lines) == ("All checks passed",)
     assert outcome.status == 0
 
@@ -269,7 +271,7 @@ def test_findings_outside_any_exception_are_reported(
 
 def test_summary_counts_every_file() -> None:
     texts = FrozenOrderedDict({"a.py": "x = {1}\n", "b.py": "y = set()\n"})
-    outcome = run(("a.py", "b.py"), Inputs(texts))
+    outcome = checked(("a.py", "b.py"), texts)
     assert tuple(outcome.lines) == (
         f"a.py:1:5: IMM004 a set literal {HASHED}",
         f"b.py:1:5: IMM004 `set()` {HASHED}",
@@ -294,7 +296,7 @@ def test_a_call_in_an_annotation_is_reported_once() -> None:
 
 def test_syntax_errors_name_the_file() -> None:
     with pytest.raises(SyntaxError) as error:
-        _ = run(("bad.py",), Inputs(FrozenOrderedDict({"bad.py": "def (:\n"})))
+        _ = checked(("bad.py",), FrozenOrderedDict({"bad.py": "def (:\n"}))
     assert error.value.filename == "bad.py"
 
 
@@ -303,7 +305,7 @@ def test_exception_globs_may_contain_colons() -> None:
         "c:x/m.py": "x = {1}\n",
         "exceptions.toml": entry("c:x/*.py", "IMM004"),
     })
-    outcome = run(("c:x/m.py",), Inputs(texts))
+    outcome = checked(("c:x/m.py",), texts)
     assert tuple(outcome.lines) == ("All checks passed",)
 
 

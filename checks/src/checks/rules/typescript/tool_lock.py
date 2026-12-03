@@ -1,0 +1,41 @@
+from typing import TypedDict
+lazy from collections.abc import Mapping
+
+from ordered import FrozenOrderedDict
+
+from checks.base.values import required
+
+LOCKED = FrozenOrderedDict({
+    "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
+    "@effect/tsgo": "EFFECT_TSGO",
+    "knip": "KNIP",
+    "oxfmt": "OXFMT",
+    "oxlint": "OXLINT",
+    "oxlint-tsgolint": "OXLINT_TSGOLINT",
+    "typescript": "TYPESCRIPT",
+})
+
+
+class LockedPackage(TypedDict, total=False):
+    version: str
+    dependencies: Mapping[str, str]
+
+
+class ToolsLock(TypedDict):
+    packages: Mapping[str, LockedPackage]
+
+
+def lock_mismatch(lock: ToolsLock, pins: Mapping[str, str]) -> str | None:
+    packages = lock.get("packages")
+    root = packages.get("", LockedPackage())
+    declared = root.get("dependencies", {})
+    for package, name in LOCKED.items():
+        pin = required(pins, name)
+        resolved = packages.get(f"node_modules/{package}", LockedPackage())
+        found = (declared.get(package), resolved.get("version"))
+        if found != (pin, pin):
+            locked = " and ".join(
+                dict.fromkeys(version or "nothing" for version in found)
+            )
+            return f"locks {package} at {locked}, not {name}={pin}"
+    return None
