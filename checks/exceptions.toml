@@ -80,6 +80,16 @@ rule = "subprocess-without-shell-equals-true"
 reason = "the process helper executes the program and argument list supplied by its caller"
 
 [[exception]]
+path = "src/checks/runtime/markup.py"
+rule = "suspicious-xml-etree-import"
+reason = "parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
+
+[[exception]]
+path = "src/checks/runtime/markup.py"
+rule = "suspicious-xml-element-tree-usage"
+reason = "parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
+
+[[exception]]
 path = "tests/test_notes.py"
 rule = "banned-api"
 reason = "drives git in fixture repositories by name from PATH, with fixed arguments"

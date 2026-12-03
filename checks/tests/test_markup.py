@@ -13,15 +13,29 @@ def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
     )
 
 
+EXPANDING_ENTITIES = "".join((
+    '<!DOCTYPE a [<!ENTITY a0 "xxxxxxxxxx">',
+    *(
+        f'<!ENTITY a{level} "{f"&a{level - 1};" * 10}">'
+        for level in range(1, 10)
+    ),
+    "]><a>&a9;</a>",
+))
+
+
 @pytest.mark.parametrize(
     ("text", "error"),
     [
         ("", "Invalid XML at line 1, column 1"),
         ("<a>", "Invalid XML at line 1, column 4"),
-        ('<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>', "document type"),
+        (
+            '<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>',
+            "Invalid XML at line 1, column 58",
+        ),
+        (EXPANDING_ENTITIES, "Invalid XML at line 1, column "),
     ],
 )
-def test_xml_refuses_malformed_text_and_document_types(
+def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str
 ) -> None:
     with pytest.raises(DecodeError, match=error):
