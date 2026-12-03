@@ -1280,6 +1280,11 @@ def test_mutation_runs_cargo_mutants_without_the_shell_files(
         (Finding("cargo-mutants:missed", MISSED_NAME, MISSED_FILE),),
     )
     assert "app/src/main.rs: replace main with ()" in log(given, "mutation")
+    monkeypatch.setenv("OUTCOMES", outcomes("Timeout"))
+    monkeypatch.setenv("MUTANTS_STATUS", "3")
+    assert ran(given, "mutation").findings == (
+        Finding("cargo-mutants:timeout", MISSED_NAME, MISSED_FILE),
+    )
     monkeypatch.setenv("MUTANTS_STATUS", "4")
     assert ran(given, "mutation") == Verdict("failed")
     assert "mutants --workspace" not in last_call(release)
@@ -1352,3 +1357,25 @@ def test_unused_dependencies_runs_cargo_machete_and_names_it_when_missing(
     assert step(given, FrozenList()) == Verdict(
         "failed", "cargo-machete not installed", "install cargo-machete"
     )
+
+
+def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(release)
+    _ = shell_files(given).write_text('["app/src/main.rs"]', encoding="utf-8")
+    write(
+        release,
+        {
+            "exceptions.toml": entry("app/src/main.rs", "mutation")
+            + entry("app/src/skipped.rs", "mutation")
+        },
+    )
+    monkeypatch.setenv(
+        "ELIGIBLE",
+        json.dumps([{"file": "app/src/skipped.rs", "name": "skipped"}]),
+    )
+    assert ran(given, "mutation") == Verdict("passed")
+    monkeypatch.delenv("ELIGIBLE")
+    assert ran(given, "mutation").status == "failed"
+    assert "(app/src/skipped.rs, mutation)" in log(given, "mutation")
