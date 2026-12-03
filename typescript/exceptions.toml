@@ -6,7 +6,7 @@ reason = "shell-effect: the helper only writes the evaluated Oxlint settings to 
 [[exception]]
 path = "oxlint-run.config.mjs"
 rule = "lint/import/no-nodejs-modules"
-reason = "shell-effect: the Oxlint launcher reads its arguments, registers Node's module hooks to resolve the shared and generated configs and runs Oxlint"
+reason = "shell-effect: the Oxlint launcher only reads its arguments, registers Node's module hooks and runs Oxlint, and oxlint-resolution.config.mjs decides how each specifier resolves"
 
 [[exception]]
 path = "stryker-scope.config.mjs"
