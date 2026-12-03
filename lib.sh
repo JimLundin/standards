@@ -42,8 +42,8 @@ suite_commands=()
 declare -A keys=() recorded=() affected_packages=() lasted=() install_of=()
 # What a batch calls its scopes.
 noun=packages
-# The tool a unit needs to run, where its command is a function of the
-# script; any other unit needs its command.
+# The tools a unit needs to run, separated by spaces, where its command is
+# a function of the script; any other unit needs its command.
 declare -A tools_of=()
 
 native() {
@@ -139,13 +139,17 @@ tool_free() {
 	dry && [ -z "$plan" ]
 }
 
-# Whether the unit named second can run its tool, skipping it if not.
+# Whether the unit named second can run its tools, the words of the first,
+# skipping it at the first that isn't installed.
 needs() {
-	if tool_free || command -v "$1" >/dev/null; then
-		return 0
-	fi
-	skipped "$2" "$1 not installed" "${install_of[$1]:-install $1}"
-	return 1
+	local tool tools
+	tool_free && return 0
+	read -r -a tools <<<"$1"
+	for tool in "${tools[@]}"; do
+		command -v "$tool" >/dev/null && continue
+		skipped "$2" "$tool not installed" "${install_of[$tool]:-install $tool}"
+		return 1
+	done
 }
 
 span() {
@@ -519,12 +523,14 @@ begin() {
 	logs=$(mktemp -d)
 	pinned UV uv "uv self update {}" uv --version
 	pinned PYTHON uv "uv python install {}" uv run --no-project -q python -V
-	if [ -n "${STANDARDS_PASSES_FETCHED:-}" ]; then
-		:
-	elif [ -n "$verify_plan" ]; then
-		checks notes fetch --if-present || { echo "could not fetch recorded passes" >&2; exit 2; }
-	else
-		checks notes fetch
+	# A failed fetch names the Git operation and prints Git's diagnostic. It
+	# stops a verify plan, which needs every recorded pass, and is a warning
+	# otherwise.
+	local fetched
+	if [ -z "${STANDARDS_PASSES_FETCHED:-}" ] && ! fetched=$(checks notes fetch --if-present); then
+		fetched=${fetched:-could not fetch recorded passes}
+		[ -z "$verify_plan" ] || { printf '%s\n' "$fetched" >&2; exit 2; }
+		printf 'warning: %s\n' "$fetched" >&2
 	fi
 	remembered
 	# Step and release say what they will run, and stop here when a tool is

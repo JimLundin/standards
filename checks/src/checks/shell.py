@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks import notes, process, unused
+from checks import mtimes, notes, process, unused
 from checks.core.decoding import DecodeError
 from checks.core.exceptions import exceptions_in, mixed_unused
 from checks.core.shell_data import paths, projections, scalar_stream
@@ -75,6 +75,8 @@ def dispatch(arguments: FrozenList[str]) -> Outcome:
     match command:
         case "notes":
             return notes.run(arguments[1:], ".")
+        case "mtimes":
+            return mtimes.run(arguments[1:], ".")
         case "vulture":
             return vulture(arguments[1:])
         case _:

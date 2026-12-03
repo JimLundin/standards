@@ -92,14 +92,16 @@ def test_a_project_without_origin_keeps_its_notes_local(origin: Path) -> None:
     _ = git(origin.parent, "init", "-q", "local")
     project = str(origin.parent / "local")
     _ = notes.record(project, (FIRST, "python lint ."))
-    assert notes.fetch(project)
+    assert notes.fetch(project) == ()
     assert notes.push(project)
     assert notes.lookup(project) == (FIRST,)
 
 
 def test_fetching_from_an_origin_without_notes_fails(origin: Path) -> None:
     project = clone(origin, "project")
-    assert not notes.fetch(project)
+    (failure,) = notes.fetch(project)
+    assert (failure.operation, failure.status) == ("fetch", 128)
+    assert notes.fetch(project, absent_ok=True) == ()
     assert notes.lookup(project) == ()
 
 
@@ -107,7 +109,7 @@ def test_a_pushed_pass_is_fetched_by_another_clone(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
     _ = notes.record(first, (FIRST, "python lint ."))
     assert notes.push(first)
-    assert notes.fetch(second)
+    assert notes.fetch(second) == ()
     assert notes.lookup(second) == (FIRST,)
 
 
@@ -129,7 +131,7 @@ def test_notes_recorded_at_once_under_one_key_merge_by_union(
     assert notes.push(first)
     assert notes.push(second)
     assert message(origin, FIRST) == ("rust lint a", "rust lint b")
-    assert notes.fetch(first)
+    assert notes.fetch(first) == ()
     assert message(first, FIRST) == ("rust lint a", "rust lint b")
 
 
@@ -178,3 +180,80 @@ def test_a_failed_fetch_and_push_fail_the_command(origin: Path) -> None:
     hook(origin, REJECT)
     _ = notes.record(project, (FIRST, "python lint ."))
     assert notes.run(("push",), project).status == 1
+
+
+def test_a_missing_origin_reports_the_fetch_and_probe_diagnostics(
+    origin: Path,
+) -> None:
+    project = clone(origin.parent / "missing.git", "project")
+    fetched, probed = notes.fetch(project, absent_ok=True)
+    assert fetched.operation == "fetch"
+    assert fetched.command == (
+        "git fetch origin +refs/notes/checks:refs/notes/origin/checks"
+    )
+    assert probed.operation == "probe"
+    assert (
+        probed.command == "git ls-remote --exit-code origin refs/notes/checks"
+    )
+    for failure in (fetched, probed):
+        assert failure.status == 128
+        assert any(
+            "does not appear to be a git repository" in line
+            for line in failure.diagnostic
+        )
+    outcome = notes.run(("fetch", "--if-present"), project)
+    assert outcome.status == 1
+    first, second, *_ = outcome.lines
+    assert first == (
+        "could not fetch recorded passes: the fetch `git fetch origin"
+        " +refs/notes/checks:refs/notes/origin/checks` exited 128"
+    )
+    assert second.startswith("  fatal: ")
+    assert "does not appear to be a git repository" in second
+    assert any(
+        line.startswith("could not fetch recorded passes: the probe ")
+        for line in outcome.lines
+    )
+
+
+def test_a_failed_merge_reports_its_diagnostic(origin: Path) -> None:
+    first, second = clone(origin, "first"), clone(origin, "second")
+    _ = notes.record(first, (FIRST, "python lint ."))
+    assert notes.push(first)
+    blob = subprocess.run(
+        ("git", "-C", second, "hash-object", "-w", "--stdin"),
+        input="not a notes commit",
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    _ = git(Path(second), "update-ref", notes.REF, blob)
+    (failure,) = notes.fetch(second)
+    assert failure.operation == "merge"
+    assert failure.command.startswith("git notes --ref=refs/notes/checks merge")
+    assert failure.diagnostic
+
+
+def test_credentials_in_a_diagnostic_are_redacted() -> None:
+    assert (
+        notes.redacted(
+            "fatal: unable to access 'https://user:token@example.com/x.git/'"
+        )
+        == "fatal: unable to access 'https://***@example.com/x.git/'"
+    )
+    assert notes.redacted("https://user:p@ss@example.com/x.git") == (
+        "https://***@example.com/x.git"
+    )
+    assert notes.redacted("see https://example.com/x.git") == (
+        "see https://example.com/x.git"
+    )
+    url = "https://user:secret-token@example.com/x.git"
+    done = subprocess.CompletedProcess(
+        ("git", "fetch", url), 128, "", f"fatal: repository '{url}' not found\n"
+    )
+    lines = notes.reported(notes.failures(("fetch", ("fetch", url), done)))
+    command = "`git fetch https://***@example.com/x.git`"
+    assert lines == (
+        f"could not fetch recorded passes: the fetch {command} exited 128",
+        "  fatal: repository 'https://***@example.com/x.git' not found",
+    )

@@ -44,7 +44,7 @@ Use `--verify-plan` when another program needs the result. It prints one JSON ob
 
 The composite action at `.github/actions/verify-tier` verifies a clean checkout of the requested commit. It returns the names of the missing checks and suites for `--checks` and `--suites`. An empty selection runs none of that kind. After the selected units run, call the action with `require-passes: "true"` to verify the whole tier.
 
-Install the tools that determine unit keys before verification. The Rust gate needs the project's pinned toolchain for Cargo metadata and version checks. Install pinned nextest if the build uses it, since the test key includes the selected test command. The gate needs pinned uv and Python to compute keys and read the notes. Restore build caches and install the remaining check tools only when passes are missing.
+A CI job installs the toolchain, verifies, and only then does everything else. Before verification it installs pinned uv and Python, which compute the keys and read the notes, and the language's toolchain: for Rust the project's pinned toolchain, whose `cargo -V` and `rustc -V` the keys hold and whose `cargo metadata` lists the packages, and for TypeScript the pinned Node. Without them `--verify-plan` stops with exit code 2. A key holds the pin of each check tool, not the version installed, so verification needs no check tool: not nextest, sccache, `rust-decisions`, cargo-mutants or cargo-machete, nor Ruff, basedpyright, Oxlint, Knip or the other tools of `tools.env`. A job whose tier is proven ends after verification. Otherwise it restores the build caches, installs the check tools, and runs the selected units.
 
 `--affected` runs nothing either: it prints, one a line, the packages whose units the tier would check, those without a recorded pass, which are the packages changed since their last pass and the packages that depend on them, and then the suites without a recorded pass. While iterating, check only those.
 
@@ -115,9 +115,11 @@ A pass is recorded as a git note on `refs/notes/checks` whose annotated object n
 
 The notes are `checks notes`'s alone: `lookup` lists the recorded keys, `record` adds passes, `fetch` merges `origin`'s notes by union (`git notes merge -s cat_sort_uniq`), and `push`, after a run that recorded one, pushes them, merging and retrying when another run pushed first. A project without `origin` keeps them local. Its notes commits carry the standards' own identity, so a CI runner needs no git config. The standards keep their own index of the project's files under the user's cache directory (`STANDARDS_CACHE` overrides it), so listing the files doesn't touch the project's index.
 
-A Rust package check runs once over the whole workspace when any package's pass is missing: cargo then resolves features once and rebuilds only what changed, where selecting packages with `-p` would resolve their features apart from the workspace's and rebuild dependencies. nextest builds the workspace's tests and runs only the unproven packages' with a filterset. A failed run credits a package only on evidence that the check reached it and found nothing in it:
+The gate fetches with `fetch --if-present`, which succeeds when `origin` has no `refs/notes/checks`, as `git ls-remote` reports. A failed fetch prints, for each Git operation that failed (the fetch, that probe or the merge), its command, its exit status and Git's diagnostic, with any credentials in a URL shown as `***`. The gate prints these on stderr. A `--verify-plan` run then prints an error plan and exits 2. Any other run prints them as a warning and goes on without the passes on `origin`.
 
-- the tests, where nextest built every test binary (`Starting`) and ran to its summary, credit each package without a failed test; a failed test build or build script, a run cut short, or the `cargo test` fallback credits none;
+A Rust package check runs once over the whole workspace when any package's pass is missing: cargo then resolves features once and rebuilds only what changed, where selecting packages with `-p` would resolve their features apart from the workspace's and rebuild dependencies. The tests, and under `release` the mutants' tests, run under nextest at its `NEXTEST` pin, which the test key names whether or not `cargo-nextest` is installed. A `step` or `release` that would run either without it stops at its plan, naming the command that installs it. nextest builds the workspace's tests and runs only the unproven packages' with a filterset. A failed run credits a package only on evidence that the check reached it and found nothing in it:
+
+- the tests, where nextest built every test binary (`Starting`) and ran to its summary, credit each package without a failed test; a failed test build or build script, or a run cut short, credits none;
 - the lint and the `no_std` build credit only the packages cargo built a target of, by its JSON messages;
 - the core, API and shell analyses credit nothing unless the analysis printed its last line.
 
@@ -171,6 +173,52 @@ A shebang and Rust's `#[expect(..., reason = "...")]` are not comments. A suppre
 **Flaky tests.** A test that fails only under load takes a `flaky` exception naming the test or a glob of its nextest name. nextest retries just those once, the summary reports a pass on the retry as `flaky`, and retries in a project's own nextest config fail the checks.
 
 **sccache.** `check.sh` sources `rust/build.sh`, and a shell can source it from a project root before plain cargo. Where sccache is installed, cargo compiles through it as `RUSTC_WRAPPER`, whose server `build.sh` starts so a first build never waits on one, into a cache under `~/.cache/sccache` that every worktree shares, unlike a shared target dir, which is unsafe across worktrees. A `RUSTC_WRAPPER` the caller already set wins, and without sccache cargo builds as before. sccache can't cache incremental builds, proc-macros or binaries, so it saves most on dependencies, and a path inside the checkout, such as a build script's `OUT_DIR`, is part of the key, so another worktree misses on the crates that read one. Linking needs nothing: the toolchain links Linux hosts with its bundled `rust-lld`.
+
+## Rust target cache
+
+The composite action at `.github/actions/rust-target-cache` caches a Rust project's `target/` across CI runs, so a run rebuilds only the crates that changed since the cached build. It takes these inputs:
+
+- `mode`, required: `restore` or `save`;
+- `directory`, the Cargo workspace relative to the workspace root, `.` by default;
+- `target`, Cargo's target folder relative to `directory`, `target` by default;
+- `prefix`, the first part of the cache key, `rust-target` by default;
+- `token`, the token that lists and deletes caches on save, the job's `github.token` by default.
+
+The key is `<prefix>-<runner OS>-<toolchain>-<lockfile>`, where the toolchain part hashes `rustc -V` and `rust-toolchain.toml` or `rust-toolchain`, and the lockfile part hashes `Cargo.lock`. Its family is the key without the lockfile part. `restore` falls back to the newest cache of the same family, so a lockfile change still reuses the dependencies it left alone. A toolchain change starts a new family. Give each job that builds with other flags, features or targets its own `prefix`. The key step fails when `rustc` is missing. The action returns `cache-hit` and `key`.
+
+`restore` restores the cache, sets `CARGO_INCREMENTAL=1` for the rest of the job through `GITHUB_ENV`, and runs `checks mtimes restore`. Cargo hashes the incremental setting into each crate, so a job that mixes the two compiles twice, and no later step may set it to `0`. The checkout dates every file to the checkout time, which would make cargo rebuild every workspace crate. `checks mtimes restore` reads the commit the cache was built from in `target/.built-from`, dates every tracked file of the repository back to 2000-01-01, and gives the files changed between that commit and the working tree the current time. It works on the whole repository, so a workspace below the repository root sees changes to path dependencies and config files outside it. Cargo then rebuilds only the crates whose sources changed and the crates that depend on them. It prints the changed files.
+
+It leaves the checkout's times alone, so cargo rebuilds every workspace crate and reuses only the dependencies whose fingerprints still match, when:
+
+- the restore found no cache;
+- `target/.built-from` is missing or holds no commit;
+- the commit is absent from the checkout, after one shallow fetch of it from `origin`;
+- a build config file changed since that commit: any `Cargo.toml`, `Cargo.lock`, `build.rs`, `rust-toolchain.toml`, `rust-toolchain`, `clippy.toml` or `.clippy.toml`, or any file under a `.cargo/` folder, anywhere in the repository;
+- a Git command fails.
+
+Its line then starts `mtimes: full build:` and names the reason. A full build is no failure: the step passes. If re-dating itself fails partway, the changed files already carry the current time, so cargo rebuilds more, never less.
+
+`save` does nothing unless the run's ref is the repository's default branch, as the event payload names it, so pull requests and merge queues read the cache and never write it. On the default branch, `checks mtimes record` writes the commit to `target/.built-from`, the action deletes every cache of the same family on that branch through the GitHub REST API, and then saves `target/` under the key. A cache of `target/` is large, and keeping one per family keeps the repository under GitHub's 10 GB cache limit. Listing and deleting caches needs the `actions: write` permission on the job's token.
+
+A project adopts it in each job that builds:
+
+```yaml
+permissions:
+  contents: read
+  actions: write
+steps:
+  - uses: actions/checkout@v4
+  # Install the pinned Rust toolchain, uv and Python here.
+  - uses: JimLundin/standards/.github/actions/rust-target-cache@<rev>
+    with:
+      mode: restore
+  # Build, lint and test here.
+  - uses: JimLundin/standards/.github/actions/rust-target-cache@<rev>
+    with:
+      mode: save
+```
+
+Run `restore` after the checkout and the toolchain install, since the key reads `rustc -V`, and `save` after the build. The action runs the `checks` package with `uv run --frozen`, so the runner needs uv and the pinned Python. Drop sccache and `Swatinem/rust-cache` from the job when adopting: sccache can't cache incremental builds, and `rust/build.sh` makes it the `RUSTC_WRAPPER` wherever it is installed. A project that keeps `target/` elsewhere, through `CARGO_TARGET_DIR` or `build.target-dir`, passes that folder as `target`.
 
 ## Python
 
