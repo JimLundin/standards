@@ -11,6 +11,7 @@ from checks.base.values import (
     matches,
     normalized,
     posix,
+    relative,
     stamped_status,
     summarized,
     text,
@@ -79,6 +80,21 @@ def test_text_of_a_file_not_read_is_empty() -> None:
 def test_normalized_keeps_leading_parents() -> None:
     assert normalized("../../a") == "../../a"
     assert normalized("a/../../../b") == "../../b"
+
+
+@pytest.mark.parametrize(
+    ("path", "found"),
+    [
+        ("/work/app/a.py", "app/a.py"),
+        ("app/./b/../a.py", "app/a.py"),
+        ("C:\\work\\a.py", "C:/work/a.py"),
+        ("/elsewhere/a.py", "/elsewhere/a.py"),
+    ],
+)
+def test_a_path_is_made_relative_to_its_directory(
+    path: str, found: str
+) -> None:
+    assert relative(path, "/work/") == found
 
 
 @pytest.mark.parametrize(

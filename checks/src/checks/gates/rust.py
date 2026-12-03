@@ -85,7 +85,7 @@ from checks.rules.rust.tool_output import (
     rendered_messages,
 )
 from checks.runtime.cache import cache_root
-from checks.runtime.markup import XmlElement, decode_xml
+from checks.runtime.markup import decode_xml
 from checks.runtime.process import (
     appended,
     captured,
@@ -95,6 +95,7 @@ from checks.runtime.process import (
     run,
 )
 from checks.runtime.runner import log_of
+lazy from checks.base.markup import XmlElement
 lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step

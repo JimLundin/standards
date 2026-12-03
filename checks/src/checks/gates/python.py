@@ -1,16 +1,13 @@
 import glob
-import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from pathlib import Path, PurePosixPath
-from typing import NotRequired, TypedDict
+from pathlib import Path
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.base.decoding import DecodeError, JsonValue, decode_json, validate
-from checks.base.exceptions import EXCEPTIONS, mixed_unused
-from checks.base.git_index import project
+from checks.base.decoding import DecodeError
+from checks.base.git_index import project_entries
 from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import (
@@ -23,6 +20,7 @@ from checks.gates.shared import (
     mode,
     read,
     ruled,
+    stopping,
     texts,
     told,
     undecoded,
@@ -30,23 +28,43 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Unit, Verdict
-from checks.plan.verdicts import NOT_STARTED
+from checks.plan.verdicts import (
+    FAILED,
+    StoppedError,
+    ensured,
+    exited,
+    present,
+    started,
+    succeeded,
+)
 from checks.rules.python import immutability, purity, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import MutmutRun, filter_mutmut, mutant_metadata
+from checks.rules.python.python_commands import (
+    conftests,
+    import_linter,
+    release_arguments,
+)
+from checks.rules.python.tool_output import (
+    failures,
+    lint_outcome,
+    reported,
+    ruff_findings,
+    type_findings,
+)
 from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import (
     RuffRun,
     Swept,
     basedpyright_config,
-    filter_vulture,
+    pairs_tests,
     ruff_config,
-    ruff_path,
     ruff_stale,
+    swept_outcome,
     vulture_paths,
 )
 from checks.runtime import unused
-from checks.runtime.markup import XmlElement, decode_xml
+from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
 lazy from checks.base.sides import Language, Side
@@ -63,20 +81,12 @@ NO_FORK = Verdict(
 )
 UV_RUN = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK = "import os; os.fork"
-FULL_PROFILE = re.compile(r'register_profile\(\s*"full"')
-CONFTEST = "conftest.py"
-FAILURES = FrozenOrderedSet(("failure", "error"))
-IMPORTS = (
-    "from importlinter.cli import lint_imports_command\nlint_imports_command()"
-)
 ENVIRONMENT = "import sys; print(sys.executable)"
 MUTMUT_SHELL = (
     "import sys; from mutmut.configuration import config;"
     " config().do_not_mutate.extend(sys.argv[1:]);"
     " from mutmut.__main__ import cli; cli(['run'])"
 )
-REPORTED = FrozenOrderedSet(("error", "warning"))
-DIAGNOSTICS = "generalDiagnostics"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,38 +96,10 @@ class Sides:
     tests: FrozenList[str]
 
 
-class Location(TypedDict):
-    row: int
-
-
-class RuffFinding(TypedDict):
-    code: str | None
-    message: str
-    filename: str
-    location: Location | None
-
-
-class Position(TypedDict):
-    line: int
-
-
-class Span(TypedDict):
-    start: Position
-
-
-class Diagnostic(TypedDict):
-    file: str
-    severity: str
-    message: str
-    range: NotRequired[Span]
-    rule: NotRequired[str]
-
-
 def sides_of(context: Context) -> Sides:
-    taken = context.snapshot
     found = FrozenList(
         (side, entry.path)
-        for entry in (project(taken) if taken else ())
+        for entry in project_entries(context.snapshot)
         if language_of(entry.path) == "python" and (side := side_of(entry.path))
     )
     return Sides(
@@ -167,6 +149,7 @@ def executed(context: Context, check: str, argv: Sequence[str]) -> int:
     return appended(argv, context.project, log_of(context, check))
 
 
+@stopping
 def formatted(context: Context, _: Sequence[str]) -> Verdict:
     try:
         excepted = config_line(context)
@@ -185,9 +168,7 @@ def formatted(context: Context, _: Sequence[str]) -> Verdict:
             ".",
         ),
     )
-    if status == NOT_STARTED:
-        return NO_UVX
-    return Verdict("passed" if status == 0 else "failed")
+    return exited(status, NO_UVX)
 
 
 def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
@@ -203,23 +184,9 @@ def logged_text(context: Context, name: str) -> str:
     return Path(context.logs, name).read_bytes().decode()
 
 
-def ruff_finding(context: Context, found: RuffFinding) -> Finding:
-    location = found.get("location")
-    return Finding(
-        found.get("code") or "invalid-syntax",
-        found.get("message"),
-        ruff_path(found.get("filename"), context.project),
-        location.get("row") if location else None,
-    )
-
-
-def ruff_line(finding: Finding) -> str:
-    return f"{finding.path}:{finding.line}: {finding.rule} {finding.message}"
-
-
 def stale_ruff(
     context: Context, defaults: str, sources: Sequence[str]
-) -> Outcome | None:
+) -> Outcome:
     probe = FrozenList((
         *ruff_of(context),
         "check",
@@ -227,16 +194,15 @@ def stale_ruff(
         "--config",
         defaults,
     ))
-    if into(context, "lint", "ruff-files", (*probe, "--show-files", ".")):
-        return None
+    files = into(context, "lint", "ruff-files", (*probe, "--show-files", "."))
+    succeeded(files, FAILED)
     status = into(
         context,
         "lint",
         "ruff-findings.json",
         (*probe, "--output-format=json", "."),
     )
-    if status > 1:
-        return None
+    ensured(FAILED, condition=status <= 1)
     ran = RuffRun(
         logged_text(context, "ruff-files"),
         logged_text(context, "ruff-findings.json"),
@@ -245,6 +211,7 @@ def stale_ruff(
     return ruff_stale(ran, sources, exceptions_at(context.project))
 
 
+@stopping
 def linted(
     sources: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
@@ -267,34 +234,19 @@ def linted(
             ".",
         ),
     )
-    if status > 1:
-        return NO_UVX if status == NOT_STARTED else Verdict("failed")
+    ensured(FAILED, condition=started(status, NO_UVX) <= 1)
     try:
-        found = FrozenList(
-            ruff_finding(context, item)
-            for item in decode_json(
-                logged_text(context, "ruff.json"), list[RuffFinding]
-            )
+        found = ruff_findings(
+            logged_text(context, "ruff.json"), context.project
         )
         stale = (
             stale_ruff(context, defaults, sources)
-            if Path(context.project, EXCEPTIONS).is_file()
-            and defaults != excepted
+            if defaults != excepted
             else Outcome()
         )
     except DecodeError as error:
         return undecoded(context, "lint", error)
-    if stale is None:
-        return Verdict("failed")
-    return told(
-        context,
-        "lint",
-        Outcome(
-            FrozenList((*(ruff_line(item) for item in found), *stale.lines)),
-            max(status, stale.status),
-            findings=found + stale.findings,
-        ),
-    )
+    return told(context, "lint", lint_outcome(found, status, stale))
 
 
 def types_config(context: Context) -> str | None:
@@ -317,75 +269,42 @@ def types_config(context: Context) -> str | None:
     return Path(context.logs).as_posix()
 
 
-def line_of(span: Span | None) -> int | None:
-    if span is None:
-        return None
-    start = span.get("start")
-    return start.get("line") + 1
-
-
-def diagnosed(context: Context, found: Diagnostic) -> Finding:
-    return Finding(
-        found.get("rule") or "types",
-        found.get("message"),
-        ruff_path(found.get("file"), context.project),
-        line_of(found.get("range")),
-    )
-
-
+@stopping
 def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
-    config = types_config(context)
-    if config is None:
-        return Verdict("failed")
+    config = present(types_config(context), FAILED)
     probe = into(
         context,
         "types",
         "environment",
         ("uv", "run", "--frozen", "-q", "python", "-c", ENVIRONMENT),
     )
-    if probe == NOT_STARTED:
-        return NO_UV
-    if probe:
-        return Verdict("failed")
-    status = into(
-        context,
-        "types",
-        "basedpyright.json",
-        (
-            "uvx",
-            "-q",
-            f"basedpyright@{required(context.pins, 'BASEDPYRIGHT')}",
-            "--project",
-            config,
-            "--pythonpath",
-            logged_text(context, "environment").strip(),
-            "--outputjson",
-            *files,
+    succeeded(started(probe, NO_UV), FAILED)
+    status = started(
+        into(
+            context,
+            "types",
+            "basedpyright.json",
+            (
+                "uvx",
+                "-q",
+                f"basedpyright@{required(context.pins, 'BASEDPYRIGHT')}",
+                "--project",
+                config,
+                "--pythonpath",
+                logged_text(context, "environment").strip(),
+                "--outputjson",
+                *files,
+            ),
         ),
+        NO_UVX,
     )
-    if status == NOT_STARTED:
-        return NO_UVX
     try:
-        report = decode_json(
-            logged_text(context, "basedpyright.json"), Mapping[str, JsonValue]
+        found = type_findings(
+            logged_text(context, "basedpyright.json"), context.project
         )
-        diagnostics = validate(report.get(DIAGNOSTICS), list[Diagnostic])
     except DecodeError as error:
         return undecoded(context, "types", error)
-    found = FrozenList(
-        diagnosed(context, item)
-        for item in diagnostics
-        if item.get("severity") in REPORTED
-    )
-    return told(
-        context,
-        "types",
-        Outcome(
-            FrozenList(ruff_line(item) for item in found),
-            status,
-            findings=found,
-        ),
-    )
+    return told(context, "types", reported(found, status))
 
 
 def types(context: Context, files: Sequence[str]) -> Unit:
@@ -399,51 +318,32 @@ def types(context: Context, files: Sequence[str]) -> Unit:
 
 
 def thorough(context: Context) -> FrozenList[str]:
-    taken = context.snapshot
-    conftests = FrozenList(
-        found
-        for entry in (project(taken) if taken else ())
-        if PurePosixPath(entry.path).name == CONFTEST
-        and (found := Path(context.project, entry.path)).is_file()
+    candidates = FrozenList(
+        Path(context.project, path)
+        for path in conftests(project_entries(context.snapshot))
     )
-    profiled = any(
-        FULL_PROFILE.search(line)
-        for found in conftests
-        for line in found.read_bytes().decode(errors="replace").splitlines()
-    )
-    return FrozenList((
-        "-m",
-        "",
-        *(("--hypothesis-profile=full",) if profiled else ()),
-    ))
-
-
-def testcases(element: XmlElement) -> FrozenList[XmlElement]:
-    return FrozenList((
-        *((element,) if element.tag == "testcase" else ()),
-        *(case for child in element.children for case in testcases(child)),
-    ))
-
-
-def failed_case(cwd: str, case: XmlElement, outcome: XmlElement) -> Finding:
-    found = case.attributes
-    test = "::".join(filter(None, (found.get("classname"), found.get("name"))))
-    line = found.get("line")
-    return Finding(
-        f"pytest:{outcome.tag}",
-        f"{test}: {outcome.attributes.get('message', '')}",
-        ruff_path(file, cwd) if (file := found.get("file")) else None,
-        int(line) + 1 if line and line.isdigit() else None,
+    return release_arguments(
+        FrozenList(
+            found.read_bytes().decode(errors="replace")
+            for found in candidates
+            if found.is_file()
+        )
     )
 
 
-def failures(cwd: str, report: str) -> FrozenList[Finding]:
-    return FrozenList(
-        failed_case(cwd, case, outcome)
-        for case in testcases(decode_xml(report))
-        for outcome in case.children
-        if outcome.tag in FAILURES
-    )
+def failed_tests(context: Context, check: str, report: Path) -> Verdict:
+    try:
+        found = (
+            failures(
+                context.project,
+                decode_xml(report.read_bytes().decode(errors="replace")),
+            )
+            if report.is_file()
+            else FrozenList[Finding]()
+        )
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    return Verdict("failed", findings=found)
 
 
 def pytested(
@@ -451,7 +351,7 @@ def pytested(
     check: str,
     runner: Sequence[str],
     arguments: Sequence[str],
-) -> Verdict | None:
+) -> None:
     report = Path(context.logs, f"{check}.xml")
     report.unlink(missing_ok=True)
     status = executed(
@@ -470,31 +370,21 @@ def pytested(
             "junit_family=xunit1",
         ),
     )
-    if status == NOT_STARTED:
-        return NO_UV
-    try:
-        found = (
-            failures(
-                context.project, report.read_bytes().decode(errors="replace")
-            )
-            if status and report.is_file()
-            else FrozenList[Finding]()
-        )
-    except DecodeError as error:
-        return undecoded(context, check, error)
-    return Verdict("failed", findings=found) if status else None
+    if started(status, NO_UV):
+        raise StoppedError(failed_tests(context, check, report))
 
 
+@stopping
 def tested(context: Context, _: Sequence[str]) -> Verdict:
-    return pytested(context, "test", (), ()) or Verdict("passed")
+    pytested(context, "test", (), ())
+    return Verdict("passed")
 
 
+@stopping
 def measured(context: Context, _: Sequence[str]) -> Verdict:
-    ran = pytested(
+    pytested(
         context, "test-release", ("coverage", "run", "-m"), thorough(context)
     )
-    if ran is not None:
-        return ran
     status = executed(
         context, "test-release", (*UV_RUN, "python", "-m", "coverage", "report")
     )
@@ -532,6 +422,7 @@ def mutmut_run(shell: Sequence[str]) -> FrozenList[str]:
     return FrozenList((*UV_RUN, "python", "-c", MUTMUT_SHELL, *patterns))
 
 
+@stopping
 def mutated(
     sources: Sequence[str], context: Context, _packages: Sequence[str]
 ) -> Verdict:
@@ -540,19 +431,22 @@ def mutated(
     except DecodeError as error:
         return undecoded(context, "mutation", error)
     probe = executed(context, "mutation", (*UV_RUN, "python", "-c", FORK))
-    if probe == NOT_STARTED:
-        return NO_UV
-    if probe:
-        return NO_FORK
+    succeeded(started(probe, NO_UV), NO_FORK)
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
     status = appended(mutmut_run(shell), context.project, str(run_log))
     with Path(log_of(context, "mutation")).open("ab") as log:
         _ = log.write(run_log.read_bytes())
-    if status or into(
-        context, "mutation", "mutmut-results", (*UV_RUN, "mutmut", "results")
-    ):
-        return Verdict("failed")
+    succeeded(status, FAILED)
+    succeeded(
+        into(
+            context,
+            "mutation",
+            "mutmut-results",
+            (*UV_RUN, "mutmut", "results"),
+        ),
+        FAILED,
+    )
     mutable = FrozenList(path for path in sources if path not in shell)
     return ruled(
         context, "mutation", partial(survived, context, mutable, run_log)
@@ -617,6 +511,7 @@ def rule(check: str, files: Sequence[str], side: Side | None = None) -> Unit:
     )
 
 
+@stopping
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
@@ -647,10 +542,7 @@ def scanned(
             *files,
         ),
     )
-    if status == NOT_STARTED:
-        return NO_UVX
-    if status:
-        return Verdict("failed")
+    succeeded(started(status, NO_UVX), FAILED)
     report = logged_text(context, "ast-grep-findings.jsonl")
     return ruled(
         context,
@@ -664,15 +556,12 @@ def vultured(side: Side, paths: Sequence[str], cwd: str) -> Outcome:
     if found is None:
         return Outcome(status=1)
     excepted = exceptions_at(cwd)
-    paired = side == "sources" and mixed_unused(excepted.entries, paths)
+    paired = pairs_tests(side, excepted.entries, paths)
     other = unused.findings("tests", paths) if paired else None
     report = "".join(f"{line}\n" for line in found)
     swept = Swept(side, FrozenList(paths), report, other)
-    outcome = filter_vulture(
-        swept, texts(cwd, vulture_paths(paths, excepted)), excepted
-    )
-    failed = bool(outcome.lines) or (paired and other is None)
-    return replace(outcome, status=1 if failed else 0)
+    sources = texts(cwd, vulture_paths(paths, excepted))
+    return swept_outcome(swept, sources, excepted, paired=paired)
 
 
 def swept(
@@ -721,23 +610,13 @@ def imports(context: Context) -> FrozenList[Unit]:
         and not Path(context.project, CONTRACTS).is_file()
     ):
         return FrozenList()
-    argv = (
-        ("uv", "run", "--frozen", "-q", "python", "-c", IMPORTS)
-        if locked(context)
-        else (
-            "uvx",
-            "-q",
-            "--from",
-            f"import-linter=={required(context.pins, 'IMPORT_LINTER')}",
-            "lint-imports",
-        )
-    )
+    argv = import_linter(context.pins, locked=locked(context))
     return FrozenList((
         Unit(
             "imports",
             "commit",
             "project",
-            Command(FrozenList(argv)),
+            Command(argv),
             tools=FrozenList(("IMPORT_LINTER",)),
         ),
     ))

@@ -59,6 +59,10 @@ def absolute(path: str, cwd: str) -> str:
     return f"{posix(cwd)}/{path}"
 
 
+def relative(path: str, cwd: str) -> str:
+    return normalized(absolute(path, cwd)).removeprefix(f"{normalized(cwd)}/")
+
+
 def within(module: str, roots: Sequence[str]) -> bool:
     return any(
         module == root or module.startswith(f"{root}.") for root in roots

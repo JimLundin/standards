@@ -2,7 +2,8 @@ import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError
-from checks.runtime.markup import XmlElement, decode_xml
+from checks.base.markup import XmlElement
+from checks.runtime.markup import decode_xml
 
 
 def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:

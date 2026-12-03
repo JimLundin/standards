@@ -1,16 +1,9 @@
-from dataclasses import dataclass
 from xml.etree.ElementTree import Element, ParseError, fromstring
 
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError
-
-
-@dataclass(frozen=True, slots=True)
-class XmlElement:
-    tag: str
-    attributes: FrozenOrderedDict[str, str]
-    children: FrozenList[XmlElement]
+from checks.base.markup import XmlElement
 
 
 def xml_element(element: Element) -> XmlElement:

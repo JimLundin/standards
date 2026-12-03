@@ -16,6 +16,7 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     kind,
+    mixed_unused,
     named,
     oxlint_rule,
 )
@@ -28,8 +29,8 @@ from checks.base.values import (
     absolute,
     listing,
     matches,
-    normalized,
     posix,
+    relative,
     required,
     text,
 )
@@ -67,10 +68,6 @@ class RuffFinding(TypedDict):
     filename: str
 
 
-def ruff_path(path: str, cwd: str) -> str:
-    return normalized(absolute(path, cwd)).removeprefix(f"{normalized(cwd)}/")
-
-
 @dataclass(frozen=True, slots=True)
 class RuffRun:
     files: str
@@ -82,11 +79,11 @@ def ruff_stale(
     ran: RuffRun, tracked: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     scanned = FrozenOrderedSet(
-        ruff_path(path, ran.cwd) for path in ran.files.splitlines()
+        relative(path, ran.cwd) for path in ran.files.splitlines()
     )
     found = decode_json(ran.report, list[RuffFinding])
     invalid = FrozenOrderedSet(
-        ruff_path(item.get("filename"), ran.cwd)
+        relative(item.get("filename"), ran.cwd)
         for item in found
         if item.get("code") in {None, "invalid-syntax"}
     )
@@ -100,7 +97,7 @@ def ruff_stale(
         if kind("python", entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(ruff_path(item.get("filename"), ran.cwd), rule)
+        ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
         for item in found
         if (code := item.get("code")) and code != "invalid-syntax"
         for rule in selectors
@@ -506,6 +503,24 @@ def filter_vulture(
             *(Reported(UNUSED, line, EXCEPTIONS) for line in unmatched),
         )),
     )
+
+
+def pairs_tests(
+    side: Side, entries: Sequence[ExceptionEntry], paths: Sequence[str]
+) -> bool:
+    return side == "sources" and mixed_unused(entries, paths)
+
+
+def swept_outcome(
+    swept: Swept,
+    texts: Mapping[str, str],
+    exceptions: Exceptions,
+    *,
+    paired: bool,
+) -> Outcome:
+    outcome = filter_vulture(swept, texts, exceptions)
+    failed = bool(outcome.lines) or (paired and swept.other is None)
+    return replace(outcome, status=1 if failed else 0)
 
 
 def vulture_paths(

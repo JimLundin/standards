@@ -25,10 +25,12 @@ from checks.rules.repository.tool_config import (
     mutation_exclusions,
     nextest_config,
     oxlint_config,
+    pairs_tests,
     ruff_config,
     ruff_stale,
     stryker_config,
     stryker_config_of,
+    swept_outcome,
     vulture_paths,
 )
 from tests.helpers import assert_lines_name_the_fix, entry, excepted, lines
@@ -664,3 +666,41 @@ def test_a_stryker_config_rejects_non_string_globs() -> None:
         _ = stryker_config_of(
             json.dumps({"mutate": ["src/**", 3]}), path="stryker.json"
         )
+
+
+MIXED = ("app/core.py", "tests/test_core.py")
+UNUSED_F = "app/core.py:5: unused function 'f' (60% confidence)\n"
+
+
+@pytest.mark.parametrize(
+    ("side", "glob", "paired"),
+    [
+        ("sources", "**", True),
+        ("tests", "**", False),
+        ("sources", "app/**", False),
+    ],
+)
+def test_sources_pair_with_tests_only_under_an_unused_glob_over_both(
+    side: Side, glob: str, *, paired: bool
+) -> None:
+    entries = load(entry(glob, "unused")).entries
+    assert pairs_tests(side, entries, MIXED) is paired
+
+
+@pytest.mark.parametrize(
+    ("report", "other", "paired", "status"),
+    [
+        ("", None, False, 0),
+        ("", None, True, 1),
+        ("", FrozenList[str](), True, 0),
+        (UNUSED_F, FrozenList[str](), True, 1),
+        (UNUSED_F, None, False, 1),
+    ],
+)
+def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
+    report: str, other: FrozenList[str] | None, *, paired: bool, status: int
+) -> None:
+    ran = Swept("sources", FrozenList(MIXED), report, other)
+    outcome = swept_outcome(ran, {}, load(None), paired=paired)
+    assert outcome.status == status
+    assert len(outcome.lines) == int(bool(report))
