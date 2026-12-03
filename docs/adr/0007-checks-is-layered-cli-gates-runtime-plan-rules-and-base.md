@@ -167,3 +167,13 @@ Every module, its destination and the modules of `checks` it imports today:
 
 The bash gate went in #274, ahead of #300. `base/shell_data`, the `shell-project` and `shell-fields` commands and `commands.py` went with it, since nothing but the bash gate called the rule commands. The two contracts are shortened as the decision above says #300 would: the last layer of the first is `plan : rules : base`, and the second is `plan`, `rules`, `base`. `cli.py` keeps `gate`, `verify-plan github` and `typescript-tools`. What #300 still removes is the argv shape the rules keep: `Request`, `Inputs.texts` and the option and operand helpers in `values`.
 
+## Amendment, #300
+
+#300 removes the argv shape. `Request`, `Inputs`, `option`, `options` and `operands` are gone from `base/values`, and with them `exceptions_in` and the `gathered` loop that fed a rule the files it asked for. Each rule takes typed arguments: the texts it judges, the decoded `Exceptions` and, where a call needs more than a few values, a small frozen dataclass such as `Policy`, `OxlintSetup` or `MutationRun`. The gates read the files. Where the files depend on content, the rule keeps the pure function that names them (`doc_links.targets`, `glossary.documents`, `policy.paths`, `rust_core.sources_of`, `tool_config.vulture_paths`, `tool_config.oxlint_paths`), as the decision above says.
+
+`cli.py` parses its arguments with argparse and keeps `gate` and `verify-plan github` only. `typescript-tools` is removed, because only the gate installs the tools. A project that called it pins a Standards commit from before #300. No module parses `--name=value` by hand, and `runtime/process` is still the one module that imports `subprocess`.
+
+The README section "Helpers for project tools" is removed (#285). `runtime/process` and `runtime/git` stay, because the runtime uses them, as ADR 0008 says, but they are not published helpers. A project that imports them pins a Standards commit from before #285.
+
+Two rule modules passed ten dataclasses with the typed arguments, so the mutmut filter moves from `tool_config` to `rules/python/mutmut` and the Stryker staleness check from `typescript_stale` to `rules/typescript/typescript_mutation`. The rest of `tool_config` still splits per language later. `Outcome` stays the return value of the rules. The `Finding` record of ADR 0006 does not replace it yet.
+

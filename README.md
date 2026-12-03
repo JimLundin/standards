@@ -61,18 +61,6 @@ Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` before chec
 
 The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite, which checks each as a project of its own; the TypeScript part's checks leave them out.
 
-## Helpers for project tools
-
-Run a Python tool with `uv run --project /path/to/standards/checks --frozen python /path/to/project/tool.py`. Use a Standards checkout at the revision the project pins.
-
-- `from checks.runtime.process import run` runs a command with `run(program, *arguments)`.
-- `from checks.runtime.git import git` runs `git(directory, *arguments)` in the named repository with the Standards git identity.
-- `from checks.rules.rust.cargo import read_metadata, workspace` decodes the text from `cargo metadata --format-version 1 --no-deps`. Pass the decoded metadata to `workspace` for the package names, paths relative to the workspace root and workspace dependencies.
-- The package ships `py.typed`, so a project's type checker reads these signatures from the source.
-- `closure(metadata, names, kinds)` reads the resolved graph of full `cargo metadata --format-version 1` output. It returns the named workspace packages and every package they reach through edges of the given kinds, `normal`, `build` or `dev`. Each package has its ID, name, version, source, resolved features and, when it is local, its folder relative to the workspace root. Pass `--filter-platform` to leave out other platforms' dependencies. Cargo merges features across the workspace and keeps edges that only weak `dep?/feature` features name.
-
-The process and git helpers return a `CompletedProcess[str]` with captured stdout, stderr and the exit status. They return the result when a command exits with a nonzero status.
-
 ## Tool versions
 
 `tools.env` pins the version of every tool the checks run or fetch, one `NAME=version` per line so CI can read it too. `uvx` and `npx` fetch the pinned version. The TypeScript gate installs oxfmt, Oxlint, Effect TSGo with TypeScript, and Knip under the Standards cache, from one lockfile, `typescript/tools/package-lock.json`, into a folder named by its hash. Warm runs invoke the cached tools with the pinned Node executable. Before a run, each installed tool, such as uv, Node, nextest, sccache, `rust-decisions`, `typescript-measure` or the project's Stryker, vitest and `@effect/vitest` with the Effect beside it, is compared with its pin, and a mismatch fails at once with the command that installs the pinned version. Python is the one uv resolves: the gate sets `UV_PYTHON` to the `PYTHON` pin, so the standards' checks, a Python project's checks and its key use that interpreter whatever `python3` is on `PATH`, and a suite runs with it first on `PATH`.
