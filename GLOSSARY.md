@@ -1,8 +1,4 @@
-# Standards
-
-Shared tool configuration and checks that hold Python, Rust and TypeScript projects to one design: a pure core and a thin imperative shell.
-
-## Layers
+# Glossary
 
 **Core**:
 The pure layer of a project: packages that take and return only data and perform no effects.
