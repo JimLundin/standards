@@ -26,8 +26,6 @@ class Failure:
 
 def own(node: ast.AST) -> int:
     match node:
-        case ast.comprehension(ifs=ifs):
-            return 1 + len(ifs)
         case ast.Match(cases=cases):
             return int(len(cases) > 1)
         case ast.match_case(guard=guard):

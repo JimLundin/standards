@@ -49,9 +49,11 @@ def counted(body: str) -> int:
         ("async for x in xs:\n    pass\n", 1),
         ("while a:\n    pass\n", 1),
         ("while a:\n    pass\nelse:\n    pass\n", 1),
-        ("return [x for x in xs]\n", 1),
-        ("return {x: y for x in xs for y in x}\n", 2),
-        ("return (x for x in xs if x if a)\n", 3),
+        ("return [x for x in xs]\n", 0),
+        ("return {x: y for x in xs for y in x}\n", 0),
+        ("return (x for x in xs if x if a)\n", 0),
+        ("return [x if a else b for x in xs if b or c]\n", 2),
+        ("return {x: [y for y in x] for x in xs if x and a}\n", 1),
         ("return a and b\n", 1),
         ("return a and b and c\n", 1),
         ("return a and b or c\n", 2),
@@ -110,7 +112,7 @@ if sys.platform:
 def test_functions_and_methods_are_records_and_the_rest_is_the_module() -> None:
     assert measured("app/shell.py", SOURCE) == FrozenList((
         Function("app/shell.py", 1, MODULE, 5),
-        Function("app/shell.py", 7, "top", 2),
+        Function("app/shell.py", 7, "top", 1),
         Function("app/shell.py", 16, "Shell.run", 1),
         Function("app/shell.py", 21, "Shell.Inner.go", 1),
         Function("app/shell.py", 27, "platform", 1),
