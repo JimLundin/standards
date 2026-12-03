@@ -1,0 +1,157 @@
+import json
+lazy from collections.abc import Mapping, Sequence
+
+from ordered import FrozenList
+
+from checks.base.decoding import decode_json
+from checks.base.values import Finding
+from checks.rules.rust.cargo import (
+    CompilerMessage,
+    Diagnostic,
+    DiagnosticCode,
+    DiagnosticSpan,
+)
+from checks.rules.rust.tool_output import (
+    ABORTING,
+    EMITTED,
+    REPORTED,
+    clippy_finding,
+    clippy_findings,
+    compiler_messages,
+    primary,
+    rendered_messages,
+    tally,
+)
+
+ROOT = "/work"
+MAIN = "/work/app/src/main.rs"
+
+
+def span(
+    file: str = MAIN, line: int | None = 3, *, primary: bool = True
+) -> Mapping[str, object]:
+    return {"file_name": file, "line_start": line, "is_primary": primary}
+
+
+def record(
+    text: str,
+    *,
+    level: str = "error",
+    code: str | None = "clippy::unwrap_used",
+    spans: Sequence[Mapping[str, object]] = (),
+    rendered: str | None = None,
+) -> str:
+    return json.dumps({
+        "reason": "compiler-message",
+        "target": {"src_path": MAIN},
+        "message": {
+            "level": level,
+            "message": text,
+            "code": {"code": code} if code else None,
+            "spans": list(spans),
+            "rendered": rendered,
+        },
+    })
+
+
+def messages(*lines: str) -> FrozenList[CompilerMessage]:
+    return compiler_messages("\n".join(lines))
+
+
+def diagnostic(text: str, *spans: DiagnosticSpan) -> Diagnostic:
+    return Diagnostic(text, "error", DiagnosticCode("rule"), spans)
+
+
+def test_compiler_messages_keep_only_compiler_messages() -> None:
+    artifact = json.dumps({
+        "reason": "compiler-artifact",
+        "manifest_path": "/work/app/Cargo.toml",
+    })
+    (found,) = messages(artifact, "plain text", record("used `unwrap()`"))
+    assert found.message.message == "used `unwrap()`"
+    assert found.target.src_path == MAIN
+    assert messages() == FrozenList()
+
+
+def test_the_primary_span_is_the_first_marked_primary() -> None:
+    first = DiagnosticSpan("a.rs", is_primary=False, line_start=1)
+    second = DiagnosticSpan("b.rs", is_primary=True, line_start=2)
+    third = DiagnosticSpan("c.rs", is_primary=True, line_start=3)
+    assert primary(diagnostic("x", first, second, third)) is second
+    assert primary(diagnostic("x", first)) is None
+    assert primary(diagnostic("x")) is None
+
+
+def test_a_tally_is_the_summary_cargo_prints() -> None:
+    assert ABORTING == "aborting due to"
+    assert EMITTED == ("warning emitted", "warnings emitted")
+    assert tally(diagnostic("aborting due to 2 previous errors"))
+    assert tally(diagnostic("1 warning emitted"))
+    assert tally(diagnostic("3 warnings emitted"))
+    assert not tally(diagnostic("used `unwrap()`"))
+    assert not tally(diagnostic("not aborting due to this"))
+    assert not tally(diagnostic("warnings emitted here"))
+
+
+def test_rendered_messages_skip_tallies_and_repeats() -> None:
+    found = messages(
+        record("a", rendered="error: a\n"),
+        record("a", rendered="error: a\n"),
+        record("b", rendered=None),
+        record("aborting due to 1 previous error", rendered="abort\n"),
+        record("1 warning emitted", rendered="tally\n"),
+        record("c", rendered="error: c\n"),
+    )
+    assert rendered_messages(found) == "error: a\nerror: c\n"
+    assert not rendered_messages(())
+
+
+def test_a_clippy_finding_names_the_rule_path_and_line() -> None:
+    message = diagnostic("used `unwrap()`")
+    inside = DiagnosticSpan(MAIN, is_primary=True, line_start=3)
+    assert clippy_finding(message, inside, ROOT) == Finding(
+        "rule", "used `unwrap()`", "app/src/main.rs", 3
+    )
+    bare = Diagnostic("unused", "warning")
+    assert clippy_finding(bare, inside, ROOT) == Finding(
+        "rustc", "unused", "app/src/main.rs", 3
+    )
+
+
+def test_a_clippy_finding_outside_the_project_names_no_path() -> None:
+    message = diagnostic("missing")
+    for file in ("/elsewhere/Cargo.toml", "../other/src/lib.rs"):
+        outside = DiagnosticSpan(file, is_primary=True, line_start=1)
+        assert clippy_finding(message, outside, ROOT) == Finding(
+            "rule", "missing"
+        )
+
+
+def test_clippy_findings_keep_reported_levels_with_a_primary_span() -> None:
+    assert FrozenList(("error", "warning")) == REPORTED
+    found = messages(
+        record("used `unwrap()`", spans=(span(),)),
+        record("used `unwrap()`", spans=(span(),)),
+        record("unused", level="warning", code=None, spans=(span(line=4),)),
+        record("noted", level="note", spans=(span(),)),
+        record("nowhere", spans=(span(primary=False),)),
+        record("aborting due to 1 previous error"),
+    )
+    assert clippy_findings(ROOT, found) == FrozenList((
+        Finding("clippy::unwrap_used", "used `unwrap()`", "app/src/main.rs", 3),
+        Finding("rustc", "unused", "app/src/main.rs", 4),
+    ))
+
+
+def test_compiler_messages_decode_the_diagnostic() -> None:
+    (found,) = messages(record("x", spans=(span(line=None),), rendered="r"))
+    assert found.message == decode_json(
+        json.dumps({
+            "message": "x",
+            "level": "error",
+            "code": {"code": "clippy::unwrap_used"},
+            "spans": [span(line=None)],
+            "rendered": "r",
+        }),
+        Diagnostic,
+    )

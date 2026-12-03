@@ -5,12 +5,13 @@ lazy from pathlib import Path
 
 import pytest
 
-from checks.core.config_data import json_table
-from checks.core.package_json import PackageManifest
-from checks.core.schema import JsonValue
-from checks.core.units import pins_of
-from checks.core.values import required
-from tests.helpers import STANDARDS, parsed_json, parsed_toml
+from checks.base.decoding import JsonValue, decode_json, decode_toml
+from checks.base.package_json import load_package_json
+from checks.base.values import required
+from checks.plan.units import pins_of
+from checks.rules.typescript.config_data import json_table
+from checks.rules.typescript.tool_lock import LOCKED
+from tests.helpers import STANDARDS
 
 
 class PackageVersion(TypedDict):
@@ -23,7 +24,7 @@ class ManifestVersion(TypedDict):
 
 def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = parsed_toml(
+    manifest = decode_toml(
         (STANDARDS / "rust/measure/Cargo.toml").read_text(encoding="utf-8"),
         ManifestVersion,
     )
@@ -33,11 +34,10 @@ def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
 
 def test_ts_measure_is_pinned_at_the_version_of_typescript_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    manifest = parsed_json(
+    manifest = load_package_json(
         (STANDARDS / "typescript/measure/package.json").read_text(
             encoding="utf-8"
-        ),
-        PackageManifest,
+        )
     )
     assert required(pins, "TS_MEASURE") == manifest.get("version")
 
@@ -63,13 +63,7 @@ def npm_file(path: str) -> Path:
 @pytest.mark.parametrize(
     ("folder", "package", "pin"),
     [
-        ("oxlint-install", "oxlint", "OXLINT"),
-        ("oxlint-install", "oxlint-tsgolint", "OXLINT_TSGOLINT"),
-        (
-            "oxlint-install",
-            "@cloudflare/oxlint-config",
-            "CLOUDFLARE_OXLINT_CONFIG",
-        ),
+        *(("tools", package, pin) for package, pin in LOCKED.items()),
         ("oxlint-plugins", "oxlint", "OXLINT"),
         ("oxlint-plugins", "@oxlint/plugins", "OXLINT"),
         ("oxlint-plugins", "@stryker-mutator/core", "STRYKER"),
@@ -80,7 +74,7 @@ def test_npm_install_uses_the_tool_pin(
 ) -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     expected = required(pins, pin)
-    lock = parsed_json(
+    lock = decode_json(
         npm_file(f"{folder}/package-lock.json").read_text(encoding="utf-8"),
         NpmLock,
     )
@@ -92,18 +86,17 @@ def test_npm_install_uses_the_tool_pin(
     assert (
         required(packages, f"node_modules/{package}").get("version") == expected
     ), f"{folder} lock resolution"
-    if folder == "oxlint-plugins":
-        manifest = parsed_json(
-            npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
-            dict[str, JsonValue],
-        )
-        manifest_pins = json_table(manifest.get(group))
-        assert manifest_pins.get(package) == expected, f"{folder} manifest"
+    manifest = decode_json(
+        npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
+        dict[str, JsonValue],
+    )
+    manifest_pins = json_table(manifest.get(group))
+    assert manifest_pins.get(package) == expected, f"{folder} manifest"
 
 
 def test_package_fragment_uses_the_tool_pins() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    fragment = parsed_json(
+    fragment = decode_json(
         npm_file("package.fragment.json").read_text(encoding="utf-8"),
         dict[str, JsonValue],
     )

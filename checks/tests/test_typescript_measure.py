@@ -2,26 +2,18 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.core.typescript_layers import Layer
-from checks.core.typescript_measure import (
+from checks.base.decoding import DecodeError
+from checks.rules.typescript.typescript_layers import Layer
+from checks.rules.typescript.typescript_measure import (
     Entry,
     Failure,
     Function,
     Reached,
-    Record,
-    wanted,
+    records,
 )
-from checks.core.typescript_measure import records as measured
-from checks.core.values import InvalidInputError
-from checks.schemas import decoded
 
 CORE = "packages/core"
-
-
-def records(text: str) -> FrozenList[Record]:
-    return measured(text, decoded(wanted(text), FrozenOrderedDict()))
 
 
 def compact(record: Mapping[str, object]) -> str:
@@ -122,5 +114,5 @@ def test_blank_lines_and_warnings_have_no_measurements() -> None:
     ],
 )
 def test_a_malformed_record_fails_with_its_line_number(record: str) -> None:
-    with pytest.raises(InvalidInputError, match="typescript-measure line 2"):
+    with pytest.raises(DecodeError, match="typescript-measure line 2"):
         _ = records(f"warning: something\n{record}\n")

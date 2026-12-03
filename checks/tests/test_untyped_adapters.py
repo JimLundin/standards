@@ -1,13 +1,6 @@
-lazy from collections.abc import Sequence
+from ordered import FrozenList
 
-from checks.core.policy import request
-from checks.core.policy import run as execute
-from tests.helpers import inputs, ran
-lazy from checks.core.values import Inputs, Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
+from checks.rules.repository.policy import Policy, run
 
 
 def test_direct_adapters_require_a_declared_schema() -> None:
@@ -20,7 +13,9 @@ adapter = Adapter(type=dict[str, Wildcard])
 bare = Adapter(list)
 typed = Adapter(dict[str, list[int]])
 """
-    outcome = run(("python", "standards", path), inputs({path: source}))
+    outcome = run(
+        Policy("python", "standards", FrozenList((path,))), {path: source}
+    )
     assert outcome.status == 1
     assert tuple(
         line_number
@@ -40,7 +35,9 @@ class Settings(pd.BaseModel):
 
 adapter = pd.TypeAdapter(Settings)
 """
-    outcome = run(("python", "standards", path), inputs({path: source}))
+    outcome = run(
+        Policy("python", "standards", FrozenList((path,))), {path: source}
+    )
     assert outcome.status == 0
 
 
@@ -54,7 +51,9 @@ bare = Reader()
 typed = codec.decode(data, type=Settings)
 reader = Reader(Settings)
 """
-    outcome = run(("python", "standards", path), inputs({path: source}))
+    outcome = run(
+        Policy("python", "standards", FrozenList((path,))), {path: source}
+    )
     assert tuple(
         location
         for location, _, _ in (

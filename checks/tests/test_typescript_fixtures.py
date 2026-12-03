@@ -11,22 +11,30 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.knip import KnipFields
-from checks.core.schema import JsonValue
-from checks.core.units import pins_of
-from checks.core.values import required
-from tests.helpers import STANDARDS, entry, parsed_json
-from tests.test_lib import git
+from checks.base.decoding import JsonValue, decode_json
+from checks.base.values import Finding, required
+from checks.gates.shared import CHANGED
+from checks.rules.typescript.knip import KnipFields
+from checks.runtime.git import git as run_git
+from tests.helpers import STANDARDS, Gated, entry, gated
+lazy from checks.plan.results import UnitResult
 
 TYPESCRIPT = STANDARDS / "typescript"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
+OUTCOMES = FrozenOrderedDict({
+    "passed": "ok",
+    "recorded": "ok",
+    "flaky": "flaky",
+    "skipped": "skip",
+    "failed": "FAIL",
+    "unproven": "FAIL",
+})
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
-LOGS = re.compile(r"^tier: \w+, logs: (.+)$")
+MEASURES = FrozenList(("api", "shell", "shell-share", "entry"))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -35,6 +43,7 @@ class Verdict:
     outcome: str
     summary: str
     findings: str
+    count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,18 +76,15 @@ class Fixtures:
         return self.run(tier, self.project(tree, files), *flags)
 
     def run(self, tier: str, project: Path, *flags: str) -> Checked:
-        done = self.done(tier, project, *flags)
-        return checked(done.returncode, done.stdout)
+        return checked(self.gate(tier, project, *flags))
 
-    def done(
-        self, tier: str, project: Path, *flags: str
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ("bash", str(TYPESCRIPT / "check.sh"), tier, str(project), *flags),
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "STANDARDS_CACHE": str(self.root / "cache")},
+    def gate(self, tier: str, project: Path, *flags: str) -> Gated:
+        return gated(
+            "typescript",
+            project,
+            tier,
+            *flags,
+            environment={"STANDARDS_CACHE": str(self.root / "cache")},
         )
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
@@ -121,21 +127,67 @@ def lay(source: Path, target: Path) -> None:
         _ = shutil.copyfile(source, target)
 
 
-def checked(status: int, stdout: str) -> Checked:
-    lines = stdout.splitlines()
-    logs = next(
-        (Path(found.group(1)) for line in lines if (found := LOGS.match(line))),
-        None,
+def finding_line(finding: Finding) -> str:
+    place = (
+        f"{finding.path}:{finding.line}: "
+        if finding.line
+        else f"{finding.path}: "
+        if finding.path
+        else ""
     )
-    units: list[tuple[str, Verdict]] = []
-    for line in lines:
-        name, outcome, summary = (*line.split(maxsplit=2), "", "")[:3]
-        if outcome not in OUTCOMES:
-            continue
-        log = logs / f"{name}.log" if logs else None
-        findings = log.read_text() if log and log.exists() else ""
-        units.append((name, Verdict(outcome, summary, ANSI.sub("", findings))))
-    return Checked(status, FrozenOrderedDict(units))
+    return f"{place}{finding.message} [{finding.rule}]"
+
+
+def verdict_of(result: UnitResult) -> Verdict:
+    log = (
+        Path(result.log).read_text(encoding="utf-8", errors="replace")
+        if result.log
+        else ""
+    )
+    plain = ANSI.sub("", log)
+    *_, last = ("", *plain.splitlines())
+    summary = (
+        "passed (recorded)"
+        if result.status == "recorded"
+        else "no recorded pass"
+        if result.status == "unproven"
+        else result.reason or last
+    )
+    lines = "".join(
+        f"{finding_line(found)}\n"
+        for found in result.findings
+        if found.message not in plain
+    )
+    return Verdict(
+        required(OUTCOMES, result.status),
+        summary,
+        plain + lines,
+        len(result.findings),
+    )
+
+
+def tally(verdict: Verdict) -> str:
+    (line,) = (
+        line
+        for line in verdict.findings.splitlines()
+        if line.strip().startswith("Tests ")
+    )
+    return line
+
+
+def checked(run: Gated) -> Checked:
+    return Checked(
+        run.status,
+        FrozenOrderedDict(
+            (result.unit, verdict_of(result)) for result in run.units
+        ),
+    )
+
+
+def git(directory: Path, *arguments: str) -> str:
+    done = run_git(str(directory), *arguments)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
 
 
 @pytest.fixture(scope="session")
@@ -244,29 +296,17 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             cold = run.result()
             assert cold.status == 0, cold.failing()
 
-    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    for tool, names in (
-        ("oxfmt", ("OXFMT",)),
-        ("effect-tsgo", ("EFFECT_TSGO", "TYPESCRIPT")),
-        ("knip", ("KNIP",)),
-    ):
-        lock = TYPESCRIPT / f"{tool}-install" / "package-lock.json"
-        versions = tuple(required(pins, name) for name in names)
-        digest = sha256(lock.read_bytes()).hexdigest()[:16]
-        key = "-".join((*versions, digest))
-        (install,) = (tmp_path / "cache" / tool).iterdir()
-        assert install.name == key
-        assert FrozenOrderedSet(
-            path.name for path in install.iterdir()
-        ) == FrozenOrderedSet((
-            "node_modules",
-            "package-lock.json",
-            "package.json",
-        ))
+    lock = TYPESCRIPT / "tools" / "package-lock.json"
+    digest = sha256(lock.read_bytes()).hexdigest()[:16]
+    (install,) = (tmp_path / "cache" / "typescript-tools").iterdir()
+    assert install.name == digest
+    assert FrozenOrderedSet(
+        path.name for path in install.iterdir()
+    ) == FrozenOrderedSet(("node_modules", "package-lock.json", "package.json"))
 
     for command in ("npm", "npx"):
         blocked = tmp_path / command
-        _ = blocked.write_text("#!/usr/bin/env bash\nexit 99\n", newline="\n")
+        _ = blocked.write_text("#!/bin/sh\nexit 99\n", newline="\n")
         blocked.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
@@ -384,7 +424,7 @@ DEPENDENCIES = FrozenList(("dependencies", "devDependencies"))
 
 
 def piped(manifest: str) -> FrozenOrderedDict[str, str]:
-    fields = parsed_json(
+    fields = decode_json(
         (FIXTURES / COMPLIANT / manifest).read_text(), dict[str, JsonValue]
     )
     keys = FrozenList(fields)
@@ -460,7 +500,7 @@ def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
     _ = git(project, "rm", "-q", "stryker.config.json")
     if unused_package:
         path = project / "package.json"
-        manifest = parsed_json(path.read_text(), dict[str, JsonValue])
+        manifest = decode_json(path.read_text(), dict[str, JsonValue])
         dependencies = required(manifest, "devDependencies")
         assert isinstance(dependencies, dict)
         _ = path.write_text(
@@ -593,7 +633,7 @@ def test_a_default_entry_nothing_declares_fails_unused(
 def test_a_declared_entry_keeps_its_file_and_imports(
     fixtures: Fixtures,
 ) -> None:
-    config = parsed_json(KNIP, KnipFields)
+    config = decode_json(KNIP, KnipFields)
     declared: KnipFields = {**config, "entry": ["src/cli.ts!"]}
     run = fixtures.check(
         "commit", files={**CLI, "knip.json": json.dumps(declared)}
@@ -817,7 +857,7 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule(
     lint = required(run.units, "lint")
     findings = lint.findings
     assert lint.outcome == "FAIL"
-    assert required(run.units, "lint").summary == f"{len(breaks)} problems"
+    assert lint.count == len(breaks)
     for path, rule, _ in breaks:
         assert findings.count(rule) == 1, rule
         assert path in findings, path
@@ -1357,10 +1397,7 @@ def test_step_runs_the_tests_fast_and_skips_the_slow_ones(
     test = required(run.units, "test")
     assert test.outcome == "ok", test.findings
     assert "checks 10 cases" in test.findings
-    summary, _, slowest = test.summary.partition("; slowest tests: ")
-    assert "1 skipped" in summary
-    assert "checks 10 cases" in slowest
-    assert "checks 1000 cases when slow" not in slowest
+    assert "1 skipped" in tally(test)
     assert "Coverage report" not in test.findings
 
 
@@ -1398,9 +1435,7 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     test = required(run.units, "test-release")
     assert test.outcome == "ok", test.findings
     assert "checks 1000 cases when slow" in test.findings
-    summary, _, slowest = test.summary.partition("; slowest tests: ")
-    assert "skipped" not in summary
-    assert "checks 1000 cases when slow" in slowest
+    assert "skipped" not in tally(test)
     assert "Coverage report from v8" in test.findings
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
@@ -1456,7 +1491,7 @@ def test_mutation_preserves_configured_globs_and_excludes_the_shell(
     fixtures: Fixtures, extension: str
 ) -> None:
     base = (TYPESCRIPT / "stryker.config.json").read_text()
-    options = parsed_json(base, dict[str, JsonValue])
+    options = decode_json(base, dict[str, JsonValue])
     json_config = json.dumps({
         **options,
         "mutate": [
@@ -1477,8 +1512,8 @@ def test_mutation_preserves_configured_globs_and_excludes_the_shell(
         },
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
-    done = fixtures.done("release", project, "--checks=mutation")
-    mutation = required(checked(done.returncode, done.stdout).units, "mutation")
+    run = fixtures.run("release", project, "--checks=mutation")
+    mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
     assert re.search(
         r"Found 1 of \d+ file\(s\) to be mutated", mutation.findings
@@ -2656,7 +2691,7 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
     wrapper = tmp_path / "typescript-measure"
     _ = wrapper.write_text(
         "\n".join((
-            "#!/usr/bin/env bash",
+            "#!/bin/sh",
             'if [ "$1" != --version ]; then',
             f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}',
             "fi",
@@ -2666,7 +2701,7 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         newline="\n",
     )
     wrapper.chmod(0o755)
-    flags = ("--checks=api,shell,shell-share,entry",)
+    flags = (f"--checks={','.join(MEASURES)}",)
     with monkeypatch.context() as context:
         context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
         context.setenv("FIXTURE_MEASURE", compiler)
@@ -2674,15 +2709,28 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
             "FIXTURE_LATE_SOURCE",
             required(UNDATA, "packages/core/src/callback.ts"),
         )
-        _ = gate.run("commit", project, *flags)
+        _ = gate.gate("commit", project, *flags)
     assert (project / added).is_file()
     verified = gate.run("step", project, *flags, "--verify")
-    for unit in ("api", "shell", "shell-share", "entry"):
+    for unit in MEASURES:
         verdict = required(verified.units, unit)
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert "no recorded pass" in verdict.summary
     rerun = gate.run("commit", project, "--checks=api")
     assert added in required(rerun.units, "api").findings
+    (project / added).unlink()
+    with monkeypatch.context() as context:
+        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+        context.setenv("FIXTURE_MEASURE", compiler)
+        context.setenv(
+            "FIXTURE_LATE_SOURCE",
+            required(UNDATA, "packages/core/src/callback.ts"),
+        )
+        changed = gate.run("commit", project, *flags)
+    for unit in MEASURES:
+        verdict = required(changed.units, unit)
+        assert verdict.outcome == "FAIL", (unit, verdict)
+        assert CHANGED in verdict.findings, (unit, verdict)
 
 
 def repin(project: Path, package: str, version: str) -> None:
@@ -2706,9 +2754,9 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     repin(project, "effect", "4.0.0")
     if not vitest:
         shutil.rmtree(project / "node_modules/@effect/vitest")
-    done = fixtures.done("step", project, "--checks=")
-    assert ("is not EFFECT=" in done.stderr) is held, done.stderr
-    assert (done.returncode == 2) is held
+    done = fixtures.gate("step", project, "--checks=")
+    assert ("is not EFFECT=" in done.output) is held, done.output
+    assert (done.status == 2) is held
 
 
 def test_untyped_json_fails_the_typescript_and_javascript_gate(
@@ -2838,11 +2886,11 @@ def test_measurement_reuses_a_pass_only_when_the_program_excludes_the_test(
     write_project_file(project / test, test_before)
     gate = Fixtures(tmp_path, project)
     flags = () if passes else ("--checks=shell",)
-    first = gate.done("commit", project, *flags)
-    assert first.returncode == 0, first.stdout + first.stderr
+    first = gate.gate("commit", project, *flags)
+    assert first.status == 0, first.output
     write_project_file(project / test, "export const fixturePrivate = false;\n")
-    result = gate.done("commit", project, "--verify", "--checks=shell")
-    assert (result.returncode == 0) == passes, result.stdout + result.stderr
+    result = gate.gate("commit", project, "--verify", "--checks=shell")
+    assert (result.status == 0) == passes, result.output
 
 
 def write_project_file(path: Path, text: str) -> None:
@@ -3030,7 +3078,7 @@ def test_oxlint_reports_an_unused_native_disable_as_an_error(
     lint = required(run.units, "lint")
     assert lint.outcome == "FAIL"
     assert any(
-        "Unused oxlint-disable directive" in line and "[Error]" in line
+        "Unused oxlint-disable directive" in line and "[Error/" in line
         for line in lint.findings.splitlines()
     ), lint.findings
 

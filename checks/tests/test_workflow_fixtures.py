@@ -1,10 +1,13 @@
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenOrderedDict
 
-from tests.helpers import entry
-from tests.test_lib import outcome, python_run, write
+from checks.base.values import required
+from checks.runtime.git import git
+from checks.runtime.process import inherited
+from tests.helpers import entry, gated
+from tests.test_shared import write
 
 RUNNER_IN_JOB_ENV = """\
 on: push
@@ -50,7 +53,7 @@ MACHINE_TOOL = "#!/bin/sh\necho '<stdin>:1:1: from the machine'\nexit 1\n"
 
 def verdicts(
     tmp_path: Path, projects: Mapping[str, Mapping[str, str]]
-) -> FrozenOrderedDict[str, FrozenList[str]]:
+) -> FrozenOrderedDict[str, tuple[str, int]]:
     write(
         tmp_path,
         {
@@ -61,22 +64,25 @@ def verdicts(
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
-    return FrozenOrderedDict(
-        (
-            checkout,
-            outcome(
-                python_run(
-                    tmp_path,
-                    files,
-                    {},
-                    checkout,
-                    ("commit", "--no-cache", "--checks=workflows"),
-                ),
-                "workflows",
-            ),
+    path = f"{tmp_path / 'bin'}:{required(inherited(), 'PATH')}"
+    found: list[tuple[str, tuple[str, int]]] = []
+    for checkout, files in projects.items():
+        project = tmp_path / checkout
+        write(project, files)
+        _ = git(str(project), "init", "-q")
+        _ = git(str(project), "add", "-A")
+        run = gated(
+            "python",
+            project,
+            "commit",
+            "--no-cache",
+            "--checks=workflows",
+            environment={"PATH": path},
         )
-        for checkout, files in projects.items()
-    )
+        (result,) = run.units
+        issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
+        found.append((checkout, (result.status, issues)))
+    return FrozenOrderedDict(found)
 
 
 def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
@@ -101,9 +107,9 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
             },
         },
     ) == {
-        "job": ("FAIL Found 1 issues",),
-        "step": ("ok All checks passed",),
-        "relaxed": ("FAIL Found 1 issues",),
-        "unquoted": ("FAIL Found 1 issues",),
-        "excepted": ("ok All checks passed",),
+        "job": ("failed", 1),
+        "step": ("passed", 0),
+        "relaxed": ("failed", 1),
+        "unquoted": ("failed", 1),
+        "excepted": ("passed", 0),
     }

@@ -1,12 +1,19 @@
 lazy from pathlib import Path
 
-from tests.test_lib import git, outcome, python_run, write
+from checks.runtime.git import git
+from tests.helpers import gated
+from tests.test_shared import write
 
 CLONE = "".join(
     f"setting_{index} = default_value(parameter_{index}, fallback_{index})\n"
     for index in range(15)
 )
-BASE = ("--checks=duplication", "--duplication-base=main")
+BASE = ("commit", "--checks=duplication", "--duplication-base=main")
+
+
+def committed(project: Path, *arguments: str) -> None:
+    done = git(str(project), *arguments)
+    assert done.returncode == 0, done.stderr
 
 
 def test_duplication_checks_the_base_and_keys_passes_to_it(
@@ -14,45 +21,38 @@ def test_duplication_checks_the_base_and_keys_passes_to_it(
 ) -> None:
     project = tmp_path / "project"
     write(project, {"first.py": CLONE, "second.py": CLONE})
-    _ = git(project, "init", "-qb", "main")
-    _ = git(project, "config", "user.name", "fixture")
-    _ = git(project, "config", "user.email", "fixture@example.com")
-    _ = git(project, "add", "-A")
-    _ = git(project, "commit", "-qm", "Base with a clone")
+    committed(project, "init", "-qb", "main")
+    committed(project, "add", "-A")
+    committed(project, "commit", "-qm", "Base with a clone")
 
-    main = python_run(tmp_path, {}, {}, arguments=("commit", *BASE))
-    assert main.status == 0
-    assert outcome(main, "duplication") == ("ok Found 1 clones",)
+    main = gated("python", project, *BASE)
+    assert main.status == 0, main.output
+    assert main.outcome("duplication") == ("passed",)
 
-    _ = git(project, "switch", "-qc", "adds-clone")
+    committed(project, "switch", "-qc", "adds-clone")
     write(project, {"third.py": CLONE})
-    _ = git(project, "add", "third.py")
-    _ = git(project, "commit", "-qm", "Add a clone")
+    committed(project, "add", "third.py")
+    committed(project, "commit", "-qm", "Add a clone")
 
-    branch = python_run(tmp_path, {}, {}, arguments=("commit", *BASE))
-    assert branch.status == 1
-    assert outcome(branch, "duplication") == ("FAIL Found 2 clones (1 new)",)
+    branch = gated("python", project, *BASE)
+    assert branch.status == 1, branch.output
+    assert branch.outcome("duplication") == ("failed",)
+    assert "third.py" in branch.log("duplication")
 
-    default = python_run(
-        tmp_path, {}, {}, arguments=("commit", "--checks=duplication")
-    )
-    assert default.status == 0
-    assert outcome(default, "duplication") == ()
+    default = gated("python", project, "commit", "--checks=duplication")
+    assert default.status == 0, default.output
+    assert default.outcome("duplication") == ()
 
-    _ = git(project, "branch", "-f", "main", "HEAD")
-    new_base = python_run(tmp_path, {}, {}, arguments=("commit", *BASE))
-    assert new_base.status == 0
-    assert outcome(new_base, "duplication") == ("ok Found 2 clones",)
+    committed(project, "branch", "-f", "main", "HEAD")
+    new_base = gated("python", project, *BASE)
+    assert new_base.status == 0, new_base.output
+    assert new_base.outcome("duplication") == ("passed",)
 
-    verified = python_run(
-        tmp_path, {}, {}, arguments=("commit", "--verify", *BASE)
-    )
-    assert verified.status == 0
-    assert outcome(verified, "duplication") == ("ok passed (recorded)",)
+    verified = gated("python", project, "--verify", *BASE)
+    assert verified.status == 0, verified.output
+    assert verified.outcome("duplication") == ("recorded",)
 
-    _ = git(project, "branch", "-f", "main", "HEAD^")
-    earlier_base = python_run(tmp_path, {}, {}, arguments=("commit", *BASE))
-    assert earlier_base.status == 1
-    assert outcome(earlier_base, "duplication") == (
-        "FAIL Found 2 clones (1 new)",
-    )
+    committed(project, "branch", "-f", "main", "HEAD^")
+    earlier_base = gated("python", project, *BASE)
+    assert earlier_base.status == 1, earlier_base.output
+    assert earlier_base.outcome("duplication") == ("failed",)

@@ -1,0 +1,32 @@
+name: Standards
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: standards-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pull-request:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gate.yml
+    with:
+      release: false
+      push-passes: false
+
+  main:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/gate.yml
+    with:
+      release: true
+      push-passes: true

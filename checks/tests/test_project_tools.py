@@ -1,10 +1,9 @@
 import sys
 lazy from pathlib import Path
 
-from checks.core.cargo import workspace
-from checks.git import git
-from checks.metadata import read_metadata
-from checks.process import run
+from checks.rules.rust.cargo import read_metadata, workspace
+from checks.runtime.git import git
+from checks.runtime.process import run
 
 
 def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:

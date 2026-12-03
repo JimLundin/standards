@@ -1,0 +1,67 @@
+import hashlib
+from dataclasses import dataclass
+from shlex import quote
+lazy from collections.abc import Sequence
+
+from ordered import FrozenList, FrozenOrderedSet
+
+from checks.base.exceptions import MODE
+from checks.base.stale import Finding, stale_issues
+from checks.base.values import Outcome, summarized
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.git_index import File
+
+
+@dataclass(frozen=True, slots=True)
+class Modes:
+    index: FrozenList[File]
+    scripts: FrozenOrderedSet[str]
+    worktree: FrozenList[File]
+    worktree_scripts: FrozenOrderedSet[str]
+
+
+def mode_version(index: bytes, worktree: bytes, exceptions: str | None) -> str:
+    digests = (hashlib.sha256(index), hashlib.sha256(worktree))
+    found = ":".join(digest.hexdigest() for digest in digests)
+    return f"{found}:{exceptions or 'missing'}"
+
+
+def violations(
+    files: Sequence[File], scripts: FrozenOrderedSet[str]
+) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        file.path
+        for file in files
+        if file.mode == "100644" and file.path in scripts
+    )
+
+
+def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
+    commands = (
+        ("chmod +x", in_worktree),
+        ("git update-index --chmod=+x", in_index),
+    )
+    fix = " and ".join(
+        f"`{command} -- {quote(path)}`"
+        for command, needed in commands
+        if needed
+    )
+    return f"{path}: starts with `#!/` but is not executable; fix: run {fix} from the repository root"
+
+
+def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
+    tracked = FrozenOrderedSet(file.path for file in modes.index)
+    staged = violations(modes.index, modes.scripts)
+    unstaged = violations(modes.worktree, modes.worktree_scripts) & tracked
+    stale = stale_issues(
+        FrozenList(entry for entry in exceptions.entries if entry.rule == MODE),
+        FrozenList(Finding(path, MODE) for path in staged | unstaged),
+    )
+    return summarized(
+        FrozenList(
+            finding(path, in_index=path in staged, in_worktree=path in unstaged)
+            for path in staged | unstaged
+            if not exceptions.covers(MODE, path)
+        )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
+    )

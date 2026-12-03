@@ -1,12 +1,13 @@
 [project]
 name = "checks"
 version = "0.1.0"
-description = "The tools behind the standards' check scripts"
+description = "The standards' gates and the checks they run"
 requires-python = ">=3.15"
 dependencies = [
     "markdown-it-py",
     "ordered",
     "pydantic>=2.13",
+    "pygit2>=1.21.0",
     "pyyaml>=6.0.3",
     "tomli-w>=1.2",
     "tree-sitter>=0.27.0",
@@ -14,6 +15,9 @@ dependencies = [
     "tree-sitter-typescript>=0.23.2",
     "vulture",
 ]
+
+[project.scripts]
+checks-tsgolint = "checks.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -36,11 +40,35 @@ ordered = { path = "../python/ordered", editable = true }
 root_package = "checks"
 
 [[tool.importlinter.contracts]]
-name = "core is the bottom layer"
+name = "the shell is above the core"
 type = "layers"
 containers = ["checks"]
-layers = ["(__main__)", "shell", "unused", "notes", "mtimes", "git", "process", "metadata", "schemas", "decoder", "core"]
+layers = ["(__main__)", "cli", "gates", "runtime", "plan : rules : base"]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "the core is layered"
+type = "layers"
+containers = ["checks"]
+layers = ["plan", "rules", "base"]
+
+[[tool.importlinter.contracts]]
+name = "language rules are independent"
+type = "layers"
+containers = ["checks.rules"]
+layers = ["repository", "python | rust | typescript | docs"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "language gates are independent"
+type = "independence"
+modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
+
+[[tool.importlinter.contracts]]
+name = "the shared gate imports no language gate"
+type = "forbidden"
+source_modules = ["checks.gates.shared"]
+forbidden_modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
 
 [tool.pytest]
 strict = true

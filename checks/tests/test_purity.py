@@ -1,26 +1,14 @@
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.purity import core_modules, request
-from checks.core.purity import run as execute
-from checks.core.pyproject import Pyproject
-from checks.core.python_source import source
-from checks.core.values import Inputs, Request
-from tests.helpers import (
-    assert_lines_name_the_fix,
-    entry,
-    parsed_toml,
-    ran,
-    reads,
-)
-lazy from checks.core.values import Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
-
+from checks.base.exceptions import load
+from checks.base.values import required
+from checks.rules.python.purity import core_modules, run
+from checks.rules.python.python_source import source
+from tests.helpers import assert_lines_name_the_fix, entry
+lazy from checks.base.values import Outcome
 
 ONLY_DATA = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -46,24 +34,26 @@ layers = ["(__main__)", "shell", "core"]
 """
 
 
+def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
+    return run(
+        texts.get("pyproject.toml"),
+        FrozenOrderedDict((path, required(texts, path)) for path in paths),
+        load(texts.get("exceptions.toml")),
+    )
+
+
 def findings(
     code: str, path: str = "src/app/core/m.py", exceptions: str | None = None
 ) -> FrozenList[str]:
     texts = FrozenOrderedDict({"pyproject.toml": PYPROJECT, path: code})
     if exceptions is not None:
         texts |= {"exceptions.toml": exceptions}
-    outcome = run((path,), Inputs(texts))
+    outcome = checked((path,), texts)
     assert_lines_name_the_fix(
         line for line in outcome.lines[:-1] if line.startswith(f"{path}:")
     )
     return FrozenList(
         line.removeprefix(f"{path}:") for line in outcome.lines[:-1]
-    )
-
-
-def test_request_reads_pyproject_exceptions_and_operands() -> None:
-    assert reads(request(("a.py",), Inputs())) == Request(
-        FrozenList(("pyproject.toml", "exceptions.toml", "a.py"))
     )
 
 
@@ -87,10 +77,7 @@ def test_request_reads_pyproject_exceptions_and_operands() -> None:
     ],
 )
 def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
-    document = (
-        parsed_toml(pyproject, Pyproject) if pyproject is not None else None
-    )
-    assert core_modules(document) == expected
+    assert core_modules(pyproject) == expected
 
 
 @pytest.mark.parametrize(
@@ -120,7 +107,7 @@ def test_only_core_files_are_checked() -> None:
     "code",
     [
         "import json\nimport collections.abc\nfrom typing import cast\n",
-        "from ordered.types import FrozenList\n",
+        "from ordered import FrozenList\n",
         "import ast\nimport tomllib\nfrom urllib.parse import quote\n",
         "from pathlib import PurePosixPath, PureWindowsPath, PurePath\n",
         "from tokenize import COMMENT, TokenError, generate_tokens\n",
@@ -240,9 +227,7 @@ def test_ports_defined_in_the_core() -> None:
             "def b(m: Sequence[Meta], d: Data) -> None: ...\n"
         ),
     })
-    outcome = run(
-        ("src/app/core/ports.py", "src/app/core/use.py"), Inputs(texts)
-    )
+    outcome = checked(("src/app/core/ports.py", "src/app/core/use.py"), texts)
     assert tuple(outcome.lines) == (
         f"src/app/core/use.py:1:1: PUR003 `a` takes `Store`; {ONLY_DATA}",
         f"src/app/core/use.py:1:1: PUR003 `a` takes `Repo`; {ONLY_DATA}",
@@ -350,13 +335,11 @@ def test_summary() -> None:
         "pyproject.toml": PYPROJECT,
         "src/app/core/m.py": "import os\n",
     })
-    outcome = run(("src/app/core/m.py",), Inputs(texts))
+    outcome = checked(("src/app/core/m.py",), texts)
     *_, summary = outcome.lines
     assert summary == "Found 1 issues"
     assert outcome.status == 1
-    clean = run(
-        ("src/app/core/m.py",), Inputs(texts | {"src/app/core/m.py": ""})
-    )
+    clean = checked(("src/app/core/m.py",), texts | {"src/app/core/m.py": ""})
     assert tuple(clean.lines) == ("All checks passed",)
     assert clean.status == 0
 
@@ -395,7 +378,7 @@ def test_syntax_errors_name_the_file() -> None:
         "src/app/core/m.py": "def (:\n",
     })
     with pytest.raises(SyntaxError) as error:
-        _ = run(("src/app/core/m.py",), Inputs(texts))
+        _ = checked(("src/app/core/m.py",), texts)
     assert error.value.filename == "src/app/core/m.py"
 
 

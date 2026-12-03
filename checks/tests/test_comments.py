@@ -1,11 +1,10 @@
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.comments import Comment, comments, is_source, sources
-from checks.core.exceptions import Issue
-from checks.core.suppressions import suppressions
-from checks.core.values import required
-from tests.helpers import exceptions_of
+from checks.base.comments import Comment, comments, is_source, sources
+from checks.base.exceptions import Issue, load
+from checks.base.values import required
+from checks.rules.repository.suppressions import suppressions
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
@@ -102,9 +101,7 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
         "a.ts": 'const a = "// eslint-disable";\n// eslint-disable\n'
     })
     assert tuple(
-        suppressions(
-            "typescript", sources("typescript", texts), exceptions_of(None)
-        )
+        suppressions("typescript", sources("typescript", texts), load(None))
     ) == (
         Issue(
             "a.ts:2",

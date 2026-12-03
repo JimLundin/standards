@@ -2,52 +2,39 @@ from math import inf
 
 import pytest
 
-from checks.core.values import Malformed
-from checks.decoder import (
-    decode_data,
+from checks.base.decoding import (
+    DecodeError,
     decode_json,
     decode_jsonc,
     decode_toml,
-    decode_yaml,
-    validate,
 )
-
-
-def message(record: object) -> str:
-    assert isinstance(record, Malformed)
-    return record.message
 
 
 def test_toml_requires_the_declared_field_type() -> None:
     assert decode_toml("enabled = true", dict[str, bool]) == {"enabled": True}
-    assert message(decode_toml('enabled = "true"', dict[str, bool])) == (
-        "Invalid data for dict (1 validation error)"
-    )
+    with pytest.raises(DecodeError, match="Invalid data for dict"):
+        _ = decode_toml('enabled = "true"', dict[str, bool])
 
 
 def test_toml_syntax_error_reports_location_without_content() -> None:
-    found = message(
-        decode_toml("private_value = 1\nprivate_value = 2\n", dict[str, bool])
-    )
-    assert found.startswith("Invalid TOML at line 2")
-    assert "private_value" not in found
+    with pytest.raises(DecodeError, match="Invalid TOML at line 2") as failure:
+        _ = decode_toml(
+            "private_value = 1\nprivate_value = 2\n", dict[str, bool]
+        )
+    assert "private_value" not in str(failure.value)
 
 
 def test_decoder_requires_a_type_for_nested_values() -> None:
-    assert "untyped values" in message(
-        decode_json('{"entries": ["item"]}', dict[str, object])
-    )
-    assert "untyped values" in message(validate({}, dict[str, object]))
+    with pytest.raises(DecodeError, match="untyped values"):
+        _ = decode_json('{"entries": ["item"]}', dict[str, object])
 
 
 @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
 def test_json_and_jsonc_reject_non_json_number_literals(token: str) -> None:
-    assert message(decode_json(f"[{token}]", list[float])).startswith(
-        "Invalid JSON"
-    )
-    assert message(
-        decode_jsonc(f"[/* limit */ {token},]", list[float])
-    ).startswith("Invalid JSON")
+    with pytest.raises(DecodeError, match="Invalid JSON"):
+        _ = decode_json(f"[{token}]", list[float])
+    with pytest.raises(DecodeError, match="Invalid JSON"):
+        _ = decode_jsonc(f"[/* limit */ {token},]", list[float])
 
 
 def test_json_and_jsonc_keep_non_json_number_literals_inside_strings() -> None:
@@ -59,21 +46,3 @@ def test_json_and_jsonc_keep_non_json_number_literals_inside_strings() -> None:
 
 def test_toml_keeps_infinity() -> None:
     assert decode_toml("limit = inf", dict[str, float]) == {"limit": inf}
-
-
-def test_yaml_decodes_into_the_declared_type_or_reports_no_content() -> None:
-    assert decode_yaml("id: rule\n", dict[str, str]) == {"id": "rule"}
-    assert message(decode_yaml("id: [private\n", dict[str, str])) == (
-        "Invalid YAML"
-    )
-    assert message(decode_yaml("id: 1\n", dict[str, str])) == (
-        "Invalid data for dict (1 validation error)"
-    )
-
-
-def test_data_validates_a_json_value_as_parsed_data() -> None:
-    assert decode_data('{"a": 1}', dict[str, int]) == {"a": 1}
-    assert message(decode_data('{"a": "1"}', dict[str, int])) == (
-        "Invalid data for dict (1 validation error)"
-    )
-    assert message(decode_data("{", dict[str, int])) == "Invalid JSON"

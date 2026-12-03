@@ -1,27 +1,25 @@
 import json
-from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.core.cargo import (
+from checks.base.decoding import DecodeError
+from checks.rules.rust.cargo import (
     Artifact,
     Package,
     Resolved,
     cargo_records,
-    cargo_wanted,
     closure,
     dependencies,
     dependents,
     owned,
     owner,
     reach,
+    read_metadata,
     relative,
     workspace,
 )
-from checks.core.values import InvalidInputError
-from tests.helpers import metadata_of, staged
 
 ROOT = "C:\\work"
 
@@ -54,7 +52,7 @@ METADATA = json.dumps({
         member("app", "client"),
     ],
 })
-PACKAGES = workspace(metadata_of(METADATA))
+PACKAGES = workspace(read_metadata(METADATA))
 
 
 def test_workspace_reads_members_and_their_path_dependencies() -> None:
@@ -74,7 +72,7 @@ def test_a_root_package_and_an_outside_member() -> None:
             {"name": "far", "manifest_path": "/elsewhere/far/Cargo.toml"},
         ],
     }
-    packages = workspace(metadata_of(json.dumps(metadata)))
+    packages = workspace(read_metadata(json.dumps(metadata)))
     assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
     root, far = packages
     assert owner("src/main.rs", (root, far)) == root
@@ -133,22 +131,18 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
         '{"reason":"build-finished","success":true}',
         '  {"reason":"compiler-artifact","manifest_path":"/work/Cargo.toml","target":{"kind":["lib"]}}',
     )
-    assert FrozenList(
-        cargo_records(lines, staged(partial(cargo_wanted, lines)))
-    ) == (Artifact("/work/Cargo.toml"),)
+    assert FrozenList(cargo_records(lines)) == (Artifact("/work/Cargo.toml"),)
 
 
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
-    with pytest.raises(InvalidInputError, match="packages"):
-        _ = metadata_of('{"packages":[{"name":42}]}')
+    with pytest.raises(DecodeError, match="packages"):
+        _ = read_metadata('{"packages":[{"name":42}]}')
 
 
 def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
-    with pytest.raises(InvalidInputError, match="manifest_path"):
-        _ = tuple(
-            cargo_records((line,), staged(partial(cargo_wanted, (line,))))
-        )
+    with pytest.raises(DecodeError, match="manifest_path"):
+        _ = tuple(cargo_records((line,)))
 
 
 def node(
@@ -187,7 +181,7 @@ SERDE = FrozenOrderedDict((
     ("source", REGISTRY),
     ("manifest_path", "/home/.cargo/registry/serde-1.0.0/Cargo.toml"),
 ))
-RESOLVED = metadata_of(
+RESOLVED = read_metadata(
     json.dumps({
         "workspace_root": "/work",
         "workspace_members": [
@@ -270,17 +264,17 @@ def test_dev_edges_join_the_closure_when_asked_for() -> None:
 
 
 def test_metadata_without_dependencies_has_an_empty_graph() -> None:
-    assert not metadata_of(METADATA).graph
+    assert not read_metadata(METADATA).graph
     assert not closure(
-        metadata_of(METADATA),
+        read_metadata(METADATA),
         FrozenOrderedSet(("app",)),
         FrozenOrderedSet(("normal",)),
     )
 
 
 def test_a_resolved_node_without_its_package_is_rejected() -> None:
-    with pytest.raises(InvalidInputError, match="package entry"):
-        _ = metadata_of(
+    with pytest.raises(DecodeError, match="package entry"):
+        _ = read_metadata(
             json.dumps({"packages": [], "resolve": {"nodes": [node("lost")]}})
         )
 
@@ -293,7 +287,7 @@ def test_only_workspace_members_root_a_closure() -> None:
         "source": None,
         "manifest_path": "/vendor/app/Cargo.toml",
     }
-    metadata = metadata_of(
+    metadata = read_metadata(
         json.dumps({
             "workspace_root": "/work",
             "workspace_members": [],

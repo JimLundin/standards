@@ -1,18 +1,11 @@
 import json
-lazy from collections.abc import Sequence
 
 import pytest
 
-from checks.core.values import InvalidInputError
-from checks.core.workflows import request
-from checks.core.workflows import run as execute
-from tests.helpers import assert_findings_name_the_fix, entry, inputs, ran
-lazy from checks.core.values import Inputs, Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
-
+from checks.base.decoding import DecodeError
+from checks.base.exceptions import load
+from checks.rules.repository.workflows import actionlint_failed, run
+from tests.helpers import assert_findings_name_the_fix, entry
 
 FINDING = json.dumps({
     "message": 'context "runner" is not allowed here',
@@ -24,7 +17,7 @@ FINDING = json.dumps({
 
 
 def test_a_finding_fails_with_its_rule_and_fix() -> None:
-    outcome = run((), inputs({}, f"{FINDING}\n"))
+    outcome = run(f"{FINDING}\n", load(None))
     assert outcome.status == 1
     assert outcome.lines == (
         (
@@ -54,18 +47,35 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
     for code, status in (("SC2086", 0), ("SC2046", 1)):
         rule = f"workflows/shellcheck/{code}"
         excepting = entry(".github/workflows/ci.yml", rule)
-        found = run((), inputs({"exceptions.toml": excepting}, SHELLCHECK))
+        found = run(SHELLCHECK, load(excepting))
         assert found.status == status, code
 
 
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
-    with pytest.raises(InvalidInputError, match="ActionlintError in line"):
-        _ = run((), inputs({}, malformed))
+    with pytest.raises(DecodeError, match="ActionlintError in line"):
+        _ = run(malformed, load(None))
 
 
 def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
     excepting = entry(".github/workflows/ci.yml", "workflows/expression")
-    found = run((), inputs({"exceptions.toml": excepting}))
+    found = run("", load(excepting))
     assert found.status == 1
     assert "matches no finding" in next(iter(found.lines))
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "failed"),
+    [
+        (0, "", False),
+        (0, "{}", False),
+        (1, "{}", False),
+        (1, "", True),
+        (2, "{}", True),
+        (127, "", True),
+    ],
+)
+def test_actionlint_fails_on_a_crash_or_an_error_status_without_errors(
+    status: int, errors: str, *, failed: bool
+) -> None:
+    assert actionlint_failed(status, errors) is failed

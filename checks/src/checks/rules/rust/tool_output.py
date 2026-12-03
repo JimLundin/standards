@@ -1,0 +1,68 @@
+from pathlib import PurePath
+lazy from collections.abc import Sequence
+
+from ordered import FrozenList
+
+from checks.base.values import Finding
+from checks.rules.rust.cargo import (
+    CompilerMessage,
+    DiagnosticSpan,
+    cargo_records,
+    relative,
+)
+lazy from checks.rules.rust.cargo import Diagnostic
+
+REPORTED = FrozenList(("error", "warning"))
+ABORTING = "aborting due to"
+EMITTED = ("warning emitted", "warnings emitted")
+
+
+def primary(message: Diagnostic) -> DiagnosticSpan | None:
+    return next((span for span in message.spans if span.is_primary), None)
+
+
+def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
+    return FrozenList(
+        record
+        for record in cargo_records(text.splitlines())
+        if isinstance(record, CompilerMessage)
+    )
+
+
+def tally(message: Diagnostic) -> bool:
+    return message.message.startswith(ABORTING) or message.message.endswith(
+        EMITTED
+    )
+
+
+def rendered_messages(messages: Sequence[CompilerMessage]) -> str:
+    return "".join(
+        dict.fromkeys(
+            found.message.rendered or ""
+            for found in messages
+            if not tally(found.message)
+        )
+    )
+
+
+def clippy_finding(
+    message: Diagnostic, span: DiagnosticSpan, root: str
+) -> Finding:
+    rule = message.code.code if message.code else "rustc"
+    path = relative(span.file_name, root)
+    if PurePath(path).is_absolute() or path.startswith("../"):
+        return Finding(rule, message.message)
+    return Finding(rule, message.message, path, span.line_start)
+
+
+def clippy_findings(
+    root: str, messages: Sequence[CompilerMessage]
+) -> FrozenList[Finding]:
+    return FrozenList(
+        dict.fromkeys(
+            clippy_finding(message, span, root)
+            for record in messages
+            if (message := record.message).level in REPORTED
+            and (span := primary(message)) is not None
+        )
+    )

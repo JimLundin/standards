@@ -1,18 +1,10 @@
-lazy from collections.abc import Sequence
-
 import pytest
-from ordered.types import FrozenList
+from ordered import FrozenList
 
-from checks.core.comments import parse
-from checks.core.policy import request
-from checks.core.policy import run as execute
-from checks.core.record_formats import lines
-from tests.helpers import entry, inputs, ran
-lazy from checks.core.values import Inputs, Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
+from checks.base.comments import parse
+from checks.rules.repository.policy import Policy, run
+from checks.rules.repository.record_formats import lines
+from tests.helpers import entry
 
 
 @pytest.mark.parametrize(
@@ -72,8 +64,10 @@ def test_only_flags_delimiters_at_file_io(
 def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
     outcome = run(
-        ("python", "/standards", "external.py", "internal.py"),
-        inputs({
+        Policy(
+            "python", "/standards", FrozenList(("external.py", "internal.py"))
+        ),
+        {
             "exceptions.toml": entry(
                 "external.py",
                 "record-format",
@@ -81,7 +75,7 @@ def test_policy_honors_path_scoped_format_exception() -> None:
             ),
             "external.py": source,
             "internal.py": source,
-        }),
+        },
     )
     assert outcome.status == 1
     assert outcome.lines == (

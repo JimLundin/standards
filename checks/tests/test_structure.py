@@ -1,21 +1,23 @@
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.python_source import request
-from checks.core.structure import run as execute
-from checks.core.values import Inputs, Request
-from tests.helpers import entry, ran, reads
-lazy from checks.core.values import Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
-
+from checks.base.exceptions import load
+from checks.base.values import required
+from checks.rules.python.structure import run
+from tests.helpers import entry
+lazy from checks.base.values import Outcome
 
 WRAPS = "STR001 `f` adds no behaviour; inline it"
 TARGET = "def g(x):\n    return x + 1\n\n"
+
+
+def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
+    return run(
+        FrozenOrderedDict((path, required(texts, path)) for path in paths),
+        load(texts.get("exceptions.toml")),
+    )
 
 
 def findings(
@@ -24,18 +26,12 @@ def findings(
     files = FrozenOrderedDict(texts)
     if exceptions is not None:
         files |= {"exceptions.toml": exceptions}
-    *found, _ = run(tuple(texts), Inputs(files)).lines
+    *found, _ = checked(tuple(texts), files).lines
     return FrozenList(found)
 
 
-def test_request_reads_the_exceptions_and_the_sources() -> None:
-    assert reads(request(("a.py", "b.py"), Inputs())) == Request(
-        FrozenList(("exceptions.toml", "a.py", "b.py"))
-    )
-
-
 def test_clean_sources_pass() -> None:
-    outcome = run(("m.py",), Inputs(FrozenOrderedDict({"m.py": TARGET})))
+    outcome = checked(("m.py",), FrozenOrderedDict({"m.py": TARGET}))
     assert outcome.lines == ("All checks passed",)
     assert outcome.status == 0
 
@@ -54,7 +50,7 @@ WRAPPERS = (
 
 @pytest.mark.parametrize(("source", "expected"), WRAPPERS)
 def test_a_trivial_wrapper_is_reported(source: str, expected: str) -> None:
-    outcome = run(("m.py",), Inputs(FrozenOrderedDict({"m.py": source})))
+    outcome = checked(("m.py",), FrozenOrderedDict({"m.py": source}))
     assert outcome.lines == (f"m.py:{expected}: {WRAPS}", "Found 1 issues")
     assert outcome.status == 1
 

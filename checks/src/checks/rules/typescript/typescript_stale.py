@@ -1,0 +1,200 @@
+import re
+from dataclasses import dataclass
+from typing import TypedDict
+lazy from collections.abc import Iterator, Sequence
+
+from ordered import FrozenList, FrozenOrderedSet
+
+from checks.base.decoding import JsonValue, decode_json
+from checks.base.exceptions import (
+    TYPESCRIPT_PURITY,
+    UNUSED,
+    ExceptionEntry,
+    Exceptions,
+    Issue,
+    kind,
+    oxlint_rule,
+)
+from checks.base.stale import Finding, stale_issues
+from checks.base.values import Outcome, normalized, summarized
+from checks.rules.typescript.typescript_layers import (
+    CORE,
+    IMPORT_RULE,
+    LAYER_LINT_RULES,
+    within,
+)
+
+RULE = re.compile(r"([^()]+)\(([^()]+)\)")
+IMPORT = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
+RESTRICTED = f"lint/eslint/{IMPORT_RULE}"
+
+
+@dataclass(frozen=True, slots=True)
+class Diagnostic:
+    filename: str
+    message: str
+    code: str | None = None
+    help: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LintReport:
+    diagnostics: Sequence[Diagnostic]
+
+
+def result(issues: Sequence[Issue]) -> Outcome:
+    if not issues:
+        return Outcome()
+    return summarized(
+        FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
+    )
+
+
+def lint_findings(
+    diagnostics: Sequence[Diagnostic], entries: Sequence[ExceptionEntry]
+) -> Iterator[Finding]:
+    for item in diagnostics:
+        path = normalized(item.filename)
+        code = RULE.fullmatch(item.code or "")
+        if code is None:
+            continue
+        plugin, name = code.groups()
+        rule = f"lint/{plugin}/{name}"
+        yield Finding(path, rule)
+        if rule == RESTRICTED and item.help == CORE:
+            yield from purity_findings(item.message, path, entries)
+
+
+def purity_findings(
+    message: str, path: str, entries: Sequence[ExceptionEntry]
+) -> Iterator[Finding]:
+    module = IMPORT.search(message)
+    if module is None or module.group(1).startswith("."):
+        return
+    yield from (
+        Finding(path, entry.rule)
+        for entry in entries
+        if (purity := TYPESCRIPT_PURITY.fullmatch(entry.rule))
+        and within(module.group(1), purity.group(1))
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Audit:
+    report: str
+    scope: str
+
+
+def lint_report(
+    audit: Audit, files: Sequence[str]
+) -> tuple[Sequence[Diagnostic], FrozenList[str]]:
+    diagnostics = decode_json(audit.report, LintReport).diagnostics
+    checked = FrozenOrderedSet(
+        normalized(path) for path in audit.scope.splitlines()
+    )
+    unchecked = FrozenList(
+        path for path in files if path not in checked
+    ) + FrozenList(
+        normalized(item.filename) for item in diagnostics if not item.code
+    )
+    return diagnostics, unchecked
+
+
+@dataclass(frozen=True, slots=True)
+class LintRule:
+    scope: str
+    value: str
+    type_aware: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LintAudit:
+    main: Audit
+    imports: Audit | None = None
+    untyped_rules: str | None = None
+
+
+def lint_entries(
+    audit: LintAudit, exceptions: Exceptions
+) -> FrozenList[ExceptionEntry]:
+    entries = audited_entries("lint", exceptions)
+    if audit.untyped_rules is None:
+        return entries
+    skipped = FrozenOrderedSet(
+        f"lint/{rule.scope}/{rule.value}"
+        for rule in decode_json(audit.untyped_rules, list[LintRule])
+        if rule.type_aware
+    )
+    return FrozenList(entry for entry in entries if entry.rule not in skipped)
+
+
+def lint(
+    audit: LintAudit, files: Sequence[str], exceptions: Exceptions
+) -> Outcome:
+    entries = lint_entries(audit, exceptions)
+    diagnostics, unchecked = lint_report(audit.main, files)
+    found = FrozenList(lint_findings(diagnostics, entries))
+    if audit.imports is None:
+        return result(stale_issues(entries, found, unchecked))
+    imported, unchecked_imports = lint_report(audit.imports, files)
+    standard = FrozenList(entry for entry in entries if not layer_entry(entry))
+    layer_entries = FrozenList(entry for entry in entries if layer_entry(entry))
+    return result(
+        stale_issues(standard, found, unchecked)
+        + stale_issues(
+            layer_entries,
+            found + FrozenList(lint_findings(imported, layer_entries)),
+            unchecked + unchecked_imports,
+        )
+    )
+
+
+def layer_entry(entry: ExceptionEntry) -> bool:
+    return (
+        oxlint_rule(entry.rule) in LAYER_LINT_RULES
+        or kind("typescript", entry.rule) == "purity"
+    )
+
+
+def audited_entries(
+    family: str, exceptions: Exceptions
+) -> FrozenList[ExceptionEntry]:
+    entries = exceptions.entries
+    if family == "lint":
+        return FrozenList(
+            entry
+            for entry in entries
+            if kind("typescript", entry.rule) == "oxlint" or layer_entry(entry)
+        )
+    return FrozenList(
+        entry for entry in entries if entry.rule == family and not entry.names
+    )
+
+
+def globs(family: str, exceptions: Exceptions) -> FrozenList[str]:
+    return FrozenList(
+        entry.path for entry in audited_entries(family, exceptions)
+    )
+
+
+class KnipIssue(TypedDict, extra_items=JsonValue):
+    file: str
+
+
+@dataclass(frozen=True, slots=True)
+class KnipReport:
+    issues: Sequence[KnipIssue]
+
+
+def knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
+    found = FrozenList(
+        Finding(normalized(item.get("file")), UNUSED)
+        for report in reports
+        for item in decode_json(report, KnipReport).issues
+        if any(
+            value
+            for key, value in item.items()
+            if key != "owners" and isinstance(value, list)
+        )
+    )
+    return result(stale_issues(audited_entries(UNUSED, exceptions), found))

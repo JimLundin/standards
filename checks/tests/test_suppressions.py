@@ -1,15 +1,15 @@
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks.core.comments import Attribute, parse, sources
-from checks.core.exceptions import Exceptions, Issue
-from checks.core.suppressions import (
+from checks.base.comments import Attribute, parse, sources
+from checks.base.exceptions import Exceptions, Issue, load
+from checks.rules.repository.suppressions import (
     attribute_lints,
     markers,
     suppressions,
     used_attributes,
 )
-from tests.helpers import assert_each_names_the_fix, exceptions_of
+from tests.helpers import assert_each_names_the_fix
 
 ALLOW = (
     " silences a lint; fix: change the code so the lint passes, or, if it"
@@ -158,7 +158,7 @@ fn f() {}
 
 def test_rust_suppressions() -> None:
     texts = FrozenOrderedDict({"src/lib.rs": RUST, "Cargo.toml": "[x]"})
-    exceptions = exceptions_of(
+    exceptions = load(
         '[[exception]]\npath = "src/*.rs"\nrule = "clippy::a"\nreason = "r"\n'
     )
     assert found("rust", texts, exceptions) == (
@@ -196,10 +196,10 @@ def test_python_and_typescript_suppressions_skip_other_files() -> None:
         "b.ts": "// oxlint-disable-next-line x\n",
         "c.txt": "# noqa\n",
     })
-    assert found("python", texts, exceptions_of(None)) == (
+    assert found("python", texts, load(None)) == (
         Issue("a.py:1", silences("# noqa", "ruff")),
     )
-    assert found("typescript", texts, exceptions_of(None)) == (
+    assert found("typescript", texts, load(None)) == (
         Issue("b.ts:1", silences("// oxlint-disable-next-line x", "oxlint")),
     )
 
@@ -222,10 +222,10 @@ def test_scanning_continues_past_other_files() -> None:
         "b.rs": "#[allow(x)]\n",
         "c.rs": "\n#[allow(y)]\n",
     })
-    assert found("python", texts, exceptions_of(None)) == (
+    assert found("python", texts, load(None)) == (
         Issue("a.py:1", silences("# noqa", "ruff")),
     )
-    assert found("rust", texts, exceptions_of(None)) == (
+    assert found("rust", texts, load(None)) == (
         Issue("b.rs:1", f"`#[allow(x)]`{ALLOW}"),
         Issue("c.rs:2", f"`#[allow(y)]`{ALLOW}"),
     )
@@ -264,6 +264,6 @@ def test_a_suppression_names_the_tool_it_silences(
 ) -> None:
     language = "python" if file.endswith(".py") else "typescript"
     texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
-    assert found(language, texts, exceptions_of(None)) == (
+    assert found(language, texts, load(None)) == (
         Issue(f"{file}:2", silences(comment, tool)),
     )

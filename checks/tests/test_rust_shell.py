@@ -2,44 +2,33 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered import FrozenList
 
-from checks.core.rust_shell import (
-    DECISION_RECORD,
+from checks.base.decoding import DecodeError, decode_json
+from checks.base.exceptions import load
+from checks.rules.repository.rust_shell import (
+    PYTHON_MEASURE,
     TYPESCRIPT_MEASURE,
-    DecisionRecord,
     Failure,
     Function,
+    Measured,
     Role,
+    exclusions,
     functions,
-    measurements,
-    request,
-    roots,
-    roots_request,
+    measured,
+    python_records,
+    python_run,
+    python_share_run,
+    records,
     run,
     share_run,
     targets,
+    typescript_records,
+    typescript_run,
+    typescript_share_run,
 )
-from checks.core.rust_shell import measured as measured_record
-from checks.core.rust_shell import records as decided
-from checks.core.rust_shell import typescript_records as typescript_measured
-from checks.core.schema import STRINGS
-from checks.core.shell_data import paths as listed
-from checks.core.tools import request as tool_request
-from checks.core.tools import run as tool_run
-from checks.core.typescript_measure import wanted
-from checks.core.values import Inputs, InvalidInputError, Request
-from tests.helpers import (
-    assert_findings_name_the_fix,
-    entry,
-    known,
-    metadata_of,
-    parsed_json,
-    ran,
-    reads,
-    staged,
-)
-lazy from checks.core.cargo import CargoMetadata
+from checks.rules.rust.cargo import read_metadata
+from tests.helpers import assert_findings_name_the_fix, entry
 
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -47,28 +36,6 @@ MOVE = (
     " reason"
 )
 ROOT = "C:\\work"
-
-
-def records(
-    lines: Sequence[str], metadata: CargoMetadata
-) -> FrozenList[Function | Failure]:
-    return decided(
-        lines, metadata, known(DECISION_RECORD, *measurements(lines))
-    )
-
-
-def paths(text: str) -> FrozenList[str]:
-    return listed(text, known(STRINGS, text))
-
-
-def measured(
-    line: str, roots_of: Mapping[str, bool], root: str
-) -> Function | Failure:
-    return measured_record(parsed_json(line, DecisionRecord), roots_of, root)
-
-
-def typescript_records(text: str) -> FrozenList[Function | Failure]:
-    return typescript_measured(text, staged(lambda _: wanted(text)))
 
 
 def target(path: str, *kinds: str) -> Mapping[str, object]:
@@ -127,60 +94,35 @@ def failure(path: str, error: str) -> str:
 def outcome(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int, FrozenList[str]]:
-    texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = ran(
-        request, run, ("m.json", "d.jsonl", "files.json"), Inputs(texts)
-    )
+    measured = Measured(METADATA, "\n".join(lines))
+    result = run(measured, load(exceptions), "files.json")
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
     return (
         result.lines,
         result.status,
-        paths(result.writes.get("files.json", "")),
+        FrozenList(
+            decode_json(result.writes.get("files.json", "[]"), list[str])
+        ),
     )
 
 
 def shared(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"m.json": METADATA, "d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = ran(request, share_run, ("m.json", "d.jsonl"), Inputs(texts))
+    measured = Measured(METADATA, "\n".join(lines))
+    result = share_run(measured, load(exceptions))
     if not any(line.startswith("exceptions.toml (") for line in result.lines):
         assert_findings_name_the_fix(result)
     return result.lines, result.status
 
 
-def test_requests_read_the_metadata_and_the_measures() -> None:
-    assert reads(roots_request(("m.json",), Inputs())) == Request(
-        FrozenList(("m.json",))
-    )
-    assert reads(
-        request(("m.json", "d.jsonl", "files.json"), Inputs())
-    ) == Request(FrozenList(("exceptions.toml", "m.json", "d.jsonl")))
-
-
 def test_binaries_libraries_and_shell_packages_are_measured() -> None:
-    assert targets(metadata_of(METADATA)) == {
+    assert targets(read_metadata(METADATA)) == {
         f"{ROOT}\\src/main.rs": True,
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
     }
-    (payload,) = ran(
-        roots_request,
-        roots,
-        ("m.json",),
-        Inputs(FrozenOrderedDict({"m.json": METADATA})),
-    ).lines
-    assert paths(payload) == (
-        f"{ROOT}\\src/main.rs",
-        f"{ROOT}\\src/lib.rs",
-        f"{ROOT}\\io/src/lib.rs",
-    )
-    assert roots(("m.json",), Inputs()).lines == ("[]",)
 
 
 def test_measures_are_read_relative_to_the_workspace() -> None:
@@ -206,7 +148,7 @@ def test_records_skip_other_lines_and_duplicates() -> None:
         shell("src/main.rs", 1, 1),
         core("src/lib.rs", 1, 2),
     )
-    assert records(lines, metadata_of(METADATA)) == (
+    assert records(lines, read_metadata(METADATA)) == (
         Function(
             "src/main.rs", 1, "f1", 1, in_shell=True, role=Role.SHELL_FUNCTION
         ),
@@ -356,8 +298,8 @@ def test_the_package_check_leaves_the_share_to_the_project_s_unit() -> None:
 
 
 def test_malformed_measurement_fails_the_shell_check() -> None:
-    with pytest.raises(InvalidInputError, match="DecisionRecord"):
-        _ = records(("src/main.rs|f1|2",), metadata_of(METADATA))
+    with pytest.raises(DecodeError, match="DecisionRecord"):
+        _ = records(("src/main.rs|f1|2",), read_metadata(METADATA))
 
 
 def compact(record: Mapping[str, object]) -> str:
@@ -444,37 +386,15 @@ def typescript(layer: str, path: str, line: int, decisions: int) -> str:
 def typescript_outcome(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = ran(
-        tool_request, tool_run, ("typescript-shell", "d.jsonl"), Inputs(texts)
-    )
+    result = typescript_run("\n".join(lines), load(exceptions))
     return result.lines, result.status
 
 
 def typescript_shared(
     *lines: str, exceptions: str | None = None
 ) -> tuple[FrozenList[str], int]:
-    texts = FrozenOrderedDict({"d.jsonl": "\n".join(lines)})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
-    result = ran(
-        tool_request,
-        tool_run,
-        ("typescript-shell-share", "d.jsonl"),
-        Inputs(texts),
-    )
+    result = typescript_share_run("\n".join(lines), load(exceptions))
     return result.lines, result.status
-
-
-def test_typescript_requests_read_the_exceptions_and_the_measures() -> None:
-    assert reads(
-        tool_request(("typescript-shell", "d.jsonl"), Inputs())
-    ) == Request(FrozenList(("exceptions.toml", "d.jsonl")))
-    assert reads(
-        tool_request(("typescript-shell-share", "d.jsonl"), Inputs())
-    ) == Request(FrozenList(("exceptions.toml", "d.jsonl")))
 
 
 def test_typescript_shell_and_ui_records_are_the_shell() -> None:
@@ -636,3 +556,121 @@ def test_incomplete_measurement_cannot_make_a_shell_exception_stale() -> None:
     _, local, _ = outcome(broken, exceptions=entries)
     _, project = shared(broken, exceptions=entry("Cargo.toml", "shell"))
     assert local == project == 0
+
+
+LAYERED = """\
+[[tool.importlinter.contracts]]
+type = "layers"
+containers = ["app"]
+layers = ["shell", "core"]
+"""
+THICK = "def run(a, b, c):\n    if a:\n        pass\n    if b:\n        pass\n    return c or a\n"
+THIN = "def run(a):\n    return a or 1\n"
+
+
+def python_outcome(
+    sources: Mapping[str, str],
+    *,
+    pyproject: str | None = LAYERED,
+    exceptions: str | None = None,
+) -> tuple[FrozenList[str], int]:
+    result = python_run(pyproject, sources, load(exceptions))
+    return result.lines, result.status
+
+
+def python_shared(
+    sources: Mapping[str, str],
+    *,
+    pyproject: str | None = LAYERED,
+    exceptions: str | None = None,
+) -> tuple[FrozenList[str], int]:
+    result = python_share_run(pyproject, sources, load(exceptions))
+    return result.lines, result.status
+
+
+def test_python_modules_outside_the_bottom_layer_are_the_shell() -> None:
+    items = functions(
+        python_records(
+            LAYERED,
+            {
+                "src/app/shell/cli.py": THIN,
+                "src/app/core/model.py": THIN,
+                "src/app/__main__.py": THIN,
+            },
+        )
+    )
+    assert [(item.path, item.in_shell) for item in items] == [
+        ("src/app/shell/cli.py", True),
+        ("src/app/core/model.py", False),
+        ("src/app/__main__.py", True),
+    ]
+
+
+def test_a_python_project_without_a_layers_contract_has_no_shell() -> None:
+    sources = {"src/app/cli.py": THICK * 9}
+    assert python_outcome(sources, pyproject=None) == (("no shell",), 0)
+    assert python_shared(sources, pyproject="[project]\n") == (("no shell",), 0)
+
+
+def test_a_thick_python_shell_function_fails_unless_its_file_is_excepted() -> (
+    None
+):
+    sources = {"src/app/shell/cli.py": THICK, "src/app/core/model.py": THICK}
+    assert python_outcome(sources) == (
+        (
+            f"src/app/shell/cli.py:1: the shell function `run` makes 3 decisions (limit 2){MOVE}",
+            "Found 1 issues",
+        ),
+        1,
+    )
+    assert python_outcome(
+        sources, exceptions=entry("src/app/shell/cli.py", "shell")
+    ) == (("shell makes 3 of 6 decisions",), 0)
+    lines, status = python_outcome(
+        sources, exceptions=entry("src/app/core/model.py", "shell")
+    )
+    _, stale, _ = lines
+    assert status == 1
+    assert stale.startswith(
+        "exceptions.toml (src/app/core/model.py, shell): matches no finding"
+    )
+
+
+def test_the_python_share_is_judged_on_pyproject_toml() -> None:
+    sources = {
+        "src/app/shell/cli.py": THIN * 6,
+        "src/app/core/model.py": THICK * 5,
+    }
+    assert python_shared(sources) == (
+        (
+            f"pyproject.toml: the shell makes 6 of 21 decisions (limit 25%){MOVE}",
+            "Found 1 issues",
+        ),
+        1,
+    )
+    assert python_shared(
+        sources, exceptions=entry("pyproject.toml", "shell")
+    ) == (("shell makes 6 of 21 decisions",), 0)
+    _, status = python_shared({**sources, "src/app/core/more.py": THICK})
+    assert status == 0
+
+
+def test_a_python_file_that_does_not_parse_names_the_python_fix() -> None:
+    (unmeasured, _), status = python_outcome({
+        "src/app/shell/cli.py": "def f(:\n"
+    })
+    assert status == 1
+    assert unmeasured.startswith(
+        f"src/app/shell/cli.py: cannot be measured: invalid syntax (line 1); fix: {PYTHON_MEASURE}"
+    )
+
+
+def test_shell_exclusions_are_read_from_the_shell_files() -> None:
+    assert exclusions(None) == FrozenList()
+    assert exclusions("[]") == FrozenList()
+    assert exclusions('["src/main.rs", "src/io.rs"]') == FrozenList((
+        "src/main.rs",
+        "src/io.rs",
+    ))
+    assert exclusions("{") is None
+    assert exclusions('{"a": 1}') is None

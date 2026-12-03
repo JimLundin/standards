@@ -1,7 +1,9 @@
 import pytest
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedSet
 
-from checks.core.exceptions import (
+from checks.base.decoding import TomlValue
+from checks.base.decoding import validate as validate_payload
+from checks.base.exceptions import (
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -10,19 +12,12 @@ from checks.core.exceptions import (
     SlopKey,
     StructureKey,
     kind,
+    load,
     read_python_key,
     validate,
 )
-from checks.core.exceptions import parse_entry as parse_fields
-from checks.decoder import validate as validate_payload
-from tests.helpers import (
-    assert_each_names_the_fix,
-    assert_names_the_fix,
-    entry,
-    exceptions_of,
-    valid,
-)
-lazy from checks.core.schema import TomlValue
+from checks.base.exceptions import parse_entry as parse_fields
+from tests.helpers import assert_each_names_the_fix, assert_names_the_fix, entry
 
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
@@ -31,7 +26,7 @@ NEEDS = (
 
 
 def exceptions_for(excepted: str) -> Exceptions:
-    return exceptions_of(entry("src/**", excepted))
+    return load(entry("src/**", excepted))
 
 
 @pytest.mark.parametrize(
@@ -80,9 +75,7 @@ def test_an_exception_leaves_other_rules_and_paths(
 
 
 def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
-    document = valid(
-        validate_payload({"exception": [fields]}, ExceptionDocument)
-    )
+    document = validate_payload({"exception": [fields]}, ExceptionDocument)
     return parse_fields(index, next(iter(document.get("exception", ())), None))
 
 
@@ -182,13 +175,13 @@ def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
 
 
 def test_load_without_a_file() -> None:
-    exceptions = exceptions_of(None)
+    exceptions = load(None)
     assert exceptions.entries == ()
     assert exceptions.problems == ()
 
 
 def test_load_reports_invalid_toml() -> None:
-    exceptions = exceptions_of("[[exception]\n")
+    exceptions = load("[[exception]\n")
     assert exceptions.entries == ()
     (problem,) = exceptions.problems
     assert problem.path == "exceptions.toml"
@@ -206,7 +199,7 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
         + entry("c", "F401", "y")
         + "[other]\n[more]\n"
     )
-    exceptions = exceptions_of(text)
+    exceptions = load(text)
     assert exceptions.entries == (
         ExceptionEntry("a/**", "E501", "x"),
         ExceptionEntry("c", "F401", "y"),
@@ -223,7 +216,7 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
 def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     None
 ):
-    exceptions = exceptions_of(
+    exceptions = load(
         entry("src/lib.rs", "Bad-Rule")
         + entry("gone/**", "dead_code")
         + entry("src/lib.rs", "clippy::b")
@@ -271,6 +264,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("python", "flaky", "ruff"),
         ("typescript", "flaky", ""),
         ("typescript", "shell", "shell"),
+        ("python", "shell", "shell"),
         ("python", "std", "ruff"),
         ("typescript", "api", "api"),
         ("python", "drift:tool.ruff", "drift"),
@@ -330,9 +324,7 @@ def test_python_rules_validate_against_their_definitions() -> None:
         "STR002:Class.method",
         "STR009",
     )
-    exceptions = exceptions_of(
-        "".join(entry("src/a.py", rule) for rule in rules)
-    )
+    exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
     defined = (SlopKey("for-range-len"),)
     issues = validate("python", exceptions, ("src/a.py",), (), defined)
     assert issues == (
@@ -365,7 +357,7 @@ def test_python_exception_keys_round_trip(
 
 
 def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
-    loaded = exceptions_of(
+    loaded = load(
         entry("src/qualified.py", "STR001:C.method")
         + entry("src/file_wide.py", "STR002")
         + entry("src/matcher.py", "slop:for-range-len")

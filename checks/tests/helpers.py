@@ -1,118 +1,83 @@
 import re
-from dataclasses import replace
-from functools import partial
+import sys
+from dataclasses import dataclass
 from pathlib import Path
-lazy from collections.abc import Callable, Iterable, Mapping, Sequence
+lazy from collections.abc import Iterable, Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered import FrozenList, FrozenOrderedDict
 
-from checks import decoder
-from checks.core.cargo import METADATA, metadata_from
-from checks.core.exceptions import ExceptionDocument, Exceptions, load
-from checks.core.values import (
-    Inputs,
-    Malformed,
-    Outcome,
-    Request,
-    Wanted,
-    accepted,
-)
-from checks.schemas import decoded, gathered, settled
-lazy from checks.core.cargo import CargoMetadata
-lazy from checks.core.exceptions import Issue
-lazy from checks.core.values import Records, Schema
+from checks.base.decoding import decode_json
+from checks.base.exceptions import EXCEPTIONS, load
+from checks.plan.declaration import Command
+from checks.plan.results import UnitResult
+from checks.runtime.process import inherited, logged
+lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.values import Outcome
 
 STANDARDS = next(
     folder
     for folder in Path(__file__).resolve().parents
-    if (folder / "lib.sh").is_file()
+    if (folder / "tools.env").is_file()
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Gated:
+    status: int
+    units: FrozenList[UnitResult]
+    output: str
+
+    def outcome(self, unit: str) -> FrozenList[str]:
+        return FrozenList(
+            result.status for result in self.units if result.unit == unit
+        )
+
+    def log(self, unit: str) -> str:
+        (result,) = (found for found in self.units if found.unit == unit)
+        return Path(result.log or "").read_text(encoding="utf-8")
+
+
+def gated(
+    language: str,
+    project: Path,
+    *arguments: str,
+    environment: Mapping[str, str] | None = None,
+) -> Gated:
+    output = project.parent / f"{project.name}.gate"
+    status = logged(
+        Command(
+            FrozenList((
+                sys.executable,
+                "-m",
+                "checks",
+                "gate",
+                language,
+                *arguments,
+                str(project),
+            )),
+            FrozenOrderedDict({**inherited(), **(environment or {})}),
+            str(project),
+        ),
+        str(output),
+    )
+    text = output.read_text(encoding="utf-8")
+    return Gated(
+        status,
+        FrozenList(
+            decode_json(line, UnitResult)
+            for line in text.splitlines()
+            if line.endswith('"record":"unit"}')
+        ),
+        text,
+    )
 
 
 def entry(path: str, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
 
 
-def inputs(texts: Mapping[str, str], stdin: str = "", cwd: str = "") -> Inputs:
-    return Inputs(FrozenOrderedDict(texts), stdin, cwd)
-
-
-def valid[T](record: T | Malformed) -> T:
-    assert not isinstance(record, Malformed), record.message
-    return record
-
-
-def parsed_json[T](text: str, schema: type[T]) -> T:
-    return valid(decoder.decode_json(text, schema))
-
-
-def parsed_toml[T](text: str, schema: type[T]) -> T:
-    return valid(decoder.decode_toml(text, schema))
-
-
-def exceptions_of(text: str | None) -> Exceptions:
-    if text is None:
-        return load(None)
-    return load(decoder.decode_toml(text, ExceptionDocument))
-
-
-def metadata_of(text: str) -> CargoMetadata:
-    return metadata_from(accepted(known(METADATA, text), METADATA, text))
-
-
-def known(schema: Schema[object], *texts: str) -> Records:
-    return decoded(
-        FrozenList(Wanted(schema, text) for text in texts), FrozenOrderedDict()
-    )
-
-
-def staged(
-    want: Callable[[Records], Sequence[Wanted]], records: Records | None = None
-) -> Records:
-    held = (
-        records if records is not None else FrozenOrderedDict[Wanted, object]()
-    )
-    found = decoded(want(held), held)
-    if len(found) == len(held):
-        return held
-    return staged(want, found)
-
-
-def held(
-    texts: Mapping[str, str], paths: Sequence[str]
-) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (path, text) for path in paths if (text := texts.get(path)) is not None
-    )
-
-
-def prepared(
-    prepare: Callable[[Sequence[str], Inputs], Request],
-    arguments: Sequence[str],
-    given: Inputs,
-) -> Inputs:
-    read = gathered(
-        prepare,
-        partial(held, given.texts),
-        arguments,
-        Inputs(cwd=given.cwd),
-        FrozenOrderedSet[str](),
-    )
-    known = settled(prepare, arguments, replace(read, stdin=given.stdin))
-    return replace(given, records=known.records)
-
-
-def ran(
-    prepare: Callable[[Sequence[str], Inputs], Request],
-    execute: Callable[[Sequence[str], Inputs], Outcome],
-    arguments: Sequence[str],
-    given: Inputs,
-) -> Outcome:
-    return execute(arguments, prepared(prepare, arguments, given))
-
-
-def reads(found: Request) -> Request:
-    return Request(found.paths, found.stdin)
+def excepted(texts: Mapping[str, str]) -> Exceptions:
+    return load(texts.get(EXCEPTIONS))
 
 
 def lines(outcome: Outcome) -> FrozenList[str]:

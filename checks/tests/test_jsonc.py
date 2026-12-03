@@ -1,7 +1,6 @@
 import pytest
 
-from checks.core.values import Malformed
-from checks.decoder import decode_jsonc
+from checks.base.decoding import decode_jsonc
 
 
 def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
@@ -18,6 +17,5 @@ def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
     "source", ["[,]", "[1,,]", "[1/* unfinished]", "[1/**/2]", "[false,]"]
 )
 def test_invalid_jsonc_or_wrong_value_type_fails(source: str) -> None:
-    found = decode_jsonc(source, list[int])
-    assert isinstance(found, Malformed)
-    assert found.message
+    with pytest.raises(ValueError, match=r".+"):
+        _ = decode_jsonc(source, list[int])

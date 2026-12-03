@@ -1,0 +1,70 @@
+import pytest
+from ordered import FrozenList, FrozenOrderedDict
+
+from checks.base.git_index import Entry
+from checks.rules.python.python_commands import (
+    IMPORTS,
+    conftests,
+    import_linter,
+    release_arguments,
+)
+
+PINS = FrozenOrderedDict({"IMPORT_LINTER": "2.5"})
+
+
+def test_conftests_are_the_tracked_files_named_conftest() -> None:
+    entries = (
+        Entry("conftest.py", "100644", "a"),
+        Entry("tests/conftest.py", "100644", "b"),
+        Entry("tests/not_conftest.py", "100644", "c"),
+        Entry("conftest.pyi", "100644", "d"),
+    )
+    assert conftests(entries) == ("conftest.py", "tests/conftest.py")
+    assert conftests(()) == ()
+
+
+@pytest.mark.parametrize(
+    ("texts", "profiled"),
+    [
+        ((), False),
+        (("settings.register_profile('full')\n",), False),
+        (("x = 1\n", 'settings.register_profile(\n    "full",\n)\n'), False),
+        (
+            (
+                "x = 1\n",
+                'settings.register_profile(  "full", max_examples=9)\n',
+            ),
+            True,
+        ),
+        (('register_profile("fast")\nregister_profile("full")\n',), True),
+    ],
+)
+def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
+    texts: FrozenList[str], *, profiled: bool
+) -> None:
+    full = ("--hypothesis-profile=full",) if profiled else ()
+    assert release_arguments(texts) == ("-m", "", *full)
+
+
+def test_import_linter_runs_in_the_locked_environment() -> None:
+    assert import_linter({}, locked=True) == (
+        "uv",
+        "run",
+        "--frozen",
+        "-q",
+        "python",
+        "-c",
+        IMPORTS,
+    )
+
+
+def test_import_linter_without_a_lock_runs_the_pinned_tool() -> None:
+    assert import_linter(PINS, locked=False) == (
+        "uvx",
+        "-q",
+        "--from",
+        "import-linter==2.5",
+        "lint-imports",
+    )
+    with pytest.raises(KeyError):
+        _ = import_linter({}, locked=False)

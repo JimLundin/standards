@@ -1,18 +1,11 @@
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pytest
-from ordered.types import FrozenList
+from ordered import FrozenList
 
-from checks.core.policy import request
-from checks.core.policy import run as execute
-from checks.core.values import required
-from tests.helpers import entry, inputs, lines, ran
-lazy from checks.core.values import Inputs, Outcome
-
-
-def run(arguments: Sequence[str], given: Inputs) -> Outcome:
-    return ran(request, execute, arguments, given)
-
+from checks.base.values import required
+from checks.rules.repository.policy import Policy, run
+from tests.helpers import entry, lines
 
 STD = "C:/standards"
 RESHAPE = (
@@ -24,7 +17,7 @@ RESHAPE = (
 
 def checked(language: str, texts: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(path for path in texts if path != "exceptions.toml")
-    found = run((language, STD, *files), inputs(texts))
+    found = run(Policy(language, STD, files), texts)
     return lines(found)
 
 
