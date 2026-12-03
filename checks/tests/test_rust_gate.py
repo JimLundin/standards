@@ -535,6 +535,16 @@ def test_lint_names_no_path_for_a_finding_outside_the_project(
     )
 
 
+def test_lint_builds_incrementally_without_sccache(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CARGO_INCREMENTAL", "1")
+    assert ran(context(tools), "lint", ("core",)) == Verdict("passed")
+    (environment,) = recorded(tools, "environments")
+    assert environment.startswith("none ")
+    assert not recorded(tools, "sccache_calls")
+
+
 def test_lint_passes_with_the_wrapper_the_caller_set(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

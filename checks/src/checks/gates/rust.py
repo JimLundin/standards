@@ -71,6 +71,7 @@ from checks.rules.rust.cargo_commands import (
     library_file,
     mutants_flags,
     sources_below,
+    wraps_sccache,
 )
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
@@ -217,7 +218,7 @@ def toolchain(context: Context) -> str:
 
 def environment(**extra: str) -> FrozenOrderedDict[str, str]:
     current = inherited()
-    if current.get("RUSTC_WRAPPER") or not present("sccache", current):
+    if not (wraps_sccache(current) and present("sccache", current)):
         return current | extra
     _ = run("sccache", "--start-server")
     return current | {"RUSTC_WRAPPER": "sccache"} | extra

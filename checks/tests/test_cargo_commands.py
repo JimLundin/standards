@@ -13,6 +13,7 @@ from checks.rules.rust.cargo_commands import (
     package_filter,
     proptest_cases,
     sources_below,
+    wraps_sccache,
 )
 
 CARGO = FrozenList(("cargo", "+nightly"))
@@ -119,3 +120,10 @@ def test_a_library_is_a_lib_rs_below_a_src_folder() -> None:
     assert sources_below("src", sourced=False)
     assert sources_below("nested", sourced=True)
     assert not sources_below("tests", sourced=False)
+
+
+def test_sccache_wraps_only_a_plain_build() -> None:
+    assert wraps_sccache(FrozenOrderedDict())
+    assert wraps_sccache(FrozenOrderedDict({"CARGO_INCREMENTAL": "0"}))
+    assert not wraps_sccache(FrozenOrderedDict({"CARGO_INCREMENTAL": "1"}))
+    assert not wraps_sccache(FrozenOrderedDict({"RUSTC_WRAPPER": "other"}))

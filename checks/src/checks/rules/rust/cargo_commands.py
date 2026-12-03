@@ -11,6 +11,11 @@ MUTATED = FrozenOrderedSet((0, 2, 3))
 MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
 
 
+def wraps_sccache(environment: FrozenOrderedDict[str, str]) -> bool:
+    incremental = environment.get("CARGO_INCREMENTAL", "0") != "0"
+    return not (environment.get("RUSTC_WRAPPER") or incremental)
+
+
 def proptest_cases(
     config: bytes, *, release: bool
 ) -> FrozenOrderedDict[str, str]:
