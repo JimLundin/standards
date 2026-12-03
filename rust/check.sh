@@ -70,23 +70,23 @@ if [ -n "$verify_plan" ] && ((listed != 0)); then
 	exit 2
 fi
 
-tests=(test)
-test_options=(--quiet)
+# The tests run under nextest, the runner tools.env pins, so the test key
+# holds that runner whatever is installed: a machine without cargo-nextest
+# takes the key a machine with it recorded, and verifies without it. Running
+# the tests without it skips or fails them, as any missing tool does.
+tests=(nextest run)
+test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass)
 nextest_config=()
-if command -v cargo-nextest >/dev/null; then
-	tests=(nextest run)
-	test_options=(--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass)
+mutation+=(--test-tool nextest)
+if ! dry; then
 	checks nextest-config >"$logs/nextest.toml"
 	if [ -s "$logs/nextest.toml" ]; then
 		nextest_config=(--tool-config-file "standards:$(native "$logs/nextest.toml")")
 		test_options+=("${nextest_config[@]}" --final-status-level flaky)
 	fi
-	mutation+=(--test-tool nextest)
-	if full; then
-		test_options+=(--run-ignored all)
-	fi
-elif full; then
-	test_options+=(--no-fail-fast -- --include-ignored)
+fi
+if full; then
+	test_options+=(--run-ignored all)
 fi
 test_check=test
 if full; then
@@ -247,14 +247,9 @@ shell_share() {
 	decision_check rust-shell-share
 }
 
-# nextest builds the workspace's tests and runs the unproven packages';
-# cargo test can't select packages without -p, so it runs them all.
+# nextest builds the workspace's tests and runs the unproven packages'.
 run_tests() {
 	local expression= package
-	if [ "${tests[0]}" != nextest ]; then
-		"${cargo[@]}" "${tests[@]}" --workspace "${test_options[@]}"
-		return
-	fi
 	for package in "${selected[@]}"; do
 		expression+="${expression:+ | }package(=$package)"
 	done
@@ -312,7 +307,7 @@ slowest_tests() {
 
 tested() {
 	local counts flaky stale slowest=
-	if [ "$outcome" != FAIL ] && [ "${tests[0]}" = nextest ]; then
+	if [ "$outcome" != FAIL ]; then
 		slowest=$(slowest_tests "$1")
 	fi
 	counts=$(plain "$1" | grep -E '^ *Summary \[' | tail -1 |
@@ -343,12 +338,12 @@ tools_of[shell]=rust-decisions
 tools_of[shell-share]=rust-decisions
 batch shell "last 'Found [0-9]+ issues|shell makes .*|no shell'" shell "${members[@]}"
 unit shell-share "last 'Found [0-9]+ issues|shell makes .*|no shell'" shell_share
+tools_of[$test_check]=cargo-nextest
 if at_least step; then
 	batch "$test_check" tested run_tests "${members[@]}"
 fi
 if full; then
-	if [ "${tests[0]}" = nextest ] &&
-		find . -path ./target -prune -o -name lib.rs -path '*/src/*' -print | grep -q .; then
+	if find . -path ./target -prune -o -name lib.rs -path '*/src/*' -print | grep -q .; then
 		unit doctest "summed 'passed|failed'" "${cargo[@]}" test --doc --quiet
 	fi
 	if chosen mutation && ! dry && [ ! -f "$logs/shell-files.json" ] && command -v rust-decisions >/dev/null; then
