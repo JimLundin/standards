@@ -38,8 +38,20 @@ def own(node: ast.AST) -> int:
             return int(isinstance(node, BRANCHES))
 
 
+def evaluated(node: ast.AST) -> Iterator[ast.AST]:
+    match node:
+        case ast.FunctionDef(body=body) | ast.AsyncFunctionDef(body=body):
+            return (
+                child
+                for child in ast.iter_child_nodes(node)
+                if child not in body
+            )
+        case _:
+            return ast.iter_child_nodes(node)
+
+
 def decisions(node: ast.AST) -> int:
-    return own(node) + sum(map(decisions, ast.iter_child_nodes(node)))
+    return own(node) + sum(map(decisions, evaluated(node)))
 
 
 def defined(node: ast.AST, owner: str) -> Iterator[tuple[str, Defined]]:
@@ -47,6 +59,7 @@ def defined(node: ast.AST, owner: str) -> Iterator[tuple[str, Defined]]:
         match child:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
                 yield f"{owner}{child.name}", child
+                yield from defined(child, f"{owner}{child.name}.")
             case ast.ClassDef():
                 yield from defined(child, f"{owner}{child.name}.")
             case _:
@@ -63,7 +76,7 @@ def functions(path: str, tree: ast.Module) -> FrozenList[Function]:
         )
         for name, node in defined(tree, "")
     )
-    module = decisions(tree) - sum(item.decisions for item in found)
+    module = decisions(tree)
     head = (Function(path, 1, MODULE, module),) if module else ()
     return FrozenList((*head, *found))
 

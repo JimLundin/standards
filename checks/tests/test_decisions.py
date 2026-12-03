@@ -32,7 +32,7 @@ def counted(body: str) -> int:
     source = "def f(a, b, c, xs):\n" + textwrap.indent(
         textwrap.dedent(body), "    "
     )
-    (found,) = measured("m.py", source)
+    found, *_ = measured("m.py", source)
     assert isinstance(found, Function)
     assert found.function == "f"
     return found.decisions
@@ -46,7 +46,7 @@ def counted(body: str) -> int:
         ("if a:\n    pass\nelif b:\n    pass\nelse:\n    pass\n", 2),
         ("return b if a else c\n", 1),
         ("for x in xs:\n    pass\n", 1),
-        ("async def g():\n    async for x in xs:\n        pass\n", 1),
+        ("async for x in xs:\n    pass\n", 1),
         ("while a:\n    pass\n", 1),
         ("while a:\n    pass\nelse:\n    pass\n", 1),
         ("return [x for x in xs]\n", 1),
@@ -65,8 +65,8 @@ def counted(body: str) -> int:
         ("try:\n    pass\nfinally:\n    pass\n", 0),
         ("with a:\n    assert b\n", 0),
         ("return lambda x: x if x else a\n", 1),
-        ("def g():\n    if a:\n        pass\nreturn g\n", 1),
-        ("class C:\n    def m(self):\n        return a or b\n", 1),
+        ("def g(x=a or b):\n    return c and x\nreturn g\n", 1),
+        ("class C:\n    N = a if b else c\n", 1),
     ],
 )
 def test_each_kind_of_decision_counts_in_its_function(
@@ -114,6 +114,33 @@ def test_functions_and_methods_are_records_and_the_rest_is_the_module() -> None:
         Function("app/shell.py", 16, "Shell.run", 1),
         Function("app/shell.py", 21, "Shell.Inner.go", 1),
         Function("app/shell.py", 27, "platform", 1),
+    ))
+
+
+NESTED = """\
+def outer(a):
+    @wrap(a or 1)
+    def inner(b):
+        if b:
+            return lambda c: c if c else b
+        return None
+
+    class Local:
+        KIND = a and 1
+
+        def method(self):
+            for x in self:
+                pass
+
+    return inner(a) if a else Local
+"""
+
+
+def test_a_def_inside_a_function_is_its_own_record() -> None:
+    assert measured("m.py", NESTED) == FrozenList((
+        Function("m.py", 1, "outer", 3),
+        Function("m.py", 3, "outer.inner", 2),
+        Function("m.py", 11, "outer.Local.method", 1),
     ))
 
 
