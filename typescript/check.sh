@@ -255,7 +255,8 @@ oxlint_run() {
 	trap 'rm -rf -- "$run"' EXIT
 	if ! {
 		printf '{"type": "module"}\n' >"$run/package.json" &&
-			cp "$standards/oxlint.config.ts" "$standards/oxlint-inspection.config.mjs" "$run/" &&
+			cp "$standards/oxlint.config.ts" "$standards/oxlint-inspection.config.mjs" \
+				"$standards/oxlint-settings.config.mjs" "$run/" &&
 			mkdir "$run/oxlint-plugins" &&
 			cp -r "$standards/oxlint-plugins/index.ts" "$standards/oxlint-plugins/rules" "$run/oxlint-plugins/"
 	}; then
