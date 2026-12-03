@@ -1,6 +1,6 @@
 from typing import Literal
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import DecodeError, decode_json
 

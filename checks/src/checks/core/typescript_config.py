@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import Literal, cast
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.core.decoding import DecodeError, JsonValue, decode_json
 

@@ -1,4 +1,4 @@
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.core.tools import request, run
 from checks.core.values import Inputs

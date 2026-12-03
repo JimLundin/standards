@@ -8,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import decode_json
 from checks.core.units import pins_of

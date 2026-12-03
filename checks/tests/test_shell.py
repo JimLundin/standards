@@ -5,7 +5,7 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks import git
 from checks.core.tools import TOOLS, request, run

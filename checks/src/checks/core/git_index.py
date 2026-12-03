@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 
 @dataclass(frozen=True, slots=True)

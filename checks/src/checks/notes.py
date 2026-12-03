@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.values import Outcome
 from checks.git import git

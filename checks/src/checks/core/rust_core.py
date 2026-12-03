@@ -3,7 +3,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.cargo import (
     CargoMetadata,

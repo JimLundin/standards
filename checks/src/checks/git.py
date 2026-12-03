@@ -1,4 +1,4 @@
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.process import run
 lazy from checks.process import ProcessResult

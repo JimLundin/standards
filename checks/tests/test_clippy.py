@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.clippy import PLAIN, POINTERS, clippy_config, request, run
 from checks.core.decoding import DecodeError

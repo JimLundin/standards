@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.rust_core import (
     BUILDS_NO_STD,

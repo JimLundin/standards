@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import NotRequired, TypedDict
 
 import tomli_w
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import TomlValue, decode_toml
 from checks.core.values import Inputs, Outcome, Request

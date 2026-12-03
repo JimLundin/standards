@@ -2,7 +2,7 @@ import ast
 from itertools import chain, islice
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -31,7 +31,7 @@ TYPE_MODULES = FrozenOrderedSet((
     "collections",
     "collections.abc",
     "contextlib",
-    "ordered",
+    "ordered.types",
     "types",
     "typing",
     "typing_extensions",

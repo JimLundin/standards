@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.exceptions import API, exceptions_in
 from checks.core.stale import Finding, stale_issues

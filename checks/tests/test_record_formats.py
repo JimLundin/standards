@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.comments import parse
 from checks.core.policy import run

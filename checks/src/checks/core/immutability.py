@@ -1,7 +1,7 @@
 import ast
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.data_index import subscriptions
 from checks.core.exceptions import exceptions_in
@@ -24,7 +24,7 @@ UNFROZEN_DATACLASS = Rule(
 )
 MUTABLE_ANNOTATION = Rule(
     "IMM002",
-    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from ordered.types, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
 MUTABLE_GLOBAL = Rule(
     "IMM003",
@@ -35,9 +35,9 @@ HASH_ORDERED_SET = Rule(
 )
 UNORDERED_ANNOTATION = Rule(
     "IMM005",
-    "promises no order; fix: use OrderedSet or OrderedCollection from ordered, or Container for membership only",
+    "promises no order; fix: use OrderedSet or OrderedCollection from ordered.types, or Container for membership only",
 )
-UNNAMED_COLLECTION = Rule("IMM006", "has a name in ordered")
+UNNAMED_COLLECTION = Rule("IMM006", "has a name in ordered.types")
 RAW_ELEMENT_ACCESS = Rule(
     "IMM007",
     "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",

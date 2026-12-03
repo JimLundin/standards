@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.git_index import listing
 from checks.core.values import Inputs, Outcome, Request, matches, required, text

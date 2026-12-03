@@ -1,6 +1,6 @@
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.typescript_layers import (
     OUTER_LAYERS,

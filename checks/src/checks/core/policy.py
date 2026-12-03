@@ -1,7 +1,7 @@
 import re
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.clippy import clippy_config
 from checks.core.comment_rule import comment_issues

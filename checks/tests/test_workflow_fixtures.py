@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from tests.helpers import entry
 from tests.test_lib import outcome, python_run, write

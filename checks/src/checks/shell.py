@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import mtimes, notes, process, unused
 from checks.core.decoding import DecodeError

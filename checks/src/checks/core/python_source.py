@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.exceptions import (
     EXCEPTIONS,

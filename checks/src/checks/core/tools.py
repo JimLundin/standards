@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.core import (
     attribution,

@@ -1,7 +1,7 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.suites import Suite, Suites, Trigger, active
 from checks.core.suites import load as load_suites

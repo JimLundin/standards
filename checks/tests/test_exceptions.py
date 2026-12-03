@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.core.decoding import TomlValue
 from checks.core.decoding import validate as validate_payload

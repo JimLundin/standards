@@ -1,7 +1,7 @@
 from shlex import quote
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.core.exceptions import EXCEPTIONS, MODE, exceptions_in
 from checks.core.git_index import File, listing

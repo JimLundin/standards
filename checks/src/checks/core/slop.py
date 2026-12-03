@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.decoding import DecodeError, decode_json
 from checks.core.exceptions import EXCEPTIONS, SLOP, exceptions_in

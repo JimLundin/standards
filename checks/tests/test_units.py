@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.cargo import read_metadata, workspace
 from checks.core.git_index import File, parse_record

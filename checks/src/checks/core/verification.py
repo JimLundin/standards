@@ -5,7 +5,7 @@ from itertools import batched
 from typing import Literal
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.core.decoding import DecodeError, closed_record, decode_json
 from checks.core.suites import NAME

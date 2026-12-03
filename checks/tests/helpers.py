@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 lazy from collections.abc import Iterable, Mapping
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.values import Inputs, Outcome
 lazy from checks.core.exceptions import Issue

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.decoding import DecodeError, JsonValue, decode_json
 from checks.core.values import normalized

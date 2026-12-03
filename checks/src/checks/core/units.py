@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core import suites, typescript_format
 from checks.core.cargo import (

@@ -3,7 +3,7 @@ from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import DecodeError
 from checks.core.drift import (

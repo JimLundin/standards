@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.decoding import DecodeError
 from checks.core.slop import request, run

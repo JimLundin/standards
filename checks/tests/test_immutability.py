@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.immutability import run
 from checks.core.python_source import request
@@ -8,10 +8,10 @@ from tests.helpers import assert_lines_name_the_fix, entry
 
 MUTABLE = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
-    "ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict"
+    "ordered.types, or FrozenList, FrozenOrderedSet or FrozenOrderedDict"
 )
 UNORDERED = (
-    "promises no order; fix: use OrderedSet or OrderedCollection from ordered, or "
+    "promises no order; fix: use OrderedSet or OrderedCollection from ordered.types, or "
     "Container for membership only"
 )
 HASHED = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
@@ -220,7 +220,7 @@ def test_unnamed_collections(
     source: str, spelled: str, wanted: str, column: int
 ) -> None:
     assert findings(source) == (
-        f"1:{column}: IMM006 `{spelled}` has a name in ordered; fix: use {wanted}",
+        f"1:{column}: IMM006 `{spelled}` has a name in ordered.types; fix: use {wanted}",
     )
 
 
@@ -288,7 +288,7 @@ def test_a_call_in_an_annotation_is_reported_once() -> None:
     assert findings(
         "def f(x: Annotated[int, MappingProxyType()]) -> None: ...\n"
     ) == (
-        "1:25: IMM006 `MappingProxyType` has a name in ordered; fix: use FrozenOrderedDict[K, V]",
+        "1:25: IMM006 `MappingProxyType` has a name in ordered.types; fix: use FrozenOrderedDict[K, V]",
     )
 
 

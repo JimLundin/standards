@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.core.decoding import JsonValue, decode_json, validate
 

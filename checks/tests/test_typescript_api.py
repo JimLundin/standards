@@ -1,6 +1,6 @@
 import json
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.core.tools import request
 from checks.core.typescript_api import run

@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.core.tools import request, run
 from checks.core.values import Inputs, Outcome, Request

@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks import notes
 from checks.core.values import Outcome

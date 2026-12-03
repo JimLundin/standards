@@ -2,7 +2,7 @@ import re
 from pathlib import PurePosixPath
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.core.decoding import DecodeError
 from checks.core.package_json import MANIFEST, load_package_json
