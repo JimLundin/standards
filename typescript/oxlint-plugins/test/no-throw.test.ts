@@ -1,10 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { lintCases } from "./oxlint.ts";
+import { ruleCases } from "./rule.ts";
 
-const rules = { "standards/no-throw": "error" } as const;
-const check = lintCases(rules, { messages: true });
+const mismatch = ruleCases("no-throw");
 const finding =
-  "standards(no-throw) throw: fail with a Data.TaggedError through Effect.fail, so the error is in the Effect's type.";
+  "throw: fail with a Data.TaggedError through Effect.fail, so the error is in the Effect's type.";
 
 const thrown = `export const fail = (): never => {
 	throw new Error("no");
@@ -15,10 +14,13 @@ export const rethrow = (reason: unknown): never => {
 `;
 
 describe("no-throw", () => {
-  it.effect(
-    "reports each throw statement",
-    check(thrown, (found) => {
-      expect(found).toStrictEqual([`2 ${finding}`, `5 ${finding}`]);
-    }),
-  );
+  it("reports each throw statement", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(thrown, [
+        [2, finding],
+        [5, finding],
+      ]),
+    ).toBe("");
+  });
 });

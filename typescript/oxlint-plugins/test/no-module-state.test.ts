@@ -1,12 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { lintCases } from "./oxlint.ts";
+import { ruleCases } from "./rule.ts";
 
-const rules = { "standards/no-module-state": "error" } as const;
-const check = lintCases(rules, { messages: true });
-const binding =
-  "standards(no-module-state) Mutable module-level binding: use const, or keep it inside a function.";
+const mismatch = ruleCases("no-module-state");
+const binding = "Mutable module-level binding: use const, or keep it inside a function.";
 const collection =
-  "standards(no-module-state) Mutable module-level collection: use as const, a readonly type, or keep it inside a function.";
+  "Mutable module-level collection: use as const, a readonly type, or keep it inside a function.";
 
 const bindings = `let count = 0;
 var total = 0;
@@ -69,96 +67,89 @@ export const record = { ada: 1 } as Record<string, number>;
 `;
 
 describe("no-module-state", () => {
-  it.effect(
-    "reports a module-level let and var",
-    check(bindings, (found) => {
-      expect(found).toStrictEqual([`1 ${binding}`, `2 ${binding}`]);
-    }),
-  );
+  it("reports a module-level let and var", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(bindings, [
+        [1, binding],
+        [2, binding],
+      ]),
+    ).toBe("");
+  });
 
-  it.effect(
-    "reports a module-level mutable collection",
-    check(collections, (found) => {
-      expect(found).toStrictEqual([
-        `1 ${collection}`,
-        `2 ${collection}`,
-        `3 ${collection}`,
-        `4 ${collection}`,
-      ]);
-    }),
-  );
+  it("reports a module-level mutable collection", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(collections, [
+        [1, collection],
+        [2, collection],
+        [3, collection],
+        [4, collection],
+      ]),
+    ).toBe("");
+  });
 
-  it.effect(
-    "doesn't report a let inside a function",
-    check(local, (found) => {
-      expect(found).toStrictEqual([]);
-    }),
-  );
+  it("doesn't report a let inside a function", () => {
+    expect.hasAssertions();
+    expect(mismatch(local, [])).toBe("");
+  });
 
-  it.effect(
-    "doesn't report a module-level const of a readonly value",
-    check(readonly, (found) => {
-      expect(found).toStrictEqual([]);
-    }),
-  );
+  it("doesn't report a module-level const of a readonly value", () => {
+    expect.hasAssertions();
+    expect(mismatch(readonly, [])).toBe("");
+  });
 
-  it.effect(
-    "reports mutable bindings and weak collections in scripts",
-    check(script, (found) => {
-      expect(found).toStrictEqual([
-        `1 ${binding}`,
-        `2 ${collection}`,
-        `3 ${collection}`,
-        `4 ${collection}`,
-      ]);
-    }),
-  );
+  it("reports mutable bindings and weak collections in scripts", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(script, [
+        [1, binding],
+        [2, collection],
+        [3, collection],
+        [4, collection],
+      ]),
+    ).toBe("");
+  });
 });
 
 describe("no-module-state annotations and constructors", () => {
-  it.effect(
-    "accepts ambient declarations and loop bindings without initializers",
-    check(declarations, (found) => {
-      expect(found).toStrictEqual([]);
-    }),
-  );
+  it("accepts ambient declarations and loop bindings without initializers", () => {
+    expect.hasAssertions();
+    expect(mismatch(declarations, [])).toBe("");
+  });
 
-  it.effect(
-    "accepts readonly arrays and records by their declared types",
-    check(readonlyReferences, (found) => {
-      expect(found).toStrictEqual([]);
-    }),
-  );
+  it("accepts readonly arrays and records by their declared types", () => {
+    expect.hasAssertions();
+    expect(mismatch(readonlyReferences, [])).toBe("");
+  });
 
-  it.effect(
-    "only recognizes collection constructors that refer to built-in identifiers",
-    check(otherConstructors, (found) => {
-      expect(found).toStrictEqual([]);
-    }),
-  );
+  it("only recognizes collection constructors that refer to built-in identifiers", () => {
+    expect.hasAssertions();
+    expect(mismatch(otherConstructors, [])).toBe("");
+  });
 
-  it.effect(
-    "reports a mutable value with an annotation that does not make it readonly",
-    check(mutableAnnotations, (found) => {
-      expect(found).toStrictEqual([
-        `2 ${collection}`,
-        `3 ${collection}`,
-        `4 ${collection}`,
-        `5 ${collection}`,
-      ]);
-    }),
-  );
+  it("reports a mutable value with an annotation that does not make it readonly", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(mutableAnnotations, [
+        [2, collection],
+        [3, collection],
+        [4, collection],
+        [5, collection],
+      ]),
+    ).toBe("");
+  });
 
-  it.effect(
-    "follows assertions that do not make the collection readonly",
-    check(mutableAssertions, (found) => {
-      expect(found).toStrictEqual([
-        `2 ${collection}`,
-        `3 ${collection}`,
-        `4 ${collection}`,
-        `5 ${collection}`,
-        `6 ${collection}`,
-      ]);
-    }),
-  );
+  it("follows assertions that do not make the collection readonly", () => {
+    expect.hasAssertions();
+    expect(
+      mismatch(mutableAssertions, [
+        [2, collection],
+        [3, collection],
+        [4, collection],
+        [5, collection],
+        [6, collection],
+      ]),
+    ).toBe("");
+  });
 });
