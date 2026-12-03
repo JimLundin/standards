@@ -1666,7 +1666,7 @@ def test_an_exception_named_as_oxlint_prints_the_rule_clears_it(
 
 
 LAYERS = FrozenList(("core", "shell", "ui"))
-# ADR 0004's bans, each a file with its one break and the rule that reports it.
+# The bans of every layer, each a file with its one break and the rule that reports it.
 AWAITED = """export const awaited = async (load: () => Promise<string>): Promise<string> => {
 	const loaded = await load();
 	return loaded;
