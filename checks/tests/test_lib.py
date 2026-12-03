@@ -2011,6 +2011,9 @@ RUST_DECLARED = FrozenOrderedSet((
     "api",
     "shell",
     "shell-share",
+    "test",
+    "test-release",
+    "doctest",
 ))
 
 
@@ -2024,15 +2027,17 @@ def gate_run(argv: Sequence[str], project: Path) -> Answer:
     return Answer(done.returncode, done.stdout)
 
 
-def bash_gate(project: Path, *arguments: str) -> Answer:
+def bash_gate(project: Path, *arguments: str, tier: Tier = "commit") -> Answer:
     return gate_run(
-        (str(STANDARDS / "rust/check.sh"), "commit", *arguments), project
+        (str(STANDARDS / "rust/check.sh"), tier, *arguments), project
     )
 
 
-def python_gate(project: Path, *arguments: str) -> Answer:
+def python_gate(
+    project: Path, *arguments: str, tier: Tier = "commit"
+) -> Answer:
     return gate_run(
-        (sys.executable, "-m", "checks", "gate", "rust", "commit", *arguments),
+        (sys.executable, "-m", "checks", "gate", "rust", tier, *arguments),
         project,
     )
 
@@ -2059,12 +2064,12 @@ def declared_only(answer: Answer) -> Answer:
 
 
 def rust_keys(
-    project: Path, logs: Path
+    project: Path, logs: Path, tier: Tier = "commit"
 ) -> FrozenOrderedDict[tuple[str, str], str]:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     run = keying.Run(
         rust.GATE,
-        Selection("commit", "verify-plan"),
+        Selection(tier, "verify-plan"),
         str(project),
         str(STANDARDS),
         pins,
@@ -2134,6 +2139,64 @@ def test_the_rust_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
     assert (third.status, third.plan().status) == (0, "proven")
 
 
+def test_the_rust_gate_keys_and_proves_the_test_units_as_the_bash_gate_does(
+    tmp_path: Path,
+) -> None:
+    clone = tmp_path / "standards"
+    _ = git(STANDARDS, "clone", "-q", str(STANDARDS), str(clone))
+    _ = git(clone, "remote", "remove", "origin")
+    project = clone / "rust/measure"
+    step = rust_keys(project, tmp_path, "step")
+    *_, last = step
+    assert last == ("test", "rust-decisions")
+    assert step.items() <= bash_keys(project, "step", None, "rust").items()
+    release = rust_keys(project, tmp_path, "release")
+    *_, last = release
+    assert last == ("test-release", "rust-decisions")
+    assert ("test", "rust-decisions") not in release
+    assert (
+        release.items() <= bash_keys(project, "release", None, "rust").items()
+    )
+    assert required(step, ("test", "rust-decisions")) != required(
+        release, ("test-release", "rust-decisions")
+    )
+    released = python_gate(project, "--verify-plan", tier="release")
+    assert released == declared_only(
+        bash_gate(project, "--verify-plan", tier="release")
+    )
+    assert "test-release" in released.plan().checks
+    first = python_gate(project, "--verify-plan", tier="step")
+    assert first == bash_gate(project, "--verify-plan", tier="step")
+    assert "test" in first.plan().checks
+    repo = repository(str(project))
+    assert repo is not None
+    _ = notes.record(
+        repo,
+        (
+            (key, f"rust {check} {scope}")
+            for (check, scope), key in step.items()
+            if check != "test"
+        ),
+    )
+    second = python_gate(project, "--verify-plan", tier="step")
+    assert second == bash_gate(project, "--verify-plan", tier="step")
+    assert second.plan().checks == ["test"]
+    _ = notes.record(
+        repo,
+        (
+            (
+                required(step, ("test", "rust-decisions")),
+                "rust test rust-decisions",
+            ),
+        ),
+    )
+    third = python_gate(project, "--verify-plan", tier="step")
+    assert third == bash_gate(project, "--verify-plan", tier="step")
+    assert (third.status, third.plan().status) == (0, "proven")
+    assert python_gate(project, "--verify", tier="step").status == 0
+    assert bash_gate(project, "--verify", tier="step").status == 0
+
+
 @pytest.mark.skipif(
     which("rust-decisions") is None, reason="rust-decisions isn't installed"
 )
@@ -2197,4 +2260,30 @@ def test_the_rust_gate_keys_core_and_api_of_libraries_as_the_bash_gate_does(
     assert keys.items() <= bash_keys(project, "commit", None, "rust").items()
     assert python_gate(project, "--verify-plan") == declared_only(
         bash_gate(project, "--verify-plan")
+    )
+
+
+@pytest.mark.skipif(
+    which("cargo-nextest") is None, reason="cargo-nextest isn't installed"
+)
+def test_the_rust_gate_keys_the_release_tests_of_libraries_as_the_bash_gate_does(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "workspace"
+    for name, text in LIBRARY_WORKSPACE.items():
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        _ = (project / name).write_text(text, encoding="utf-8")
+    _ = git(tmp_path, "init", "-q", str(project))
+    _ = git(project, "add", "-A")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    keys = rust_keys(project, logs, "release")
+    assert FrozenList(keys)[-3:] == (
+        ("test-release", "kernel"),
+        ("test-release", "app"),
+        ("doctest", "."),
+    )
+    assert keys.items() <= bash_keys(project, "release", None, "rust").items()
+    assert python_gate(project, "--verify-plan", tier="release") == (
+        declared_only(bash_gate(project, "--verify-plan", tier="release"))
     )

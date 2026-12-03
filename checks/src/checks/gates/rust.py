@@ -1,17 +1,19 @@
+import json
 import os
 import sys
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
+from itertools import starmap
 from pathlib import Path
 lazy from collections.abc import Sequence
 
 from ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError, decode_toml
-from checks.base.exceptions import EXCEPTIONS
+from checks.base.exceptions import EXCEPTIONS, FLAKY, exceptions_in
 from checks.base.git_index import project
-from checks.base.values import Finding, Inputs
+from checks.base.values import Finding, Inputs, required
 from checks.gates.shared import (
     SCC,
     Prepare,
@@ -31,6 +33,7 @@ from checks.plan.declaration import Command, Unit, Verdict
 from checks.plan.suites import SUITES, load
 from checks.plan.tools import Tool
 from checks.rules.repository import rust_shell
+from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import (
@@ -43,7 +46,9 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.rust.clippy import clippy_config, rendered
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
+from checks.rules.rust.rust_test_evidence import flaky_request, flaky_run
 from checks.runtime.git import worktree
+from checks.runtime.markup import XmlElement, decode_xml
 from checks.runtime.process import (
     NOT_STARTED,
     appended,
@@ -101,6 +106,15 @@ NO_DECIDER = Verdict(
 CHANGED = "measurement inputs changed since the check began"
 RERUN = "rerun the check"
 MEASURED = Verdict("failed", CHANGED, RERUN)
+NEXTEST = "nextest"
+PROPTEST = "PROPTEST_CASES"
+LIBRARY = "lib.rs"
+FLAKY_RUN = "flakyFailure"
+TEST_OUTCOMES = FrozenOrderedDict({
+    "failure": "nextest:failure",
+    "error": "nextest:error",
+    FLAKY_RUN: "nextest:flaky",
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +127,12 @@ class Trees:
 class Layers:
     libraries: FrozenList[str] = field(default_factory=FrozenList)
     problem: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TestRun:
+    findings: FrozenList[Finding] = field(default_factory=FrozenList)
+    flaky: bool = False
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
@@ -696,6 +716,277 @@ def shell_share(context: Context, _: Sequence[str]) -> Verdict:
     )
 
 
+def proptest_cases(
+    context: Context, *, release: bool
+) -> FrozenOrderedDict[str, str]:
+    if release:
+        return FrozenOrderedDict({PROPTEST: "1024"})
+    config = Path(context.project, ".cargo", "config.toml")
+    if config.is_file() and PROPTEST.encode() in config.read_bytes():
+        return FrozenOrderedDict()
+    return FrozenOrderedDict({PROPTEST: "16"})
+
+
+def exceptions_inputs(context: Context) -> Inputs:
+    text = read(context.project, EXCEPTIONS)
+    return Inputs(
+        FrozenOrderedDict({EXCEPTIONS: text} if text is not None else {})
+    )
+
+
+def nextest_settings(context: Context, junit: Path) -> Path:
+    overrides = nextest_config((), exceptions_inputs(context))
+    config = Path(context.logs, "nextest.toml")
+    _ = config.write_bytes(
+        "".join(
+            f"{line}\n"
+            for line in (
+                *overrides.lines,
+                "[profile.default.junit]",
+                f"path = {json.dumps(junit.as_posix())}",
+            )
+        ).encode()
+    )
+    return config
+
+
+def package_filter(selected: Sequence[str]) -> FrozenList[str]:
+    if not selected:
+        return FrozenList()
+    expression = " | ".join(f"package(={name})" for name in selected)
+    return FrozenList(("-E", expression))
+
+
+def first_outcome(case: XmlElement) -> XmlElement | None:
+    return next(
+        (child for child in case.children if child.tag in TEST_OUTCOMES), None
+    )
+
+
+def test_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
+    name = case.attributes.get("name", "")
+    message = outcome.attributes.get("message", "")
+    return Finding(
+        required(TEST_OUTCOMES, outcome.tag), f"{binary} {name}: {message}"
+    )
+
+
+def test_run(text: str) -> TestRun:
+    outcomes = FrozenList(
+        (suite.attributes.get("name", ""), case, outcome)
+        for suite in decode_xml(text).children
+        if suite.tag == "testsuite"
+        for case in suite.children
+        if case.tag == "testcase" and (outcome := first_outcome(case))
+    )
+    return TestRun(
+        FrozenList(starmap(test_finding, outcomes)),
+        flaky=any(outcome.tag == FLAKY_RUN for _, _, outcome in outcomes),
+    )
+
+
+def listed_flaky(
+    context: Context, check: str, config: Path, globs: Sequence[str]
+) -> Verdict | None:
+    reports = FrozenList(
+        (glob, Path(context.logs, f"flaky-{index}.json"))
+        for index, glob in enumerate(globs)
+    )
+    for glob, report in reports:
+        if captured(
+            (
+                *cargo_of(context),
+                "nextest",
+                "list",
+                "--workspace",
+                "--run-ignored",
+                "all",
+                "--ignore-default-filter",
+                "--tool-config-file",
+                f"standards:{config.as_posix()}",
+                "--message-format",
+                "json",
+                "-E",
+                f"test(#{glob})",
+            ),
+            context.project,
+            str(report),
+            log_of(context, check),
+            environment(),
+        ):
+            return Verdict("failed")
+    return ruled(
+        context,
+        check,
+        (flaky_request, flaky_run),
+        (
+            log_of(context, check),
+            *(
+                word
+                for glob, report in reports
+                for word in (glob, report.as_posix())
+            ),
+        ),
+        Inputs(cwd=context.project),
+    )
+
+
+def nextested(
+    context: Context, check: str, selected: Sequence[str], *, release: bool
+) -> Verdict:
+    junit = Path(context.logs, f"{check}.junit.xml")
+    junit.unlink(missing_ok=True)
+    try:
+        globs = FrozenList(
+            dict.fromkeys(
+                exceptions_in(exceptions_inputs(context)).paths(FLAKY)
+            )
+        )
+        config = nextest_settings(context, junit)
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    status = appended(
+        (
+            *cargo_of(context),
+            "nextest",
+            "run",
+            "--workspace",
+            *package_filter(selected),
+            "--no-fail-fast",
+            "--no-tests=warn",
+            "--hide-progress-bar",
+            "--status-level",
+            "pass",
+            "--tool-config-file",
+            f"standards:{config.as_posix()}",
+            "--final-status-level",
+            "flaky",
+            *(("--run-ignored", "all") if release else ()),
+        ),
+        context.project,
+        log_of(context, check),
+        environment(**proptest_cases(context, release=release)),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    try:
+        run = (
+            test_run(logged_text(str(junit))) if junit.is_file() else TestRun()
+        )
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    if status:
+        return Verdict(
+            "failed",
+            findings=run.findings,
+            passed=credited(context, check, selected),
+        )
+    stale = listed_flaky(context, check, config, globs) if globs else None
+    if stale is not None and stale.status != "passed":
+        return replace(stale, findings=run.findings + stale.findings)
+    return Verdict("flaky" if run.flaky else "passed", findings=run.findings)
+
+
+def cargo_tested(context: Context, check: str, *, release: bool) -> Verdict:
+    status = appended(
+        (
+            *cargo_of(context),
+            "test",
+            "--workspace",
+            "--quiet",
+            *(("--no-fail-fast", "--", "--include-ignored") if release else ()),
+        ),
+        context.project,
+        log_of(context, check),
+        environment(**proptest_cases(context, release=release)),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    return Verdict("passed" if status == 0 else "failed")
+
+
+def tested(
+    runner: str,
+    check: str,
+    context: Context,
+    selected: Sequence[str],
+    *,
+    release: bool,
+) -> Verdict:
+    if runner == NEXTEST:
+        return nextested(context, check, selected, release=release)
+    return cargo_tested(context, check, release=release)
+
+
+def doctested(context: Context, _: Sequence[str]) -> Verdict:
+    status = appended(
+        (*cargo_of(context), "test", "--doc", "--quiet"),
+        context.project,
+        log_of(context, "doctest"),
+        environment(**proptest_cases(context, release=True)),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    return Verdict("passed" if status == 0 else "failed")
+
+
+def runner_version(runner: str, context: Context) -> str:
+    return f"{runner} {required(context.pins, 'NEXTEST')}"
+
+
+def children_of(folder: Path) -> FrozenList[Path]:
+    try:
+        return FrozenList(folder.iterdir())
+    except OSError:
+        return FrozenList()
+
+
+def holds_library(child: Path, *, sourced: bool) -> bool:
+    inner = sourced or child.name == "src"
+    return (sourced and child.name == LIBRARY) or (
+        child.is_dir()
+        and not child.is_symlink()
+        and any(
+            holds_library(found, sourced=inner) for found in children_of(child)
+        )
+    )
+
+
+def has_library(context: Context) -> bool:
+    return any(
+        holds_library(child, sourced=False)
+        for child in children_of(Path(context.project))
+        if child.name != "target"
+    )
+
+
+def tests(context: Context) -> FrozenList[Unit]:
+    runner = NEXTEST if present(f"cargo-{NEXTEST}", inherited()) else "test"
+    version = partial(runner_version, runner)
+    return FrozenList((
+        Unit(
+            "test",
+            "step",
+            "packages",
+            partial(tested, runner, "test", release=False),
+            last="step",
+            version=version,
+        ),
+        Unit(
+            "test-release",
+            "release",
+            "packages",
+            partial(tested, runner, "test-release", release=True),
+            version=version,
+        ),
+        *(
+            (Unit("doctest", "release", "project", doctested),)
+            if runner == NEXTEST and has_library(context)
+            else ()
+        ),
+    ))
+
+
 def libraries_units(layered: Layers) -> FrozenList[Unit]:
     if layered.problem is not None:
         return FrozenList((
@@ -752,6 +1043,7 @@ def declared(context: Context) -> FrozenList[Unit]:
             tools=FrozenList(("RUST_DECISIONS",)),
             inputs=suite_scoped_inputs,
         ),
+        *tests(context),
     ))
 
 

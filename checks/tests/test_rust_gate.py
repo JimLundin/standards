@@ -37,6 +37,20 @@ printf '%s\\n' "$*" >>"$CALLS"
 printf '%s %s\\n' "${RUSTC_WRAPPER:-none}" "${CLIPPY_CONF_DIR:-none}" \\
 	>>"$ENVIRONMENTS"
 case "$*" in
+*"nextest run"*)
+	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
+	for word in "$@"; do
+		case $word in standards:*) config=${word#standards:} ;; esac
+	done
+	cp "$config" "$CONFIGS"
+	junit=$(sed -n 's/^path = "\\(.*\\)"$/\\1/p' "$config")
+	[ -z "${JUNIT:-}" ] || printf '%s' "$JUNIT" >"$junit"
+	printf '%s' "${NEXTEST_LOG:-}" >&2
+	exit "${NEXTEST_STATUS:-0}" ;;
+*"nextest list"*) printf '%s' "$LISTED"; exit "${LIST_STATUS:-0}" ;;
+*" test "*)
+	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
+	exit "${TEST_STATUS:-0}" ;;
 *-V) echo "cargo 1.99.0-nightly" ;;
 *metadata*) printf '%s' "$METADATA"; exit "${METADATA_STATUS:-0}" ;;
 *clippy*) printf '%s' "$MESSAGES"; printf '%s' "$ERRORS" >&2
@@ -67,6 +81,8 @@ ORDER = (
     "api",
     "shell",
     "shell-share",
+    "test",
+    "test-release",
 )
 
 
@@ -136,13 +152,21 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("cargo", "rustc", "sccache"):
         (folder / name).chmod(0o755)
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
-    for name in ("CALLS", "ENVIRONMENTS", "SCCACHE_CALLS"):
+    for name in (
+        "CALLS",
+        "ENVIRONMENTS",
+        "SCCACHE_CALLS",
+        "PROPTESTS",
+        "CONFIGS",
+    ):
         monkeypatch.setenv(name, str(root.parent / name.lower()))
     monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
     monkeypatch.setenv("METADATA", metadata(root))
     monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
     for name in ("MESSAGES", "ERRORS"):
         monkeypatch.setenv(name, "")
+    for name in ("JUNIT", "NEXTEST_LOG", "NEXTEST_STATUS", "TEST_STATUS"):
+        monkeypatch.delenv(name, raising=False)
     return root
 
 
@@ -165,7 +189,7 @@ def stepped(given: Context, check: str) -> Step:
         case Command() | Verdict() as declared_run:
             raise AssertionError(declared_run)
         case step:
-            for name in ("calls", "environments"):
+            for name in ("calls", "environments", "proptests"):
                 Path(given.project).parent.joinpath(name).unlink(
                     missing_ok=True
                 )
@@ -239,14 +263,16 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         **dict.fromkeys(ORDER[:6], "project"),
         **dict.fromkeys(ORDER[6:10], "packages"),
         "shell-share": "project",
+        "test": "packages",
+        "test-release": "packages",
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in units)
+    assert all(found.tier == "commit" for found in units[:11])
     assert not any(found.tools for found in units if found.check in ORDER[5:9])
-    for check in ORDER[9:]:
+    for check in ORDER[9:11]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
 
@@ -682,8 +708,7 @@ def test_core_and_api_check_a_real_workspace(
                 '[workspace]\nmembers = ["core", "app"]\nresolver = "3"\n'
             ),
             "core/Cargo.toml": (
-                '[package]\nname = "kernel"\nversion = "0.1.0"\n'
-                'edition = "2024"\n'
+                '[package]\nname = "kernel"\nversion = "0.1.0"\nedition = "2024"\n'
             ),
             "core/src/lib.rs": f"{NO_STD}pub const fn one() -> u8 {{ 1 }}\n",
             "app/Cargo.toml": (
@@ -849,3 +874,277 @@ def test_shell_units_skip_without_rust_decisions_and_fail_bad_metadata(
     assert ran(given, "shell") == NO_DECIDER
     assert ran(given, "shell-share") == NO_DECIDER
     assert not recorded(decider, "decisions")
+
+
+WOBBLY = "core tests::wobbly"
+
+
+def checks_of(given: Context) -> FrozenList[str]:
+    return FrozenList(found.check for found in declared(given))
+
+
+def last_call(project: Path) -> str:
+    *_, call = recorded(project, "calls")
+    return call
+
+
+def last_line(given: Context, check: str) -> str:
+    *_, line = log(given, check).splitlines()
+    return line
+
+
+LISTED_WOBBLY = json.dumps({
+    "rust-suites": {
+        "core": {
+            "status": "listed",
+            "testcases": {
+                "tests::wobbly": {"filter-match": {"status": "matches"}}
+            },
+        }
+    }
+})
+
+
+def case(name: str, outcome: str = "", message: str = "") -> str:
+    if not outcome:
+        return f'<testcase name="{name}"/>'
+    return (
+        f'<testcase name="{name}"><{outcome} message="{message}">'
+        f"trace</{outcome}><system-out>out</system-out></testcase>"
+    )
+
+
+def junit(**suites: Sequence[str]) -> str:
+    return "".join((
+        '<?xml version="1.0" encoding="UTF-8"?><testsuites>',
+        *(
+            "".join((
+                f'<testsuite name="{name.replace("_", "::bin/")}">',
+                *cases,
+                "</testsuite>",
+            ))
+            for name, cases in suites.items()
+        ),
+        "</testsuites>",
+    ))
+
+
+@pytest.fixture
+def nextest(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    stub = tools.parent / "bin/cargo-nextest"
+    _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("LISTED", LISTED_WOBBLY)
+    for name in ("PROPTEST_CASES", "LIST_STATUS"):
+        monkeypatch.delenv(name, raising=False)
+    return tools
+
+
+def run_call(given: Context, check: str, *extra: str) -> str:
+    return " ".join((
+        "+nightly nextest run --workspace",
+        *extra,
+        "--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass",
+        f"--tool-config-file standards:{Path(given.logs, 'nextest.toml')}",
+        "--final-status-level flaky",
+        *(("--run-ignored all",) if check == "test-release" else ()),
+    ))
+
+
+def test_the_test_units_run_cargo_test_without_nextest(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PROPTEST_CASES", raising=False)
+    given = context(tools)
+    stepped_unit, released = unit(given, "test"), unit(given, "test-release")
+    assert (stepped_unit.tier, stepped_unit.last) == ("step", "step")
+    assert (released.tier, released.last) == ("release", "release")
+    for found in (stepped_unit, released):
+        assert found.version is not None
+        assert found.version(given) == f"test {required(PINS, 'NEXTEST')}"
+    assert "doctest" not in checks_of(given)
+    assert ran(given, "test", ("core", "app")) == Verdict("passed")
+    assert last_call(tools) == "+nightly test --workspace --quiet"
+    assert recorded(tools, "proptests") == ("16",)
+    assert ran(given, "test-release", ("core",)) == Verdict("passed")
+    assert last_call(tools) == (
+        "+nightly test --workspace --quiet --no-fail-fast -- --include-ignored"
+    )
+    assert recorded(tools, "proptests") == ("1024",)
+    write(tools, {".cargo/config.toml": "[env]\nPROPTEST_CASES = 8\n"})
+    monkeypatch.setenv("TEST_STATUS", "101")
+    assert ran(given, "test", ("core",)) == Verdict("failed")
+    assert recorded(tools, "proptests") == ("none",)
+    step = stepped(given, "test")
+    monkeypatch.setenv("PATH", str(tools / "nowhere"))
+    assert step(given, FrozenList(("core",))) == NO_CARGO
+
+
+def test_nextest_keys_its_version_and_doctest_needs_a_library(
+    nextest: Path,
+) -> None:
+    given = context(nextest)
+    version = unit(given, "test").version
+    assert version is not None
+    assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
+    doctest = unit(given, "doctest")
+    assert (doctest.tier, doctest.scope) == ("release", "project")
+    assert checks_of(given)[-3:] == ("test", "test-release", "doctest")
+    _ = (nextest / "core/src/lib.rs").rename(nextest / "core/lib.rs")
+    write(nextest, {"target/debug/src/lib.rs": NO_STD})
+    assert "doctest" not in checks_of(given)
+    write(nextest, {"core/src/inner/lib.rs": NO_STD})
+    assert "doctest" in checks_of(given)
+
+
+def test_doctest_runs_the_documentation_tests_with_the_release_cases(
+    nextest: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(nextest)
+    assert ran(given, "doctest") == Verdict("passed")
+    assert last_call(nextest) == "+nightly test --doc --quiet"
+    assert recorded(nextest, "proptests") == ("1024",)
+    monkeypatch.setenv("TEST_STATUS", "101")
+    assert ran(given, "doctest") == Verdict("failed")
+    step = stepped(given, "doctest")
+    monkeypatch.setenv("PATH", str(nextest / "nowhere"))
+    assert step(given, FrozenList()) == NO_CARGO
+
+
+def test_nextest_runs_the_selected_packages_with_the_standard_config(
+    nextest: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(nextest)
+    monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
+    assert ran(given, "test", ("core", "app")) == Verdict("passed")
+    expression = "-E package(=core) | package(=app)"
+    assert last_call(nextest) == run_call(given, "test", expression)
+    assert recorded(nextest, "proptests") == ("16",)
+    report = Path(given.logs, "test.junit.xml").as_posix()
+    assert recorded(nextest, "configs") == (
+        "[profile.default.junit]",
+        f'path = "{report}"',
+    )
+    assert ran(given, "test-release", ("core",)) == Verdict("passed")
+    assert last_call(nextest) == run_call(
+        given, "test-release", "-E package(=core)"
+    )
+    assert recorded(nextest, "proptests") == ("1024",)
+    assert ran(given, "test-release") == Verdict("passed")
+    assert last_call(nextest) == run_call(given, "test-release")
+    step = stepped(given, "test")
+    monkeypatch.setenv("PATH", str(nextest / "nowhere"))
+    assert step(given, FrozenList(("core",))) == NO_CARGO
+
+
+def ran_log(failing: str, *, finished: bool = True) -> str:
+    return "".join((
+        "    Starting 3 tests across 2 binaries\n",
+        "        PASS [   0.004s] core tests::good\n",
+        f"        FAIL [   0.005s] {failing} tests::bad\n",
+        *(
+            ("     Summary [   0.006s] 3 tests run: 1 passed, 2 failed\n",)
+            if finished
+            else ()
+        ),
+    ))
+
+
+def test_nextest_findings_come_from_its_junit_report(
+    nextest: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(nextest)
+    monkeypatch.setenv("NEXTEST_STATUS", "100")
+    monkeypatch.setenv(
+        "JUNIT",
+        junit(
+            core=(case("tests::good"),),
+            app_app=(
+                case("tests::bad", "failure", "panicked at app/src/main.rs:3"),
+                case("tests::hung", "error", "timed out"),
+            ),
+        ),
+    )
+    assert ran(given, "test", ("core", "app")) == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "nextest:failure",
+                "app::bin/app tests::bad: panicked at app/src/main.rs:3",
+            ),
+            Finding("nextest:error", "app::bin/app tests::hung: timed out"),
+        )),
+    )
+    for failing, finished, passed in (
+        ("app::bin/app", True, ("core",)),
+        ("other", True, ()),
+        ("app::bin/app", False, ()),
+    ):
+        Path(given.logs, "test.log").unlink()
+        monkeypatch.setenv("NEXTEST_LOG", ran_log(failing, finished=finished))
+        assert ran(given, "test", ("core", "app")).passed == passed
+    monkeypatch.delenv("NEXTEST_LOG")
+    monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
+    assert ran(given, "test", ("core", "app")) == Verdict("failed")
+    monkeypatch.delenv("JUNIT")
+    assert ran(given, "test", ("core",)) == Verdict("failed")
+    monkeypatch.setenv("NEXTEST_STATUS", "0")
+    monkeypatch.setenv("JUNIT", "<testsuites>")
+    assert ran(given, "test", ("core",)).status == "failed"
+    assert last_line(given, "test").startswith("test: ")
+
+
+def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
+    nextest: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(nextest, {"exceptions.toml": entry("*wobbly", "flaky")})
+    given = context(nextest)
+    monkeypatch.setenv(
+        "JUNIT",
+        junit(core=(case("tests::wobbly", "flakyFailure", "first try"),)),
+    )
+    monkeypatch.setenv("NEXTEST_LOG", f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n")
+    assert ran(given, "test", ("core",)) == Verdict(
+        "flaky",
+        findings=FrozenList((
+            Finding("nextest:flaky", f"{WOBBLY}: first try"),
+        )),
+    )
+    assert recorded(nextest, "configs") == (
+        "[[profile.default.overrides]]",
+        'filter = "test(#*wobbly)"',
+        "retries = 1",
+        "[profile.default.junit]",
+        f'path = "{Path(given.logs, "test.junit.xml").as_posix()}"',
+    )
+    assert last_call(nextest) == (
+        "+nightly nextest list --workspace --run-ignored all"
+        " --ignore-default-filter --tool-config-file"
+        f" standards:{Path(given.logs, 'nextest.toml')}"
+        " --message-format json -E test(#*wobbly)"
+    )
+    assert Path(given.logs, "flaky-0.json").read_text(encoding="utf-8") == (
+        LISTED_WOBBLY
+    )
+
+
+def test_a_flaky_exception_no_test_needed_fails_the_tests(
+    nextest: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(nextest, {"exceptions.toml": entry("*wobbly", "flaky")})
+    given = context(nextest)
+    monkeypatch.setenv("JUNIT", junit(core=(case("tests::wobbly"),)))
+    monkeypatch.setenv("NEXTEST_LOG", f"        PASS [   0.005s] {WOBBLY}\n")
+    stale = ran(given, "test", ("core",))
+    assert stale.status == "failed"
+    assert stale.passed == ()
+    assert "Found 1 issues" in log(given, "test")
+    monkeypatch.setenv("LIST_STATUS", "101")
+    assert ran(given, "test", ("core",)) == Verdict("failed")
+    monkeypatch.setenv("NEXTEST_STATUS", "100")
+    monkeypatch.setenv("LIST_STATUS", "0")
+    _ = ran(given, "test", ("core",))
+    assert "nextest list" not in last_call(nextest)
+    _ = (nextest / "exceptions.toml").write_bytes(b"\xff")
+    assert ran(given, "test", ("core",)).status == "failed"
+    assert last_line(given, "test").startswith("test: ")
