@@ -1062,6 +1062,10 @@ def test_nextest_findings_come_from_its_junit_report(
             app_app=(
                 case("tests::bad", "failure", "panicked at app/src/main.rs:3"),
                 case("tests::hung", "error", "timed out"),
+                (
+                    '<testcase name="tests::slow"><failure type="test timeout"/>'
+                    '<rerunFailure type="test timeout"/></testcase>'
+                ),
             ),
         ),
     )
@@ -1073,6 +1077,9 @@ def test_nextest_findings_come_from_its_junit_report(
                 "app::bin/app tests::bad: panicked at app/src/main.rs:3",
             ),
             Finding("nextest:error", "app::bin/app tests::hung: timed out"),
+            Finding(
+                "nextest:failure", "app::bin/app tests::slow: test timeout"
+            ),
         )),
     )
     for failing, finished, passed in (
@@ -1084,6 +1091,8 @@ def test_nextest_findings_come_from_its_junit_report(
         monkeypatch.setenv("NEXTEST_LOG", ran_log(failing, finished=finished))
         assert ran(given, "test", ("core", "app")).passed == passed
     monkeypatch.delenv("NEXTEST_LOG")
+    monkeypatch.delenv("JUNIT")
+    assert ran(given, "test", ("core",)) == Verdict("failed")
     monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
     assert ran(given, "test", ("core", "app")) == Verdict("failed")
     monkeypatch.delenv("JUNIT")
@@ -1126,6 +1135,15 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
     assert Path(given.logs, "flaky-0.json").read_text(encoding="utf-8") == (
         LISTED_WOBBLY
     )
+    monkeypatch.setenv(
+        "JUNIT", junit(core=(case("tests::wobbly", "flakyError", "crashed"),))
+    )
+    monkeypatch.setenv("NEXTEST_LOG", "")
+    Path(given.logs, "test.log").unlink()
+    assert ran(given, "test", ("core",)).status == "flaky"
+    monkeypatch.delenv("JUNIT")
+    monkeypatch.setenv("NEXTEST_LOG", f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n")
+    assert ran(given, "test", ("core",)) == Verdict("flaky")
 
 
 def test_a_flaky_exception_no_test_needed_fails_the_tests(
@@ -1133,10 +1151,22 @@ def test_a_flaky_exception_no_test_needed_fails_the_tests(
 ) -> None:
     write(nextest, {"exceptions.toml": entry("*wobbly", "flaky")})
     given = context(nextest)
-    monkeypatch.setenv("JUNIT", junit(core=(case("tests::wobbly"),)))
+    monkeypatch.setenv(
+        "JUNIT",
+        junit(
+            core=(
+                case("tests::wobbly"),
+                case("tests::other", "flakyFailure", "first try"),
+            )
+        ),
+    )
     monkeypatch.setenv("NEXTEST_LOG", f"        PASS [   0.005s] {WOBBLY}\n")
     stale = ran(given, "test", ("core",))
     assert stale.status == "failed"
+    assert stale.findings[:1] == (
+        Finding("nextest:flaky", "core tests::other: first try"),
+    )
+    monkeypatch.setenv("JUNIT", junit(core=(case("tests::wobbly"),)))
     assert stale.passed == ()
     assert "Found 1 issues" in log(given, "test")
     monkeypatch.setenv("LIST_STATUS", "101")

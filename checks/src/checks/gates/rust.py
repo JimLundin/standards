@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 import tempfile
 from dataclasses import dataclass, field, replace
@@ -8,7 +9,7 @@ from itertools import starmap
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_toml
 from checks.base.exceptions import EXCEPTIONS, FLAKY, exceptions_in
@@ -35,7 +36,7 @@ from checks.plan.tools import Tool
 from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import rust_api, rust_core, rust_layers
-from checks.rules.rust.attribution import Evidence, passed
+from checks.rules.rust.attribution import ANSI, Evidence, passed
 from checks.rules.rust.cargo import (
     CompilerMessage,
     DiagnosticSpan,
@@ -109,12 +110,13 @@ MEASURED = Verdict("failed", CHANGED, RERUN)
 NEXTEST = "nextest"
 PROPTEST = "PROPTEST_CASES"
 LIBRARY = "lib.rs"
-FLAKY_RUN = "flakyFailure"
+FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
 TEST_OUTCOMES = FrozenOrderedDict({
     "failure": "nextest:failure",
     "error": "nextest:error",
-    FLAKY_RUN: "nextest:flaky",
+    **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
 })
+FLAKY_LINE = re.compile(r"^ *FLAKY ", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -765,7 +767,9 @@ def first_outcome(case: XmlElement) -> XmlElement | None:
 
 def test_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
     name = case.attributes.get("name", "")
-    message = outcome.attributes.get("message", "")
+    message = outcome.attributes.get(
+        "message", outcome.attributes.get("type", "")
+    )
     return Finding(
         required(TEST_OUTCOMES, outcome.tag), f"{binary} {name}: {message}"
     )
@@ -781,7 +785,7 @@ def test_run(text: str) -> TestRun:
     )
     return TestRun(
         FrozenList(starmap(test_finding, outcomes)),
-        flaky=any(outcome.tag == FLAKY_RUN for _, _, outcome in outcomes),
+        flaky=any(outcome.tag in FLAKY_RUNS for _, _, outcome in outcomes),
     )
 
 
@@ -828,6 +832,13 @@ def listed_flaky(
             ),
         ),
         Inputs(cwd=context.project),
+    )
+
+
+def retried(context: Context, check: str, run: TestRun) -> bool:
+    return run.flaky or (
+        FLAKY_LINE.search(ANSI.sub("", logged_text(log_of(context, check))))
+        is not None
     )
 
 
@@ -884,7 +895,8 @@ def nextested(
     stale = listed_flaky(context, check, config, globs) if globs else None
     if stale is not None and stale.status != "passed":
         return replace(stale, findings=run.findings + stale.findings)
-    return Verdict("flaky" if run.flaky else "passed", findings=run.findings)
+    status = "flaky" if retried(context, check, run) else "passed"
+    return Verdict(status, findings=run.findings)
 
 
 def cargo_tested(context: Context, check: str, *, release: bool) -> Verdict:
