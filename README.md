@@ -174,6 +174,52 @@ A shebang and Rust's `#[expect(..., reason = "...")]` are not comments. A suppre
 
 **sccache.** `check.sh` sources `rust/build.sh`, and a shell can source it from a project root before plain cargo. Where sccache is installed, cargo compiles through it as `RUSTC_WRAPPER`, whose server `build.sh` starts so a first build never waits on one, into a cache under `~/.cache/sccache` that every worktree shares, unlike a shared target dir, which is unsafe across worktrees. A `RUSTC_WRAPPER` the caller already set wins, and without sccache cargo builds as before. sccache can't cache incremental builds, proc-macros or binaries, so it saves most on dependencies, and a path inside the checkout, such as a build script's `OUT_DIR`, is part of the key, so another worktree misses on the crates that read one. Linking needs nothing: the toolchain links Linux hosts with its bundled `rust-lld`.
 
+## Rust target cache
+
+The composite action at `.github/actions/rust-target-cache` caches a Rust project's `target/` across CI runs, so a run rebuilds only the crates that changed since the cached build. It takes these inputs:
+
+- `mode`, required: `restore` or `save`;
+- `directory`, the Cargo workspace relative to the workspace root, `.` by default;
+- `target`, Cargo's target folder relative to `directory`, `target` by default;
+- `prefix`, the first part of the cache key, `rust-target` by default;
+- `token`, the token that lists and deletes caches on save, the job's `github.token` by default.
+
+The key is `<prefix>-<runner OS>-<toolchain>-<lockfile>`, where the toolchain part hashes `rustc -V` and `rust-toolchain.toml` or `rust-toolchain`, and the lockfile part hashes `Cargo.lock`. Its family is the key without the lockfile part. `restore` falls back to the newest cache of the same family, so a lockfile change still reuses the dependencies it left alone. A toolchain change starts a new family. Give each job that builds with other flags, features or targets its own `prefix`. The key step fails when `rustc` is missing. The action returns `cache-hit` and `key`.
+
+`restore` restores the cache, sets `CARGO_INCREMENTAL=1` for the rest of the job through `GITHUB_ENV`, and runs `checks mtimes restore`. Cargo hashes the incremental setting into each crate, so a job that mixes the two compiles twice, and no later step may set it to `0`. The checkout dates every file to the checkout time, which would make cargo rebuild every workspace crate. `checks mtimes restore` reads the commit the cache was built from in `target/.built-from`, dates every tracked file of the repository back to 2000-01-01, and gives the files changed between that commit and the working tree the current time. It works on the whole repository, so a workspace below the repository root sees changes to path dependencies and config files outside it. Cargo then rebuilds only the crates whose sources changed and the crates that depend on them. It prints the changed files.
+
+It leaves the checkout's times alone, so cargo rebuilds every workspace crate and reuses only the dependencies whose fingerprints still match, when:
+
+- the restore found no cache;
+- `target/.built-from` is missing or holds no commit;
+- the commit is absent from the checkout, after one shallow fetch of it from `origin`;
+- a build config file changed since that commit: any `Cargo.toml`, `Cargo.lock`, `build.rs`, `rust-toolchain.toml`, `rust-toolchain`, `clippy.toml` or `.clippy.toml`, or any file under a `.cargo/` folder, anywhere in the repository;
+- a Git command fails.
+
+Its line then starts `mtimes: full build:` and names the reason. A full build is no failure: the step passes. If re-dating itself fails partway, the changed files already carry the current time, so cargo rebuilds more, never less.
+
+`save` does nothing unless the run's ref is the repository's default branch, as the event payload names it, so pull requests and merge queues read the cache and never write it. On the default branch, `checks mtimes record` writes the commit to `target/.built-from`, the action deletes every cache of the same family on that branch through the GitHub REST API, and then saves `target/` under the key. A cache of `target/` is large, and keeping one per family keeps the repository under GitHub's 10 GB cache limit. Listing and deleting caches needs the `actions: write` permission on the job's token.
+
+A project adopts it in each job that builds:
+
+```yaml
+permissions:
+  contents: read
+  actions: write
+steps:
+  - uses: actions/checkout@v4
+  # Install the pinned Rust toolchain, uv and Python here.
+  - uses: JimLundin/standards/.github/actions/rust-target-cache@<rev>
+    with:
+      mode: restore
+  # Build, lint and test here.
+  - uses: JimLundin/standards/.github/actions/rust-target-cache@<rev>
+    with:
+      mode: save
+```
+
+Run `restore` after the checkout and the toolchain install, since the key reads `rustc -V`, and `save` after the build. The action runs the `checks` package with `uv run --frozen`, so the runner needs uv and the pinned Python. Drop sccache and `Swatinem/rust-cache` from the job when adopting: sccache can't cache incremental builds, and `rust/build.sh` makes it the `RUSTC_WRAPPER` wherever it is installed. A project that keeps `target/` elsewhere, through `CARGO_TARGET_DIR` or `build.target-dir`, passes that folder as `target`.
+
 ## Python
 
 Access mapping and sequence elements through named fields, unpacking, iteration or a lookup that handles a missing key. The `IMM007` rule forbids raw element subscripts such as `settings[key]`, `items[0]` and `pair[-1]` in source and tests. This applies to reads, writes and deletions. Type parameters such as `Mapping[str, int]` and range slices such as `items[1:]` are valid.
