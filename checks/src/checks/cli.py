@@ -18,7 +18,7 @@ from checks.plan import verification
 from checks.plan.arguments import (
     Flags,
     arguments_of,
-    refusal,
+    refused,
     rejection,
     selection_of,
 )
@@ -114,17 +114,7 @@ def gate_parser() -> ArgumentParser:
     return parser
 
 
-def gate_arguments(argv: Sequence[str]) -> Arguments:
-    parser = gate_parser()
-    parsed = vars(parser.parse_intermixed_args(argv))
-    flags = decode_json(json.dumps(parsed), Flags)
-    if message := rejection(flags):
-        parser.error(message)
-    arguments = arguments_of(flags)
-    if message := refusal(arguments, os.environ):
-        parser.error(message)
-    if not Path(arguments.project).is_dir():
-        parser.error(f"{arguments.project} is no project folder")
+def based(parser: ArgumentParser, arguments: Arguments) -> Arguments:
     base = arguments.duplication_base
     if base is None:
         return arguments
@@ -134,6 +124,19 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
             f"--duplication-base cannot resolve {base} to a git commit"
         )
     return replace(arguments, duplication_base=resolved)
+
+
+def gate_arguments(argv: Sequence[str]) -> Arguments:
+    parser = gate_parser()
+    parsed = vars(parser.parse_intermixed_args(argv))
+    flags = decode_json(json.dumps(parsed), Flags)
+    if message := rejection(flags):
+        parser.error(message)
+    arguments = arguments_of(flags)
+    folder = Path(arguments.project).is_dir()
+    if message := refused(arguments, os.environ, folder=folder):
+        parser.error(message)
+    return based(parser, arguments)
 
 
 def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
@@ -170,6 +173,13 @@ def unlocked(arguments: Arguments, home: Path, pins: Pins) -> str | None:
     return typescript.unlocked(home.as_posix(), pins.versions)
 
 
+def untried(arguments: Arguments, message: str) -> int:
+    _ = sys.stderr.write(f"{message}\n")
+    if arguments.mode == "verify-plan":
+        answer(told, projected((), (message,)))
+    return 2
+
+
 def gate(argv: Sequence[str]) -> int:
     arguments = gate_arguments(argv)
     home = standards()
@@ -184,10 +194,7 @@ def gate(argv: Sequence[str]) -> int:
         arguments, home, pins
     )
     if message:
-        _ = sys.stderr.write(f"{message}\n")
-        if arguments.mode == "verify-plan":
-            answer(told, projected((), (message,)))
-        return 2
+        return untried(arguments, message)
     started = Run(
         gate=required(GATES, arguments.language),
         selection=selection_of(arguments, os.environ),
@@ -261,10 +268,7 @@ class Commanded:
     status: str = ""
 
 
-def main() -> int:
-    program, *given = sys.argv
-    if Path(program).stem == typescript.TSGOLINT:
-        return launched(given)
+def commanded_by(given: Sequence[str]) -> int:
     found = parser()
     parsed, unknown = found.parse_known_args(given)
     commanded = decode_json(json.dumps(vars(parsed)), Commanded)
@@ -273,3 +277,10 @@ def main() -> int:
     if unknown:
         found.error(f"unrecognized arguments: {' '.join(unknown)}")
     return verify_plan(commanded.status)
+
+
+def main() -> int:
+    program, *given = sys.argv
+    if Path(program).stem == typescript.TSGOLINT:
+        return launched(given)
+    return commanded_by(given)

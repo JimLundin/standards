@@ -132,6 +132,13 @@ def refusal(arguments: Arguments, environment: Mapping[str, str]) -> str | None:
     )
 
 
+def refused(
+    arguments: Arguments, environment: Mapping[str, str], *, folder: bool
+) -> str | None:
+    missing = None if folder else f"{arguments.project} is no project folder"
+    return refusal(arguments, environment) or missing
+
+
 def selection_of(
     arguments: Arguments, environment: Mapping[str, str]
 ) -> Selection:

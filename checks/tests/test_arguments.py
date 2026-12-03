@@ -10,6 +10,7 @@ from checks.plan.arguments import (
     arguments_of,
     in_ci,
     refusal,
+    refused,
     rejection,
     selection_of,
 )
@@ -207,6 +208,21 @@ def test_commit_ci_the_local_switch_and_dry_runs_are_allowed(
     given: Flags, environment: Mapping[str, str]
 ) -> None:
     assert refusal(arguments_of(given), environment) is None
+
+
+def test_a_run_is_refused_outside_ci_before_a_missing_project() -> None:
+    step = arguments_of(worded("step", "gone"))
+    outside = {"CI": "false"}
+    refusing = refusal(step, outside)
+    assert refused(step, outside, folder=False) == refusing
+    assert refused(step, outside, folder=True) == refusing
+    assert refused(step, {"CI": "true"}, folder=True) is None
+
+
+def test_a_missing_project_folder_is_refused() -> None:
+    commit = arguments_of(worded("gone"))
+    assert refused(commit, {}, folder=False) == "gone is no project folder"
+    assert refused(commit, {}, folder=True) is None
 
 
 def test_the_selection_is_the_arguments_and_whether_ci_runs_them() -> None:
