@@ -2,6 +2,7 @@ import json
 import re
 from hashlib import sha256
 from pathlib import Path
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
@@ -23,6 +24,7 @@ from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from tests.helpers import STANDARDS, assert_names_the_fix
 from tests.test_shared import repository, write
+lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -300,6 +302,74 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     assert flags == ["", "", "--print-config", "-c", run]
     assert run.endswith("/oxlint.config.ts")
     assert FrozenList(folder.iterdir()) == ()
+
+
+def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
+    write(
+        tools.parent / "logs",
+        {"oxlint.inspection.json": json.dumps({"extendsStandard": False})},
+    )
+    monkeypatch.setenv("PRINT_STATUS", "1")
+    verdict = ran(context(tools), "exceptions", FrozenList())
+    assert verdict.status == "failed"
+    log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
+    assert "oxlint.config.ts doesn't extend the standard's" in log
+
+
+def policy_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[Language, FrozenList[str]]]:
+    called: list[tuple[Language, FrozenList[str]]] = []
+
+    def recorded(
+        _: Context,
+        language: Language,
+        _paths: Sequence[str],
+        resolved: Sequence[str] = (),
+    ) -> Verdict:
+        called.append((language, FrozenList(resolved)))
+        return Verdict("passed")
+
+    monkeypatch.setattr("checks.gates.typescript.checked_policy", recorded)
+    return called
+
+
+def test_exceptions_pass_the_resolved_configs_to_policy(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    called = policy_calls(monkeypatch)
+    write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
+    monkeypatch.setenv("PRINTED", "{}\n")
+    assert ran(context(tools), "exceptions", FrozenList()) == Verdict("passed")
+    logs = (tools.parent / "logs").as_posix()
+    ((language, (project, inspection, standard)),) = called
+    assert language == "typescript"
+    assert project == f"--resolved=oxlint.config.ts={logs}/oxlint.project.json"
+    assert inspection == (
+        f"--resolved=oxlint.config.ts#inspection={logs}/oxlint.inspection.json"
+    )
+    assert standard == (
+        f"--resolved=typescript/oxlint.config.ts={logs}/oxlint.standard.json"
+    )
+
+
+def test_the_standards_own_exceptions_run_policy_without_oxlint(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    called = policy_calls(monkeypatch)
+    own = Context(
+        str(STANDARDS / "typescript"),
+        str(STANDARDS),
+        PINS,
+        worktree(str(STANDARDS / "typescript")),
+        str(tools.parent / "logs"),
+    )
+    assert ran(own, "exceptions", FrozenList()) == Verdict("passed")
+    assert called == [("typescript", FrozenList())]
+    assert not calls(tools)
 
 
 def test_the_standards_own_check_leaves_out_their_parts() -> None:

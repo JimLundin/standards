@@ -26,7 +26,7 @@ from checks.plan.declaration import Verdict
 from checks.plan.units import pins_of
 from checks.runtime.cache import cache_root
 from tests.helpers import STANDARDS, assert_names_the_fix
-from tests.test_gate import UNDECLARED, at_pins
+from tests.test_gate import ERROR_PLAN, UNDECLARED, at_pins
 from tests.test_shared import write
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -325,6 +325,26 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     assert UNDECLARED not in captured.err
     assert gate(("python", "--verify")) == 1
     assert "KNIP" not in capsys.readouterr().err
+
+
+def test_a_lock_off_its_pins_answers_the_verification_plan_with_an_error(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "project").mkdir()
+    monkeypatch.chdir(tmp_path / "project")
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("UV_PYTHON", "unset")
+    at_pins(monkeypatch)
+    monkeypatch.setattr("checks.cli.standards", lambda: home)
+    pins = (home / "tools.env").read_text(encoding="utf-8")
+    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    assert gate(("typescript", "--verify-plan")) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ERROR_PLAN
+    assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
 
 
 def test_the_cache_root_follows_the_environment(

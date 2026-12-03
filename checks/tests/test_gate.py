@@ -39,6 +39,7 @@ lazy from checks.plan.tools import Pins
 lazy from checks.runtime.process import ProcessResult
 
 UNDECLARED = "gate is not yet declared; fix: run"
+ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
 REFUSAL = (
     "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner"
     " allows"
@@ -191,7 +192,8 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
     captured = capsys.readouterr()
     assert refusal in captured.err
     assert_names_the_fix(captured.err)
-    assert not captured.out
+    planned = "--verify-plan" in argv
+    assert captured.out == (ERROR_PLAN if planned else "")
 
 
 def declare(monkeypatch: pytest.MonkeyPatch, *units: Unit) -> None:

@@ -24,6 +24,7 @@ from checks.plan.arguments import (
 )
 from checks.plan.declaration import Verdict
 from checks.plan.tools import due
+from checks.plan.verification import projected
 from checks.rules.typescript.tsgolint import ScopeInputs, overlay
 from checks.runtime import notes, process
 from checks.runtime.keying import Run
@@ -37,6 +38,7 @@ from checks.runtime.pins import (
 from checks.runtime.revision import commit
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
+from checks.runtime.stream import answer
 lazy from checks.base.sides import Language
 lazy from checks.plan.arguments import Arguments
 lazy from checks.plan.declaration import Gate
@@ -262,6 +264,8 @@ def gate(argv: Sequence[str]) -> int:
     )
     if message:
         _ = sys.stderr.write(f"{message}\n")
+        if arguments.mode == "verify-plan":
+            answer(told, projected((), (message,)))
         return 2
     started = Run(
         gate=required(GATES, arguments.language),
