@@ -50,6 +50,9 @@ KNIP_HEADING = re.compile(
     rf"^(?:{KNIP_TITLES}) [^(\n]+\((\d+)\)$", re.MULTILINE
 )
 SYMBOL = re.compile(r"`([^`]+)`")
+# The problems the measure units' rules print, each on a path and maybe a line.
+LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
+MEASURES = FrozenList(("api", "shell", "shell-share", "entry"))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -111,12 +114,26 @@ class Fixtures:
                 assert_same_unused(
                     required(found.units, unit), self.gated(project, at, unit)
                 )
+        measured = FrozenList(unit for unit in MEASURES if unit in found.units)
+        if measured:
+            gated = self.all_gated(project, "commit", measured)
+            for unit in measured:
+                assert_same_measure(
+                    required(found.units, unit), required(gated, unit)
+                )
         return found
 
     def gated(self, project: Path, tier: str, check: str) -> Gated:
         """Runs one unit of the project through the Python gate: lint and
         unused at commit, whose run is that of every tier, and unused-tests
         at step, where the bash gate ran it."""
+        return required(self.all_gated(project, tier, (check,)), check)
+
+    def all_gated(
+        self, project: Path, tier: str, checks: Sequence[str]
+    ) -> FrozenOrderedDict[str, Gated]:
+        """Runs the named units of the project through the Python gate in
+        one run, as the measure units share one measurement."""
         done = subprocess.run(
             (
                 sys.executable,
@@ -125,7 +142,7 @@ class Fixtures:
                 "gate",
                 "typescript",
                 tier,
-                f"--checks={check}",
+                f"--checks={','.join(checks)}",
                 "--no-cache",
                 str(project),
             ),
@@ -134,16 +151,24 @@ class Fixtures:
             check=False,
             env={**os.environ, "STANDARDS_CACHE": str(self.root / "cache")},
         )
-        (unit,) = (
-            record
+        units = FrozenList(
+            decode_json(line, UnitRecord)
             for line in done.stdout.splitlines()
             if line.endswith('"record":"unit"}')
-            and (record := decode_json(line, UnitRecord)).unit == check
         )
-        return Gated(
-            unit.status,
-            FrozenList(unit.findings),
-            Path(unit.log).read_text(encoding="utf-8", errors="replace"),
+        assert sorted(unit.unit for unit in units) == sorted(checks), units
+        return FrozenOrderedDict(
+            (
+                unit.unit,
+                Gated(
+                    unit.status,
+                    FrozenList(unit.findings),
+                    Path(unit.log).read_text(
+                        encoding="utf-8", errors="replace"
+                    ),
+                ),
+            )
+            for unit in units
         )
 
     def done(
@@ -308,6 +333,38 @@ def lay(source: Path, target: Path) -> None:
         )
     else:
         _ = shutil.copyfile(source, target)
+
+
+def measure_line(finding: UnitFinding) -> str:
+    place = f"{finding.path}:{finding.line}" if finding.line else finding.path
+    return f"{place}: {finding.message}"
+
+
+def assert_same_measure(bash: Verdict, python: Gated) -> None:
+    """Both gates' measure units find the same problems on a tree: each a
+    line of the rule's output in the bash gate's log, a finding of the Python
+    gate, and the same number of stale exceptions."""
+    if bash.summary.startswith("passed (recorded)"):
+        assert python.status == "passed", python
+        return
+    assert (bash.outcome, python.status) in {
+        ("ok", "passed"),
+        ("FAIL", "failed"),
+    }, (bash, python)
+    lines = bash.findings.splitlines()
+    issues = FrozenList(
+        finding
+        for finding in python.findings
+        if finding.rule != "stale-exception"
+    )
+    assert sorted(map(measure_line, issues)) == sorted(
+        line
+        for line in lines
+        if LOCATED.fullmatch(line) and not STALE.fullmatch(line)
+    ), (bash.findings, python.findings)
+    assert len(python.findings) - len(issues) == len(
+        FrozenList(line for line in lines if STALE.fullmatch(line))
+    ), (bash.findings, python.findings)
 
 
 def checked(status: int, stdout: str) -> Checked:

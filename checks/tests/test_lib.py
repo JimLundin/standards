@@ -2410,6 +2410,10 @@ def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         *scopes,
         ("lint", "."),
         *((("types", "."), ("unused", ".")) if part != "typescript" else ()),
+        ("api", "."),
+        ("shell", "."),
+        ("shell-share", "."),
+        ("entry", "."),
     )
     _ = same_plans(project)
     ran = python_gate(

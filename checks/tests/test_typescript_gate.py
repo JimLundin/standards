@@ -10,6 +10,7 @@ from ordered import FrozenList, FrozenOrderedDict
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Finding, required
 from checks.cli import GATES
+from checks.gates.shared import MEASURED
 from checks.gates.typescript import (
     GATE,
     NO_NODE,
@@ -22,6 +23,7 @@ from checks.gates.typescript import (
 )
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
+from checks.rules.repository import rust_shell
 from checks.runtime.git import worktree
 from checks.runtime.process import script
 from tests.helpers import STANDARDS, assert_names_the_fix, entry
@@ -81,6 +83,10 @@ ORDER = (
     "types",
     "unused",
     "unused-tests",
+    "api",
+    "shell",
+    "shell-share",
+    "entry",
     "duplication",
     "volume",
 )
@@ -152,6 +158,15 @@ Configuration hints (2)
 cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreBinaries
 cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreDependencies
 """
+MEASURE = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+[ -z "${DRIFT:-}" ] || printf 'changed\\n' >>"$DRIFT"
+[ -z "${3:-}" ] || [ -z "${WITNESSED:-}" ] || : >"$3.outside-program"
+printf '%s' "$MEASURED"
+exit "${MEASURE_STATUS:-0}"
+"""
+SHELL_MANIFEST = json.dumps({"name": "cli", "standards": {"layer": "shell"}})
 OXLINT_NAME = "oxlint.config.ts"
 OXLINT_CONFIG = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
@@ -240,6 +255,10 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
         "unused": ("KNIP",),
         "unused-tests": ("KNIP",),
+        "api": ("TS_MEASURE",),
+        "shell": ("TS_MEASURE",),
+        "shell-share": ("TS_MEASURE",),
+        "entry": ("TS_MEASURE",),
         "volume": ("SCC",),
     }
     tiers = {found.check: found.tier for found in declared}
@@ -963,3 +982,184 @@ def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     project = (tools / OXLINT_NAME).resolve().as_uri()
     assert (project in generated.read_text(encoding="utf-8")) is kept
+
+
+@pytest.fixture
+def measure(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tools.parent / "bin"
+    write(folder, {"typescript-measure": MEASURE})
+    (folder / "typescript-measure").chmod(0o755)
+    monkeypatch.setenv("MEASURED", "")
+    return tools
+
+
+def record(path: str, line: int, layer: str, **fields: str | int) -> str:
+    return json.dumps({
+        "layer": layer,
+        "root": ".",
+        "path": path,
+        "line": line,
+        **fields,
+    })
+
+
+def measure_calls(project: Path) -> FrozenList[str]:
+    return FrozenList(call for call in calls(project) if call.startswith(". "))
+
+
+def test_the_measure_units_report_what_the_measurements_show(
+    measure: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(measure, {"package.json": SHELL_MANIFEST, "src/a.ts": ""})
+    monkeypatch.setenv(
+        "MEASURED",
+        "\n".join((
+            record(
+                "src/a.ts", 3, "core", export="run", api="reaches `Promise`"
+            ),
+            record("src/a.ts", 5, "shell", function="decide", decisions=4),
+        )),
+    )
+    found = {
+        check: ran(context(measure), check, FrozenList())
+        for check in ("api", "shell", "shell-share", "entry")
+    }
+    assert found == {
+        "api": Verdict(
+            "failed",
+            findings=FrozenList((
+                Finding(
+                    "api",
+                    "`run` reaches `Promise`; the core's API takes only data",
+                    "src/a.ts",
+                    3,
+                ),
+            )),
+        ),
+        "shell": Verdict(
+            "failed",
+            findings=FrozenList((
+                Finding(
+                    "shell",
+                    f"the shell function `decide` makes 4 decisions (limit 2){rust_shell.MOVE}",
+                    "src/a.ts",
+                    5,
+                ),
+            )),
+        ),
+        "shell-share": Verdict("passed"),
+        "entry": Verdict(
+            "failed",
+            findings=FrozenList((
+                Finding(
+                    "entry",
+                    ". requires one NodeRuntime.runMain",
+                    "package.json",
+                ),
+            )),
+        ),
+    }
+    (call,) = measure_calls(measure)
+    _, layers = call.split()
+    assert layers.endswith("/layers.json")
+    log = (measure.parent / "logs/api.log").read_text(encoding="utf-8")
+    assert log.endswith("Found 1 issues\n")
+
+
+def test_the_measure_units_report_an_exception_no_measurement_matches(
+    measure: Path,
+) -> None:
+    write(
+        measure, {"src/a.ts": "", "exceptions.toml": entry("src/a.ts", "api")}
+    )
+    verdict = ran(context(measure), "api", FrozenList())
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert finding.rule == "stale-exception"
+    assert finding.path == "exceptions.toml"
+
+
+def test_the_measure_units_skip_naming_the_fix_without_typescript_measure(
+    tools: Path,
+) -> None:
+    write(tools, {"src/a.ts": ""})
+    for check in ("api", "shell", "shell-share", "entry"):
+        verdict = ran(context(tools), check, FrozenList())
+        assert verdict.status == "skipped"
+        assert verdict.reason == "typescript-measure not installed"
+        assert_names_the_fix(f"{verdict.reason}; fix: {verdict.fix}")
+
+
+def test_a_measurement_that_fails_fails_the_unit_naming_its_output(
+    measure: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(measure, {"src/a.ts": ""})
+    monkeypatch.setenv("MEASURED", "src/a.ts: compiler crashed\n")
+    monkeypatch.setenv("MEASURE_STATUS", "1")
+    assert ran(context(measure), "api", FrozenList()) == Verdict("failed")
+    log = (measure.parent / "logs/api.log").read_text(encoding="utf-8")
+    assert "compiler crashed" in log
+
+
+def test_inputs_that_change_while_measuring_fail_the_unit(
+    measure: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(measure, {"src/a.ts": ""})
+    monkeypatch.setenv("DRIFT", str(measure / "src/a.ts"))
+    assert ran(context(measure), "shell", FrozenList()) == MEASURED
+    log = (measure.parent / "logs/shell.log").read_text(encoding="utf-8")
+    assert "measurement inputs changed since the check began" in log
+
+
+def test_a_source_workspace_proves_its_tests_are_outside_the_program(
+    measure: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        measure, {"tsconfig.json": "{}\n", "src/a.ts": "", "src/a.test.ts": ""}
+    )
+    given = context(measure)
+    sources = unit(given, "api").sources
+    assert sources is not None
+    assert sources.host.endswith(":sensitive")
+    assert sources.available(given)
+    assert not sources.proven(given)
+    monkeypatch.setenv("WITNESSED", "1")
+    assert ran(given, "api", FrozenList()) == Verdict("passed")
+    (call,) = measure_calls(measure)
+    *_, tests = call.split()
+    assert Path(tests).read_bytes() == b"src/a.test.ts\0"
+    listed = Path(tests).with_name("listed").read_bytes()
+    assert listed.split(b"\0") == [
+        b"src/a.test.ts",
+        b"src/a.ts",
+        b"tsconfig.json",
+        b"",
+    ]
+    assert sources.proven(given)
+    write(measure, {"src/b.ts": ""})
+    assert not sources.proven(context(measure))
+
+
+def test_a_project_with_more_than_one_compiler_config_has_no_source_proof(
+    measure: Path,
+) -> None:
+    write(
+        measure,
+        {
+            "tsconfig.json": "{}\n",
+            "tools/jsconfig.json": "{}\n",
+            "node_modules/x/tsconfig.json": "{}\n",
+            "src/a.test.ts": "",
+        },
+    )
+    given = context(measure)
+    sources = unit(given, "shell").sources
+    assert sources is not None
+    assert not sources.available(given)
+    assert ran(given, "shell", FrozenList()).status == "passed"
+    (call,) = measure_calls(measure)
+    assert len(call.split()) == 2
+    (measure / "tools/jsconfig.json").unlink()
+    assert sources.available(context(measure))
+    (measure / "tsconfig.json").unlink()
+    assert unit(context(measure), "shell").sources is None

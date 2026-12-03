@@ -1,5 +1,7 @@
 import os
+import platform
 import re
+import sys
 import tempfile
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
@@ -15,6 +17,7 @@ from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import EXCEPTIONS, UNUSED
 from checks.base.git_index import project
 from checks.base.package_json import MANIFEST as PACKAGE
+from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Inputs, Outcome, normalized, required
 from checks.gates.shared import (
     SCC,
@@ -41,8 +44,9 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan import units
-from checks.plan.declaration import Unit, Verdict
+from checks.plan.declaration import Sources, Unit, Verdict
 from checks.plan.tools import Tool
+from checks.rules.repository import rust_shell
 from checks.rules.repository.policy import oxlint_validate
 from checks.rules.repository.tool_config import (
     exceptions_only,
@@ -52,6 +56,8 @@ from checks.rules.repository.tool_config import (
 )
 from checks.rules.typescript import (
     knip,
+    typescript_api,
+    typescript_entry,
     typescript_format,
     typescript_layers,
     typescript_stale,
@@ -138,6 +144,19 @@ RESOLVE_TSGOLINT = (
     '/tsgolint${process.platform === "win32" ? ".exe" : ""}`)'
 )
 MEASURE = "measure.jsonl"
+MEASURED_STATUS = f"{MEASURE}.status"
+SIDES = "measure-sides"
+WITNESS = "tests.outside-program"
+WORKSPACE_CONFIGS = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
+PRUNED = FrozenOrderedSet((".git", "node_modules"))
+MEASURE_TOOLS = FrozenList(("TS_MEASURE",))
+MEASURES = FrozenOrderedDict[str, tuple[Prepare, Rule]]({
+    "api": (with_named, typescript_api.run),
+    "shell": (with_named, rust_shell.typescript_run),
+    "shell-share": (with_named, rust_shell.typescript_share_run),
+    "entry": (typescript_entry.request, typescript_entry.run),
+})
+LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
 STALE = re.compile(r"exceptions\.toml \((?P<entry>.+?)\): (?P<message>.*)")
 COMPILED = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
@@ -765,14 +784,84 @@ def layer_map(
     return layers
 
 
+def workspace_configs(root: Path, folder: str) -> FrozenList[str]:
+    with os.scandir(root / folder) as found:
+        entries = FrozenList(found)
+    return FrozenList(
+        name
+        for entry in entries
+        if entry.name not in PRUNED
+        for name in (
+            workspace_configs(root, f"{folder}/{entry.name}")
+            if entry.is_dir(follow_symlinks=False)
+            else (f"{folder}/{entry.name}",)
+            if entry.name.lower() in WORKSPACE_CONFIGS
+            else ()
+        )
+    )
+
+
+def source_workspace(context: Context) -> bool:
+    try:
+        found = workspace_configs(Path(context.project), ".")
+    except OSError:
+        return False
+    return found == (f"./{COMPILER}",)
+
+
+def tested_paths(context: Context) -> FrozenList[str]:
+    return FrozenList(
+        path
+        for path in project_paths(context)
+        if language_of(path) == "typescript" and side_of(path) == "tests"
+    )
+
+
+def nul_joined(paths: Sequence[str]) -> bytes:
+    return b"".join(os.fsencode(path) + b"\0" for path in paths)
+
+
+def proof(context: Context) -> FrozenList[str]:
+    folder = Path(context.logs, SIDES)
+    tests = tested_paths(context)
+    if not tests or not source_workspace(context):
+        return FrozenList()
+    folder.mkdir(exist_ok=True)
+    _ = (folder / "listed").write_bytes(nul_joined(project_paths(context)))
+    listing = folder / "tests"
+    _ = listing.write_bytes(nul_joined(tests))
+    return FrozenList((listing.as_posix(),))
+
+
+def proven(context: Context) -> bool:
+    since = began(context)
+    stamped = Path(context.logs, MEASURED_STATUS)
+    return (
+        Path(context.logs, SIDES, WITNESS).is_file()
+        and cached(stamped, since) == 0
+        and not drifted(context, since)
+        and source_workspace(context)
+    )
+
+
+def sources(context: Context) -> Sources | None:
+    root = Path(context.project)
+    if not (root / COMPILER).is_file():
+        return None
+    case = "insensitive" if (root / COMPILER.upper()).exists() else "sensitive"
+    host = f"{sys.platform}-{platform.machine()}:{case}"
+    return Sources(host, source_workspace, proven)
+
+
 def remeasured(context: Context, layers: Path, since: Trees | None) -> int:
     records = Path(context.logs, MEASURE)
-    stamped = Path(context.logs, f"{MEASURE}.status")
+    stamped = Path(context.logs, MEASURED_STATUS)
     kept = cached(stamped, since)
     if kept is not None:
         return kept
+    Path(context.logs, SIDES, WITNESS).unlink(missing_ok=True)
     status = captured(
-        ("typescript-measure", ".", layers.as_posix()),
+        ("typescript-measure", ".", layers.as_posix(), *proof(context)),
         context.project,
         str(records),
         f"{records}.stderr",
@@ -1355,6 +1444,65 @@ def unused_units(context: Context) -> FrozenList[Unit]:
     ))
 
 
+def measure_findings(check: str, lines: Sequence[str]) -> FrozenList[Finding]:
+    return FrozenList(
+        Finding(
+            check,
+            found["message"],
+            found["path"],
+            int(found["line"]) if found["line"] else None,
+        )
+        for line in lines
+        if not STALE.fullmatch(line) and (found := LOCATED.fullmatch(line))
+    )
+
+
+def manifest_paths(context: Context) -> FrozenList[str]:
+    return FrozenList(
+        path
+        for path in project_paths(context)
+        if PurePosixPath(path).name == MANIFEST
+    )
+
+
+def judged(check: str, context: Context, _: Sequence[str]) -> Verdict:
+    since = began(context)
+    records = measured(context, check, script_paths(context))
+    if isinstance(records, Verdict):
+        return records
+    manifests = manifest_paths(context) if check == "entry" else ()
+    found = applied(
+        context,
+        check,
+        required(MEASURES, check),
+        (records.as_posix(), *manifests),
+    )
+    if isinstance(found, Verdict):
+        return found
+    if moved(context, since):
+        return changed(context, check)
+    return combined(
+        context,
+        check,
+        (replace(found, findings=measure_findings(check, found.lines)),),
+    )
+
+
+def measure_units(context: Context) -> FrozenList[Unit]:
+    candidate = sources(context)
+    return FrozenList(
+        Unit(
+            check,
+            "commit",
+            "project",
+            partial(judged, check),
+            tools=MEASURE_TOOLS,
+            sources=candidate,
+        )
+        for check in MEASURES
+    )
+
+
 def walked(root: Path, folder: str) -> FrozenList[str]:
     with os.scandir(root / folder) as found:
         entries = FrozenList(found)
@@ -1404,6 +1552,7 @@ def units_of(context: Context) -> FrozenList[Unit]:
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
         *types(context),
         *unused_units(context),
+        *measure_units(context),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))
