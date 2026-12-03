@@ -2315,6 +2315,8 @@ TYPESCRIPT_UNITS = FrozenOrderedSet((
     "format",
     "lint",
     "types",
+    "unused",
+    "unused-tests",
     "duplication",
     "volume",
 ))
@@ -2407,7 +2409,7 @@ def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         ("mode", "."),
         *scopes,
         ("lint", "."),
-        *((("types", "."),) if part != "typescript" else ()),
+        *((("types", "."), ("unused", ".")) if part != "typescript" else ()),
     )
     _ = same_plans(project)
     ran = python_gate(
@@ -2425,13 +2427,13 @@ def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         (
             (key, f"typescript {check} {scope}")
             for (check, scope), key in keys.items()
-            if check in {"exceptions", "format", "lint", "types"}
+            if check in {"exceptions", "format", "lint", "types", "unused"}
         ),
     )
     _, missing = same_plans(project)
     assert missing == []
     checked = (
-        "--checks=format,lint,types"
+        "--checks=format,lint,types,unused"
         if part != "typescript"
         else "--checks=format,lint"
     )

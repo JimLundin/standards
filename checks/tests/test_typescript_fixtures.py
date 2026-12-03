@@ -41,6 +41,15 @@ UNIX = re.compile(
     r"(?P<path>[^:\s][^:]*):(?P<line>\d+):\d+: .* \[(?:Error|Warning)(?:/(?P<rule>[^\]]+))?\]"
 )
 STALE = re.compile(r"exceptions\.toml \(.+?\): .*")
+# The headings of knip's symbols table, which count its issues, and the
+# symbol a Python finding names.
+KNIP_TITLES = (
+    "Unused|Unlisted|Unresolved|Duplicate|Referenced|Circular|Exports?"
+)
+KNIP_HEADING = re.compile(
+    rf"^(?:{KNIP_TITLES}) [^(\n]+\((\d+)\)$", re.MULTILINE
+)
+SYMBOL = re.compile(r"`([^`]+)`")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -94,13 +103,20 @@ class Fixtures:
         found = checked(done.returncode, done.stdout)
         if "lint" in found.units:
             assert_same_lint(
-                required(found.units, "lint"), self.linted(project)
+                required(found.units, "lint"),
+                self.gated(project, "commit", "lint"),
             )
+        for unit, at in (("unused", "commit"), ("unused-tests", "step")):
+            if unit in found.units:
+                assert_same_unused(
+                    required(found.units, unit), self.gated(project, at, unit)
+                )
         return found
 
-    def linted(self, project: Path) -> Linted:
-        """Lints the project through the Python gate, at commit, whose lint
-        is the lint of every tier."""
+    def gated(self, project: Path, tier: str, check: str) -> Gated:
+        """Runs one unit of the project through the Python gate: lint and
+        unused at commit, whose run is that of every tier, and unused-tests
+        at step, where the bash gate ran it."""
         done = subprocess.run(
             (
                 sys.executable,
@@ -108,8 +124,8 @@ class Fixtures:
                 "checks",
                 "gate",
                 "typescript",
-                "commit",
-                "--checks=lint",
+                tier,
+                f"--checks={check}",
                 "--no-cache",
                 str(project),
             ),
@@ -122,14 +138,11 @@ class Fixtures:
             record
             for line in done.stdout.splitlines()
             if line.endswith('"record":"unit"}')
-            and (record := decode_json(line, LintRecord)).unit == "lint"
+            and (record := decode_json(line, UnitRecord)).unit == check
         )
-        return Linted(
+        return Gated(
             unit.status,
-            problems(
-                Problem(finding.path or "", finding.line or 0, finding.rule)
-                for finding in unit.findings
-            ),
+            FrozenList(unit.findings),
             Path(unit.log).read_text(encoding="utf-8", errors="replace"),
         )
 
@@ -173,18 +186,19 @@ class Fixtures:
 
 
 @dataclass(frozen=True, slots=True)
-class LintFinding:
+class UnitFinding:
     rule: str
+    message: str
     path: str | None
     line: int | None
 
 
 @dataclass(frozen=True, slots=True)
-class LintRecord:
+class UnitRecord:
     unit: str
     status: str
     log: str
-    findings: Sequence[LintFinding] = ()
+    findings: Sequence[UnitFinding] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,9 +209,9 @@ class Problem:
 
 
 @dataclass(frozen=True, slots=True)
-class Linted:
+class Gated:
     status: str
-    problems: FrozenList[Problem]
+    findings: FrozenList[UnitFinding]
     log: str
 
 
@@ -227,7 +241,7 @@ def bash_problems(findings: str) -> FrozenList[Problem]:
     )
 
 
-def assert_same_lint(bash: Verdict, python: Linted) -> None:
+def assert_same_lint(bash: Verdict, python: Gated) -> None:
     """Both gates' lint finds the same problems on a tree: the bash gate's
     from its log, the Python gate's from its findings."""
     if bash.summary.startswith("passed (recorded)"):
@@ -237,9 +251,50 @@ def assert_same_lint(bash: Verdict, python: Linted) -> None:
         ("ok", "passed"),
         ("FAIL", "failed"),
     }, (bash, python)
-    assert bash_problems(bash.findings) == python.problems, (
+    assert bash_problems(bash.findings) == problems(
+        Problem(finding.path or "", finding.line or 0, finding.rule)
+        for finding in python.findings
+    ), (bash.findings, python.log)
+
+
+def assert_same_unused(bash: Verdict, python: Gated) -> None:
+    """Both gates' knip units find the same problems on a tree: as many
+    issues as the headings of the bash gate's knip table count, each on a row
+    of that table naming its symbol and file, and the same stale exceptions.
+    """
+    if bash.summary.startswith("passed (recorded)"):
+        assert python.status == "passed", python
+        return
+    assert (bash.outcome, python.status) in {
+        ("ok", "passed"),
+        ("FAIL", "failed"),
+    }, (bash, python)
+    issues = FrozenList(
+        finding
+        for finding in python.findings
+        if finding.rule != "stale-exception"
+    )
+    assert sum(map(int, KNIP_HEADING.findall(bash.findings))) == len(issues), (
         bash.findings,
-        python.log,
+        python.findings,
+    )
+    for finding in issues:
+        symbol = SYMBOL.search(finding.message)
+        assert symbol, finding
+        first, *_ = symbol.group(1).split(", ")
+        row = rf"^(?:{re.escape(first)} +)?{re.escape(finding.path or '')}\b"
+        assert re.search(row, bash.findings, re.MULTILINE), (
+            finding,
+            bash.findings,
+        )
+    stale = FrozenList(
+        finding.message
+        for finding in python.findings
+        if finding.rule == "stale-exception"
+    )
+    assert len(stale) == len(STALE.findall(bash.findings)), (
+        bash.findings,
+        stale,
     )
 
 

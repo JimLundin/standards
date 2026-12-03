@@ -12,7 +12,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
-from checks.base.exceptions import EXCEPTIONS
+from checks.base.exceptions import EXCEPTIONS, UNUSED
 from checks.base.git_index import project
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.values import Finding, Inputs, Outcome, normalized, required
@@ -51,6 +51,7 @@ from checks.rules.repository.tool_config import (
     with_named,
 )
 from checks.rules.typescript import (
+    knip,
     typescript_format,
     typescript_layers,
     typescript_stale,
@@ -141,6 +142,34 @@ STALE = re.compile(r"exceptions\.toml \((?P<entry>.+?)\): (?P<message>.*)")
 COMPILED = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+STRYKER_CONFIGS = FrozenList(
+    f"{prefix}.{kind}.{extension}"
+    for prefix in ("stryker", ".stryker")
+    for kind in ("conf", "config")
+    for extension in ("json", "js", "mjs", "cjs")
+)
+STRYKER_FALLBACK = f"{knip.CACHE}/stryker-fallback.json"
+KNIP_KINDS = FrozenOrderedDict({
+    "files": "unused file",
+    "subpaths": "unused subpath",
+    "dependencies": "unused dependency",
+    "devDependencies": "unused devDependency",
+    "optionalPeerDependencies": "referenced optional peerDependency",
+    "unlisted": "unlisted dependency",
+    "binaries": "unlisted binary",
+    "unresolved": "unresolved import",
+    "exports": "unused export",
+    "nsExports": "export in a used namespace",
+    "types": "unused exported type",
+    "nsTypes": "exported type in a used namespace",
+    "enumMembers": "unused exported enum member",
+    "namespaceMembers": "unused exported namespace member",
+    "duplicates": "duplicate export",
+    "catalog": "unused catalog entry",
+    "catalogReferences": "unresolved catalog reference",
+    "cycles": "circular dependency",
+})
 
 
 class LockedPackage(TypedDict, total=False):
@@ -171,6 +200,23 @@ class OxlintDiagnostic(TypedDict):
 
 class OxlintReport(TypedDict):
     diagnostics: Sequence[OxlintDiagnostic]
+
+
+class KnipSymbol(TypedDict):
+    name: str
+    namespace: NotRequired[str]
+    line: NotRequired[int]
+
+
+type KnipIssues = Sequence[KnipSymbol] | Sequence[Sequence[KnipSymbol]]
+
+
+class KnipRow(TypedDict, extra_items=KnipIssues):
+    file: str
+
+
+class KnipJson(TypedDict):
+    issues: Sequence[KnipRow]
 
 
 def manifest(package: str) -> str:
@@ -677,13 +723,14 @@ def applied(
     check: str,
     rule: tuple[Prepare, Rule],
     arguments: Sequence[str],
+    stdin: str = "",
 ) -> Outcome | Verdict:
     prepare, run = rule
     try:
         inputs = gathered(
             context.project,
             partial(prepare, arguments),
-            Inputs(cwd=context.project),
+            Inputs(stdin=stdin, cwd=context.project),
             FrozenOrderedSet[str](),
         )
         outcome = run(arguments, inputs)
@@ -1059,11 +1106,11 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
         ),
         audited(oxlint, flags, scripts, env),
     )
-    return lint_verdict(context, parts)
+    return combined(context, "lint", parts)
 
 
-def lint_verdict(
-    context: Context, parts: Sequence[Outcome | Verdict]
+def combined(
+    context: Context, check: str, parts: Sequence[Outcome | Verdict]
 ) -> Verdict:
     verdicts = FrozenList(part for part in parts if isinstance(part, Verdict))
     skipped = next(
@@ -1073,9 +1120,9 @@ def lint_verdict(
         return skipped
     outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
     lines = FrozenList(line for part in outcomes for line in part.lines)
-    combined = told(
+    joined = told(
         context,
-        "lint",
+        check,
         Outcome(
             lines,
             max((part.status for part in outcomes), default=0),
@@ -1087,8 +1134,8 @@ def lint_verdict(
     )
     failed = next(iter(verdicts), None)
     if failed is not None:
-        return replace(failed, findings=combined.findings)
-    return combined
+        return replace(failed, findings=joined.findings)
+    return joined
 
 
 def linted(context: Context, _: Sequence[str]) -> Verdict:
@@ -1106,6 +1153,205 @@ def linted(context: Context, _: Sequence[str]) -> Verdict:
         return lint_run(Oxlint(context, tools, run, "lint"), scripts)
     finally:
         removed(str(run))
+
+
+def stryker_fallback(context: Context) -> FrozenList[str]:
+    root = Path(context.project)
+    if (
+        any((root / name).exists() for name in STRYKER_CONFIGS)
+        or not (root / "node_modules/@stryker-mutator/core").exists()
+    ):
+        return FrozenList()
+    target = root / STRYKER_FALLBACK
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source = standard_folder(context) / "stryker.config.json"
+    _ = target.write_bytes(source.read_bytes())
+    return FrozenList((STRYKER_FALLBACK,))
+
+
+@dataclass(frozen=True, slots=True)
+class Knip:
+    context: Context
+    tools: Path
+    check: str
+
+    def configured(self, mode: str, *audit: str) -> str | Verdict:
+        try:
+            fallback = stryker_fallback(self.context)
+        except OSError as error:
+            return Verdict("failed", str(error))
+        found = applied(
+            self.context,
+            self.check,
+            (knip.request, knip.run),
+            (mode, *fallback, *audit),
+        )
+        if isinstance(found, Verdict):
+            return found
+        (config,) = found.lines
+        return config
+
+    def ran(
+        self, report: Path, mode: str, flags: Sequence[str], *audit: str
+    ) -> int | Verdict:
+        config = self.configured(mode, *audit)
+        if isinstance(config, Verdict):
+            return config
+        report.unlink(missing_ok=True)
+        printed = report.with_suffix(".txt")
+        printed.unlink(missing_ok=True)
+        status = appended(
+            (
+                "node",
+                (self.tools / "node_modules/knip/bin/knip.js").as_posix(),
+                "--no-progress",
+                *flags,
+                "--reporter",
+                "json",
+                "--output-file",
+                f"json={report.as_posix()}",
+                "--config",
+                config,
+            ),
+            self.context.project,
+            str(printed),
+        )
+        if status == NOT_STARTED:
+            return NO_NODE
+        shown(self.context, self.check, printed)
+        if status > 1 or not report.is_file():
+            return Verdict("failed")
+        return status
+
+    def reported(
+        self, name: str, mode: str, flags: Sequence[str]
+    ) -> Outcome | Verdict:
+        report = Path(self.context.logs, f"{name}.json")
+        status = self.ran(report, mode, ("--reporter", "symbols", *flags))
+        if isinstance(status, Verdict):
+            return status
+        try:
+            rows = decode_json(
+                report.read_text(encoding="utf-8"), KnipJson
+            ).get("issues")
+        except DecodeError as error:
+            return undecoded(self.context, self.check, error)
+        return Outcome(
+            status=status,
+            findings=FrozenList(
+                finding for row in rows for finding in knip_findings(row)
+            ),
+        )
+
+    def audited(self) -> Outcome | Verdict:
+        globs = applied(
+            self.context,
+            self.check,
+            (exceptions_only, typescript_stale.globs),
+            (UNUSED,),
+        )
+        if isinstance(globs, Verdict):
+            return globs
+        if globs.status:
+            return told(self.context, self.check, globs)
+        if not globs.lines:
+            return Outcome()
+        reports = FrozenList(
+            Path(self.context.logs, name)
+            for name in ("knip-audit.json", "knip-tests-audit.json")
+        )
+        for report, config, flags in zip(
+            reports,
+            ("production", "tests"),
+            (("--production",), ()),
+            strict=True,
+        ):
+            status = self.ran(
+                report, config, (*flags, "--no-exit-code"), "--audit"
+            )
+            if isinstance(status, Verdict):
+                return status
+        return applied(
+            self.context,
+            self.check,
+            (with_named, typescript_stale.knip),
+            FrozenList(report.as_posix() for report in reports),
+        )
+
+
+def knip_symbol(
+    item: KnipSymbol | Sequence[KnipSymbol],
+) -> FrozenList[KnipSymbol]:
+    return FrozenList((item,) if isinstance(item, dict) else item)
+
+
+def knip_findings(row: KnipRow) -> FrozenList[Finding]:
+    path = normalized(row.get("file"))
+    return FrozenList(
+        Finding(
+            f"knip/{kind}",
+            f"{KNIP_KINDS.get(kind, kind)} `{', '.join(named(item) for item in group)}`",
+            path,
+            next((item.get("line") for item in group), None),
+        )
+        for kind, items in row.items()
+        if kind not in {"file", "owners"} and not isinstance(items, str)
+        for group in map(knip_symbol, items)
+        if group
+    )
+
+
+def named(symbol: KnipSymbol) -> str:
+    namespace = symbol.get("namespace")
+    name = symbol.get("name")
+    return f"{namespace}.{name}" if namespace else name
+
+
+def unused(context: Context, _: Sequence[str]) -> Verdict:
+    tools = prepared_tools(context, "unused")
+    if isinstance(tools, Verdict):
+        return tools
+    found = Knip(context, tools, "unused").reported(
+        "knip", "production", ("--production",)
+    )
+    return combined(context, "unused", (found,))
+
+
+def unused_tests(context: Context, _: Sequence[str]) -> Verdict:
+    tools = prepared_tools(context, "unused-tests")
+    if isinstance(tools, Verdict):
+        return tools
+    run = Knip(context, tools, "unused-tests")
+    found = run.reported("knip-tests", "tests", ())
+    if isinstance(found, Verdict):
+        return found
+    printed = Path(context.logs, "knip-tests.txt").read_bytes()
+    hints = ANSI.sub("", printed.decode(errors="replace"))
+    return combined(
+        context,
+        "unused-tests",
+        (
+            found,
+            applied(
+                context,
+                "unused-tests",
+                (knip.stale_request, knip.stale),
+                (),
+                hints,
+            ),
+            run.audited(),
+        ),
+    )
+
+
+def unused_units(context: Context) -> FrozenList[Unit]:
+    if not Path(context.project, MANIFEST).is_file():
+        return FrozenList()
+    knip_tools = FrozenList(("KNIP",))
+    return FrozenList((
+        Unit("unused", "commit", "project", unused, tools=knip_tools),
+        Unit("unused-tests", "step", "project", unused_tests, tools=knip_tools),
+    ))
 
 
 def walked(root: Path, folder: str) -> FrozenList[str]:
@@ -1156,6 +1402,7 @@ def units_of(context: Context) -> FrozenList[Unit]:
         format_unit(context),
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
         *types(context),
+        *unused_units(context),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))

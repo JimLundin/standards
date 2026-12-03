@@ -34,6 +34,21 @@ NODE = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
 case "$*" in
+*knip.js*)
+	for argument; do
+		case $previous in
+		--output-file) report=${argument#json=} ;;
+		--config) config=${argument##*/} ;;
+		esac
+		previous=$argument
+	done
+	case $config in
+	knip.json) printf '%s' "$KNIP" >"$report" ;;
+	knip-tests.json) printf '%s' "$KNIP_TESTS" >"$report" ;;
+	*) printf '%s' "$KNIP_AUDIT" >"$report" ;;
+	esac
+	printf '%s' "$KNIP_TEXT"
+	exit "${KNIP_STATUS:-0}" ;;
 *--version*) echo v0.0.0 ;;
 *require.resolve*) echo /tools/tsgolint ;;
 *--debug=files*) printf '%s' "$FILES" ;;
@@ -57,6 +72,8 @@ ORDER = (
     "format",
     "lint",
     "types",
+    "unused",
+    "unused-tests",
     "duplication",
     "volume",
 )
@@ -99,6 +116,35 @@ LINTED = json.dumps({
         },
     ]
 })
+NO_ISSUES = '{"issues": []}'
+KNIP_REPORT = json.dumps({
+    "issues": [
+        {
+            "file": "src/a.ts",
+            "owners": [{"name": "@team"}],
+            "files": [],
+            "exports": [
+                {"name": "lower", "line": 3, "col": 14, "pos": 60},
+                {"name": "Shape", "namespace": "shapes", "line": 5},
+            ],
+            "duplicates": [[{"name": "a", "line": 1}, {"name": "b"}]],
+        },
+        {"file": "package.json", "binaries": [{"name": "wasm-pack"}]},
+        {"file": "./src/dead.ts", "files": [{"name": "src/dead.ts"}]},
+    ]
+})
+UNUSED_FINDINGS = FrozenList((
+    Finding("knip/exports", "unused export `lower`", "src/a.ts", 3),
+    Finding("knip/exports", "unused export `shapes.Shape`", "src/a.ts", 5),
+    Finding("knip/duplicates", "duplicate export `a, b`", "src/a.ts", 1),
+    Finding("knip/binaries", "unlisted binary `wasm-pack`", "package.json"),
+    Finding("knip/files", "unused file `src/dead.ts`", "src/dead.ts"),
+))
+HINTS = """\
+Configuration hints (2)
+cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreBinaries
+cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreDependencies
+"""
 OXLINT_CONFIG = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
@@ -119,8 +165,10 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
     monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
-    for name in ("OXFMT", "TSGO", "PRINTED", "FILES"):
+    for name in ("OXFMT", "TSGO", "PRINTED", "FILES", "KNIP_TEXT"):
         monkeypatch.setenv(name, "")
+    for name in ("KNIP", "KNIP_TESTS", "KNIP_AUDIT"):
+        monkeypatch.setenv(name, NO_ISSUES)
     monkeypatch.setenv("OXLINT", CLEAN)
     tools_folder(str(STANDARDS)).mkdir(parents=True)
     return root
@@ -163,7 +211,9 @@ def test_the_typescript_gate_is_declared() -> None:
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
-    write(root, {"tsconfig.json": "{}\n", "src/a.ts": ""})
+    write(
+        root, {"tsconfig.json": "{}\n", "package.json": "{}\n", "src/a.ts": ""}
+    )
     declared = units_of(context(root))
     assert tuple(found.check for found in declared) == ORDER
     tools = {found.check: found.tools for found in declared if found.tools}
@@ -178,11 +228,21 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
             "EFFECT_TSGO",
         ),
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
+        "unused": ("KNIP",),
+        "unused-tests": ("KNIP",),
         "volume": ("SCC",),
     }
+    tiers = {found.check: found.tier for found in declared}
+    assert (required(tiers, "unused"), required(tiers, "unused-tests")) == (
+        "commit",
+        "step",
+    )
     (root / "tsconfig.json").unlink()
+    (root / "package.json").unlink()
     names = FrozenList(found.check for found in units_of(context(root)))
     assert "types" not in names
+    assert "unused" not in names
+    assert "unused-tests" not in names
 
 
 def test_the_toolchain_is_the_node_version(tools: Path) -> None:
@@ -300,12 +360,14 @@ def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
         tools,
         {
             "tsconfig.json": "{}\n",
+            "package.json": "{}\n",
             "a.ts": "",
             "oxlint.config.ts": OXLINT_CONFIG,
         },
     )
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    for check in ("exceptions", "format", "lint", "types"):
+    checks = ("exceptions", "format", "lint", "types", "unused", "unused-tests")
+    for check in checks:
         verdict = ran(context(tools), check, FrozenList())
         assert verdict == NO_NODE
     assert NO_NODE.reason
@@ -590,3 +652,191 @@ def test_lint_skips_naming_the_fix_when_typescript_measure_is_missing(
     assert verdict.status == "skipped"
     assert verdict.reason == "typescript-measure not installed"
     assert_names_the_fix(f"{verdict.reason}; fix: {verdict.fix}")
+
+
+def ends(call: str, *argv: str) -> bool:
+    return call.endswith(f" {' '.join(argv)}")
+
+
+def knip_calls(project: Path) -> FrozenList[str]:
+    return FrozenList(call for call in calls(project) if "knip.js" in call)
+
+
+def test_unused_reports_the_issues_in_knip_json(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"package.json": "{}\n", "src/a.ts": ""})
+    monkeypatch.setenv("KNIP", KNIP_REPORT)
+    monkeypatch.setenv(
+        "KNIP_TEXT", "Unused exports (2)\nlower  src/a.ts:3:14\n"
+    )
+    monkeypatch.setenv("KNIP_STATUS", "1")
+    verdict = ran(context(tools), "unused", FrozenList())
+    assert verdict == Verdict("failed", findings=UNUSED_FINDINGS)
+    (call,) = knip_calls(tools)
+    report = (tools.parent / "logs/knip.json").as_posix()
+    assert ends(
+        call,
+        "--no-progress",
+        "--reporter",
+        "symbols",
+        "--production",
+        "--reporter",
+        "json",
+        "--output-file",
+        f"json={report}",
+        "--config",
+        "node_modules/.cache/standards/knip.json",
+    )
+    written = tools / "node_modules/.cache/standards/knip.json"
+    config = decode_json(
+        written.read_text(encoding="utf-8"), dict[str, JsonValue]
+    )
+    assert required(config, "includeEntryExports") is True
+    assert "stryker" not in json.dumps(config)
+    log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
+    assert "lower  src/a.ts:3:14" in log
+    monkeypatch.setenv("KNIP", NO_ISSUES)
+    monkeypatch.setenv("KNIP_STATUS", "0")
+    assert ran(context(tools), "unused", FrozenList()) == Verdict("passed")
+
+
+def test_unused_fails_naming_what_knip_printed_without_a_report(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"package.json": "{}\n"})
+    monkeypatch.setenv("KNIP_TEXT", "ERROR: Unable to load the config\n")
+    monkeypatch.setenv("KNIP_STATUS", "2")
+    assert ran(context(tools), "unused", FrozenList()) == Verdict("failed")
+    log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
+    assert "Unable to load the config" in log
+    monkeypatch.setenv("KNIP", "not json")
+    monkeypatch.setenv("KNIP_STATUS", "1")
+    verdict = ran(context(tools), "unused", FrozenList())
+    assert verdict.status == "failed"
+    assert not verdict.findings
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
+    tools: Path, *, kept: bool
+) -> None:
+    write(
+        tools,
+        {
+            "package.json": "{}\n",
+            "node_modules/@stryker-mutator/core/package.json": "{}\n",
+            **({".stryker.conf.mjs": "export default {};\n"} if kept else {}),
+        },
+    )
+    assert ran(context(tools), "unused", FrozenList()) == Verdict("passed")
+    written = tools / "node_modules/.cache/standards/knip.json"
+    config = decode_json(
+        written.read_text(encoding="utf-8"), dict[str, JsonValue]
+    )
+    fallback = tools / "node_modules/.cache/standards/stryker-fallback.json"
+    assert fallback.is_file() is not kept
+    if kept:
+        assert "stryker" not in json.dumps(config)
+        return
+    workspaces = required(config, "workspaces")
+    assert isinstance(workspaces, dict)
+    assert required(workspaces, ".") == {
+        "entry": [],
+        "stryker": {
+            "config": ["node_modules/.cache/standards/stryker-fallback.json"]
+        },
+    }
+    standard = STANDARDS / "typescript/stryker.config.json"
+    assert fallback.read_bytes() == standard.read_bytes()
+
+
+def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "package.json": "{}\n",
+            "exceptions.toml": entry("package.json", "unused", "a Rust tool")
+            + 'names = ["cargo"]\n',
+        },
+    )
+    monkeypatch.setenv("KNIP_TESTS", KNIP_REPORT)
+    monkeypatch.setenv("KNIP_TEXT", f"\x1b[33m{HINTS}\x1b[0m")
+    monkeypatch.setenv("KNIP_STATUS", "1")
+    verdict = ran(context(tools), "unused-tests", FrozenList())
+    stale = Finding(
+        "stale-exception",
+        (
+            "(package.json) unused name `cargo` matches no finding; fix:"
+            " remove it from `names`"
+        ),
+        "exceptions.toml",
+    )
+    assert verdict == Verdict(
+        "failed", findings=FrozenList((*UNUSED_FINDINGS, stale))
+    )
+    (call,) = knip_calls(tools)
+    assert "--production" not in call
+    assert call.endswith(
+        " --config node_modules/.cache/standards/knip-tests.json"
+    )
+    written = tools / "node_modules/.cache/standards/knip-tests.json"
+    config = decode_json(
+        written.read_text(encoding="utf-8"), dict[str, JsonValue]
+    )
+    assert required(config, "workspaces") == {
+        ".": {"ignoreBinaries": ["cargo"], "ignoreDependencies": ["cargo"]}
+    }
+    log = (tools.parent / "logs/unused-tests.log").read_text(encoding="utf-8")
+    assert "exceptions.toml (package.json): unused name `cargo`" in log
+
+
+def test_unused_tests_audits_an_unused_exception_against_both_reports(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "package.json": "{}\n",
+            "src/a.ts": "",
+            "exceptions.toml": entry("src/*.ts", "unused"),
+        },
+    )
+    verdict = ran(context(tools), "unused-tests", FrozenList())
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert finding.rule == "stale-exception"
+    assert "src/*.ts, unused" in finding.message
+    tests, production, audit = knip_calls(tools)
+    assert tests.endswith("knip-tests.json")
+    logs = (tools.parent / "logs").as_posix()
+    assert ends(
+        production,
+        "--no-progress",
+        "--production",
+        "--no-exit-code",
+        "--reporter",
+        "json",
+        "--output-file",
+        f"json={logs}/knip-audit.json",
+        "--config",
+        "node_modules/.cache/standards/knip-audit.json",
+    )
+    assert ends(
+        audit,
+        "--no-progress",
+        "--no-exit-code",
+        "--reporter",
+        "json",
+        "--output-file",
+        f"json={logs}/knip-tests-audit.json",
+        "--config",
+        "node_modules/.cache/standards/knip-tests-audit.json",
+    )
+    monkeypatch.setenv("KNIP_AUDIT", KNIP_REPORT)
+    write(tools, {"exceptions.toml": entry("src/a.ts", "unused")})
+    assert ran(context(tools), "unused-tests", FrozenList()) == Verdict(
+        "passed"
+    )
