@@ -2,13 +2,13 @@
 
 Shared tool configuration and checks that hold Python, Rust and TypeScript projects to one design: a pure **core** of data and pure functions, and a thin imperative **shell** that performs the effects and calls it. `GLOSSARY.md` defines the terms.
 
-Shared rules and their fixture tests land here. Each project tracks its own adoption, including changes to its code, configuration and exceptions, in its own tracker, and pins the commit of this repository it uses.
+A project pins the commit of this repository it uses.
 
 ## Install
 
 The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run, one `NAME=version` per line, which CI can read too. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it) such a skip fails, so CI passes no tree with a unit it didn't run.
 
-Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. Bump their version and `RUST_DECISIONS` or `TS_MEASURE` in `tools.env` with every change to them. The TypeScript gate installs Oxlint, oxfmt, knip, TypeScript and Effect TSGo itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
+Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. The TypeScript gate installs its npm tools itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
 
 ## Running the gate
 
@@ -24,25 +24,25 @@ This README writes that as `checks gate <language> <tier> <project>`; `checks ga
 
 `step` and `release` run only in CI. On a machine the owner allows them on, set `STANDARDS_LOCAL_TIERS=1`.
 
-Each unit is a check over a scope, the project or one package. The gate writes one JSON line per unit scope to stdout as it finishes (`"record":"unit"`, with its `status`, `reason`, `fix`, `log` and `findings`), and one closing line for the run (`"record":"run"`). Each unit's tool output is in its log. The exit code is 0 when the run passed, 1 when a unit failed and 2 when the gate could not plan the run.
+Each unit is a check over a scope, the project or one package. The gate writes one JSON line to stdout per unit scope as it finishes and a closing line for the run. It exits 0 when the run passed, 1 when a unit failed and 2 when it could not plan the run.
 
-`--checks=NAME,...` runs only the named checks of the tier, and every suite; a name outside the tier runs nothing, so one selection serves every tier. `--checks=` with no names runs the suites alone, and `--suite=NAME` or `--suites=NAME,...` only those suites. CI and a local run must pass the same selection, or the local run proves less than CI asks for. `--duplication-base=REV` runs duplication at any tier and fails only on clones absent from that commit, which must be fetched first.
+`--checks` runs only the named checks of the tier, and every suite; `--checks=` with no names runs the suites alone. `--suite` and `--suites` run only those suites. `--duplication-base=REV` runs duplication at any tier and fails only on clones absent from that commit, which must be fetched first.
 
 ## Recorded passes
 
-A unit's key hashes the check, the git tree of the standards, the toolchain, the pins of its tools and the git blobs of the files it reads. A pass is recorded as a git note on `refs/notes/checks` named by its key, and a unit whose key has a pass reports `recorded` without running. Failures are never recorded. `--no-cache` runs every unit and still records its passes.
+A unit's key hashes the check, the standards, the toolchain, its tool pins and the files it reads. A pass is recorded as a git note on `refs/notes/checks`, and a unit whose key has a pass reports `recorded` without running. `--no-cache` runs every unit and still records its passes.
 
 The gate fetches `origin`'s notes, merges them by union and, after a run that recorded a pass, pushes them, retrying when another run pushed first. These three steps use the git CLI, so they use the credentials and configuration your git uses; a project without `origin` keeps its passes local.
 
 - `--verify` runs nothing: it fails each unit of the tier without a recorded pass (`unproven`). A merge queue runs it on the commit it is about to land.
-- `--verify-plan` prints one JSON object for another program, and only that: `status` is `proven` (exit 0), `missing` (exit 1) or `error` (exit 2). `missing` lists records of `scope`, `unit` and `key` (`-` for an absent key), and `checks` and `suites` the names to pass to `--checks` and `--suites`. All three arrays are empty for `proven` and `error`. Treat malformed JSON, a missing field or a status that disagrees with the exit code as an error.
-- `--affected` runs nothing: it prints, one a line, the packages the tier would check, those changed since their last pass and the packages that depend on them, then the suites without a recorded pass.
+- `--verify-plan` prints only one JSON object for another program: its `status` is `proven` (exit 0), `missing` (exit 1) or `error` (exit 2), and its `checks` and `suites` are the names to pass to `--checks` and `--suites`.
+- `--affected` runs nothing: it prints, one a line, the packages and then the suites the tier would run, those without a recorded pass.
 
 `step` and `release` are meant to run in CI on what `--verify-plan` reports missing. Before verifying, install what the keys read: uv and Python, and for Rust the project's toolchain and the pinned nextest.
 
 ### The `verify-tier` action
 
-`.github/actions/verify-tier` verifies a clean checkout. Its inputs are `directory` (the checkout), `commit` (the exact commit, which must be checked out with no changes), `language`, `tier`, `project` (`.` by default) and `require-passes` (`"false"` by default; `"true"` fails on any missing pass). Its outputs are `missing` and the comma-separated `checks` and `suites` to run. Run the selected units, then call the action again with `require-passes: "true"`.
+`.github/actions/verify-tier` runs `--verify-plan` on a clean checkout of an exact commit; its `action.yml` declares its inputs and outputs. Run the `checks` and `suites` it reports, then call it again with `require-passes: "true"`.
 
 ## Adopting the standards
 
@@ -72,7 +72,7 @@ Under a `**Term**:` entry, `_Avoid_:` lists synonyms separated by commas. The `g
 These are the decisions the checks hold a project to. The gate's findings say how each one is enforced.
 
 - **Core and shell.** The core performs no effects and its public API takes and returns only data: no callbacks, trait objects, iterators or services, so the shell can't hand it an effect. A Rust core library is `#![no_std]` and holds no `Box`, `Rc` or `Arc`.
-- **Thin shell.** No function of the shell or the UI makes more than 2 **decisions**, and once a project makes 20, the shell and the UI together make at most 25% of them. Logic beyond that moves to the core, for the UI to core **view models**.
+- **Thin shell.** In Rust and TypeScript, the shell and the UI make few **decisions**, in each function and as a share of the project's. Logic beyond that moves to the core, for the UI to core **view models**.
 - **Serialized data.** Data a project stores or exchanges has a declared type, encoded by a serializer and decoded with a schema that rejects malformed data before the application sees it. No raw JSON decoding, and no fields joined by literal delimiters.
 - **No comments.** A comment in a Python, Rust or TypeScript source file is prose the next reader must trust unchecked, so the fix is to name, type or restructure the code. A Rust `// SAFETY:` comment and a licence header stay; any other takes a `comment` exception.
 - **Tests.** A file under `test/`, `tests/` or `__tests__/`, `test_*.py`, `conftest.py`, `tests.rs`, `*_tests.rs`, `*.test.*` and `*.spec.*` is a test file; every other file is a source file. In Python and TypeScript, dead code is checked in the sources and the tests apart, so a use in a test never keeps a source item alive. Rust tests of private items live in their own file, never in an inline `#[cfg(test)] mod`.
