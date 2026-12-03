@@ -1,6 +1,6 @@
 lazy from pathlib import Path
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.plan.budget import durations_of, durations_text, place_of
 from checks.runtime.cache import cache_root

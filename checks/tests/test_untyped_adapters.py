@@ -1,4 +1,4 @@
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.rules.repository.policy import Policy, run
 

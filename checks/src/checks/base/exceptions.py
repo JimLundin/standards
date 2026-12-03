@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 from typing import TypedDict
 lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import (
     DecodeError,

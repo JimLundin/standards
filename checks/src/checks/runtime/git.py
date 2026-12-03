@@ -4,7 +4,7 @@ from typing import cast
 lazy from collections.abc import Iterable, Sequence
 
 import pygit2
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes

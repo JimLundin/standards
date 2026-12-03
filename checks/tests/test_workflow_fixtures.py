@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.base.values import required
 from checks.runtime.git import git

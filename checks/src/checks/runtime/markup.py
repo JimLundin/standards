@@ -1,6 +1,6 @@
 from xml.etree.ElementTree import Element, ParseError, fromstring
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError
 from checks.base.markup import XmlElement

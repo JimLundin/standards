@@ -4,7 +4,7 @@ from itertools import starmap
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.exceptions import (
     EXCEPTIONS,

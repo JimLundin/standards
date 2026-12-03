@@ -1,7 +1,7 @@
 import ast
 lazy from collections.abc import Iterator, Mapping
 
-from ordered import FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
 lazy from checks.base.comments import Source

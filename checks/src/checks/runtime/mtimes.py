@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.rules.rust.target_cache import (
     BUILT_FROM,

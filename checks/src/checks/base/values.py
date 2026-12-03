@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from typing import cast
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import closed_record
 

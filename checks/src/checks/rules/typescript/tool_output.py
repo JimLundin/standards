@@ -2,7 +2,7 @@ import re
 from typing import NotRequired, TypedDict
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import decode_json
 from checks.base.exceptions import EXCEPTIONS

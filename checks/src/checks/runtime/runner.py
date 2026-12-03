@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 lazy from collections.abc import Callable, Iterator, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.plan.budget import CEILING, budget_of, over_budget, plan_lines, took
 from checks.plan.declaration import Command, Verdict

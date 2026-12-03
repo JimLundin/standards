@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.values import required

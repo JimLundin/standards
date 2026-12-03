@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, required

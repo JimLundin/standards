@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.comments import Comment, comments, is_source, sources
 from checks.base.exceptions import Issue, load

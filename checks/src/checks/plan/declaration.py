@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 lazy from collections.abc import Callable
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Language, Side

@@ -1,6 +1,6 @@
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import Outcome, summarized
 from checks.rules.typescript.typescript_layers import (

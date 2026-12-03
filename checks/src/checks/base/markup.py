@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-lazy from ordered import FrozenList, FrozenOrderedDict
+lazy from ordered.types import FrozenList, FrozenOrderedDict
 
 
 @dataclass(frozen=True, slots=True)

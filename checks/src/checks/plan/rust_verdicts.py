@@ -1,7 +1,7 @@
 from dataclasses import replace
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.plan.declaration import Verdict
 from checks.rules.rust.rust_layers import Layers

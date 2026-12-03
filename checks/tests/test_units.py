@@ -4,7 +4,7 @@ from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import load
 from checks.base.git_index import Entry, File, Snapshot, parse_record

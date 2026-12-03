@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import decode_json
 from checks.base.exceptions import MUTATION, Exceptions

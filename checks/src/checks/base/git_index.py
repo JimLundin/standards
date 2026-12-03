@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 
 @dataclass(frozen=True, slots=True)

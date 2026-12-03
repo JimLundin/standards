@@ -2,7 +2,7 @@ from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Finding

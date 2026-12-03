@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 lazy from collections.abc import Iterator, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project

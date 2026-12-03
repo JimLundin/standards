@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import DecodeError
 from checks.base.values import Outcome, listing

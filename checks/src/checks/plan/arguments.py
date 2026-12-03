@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import closed_record
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of

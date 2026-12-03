@@ -5,7 +5,7 @@ from functools import partial
 from typing import TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import (
     DecodeError,

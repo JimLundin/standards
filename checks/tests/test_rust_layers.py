@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import Outcome
 from checks.rules.rust.rust_layers import UNLISTED, Layers, layered, run

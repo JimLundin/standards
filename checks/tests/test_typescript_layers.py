@@ -2,7 +2,7 @@ import json
 from typing import TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Outcome, required

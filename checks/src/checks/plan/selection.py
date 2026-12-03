@@ -2,7 +2,7 @@ from dataclasses import dataclass, field, replace
 from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import required
 from checks.plan.declaration import Context, Unit, Verdict

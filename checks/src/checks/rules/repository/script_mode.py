@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from shlex import quote
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import MODE
 from checks.base.stale import Finding, stale_issues

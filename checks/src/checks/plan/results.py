@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import closed_record
 lazy from checks.base.sides import Language

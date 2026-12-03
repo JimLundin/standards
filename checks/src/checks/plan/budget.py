@@ -2,7 +2,7 @@ import hashlib
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.results import Tier

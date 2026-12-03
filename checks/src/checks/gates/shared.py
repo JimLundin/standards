@@ -5,7 +5,7 @@ from functools import partial, wraps
 from pathlib import Path
 lazy from collections.abc import Callable, Iterable, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError
 from checks.base.exceptions import EXCEPTIONS, Exceptions, load

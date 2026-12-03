@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError
 from checks.rules.rust.cargo import (

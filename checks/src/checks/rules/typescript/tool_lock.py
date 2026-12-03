@@ -1,7 +1,7 @@
 from typing import TypedDict
 lazy from collections.abc import Mapping
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.base.values import required
 

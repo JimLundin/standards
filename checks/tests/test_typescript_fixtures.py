@@ -11,7 +11,7 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Finding, required

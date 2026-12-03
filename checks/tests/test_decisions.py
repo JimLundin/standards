@@ -1,7 +1,7 @@
 import textwrap
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.rules.python.decisions import (
     MODULE,

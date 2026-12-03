@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.values import Finding, Outcome, required

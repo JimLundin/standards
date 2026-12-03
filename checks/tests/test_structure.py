@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import load
 from checks.base.values import required

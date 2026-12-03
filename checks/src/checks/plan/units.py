@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, JsonValue, decode_jsonc
 from checks.base.exceptions import EXCEPTIONS, Exceptions, mixed_unused, named

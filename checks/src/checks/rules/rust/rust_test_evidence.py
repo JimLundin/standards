@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from typing import Literal, TypedDict
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions

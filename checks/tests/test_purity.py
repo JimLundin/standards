@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import load
 from checks.base.values import required
@@ -107,7 +107,7 @@ def test_only_core_files_are_checked() -> None:
     "code",
     [
         "import json\nimport collections.abc\nfrom typing import cast\n",
-        "from ordered import FrozenList\n",
+        "from ordered.types import FrozenList\n",
         "import ast\nimport tomllib\nfrom urllib.parse import quote\n",
         "from pathlib import PurePosixPath, PureWindowsPath, PurePath\n",
         "from tokenize import COMMENT, TokenError, generate_tokens\n",

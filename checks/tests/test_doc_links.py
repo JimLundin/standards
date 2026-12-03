@@ -1,6 +1,6 @@
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import run, scope_of, targets

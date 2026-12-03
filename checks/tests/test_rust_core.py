@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import Outcome, required
 from checks.rules.rust.cargo import read_metadata

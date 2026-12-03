@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.verification import (

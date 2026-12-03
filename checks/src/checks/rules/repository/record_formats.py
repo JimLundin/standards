@@ -1,7 +1,7 @@
 import ast
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.comments import named_children, node_text
 from checks.base.exceptions import RECORD_FORMAT, Issue

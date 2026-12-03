@@ -2,7 +2,7 @@ import json
 from dataclasses import asdict, replace
 
 import pytest
-lazy from ordered import FrozenList
+lazy from ordered.types import FrozenList
 
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.values import Finding

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Iterator, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import (
     EXCEPTIONS,

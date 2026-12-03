@@ -8,7 +8,7 @@ from itertools import starmap
 from pathlib import Path
 lazy from collections.abc import Callable, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_toml
 from checks.base.exceptions import FLAKY

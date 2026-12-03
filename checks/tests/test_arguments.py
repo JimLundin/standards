@@ -2,7 +2,7 @@ from dataclasses import replace
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.plan.arguments import (
     Arguments,

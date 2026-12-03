@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import DecodeError
 from checks.base.exceptions import load

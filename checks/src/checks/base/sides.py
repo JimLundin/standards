@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.values import matches, required
 

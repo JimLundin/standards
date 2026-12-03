@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.cli import main, read

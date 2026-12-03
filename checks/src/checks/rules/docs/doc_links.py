@@ -7,7 +7,7 @@ from unicodedata import category
 from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt, rules_inline
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text

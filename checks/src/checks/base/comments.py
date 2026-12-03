@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 import tree_sitter_rust
 import tree_sitter_typescript
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
 
 if TYPE_CHECKING:

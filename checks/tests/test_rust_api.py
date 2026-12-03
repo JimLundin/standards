@@ -2,7 +2,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import load
 from checks.rules.rust.cargo import read_metadata

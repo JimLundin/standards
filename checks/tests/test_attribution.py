@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Sequence
 
-lazy from ordered import FrozenList
+lazy from ordered.types import FrozenList
 
 from checks.rules.rust.attribution import Evidence, passed
 from checks.rules.rust.cargo import read_metadata

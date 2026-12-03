@@ -1,7 +1,7 @@
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.plan.tools import Tool, decode_pins, mismatch
 from checks.runtime.process import run

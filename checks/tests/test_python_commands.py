@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import Entry
 from checks.rules.python.python_commands import (

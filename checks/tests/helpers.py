@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Iterable, Mapping
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import decode_json
 from checks.base.exceptions import EXCEPTIONS, load

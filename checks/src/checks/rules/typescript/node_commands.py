@@ -1,6 +1,6 @@
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 NPX = FrozenList(("npx", "--no-install"))
 

@@ -1,7 +1,7 @@
 lazy from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.cli import commanded_by
 from checks.rules.rust import target_cache

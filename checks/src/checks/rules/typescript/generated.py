@@ -1,7 +1,7 @@
 from hashlib import sha256
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 
 def inside(folder: str, directory: str, root: str) -> bool:

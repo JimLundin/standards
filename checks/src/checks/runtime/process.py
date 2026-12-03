@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.plan.declaration import Command

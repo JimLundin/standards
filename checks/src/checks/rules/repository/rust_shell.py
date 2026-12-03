@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import SHELL, Exceptions

@@ -1,4 +1,4 @@
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.rules.rust.cargo_commands import (
     LIBRARY,

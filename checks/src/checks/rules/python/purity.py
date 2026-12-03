@@ -2,7 +2,7 @@ import ast
 import re
 from typing import TYPE_CHECKING
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import within
 from checks.rules.python.pyproject import load_pyproject

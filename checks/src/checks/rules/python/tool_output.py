@@ -1,7 +1,7 @@
 from typing import NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.decoding import JsonValue, decode_json, validate
 from checks.base.values import Finding, Outcome, relative

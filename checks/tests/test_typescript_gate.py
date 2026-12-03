@@ -5,7 +5,7 @@ from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Finding, required

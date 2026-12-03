@@ -2,7 +2,7 @@ import re
 from pathlib import PurePosixPath
 lazy from collections.abc import Mapping, Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import required
 lazy from checks.base.git_index import Entry

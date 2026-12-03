@@ -1,5 +1,5 @@
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import Finding
 from checks.plan.declaration import Verdict

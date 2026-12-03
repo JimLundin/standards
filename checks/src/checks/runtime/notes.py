@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 lazy from collections.abc import Iterable
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.runtime.git import annotate, annotated, git, has_remote, top
 lazy from checks.runtime.git import Repository

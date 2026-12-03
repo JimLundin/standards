@@ -2,7 +2,7 @@ import ast
 from dataclasses import dataclass
 lazy from collections.abc import Iterator, Mapping
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 MODULE = "(module)"
 BRANCHES = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.BoolOp)

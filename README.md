@@ -52,7 +52,7 @@ A key holds the pin of each check tool, not the version installed, so verifying 
 
 Each config file can be copied to its usual place in a project, and the gate uses a project's own copy when it has one. The drift check holds a project's copy to be no weaker than the standard's.
 
-- **Python**: `python/pyproject.toml` holds the tool settings and an import-linter template whose last layer is the core. `python/ordered` is a package of collections whose iteration order is part of their type; projects copy it or depend on it.
+- **Python**: `python/pyproject.toml` holds the tool settings and an import-linter template whose last layer is the core. `python/ordered` is a package of collections whose iteration order is part of their type; projects copy it or depend on it. Its code is in `ordered.types` and `ordered` itself exports nothing, so every import names the module: `from ordered.types import FrozenList`.
 - **Rust**: `rust/Cargo.fragment.toml` (lints), `rust/clippy.toml`, `rust/rustfmt.toml`, `rust/mutants.toml`, `rust/rust-toolchain.toml` and `rust/cargo-config.toml` (as `.cargo/config.toml`). A package is core unless its `Cargo.toml` declares `layer = "shell"` under `[package.metadata.standards]`.
 - **TypeScript**: merge `typescript/package.fragment.json` into `package.json`. A project's `oxlint.config.ts` imports the standard's as `#standards/oxlint` and extends it; `typescript/.oxfmtrc.json`, `tsconfig.base.json` and `vitest.config.ts` are the other defaults. A workspace package declares its layer in `package.json` as `"standards": { "layer": "core" }`, `"shell"` or `"ui"`, and is core when it declares none; a shell library adds `"library": true`. A project's knip config declares only entry files.
 - **Every language**: `exceptions.toml`, a `GLOSSARY.md` for the terms of the project's docs, and `checks.toml` for the project's own suites.
@@ -73,10 +73,10 @@ An exception is legitimate only under one of these allowances, and its reason st
 - `pure-package`: `PUR001:<package>` or `purity:<module>`, for a package that does no I/O when the core uses it. The reason says what it computes.
 - `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
 - `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.
-- `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own fixes the shape the rule rejects.
+- `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own, the standard library and its type stubs included, fixes the shape the rule rejects.
 - `loading-convention`: a lint rule, where a framework or tool loads the file in a way the rule forbids.
 - `inherited-signature`: an immutability or lint rule, on a method that overrides one from the standard library or a third-party base and must keep its signature.
-- `ordered-implementation`: the immutability rules, in `python/ordered` or a copy of it.
+- `ordered-implementation`: the immutability rules, in `python/ordered` or a copy of it; and `PUR003` there, for a constructor that takes an `Iterable` as the builtin type's does.
 - `equivalent-mutant`: `mutation`, for a file whose only surviving mutants are equivalent; the reason names each.
 
 Anything that only avoids a fix is not an allowance. A new allowance is added here first, and only for a class of case that code the project doesn't own forces.

@@ -1,7 +1,7 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.sides import side_of
 from checks.base.values import posix, required

@@ -2,7 +2,7 @@ import re
 from pathlib import PurePosixPath
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 BUILT_FROM = ".built-from"
 TARGET = "target"

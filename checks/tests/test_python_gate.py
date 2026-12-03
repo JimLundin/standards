@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Finding, required

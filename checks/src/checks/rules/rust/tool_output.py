@@ -1,7 +1,7 @@
 from pathlib import PurePath
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import Finding
 from checks.rules.rust.cargo import (

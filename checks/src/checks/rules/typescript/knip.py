@@ -7,7 +7,7 @@ from pathlib import PurePosixPath
 from typing import TypedDict, cast
 lazy from collections.abc import Iterator
 
-from ordered import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.decoding import (
     DecodeError,

@@ -1,7 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.typescript import typescript_api

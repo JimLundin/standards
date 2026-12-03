@@ -1,7 +1,7 @@
 import re
 lazy from collections.abc import Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 PROPTEST = "PROPTEST_CASES"
 LIBRARY = "lib.rs"

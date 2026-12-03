@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from ordered import FrozenList
+from ordered.types import FrozenList
 
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository

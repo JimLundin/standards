@@ -3,7 +3,7 @@ import signal
 from contextlib import contextmanager, suppress
 lazy from collections.abc import Generator, Sequence
 
-lazy from ordered import FrozenList
+lazy from ordered.types import FrozenList
 
 from checks.plan.budget import descendants, parents_of
 from checks.runtime.process import run

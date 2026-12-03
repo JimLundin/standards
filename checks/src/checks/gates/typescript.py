@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Literal
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
