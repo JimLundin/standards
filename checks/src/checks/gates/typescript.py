@@ -1120,16 +1120,17 @@ def combined(
         return skipped
     outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
     lines = FrozenList(line for part in outcomes for line in part.lines)
+    stale = stale_findings(lines)
     joined = told(
         context,
         check,
         Outcome(
             lines,
-            max((part.status for part in outcomes), default=0),
+            max((int(bool(stale)), *(part.status for part in outcomes))),
             findings=FrozenList(
                 finding for part in outcomes for finding in part.findings
             )
-            + stale_findings(lines),
+            + stale,
         ),
     )
     failed = next(iter(verdicts), None)

@@ -42,6 +42,7 @@ case "$*" in
 		esac
 		previous=$argument
 	done
+	[ -z "${KNIP_NO_REPORT:-}" ] || exit "${KNIP_STATUS:-0}"
 	case $config in
 	knip.json) printf '%s' "$KNIP" >"$report" ;;
 	knip-tests.json) printf '%s' "$KNIP_TESTS" >"$report" ;;
@@ -53,6 +54,12 @@ case "$*" in
 *require.resolve*) echo /tools/tsgolint ;;
 *--debug=files*) printf '%s' "$FILES" ;;
 *--rules*) printf '[]' ;;
+*oxlint.imports.mjs*--format=json*)
+	printf '%s' "$OXLINT_IMPORTS"
+	exit "${OXLINT_IMPORTS_STATUS:-0}" ;;
+*oxlint.audit.mjs*--format=json\\ --no-error-on-unmatched-pattern*)
+	printf '%s' "$OXLINT_AUDIT"
+	exit "${OXLINT_AUDIT_STATUS:-0}" ;;
 *oxlint.config.mjs*--format=json*)
 	printf '%s\\n' "${OXLINT_TSGOLINT_PATH:-} ${STANDARDS_TSGOLINT:-}" >>"$CALLS.env"
 	printf '%s' "$OXLINT"
@@ -145,6 +152,7 @@ Configuration hints (2)
 cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreBinaries
 cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreDependencies
 """
+OXLINT_NAME = "oxlint.config.ts"
 OXLINT_CONFIG = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
@@ -170,6 +178,8 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("KNIP", "KNIP_TESTS", "KNIP_AUDIT"):
         monkeypatch.setenv(name, NO_ISSUES)
     monkeypatch.setenv("OXLINT", CLEAN)
+    monkeypatch.setenv("OXLINT_IMPORTS", CLEAN)
+    monkeypatch.setenv("OXLINT_AUDIT", CLEAN)
     tools_folder(str(STANDARDS)).mkdir(parents=True)
     return root
 
@@ -710,8 +720,11 @@ def test_unused_fails_naming_what_knip_printed_without_a_report(
     assert ran(context(tools), "unused", FrozenList()) == Verdict("failed")
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "Unable to load the config" in log
-    monkeypatch.setenv("KNIP", "not json")
     monkeypatch.setenv("KNIP_STATUS", "1")
+    monkeypatch.setenv("KNIP_NO_REPORT", "1")
+    assert ran(context(tools), "unused", FrozenList()) == Verdict("failed")
+    monkeypatch.delenv("KNIP_NO_REPORT")
+    monkeypatch.setenv("KNIP", "not json")
     verdict = ran(context(tools), "unused", FrozenList())
     assert verdict.status == "failed"
     assert not verdict.findings
@@ -763,7 +776,9 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
         },
     )
     monkeypatch.setenv("KNIP_TESTS", KNIP_REPORT)
-    monkeypatch.setenv("KNIP_TEXT", f"\x1b[33m{HINTS}\x1b[0m")
+    monkeypatch.setenv(
+        "KNIP_TEXT", HINTS.replace("cargo", "\x1b[1mcargo\x1b[22m")
+    )
     monkeypatch.setenv("KNIP_STATUS", "1")
     verdict = ran(context(tools), "unused-tests", FrozenList())
     stale = Finding(
@@ -840,3 +855,111 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
     assert ran(context(tools), "unused-tests", FrozenList()) == Verdict(
         "passed"
     )
+
+
+def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "package.json": "{}\n",
+            "exceptions.toml": entry("package.json", "unused", "a Rust tool")
+            + 'names = ["cargo"]\n',
+        },
+    )
+    monkeypatch.setenv("KNIP_TEXT", HINTS)
+    verdict = ran(context(tools), "unused-tests", FrozenList())
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert finding.rule == "stale-exception"
+    assert "unused name `cargo` matches no finding" in finding.message
+
+
+def test_lint_reports_the_layer_imports_the_import_config_finds(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "package.json": json.dumps({"workspaces": ["packages/*"]}),
+            "packages/core/package.json": json.dumps({
+                "name": "core",
+                "standards": {"layer": "core"},
+            }),
+            "packages/core/src/a.ts": "",
+        },
+    )
+    restricted = Finding(
+        "eslint(no-restricted-imports)",
+        "'node:fs' import is restricted from being used.",
+        "packages/core/src/a.ts",
+        1,
+    )
+    monkeypatch.setenv(
+        "OXLINT_IMPORTS",
+        json.dumps({
+            "diagnostics": [
+                {
+                    "message": restricted.message,
+                    "code": restricted.rule,
+                    "severity": "error",
+                    "filename": restricted.path,
+                    "labels": [{"span": {"line": 1, "column": 1}}],
+                }
+            ]
+        }),
+    )
+    monkeypatch.setenv("OXLINT_IMPORTS_STATUS", "1")
+    verdict = ran(context(tools), "lint", FrozenList())
+    assert verdict == Verdict("failed", findings=FrozenList((restricted,)))
+    main, imports = (call for call in calls(tools) if " --format=json " in call)
+    assert main.endswith(" --format=json packages/core/src/a.ts")
+    assert imports.endswith(
+        " --format=json --no-error-on-unmatched-pattern packages/core/src/a.ts"
+    )
+
+
+def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "src/a.ts": "",
+            "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise"),
+        },
+    )
+    monkeypatch.setenv("FILES", "src/a.ts\n")
+    monkeypatch.setenv(
+        "OXLINT_AUDIT",
+        json.dumps({
+            "diagnostics": [
+                {
+                    "message": "Unexpected use of '&'.",
+                    "code": "eslint(no-bitwise)",
+                    "severity": "error",
+                    "filename": "src/a.ts",
+                    "labels": [{"span": {"line": 1, "column": 1}}],
+                }
+            ]
+        }),
+    )
+    monkeypatch.setenv("OXLINT_AUDIT_STATUS", "1")
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    monkeypatch.setenv("OXLINT_AUDIT_STATUS", "2")
+    assert ran(context(tools), "lint", FrozenList()).status == "failed"
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
+    tools: Path, *, kept: bool
+) -> None:
+    write(
+        tools,
+        {"src/a.ts": "", **({OXLINT_NAME: OXLINT_CONFIG} if kept else {})},
+    )
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
+    project = (tools / OXLINT_NAME).resolve().as_uri()
+    assert (project in generated.read_text(encoding="utf-8")) is kept
