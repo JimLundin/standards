@@ -188,7 +188,10 @@ oxlint_type_aware() {
 		return
 	fi
 
-	local launcher=$run/tsgolint included= resolved=
+	local included= resolved= venv
+	venv=$home/checks/.venv-$(uname -s | cut -d_ -f1)
+	local launcher=$venv/bin/checks-tsgolint
+	[ -e "$launcher" ] || launcher=$venv/Scripts/checks-tsgolint.exe
 	if ! unit_source_available; then
 		included=$logs/compiler-files.txt
 		resolved=$logs/compiler-resolved.json
@@ -202,23 +205,8 @@ oxlint_type_aware() {
 		included=$(native "$included")
 		resolved=$(native "$resolved")
 	fi
-	if [[ $tsgolint == *.exe ]]; then
-		launcher+=.cmd
-		cat >"$launcher" <<'CMD'
-@uv run --frozen -q --project "%STANDARDS_CHECKS_PROJECT%" python -I -m checks tsgolint-run "%STANDARDS_TSGOLINT%" "%STANDARDS_MERGED_TSCONFIG%" tsconfig.json %*
-CMD
-	else
-		cat >"$launcher" <<'BASH'
-#!/usr/bin/env bash
-exec uv run --frozen -q --project "$STANDARDS_CHECKS_PROJECT" python -I -m checks \
-	tsgolint-run "$STANDARDS_TSGOLINT" "$STANDARDS_MERGED_TSCONFIG" tsconfig.json "$@"
-BASH
-		chmod +x "$launcher" || return 1
-	fi
 
-	UV_PROJECT_ENVIRONMENT=$(native "$home/checks/.venv-$(uname -s | cut -d_ -f1)") \
-		STANDARDS_CHECKS_PROJECT=$(native "$home/checks") \
-		STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
+	STANDARDS_MERGED_TSCONFIG=$(native "$logs/tsconfig.json") \
 		STANDARDS_COMPILER_FILES=$included STANDARDS_COMPILER_RESOLVED=$resolved \
 		STANDARDS_TSGOLINT=$tsgolint OXLINT_TSGOLINT_PATH=$(native "$launcher") "$command" "$@"
 }

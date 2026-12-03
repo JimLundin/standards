@@ -1,5 +1,5 @@
 import hashlib
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from pathlib import Path
@@ -16,7 +16,7 @@ from checks.plan.tools import Tool
 from checks.rules.docs import doc_links, glossary
 from checks.rules.repository import policy, script_mode, tool_config, workflows
 from checks.rules.repository.script_mode import Modes
-from checks.runtime.git import blob_name, scripts, tracks_modes
+from checks.runtime.git import blob_name, scripts, tracks_modes, worktree
 from checks.runtime.process import NOT_STARTED, captured
 from checks.runtime.runner import log_of
 lazy from checks.base.git_index import Entry, Snapshot
@@ -47,6 +47,9 @@ DOCS = FrozenOrderedDict[str, tuple[Prepare, Rule]]({
     "doc-links": (doc_links.request, doc_links.run),
     "glossary": (glossary.request, glossary.run),
 })
+CHANGED = "measurement inputs changed since the check began"
+RERUN = "rerun the check"
+MEASURED = Verdict("failed", CHANGED, RERUN)
 UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
@@ -369,3 +372,64 @@ def volume(extensions: str) -> Unit:
         ),
         tools=FrozenList(("SCC",)),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Trees:
+    project: str | None
+    standards: str | None
+
+
+def logged_text(path: str) -> str:
+    found = Path(path)
+    return (
+        found.read_bytes().decode(errors="replace") if found.is_file() else ""
+    )
+
+
+def tree(directory: str) -> str | None:
+    taken = worktree(directory)
+    return taken.tree if taken else None
+
+
+def trees(context: Context) -> Trees:
+    return Trees(tree(context.project), tree(context.standards))
+
+
+def began(context: Context) -> Trees | None:
+    return trees(context) if context.snapshot else None
+
+
+def drifted(context: Context, since: Trees | None) -> bool:
+    taken = context.snapshot
+    return (
+        taken is not None and since is not None and since.project != taken.tree
+    )
+
+
+def moved(context: Context, since: Trees | None) -> bool:
+    return since is not None and trees(context) != since
+
+
+def changed(context: Context, check: str) -> Verdict:
+    with Path(log_of(context, check)).open("ab") as log:
+        _ = log.write(f"error: {CHANGED}; {RERUN}\n".encode())
+    return MEASURED
+
+
+def named(since: Trees) -> FrozenList[str]:
+    return FrozenList((str(since.project), str(since.standards)))
+
+
+def stamp(status: int, since: Trees) -> str:
+    return "".join(f"{line}\n" for line in (str(status), *named(since)))
+
+
+def cached(stamped: Path, since: Trees | None) -> int | None:
+    if since is None or not stamped.is_file():
+        return None
+    match logged_text(str(stamped)).splitlines():
+        case [status, *measured] if FrozenList(measured) == named(since):
+            return int(status)
+        case _:
+            return None

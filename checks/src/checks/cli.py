@@ -150,7 +150,7 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
         )
         outcome = overlay(config, original, scope, inputs)
     except DecodeError as error:
-        _ = sys.stderr.write(f"tsgolint-run: {error}\n")
+        _ = sys.stderr.write(f"{typescript.TSGOLINT}: {error}\n")
         return 1
     for payload in outcome.lines:
         if status := process.pipe(payload.encode(), *command):
@@ -314,8 +314,29 @@ def typescript_tools(*, install: bool) -> int:
     return 0
 
 
+def launched(flags: Sequence[str]) -> int:
+    binary = os.environ.get(typescript.TSGOLINT_BINARY)
+    config = os.environ.get(typescript.MERGED_COMPILER)
+    if not binary or not config:
+        needed = (
+            f"{typescript.TSGOLINT_BINARY} and {typescript.MERGED_COMPILER}"
+        )
+        _ = sys.stderr.write(
+            f"{typescript.TSGOLINT}: run it through the TypeScript gate's lint, which sets {needed}\n"
+        )
+        return 2
+    return tsgolint(config, typescript.COMPILER, (binary, *flags))
+
+
 def main() -> int:
-    arguments = FrozenList(sys.argv[1:])
+    program, *given = sys.argv
+    arguments = FrozenList(given)
+    if Path(program).stem == typescript.TSGOLINT:
+        return launched(arguments)
+    return commanded(arguments)
+
+
+def commanded(arguments: FrozenList[str]) -> int:
     match tuple(arguments):
         case ("gate", *rest):
             return gate(rest)
@@ -323,8 +344,6 @@ def main() -> int:
             return project_shell(kind, path, target)
         case ("shell-fields", "paths", path):
             return shell_paths(path)
-        case ("tsgolint-run", binary, config, original, *flags):
-            return tsgolint(config, original, (binary, *flags))
         case ("typescript-tools", *flags) if flags in ([], ["--install"]):
             return typescript_tools(install=bool(flags))
         case _:

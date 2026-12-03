@@ -1,29 +1,42 @@
 import os
 import re
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.decoding import DecodeError, decode_json
+from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project
 from checks.base.package_json import MANIFEST as PACKAGE
-from checks.base.values import Finding, Inputs, required
+from checks.base.values import Finding, Inputs, Outcome, normalized, required
 from checks.gates.shared import (
     SCC,
+    Prepare,
+    Rule,
+    began,
+    cached,
+    changed,
     checked_policy,
     docs,
+    drifted,
     duplication,
     files,
+    gathered,
     listed,
     mode,
+    moved,
     read,
     ruled,
+    stamp,
+    told,
+    undecoded,
     volume,
     workflow,
 )
@@ -31,8 +44,17 @@ from checks.plan import units
 from checks.plan.declaration import Unit, Verdict
 from checks.plan.tools import Tool
 from checks.rules.repository.policy import oxlint_validate
-from checks.rules.repository.tool_config import oxlint_config, with_named
-from checks.rules.typescript import typescript_format
+from checks.rules.repository.tool_config import (
+    exceptions_only,
+    oxlint_config,
+    oxlint_request,
+    with_named,
+)
+from checks.rules.typescript import (
+    typescript_format,
+    typescript_layers,
+    typescript_stale,
+)
 from checks.rules.typescript.tsgolint import merged
 from checks.runtime.cache import cache_root
 from checks.runtime.process import (
@@ -44,10 +66,12 @@ from checks.runtime.process import (
     located,
     printed,
     removed,
+    script,
 )
 from checks.runtime.runner import log_of
 lazy from checks.base.git_index import File
 lazy from checks.base.sides import Language
+lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 
@@ -85,6 +109,35 @@ OXLINT = "oxlint.config.ts"
 OXFMT_CONFIG = ".oxfmtrc.json"
 NO_NODE = Verdict("skipped", "node not installed", "install Node")
 UNFORMATTED = re.compile(r"(?P<path>\S.*) \(\d[^)]*\)")
+SCRIPTS = FrozenList((
+    "*.ts",
+    "*.tsx",
+    "*.mts",
+    "*.cts",
+    "*.js",
+    "*.mjs",
+    "*.cjs",
+    "*.jsx",
+))
+LINT_TOOLS = FrozenList((
+    "OXLINT",
+    "OXLINT_TSGOLINT",
+    "CLOUDFLARE_OXLINT_CONFIG",
+    "TYPESCRIPT",
+    "EFFECT_TSGO",
+))
+TSGOLINT = "checks-tsgolint"
+TSGOLINT_BINARY = "STANDARDS_TSGOLINT"
+MERGED_COMPILER = "STANDARDS_MERGED_TSCONFIG"
+COMPILER_FILES = "STANDARDS_COMPILER_FILES"
+COMPILER_RESOLVED = "STANDARDS_COMPILER_RESOLVED"
+TSGOLINT_PATH = "OXLINT_TSGOLINT_PATH"
+RESOLVE_TSGOLINT = (
+    "require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}"
+    '/tsgolint${process.platform === "win32" ? ".exe" : ""}`)'
+)
+MEASURE = "measure.jsonl"
+STALE = re.compile(r"exceptions\.toml \((?P<entry>.+?)\): (?P<message>.*)")
 COMPILED = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
@@ -99,6 +152,27 @@ class ToolsLock(TypedDict):
     packages: Mapping[str, LockedPackage]
 
 
+class OxlintSpan(TypedDict):
+    line: int
+    column: int
+
+
+class OxlintLabel(TypedDict):
+    span: OxlintSpan
+
+
+class OxlintDiagnostic(TypedDict):
+    message: str
+    code: NotRequired[str]
+    severity: str
+    filename: str
+    labels: NotRequired[Sequence[OxlintLabel]]
+
+
+class OxlintReport(TypedDict):
+    diagnostics: Sequence[OxlintDiagnostic]
+
+
 def manifest(package: str) -> str:
     return f"require('./node_modules/{package}/package.json')"
 
@@ -107,8 +181,12 @@ def installed(pin: str, script: str, install: str, tier: Tier) -> Tool:
     return Tool(pin, FrozenList(("node", "-p", script)), install, tier)
 
 
-def tools(standards: str) -> FrozenList[Tool]:
+def measure_install(standards: str) -> str:
     measure = f"{standards}/typescript/measure"
+    return f"npm ci --prefix {measure} && npm install -g {measure}"
+
+
+def tools(standards: str) -> FrozenList[Tool]:
     return FrozenList((
         Tool(
             "NODE",
@@ -118,7 +196,7 @@ def tools(standards: str) -> FrozenList[Tool]:
         Tool(
             "TS_MEASURE",
             FrozenList(("typescript-measure", "--version")),
-            f"npm ci --prefix {measure} && npm install -g {measure}",
+            measure_install(standards),
         ),
         installed(
             "VITEST",
@@ -420,23 +498,22 @@ def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
     )
 
 
+def effect_tsgo(context: Context, tools: Path) -> FrozenList[str]:
+    return FrozenList((
+        "node",
+        (tools / "node_modules/@effect/tsgo/dist/effect-tsgo.cjs").as_posix(),
+        f"tsc@{required(context.pins, 'TYPESCRIPT')}",
+        "-p",
+        compiler_config(context).as_posix(),
+    ))
+
+
 def typed(context: Context, _: Sequence[str]) -> Verdict:
     tools = prepared_tools(context, "types")
     if isinstance(tools, Verdict):
         return tools
     status = into(
-        context,
-        "types",
-        "effect-tsgo.txt",
-        (
-            "node",
-            (
-                tools / "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"
-            ).as_posix(),
-            f"tsc@{required(context.pins, 'TYPESCRIPT')}",
-            "-p",
-            compiler_config(context).as_posix(),
-        ),
+        context, "types", "effect-tsgo.txt", effect_tsgo(context, tools)
     )
     if status == NOT_STARTED:
         return NO_NODE
@@ -481,6 +558,7 @@ class Oxlint:
     context: Context
     tools: Path
     run: Path
+    check: str
 
     def argv(self, virtual: str, source: str, *flags: str) -> FrozenList[str]:
         return FrozenList((
@@ -495,13 +573,30 @@ class Oxlint:
             *flags,
         ))
 
+    def prepared(self, generated: str, *flags: str) -> FrozenList[str]:
+        root = Path(self.context.project).resolve()
+        virtual = (root / f".standards-{self.run.name}.config.mjs").as_posix()
+        return self.argv(virtual, generated, f"--config={virtual}", *flags)
+
+    def reported(
+        self,
+        output: Path,
+        argv: Sequence[str],
+        env: Mapping[str, str] | None = None,
+    ) -> int:
+        log = log_of(self.context, self.check)
+        return captured(argv, self.context.project, str(output), log, env)
+
     def printed(self, output: Path, argv: Sequence[str]) -> int:
-        log = log_of(self.context, "exceptions")
-        status = captured(argv, self.context.project, str(output), log)
+        status = self.reported(output, argv)
         if status:
-            with Path(log).open("ab") as written:
-                _ = written.write(output.read_bytes())
+            shown(self.context, self.check, output)
         return status
+
+
+def shown(context: Context, check: str, output: Path) -> None:
+    with Path(log_of(context, check)).open("ab") as written:
+        _ = written.write(output.read_bytes())
 
 
 def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
@@ -520,15 +615,10 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
     for path, text in written.writes.items():
         _ = Path(path).write_bytes(text.encode())
     (generated,) = written.lines
-    root = Path(context.project).resolve()
-    virtual = (root / f".standards-{oxlint.run.name}.config.mjs").as_posix()
     project_config = logs / "oxlint.project.json"
     standard_config = logs / "oxlint.standard.json"
     status = oxlint.printed(
-        project_config,
-        oxlint.argv(
-            virtual, generated, f"--config={virtual}", "--print-config"
-        ),
+        project_config, oxlint.prepared(generated, "--print-config")
     ) or oxlint.printed(
         standard_config, oxlint.argv("", "", "--print-config", "-c", standard)
     )
@@ -569,7 +659,451 @@ def excepted(context: Context, _: Sequence[str]) -> Verdict:
     except OSError as error:
         return Verdict("failed", str(error))
     try:
-        return resolved(Oxlint(context, tools, run), paths)
+        return resolved(Oxlint(context, tools, run, "exceptions"), paths)
+    finally:
+        removed(str(run))
+
+
+def script_paths(context: Context) -> FrozenList[str]:
+    return FrozenList(
+        path
+        for path in project_paths(context)
+        if any(fnmatchcase(path, glob) for glob in SCRIPTS)
+    )
+
+
+def applied(
+    context: Context,
+    check: str,
+    rule: tuple[Prepare, Rule],
+    arguments: Sequence[str],
+) -> Outcome | Verdict:
+    prepare, run = rule
+    try:
+        inputs = gathered(
+            context.project,
+            partial(prepare, arguments),
+            Inputs(cwd=context.project),
+            FrozenOrderedSet[str](),
+        )
+        outcome = run(arguments, inputs)
+    except DecodeError as error:
+        return undecoded(context, check, error)
+    for path, text in outcome.writes.items():
+        target = Path(context.project, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _ = target.write_bytes(text.encode())
+    return outcome
+
+
+def layer_map(
+    context: Context, check: str, scripts: Sequence[str]
+) -> Path | Verdict:
+    layers = Path(context.logs, "layers.json")
+    if layers.is_file():
+        return layers
+    found = applied(
+        context,
+        check,
+        (typescript_layers.request, typescript_layers.run),
+        ("--code", *scripts),
+    )
+    if isinstance(found, Verdict):
+        return found
+    if found.status:
+        return told(context, check, found)
+    _ = layers.write_text(
+        "".join(f"{line}\n" for line in found.lines), encoding="utf-8"
+    )
+    return layers
+
+
+def remeasured(context: Context, layers: Path, since: Trees | None) -> int:
+    records = Path(context.logs, MEASURE)
+    stamped = Path(context.logs, f"{MEASURE}.status")
+    kept = cached(stamped, since)
+    if kept is not None:
+        return kept
+    status = captured(
+        ("typescript-measure", ".", layers.as_posix()),
+        context.project,
+        str(records),
+        f"{records}.stderr",
+    )
+    if since is not None:
+        _ = stamped.write_bytes(stamp(status, since).encode())
+    return status
+
+
+def measured(
+    context: Context, check: str, scripts: Sequence[str]
+) -> Path | Verdict:
+    since = began(context)
+    if drifted(context, since):
+        return changed(context, check)
+    layers = layer_map(context, check, scripts)
+    if isinstance(layers, Verdict):
+        return layers
+    records = Path(context.logs, MEASURE)
+    status = remeasured(context, layers, since)
+    shown(context, check, Path(f"{records}.stderr"))
+    if status == NOT_STARTED:
+        return Verdict(
+            "skipped",
+            "typescript-measure not installed",
+            measure_install(context.standards),
+        )
+    if status:
+        shown(context, check, records)
+        return Verdict("failed")
+    if moved(context, since):
+        return changed(context, check)
+    return records
+
+
+def ui_mounts(
+    context: Context, scripts: Sequence[str]
+) -> FrozenList[str] | Verdict:
+    ui = applied(
+        context,
+        "lint",
+        (typescript_layers.request, typescript_layers.run),
+        ("--code", "--ui", *scripts),
+    )
+    if isinstance(ui, Verdict):
+        return ui
+    if ui.status:
+        return told(context, "lint", ui)
+    if not ui.lines:
+        return FrozenList()
+    records = measured(context, "lint", scripts)
+    if isinstance(records, Verdict):
+        return records
+    return FrozenList((f"--mounts={records.as_posix()}",))
+
+
+def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str] | Verdict:
+    context = oxlint.context
+    compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
+    scope = FrozenOrderedDict({
+        COMPILER_FILES: Path(context.logs, "compiler-files.txt"),
+        COMPILER_RESOLVED: Path(context.logs, "compiler-resolved.json"),
+    })
+    for output, flag in zip(
+        scope.values(), ("--listFilesOnly", "--showConfig"), strict=True
+    ):
+        status = oxlint.reported(output, (*compiler, flag))
+        if status == NOT_STARTED:
+            return NO_NODE
+        if status:
+            shown(context, oxlint.check, output)
+            return Verdict("failed")
+    return FrozenOrderedDict(
+        (name, path.as_posix()) for name, path in scope.items()
+    )
+
+
+def type_aware(
+    oxlint: Oxlint, tsgolint: str
+) -> FrozenOrderedDict[str, str] | Verdict:
+    context = oxlint.context
+    environment = inherited()
+    if not Path(context.project, COMPILER).is_file():
+        return environment | FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
+    launcher = script(TSGOLINT)
+    if launcher is None:
+        return Verdict(
+            "skipped",
+            f"{TSGOLINT} not installed",
+            f"reinstall checks with uv sync --project {context.standards}/checks",
+        )
+    scope = compiler_scope(oxlint)
+    if isinstance(scope, Verdict):
+        return scope
+    return (
+        environment
+        | scope
+        | FrozenOrderedDict({
+            TSGOLINT_BINARY: tsgolint,
+            MERGED_COMPILER: compiler_config(context).as_posix(),
+            TSGOLINT_PATH: launcher,
+        })
+    )
+
+
+def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
+    output = Path(oxlint.context.logs, "tsgolint.path")
+    status = captured(
+        ("node", "-p", RESOLVE_TSGOLINT),
+        str(oxlint.tools),
+        str(output),
+        log_of(oxlint.context, oxlint.check),
+    )
+    if status == NOT_STARTED:
+        return NO_NODE
+    if status:
+        return Verdict("failed", f"tsgolint is not installed in {oxlint.tools}")
+    return output.read_text(encoding="utf-8").strip()
+
+
+def lint_configs(
+    context: Context, flags: Sequence[str]
+) -> FrozenList[str] | Verdict:
+    found = applied(context, "lint", (oxlint_request, oxlint_config), flags)
+    if isinstance(found, Verdict):
+        return found
+    if found.status:
+        return told(context, "lint", found)
+    return found.lines
+
+
+def line_of(label: OxlintLabel) -> int:
+    span = label.get("span")
+    return span.get("line")
+
+
+def oxlint_finding(diagnostic: OxlintDiagnostic) -> Finding:
+    labels = diagnostic.get("labels", ())
+    return Finding(
+        diagnostic.get("code") or "oxlint",
+        diagnostic.get("message"),
+        normalized(diagnostic.get("filename")),
+        next((line_of(label) for label in labels), None),
+    )
+
+
+def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
+    spans = FrozenList(
+        label.get("span") for label in diagnostic.get("labels", ())
+    )
+    place = "".join(
+        f":{span.get('line')}:{span.get('column')}" for span in spans[:1]
+    )
+    severity = diagnostic.get("severity").capitalize()
+    code = diagnostic.get("code") or "oxlint"
+    return (
+        f"{normalized(diagnostic.get('filename'))}{place}:"
+        f" {diagnostic.get('message')} [{severity}/{code}]"
+    )
+
+
+def oxlint_report(
+    oxlint: Oxlint,
+    name: str,
+    argv: Sequence[str],
+    env: Mapping[str, str] | None = None,
+) -> Outcome | Verdict:
+    output = Path(oxlint.context.logs, name)
+    status = oxlint.reported(output, argv, env)
+    if status == NOT_STARTED:
+        return NO_NODE
+    try:
+        diagnostics = decode_json(
+            output.read_bytes().decode(errors="replace"), OxlintReport
+        ).get("diagnostics")
+    except DecodeError:
+        shown(oxlint.context, oxlint.check, output)
+        return Verdict("failed")
+    return Outcome(
+        FrozenList(oxlint_line(item) for item in diagnostics),
+        status,
+        findings=FrozenList(oxlint_finding(item) for item in diagnostics),
+    )
+
+
+def audit_report(
+    oxlint: Oxlint,
+    names: tuple[str, str],
+    config: str,
+    scripts: Sequence[str],
+    env: Mapping[str, str] | None = None,
+) -> FrozenList[str] | Verdict:
+    report, scope = (Path(oxlint.context.logs, name) for name in names)
+    unmatched = "--no-error-on-unmatched-pattern"
+    if oxlint.reported(
+        scope, oxlint.prepared(config, "--debug=files", unmatched, *scripts)
+    ):
+        return Verdict("failed")
+    status = oxlint.reported(
+        report,
+        oxlint.prepared(config, "--format=json", unmatched, *scripts),
+        env,
+    )
+    if status > 1:
+        shown(oxlint.context, oxlint.check, report)
+        return Verdict("failed")
+    return FrozenList((report.as_posix(), scope.as_posix()))
+
+
+def untyped_rules(oxlint: Oxlint, config: str) -> FrozenList[str] | Verdict:
+    rules = Path(oxlint.context.logs, "oxlint-rules.json")
+    if oxlint.printed(
+        rules, oxlint.prepared(config, "--rules", "--format=json")
+    ):
+        return Verdict("failed")
+    return FrozenList((f"--untyped-rules={rules.as_posix()}",))
+
+
+def audited(
+    oxlint: Oxlint,
+    flags: Sequence[str],
+    scripts: Sequence[str],
+    env: Mapping[str, str],
+) -> Outcome | Verdict:
+    context = oxlint.context
+    globs = applied(
+        context, "lint", (exceptions_only, typescript_stale.globs), ("lint",)
+    )
+    if isinstance(globs, Verdict):
+        return globs
+    if globs.status:
+        return told(context, "lint", globs)
+    if not globs.lines:
+        return Outcome()
+    configs = lint_configs(context, ("--audit", *flags))
+    if isinstance(configs, Verdict):
+        return configs
+    main, *imports = configs
+    reports = (
+        audit_report(
+            oxlint,
+            ("oxlint-audit.json", "oxlint-audit-files"),
+            main,
+            scripts,
+            env,
+        ),
+        *(
+            audit_report(
+                oxlint,
+                ("oxlint-audit-imports.json", "oxlint-audit-import-files"),
+                config,
+                scripts,
+            )
+            for config in imports[:1]
+        ),
+        untyped_rules(oxlint, main) if "--untyped" in flags else FrozenList(),
+    )
+    failed = next((part for part in reports if isinstance(part, Verdict)), None)
+    if failed is not None:
+        return failed
+    arguments = FrozenList(
+        argument
+        for part in reports
+        if isinstance(part, FrozenList)
+        for argument in part
+    )
+    return applied(
+        context,
+        "lint",
+        (typescript_stale.lint_request, typescript_stale.lint),
+        (*arguments, *(f"--file={path}" for path in scripts)),
+    )
+
+
+def stale_findings(lines: Sequence[str]) -> FrozenList[Finding]:
+    return FrozenList(
+        Finding(
+            "stale-exception",
+            f"({found['entry']}) {found['message']}",
+            EXCEPTIONS,
+        )
+        for line in lines
+        if (found := STALE.fullmatch(line))
+    )
+
+
+def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
+    context = oxlint.context
+    tsgolint = tsgolint_binary(oxlint)
+    if isinstance(tsgolint, Verdict):
+        return tsgolint
+    typed = Path(context.project, COMPILER).is_file()
+    mounts = ui_mounts(context, scripts) if typed else FrozenList[str]()
+    if isinstance(mounts, Verdict):
+        return mounts
+    kept = not own(context) and Path(context.project, OXLINT).exists()
+    config = Path(context.project) / OXLINT if kept else oxlint.run / OXLINT
+    flags = FrozenList((
+        *(() if typed else ("--untyped",)),
+        *mounts,
+        f"--standard={(oxlint.run / OXLINT).as_posix()}",
+        config.as_posix(),
+        *scripts,
+    ))
+    configs = lint_configs(context, flags)
+    if isinstance(configs, Verdict):
+        return configs
+    env = type_aware(oxlint, tsgolint)
+    if isinstance(env, Verdict):
+        return env
+    main, *imports = configs
+    parts = (
+        oxlint_report(
+            oxlint,
+            "oxlint.json",
+            oxlint.prepared(main, "--format=json", *scripts),
+            env,
+        ),
+        *(
+            oxlint_report(
+                oxlint,
+                "oxlint-imports.json",
+                oxlint.prepared(
+                    config,
+                    "--format=json",
+                    "--no-error-on-unmatched-pattern",
+                    *scripts,
+                ),
+            )
+            for config in imports[:1]
+        ),
+        audited(oxlint, flags, scripts, env),
+    )
+    return lint_verdict(context, parts)
+
+
+def lint_verdict(
+    context: Context, parts: Sequence[Outcome | Verdict]
+) -> Verdict:
+    verdicts = FrozenList(part for part in parts if isinstance(part, Verdict))
+    skipped = next(
+        (part for part in verdicts if part.status == "skipped"), None
+    )
+    if skipped is not None:
+        return skipped
+    outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
+    lines = FrozenList(line for part in outcomes for line in part.lines)
+    combined = told(
+        context,
+        "lint",
+        Outcome(
+            lines,
+            max((part.status for part in outcomes), default=0),
+            findings=FrozenList(
+                finding for part in outcomes for finding in part.findings
+            )
+            + stale_findings(lines),
+        ),
+    )
+    failed = next(iter(verdicts), None)
+    if failed is not None:
+        return replace(failed, findings=combined.findings)
+    return combined
+
+
+def linted(context: Context, _: Sequence[str]) -> Verdict:
+    scripts = script_paths(context)
+    if not scripts:
+        return Verdict("passed")
+    tools = prepared_tools(context, "lint")
+    if isinstance(tools, Verdict):
+        return tools
+    try:
+        run = oxlint_folder(context, tools)
+    except OSError as error:
+        return Verdict("failed", str(error))
+    try:
+        return lint_run(Oxlint(context, tools, run, "lint"), scripts)
     finally:
         removed(str(run))
 
@@ -620,6 +1154,7 @@ def units_of(context: Context) -> FrozenList[Unit]:
         docs("glossary", context),
         mode(context),
         format_unit(context),
+        Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
         *types(context),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),

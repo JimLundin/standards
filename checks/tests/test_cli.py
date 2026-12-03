@@ -2,11 +2,14 @@ import io
 import json
 import runpy
 import sys
+from dataclasses import dataclass
+lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict
 
+from checks.base.decoding import JsonValue, decode_json
 from checks.base.values import Inputs, Request
 from checks.cli import gather, main, read
 from checks.commands import TOOLS, request, run
@@ -356,3 +359,77 @@ def test_main_reports_invalid_workflow_data_without_input(
     assert out.startswith("workflows: Invalid JSON for ActionlintError")
     assert "unpublished value" not in out
     assert not capsysbinary.readouterr().err
+
+
+@dataclass(frozen=True, slots=True)
+class Sent:
+    source_overrides: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class Extending:
+    extends: Sequence[str]
+
+
+def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    received = project / "received.json"
+    binary = project / "tsgolint"
+    _ = binary.write_text(
+        f'#!/bin/sh\ncat >"{received}"\necho "$*" >"{project}/arguments"\n'
+    )
+    binary.chmod(0o755)
+    root = project.as_posix()
+    merged = project / "merged.json"
+    _ = merged.write_text(
+        json.dumps({
+            "extends": [
+                f"{root}/tsconfig.json",
+                "/standard/tsconfig.base.json",
+            ],
+            "compilerOptions": {"typeRoots": [f"{root}/node_modules/@types"]},
+        })
+    )
+    _ = (project / "tsconfig.json").write_text('{"include": ["src"]}\n')
+    monkeypatch.setenv("STANDARDS_TSGOLINT", str(binary))
+    monkeypatch.setenv("STANDARDS_MERGED_TSCONFIG", str(merged))
+    monkeypatch.delenv("STANDARDS_COMPILER_FILES", raising=False)
+    monkeypatch.delenv("STANDARDS_COMPILER_RESOLVED", raising=False)
+    payload: JsonValue = {
+        "version": 2,
+        "configs": [],
+        "source_overrides": None,
+        "report_syntactic": True,
+        "report_semantic": True,
+    }
+    monkeypatch.setattr(
+        sys, "argv", [f"{root}/bin/checks-tsgolint", "headless"]
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert main() == 0
+    assert not capsysbinary.readouterr().out
+    assert (project / "arguments").read_text() == "headless\n"
+    sent = decode_json(received.read_text(), Sent)
+    original = f"{root}/tsconfig.standards-original.json"
+    overrides = sent.source_overrides
+    assert overrides.get(original) == '{"include": ["src"]}\n'
+    redirected = decode_json(
+        overrides.get(f"{root}/tsconfig.json", ""), Extending
+    )
+    assert redirected.extends == [original, "/standard/tsconfig.base.json"]
+
+
+def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("STANDARDS_TSGOLINT", raising=False)
+    monkeypatch.setattr(
+        sys, "argv", [(project / "checks-tsgolint.exe").as_posix(), "headless"]
+    )
+    assert main() == 2
+    assert "STANDARDS_TSGOLINT" in capsys.readouterr().err

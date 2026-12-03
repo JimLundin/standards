@@ -10,12 +10,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-lazy from collections.abc import Mapping
+lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pytest
 from ordered import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -35,6 +36,11 @@ COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 OUTCOMES = FrozenOrderedSet(("ok", "flaky", "skip", "FAIL"))
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 LOGS = re.compile(r"^tier: \w+, logs: (.+)$")
+# Oxlint's unix format, and the stale exceptions typescript-lint-stale prints.
+UNIX = re.compile(
+    r"(?P<path>[^:\s][^:]*):(?P<line>\d+):\d+: .* \[(?:Error|Warning)(?:/(?P<rule>[^\]]+))?\]"
+)
+STALE = re.compile(r"exceptions\.toml \(.+?\): .*")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -85,7 +91,47 @@ class Fixtures:
 
     def run(self, tier: str, project: Path, *flags: str) -> Checked:
         done = self.done(tier, project, *flags)
-        return checked(done.returncode, done.stdout)
+        found = checked(done.returncode, done.stdout)
+        if "lint" in found.units:
+            assert_same_lint(
+                required(found.units, "lint"), self.linted(project)
+            )
+        return found
+
+    def linted(self, project: Path) -> Linted:
+        """Lints the project through the Python gate, at commit, whose lint
+        is the lint of every tier."""
+        done = subprocess.run(
+            (
+                sys.executable,
+                "-m",
+                "checks",
+                "gate",
+                "typescript",
+                "commit",
+                "--checks=lint",
+                "--no-cache",
+                str(project),
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "STANDARDS_CACHE": str(self.root / "cache")},
+        )
+        (unit,) = (
+            record
+            for line in done.stdout.splitlines()
+            if line.endswith('"record":"unit"}')
+            and (record := decode_json(line, LintRecord)).unit == "lint"
+        )
+        return Linted(
+            unit.status,
+            problems(
+                Problem(finding.path or "", finding.line or 0, finding.rule)
+                for finding in unit.findings
+            ),
+            Path(unit.log).read_text(encoding="utf-8", errors="replace"),
+        )
 
     def done(
         self, tier: str, project: Path, *flags: str
@@ -124,6 +170,77 @@ class Fixtures:
             copy_function=os.link,
         )
         return project
+
+
+@dataclass(frozen=True, slots=True)
+class LintFinding:
+    rule: str
+    path: str | None
+    line: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class LintRecord:
+    unit: str
+    status: str
+    log: str
+    findings: Sequence[LintFinding] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Problem:
+    path: str
+    line: int
+    rule: str
+
+
+@dataclass(frozen=True, slots=True)
+class Linted:
+    status: str
+    problems: FrozenList[Problem]
+    log: str
+
+
+def problems(found: Iterable[Problem]) -> FrozenList[Problem]:
+    return FrozenList(
+        sorted(
+            found,
+            key=lambda problem: (problem.path, problem.line, problem.rule),
+        )
+    )
+
+
+def bash_problem(line: str) -> Problem | None:
+    if found := UNIX.fullmatch(line):
+        path, number, rule = found.group("path", "line", "rule")
+        return Problem(path, int(number), rule or "oxlint")
+    if STALE.fullmatch(line):
+        return Problem("exceptions.toml", 0, "stale-exception")
+    return None
+
+
+def bash_problems(findings: str) -> FrozenList[Problem]:
+    return problems(
+        found
+        for line in findings.splitlines()
+        if (found := bash_problem(line)) is not None
+    )
+
+
+def assert_same_lint(bash: Verdict, python: Linted) -> None:
+    """Both gates' lint finds the same problems on a tree: the bash gate's
+    from its log, the Python gate's from its findings."""
+    if bash.summary.startswith("passed (recorded)"):
+        assert python.status == "passed", python
+        return
+    assert (bash.outcome, python.status) in {
+        ("ok", "passed"),
+        ("FAIL", "failed"),
+    }, (bash, python)
+    assert bash_problems(bash.findings) == python.problems, (
+        bash.findings,
+        python.log,
+    )
 
 
 def lay(source: Path, target: Path) -> None:

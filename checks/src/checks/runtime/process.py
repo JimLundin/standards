@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
@@ -29,6 +30,10 @@ def pipe(payload: bytes, *arguments: str) -> int:
 
 def located(program: str, environment: Mapping[str, str]) -> str | None:
     return shutil.which(program, path=environment.get("PATH"))
+
+
+def script(name: str) -> str | None:
+    return located(name, {"PATH": str(Path(sys.executable).parent)})
 
 
 def present(program: str, environment: Mapping[str, str]) -> bool:

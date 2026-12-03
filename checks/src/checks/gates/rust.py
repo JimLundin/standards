@@ -15,17 +15,25 @@ from checks.base.exceptions import EXCEPTIONS, FLAKY, exceptions_in
 from checks.base.git_index import project
 from checks.base.values import Finding, Inputs, required
 from checks.gates.shared import (
+    MEASURED,
     SCC,
     Prepare,
     Rule,
+    began,
+    cached,
+    changed,
     docs,
+    drifted,
     duplication,
     exceptions,
     files,
+    logged_text,
     mode,
+    moved,
     read,
     ruled,
     sha256,
+    stamp,
     undecoded,
     volume,
     workflow,
@@ -55,7 +63,6 @@ from checks.rules.rust.rust_test_evidence import (
     mutation_run,
 )
 from checks.runtime.cache import cache_root
-from checks.runtime.git import worktree
 from checks.runtime.markup import XmlElement, decode_xml
 from checks.runtime.process import (
     NOT_STARTED,
@@ -68,6 +75,7 @@ from checks.runtime.process import (
 )
 from checks.runtime.runner import log_of
 lazy from checks.base.sides import Language
+lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 lazy from checks.rules.rust.cargo import Diagnostic
@@ -111,9 +119,6 @@ PENDING = "shell-files-pending.json"
 NO_DECIDER = Verdict(
     "skipped", f"{DECIDER} not installed", f"install {DECIDER}"
 )
-CHANGED = "measurement inputs changed since the check began"
-RERUN = "rerun the check"
-MEASURED = Verdict("failed", CHANGED, RERUN)
 NEXTEST = "nextest"
 PROPTEST = "PROPTEST_CASES"
 LIBRARY = "lib.rs"
@@ -141,12 +146,6 @@ MISSING_TOOLS = FrozenOrderedDict({
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 MUTATED = FrozenOrderedSet((0, 2, 3))
 MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
-
-
-@dataclass(frozen=True, slots=True)
-class Trees:
-    project: str | None
-    standards: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,13 +415,6 @@ def clippy_findings(
     )
 
 
-def logged_text(path: str) -> str:
-    found = Path(path)
-    return (
-        found.read_bytes().decode(errors="replace") if found.is_file() else ""
-    )
-
-
 def credited(
     context: Context, check: str, selected: Sequence[str]
 ) -> FrozenList[str]:
@@ -614,54 +606,6 @@ def apis(
         Inputs(cwd=context.project),
     )
     return outcome_of(context, "api", checked, selected, completed=completed)
-
-
-def tree(directory: str) -> str | None:
-    taken = worktree(directory)
-    return taken.tree if taken else None
-
-
-def trees(context: Context) -> Trees:
-    return Trees(tree(context.project), tree(context.standards))
-
-
-def began(context: Context) -> Trees | None:
-    return trees(context) if context.snapshot else None
-
-
-def drifted(context: Context, since: Trees | None) -> bool:
-    taken = context.snapshot
-    return (
-        taken is not None and since is not None and since.project != taken.tree
-    )
-
-
-def moved(context: Context, since: Trees | None) -> bool:
-    return since is not None and trees(context) != since
-
-
-def changed(context: Context, check: str) -> Verdict:
-    with Path(log_of(context, check)).open("ab") as log:
-        _ = log.write(f"error: {CHANGED}; {RERUN}\n".encode())
-    return MEASURED
-
-
-def named(since: Trees) -> FrozenList[str]:
-    return FrozenList((str(since.project), str(since.standards)))
-
-
-def stamp(status: int, since: Trees) -> str:
-    return "".join(f"{line}\n" for line in (str(status), *named(since)))
-
-
-def cached(stamped: Path, since: Trees | None) -> int | None:
-    if since is None or not stamped.is_file():
-        return None
-    match logged_text(str(stamped)).splitlines():
-        case [status, *measured] if FrozenList(measured) == named(since):
-            return int(status)
-        case _:
-            return None
 
 
 def remeasured(context: Context, since: Trees | None) -> int:

@@ -2313,6 +2313,7 @@ TYPESCRIPT_UNITS = FrozenOrderedSet((
     "glossary",
     "mode",
     "format",
+    "lint",
     "types",
     "duplication",
     "volume",
@@ -2405,6 +2406,7 @@ def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         ("glossary", "."),
         ("mode", "."),
         *scopes,
+        ("lint", "."),
         *((("types", "."),) if part != "typescript" else ()),
     )
     _ = same_plans(project)
@@ -2423,13 +2425,15 @@ def test_the_typescript_gate_keys_and_verifies_a_part_as_the_bash_gate_does(
         (
             (key, f"typescript {check} {scope}")
             for (check, scope), key in keys.items()
-            if check in {"exceptions", "format", "types"}
+            if check in {"exceptions", "format", "lint", "types"}
         ),
     )
     _, missing = same_plans(project)
     assert missing == []
     checked = (
-        "--checks=format,types" if part != "typescript" else "--checks=format"
+        "--checks=format,lint,types"
+        if part != "typescript"
+        else "--checks=format,lint"
     )
     bash, python = (
         gate(project, checked, "--verify-plan", language="typescript")

@@ -13,6 +13,7 @@ from checks.cli import GATES
 from checks.gates.typescript import (
     GATE,
     NO_NODE,
+    TSGOLINT,
     format_inputs,
     generated_key,
     project_paths,
@@ -22,7 +23,8 @@ from checks.gates.typescript import (
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
 from checks.runtime.git import worktree
-from tests.helpers import STANDARDS, assert_names_the_fix
+from checks.runtime.process import script
+from tests.helpers import STANDARDS, assert_names_the_fix, entry
 from tests.test_shared import repository, write
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
@@ -33,6 +35,14 @@ NODE = """\
 printf '%s\\n' "$*" >>"$CALLS"
 case "$*" in
 *--version*) echo v0.0.0 ;;
+*require.resolve*) echo /tools/tsgolint ;;
+*--debug=files*) printf '%s' "$FILES" ;;
+*--rules*) printf '[]' ;;
+*oxlint.config.mjs*--format=json*)
+	printf '%s\\n' "${OXLINT_TSGOLINT_PATH:-} ${STANDARDS_TSGOLINT:-}" >>"$CALLS.env"
+	printf '%s' "$OXLINT"
+	exit "${OXLINT_STATUS:-0}" ;;
+*--format=json*) printf '{"diagnostics": []}' ;;
 *oxfmt*) printf '%s' "$OXFMT"; exit "${OXFMT_STATUS:-0}" ;;
 *effect-tsgo*) printf '%s' "$TSGO"; exit "${TSGO_STATUS:-0}" ;;
 *--print-config*) printf '%s' "$PRINTED"; exit "${PRINT_STATUS:-0}" ;;
@@ -45,6 +55,7 @@ ORDER = (
     "glossary",
     "mode",
     "format",
+    "lint",
     "types",
     "duplication",
     "volume",
@@ -69,6 +80,25 @@ src/y.ts(3,7): warning TS377136: `effect/Path#Path` is an unstable API.
 src/y.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
 error TS5083: Cannot read file 'missing.json'.
 """
+CLEAN = '{"diagnostics": []}'
+LINTED = json.dumps({
+    "diagnostics": [
+        {
+            "message": "Unexpected use of '&'.",
+            "code": "eslint(no-bitwise)",
+            "severity": "error",
+            "filename": "./src/masked.ts",
+            "labels": [
+                {"span": {"offset": 9, "length": 1, "line": 2, "column": 7}}
+            ],
+        },
+        {
+            "message": "Parse error",
+            "severity": "warning",
+            "filename": "src/broken.ts",
+        },
+    ]
+})
 OXLINT_CONFIG = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
@@ -89,8 +119,9 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
     monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
-    for name in ("OXFMT", "TSGO", "PRINTED"):
+    for name in ("OXFMT", "TSGO", "PRINTED", "FILES"):
         monkeypatch.setenv(name, "")
+    monkeypatch.setenv("OXLINT", CLEAN)
     tools_folder(str(STANDARDS)).mkdir(parents=True)
     return root
 
@@ -139,6 +170,13 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     assert tools == {
         "workflows": ("ACTIONLINT", "SHELLCHECK"),
         "format": ("OXFMT",),
+        "lint": (
+            "OXLINT",
+            "OXLINT_TSGOLINT",
+            "CLOUDFLARE_OXLINT_CONFIG",
+            "TYPESCRIPT",
+            "EFFECT_TSGO",
+        ),
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
         "volume": ("SCC",),
     }
@@ -267,7 +305,7 @@ def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
         },
     )
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    for check in ("exceptions", "format", "types"):
+    for check in ("exceptions", "format", "lint", "types"):
         verdict = ran(context(tools), check, FrozenList())
         assert verdict == NO_NODE
     assert NO_NODE.reason
@@ -416,3 +454,139 @@ def test_generated_inputs_that_cannot_be_fingerprinted_give_no_key(
     assert generated_key(str(root), "linked") is None
     (root / "gen/b.ts").symlink_to(root / "gen/a.ts")
     assert generated_key(str(root), "gen") is None
+
+
+def lint_env(project: Path) -> FrozenList[str]:
+    found = project.parent / "calls.env"
+    return FrozenList(found.read_text(encoding="utf-8").splitlines())
+
+
+def test_lint_passes_a_project_without_scripts_without_node(
+    tools: Path,
+) -> None:
+    write(tools, {"README.md": "# Read me\n"})
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    assert not calls(tools)
+
+
+def test_lint_reports_the_problems_in_oxlint_json(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"src/masked.ts": "", "README.md": "# Read me\n"})
+    monkeypatch.setenv("OXLINT", LINTED)
+    monkeypatch.setenv("OXLINT_STATUS", "1")
+    verdict = ran(context(tools), "lint", FrozenList())
+    assert verdict == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "eslint(no-bitwise)",
+                "Unexpected use of '&'.",
+                "src/masked.ts",
+                2,
+            ),
+            Finding("oxlint", "Parse error", "src/broken.ts"),
+        )),
+    )
+    log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
+    assert (
+        "src/masked.ts:2:7: Unexpected use of '&'. [Error/eslint(no-bitwise)]"
+        in log
+    )
+    assert "src/broken.ts: Parse error [Warning/oxlint]" in log
+    (linted,) = (
+        call for call in calls(tools) if "oxlint.config.mjs --config" in call
+    )
+    assert "--format=json src/masked.ts" in linted
+    assert "--untyped" not in linted
+    assert "README.md" not in linted
+    generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
+    assert "typeAware: false" in generated.read_text(encoding="utf-8")
+    assert lint_env(tools) == ("/tools/tsgolint ",)
+    assert FrozenList(tools_folder(str(STANDARDS)).iterdir()) == ()
+
+
+def test_lint_fails_naming_what_oxlint_printed_when_it_is_no_report(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"a.ts": ""})
+    monkeypatch.setenv("OXLINT", "Failed to parse the configuration\n")
+    monkeypatch.setenv("OXLINT_STATUS", "1")
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("failed")
+    log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
+    assert "Failed to parse the configuration" in log
+
+
+def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
+    tools: Path,
+) -> None:
+    write(tools, {"tsconfig.json": "{}\n", "src/a.ts": ""})
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    launcher = script(TSGOLINT)
+    assert launcher is not None
+    assert lint_env(tools) == (f"{launcher} /tools/tsgolint",)
+    assert (tools.parent / "logs/tsconfig.json").is_file()
+    assert not any(
+        path.name.startswith(TSGOLINT) for path in tools.parent.rglob("*")
+    )
+
+
+def test_type_aware_lint_scopes_the_root_program_for_tsgolint(
+    tools: Path,
+) -> None:
+    write(
+        tools,
+        {
+            "tsconfig.json": "{}\n",
+            "packages/a/tsconfig.json": "{}\n",
+            "packages/a/src/a.ts": "",
+        },
+    )
+    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    scoped = FrozenList(call for call in calls(tools) if "effect-tsgo" in call)
+    assert FrozenList(flag for *_, flag in map(str.split, scoped)) == (
+        "--listFilesOnly",
+        "--showConfig",
+    )
+
+
+def test_lint_reports_an_exception_no_lint_problem_matches(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        tools,
+        {
+            "src/a.ts": "",
+            "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise"),
+        },
+    )
+    monkeypatch.setenv("FILES", "src/a.ts\n")
+    verdict = ran(context(tools), "lint", FrozenList())
+    assert verdict.status == "failed"
+    (finding,) = verdict.findings
+    assert finding.rule == "stale-exception"
+    assert finding.path == "exceptions.toml"
+    assert "src/a.ts, lint/eslint/no-bitwise" in finding.message
+    log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
+    assert "exceptions.toml (src/a.ts, lint/eslint/no-bitwise)" in log
+
+
+def test_lint_skips_naming_the_fix_when_typescript_measure_is_missing(
+    tools: Path,
+) -> None:
+    write(
+        tools,
+        {
+            "tsconfig.json": "{}\n",
+            "package.json": json.dumps({"workspaces": ["packages/*"]}),
+            "packages/ui/package.json": json.dumps({
+                "name": "ui",
+                "standards": {"layer": "ui"},
+            }),
+            "packages/ui/src/a.tsx": "",
+        },
+    )
+    verdict = ran(context(tools), "lint", FrozenList())
+    assert verdict.status == "skipped"
+    assert verdict.reason == "typescript-measure not installed"
+    assert_names_the_fix(f"{verdict.reason}; fix: {verdict.fix}")
