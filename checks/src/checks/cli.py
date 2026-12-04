@@ -25,6 +25,7 @@ from checks.plan.arguments import (
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.tools import due
 from checks.plan.verification import VerificationPlan, projected
+from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.rules.rust.target_cache import TARGET
 from checks.rules.typescript.tsgolint import (
     HeadlessPayload,
@@ -34,8 +35,10 @@ from checks.rules.typescript.tsgolint import (
     compiler_scope,
     overlay,
 )
-from checks.runtime import process
+from checks.runtime import notes, process
+from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json
+from checks.runtime.git import repository
 from checks.runtime.keying import Run
 from checks.runtime.mtimes import keyed, record, restore
 from checks.runtime.pins import (
@@ -275,6 +278,15 @@ def parser() -> ArgumentParser:
         help="PREFIX: print a cached Rust target's key and its key family",
     )
     _ = key.add_argument("prefix")
+    _ = commands.add_parser(
+        "push-passes",
+        help=f"push the recorded passes to origin, as {PUSH_AS} if set",
+    )
+    stale = commands.add_parser(
+        "stale-caches",
+        help="FAMILY: delete this ref's GitHub caches of a key family",
+    )
+    _ = stale.add_argument("family")
     return parser
 
 
@@ -305,14 +317,41 @@ def target_key(prefix: str) -> int:
     return done.status
 
 
+def push_passes() -> int:
+    if token := os.environ.get(PUSH_AS):
+        os.environ.update(authorized(os.environ, token))
+    failed = notes.push_recorded(repository("."))
+    if failed is None:
+        return 0
+    _ = sys.stderr.write(not_pushed(failed.operation, failed.diagnostic))
+    return 1
+
+
+def stale_caches(family: str) -> int:
+    done = delete_stale(
+        required(os.environ, "GITHUB_REPOSITORY"),
+        family,
+        required(os.environ, "GITHUB_REF"),
+    )
+    output = sys.stderr if done.status else sys.stdout
+    _ = output.write("".join(f"{line}\n" for line in done.lines))
+    return done.status
+
+
+type Command = Literal[
+    "gate", "verify-plan", "mtimes", "target-key", "push-passes", "stale-caches"
+]
+
+
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: Literal["gate", "verify-plan", "mtimes", "target-key"]
+    command: Command
     given: Sequence[str] = ()
     status: str = ""
     mode: str = ""
     target: str = ""
     prefix: str = ""
+    family: str = ""
 
 
 def dispatched(commanded: Commanded) -> int:
@@ -321,6 +360,10 @@ def dispatched(commanded: Commanded) -> int:
             return dated(commanded.mode, commanded.target)
         case "target-key":
             return target_key(commanded.prefix)
+        case "push-passes":
+            return push_passes()
+        case "stale-caches":
+            return stale_caches(commanded.family)
         case _:
             return verify_plan(commanded.status)
 

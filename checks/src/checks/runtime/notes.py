@@ -90,3 +90,9 @@ def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
     if not has_origin(repo):
         return None
     return pushed(repo, attempts)
+
+
+def push_recorded(repo: Repository | None) -> Failure | None:
+    if repo is None or lookup(repo) == FrozenList():
+        return None
+    return push(repo)

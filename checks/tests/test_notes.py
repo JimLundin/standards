@@ -1,9 +1,12 @@
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 from ordered.types import FrozenList
 
+from checks.cli import commanded_by
+from checks.rules.repository.actions import PUSH_AS, authorized
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
 lazy from checks.runtime.git import Repository
@@ -449,3 +452,67 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     assert failed.diagnostic.startswith(told)
     assert failed.diagnostic.endswith("and the repository exists.")
     assert failed.diagnostic.count(told) == 2
+
+
+def test_push_passes_pushes_what_the_gate_recorded(
+    origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = clone(origin, "project")
+    _ = notes.record(project, ((FIRST, "python lint ."),))
+    monkeypatch.chdir(project.workdir)
+    assert commanded_by(("push-passes",)) == 0
+    assert notes.lookup(opened(origin)) == (FIRST,)
+
+
+def test_push_passes_without_a_recorded_pass_pushes_nothing(
+    origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook(origin, ALWAYS)
+    monkeypatch.chdir(clone(origin, "project").workdir)
+    assert commanded_by(("push-passes",)) == 0
+    assert not (origin / "attempts").exists()
+    monkeypatch.chdir(origin.parent)
+    assert commanded_by(("push-passes",)) == 0
+
+
+def test_push_passes_names_the_push_origin_rejected(
+    origin: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hook(origin, ALWAYS)
+    project = clone(origin, "project")
+    _ = notes.record(project, ((FIRST, "python lint ."),))
+    monkeypatch.chdir(project.workdir)
+    assert commanded_by(("push-passes",)) == 1
+    told = capsys.readouterr().err
+    assert told.startswith("push-passes: git push failed: ")
+    assert "pre-receive hook declined" in told
+
+
+def test_push_passes_authorizes_git_with_the_token(
+    origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environment = {**os.environ, PUSH_AS: "t", "GIT_CONFIG_COUNT": "1"}
+    monkeypatch.setattr(os, "environ", environment)
+    monkeypatch.chdir(origin.parent)
+    assert commanded_by(("push-passes",)) == 0
+    assert environment.get("GIT_CONFIG_COUNT") == "2"
+    assert environment.get("GIT_CONFIG_KEY_1") == (
+        "http.https://github.com/.extraheader"
+    )
+
+
+def test_the_token_is_one_more_git_config_entry_for_the_server() -> None:
+    header = "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dA=="
+    assert authorized({}, "t") == {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": header,
+    }
+    given = {"GIT_CONFIG_COUNT": "2", "GITHUB_SERVER_URL": "https://ghe.test"}
+    assert authorized(given, "t") == {
+        "GIT_CONFIG_COUNT": "3",
+        "GIT_CONFIG_KEY_2": "http.https://ghe.test/.extraheader",
+        "GIT_CONFIG_VALUE_2": header,
+    }
