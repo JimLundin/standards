@@ -30,7 +30,14 @@ MUTATION = "mutation"
 COMMENT = "comment"
 RECORD_FORMAT = "record-format"
 MODE = "mode"
-EVERY_LANGUAGE = FrozenOrderedSet((MUTATION, COMMENT, RECORD_FORMAT, MODE))
+SHELL_SCRIPT = "shell-script"
+EVERY_LANGUAGE = FrozenOrderedSet((
+    MUTATION,
+    COMMENT,
+    RECORD_FORMAT,
+    MODE,
+    SHELL_SCRIPT,
+))
 UNUSED = "unused"
 RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
 TYPESCRIPT_RULES = FrozenOrderedSet((API, SHELL))

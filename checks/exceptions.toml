@@ -231,3 +231,9 @@ path = "src/checks/rules/rust/cargo.py"
 rule = "unused"
 names = ["closure"]
 reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"
+
+[[exception]]
+path = "src/checks/rules/repository/run_steps.py"
+rule = "unused"
+names = ["StepFile.jobs"]
+reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"

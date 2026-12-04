@@ -109,9 +109,10 @@ jobs:
       - if: inputs.release
         env:
           SCC: ${{ steps.pins.outputs.SCC }}
+          GOBIN: ${{ runner.temp }}/go-bin
         run: |
           go install "github.com/boyter/scc/v4@v$SCC"
-          go env GOPATH | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          echo "$GOBIN" >> "$GITHUB_PATH"
 
       - if: matrix.only
         env:

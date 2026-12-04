@@ -124,3 +124,23 @@ def github(code: str, sent: VerificationPlan | Malformed) -> Outcome:
             f"suites={','.join(plan.suites)}",
         ))
     )
+
+
+def unclean(expected: str, actual: str, changes: str) -> str | None:
+    if actual == expected and not changes:
+        return None
+    return f"::error::Expected a clean checkout of {expected}, found {actual}\n"
+
+
+def invalid(error: InvalidInputError) -> str:
+    return f"::error::Invalid verification plan: verify-plan: {error}\n"
+
+
+def ended(status: int, *, required: bool) -> int | None:
+    if status == 1 and not required:
+        return None
+    return status or None
+
+
+def outputs(outcome: Outcome) -> str:
+    return "".join(f"{line}\n" for line in outcome.lines)

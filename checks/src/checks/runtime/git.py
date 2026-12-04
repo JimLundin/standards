@@ -4,7 +4,7 @@ from typing import cast
 lazy from collections.abc import Iterable, Sequence
 
 import pygit2
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes
@@ -215,14 +215,19 @@ def worktree(directory: str) -> Snapshot | None:
         return None
 
 
-def scripts(root: str, among: Iterable[Entry]) -> FrozenOrderedSet[str]:
+def shebangs(root: str, among: Iterable[Entry]) -> FrozenOrderedDict[str, str]:
     repo = pygit2.Repository(root)
-    return FrozenOrderedSet(
-        listed.path
+    return FrozenOrderedDict(
+        (listed.path, first.decode(errors="replace"))
         for listed in among
         for blob in (repo.get(listed.blob),)
         if isinstance(blob, pygit2.Blob) and blob.data.startswith(SHEBANG)
+        for first in blob.data.splitlines()[:1]
     )
+
+
+def scripts(root: str, among: Iterable[Entry]) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(shebangs(root, among))
 
 
 def tracks_modes(root: str) -> bool:

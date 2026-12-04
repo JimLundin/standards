@@ -34,7 +34,7 @@ runs:
       env:
         MODE: ${{ inputs.mode }}
       run: |
-        echo "::error::Unknown target cache mode $MODE; use restore or save" >&2
+        echo "::error::Unknown target cache mode $MODE; use restore or save"
         exit 2
 
     - id: key

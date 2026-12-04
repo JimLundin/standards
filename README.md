@@ -46,7 +46,7 @@ A key holds the pin of each check tool, not the version installed, so verifying 
 
 ### The `verify-tier` action
 
-`.github/actions/verify-tier` runs `--verify-plan` on a clean checkout of an exact commit; its `action.yml` declares its inputs and outputs. Run the `checks` and `suites` it reports, then call it again with `require-passes: "true"`.
+`.github/actions/verify-tier` runs `checks verify-tier`, which runs `--verify-plan` on a clean checkout of an exact commit and writes the plan to `$GITHUB_OUTPUT`; its `action.yml` declares its inputs and outputs. Run the `checks` and `suites` it reports, then call it again with `require-passes: "true"`.
 
 ## Adopting the standards
 
@@ -74,7 +74,7 @@ An exception is legitimate only under one of these allowances, and its reason st
 - `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
 - `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.
 - `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own, the standard library and its type stubs included, fixes the shape the rule rejects.
-- `loading-convention`: a lint rule, where a framework or tool loads the file in a way the rule forbids.
+- `loading-convention`: a lint rule or `shell-script`, where a framework or tool loads the file in a way the rule forbids.
 - `inherited-signature`: an immutability or lint rule, on a method that overrides one from the standard library or a third-party base and must keep its signature.
 - `ordered-implementation`: the immutability rules, in `python/ordered` or a copy of it; and `PUR003` there, for a constructor that takes an `Iterable` as the builtin type's does.
 - `equivalent-mutant`: `mutation`, for a file whose only surviving mutants are equivalent; the reason names each.
@@ -92,6 +92,7 @@ These are the decisions the checks hold a project to. The gate's findings say ho
 - **Core and shell.** The core performs no effects and its public API takes and returns only data: no callbacks, trait objects, iterators or services, so the shell can't hand it an effect. A Rust core library is `#![no_std]` and holds no `Box`, `Rc` or `Arc`.
 - **Thin shell.** In Rust, TypeScript and Python, the shell and the UI make few **decisions**, in each function and as a share of the project's. Logic beyond that moves to the core, for the UI to core **view models**. A Python project's core is the bottom layer of its import-linter layers contract; without one it has no shell.
 - **Serialized data.** Data a project stores or exchanges has a declared type, encoded by a serializer and decoded with a schema that rejects malformed data before the application sees it. No raw JSON decoding, and no fields joined by literal delimiters.
+- **Python, not shell.** A project's scripts are Python. A tracked file with a shell suffix or a shell shebang fails the `mode` unit (`shell-script`). In a workflow or an action, a `run` step is one command a line with plain arguments, under `bash`: no pipes, lists, control flow, substitutions, assignments, `${{ }}` expressions or inline code such as `python -c`, and no `shell: python` (`workflows/run`). Logic moves into a Python script or command the step runs, and a value reaches it through `env`.
 - **No comments.** A comment in a Python, Rust or TypeScript source file is prose the next reader must trust unchecked, so the fix is to name, type or restructure the code. A Rust `// SAFETY:` comment and a licence header stay; any other takes a `comment` exception.
 - **Tests.** A file under `test/`, `tests/` or `__tests__/`, `test_*.py`, `conftest.py`, `tests.rs`, `*_tests.rs`, `*.test.*` and `*.spec.*` is a test file; every other file is a source file. In Python and TypeScript, dead code is checked in the sources and the tests apart, so a use in a test never keeps a source item alive. Rust tests of private items live in their own file, never in an inline `#[cfg(test)] mod`.
 - **Python** uses the `ordered` collections, never hash-ordered sets, and no raw subscripts such as `items[0]`.

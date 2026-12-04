@@ -14,6 +14,7 @@ from checks.base.values import required
 from checks.rules.python.pyproject import PYPROJECT, Pyproject
 from checks.rules.python.slop import AST_GREP_RECORD, AstGrepRecord
 from checks.rules.repository.drift import TSCONFIG
+from checks.rules.repository.run_steps import STEP_FILE, StepFile
 from checks.rules.repository.rust_shell import DECISION_RECORD, DecisionRecord
 from checks.rules.repository.tool_config import STRYKER_FIELDS, StrykerFields
 from checks.rules.repository.workflows import ACTIONLINT_ERROR, ActionlintError
@@ -97,6 +98,7 @@ KINDS: FrozenOrderedDict[str, type[object]] = FrozenOrderedDict((
     declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     declared(RUSTDOC_PAYLOAD, RustdocPayload),
     declared(SLOP_DEFINITION, SlopDefinition),
+    declared(STEP_FILE, StepFile),
     declared(STRYKER_FIELDS, StrykerFields),
     declared(TSCONFIG, TsConfig),
 ))

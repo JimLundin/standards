@@ -173,8 +173,13 @@ def slop_run(
     return slop.run(report, files, exceptions, known(slop.wanted(report)))
 
 
-def workflows_run(errors: str, exceptions: Exceptions) -> Outcome:
-    return workflows.run(errors, exceptions, known(workflows.wanted(errors)))
+def workflows_run(
+    errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
+) -> Outcome:
+    given = files or {}
+    return workflows.run(
+        errors, given, exceptions, known(workflows.wanted(errors, given))
+    )
 
 
 def compiler_messages(text: str) -> FrozenList[CompilerMessage]:

@@ -93,7 +93,11 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
         tmp_path,
         {
             "job": {workflow: RUNNER_IN_JOB_ENV},
-            "step": {workflow: RUNNER_IN_STEP_ENV},
+            "step": {
+                workflow: RUNNER_IN_STEP_ENV,
+                "exceptions.toml": entry(workflow, "workflows/run"),
+            },
+            "inline": {workflow: RUNNER_IN_STEP_ENV},
             "relaxed": {
                 workflow: RUNNER_IN_JOB_ENV,
                 ".github/actionlint.yaml": IGNORING_EVERY_ERROR,
@@ -109,6 +113,7 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
     ) == {
         "job": ("failed", 1),
         "step": ("passed", 0),
+        "inline": ("failed", 1),
         "relaxed": ("failed", 1),
         "unquoted": ("failed", 1),
         "excepted": ("passed", 0),

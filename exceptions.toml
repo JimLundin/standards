@@ -14,6 +14,9 @@
 # - workflows/<kind> (an actionlint finding in a workflow, such as
 #   workflows/expression, or workflows/shellcheck/SC2086 for one shellcheck
 #   code);
+# - workflows/run (a workflow or action whose run steps hold shell logic or
+#   inline code);
+# - "shell-script" (a tracked shell script);
 # - a drift:… rule printed by the check.
 #
 # Python also accepts:

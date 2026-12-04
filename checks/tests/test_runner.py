@@ -1072,11 +1072,11 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
 ) -> None:
     project = work / "project"
     script = project / "launch now"
-    write(script, "#!/bin/sh\n")
+    write(script, "#!/usr/bin/env python3\n")
     script.chmod(0o755)
     write(project / "example.txt", "A shell script begins with\n#!/bin/sh\n")
     _ = git(str(project), "add", "--", "launch now", "example.txt")
-    write(project / "untracked", "#!/bin/sh\n")
+    write(project / "untracked", "#!/usr/bin/env python3\n")
     verify = Selection("commit", "verify")
     assert mode_run(work, project).statuses() == (("mode", ".", "passed"),)
     assert mode_run(work, project, verify).status == 0
@@ -1089,7 +1089,7 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     write(project / "exceptions.toml", entry("launch now", "mode"))
     assert mode_run(work, project).status == 0
     (project / "exceptions.toml").unlink()
-    write(script, "#!/bin/sh\n")
+    write(script, "#!/usr/bin/env python3\n")
     _ = git(str(project), "update-index", "--chmod=+x", "--", "launch now")
     assert mode_run(work, project).status == 0
 
@@ -1099,7 +1099,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
 ) -> None:
     root = work / "project"
     script = root / "tools/run"
-    write(script, "#!/bin/sh\n")
+    write(script, "#!/usr/bin/env python3\n")
     write(root / "package/README.md", "# Package\n")
     _ = git(str(root), "config", "core.fileMode", "true")
     script.chmod(0o755)

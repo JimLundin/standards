@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import sys
 import tempfile
 import time
 from argparse import REMAINDER, ArgumentParser
+from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
@@ -38,7 +40,7 @@ from checks.rules.typescript.tsgolint import (
 from checks.runtime import notes, process
 from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json
-from checks.runtime.git import repository
+from checks.runtime.git import git, repository
 from checks.runtime.keying import Run
 from checks.runtime.mtimes import keyed, record, restore
 from checks.runtime.pins import (
@@ -282,6 +284,17 @@ def parser() -> ArgumentParser:
         "push-passes",
         help=f"push the recorded passes to origin, as {PUSH_AS} if set",
     )
+    tier = commands.add_parser(
+        "verify-tier",
+        help="write the units of a tier without a pass to $GITHUB_OUTPUT",
+    )
+    _ = tier.add_argument("language", choices=("python", "rust", "typescript"))
+    _ = tier.add_argument("tier", choices=("commit", "step", "release"))
+    _ = tier.add_argument("project", nargs="?", default=".")
+    _ = tier.add_argument("--commit", required=True)
+    _ = tier.add_argument(
+        "--require-passes", choices=("true", "false"), default="false"
+    )
     stale = commands.add_parser(
         "stale-caches",
         help="FAMILY: delete this ref's GitHub caches of a key family",
@@ -339,7 +352,13 @@ def stale_caches(family: str) -> int:
 
 
 type Command = Literal[
-    "gate", "verify-plan", "mtimes", "target-key", "push-passes", "stale-caches"
+    "gate",
+    "verify-plan",
+    "verify-tier",
+    "mtimes",
+    "target-key",
+    "push-passes",
+    "stale-caches",
 ]
 
 
@@ -352,6 +371,53 @@ class Commanded:
     target: str = ""
     prefix: str = ""
     family: str = ""
+    language: str = ""
+    tier: str = ""
+    project: str = ""
+    commit: str = ""
+    require_passes: str = ""
+
+
+def checkout() -> tuple[str, str]:
+    head = git(".", "rev-parse", "HEAD").stdout.strip()
+    status = git(".", "status", "--porcelain", "--untracked-files=all")
+    return head, status.stdout
+
+
+def planned(asked: Commanded) -> tuple[int, str]:
+    printed = io.StringIO()
+    with redirect_stdout(printed):
+        status = gate((
+            asked.language,
+            asked.tier,
+            "--verify-plan",
+            asked.project,
+        ))
+    return status, printed.getvalue()
+
+
+def verified(asked: Commanded, output: Path) -> int:
+    status, plan = planned(asked)
+    try:
+        outcome = verification.github(
+            str(status), decode_json(plan, VerificationPlan)
+        )
+    except InvalidInputError as error:
+        _ = sys.stderr.write(verification.invalid(error))
+        return 2
+    done = verification.ended(status, required=asked.require_passes == "true")
+    if done is None:
+        with output.open("a", encoding="utf-8") as written:
+            _ = written.write(verification.outputs(outcome))
+    return done or 0
+
+
+def verify_tier(asked: Commanded) -> int:
+    output = Path(required(os.environ, "GITHUB_OUTPUT")).resolve()
+    if message := verification.unclean(asked.commit, *checkout()):
+        _ = sys.stderr.write(message)
+        return 2
+    return verified(asked, output)
 
 
 def dispatched(commanded: Commanded) -> int:
@@ -362,6 +428,8 @@ def dispatched(commanded: Commanded) -> int:
             return target_key(commanded.prefix)
         case "push-passes":
             return push_passes()
+        case "verify-tier":
+            return verify_tier(commanded)
         case "stale-caches":
             return stale_caches(commanded.family)
         case _:

@@ -1,0 +1,218 @@
+import re
+from dataclasses import dataclass
+from itertools import takewhile
+from pathlib import PurePosixPath
+from typing import TypedDict
+lazy from collections.abc import Mapping, Sequence
+
+from ordered.types import FrozenList, FrozenOrderedSet
+
+from checks.base.schema import Malformed, Schema
+
+RULE = "workflows/run"
+SHELL = "bash"
+EXPRESSION = "${{"
+REDIRECTS = FrozenOrderedSet((">", ">>"))
+OPERATOR = re.compile(r"[();<>|&]+")
+SINGLE = r"'[^']*'"
+DOUBLE = r'"(?:\\.|[^"\\])*"'
+WORD = rf"""(?:{SINGLE}|{DOUBLE}|\\.|[^\s();<>|&'"\\])+"""
+TOKEN = re.compile(rf"""[();<>|&]+|{WORD}|['"]""")
+QUOTES = FrozenOrderedSet(("'", '"'))
+KEYWORDS = FrozenOrderedSet((
+    "if",
+    "for",
+    "while",
+    "until",
+    "case",
+    "select",
+    "function",
+    "{",
+    "[[",
+    "eval",
+    "source",
+    ".",
+))
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
+SUBSTITUTION = re.compile(r"`|\$\(")
+OPERATED = re.compile(r"\$\{(?!\{|\w+\})")
+SHELLS = "bash|sh|zsh|dash|ksh|pwsh"
+INTERPRETER = re.compile(
+    rf"(?:python|pypy|node|deno|bun|perl|ruby|php|{SHELLS})[\d.]*"
+)
+CODE_FLAGS = FrozenOrderedSet(("-c", "-e", "-p", "--eval", "--print"))
+FIX = (
+    "fix: run one command a line with plain arguments, and move any logic"
+    " into a Python script or command of the project that the step runs"
+)
+
+
+class Step(TypedDict, total=False):
+    run: str
+    shell: str
+
+
+class RunDefaults(TypedDict, total=False):
+    shell: str
+
+
+class Defaults(TypedDict, total=False):
+    run: RunDefaults
+
+
+class Job(TypedDict, total=False):
+    steps: Sequence[Step]
+    defaults: Defaults
+
+
+class Runs(TypedDict, total=False):
+    steps: Sequence[Step]
+
+
+class StepFile(TypedDict, total=False):
+    jobs: Mapping[str, Job]
+    defaults: Defaults
+    runs: Runs
+
+
+STEP_FILE: Schema[StepFile] = Schema("StepFile", "yaml")
+
+
+@dataclass(frozen=True, slots=True)
+class Located:
+    place: str
+    run: str | None
+    shell: str | None
+
+
+def shell_of(defaults: Defaults | None) -> str | None:
+    run = defaults.get("run") if defaults else None
+    return run.get("shell") if run else None
+
+
+def default_of(place: str, defaults: Defaults | None) -> Located:
+    return Located(place, None, shell_of(defaults))
+
+
+def steps_of(place: str, steps: Sequence[Step]) -> FrozenList[Located]:
+    return FrozenList(
+        Located(f"{place}step {number}", step.get("run"), step.get("shell"))
+        for number, step in enumerate(steps, 1)
+    )
+
+
+def job_steps(name: str, job: Job) -> FrozenList[Located]:
+    return FrozenList((
+        default_of(f"the defaults of job `{name}`", job.get("defaults")),
+        *steps_of(f"job `{name}` ", job.get("steps", ())),
+    ))
+
+
+def located(file: StepFile) -> FrozenList[Located]:
+    runs = file.get("runs")
+    return FrozenList((
+        default_of("the defaults", file.get("defaults")),
+        *steps_of("", runs.get("steps", ()) if runs else ()),
+        *(
+            found
+            for name, job in file.get("jobs", {}).items()
+            for found in job_steps(name, job)
+        ),
+    ))
+
+
+def words(line: str) -> FrozenList[str]:
+    found = (match.group() for match in TOKEN.finditer(line))
+    return FrozenList(takewhile(lambda token: not token.startswith("#"), found))
+
+
+def operators(tokens: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        f"`{token}`"
+        for token in tokens
+        if OPERATOR.fullmatch(token) and token not in REDIRECTS
+    )
+
+
+def openings(tokens: Sequence[str]) -> FrozenList[str]:
+    first = next(iter(tokens), "")
+    if first in KEYWORDS:
+        return FrozenList((f"`{first}`",))
+    if ASSIGNMENT.match(first):
+        return FrozenList(("a variable assignment",))
+    return FrozenList()
+
+
+def expansions(tokens: Sequence[str]) -> FrozenList[str]:
+    double = FrozenList(token for token in tokens if not token.startswith("'"))
+    return FrozenList(
+        name
+        for name, found in (
+            (
+                "a command substitution",
+                any(SUBSTITUTION.search(token) for token in double),
+            ),
+            (
+                "a `${…}` expansion with an operator",
+                any(OPERATED.search(token) for token in double),
+            ),
+        )
+        if found
+    )
+
+
+def inline_code(tokens: Sequence[str]) -> FrozenList[str]:
+    names = FrozenList(PurePosixPath(token).name for token in tokens)
+    return FrozenList(
+        f"inline `{name} {flag}` code"
+        for position, name in enumerate(names)
+        if INTERPRETER.fullmatch(name)
+        for flag in tokens[position + 1 :]
+        if flag in CODE_FLAGS
+    )[:1]
+
+
+def line_faults(line: str) -> FrozenList[str]:
+    tokens = words(line)
+    if QUOTES & FrozenOrderedSet(tokens):
+        return FrozenList(("an unclosed quote",))
+    return FrozenList((
+        *openings(tokens),
+        *operators(tokens),
+        *expansions(tokens),
+        *inline_code(tokens),
+    ))
+
+
+def script_faults(script: str) -> FrozenList[str]:
+    expression = ("a `${{ }}` expression",) if EXPRESSION in script else ()
+    joined = script.replace("\\\n", " ")
+    return FrozenList((
+        *expression,
+        *(fault for line in joined.splitlines() for fault in line_faults(line)),
+    ))
+
+
+def faults(step: Located) -> FrozenList[str]:
+    shell = step.shell
+    wrong = (f"`shell: {shell}`",) if shell not in {None, SHELL} else ()
+    return FrozenList(
+        FrozenOrderedSet((*wrong, *script_faults(step.run or "")))
+    )
+
+
+def reported(path: str, step: Located, found: Sequence[str]) -> str:
+    return (
+        f"{path}: {step.place} uses {', '.join(found)} [{RULE}]; {FIX}, or,"
+        f" if it can't apply, a `{RULE}` exception with its reason"
+    )
+
+
+def findings(path: str, file: StepFile | Malformed) -> FrozenList[str]:
+    if isinstance(file, Malformed):
+        return FrozenList()
+    return FrozenList(
+        reported(path, step, found)
+        for step in located(file)
+        if (found := faults(step))
+    )

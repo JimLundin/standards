@@ -1,11 +1,12 @@
 import hashlib
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from shlex import quote
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import MODE
+from checks.base.exceptions import MODE, SHELL_SCRIPT
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, summarized
 lazy from checks.base.exceptions import Exceptions
@@ -18,6 +19,11 @@ class Modes:
     scripts: FrozenOrderedSet[str]
     worktree: FrozenList[File]
     worktree_scripts: FrozenOrderedSet[str]
+    shebangs: FrozenOrderedDict[str, str]
+
+
+SHELL_SUFFIXES = FrozenOrderedSet((".sh", ".bash", ".zsh", ".ksh", ".fish"))
+SHELLS = FrozenOrderedSet(("sh", "bash", "zsh", "dash", "ksh", "ash", "fish"))
 
 
 def mode_version(index: bytes, worktree: bytes, exceptions: str | None) -> str:
@@ -49,19 +55,60 @@ def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
     return f"{path}: starts with `#!/` but is not executable; fix: run {fix} from the repository root"
 
 
+def interpreter(shebang: str) -> str:
+    names = (
+        PurePosixPath(word).name for word in shebang.removeprefix("#!").split()
+    )
+    return next(
+        (name for name in names if name != "env" and not name.startswith("-")),
+        "",
+    )
+
+
+def shell_scripts(
+    files: Sequence[File], shebangs: FrozenOrderedDict[str, str]
+) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        file.path
+        for file in files
+        if PurePosixPath(file.path).suffix in SHELL_SUFFIXES
+        or interpreter(shebangs.get(file.path, "")) in SHELLS
+    )
+
+
+def shell_finding(path: str) -> str:
+    return (
+        f"{path}: is a shell script; fix: rewrite it in Python, or, if it"
+        f" can't apply, a `{SHELL_SCRIPT}` exception with its reason"
+    )
+
+
+def stale(
+    exceptions: Exceptions, rule: str, paths: FrozenOrderedSet[str]
+) -> FrozenList[str]:
+    issues = stale_issues(
+        FrozenList(entry for entry in exceptions.entries if entry.rule == rule),
+        FrozenList(Finding(path, rule) for path in paths),
+    )
+    return FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
+
+
 def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
     tracked = FrozenOrderedSet(file.path for file in modes.index)
     staged = violations(modes.index, modes.scripts)
     unstaged = violations(modes.worktree, modes.worktree_scripts) & tracked
-    stale = stale_issues(
-        FrozenList(entry for entry in exceptions.entries if entry.rule == MODE),
-        FrozenList(Finding(path, MODE) for path in staged | unstaged),
-    )
+    shells = shell_scripts(modes.index, modes.shebangs)
     return summarized(
         FrozenList(
             finding(path, in_index=path in staged, in_worktree=path in unstaged)
             for path in staged | unstaged
             if not exceptions.covers(MODE, path)
         )
-        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
+        + stale(exceptions, MODE, staged | unstaged)
+        + FrozenList(
+            shell_finding(path)
+            for path in shells
+            if not exceptions.covers(SHELL_SCRIPT, path)
+        )
+        + stale(exceptions, SHELL_SCRIPT, shells)
     )

@@ -32,7 +32,13 @@ from checks.rules.repository import policy, script_mode, workflows
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml
-from checks.runtime.git import blob_name, scripts, tracks_modes, worktree
+from checks.runtime.git import (
+    blob_name,
+    scripts,
+    shebangs,
+    tracks_modes,
+    worktree,
+)
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import known, optional, staged
@@ -50,6 +56,13 @@ SCC = Tool(
     tier="release",
 )
 WORKFLOWS = FrozenList((".github/workflows/*.yml", ".github/workflows/*.yaml"))
+ACTIONS = FrozenList((
+    "action.yml",
+    "action.yaml",
+    ".github/actions/*/action.yml",
+    ".github/actions/*/action.yaml",
+))
+STEP_FILES = WORKFLOWS + ACTIONS
 NO_WORKFLOWS = Verdict("skipped", "no workflows in .github/workflows")
 NO_WORKTREE = Verdict("skipped", "no Git worktree")
 NO_UVX = Verdict("skipped", "uvx not installed", "install uvx")
@@ -199,8 +212,7 @@ def fetch(context: Context, name: str) -> None:
     succeeded(started(status, NO_UVX), unfetched)
 
 
-@stopping
-def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
+def linted(context: Context, paths: Sequence[str]) -> str:
     for name in FETCHED:
         fetch(context, name)
     config = Path(context.logs, "actionlint.yaml")
@@ -221,7 +233,7 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
             "-pyflakes=",
             "-format",
             ERRORS_AS_JSON,
-            *listed(context.snapshot, WORKFLOWS),
+            *paths,
         ),
         context.project,
         str(errors),
@@ -229,13 +241,22 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
     )
     found = errors.read_bytes().decode()
     ensured(FAILED, condition=not workflows.actionlint_failed(status, found))
+    return found
+
+
+@stopping
+def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
+    paths = listed(context.snapshot, WORKFLOWS)
+    found = linted(context, paths) if paths else ""
+    files = texts(context.project, listed(context.snapshot, STEP_FILES))
     return ruled(
         context,
         "workflows",
         lambda: workflows.run(
             found,
+            files,
             exceptions_at(context.project),
-            known(workflows.wanted(found)),
+            known(workflows.wanted(found, files)),
         ),
     )
 
@@ -245,9 +266,14 @@ def workflow(context: Context) -> Unit:
         "workflows",
         "commit",
         "project",
-        actionlint if listed(context.snapshot, WORKFLOWS) else NO_WORKFLOWS,
+        actionlint if listed(context.snapshot, STEP_FILES) else NO_WORKFLOWS,
         tools=FrozenList(FETCHED.values()),
-        paths=FrozenList((".github/**", EXCEPTIONS)),
+        paths=FrozenList((
+            ".github/**",
+            "action.yml",
+            "action.yaml",
+            EXCEPTIONS,
+        )),
     )
 
 
@@ -331,11 +357,13 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     if taken is None:
         return NO_WORKTREE
     worktree = tracked(taken)
+    staged = shebangs(taken.root, taken.index)
     modes = Modes(
         files(taken.index),
-        scripts(taken.root, taken.index),
+        FrozenOrderedSet(staged),
         files(worktree),
         scripts(taken.root, worktree),
+        staged,
     )
     try:
         excepted = exceptions_at(taken.root)
