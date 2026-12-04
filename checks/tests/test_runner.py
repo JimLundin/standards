@@ -22,7 +22,7 @@ from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
 from checks.runtime import notes
 from checks.runtime.git import git, repository
-from checks.runtime.keying import Run
+from checks.runtime.keying import Package, Run
 from checks.runtime.metadata import read_metadata
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
@@ -32,6 +32,7 @@ from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
+lazy from checks.plan.tools import Tool
 
 PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
 ABSENT = "no-such-program-of-checks"
@@ -58,6 +59,14 @@ class FakeGate:
     made: FrozenList[Callable[[Context], Unit]] = field(
         default_factory=FrozenList
     )
+
+    @staticmethod
+    def tools(_: str, /) -> FrozenList[Tool]:
+        return FrozenList()
+
+    @staticmethod
+    def unready(_: str, _pins: Mapping[str, str], /) -> None:
+        return None
 
     def toolchain(self, context: Context) -> str:
         return f"{self.chain} with {len(context.pins)} pins"
@@ -162,11 +171,15 @@ def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+def packaged(gate: FakeGate) -> Package:
+    return Package(gate.language, gate, gate, gate)
+
+
 def started(
     work: Path, gate: FakeGate, selection: Selection | None = None
 ) -> Run:
     return Run(
-        gate=gate,
+        package=packaged(gate),
         selection=selection or Selection("commit"),
         project=str(work / "project"),
         home=str(work / "home"),

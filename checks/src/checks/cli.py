@@ -7,15 +7,16 @@ import time
 from argparse import REMAINDER, ArgumentParser
 from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
+from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Literal
-lazy from collections.abc import Sequence
+from typing import Literal, cast
+lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
-from checks.gates import python, rust, typescript
+from checks.gates import typescript
 from checks.plan import verification
 from checks.plan.arguments import (
     Flags,
@@ -41,7 +42,7 @@ from checks.runtime import notes, process
 from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json
 from checks.runtime.git import git, repository
-from checks.runtime.keying import Run
+from checks.runtime.keying import Package, Run
 from checks.runtime.mtimes import keyed, record, restore
 from checks.runtime.pins import (
     RUNTIME,
@@ -54,16 +55,31 @@ from checks.runtime.revision import commit
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
 from checks.runtime.stream import answer
-lazy from checks.base.sides import Language
 lazy from checks.plan.arguments import Arguments
-lazy from checks.plan.declaration import Gate
+lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Pins, Tool
 
-GATES: FrozenOrderedDict[Language, Gate] = FrozenOrderedDict({
-    "python": python.GATE,
-    "rust": rust.GATE,
-    "typescript": typescript.GATE,
-})
+LANGUAGES = "standards.languages"
+
+
+def languages() -> FrozenList[str]:
+    return FrozenList(sorted(entry_points(group=LANGUAGES).names))
+
+
+def declared(found: object, source: str) -> Package:
+    if isinstance(found, Package):
+        return found
+    message = (
+        f"{source} is no language package; fix: register a Package under"
+        f" {LANGUAGES}"
+    )
+    raise InvalidInputError(message)
+
+
+def package_of(language: str) -> Package:
+    (point,) = entry_points(group=LANGUAGES, name=language)
+    load = cast("Callable[[], object]", point.load)
+    return declared(load(), point.value)
 
 
 def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
@@ -105,21 +121,20 @@ def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
     return outcome.status
 
 
-GATE_USAGE = (
-    "checks gate {python,rust,typescript} [commit|step|release]"
-    " [--no-cache|--verify|--verify-plan|--affected|--plan]"
-    " [--checks=NAME,...]"
-    " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
-)
+def gate_usage() -> str:
+    return (
+        f"checks gate {{{','.join(languages())}}} [commit|step|release]"
+        " [--no-cache|--verify|--verify-plan|--affected|--plan]"
+        " [--checks=NAME,...]"
+        " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
+    )
 
 
 def gate_parser() -> ArgumentParser:
     parser = ArgumentParser(
-        prog="checks gate", usage=GATE_USAGE, allow_abbrev=False
+        prog="checks gate", usage=gate_usage(), allow_abbrev=False
     )
-    _ = parser.add_argument(
-        "language", choices=("python", "rust", "typescript")
-    )
+    _ = parser.add_argument("language", choices=languages())
     _ = parser.add_argument("words", nargs="*")
     for flag in (
         "--no-cache",
@@ -161,15 +176,9 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
     return based(parser, arguments)
 
 
-def gate_tools(arguments: Arguments, home: Path) -> FrozenList[Tool]:
-    match arguments.language:
-        case "python":
-            declared = python.tools(home.as_posix())
-        case "rust":
-            declared = rust.tools(home.as_posix())
-        case "typescript":
-            declared = typescript.tools(home.as_posix())
-    return due(FrozenList((*RUNTIME, *declared)), arguments.tier)
+def gate_tools(found: Package, tier: Tier, home: Path) -> FrozenList[Tool]:
+    declared = found.plan.tools(home.as_posix())
+    return due(FrozenList((*RUNTIME, *declared)), tier)
 
 
 def told(text: str) -> None:
@@ -190,12 +199,6 @@ def host(pins: Pins) -> Host:
     )
 
 
-def unlocked(arguments: Arguments, home: Path, pins: Pins) -> str | None:
-    if arguments.language != "typescript":
-        return None
-    return typescript.unlocked(home.as_posix(), pins.versions)
-
-
 def untried(arguments: Arguments, message: str) -> int:
     _ = sys.stderr.write(f"{message}\n")
     if arguments.mode == "verify-plan":
@@ -208,18 +211,19 @@ def gate(argv: Sequence[str]) -> int:
     home = standards()
     try:
         pins = read_pins(home)
+        found = package_of(arguments.language)
     except InvalidInputError as error:
         _ = sys.stderr.write(f"checks gate: {error}\n")
         return 2
     os.environ.update(UV_PYTHON=pins.python)
     os.chdir(arguments.project)
-    message = unpinned(gate_tools(arguments, home), pins, home) or unlocked(
-        arguments, home, pins
-    )
+    message = unpinned(
+        gate_tools(found, arguments.tier, home), pins, home
+    ) or found.runtime.unready(home.as_posix(), pins.versions)
     if message:
         return untried(arguments, message)
     started = Run(
-        gate=required(GATES, arguments.language),
+        package=found,
         selection=selection_of(arguments, os.environ),
         project=str(Path.cwd()),
         home=str(home),
@@ -254,7 +258,7 @@ def parser() -> ArgumentParser:
     gate_command = commands.add_parser(
         "gate",
         help="run a language's gate on a project",
-        usage=GATE_USAGE,
+        usage=gate_usage(),
         add_help=False,
     )
     _ = gate_command.add_argument("given", nargs=REMAINDER)
@@ -288,7 +292,7 @@ def parser() -> ArgumentParser:
         "verify-tier",
         help="write the units of a tier without a pass to $GITHUB_OUTPUT",
     )
-    _ = tier.add_argument("language", choices=("python", "rust", "typescript"))
+    _ = tier.add_argument("language", choices=languages())
     _ = tier.add_argument("tier", choices=("commit", "step", "release"))
     _ = tier.add_argument("project", nargs="?", default=".")
     _ = tier.add_argument("--commit", required=True)

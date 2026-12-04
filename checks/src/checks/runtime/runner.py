@@ -221,7 +221,7 @@ def result(
 ) -> UnitResult:
     verdict = credited(ran.verdict, scoped.scope)
     return UnitResult(
-        language=session.run.gate.language,
+        language=session.run.package.language,
         kind=reached.kind,
         unit=reached.name,
         scope=scoped.scope,
@@ -248,7 +248,7 @@ def passes_of(
     before: Keys,
     fresh: Keyed,
 ) -> Iterator[tuple[str, str]]:
-    language = session.run.gate.language
+    language = session.run.package.language
     return (
         (key, f"{language} {reached.check} {scope}")
         for scope, key in recordable(reached.check, scopes, before, fresh.keys)
@@ -488,7 +488,7 @@ def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
     found = fetched(repo, host, lookup=started.selection.lookup)
     context = context_of(started)
-    kept = durations.location(repo, started.project, started.gate.language)
+    kept = durations.location(repo, started.project, started.package.language)
     session = Session(
         started,
         host,

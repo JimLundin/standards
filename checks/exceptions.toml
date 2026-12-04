@@ -144,6 +144,7 @@ reason = "external-caller: the typed decoder reads ruleId by its wire name from 
 path = "src/checks/rules/rust/rust_config.py"
 rule = "unused"
 names = [
+    "CargoLints.rust",
     "CargoEnvValue.force",
     "MutantsConfig.exclude_globs",
     "MutantsConfig.exclude_re",
@@ -237,3 +238,21 @@ path = "src/checks/rules/repository/run_steps.py"
 rule = "unused"
 names = ["StepFile.jobs"]
 reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"
+
+[[exception]]
+path = "src/checks/gates/python.py"
+rule = "unused"
+names = ["LANGUAGE"]
+reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml"
+
+[[exception]]
+path = "src/checks/gates/rust.py"
+rule = "unused"
+names = ["LANGUAGE"]
+reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml"
+
+[[exception]]
+path = "src/checks/gates/typescript.py"
+rule = "unused"
+names = ["LANGUAGE"]
+reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml"

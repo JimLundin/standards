@@ -1,4 +1,6 @@
 import sys
+from functools import partial
+from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
@@ -6,7 +8,7 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.values import required
-from checks.cli import gate, gate_tools, main
+from checks.cli import gate, gate_tools, main, package_of
 from checks.gates import python, rust, typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
@@ -31,7 +33,7 @@ from tests.helpers import (
     assert_names_the_fix,
     decode_json,
 )
-from tests.test_runner import FakeGate
+from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
@@ -42,14 +44,8 @@ ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
 PROVEN_PLAN = (
     '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
 )
-REFUSAL = (
-    "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner"
-    " allows"
-)
-MEASURE = (
-    "npm ci --prefix /s/typescript/measure && npm install -g"
-    " /s/typescript/measure"
-)
+REFUSAL = "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows"
+MEASURE = "npm ci --prefix /s/typescript/measure && npm install -g /s/typescript/measure"
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
@@ -194,10 +190,30 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
         assert captured.out.startswith('{"tier":')
 
 
+def test_an_entry_point_that_is_no_package_stops_the_gate(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    at_pins(monkeypatch)
+    point = EntryPoint("rust", "checks.gates.shared:SCC", "standards.languages")
+    monkeypatch.setattr("checks.cli.entry_points", partial(points, point))
+    assert gate(("rust", str(project))) == 2
+    assert capsys.readouterr().err == (
+        "checks gate: checks.gates.shared:SCC is no language package; fix:"
+        " register a Package under standards.languages\n"
+    )
+
+
+def points(point: EntryPoint, **_: str) -> EntryPoints:
+    return EntryPoints((point,))
+
+
 def declare(monkeypatch: pytest.MonkeyPatch, *units: Unit) -> None:
     at_pins(monkeypatch)
-    gates = FrozenOrderedDict({"rust": FakeGate(FrozenList(units), "rust")})
-    monkeypatch.setattr("checks.cli.GATES", gates)
+    declared = packaged(FakeGate(FrozenList(units), "rust"))
+    packages = FrozenOrderedDict({"rust": declared})
+    monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
 
 
 def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
@@ -418,7 +434,7 @@ def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
 
 def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
     return FrozenList(
-        tool.pin for tool in gate_tools(arguments(language, tier), STANDARDS)
+        tool.pin for tool in gate_tools(package_of(language), tier, STANDARDS)
     )
 
 
