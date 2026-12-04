@@ -12,15 +12,24 @@ from checks.plan.suites import SUITES, SuiteDocument, load
 from checks.runtime.decoder import decode_jsonc, decode_toml
 from checks.runtime.git import worktree
 from checks.runtime.schemas import optional
-lazy from checks.plan.declaration import Gate, Unit
+lazy from checks.base.sides import Language
+lazy from checks.plan.declaration import Gate, Planning, Shell, Unit
 lazy from checks.plan.selection import Selection
 
 CONFIG = "tsconfig.json"
 
 
 @dataclass(frozen=True, slots=True)
-class Run:
+class Package:
+    language: Language
+    plan: Planning
+    runtime: Shell
     gate: Gate
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    package: Package
     selection: Selection
     project: str
     home: str
@@ -61,12 +70,14 @@ def context_of(run: Run) -> Context:
 
 
 def declared(run: Run, context: Context) -> Declared:
-    return Declared(run.gate.toolchain(context), run.gate.units(context))
+    return Declared(
+        run.package.runtime.toolchain(context), run.package.gate.units(context)
+    )
 
 
 def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
-    language = run.gate.language
-    packages = run.gate.packages(context)
+    language = run.package.language
+    packages = run.package.runtime.packages(context)
     suites = load(
         optional(decode_toml, read(run.project, SUITES), SuiteDocument),
         language,
@@ -75,7 +86,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     )
     project = Project(language, FrozenList(packages), suites, context)
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
-    generated = run.gate.generated(context)
+    generated = run.package.runtime.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
     standards = worktree(run.home)

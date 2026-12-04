@@ -7,8 +7,8 @@ from ordered.types import FrozenList
 
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, required
-from checks.cli import GATES
-from checks.gates.python import GATE, NO_FORK, NO_LOCK, NO_UV, units
+from checks.cli import languages, package_of
+from checks.gates.python import LANGUAGE, NO_FORK, NO_LOCK, NO_UV, units
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.units import pins_of
@@ -152,8 +152,10 @@ def calls(project: Path) -> FrozenList[str]:
 
 
 def test_the_python_gate_is_declared() -> None:
-    assert required(GATES, "python") is GATE
-    assert GATE.language == "python"
+    assert "python" in languages()
+    assert package_of("python") is LANGUAGE
+    assert LANGUAGE.language == "python"
+    assert LANGUAGE.runtime.unready("home", PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
@@ -242,11 +244,11 @@ def test_a_project_with_only_tests_declares_only_unused_tests(
 
 def test_the_toolchain_names_uv_and_the_project_python(root: Path) -> None:
     write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
-    chain = GATE.toolchain(context(root))
+    chain = LANGUAGE.runtime.toolchain(context(root))
     assert chain.startswith("uv ")
     assert chain.endswith(f" Python {required(PINS, 'PYTHON')}")
-    assert not GATE.packages(context(root))
-    generated = GATE.generated(context(root))
+    assert not LANGUAGE.runtime.packages(context(root))
+    generated = LANGUAGE.runtime.generated(context(root))
     assert generated is not None
     assert not generated
 

@@ -99,6 +99,7 @@ from checks.rules.typescript.typescript_stale import (
 )
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json
+from checks.runtime.keying import Package
 from checks.runtime.process import (
     appended,
     captured,
@@ -111,7 +112,6 @@ from checks.runtime.process import (
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import known, optional, staged
 lazy from checks.base.git_index import File
-lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
@@ -1637,9 +1637,14 @@ def units_of(context: Context) -> FrozenList[Unit]:
 
 
 @dataclass(frozen=True, slots=True)
-class TypeScriptGate:
-    language: Language = "typescript"
+class TypeScriptPlanning:
+    @staticmethod
+    def tools(standards: str, /) -> FrozenList[Tool]:
+        return tools(standards)
 
+
+@dataclass(frozen=True, slots=True)
+class TypeScriptShell:
     @staticmethod
     def toolchain(context: Context, /) -> str:
         return f"v{required(context.pins, 'NODE')}"
@@ -1656,8 +1661,17 @@ class TypeScriptGate:
         )
 
     @staticmethod
+    def unready(standards: str, pins: Mapping[str, str], /) -> str | None:
+        return unlocked(standards, pins)
+
+
+@dataclass(frozen=True, slots=True)
+class TypeScriptGate:
+    @staticmethod
     def units(context: Context, /) -> FrozenList[Unit]:
         return units_of(context)
 
 
-GATE = TypeScriptGate()
+LANGUAGE = Package(
+    "typescript", TypeScriptPlanning(), TypeScriptShell(), TypeScriptGate()
+)

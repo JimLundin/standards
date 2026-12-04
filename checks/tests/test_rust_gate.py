@@ -8,8 +8,15 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.base.values import Finding, required
-from checks.cli import GATES
-from checks.gates.rust import BANS, CORE_TARGET, GATE, NO_CARGO, declared, lints
+from checks.cli import languages, package_of
+from checks.gates.rust import (
+    BANS,
+    CORE_TARGET,
+    LANGUAGE,
+    NO_CARGO,
+    declared,
+    lints,
+)
 from checks.plan.declaration import Command, Context, Verdict
 from checks.plan.rust_verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.plan.units import pins_of
@@ -278,8 +285,10 @@ def artifact(root: Path, name: str) -> str:
 
 
 def test_the_rust_gate_is_declared() -> None:
-    assert required(GATES, "rust") is GATE
-    assert GATE.language == "rust"
+    assert "rust" in languages()
+    assert package_of("rust") is LANGUAGE
+    assert LANGUAGE.language == "rust"
+    assert LANGUAGE.runtime.unready("home", PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(
@@ -343,14 +352,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
     tools: Path,
 ) -> None:
     given = context(tools)
-    assert GATE.toolchain(given) == (
+    assert LANGUAGE.runtime.toolchain(given) == (
         "cargo 1.99.0-nightly\nrustc 1.99.0-nightly"
     )
     assert recorded(tools, "calls") == ("+nightly -V", "rustc +nightly -V")
     write(tools, {"rust-toolchain.toml": ""})
-    _ = GATE.toolchain(given)
+    _ = LANGUAGE.runtime.toolchain(given)
     assert recorded(tools, "calls")[2:] == ("-V", "rustc -V")
-    generated = GATE.generated(given)
+    generated = LANGUAGE.runtime.generated(given)
     assert generated is not None
     assert not generated
 
@@ -358,14 +367,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
 def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
     tools: Path,
 ) -> None:
-    before = GATE.packages(context(tools))
+    before = LANGUAGE.runtime.packages(context(tools))
     assert tuple(before) == ("core", "app")
     write(tools, {"app/src/main.rs": "fn main() { }\n"})
-    app = GATE.packages(context(tools))
+    app = LANGUAGE.runtime.packages(context(tools))
     assert required(app, "core") == required(before, "core")
     assert required(app, "app") != required(before, "app")
     write(tools, {"core/src/lib.rs": "#![no_std]\n\n"})
-    core = GATE.packages(context(tools))
+    core = LANGUAGE.runtime.packages(context(tools))
     assert required(core, "core") != required(app, "core")
     assert required(core, "app") != required(app, "app")
 
@@ -379,15 +388,15 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     assert inputs(given)
     monkeypatch.setenv("METADATA", "not json")
     monkeypatch.setenv("METADATA_STATUS", "0")
-    assert not GATE.packages(given)
+    assert not LANGUAGE.runtime.packages(given)
     assert inputs(given) is None
     monkeypatch.setenv("METADATA_STATUS", "101")
-    assert not GATE.packages(given)
+    assert not LANGUAGE.runtime.packages(given)
     assert inputs(given)
     outside = Context(
         str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
     )
-    assert not GATE.packages(outside)
+    assert not LANGUAGE.runtime.packages(outside)
 
 
 def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:

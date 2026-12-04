@@ -9,10 +9,10 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, required
-from checks.cli import GATES
+from checks.cli import languages, package_of
 from checks.gates.shared import MEASURED
 from checks.gates.typescript import (
-    GATE,
+    LANGUAGE,
     NO_MANIFEST,
     NO_NODE,
     NO_STRYKER,
@@ -237,8 +237,9 @@ def calls(project: Path) -> FrozenList[str]:
 
 
 def test_the_typescript_gate_is_declared() -> None:
-    assert required(GATES, "typescript") is GATE
-    assert GATE.language == "typescript"
+    assert "typescript" in languages()
+    assert package_of("typescript") is LANGUAGE
+    assert LANGUAGE.language == "typescript"
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
@@ -292,8 +293,8 @@ def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
     pinned = f"v{required(PINS, 'NODE')}"
-    assert GATE.toolchain(context(tools)) == pinned
-    generated = GATE.generated(context(tools))
+    assert LANGUAGE.runtime.toolchain(context(tools)) == pinned
+    generated = LANGUAGE.runtime.generated(context(tools))
     assert generated is not None
     assert not generated
 
@@ -302,11 +303,11 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     root: Path,
 ) -> None:
     write(root, WORKSPACE)
-    scoped = GATE.packages(context(root))
+    scoped = LANGUAGE.runtime.packages(context(root))
     assert FrozenList(scoped) == (".", "packages/a")
     assert unit(context(root), "format").scope == "packages"
     write(root, {".oxfmtrc.json": "{}\n"})
-    assert not GATE.packages(context(root))
+    assert not LANGUAGE.runtime.packages(context(root))
     assert unit(context(root), "format").scope == "project"
     kept = format_inputs(context(root))
     write(root, {".oxfmtrc.json": '{"semi": false}\n'})

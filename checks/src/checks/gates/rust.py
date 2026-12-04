@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from itertools import starmap
 from pathlib import Path
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -90,6 +90,7 @@ from checks.rules.rust.tool_output import (
 )
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml
+from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
 from checks.runtime.metadata import read_metadata
 from checks.runtime.process import (
@@ -103,7 +104,6 @@ from checks.runtime.process import (
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import known, optional, staged
 lazy from checks.base.markup import XmlElement
-lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
@@ -1121,9 +1121,14 @@ def declared(context: Context) -> FrozenList[Unit]:
 
 
 @dataclass(frozen=True, slots=True)
-class RustGate:
-    language: Language = "rust"
+class RustPlanning:
+    @staticmethod
+    def tools(standards: str, /) -> FrozenList[Tool]:
+        return tools(standards)
 
+
+@dataclass(frozen=True, slots=True)
+class RustShell:
     @staticmethod
     def toolchain(context: Context, /) -> str:
         return toolchain(context)
@@ -1140,8 +1145,15 @@ class RustGate:
         return ""
 
     @staticmethod
+    def unready(_: str, _pins: Mapping[str, str], /) -> None:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class RustGate:
+    @staticmethod
     def units(context: Context, /) -> FrozenList[Unit]:
         return declared(context)
 
 
-GATE = RustGate()
+LANGUAGE = Package("rust", RustPlanning(), RustShell(), RustGate())

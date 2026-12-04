@@ -77,11 +77,12 @@ from checks.rules.repository.tool_config import (
 )
 from checks.runtime import unused
 from checks.runtime.decoder import decode_json, decode_toml, validate
+from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import known, optional
-lazy from checks.base.sides import Language, Side
+lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
@@ -726,9 +727,14 @@ def units(context: Context) -> FrozenList[Unit]:
 
 
 @dataclass(frozen=True, slots=True)
-class PythonGate:
-    language: Language = "python"
+class PythonPlanning:
+    @staticmethod
+    def tools(standards: str, /) -> FrozenList[Tool]:
+        return tools(standards)
 
+
+@dataclass(frozen=True, slots=True)
+class PythonShell:
     @staticmethod
     def toolchain(context: Context, /) -> str:
         python = (
@@ -750,8 +756,15 @@ class PythonGate:
         return ""
 
     @staticmethod
+    def unready(_: str, _pins: Mapping[str, str], /) -> None:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class PythonGate:
+    @staticmethod
     def units(context: Context, /) -> FrozenList[Unit]:
         return units(context)
 
 
-GATE = PythonGate()
+LANGUAGE = Package("python", PythonPlanning(), PythonShell(), PythonGate())
