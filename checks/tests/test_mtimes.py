@@ -1,3 +1,4 @@
+import sys
 lazy from pathlib import Path
 
 import pytest
@@ -9,6 +10,15 @@ from checks.runtime import mtimes
 from checks.runtime.git import git as run_git
 from checks.runtime.mtimes import Told
 
+RUSTC = f"""\
+#!{sys.executable}
+import os
+import sys
+
+print("rustc 1.99.0-nightly")
+print("no toolchain", file=sys.stderr)
+sys.exit(int(os.environ.get("RUSTC_STATUS", "0")))
+"""
 SOURCES = ("Cargo.toml", "Cargo.lock", "core/src/lib.rs", "shell/src/main.rs")
 
 
@@ -230,3 +240,61 @@ def test_a_symlink_is_dated_without_following_it(project: Path) -> None:
     built(project, first)
     assert restored(project).status == 0
     assert int((project / "link").lstat().st_mtime) == target_cache.SETTLED
+
+
+@pytest.fixture
+def crate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    stub = tmp_path / "bin/rustc"
+    write(tmp_path, "bin/rustc", RUSTC)
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent))
+    directory = tmp_path / "crate"
+    directory.mkdir()
+    monkeypatch.chdir(directory)
+    return directory
+
+
+def test_the_key_hashes_the_compiler_and_an_absent_lock(
+    crate: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert commanded_by(("target-key", "p-Linux")) == 0
+    assert capsys.readouterr().out == (
+        "family=p-Linux-6819a79c6bf6fbdd-\n"
+        "key=p-Linux-6819a79c6bf6fbdd-e3b0c44298fc1c14\n"
+    )
+    assert not list(crate.iterdir())
+
+
+def test_the_key_hashes_the_toolchain_files_and_the_lock(crate: Path) -> None:
+    write(crate, "rust-toolchain.toml", "[toolchain]\n")
+    write(crate, "rust-toolchain", "nightly\n")
+    write(crate, "Cargo.lock", "lock\n")
+    assert mtimes.keyed(str(crate), "p-Linux") == Told(
+        FrozenList((
+            "family=p-Linux-8722c08bb3ba0dde-",
+            "key=p-Linux-8722c08bb3ba0dde-d8c9f2728aa278eb",
+        ))
+    )
+
+
+@pytest.mark.usefixtures("crate")
+def test_a_failing_compiler_stops_the_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("RUSTC_STATUS", "1")
+    assert commanded_by(("target-key", "p-Linux")) == 1
+    told = capsys.readouterr()
+    assert not told.out
+    assert told.err == "target-key: rustc -V failed: no toolchain\n"
+
+
+@pytest.mark.usefixtures("crate")
+def test_a_missing_compiler_stops_the_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "bin/rustc").unlink()
+    assert commanded_by(("target-key", "p-Linux")) == 1
+    told = capsys.readouterr()
+    assert not told.out
+    assert told.err.startswith("target-key: rustc -V failed: ")
+    assert "rustc" in told.err.removeprefix("target-key: rustc -V failed: ")

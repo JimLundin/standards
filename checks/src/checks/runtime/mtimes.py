@@ -7,20 +7,29 @@ from ordered.types import FrozenList
 
 from checks.rules.rust.target_cache import (
     BUILT_FROM,
+    LOCK,
     SETTLED,
+    TOOLCHAIN_FILES,
     FullBuildError,
+    NoCompilerError,
     absent,
+    cache_keys,
+    compiler_version,
+    digest,
     ensured,
     full_build,
+    no_compiler,
     nul_separated,
     recorded,
     reused,
     settled_paths,
     stamped_commit,
+    toolchain_digest,
     unchanged_config,
     unrecorded,
 )
 from checks.runtime.git import git
+from checks.runtime.process import run
 lazy from checks.runtime.process import ProcessResult
 
 type Times = tuple[int, int] | None
@@ -122,3 +131,26 @@ def record(directory: str, target: str) -> Told:
     commit = head.stdout.strip()
     _ = (folder / BUILT_FROM).write_text(f"{commit}\n", encoding="utf-8")
     return Told(FrozenList((recorded(target, commit),)))
+
+
+def contents(directory: str, name: str) -> bytes:
+    found = Path(directory, name)
+    return found.read_bytes() if found.is_file() else b""
+
+
+def compiler(directory: str) -> str:
+    try:
+        done = run("rustc", "-V", cwd=directory)
+    except OSError as error:
+        raise NoCompilerError(str(error)) from error
+    return compiler_version(done.returncode, done.stdout, done.stderr)
+
+
+def keyed(directory: str, prefix: str) -> Told:
+    try:
+        version = compiler(directory)
+    except NoCompilerError as stop:
+        return Told(FrozenList((no_compiler(stop.reason),)), 1)
+    files = FrozenList(contents(directory, name) for name in TOOLCHAIN_FILES)
+    lock = digest(contents(directory, LOCK))
+    return Told(cache_keys(prefix, toolchain_digest(version, files), lock))

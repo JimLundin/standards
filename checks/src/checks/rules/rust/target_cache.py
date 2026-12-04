@@ -1,3 +1,4 @@
+import hashlib
 import re
 from pathlib import PurePosixPath
 lazy from collections.abc import Sequence
@@ -18,6 +19,9 @@ CONFIG_FILES = FrozenOrderedSet((
     ".clippy.toml",
 ))
 CONFIG_FOLDER = ".cargo"
+TOOLCHAIN_FILES = FrozenList(("rust-toolchain.toml", "rust-toolchain"))
+LOCK = "Cargo.lock"
+DIGEST = 16
 
 
 class FullBuildError(Exception):
@@ -87,3 +91,34 @@ def recorded(target: str, commit: str) -> str:
 
 def unrecorded(target: str) -> str:
     return f"mtimes: no {target} or no commit to record"
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:DIGEST]
+
+
+def toolchain_digest(version: str, files: Sequence[bytes]) -> str:
+    return digest(b"".join((f"{version}\n".encode(), *files)))
+
+
+def cache_keys(prefix: str, toolchain: str, lock: str) -> FrozenList[str]:
+    family = f"{prefix}-{toolchain}-"
+    return FrozenList((f"family={family}", f"key={family}{lock}"))
+
+
+class NoCompilerError(Exception):
+    reason: str
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def compiler_version(status: int, printed: str, errors: str) -> str:
+    if status:
+        raise NoCompilerError(errors.strip())
+    return printed.rstrip("\n")
+
+
+def no_compiler(reason: str) -> str:
+    return f"target-key: rustc -V failed: {reason}"

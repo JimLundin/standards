@@ -17,9 +17,9 @@ def inherited() -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(os.environ)
 
 
-def run(*arguments: str) -> ProcessResult:
+def run(*arguments: str, cwd: str | None = None) -> ProcessResult:
     return subprocess.run(
-        arguments, capture_output=True, text=True, check=False
+        arguments, capture_output=True, text=True, cwd=cwd, check=False
     )
 
 

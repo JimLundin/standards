@@ -37,7 +37,7 @@ from checks.rules.typescript.tsgolint import (
 from checks.runtime import process
 from checks.runtime.decoder import decode_json
 from checks.runtime.keying import Run
-from checks.runtime.mtimes import record, restore
+from checks.runtime.mtimes import keyed, record, restore
 from checks.runtime.pins import (
     RUNTIME,
     python_folder,
@@ -270,6 +270,11 @@ def parser() -> ArgumentParser:
     )
     _ = mtimes.add_argument("mode", choices=("restore", "record"))
     _ = mtimes.add_argument("target", nargs="?", default=TARGET)
+    key = commands.add_parser(
+        "target-key",
+        help="PREFIX: print a cached Rust target's key and its key family",
+    )
+    _ = key.add_argument("prefix")
     return parser
 
 
@@ -293,19 +298,29 @@ def dated(mode: str, target: str) -> int:
     return done.status
 
 
+def target_key(prefix: str) -> int:
+    done = keyed(".", prefix)
+    output = sys.stderr if done.status else sys.stdout
+    _ = output.write("".join(f"{line}\n" for line in done.lines))
+    return done.status
+
+
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: Literal["gate", "verify-plan", "mtimes"]
+    command: Literal["gate", "verify-plan", "mtimes", "target-key"]
     given: Sequence[str] = ()
     status: str = ""
     mode: str = ""
     target: str = ""
+    prefix: str = ""
 
 
 def dispatched(commanded: Commanded) -> int:
     match commanded.command:
         case "mtimes":
             return dated(commanded.mode, commanded.target)
+        case "target-key":
+            return target_key(commanded.prefix)
         case _:
             return verify_plan(commanded.status)
 

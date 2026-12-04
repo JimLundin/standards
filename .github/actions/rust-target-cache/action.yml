@@ -29,13 +29,22 @@ outputs:
 runs:
   using: composite
   steps:
+    - if: inputs.mode != 'restore' && inputs.mode != 'save'
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        echo "::error::Unknown target cache mode $MODE; use restore or save" >&2
+        exit 2
+
     - id: key
       shell: bash
       working-directory: ${{ inputs.directory }}
       env:
-        MODE: ${{ inputs.mode }}
         PREFIX: ${{ inputs.prefix }}
-      run: bash "$GITHUB_ACTION_PATH/key.sh"
+      run: |
+        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks" \
+          python -I -m checks target-key "$PREFIX-$RUNNER_OS" >>"$GITHUB_OUTPUT"
 
     - id: restore
       if: inputs.mode == 'restore'
