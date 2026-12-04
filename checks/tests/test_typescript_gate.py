@@ -13,6 +13,7 @@ from checks.cli import GATES
 from checks.gates.shared import MEASURED
 from checks.gates.typescript import (
     GATE,
+    NO_MANIFEST,
     NO_NODE,
     NO_STRYKER,
     NO_VITEST,
@@ -1369,6 +1370,16 @@ def test_the_tests_fail_naming_a_vitest_report_they_cannot_read(
     assert "test: " in log
     monkeypatch.setenv("VITEST_REPORT", "")
     assert ran(context(npx), "test", FrozenList()) == Verdict("failed")
+
+
+def test_mutation_is_declared_skipped_without_a_package_manifest(
+    npx: Path,
+) -> None:
+    (npx / "package.json").unlink()
+    assert unit(context(npx), "mutation").run == NO_MANIFEST
+    assert NO_MANIFEST.status == "skipped"
+    assert NO_MANIFEST.fix is None
+    assert not npx_calls(npx)
 
 
 def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
