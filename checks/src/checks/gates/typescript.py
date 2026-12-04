@@ -200,6 +200,7 @@ NO_STRYKER = Verdict(
     "@stryker-mutator/core not installed",
     "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
 )
+NO_MANIFEST = Verdict("skipped", "no package.json, so nothing to mutate")
 VITEST = "node_modules/vitest"
 VITEST_CONFIGS = FrozenList(("vitest.config.*", "vite.config.*"))
 VITEST_FILES = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
@@ -1571,6 +1572,16 @@ def mutated(context: Context, _: Sequence[str]) -> Verdict:
     return mutation_run(context, layers)
 
 
+def mutation_unit(context: Context) -> Unit:
+    return Unit(
+        "mutation",
+        "release",
+        "project",
+        mutated if Path(context.project, MANIFEST).is_file() else NO_MANIFEST,
+        tools=STRYKER_TOOLS,
+    )
+
+
 def walked(root: Path, folder: str) -> FrozenList[str]:
     with os.scandir(root / folder) as found:
         entries = FrozenList(found)
@@ -1619,7 +1630,7 @@ def units_of(context: Context) -> FrozenList[Unit]:
         *unused_units(context),
         *measure_units(context),
         *test_units(context),
-        Unit("mutation", "release", "project", mutated, tools=STRYKER_TOOLS),
+        mutation_unit(context),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))
