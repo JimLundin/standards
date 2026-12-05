@@ -10,6 +10,7 @@ from checks.base.schema import (
     InvalidInputError,
     JsonValue,
     Malformed,
+    Records,
     Wanted,
 )
 from checks.base.values import required
@@ -232,7 +233,7 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
     assert knip.config_wanted({"knip.json": "{}"}, FrozenOrderedDict()) == (
         table,
     )
-    malformed = FrozenOrderedDict({table: Malformed("bad")})
+    malformed: Records = FrozenOrderedDict({table: Malformed("bad")})
     assert knip.config_wanted({"knip.json": "{}"}, malformed) == (table,)
     assert knip.config_wanted(
         {"knip.json": "{}"}, FrozenOrderedDict({table: {}})
@@ -265,7 +266,9 @@ def test_the_refusals_name_each_pattern_that_hides_files() -> None:
         knip.Refusal("entry", "3", "lacks `!` on", "end it in `!`"),
         knip.Refusal("entry", "src/*.ts!", "has the wildcard", "remove it"),
         knip.Refusal("ignore", "gen/**", "sets", "remove it"),
-        knip.Refusal("workspaces.web.entry", "!main.ts", "negates", "remove it"),
+        knip.Refusal(
+            "workspaces.web.entry", "!main.ts", "negates", "remove it"
+        ),
     )
 
 

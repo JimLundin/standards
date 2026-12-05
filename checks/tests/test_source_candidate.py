@@ -1,6 +1,7 @@
 lazy from collections.abc import Mapping
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import File
 from checks.base.schema import JsonValue, Malformed
@@ -10,22 +11,22 @@ from checks.rules.typescript.source_candidate import (
     standalone_config,
 )
 
-CLOSED: Mapping[str, JsonValue] = {
+CLOSED: Mapping[str, JsonValue] = FrozenOrderedDict({
     "noResolve": True,
     "types": [],
     "module": "esnext",
     "libReplacement": False,
     "strict": True,
-}
-CONFIG: Mapping[str, JsonValue] = {
+})
+CONFIG: Mapping[str, JsonValue] = FrozenOrderedDict({
     "compilerOptions": {**CLOSED},
     "files": ["src/a.ts", "src/b.ts"],
-}
-LISTING = (
+})
+LISTING = FrozenList((
     File("tsconfig.json", "100644 a"),
     File("src/a.ts", "100644 b"),
     File("src/b.ts", "100755 c"),
-)
+))
 
 
 def test_a_closed_compiler_resolves_nothing_outside_its_files() -> None:
@@ -42,7 +43,11 @@ def test_a_closed_compiler_resolves_nothing_outside_its_files() -> None:
         {**CLOSED, "types": ["node"]},
         {**CLOSED, "module": "commonjs"},
         {**CLOSED, "libReplacement": True},
-        {key: value for key, value in CLOSED.items() if key != "libReplacement"},
+        {
+            key: value
+            for key, value in CLOSED.items()
+            if key != "libReplacement"
+        },
         {**CLOSED, "baseUrl": "."},
         {**CLOSED, "paths": {}},
         {**CLOSED, "plugins": []},
@@ -89,13 +94,13 @@ def test_a_config_reaching_past_its_listed_files_does_not_stand_alone(
     "listing",
     [
         LISTING[1:],
-        (*LISTING, File("src/link.ts", "120000 d")),
-        (*LISTING, File("node_modules/x/index.ts", "100644 e")),
-        (*LISTING, File("src/node_modules/x.ts", "100644 f")),
+        LISTING + FrozenList((File("src/link.ts", "120000 d"),)),
+        LISTING + FrozenList((File("node_modules/x/index.ts", "100644 e"),)),
+        LISTING + FrozenList((File("src/node_modules/x.ts", "100644 f"),)),
     ],
 )
 def test_a_listing_without_a_plain_root_compiler_config_does_not_stand_alone(
-    listing: tuple[File, ...],
+    listing: FrozenList[File],
 ) -> None:
     assert standalone_config(CONFIG, listing)
     assert not standalone(listing, CONFIG)

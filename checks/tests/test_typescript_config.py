@@ -99,9 +99,9 @@ def test_an_unknown_severity_is_refused_naming_where_it_is_set(
 
 
 def test_an_unreadable_config_is_refused() -> None:
-    with pytest.raises(InvalidInputError, match="^bad$"):
+    with pytest.raises(InvalidInputError, match=r"^bad$"):
         _ = oxlint_config_of(Malformed("bad"), ".oxlintrc.json")
-    with pytest.raises(InvalidInputError, match="^bad$"):
+    with pytest.raises(InvalidInputError, match=r"^bad$"):
         _ = oxlint_inspection_of(Malformed("bad"), "p.json", "s.json")
 
 
@@ -111,8 +111,14 @@ LOUD = OxlintConfig(categories=rules(style="loud"))
 @pytest.mark.parametrize(
     ("inspection", "path"),
     [
-        (OxlintInspection(True, project=(CONFIG, LOUD)), "p.json"),
-        (OxlintInspection(True, standard=(CONFIG, LOUD)), "s.json"),
+        (
+            OxlintInspection(extends_standard=True, project=(CONFIG, LOUD)),
+            "p.json",
+        ),
+        (
+            OxlintInspection(extends_standard=True, standard=(CONFIG, LOUD)),
+            "s.json",
+        ),
     ],
 )
 def test_an_inspection_names_the_config_with_the_unknown_severity(
@@ -126,5 +132,7 @@ def test_an_inspection_names_the_config_with_the_unknown_severity(
 
 
 def test_an_inspection_with_known_severities_is_accepted() -> None:
-    inspection = OxlintInspection(True, (CONFIG,), (CONFIG,))
+    inspection = OxlintInspection(
+        extends_standard=True, project=(CONFIG,), standard=(CONFIG,)
+    )
     assert oxlint_inspection_of(inspection, "p.json", "s.json") == inspection

@@ -1,11 +1,11 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import File
-from checks.base.package_json import PackageManifest
-from checks.base.schema import JsonValue, Malformed
+from checks.base.schema import Malformed
 from checks.rules.typescript.typescript_format import (
     member_manifests,
     owner,
@@ -13,6 +13,7 @@ from checks.rules.typescript.typescript_format import (
     scopes,
 )
 from tests.helpers import manifests
+lazy from checks.base.package_json import PackageManifest, WorkspacePackages
 
 MEMBERS = ("packages/a/package.json", "packages/b/package.json")
 PATHS = (
@@ -25,15 +26,15 @@ PATHS = (
 )
 
 
-def tracked(*paths: str, mode: str = "100644") -> tuple[File, ...]:
-    return tuple(File(path, f"{mode} sha") for path in paths)
+def tracked(*paths: str, mode: str = "100644") -> FrozenList[File]:
+    return FrozenList(File(path, f"{mode} sha") for path in paths)
 
 
 FILES = tracked(*PATHS)
 
 
-def workspaces(declared: JsonValue) -> PackageManifest:
-    return {"workspaces": json.loads(json.dumps(declared))}
+def workspaces(declared: Sequence[str] | WorkspacePackages) -> PackageManifest:
+    return {"workspaces": declared}
 
 
 @pytest.mark.parametrize(
@@ -45,7 +46,7 @@ def workspaces(declared: JsonValue) -> PackageManifest:
     ],
 )
 def test_the_members_are_the_manifests_the_workspaces_match(
-    declared: JsonValue,
+    declared: Sequence[str] | WorkspacePackages,
 ) -> None:
     assert member_manifests(FILES, workspaces(declared)) == MEMBERS
 
@@ -54,24 +55,24 @@ def test_the_members_are_the_manifests_the_workspaces_match(
     "files",
     [
         FILES[1:],
-        (*FILES, *tracked("packages/a/link", mode="120000")),
-        (*FILES, *tracked(".oxfmtrc.json")),
-        (*FILES, *tracked(".oxfmtrc.jsonc")),
-        (*FILES, *tracked("src/[id].ts")),
-        (*FILES, *tracked("src/a?.ts")),
-        (*FILES, *tracked("-rf.ts")),
-        (*FILES, *tracked("!a.ts")),
-        (*FILES, *tracked("src\\a.ts")),
+        FILES + tracked("packages/a/link", mode="120000"),
+        FILES + tracked(".oxfmtrc.json"),
+        FILES + tracked(".oxfmtrc.jsonc"),
+        FILES + tracked("src/[id].ts"),
+        FILES + tracked("src/a?.ts"),
+        FILES + tracked("-rf.ts"),
+        FILES + tracked("!a.ts"),
+        FILES + tracked("src\\a.ts"),
     ],
 )
 def test_files_formatting_cannot_name_safely_leave_no_members(
-    files: tuple[File, ...],
+    files: FrozenList[File],
 ) -> None:
     assert member_manifests(files, workspaces(["packages/*"])) == ()
 
 
 def test_an_executable_file_keeps_the_members() -> None:
-    files = (*FILES, *tracked("bin/run.ts", mode="100755"))
+    files = FILES + tracked("bin/run.ts", mode="100755")
     assert member_manifests(files, workspaces(["packages/*"])) == MEMBERS
 
 
@@ -82,7 +83,7 @@ def test_an_executable_file_keeps_the_members() -> None:
         Malformed("bad"),
         {},
         workspaces([]),
-        workspaces({"nohoist": ["packages/*"]}),
+        workspaces({}),
         workspaces(["packages/**"]),
         workspaces(["packages/*", "packages/a*"]),
         workspaces(["packages/*", "../shared"]),
@@ -97,48 +98,37 @@ def test_workspaces_formatting_cannot_follow_leave_no_members(
 
 
 @pytest.mark.parametrize(
-    ("pattern", "supported"),
-    [
-        ("packages/*", True),
-        ("@scope/a-b_c.d", True),
-        ("*", True),
-        ("packages/.", False),
-        ("../packages", False),
-        ("packages/a*", False),
-        ("packages/**", False),
-        ("packages//a", False),
-    ],
+    "pattern", ["packages/*", "@scope/a-b_c.d", "*", "packages/a"]
 )
-def test_a_pattern_is_supported_part_by_part(
-    pattern: str, supported: bool
+def test_a_pattern_of_literal_or_wildcard_parts_is_supported(
+    pattern: str,
 ) -> None:
-    assert pattern_supported(pattern) is supported
+    assert pattern_supported(pattern)
 
 
-NAMED = {
+@pytest.mark.parametrize(
+    "pattern",
+    ["packages/.", "../packages", "packages/a*", "packages/**", "packages//a"],
+)
+def test_a_pattern_with_any_other_part_is_unsupported(pattern: str) -> None:
+    assert not pattern_supported(pattern)
+
+
+NAMED = FrozenOrderedDict({
     "package.json": json.dumps({"workspaces": ["packages/*"]}),
     "packages/a/package.json": '{"name": "a"}',
     "packages/b/package.json": '{"name": "b"}',
-}
+})
 
 
 def test_each_uniquely_named_member_is_a_format_scope() -> None:
     assert scopes(FILES, manifests(NAMED)) == ("packages/a", "packages/b")
 
 
-@pytest.mark.parametrize(
-    "members",
-    [
-        {"packages/b/package.json": "{}"},
-        {"packages/b/package.json": '{"name": ""}'},
-        {"packages/b/package.json": '{"name": "a"}'},
-        {"packages/b/package.json": "["},
-    ],
-)
-def test_members_without_unique_names_leave_no_scopes(
-    members: Mapping[str, str],
-) -> None:
-    assert scopes(FILES, manifests({**NAMED, **members})) == ()
+@pytest.mark.parametrize("member", ["{}", '{"name": ""}', '{"name": "a"}', "["])
+def test_members_without_unique_names_leave_no_scopes(member: str) -> None:
+    texts = {**NAMED, "packages/b/package.json": member}
+    assert scopes(FILES, manifests(texts)) == ()
 
 
 def test_a_member_missing_its_manifest_leaves_no_scopes() -> None:
@@ -149,7 +139,7 @@ def test_a_member_missing_its_manifest_leaves_no_scopes() -> None:
 @pytest.mark.parametrize("member", [".config", "node_modules"])
 def test_a_hidden_or_installed_member_leaves_no_scopes(member: str) -> None:
     path = f"{member}/package.json"
-    texts = {
+    texts: Mapping[str, str] = {
         "package.json": json.dumps({"workspaces": ["*"]}),
         path: '{"name": "hidden"}',
     }
