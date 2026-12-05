@@ -9,6 +9,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing
 from checks.rules.python.python_source import (
+    source,
     stale_finding,
     stale_found,
     stale_line,
@@ -25,9 +26,7 @@ def module_files(module: str) -> FrozenList[str]:
 
 
 def mutant_names(module: str) -> FrozenList[str]:
-    stem, _, _ = module.partition(".py")
-    inside = stem.removeprefix("src/").removesuffix("/__init__")
-    dotted = inside.replace("/", ".")
+    dotted = source(module).module
     return FrozenList((f"{dotted}.x_", f"{dotted}.x\u01c1"))
 
 
