@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, Verdict, required
@@ -11,6 +11,7 @@ from checks.cli import languages, package_of
 from checks.gates.python import LANGUAGE, NO_FORK, NO_LOCK, NO_UV, units
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context
+from checks.plan.selection import credited
 from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from tests.helpers import STANDARDS, decode_json, entry
@@ -34,7 +35,7 @@ printf '%s\\n' "$*" >>"$UV_CALLS"
 case "$*" in
 *sys.executable*) echo /usr/bin/python3; exit 0 ;;
 *os.fork*) exit "${FORK_STATUS:-0}" ;;
-*"mutmut run"* | *do_not_mutate*) echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
+*"mutmut run"* | *do_not_mutate*) [ -z "$MUTANTS" ] || cp -R "$MUTANTS" mutants; echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
 *"mutmut results"*) printf '%s' "$RESULTS"; exit 0 ;;
 *"coverage report"*) exit "${REPORT_STATUS:-0}" ;;
 esac
@@ -116,6 +117,7 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "REPORT",
         "RESULTS",
         "MUTMUT_SAYS",
+        "MUTANTS",
     ):
         monkeypatch.setenv(name, "")
     return root
@@ -571,11 +573,11 @@ def test_mutation_reports_the_mutants_that_survived(
     )
     monkeypatch.setenv("RESULTS", results)
     given = context(tools)
+    survivor = Finding("mutation", "app.core.x_f__mutmut_1: survived")
     assert ran(given, "mutation") == Verdict(
         "failed",
-        findings=FrozenList((
-            Finding("mutation", "app.core.x_f__mutmut_1: survived"),
-        )),
+        findings=FrozenList((survivor,)),
+        owned=FrozenOrderedDict({"src/app/core.py": FrozenList((survivor,))}),
     )
     assert not (tools / "mutants").exists()
     assert uv_calls(tools) == (
@@ -587,6 +589,55 @@ def test_mutation_reports_the_mutants_that_survived(
     assert "app.core.x_f__mutmut_1: survived" in log(given, "mutation")
     monkeypatch.setenv("RESULTS", "")
     assert ran(given, "mutation") == Verdict("passed")
+
+
+def meta(*keys: str) -> str:
+    return json.dumps({"exit_code_by_key": dict.fromkeys(keys, 0)})
+
+
+def test_mutation_credits_each_module_without_its_own_survivor(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, other, clean = (f"src/app/core/{name}.py" for name in "abc")
+    shell = "src/app/shell/io.py"
+    write(
+        tools,
+        {
+            "uv.lock": "",
+            "pyproject.toml": LAYERS,
+            core: "",
+            other: "",
+            clean: "",
+            shell: "",
+            "exceptions.toml": entry(other, "mutation"),
+            f"mocked/{core}.meta": meta("app.core.a.x_f__mutmut_1"),
+            f"mocked/{other}.meta": meta("app.core.b.x_g__mutmut_1"),
+            f"mocked/{clean}.meta": meta("app.core.c.x_h__mutmut_1"),
+        },
+    )
+    monkeypatch.setenv("MUTANTS", str(tools / "mocked"))
+    monkeypatch.setenv(
+        "RESULTS",
+        (
+            "    app.core.a.x_f__mutmut_1: survived\n"
+            "    app.core.a.x_f__mutmut_2: not checked\n"
+        ),
+    )
+    verdict = ran(context(tools), "mutation")
+    survivor, unchecked, stale = verdict.findings
+    assert (survivor.path, unchecked.path) == (core, None)
+    assert stale.path == "exceptions.toml"
+    assert stale.message.startswith(f"exceptions.toml ({other}, mutation):")
+    assert verdict.status == "failed"
+    assert verdict.passed == (clean, shell)
+    assert verdict.owned == FrozenOrderedDict({
+        core: FrozenList((survivor, unchecked)),
+        other: FrozenList((stale,)),
+    })
+    assert credited(verdict, clean) == Verdict("passed")
+    assert credited(verdict, shell) == Verdict("passed")
+    assert credited(verdict, core).findings == (survivor, unchecked)
+    assert credited(verdict, other).findings == (stale,)
 
 
 LAYERS = """\

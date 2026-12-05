@@ -28,6 +28,9 @@ class Verdict:
     fix: str | None = None
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     passed: FrozenList[str] = field(default_factory=FrozenList)
+    owned: FrozenOrderedDict[str, FrozenList[Finding]] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 @dataclass(frozen=True, slots=True)

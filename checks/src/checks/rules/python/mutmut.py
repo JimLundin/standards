@@ -3,16 +3,13 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import MUTATION, Exceptions
+from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding as ExceptionFinding
+from checks.base.stale import stale_issues
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, listing
-from checks.rules.python.python_source import (
-    stale_finding,
-    stale_found,
-    stale_line,
-)
+from checks.base.values import Outcome, listing, matches
+from checks.rules.python.python_source import stale_entries, stale_finding
 
 
 def module_files(module: str) -> FrozenList[str]:
@@ -83,9 +80,21 @@ class MutmutRun:
     metadata: Mapping[str, MutmutMetadata | Malformed]
 
 
-def filter_mutmut(
+@dataclass(frozen=True, slots=True)
+class StaleMutation:
+    finding: Reported
+    entry: ExceptionEntry
+
+
+@dataclass(frozen=True, slots=True)
+class MutmutJudgement:
+    kept: FrozenList[MutmutResult]
+    stale: FrozenList[StaleMutation]
+
+
+def judge_mutmut(
     ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
-) -> Outcome:
+) -> MutmutJudgement:
     metadata = FrozenOrderedDict(
         (path, valid(data).exit_code_by_key)
         for path in paths
@@ -96,11 +105,6 @@ def filter_mutmut(
     )
     found = FrozenList(
         mutant_result(line, by_key) for line in ran.results.splitlines()
-    )
-    kept = FrozenList(
-        result
-        for result in found
-        if not any(exceptions.covers(MUTATION, file) for file in result.paths)
     )
     unchecked = FrozenList((
         *(
@@ -122,21 +126,78 @@ def filter_mutmut(
         if not result.incomplete
         for path in result.paths
     )
-    stale = stale_found(
-        MUTATION, FrozenList(metadata), exceptions, evidence, unchecked
+    return MutmutJudgement(
+        FrozenList(
+            result
+            for result in found
+            if not any(
+                exceptions.covers(MUTATION, file) for file in result.paths
+            )
+        ),
+        FrozenList(
+            StaleMutation(stale_finding(MUTATION, issue), entry)
+            for entry in stale_entries(
+                MUTATION, FrozenList(metadata), exceptions
+            )
+            for issue in stale_issues((entry,), evidence, unchecked)
+        ),
     )
+
+
+def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
     outcome = listing((
-        *(result.line for result in kept),
-        *(stale_line(issue) for issue in stale),
+        *(result.line for result in judged.kept),
+        *(stale.finding.message for stale in judged.stale),
     ))
     return replace(
         outcome,
         findings=FrozenList((
             *(
                 Reported(MUTATION, result.line.strip(), result.file)
-                for result in kept
+                for result in judged.kept
                 if result.line.strip()
             ),
-            *(stale_finding(MUTATION, issue) for issue in stale),
+            *(stale.finding for stale in judged.stale),
         )),
+    )
+
+
+def owners(
+    judged: MutmutJudgement, modules: Sequence[str]
+) -> FrozenList[tuple[Reported, FrozenList[str]]]:
+    return FrozenList((
+        *(
+            (
+                Reported(MUTATION, result.line.strip(), result.file),
+                FrozenList(path for path in modules if path in result.paths),
+            )
+            for result in judged.kept
+            if result.line.strip()
+        ),
+        *(
+            (
+                stale.finding,
+                FrozenList(
+                    path for path in modules if matches(path, stale.entry.path)
+                ),
+            )
+            for stale in judged.stale
+        ),
+    ))
+
+
+def module_findings(
+    judged: MutmutJudgement, modules: Sequence[str]
+) -> FrozenOrderedDict[str, FrozenList[Reported]]:
+    owned = owners(judged, modules)
+    return FrozenOrderedDict(
+        (
+            module,
+            FrozenList(
+                finding
+                for finding, paths in owned
+                if module in paths or not paths
+            ),
+        )
+        for module in modules
     )

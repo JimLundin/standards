@@ -9,10 +9,11 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required
 from checks.rules.python.mutmut import (
     MutmutRun,
-    filter_mutmut,
+    judge_mutmut,
     module_results,
     mutant_names,
     mutant_patterns,
+    mutmut_outcome,
 )
 from checks.rules.python.pyproject import Ruff
 from checks.rules.repository.tool_config import (
@@ -47,7 +48,14 @@ from tests.texts import (
     ruff_run,
     stryker_config_of,
 )
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
+
+
+def filter_mutmut(
+    ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
+) -> Outcome:
+    return mutmut_outcome(judge_mutmut(ran, paths, exceptions))
 
 
 def swept(
