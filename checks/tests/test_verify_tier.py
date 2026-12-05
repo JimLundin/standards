@@ -2,12 +2,12 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-from checks.cli import commanded_by
-from checks.plan.declaration import Command, Unit
-from checks.runtime.git import git
 from ordered.types import FrozenList
 from standards_testkit.worktrees import repository, write
 
+from checks.cli import commanded_by
+from checks.plan.declaration import Command, Unit
+from checks.runtime.git import git
 from tests.test_gate import declare
 
 PASSING = Command(FrozenList((sys.executable, "-c", "pass")))

@@ -11,11 +11,6 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.schema import JsonValue
-from checks.base.values import Finding, required
-from checks.gates.shared import CHANGED
-from checks.rules.typescript.knip import KnipFields
-from checks.runtime.git import git as run_git
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import (
     STANDARDS,
@@ -24,6 +19,12 @@ from standards_testkit.helpers import (
     entry,
     gated,
 )
+
+from checks.base.schema import JsonValue
+from checks.base.values import Finding, required
+from checks.gates.shared import CHANGED
+from checks.rules.typescript.knip import KnipFields
+from checks.runtime.git import git as run_git
 lazy from checks.plan.results import UnitResult
 
 TYPESCRIPT = STANDARDS / "typescript"
@@ -247,6 +248,7 @@ COMMIT_UNITS = FrozenList((
     "doc-links",
     "glossary",
     "mode",
+    "parts",
     "format",
     "lint",
     "types",
@@ -258,9 +260,9 @@ COMMIT_UNITS = FrozenList((
 ))
 
 STEP_UNITS = FrozenList((
-    *COMMIT_UNITS[:9],
+    *COMMIT_UNITS[:10],
     "unused-tests",
-    *COMMIT_UNITS[9:],
+    *COMMIT_UNITS[10:],
     "test",
 ))
 

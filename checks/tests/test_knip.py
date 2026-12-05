@@ -2,6 +2,9 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
+from ordered.types import FrozenOrderedDict
+from standards_testkit.helpers import decode_json, entry, excepted
+
 from checks.base.schema import (
     JSON_TABLE,
     JSONC_TABLE,
@@ -13,9 +16,6 @@ from checks.base.schema import (
 )
 from checks.base.values import Finding, Outcome, required
 from checks.rules.typescript import knip
-from ordered.types import FrozenOrderedDict
-from standards_testkit.helpers import decode_json, entry, excepted
-
 from tests.texts import knip_run
 
 WRITTEN = "node_modules/.cache/standards/knip.json"

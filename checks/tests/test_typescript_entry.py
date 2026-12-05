@@ -2,13 +2,13 @@ import json
 from dataclasses import replace
 lazy from collections.abc import Mapping
 
+from ordered.types import FrozenList, FrozenOrderedDict
+
 from checks.base.stale import shown
 from checks.base.values import Outcome
 from checks.rules.typescript.typescript_entry import mounts
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import Entry
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from tests.texts import entry_run
 
 SHELL = "packages/shell"

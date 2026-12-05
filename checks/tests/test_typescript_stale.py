@@ -2,6 +2,9 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import entry, excepted, load
+
 from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import required
 from checks.rules.typescript import (
@@ -14,11 +17,6 @@ from checks.rules.typescript.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, excepted, load
-lazy from checks.base.values import Outcome
-lazy from checks.rules.typescript.typescript_stale import LintAudit
-
 from tests.texts import (
     audit,
     lint_audit,
@@ -27,6 +25,8 @@ from tests.texts import (
     typescript_run,
     typescript_share_run,
 )
+lazy from checks.base.values import Outcome
+lazy from checks.rules.typescript.typescript_stale import LintAudit
 
 PATH = "src/a.ts"
 GLOB = "src/*.ts"

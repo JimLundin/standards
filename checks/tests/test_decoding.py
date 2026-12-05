@@ -1,6 +1,7 @@
 from math import inf
 
 import pytest
+
 from checks.base.schema import Malformed
 from checks.runtime.decoder import (
     decode_data,

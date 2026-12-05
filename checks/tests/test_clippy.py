@@ -1,10 +1,10 @@
 from datetime import date
 
 import pytest
-from checks.base.schema import InvalidInputError
-from checks.rules.rust.clippy import PLAIN, POINTERS, ClippyBan, rendered
 from ordered.types import FrozenOrderedDict
 
+from checks.base.schema import InvalidInputError
+from checks.rules.rust.clippy import PLAIN, POINTERS, ClippyBan, rendered
 from tests.texts import clippy_config
 
 

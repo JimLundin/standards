@@ -3,11 +3,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from ordered.types import FrozenList
+
 from checks.cli import commanded_by
 from checks.rules.repository.actions import PUSH_AS, authorized
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
-from ordered.types import FrozenList
 lazy from checks.runtime.git import Repository
 
 FIRST = "1" * 40

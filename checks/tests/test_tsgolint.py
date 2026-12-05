@@ -1,6 +1,7 @@
 import json
 
 import pytest
+
 from checks.base.schema import InvalidInputError, Malformed
 from checks.rules.typescript.tsgolint import (
     Evidence,

@@ -1,4 +1,5 @@
 import pytest
+
 from checks.rules.rust.target_cache import (
     FullBuildError,
     NoCompilerError,

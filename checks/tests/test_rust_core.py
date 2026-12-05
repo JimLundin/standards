@@ -1,6 +1,10 @@
 import json
 lazy from collections.abc import Mapping, Sequence
 
+from ordered.types import FrozenList
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import entry, excepted
+
 from checks.base.values import Outcome, required
 from checks.gates.rust import read_metadata
 from checks.rules.rust.rust_core import (
@@ -11,13 +15,6 @@ from checks.rules.rust.rust_core import (
     run,
     sources_of,
 )
-from ordered.types import FrozenList
-from standards_testkit.helpers import (
-    assert_findings_name_the_fix,
-    entry,
-    excepted,
-)
-
 from tests.texts import core_run
 
 ROOT = "C:\\work"

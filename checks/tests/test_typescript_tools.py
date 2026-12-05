@@ -5,6 +5,10 @@ from typing import TypedDict
 lazy from collections.abc import Mapping
 
 import pytest
+from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.worktrees import write
+
 from checks.base.values import Verdict, required
 from checks.cli import gate
 from checks.gates.typescript import (
@@ -23,13 +27,6 @@ from checks.rules.typescript.tool_lock import (
     lock_mismatch,
 )
 from checks.runtime.cache import cache_root
-from standards_testkit.helpers import (
-    STANDARDS,
-    assert_names_the_fix,
-    decode_json,
-)
-from standards_testkit.worktrees import write
-
 from tests.test_gate import ERROR_PLAN, at_pins
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))

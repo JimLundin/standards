@@ -5,20 +5,19 @@ from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import assert_each_names_the_fix
+
 from checks.base.exceptions import Issue
 from checks.base.schema import InvalidInputError, Records, Wanted
-from checks.rules.repository.drift import (
-    Snapshot,
+from checks.rules.repository.drift import Snapshot
+from checks.rules.rust.drift import rust_drift, rust_wanted
+from checks.rules.typescript.drift import (
     printed,
-    rust_drift,
-    rust_wanted,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
 )
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import assert_each_names_the_fix
-
 from tests.texts import proptest_cases, staged
 
 
@@ -955,5 +954,3 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
                 snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
             )
         )
-
-

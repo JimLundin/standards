@@ -1,4 +1,8 @@
 import pytest
+from ordered.types import FrozenList
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import entry, load
+
 from checks.base.schema import Malformed
 from checks.rules.repository.run_steps import (
     Defaults,
@@ -9,9 +13,6 @@ from checks.rules.repository.run_steps import (
     findings,
 )
 from checks.runtime.decoder import decode_yaml
-from ordered.types import FrozenList
-from standards_testkit.helpers import assert_lines_name_the_fix, entry, load
-
 from tests.texts import workflows_run as run
 
 PATH = ".github/workflows/ci.yml"

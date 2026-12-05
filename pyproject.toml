@@ -1,5 +1,7 @@
 # The uv workspace of the standards' Python distributions: the core
-# (`checks`), the Python language package, the `ordered` collections and the
+# (`checks`), the Python language package and the
 # test helpers the packages share. One lock, `uv.lock`, pins them all.
+# `python/ordered` stays a path dependency: `python/pyproject.toml` is the
+# configuration shipped to projects, so nothing under `python/` can be a member.
 [tool.uv.workspace]
-members = ["checks", "checks/testkit", "python/ordered", "python/package"]
+members = ["checks", "packages/testkit", "packages/python"]

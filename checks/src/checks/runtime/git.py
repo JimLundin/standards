@@ -84,7 +84,9 @@ def entry(item: pygit2.IndexEntry, stage: int = 0) -> Entry:
 
 
 def unmerged(index: pygit2.Index) -> FrozenList[Entry]:
-    conflicts = cast("Iterable[Sides] | None", index.conflicts)
+    conflicts: Iterable[Sides] | None = cast(
+        "Iterable[Sides] | None", index.conflicts
+    )
     return FrozenList(
         entry(side, stage)
         for conflict in conflicts or ()

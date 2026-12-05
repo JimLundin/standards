@@ -2,37 +2,6 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import InvalidInputError, Malformed
-from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, matches, required
-from checks.rules.repository import tool_config
-from checks.rules.repository.tool_config import (
-    OXLINT_AUDIT,
-    OXLINT_AUDIT_IMPORTS,
-    OXLINT_IMPORTS,
-    Finding,
-    OxlintSetup,
-    StrykerConfig,
-    StrykerFields,
-    StrykerSetup,
-    Swept,
-    file_url,
-    filter_vulture,
-    finding_of,
-    items,
-    nextest_config,
-    oxlint_config,
-    oxlint_inspected,
-    oxlint_paths,
-    pairs_tests,
-    run_by_pytest,
-    stryker_config,
-    swept_outcome,
-    vulture_paths,
-)
-from checks.rules.repository.tool_config import (
-    OXLINT_CONFIG as OXLINT_CONFIG_PATH,
-)
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.rules.mutmut import (
     MutmutRun,
@@ -41,17 +10,42 @@ from standards_python.rules.mutmut import (
     mutant_patterns,
     mutmut_outcome,
 )
-from standards_testkit.helpers import (
-    assert_lines_name_the_fix,
-    decode_json,
-    entry,
-    excepted,
-    lines,
-    load,
-)
-lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.sides import Side
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import decode_json, entry, excepted, lines, load
 
+from checks.base.schema import InvalidInputError, Malformed
+from checks.base.values import Finding as Reported
+from checks.base.values import Outcome, required
+from checks.rules.repository.tool_config import (
+    Finding,
+    Swept,
+    filter_vulture,
+    finding_of,
+    items,
+    nextest_config,
+    pairs_tests,
+    run_by_pytest,
+    swept_outcome,
+    vulture_paths,
+)
+from checks.rules.typescript import tool_config
+from checks.rules.typescript.tool_config import (
+    OXLINT_AUDIT,
+    OXLINT_AUDIT_IMPORTS,
+    OXLINT_IMPORTS,
+    OxlintSetup,
+    StrykerConfig,
+    StrykerFields,
+    StrykerSetup,
+    file_url,
+    oxlint_config,
+    oxlint_inspected,
+    oxlint_paths,
+    stryker_config,
+)
+from checks.rules.typescript.tool_config import (
+    OXLINT_CONFIG as OXLINT_CONFIG_PATH,
+)
 from tests.texts import (
     layer_maps,
     mutation_exclusions,
@@ -59,6 +53,8 @@ from tests.texts import (
     oxlint_read,
     stryker_config_of,
 )
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.sides import Side
 
 
 def filter_mutmut(
@@ -93,15 +89,6 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
         "retries = 1",
     )
     assert nextest_config(load(None)) == ()
-
-
-def ignored_in(path: str) -> FrozenList[str]:
-    return FrozenList(
-        rule
-        for glob, rules in ruff_ignores({}).items()
-        if matches(path, glob)
-        for rule in rules
-    )
 
 
 OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
@@ -444,8 +431,12 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
         Reported("unused", line, "exceptions.toml") for line in lines(outcome)
     )
     assert_lines_name_the_fix(
-        finding
-        for _, _, finding in (line.partition(": ") for line in lines(outcome))
+        FrozenList(
+            finding
+            for _, _, finding in (
+                line.partition(": ") for line in lines(outcome)
+            )
+        )
     )
 
 
@@ -941,5 +932,3 @@ def test_a_vulture_line_parses_into_a_finding(
 def test_pytest_runs_no_variable() -> None:
     finding = Finding("", "tests/test_a.py", "variable", "test_x")
     assert run_by_pytest(finding) is False
-
-

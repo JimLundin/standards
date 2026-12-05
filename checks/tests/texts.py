@@ -1,19 +1,17 @@
 from functools import partial
 lazy from collections.abc import Callable, Mapping, Sequence
 
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.gates import python as python_gate
+from standards_python.rules.mutmut import MutmutMetadata, MutmutRun
+
 from checks.base.package_json import PackageManifest
-from checks.base.schema import JsonValue, valid
+from checks.base.schema import valid
 from checks.base.values import required
 from checks.gates import rust as rust_gate
 from checks.gates import typescript as typescript_gate
 from checks.gates.shared import standard_run, standard_wanted
-from checks.rules.repository import rust_shell, tool_config, workflows
-from checks.rules.repository.tool_config import (
-    OxlintRead,
-    StrykerConfig,
-    StrykerFields,
-    oxlint_wanted,
-)
+from checks.rules.repository import rust_shell, workflows
 from checks.rules.rust import (
     cargo,
     clippy,
@@ -22,6 +20,7 @@ from checks.rules.rust import (
     rust_layers,
     rust_test_evidence,
 )
+from checks.rules.rust import shell as cargo_shell
 from checks.rules.rust import tool_output as rust_output
 from checks.rules.rust.cargo import (
     Artifact,
@@ -41,6 +40,7 @@ from checks.rules.rust.rust_test_evidence import (
 from checks.rules.typescript import knip as knip_rule
 from checks.rules.typescript import (
     reports,
+    tool_config,
     typescript_api,
     typescript_entry,
     typescript_layers,
@@ -48,8 +48,15 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript import shell as typescript_shell
 from checks.rules.typescript import tool_output as typescript_output
 from checks.rules.typescript.reports import VitestReport
+from checks.rules.typescript.tool_config import (
+    OxlintRead,
+    StrykerConfig,
+    StrykerFields,
+    oxlint_wanted,
+)
 from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.typescript_layers import Mapped
 from checks.rules.typescript.typescript_mutation import MutationRun
@@ -61,24 +68,16 @@ from checks.rules.typescript.typescript_stale import (
     LintRule,
 )
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, optional, validate
+from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.gates import python as python_gate
-from standards_python.rules import purity, slop
-from standards_python.rules import shell as python_shell
-from standards_python.rules import tool_config as python_tool_config
-from standards_python.rules import tool_output as python_output
-from standards_python.rules.mutmut import MutmutMetadata, MutmutRun
-from standards_python.rules.pyproject import Pyproject
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.rules.repository.tool_config import OxlintSetup
 lazy from checks.rules.rust.cargo import CompilerMessage
 lazy from checks.rules.rust.clippy import ClippyConfig
 lazy from checks.rules.rust.rust_layers import Layers
+lazy from checks.rules.typescript.tool_config import OxlintSetup
 lazy from checks.rules.typescript.typescript_measure import Record
 
 KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
@@ -90,10 +89,6 @@ def known(wanted: Sequence[Wanted]) -> Records:
 
 def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
     return schemas.staged(KINDS, want)
-
-
-def pyproject(text: str | None) -> Pyproject | Malformed | None:
-    return optional(decode_toml, text, Pyproject)
 
 
 def metadata(text: str | None) -> MetadataPayload | Malformed | None:
@@ -126,7 +121,7 @@ def measures_known(text: str) -> Records:
 
 
 def decisions_known(text: str | None) -> Records:
-    return known(rust_shell.wanted(text))
+    return known(cargo_shell.wanted(text))
 
 
 def oxlint_read(setup: OxlintSetup, texts: Mapping[str, str]) -> OxlintRead:
@@ -170,10 +165,6 @@ def layers_run(text: str | None) -> Outcome:
 
 def layered(text: str | None) -> Layers:
     return rust_layers.layered(metadata(text))
-
-
-) -> Outcome:
-    return slop.run(report, files, exceptions, known(slop.wanted(report)))
 
 
 def workflows_run(
@@ -225,8 +216,8 @@ def typescript_api_run(measures: str, exceptions: Exceptions) -> Outcome:
     return typescript_api.run(measures, exceptions, measures_known(measures))
 
 
-def measured_of(metadata_text: str, measures: str) -> rust_shell.Measured:
-    return rust_shell.Measured(
+def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
+    return cargo_shell.Measured(
         metadata(metadata_text), measures, decisions_known(measures)
     )
 
@@ -234,8 +225,8 @@ def measured_of(metadata_text: str, measures: str) -> rust_shell.Measured:
 def shell_measured(
     line: str, roots: Mapping[str, bool], root: str
 ) -> rust_shell.Function | rust_shell.Failure:
-    return rust_shell.measured(
-        valid(decode_json(line, rust_shell.DecisionRecord)), roots, root
+    return cargo_shell.measured(
+        valid(decode_json(line, cargo_shell.DecisionRecord)), roots, root
     )
 
 
@@ -243,41 +234,25 @@ def shell_records(
     lines: Sequence[str], found: CargoMetadata
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
     text = "\n".join(lines)
-    return rust_shell.records(text, found, decisions_known(text))
+    return cargo_shell.records(text, found, decisions_known(text))
 
 
 def typescript_records(
     text: str,
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    return rust_shell.typescript_records(text, measures_known(text))
+    return typescript_shell.typescript_records(text, measures_known(text))
 
 
 def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return rust_shell.typescript_run(
+    return typescript_shell.typescript_run(
         measures, exceptions, measures_known(measures)
     )
 
 
 def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return rust_shell.typescript_share_run(
+    return typescript_shell.typescript_share_run(
         measures, exceptions, measures_known(measures)
     )
-
-
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    return python_shell.records(pyproject(text), sources)
-
-
-) -> Outcome:
-    return python_shell.run(pyproject(text), sources, exceptions)
-
-
-) -> Outcome:
-    return python_shell.share_run(pyproject(text), sources, exceptions)
-
-
-) -> Outcome:
-    return purity.run(pyproject(text), sources, exceptions)
 
 
 def entry_run(measures: str, packages: Mapping[str, str]) -> Outcome:
@@ -290,12 +265,6 @@ def layers_of(
     files: Sequence[str], texts: Mapping[str, str], *, ui: bool = False
 ) -> Outcome:
     return typescript_layers.run(files, manifests(texts), ui=ui)
-
-
-) -> str:
-    return python_tool_config.basedpyright_config(
-        path, decode_toml(text, Pyproject), extra_paths
-    )
 
 
 def stryker_config_of(

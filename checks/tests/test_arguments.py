@@ -2,6 +2,9 @@ from dataclasses import replace
 lazy from collections.abc import Mapping
 
 import pytest
+from ordered.types import FrozenList
+from standards_testkit.fixes import assert_names_the_fix
+
 from checks.plan.arguments import (
     Arguments,
     Flags,
@@ -14,8 +17,6 @@ from checks.plan.arguments import (
 )
 from checks.plan.results import at_least
 from checks.plan.selection import Selection
-from ordered.types import FrozenList
-from standards_testkit.helpers import assert_names_the_fix
 lazy from checks.plan.results import Tier
 lazy from checks.plan.selection import Mode
 

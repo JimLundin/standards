@@ -1,12 +1,13 @@
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from checks.base.values import required
-from checks.runtime.git import git
-from checks.runtime.process import inherited
 from ordered.types import FrozenOrderedDict
 from standards_testkit.helpers import entry, gated
 from standards_testkit.worktrees import write
+
+from checks.base.values import required
+from checks.runtime.git import git
+from checks.runtime.process import inherited
 
 RUNNER_IN_JOB_ENV = """\
 on: push

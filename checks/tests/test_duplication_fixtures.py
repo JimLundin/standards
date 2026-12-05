@@ -1,8 +1,9 @@
 lazy from pathlib import Path
 
-from checks.runtime.git import git
 from standards_testkit.helpers import gated
 from standards_testkit.worktrees import write
+
+from checks.runtime.git import git
 
 CLONE = "".join(
     f"setting_{index} = default_value(parameter_{index}, fallback_{index})\n"

@@ -1,6 +1,7 @@
+from standards_testkit.helpers import entry, load
+
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Finding as Reported
-from standards_testkit.helpers import entry, load
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:

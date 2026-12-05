@@ -7,6 +7,7 @@ lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base import comments
 from checks.base.exceptions import (
     EXCEPTIONS,
     ExceptionDocument,
@@ -15,8 +16,18 @@ from checks.base.exceptions import (
 )
 from checks.base.git_index import File, project, project_ignored, records
 from checks.base.schema import InvalidInputError
-from checks.base.values import Outcome, Verdict, required, stamped_status
+from checks.base.sides import LANGUAGES
+from checks.base.values import (
+    Outcome,
+    Verdict,
+    required,
+    stamped_status,
+    summarized,
+)
 from checks.plan.declaration import Command, Unit
+from checks.plan.parts import PartDocument
+from checks.plan.parts import load as load_parts
+from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
 from checks.plan.verdicts import (
     FAILED,
@@ -28,7 +39,13 @@ from checks.plan.verdicts import (
 )
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
-from checks.rules.repository import policy, script_mode, workflows
+from checks.rules.repository import (
+    part_coverage,
+    policy,
+    script_mode,
+    workflows,
+)
+from checks.rules.repository.part_coverage import Gated
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml, optional
@@ -42,6 +59,7 @@ from checks.runtime.git import (
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
+lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
@@ -169,11 +187,20 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
     return told(context, check, found)
 
 
+def no_source_issues(
+    _snapshot: Configured, _sources: Mapping[str, Source]
+) -> Iterator[Issue]:
+    yield from ()
+
+
 @dataclass(frozen=True, slots=True)
 class Standard:
     configuration: Configuration
     drift: Callable[[Configured], Iterator[Issue]]
     wanted: Callable[[Configured], FrozenList[Wanted]]
+    sourced: Callable[[Configured, Mapping[str, Source]], Iterator[Issue]] = (
+        no_source_issues
+    )
 
 
 def standard_wanted(
@@ -188,7 +215,10 @@ def standard_run(
 ) -> Outcome:
     snapshot = policy.snapshot_of(asked, found, held)
     drifted = FrozenList(standard.drift(snapshot))
-    return policy.run(asked, found, held, drifted)
+    parsed = comments.sources(asked.language, snapshot.project)
+    sourced = FrozenList(standard.sourced(snapshot, parsed))
+    judged = policy.Judged(drifted, parsed, sourced)
+    return policy.run(asked, found, held, judged)
 
 
 def policy_outcome(
@@ -414,6 +444,61 @@ def mode(context: Context) -> Unit:
         executable if context.snapshot is not None else NO_WORKTREE,
         version=mode_key,
         paths=FrozenList((EXCEPTIONS,)),
+    )
+
+
+def project_paths(taken: Snapshot) -> FrozenList[str]:
+    return FrozenList(entry.path for entry in project(taken))
+
+
+def parts_key(context: Context) -> str | None:
+    taken = context.snapshot
+    return (
+        part_coverage.coverage_version(project_paths(taken))
+        if taken is not None
+        else None
+    )
+
+
+def gated(context: Context, taken: Snapshot) -> Outcome:
+    loaded = load_parts(
+        optional(decode_toml, read(context.project, SUITES), PartDocument),
+        FrozenList(LANGUAGES),
+    )
+    if loaded.problems:
+        return summarized(loaded.problems)
+    if not loaded.entries:
+        return summarized(FrozenList(), "No parts declared")
+    return part_coverage.checked(
+        project_paths(taken),
+        FrozenList(
+            Gated(part.language, part.path)
+            for part in loaded.entries
+            if not part.checks
+        ),
+        exceptions_at(context.project),
+    )
+
+
+def covered(context: Context, _: Sequence[str]) -> Verdict:
+    taken = context.snapshot
+    if taken is None:
+        return NO_WORKTREE
+    try:
+        outcome = gated(context, taken)
+    except InvalidInputError as error:
+        return undecoded(context, "parts", error)
+    return told(context, "parts", outcome)
+
+
+def parts(context: Context) -> Unit:
+    return Unit(
+        "parts",
+        "commit",
+        "project",
+        covered if context.snapshot is not None else NO_WORKTREE,
+        version=parts_key,
+        paths=FrozenList((EXCEPTIONS, SUITES)),
     )
 
 

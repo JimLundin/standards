@@ -3,6 +3,12 @@ from pathlib import Path
 
 import pygit2
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.gates import python as python_gate
+from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.worktrees import repository, tracked, write
+
 from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, Verdict, required
 from checks.gates import rust as rust_gate
@@ -13,6 +19,7 @@ from checks.gates.shared import (
     exceptions,
     listed,
     mode,
+    parts,
     stopping,
     unchanged,
     volume,
@@ -22,13 +29,8 @@ from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.gates import python as python_gate
-from standards_testkit.helpers import STANDARDS, assert_names_the_fix, entry
-from standards_testkit.worktrees import repository, tracked, write
-lazy from checks.plan.declaration import Unit
-
 from tests.texts import KINDS
+lazy from checks.plan.declaration import Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
@@ -692,3 +694,102 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     write(uvx, {"exceptions.toml": entry(ACTION, "workflows/run")})
     excepted = context(uvx)
     assert ran(workflow(excepted), excepted) == Verdict("passed")
+
+
+PARTS = """\
+[[part]]
+language = "python"
+path = "app"
+
+[[part]]
+language = "rust"
+path = "crates/core"
+
+[[part]]
+language = "python"
+path = "."
+checks = ["mode"]
+"""
+SOURCES = FrozenOrderedDict({
+    "app/main.py": "",
+    "crates/core/src/lib.rs": "",
+    "crates/core/Cargo.toml": "",
+    "tools/run.py": "",
+    "crates/web/index.ts": "",
+    "README.md": "",
+})
+
+
+def test_parts_reports_source_that_no_full_part_of_its_language_holds(
+    root: Path,
+) -> None:
+    write(root, {**SOURCES, "checks.toml": PARTS})
+    tracked(root)
+    given = context(root)
+    unit = parts(given)
+    assert (unit.check, unit.tier, unit.scope) == ("parts", "commit", "project")
+    assert unit.paths == ("exceptions.toml", "checks.toml")
+    assert ran(unit, given) == Verdict("failed")
+    web, run, summary = log(given, "parts").splitlines()
+    assert web.startswith("crates/web/index.ts: is typescript source that no")
+    assert run.startswith("tools/run.py: is python source that no")
+    assert "fix: declare a part of that language" in run
+    assert summary == "Found 2 issues"
+
+
+def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
+    root: Path,
+) -> None:
+    excepted = entry("tools/run.py", "parts") + entry("crates/web/*", "parts")
+    write(root, {**SOURCES, "checks.toml": PARTS, "exceptions.toml": excepted})
+    tracked(root)
+    given = context(root)
+    assert ran(parts(given), given) == Verdict("passed")
+    assert log(given, "parts") == PASSED
+    write(root, {"exceptions.toml": excepted + entry("app/main.py", "parts")})
+    (root.parent / "stale").mkdir()
+    stale = context(root, root.parent / "stale")
+    assert ran(parts(stale), stale) == Verdict("failed")
+    finding, _ = log(stale, "parts").splitlines()
+    assert finding.startswith(
+        "exceptions.toml (app/main.py, parts): matches no"
+    )
+
+
+def test_parts_passes_a_project_that_declares_no_parts(root: Path) -> None:
+    write(root, SOURCES)
+    tracked(root)
+    given = context(root)
+    assert ran(parts(given), given) == Verdict("passed")
+    assert log(given, "parts") == "No parts declared\n"
+
+
+def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
+    write(root, {"checks.toml": '[[part]]\nlanguage = "cobol"\npath = "."\n'})
+    tracked(root)
+    given = context(root)
+    assert ran(parts(given), given) == Verdict("failed")
+    problem, _ = log(given, "parts").splitlines()
+    assert "has no known language" in problem
+    write(root, {"checks.toml": PARTS})
+    _ = (root / "exceptions.toml").write_bytes(b"\xff")
+    (root.parent / "broken").mkdir()
+    broken = context(root, root.parent / "broken")
+    assert ran(parts(broken), broken) == Verdict("failed")
+    assert log(broken, "parts").startswith("parts: ")
+
+
+def test_parts_keys_the_tracked_paths(root: Path) -> None:
+    write(root, {**SOURCES, "checks.toml": PARTS})
+    tracked(root)
+    before = context(root)
+    unit = parts(before)
+    write(root, {"tools/more.py": ""})
+    tracked(root)
+    after = context(root)
+    assert tool(after, unit) != tool(before, unit)
+    assert tool(context(root), unit) == tool(after, unit)
+    bare = replace(after, snapshot=None)
+    assert parts(bare).run == Verdict("skipped", "no Git worktree")
+    assert tool(bare, unit) is None
+    assert ran(unit, bare) == Verdict("skipped", "no Git worktree")

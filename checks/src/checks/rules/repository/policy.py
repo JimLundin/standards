@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.comments import is_source, sources
+from checks.base.comments import is_source
 from checks.base.exceptions import (
     COMMENT,
     EXCEPTION_DOCUMENT,
@@ -18,28 +18,14 @@ from checks.base.exceptions import (
     slop_wanted,
     validate,
 )
-from checks.base.schema import (
-    Malformed,
-    Records,
-    Wanted,
-    decoded,
-    recorded,
-    sought,
-)
+from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.comment_rule import comment_issues
-from checks.rules.repository.drift import (
-    Configuration,
-    Snapshot,
-    oxlint_inspection_drift,
-)
+from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import suppressions, used_attributes
 from checks.rules.repository.untyped_adapters import issues as untyped_adapters
-from checks.rules.rust.clippy import CLIPPY, clippy_config
-from checks.rules.rust.rust_syntax import type_issues
-lazy from checks.rules.typescript.typescript_config import OxlintInspection
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -141,20 +127,6 @@ def ignored(policy: Policy) -> FrozenList[Issue]:
     )
 
 
-def oxlint_validate(
-    inspection: OxlintInspection | Malformed, exceptions: Exceptions
-) -> Outcome:
-    issues = oxlint_inspection_drift(
-        "oxlint.config.ts", "typescript/oxlint.config.ts", inspection
-    )
-    lines = FrozenList(
-        f"{issue.path}: {issue.message}"
-        for issue in issues
-        if not exceptions.covers(issue.rule, issue.path)
-    )
-    return Outcome(lines, int(bool(lines)))
-
-
 def stale_drift(
     exceptions: Exceptions, found: Sequence[Issue]
 ) -> FrozenList[Issue]:
@@ -215,32 +187,27 @@ def wanted(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class Judged:
+    drifted: FrozenList[Issue]
+    parsed: FrozenOrderedDict[str, Source]
+    sourced: FrozenList[Issue]
+
+
 def run(
-    policy: Policy,
-    texts: Mapping[str, str],
-    records: Records,
-    found: Sequence[Issue],
+    policy: Policy, texts: Mapping[str, str], records: Records, judged: Judged
 ) -> Outcome:
     language = policy.language
+    found, parsed = judged.drifted, judged.parsed
     snapshot = snapshot_of(policy, texts, records)
     exceptions = load(
         recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
     )
-    parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
     drifted = FrozenList(
         issue
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
-    )
-    banned_types = (
-        clippy_config(
-            decoded(
-                records, CLIPPY, snapshot.standards.get("rust/clippy.toml", "")
-            )
-        ).disallowed_types
-        if language == "rust"
-        else ()
     )
     slop = slop_definitions(
         slop_rule_files(policy.standards, exceptions), texts, records
@@ -249,7 +216,7 @@ def run(
         *comment_issues(language, parsed),
         *debug_tag_issues(parsed),
         *record_format_issues(parsed),
-        *type_issues(parsed, banned_types),
+        *judged.sourced,
         *test_module_issues(parsed),
         *untyped_adapters(parsed),
     ))

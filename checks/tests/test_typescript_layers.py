@@ -3,21 +3,21 @@ from typing import TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import decode_json, entry, excepted, manifests
+
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
-from checks.rules.repository.tool_config import (
+from checks.rules.typescript import typescript_layers
+from checks.rules.typescript.tool_config import (
     OXLINT_CONFIG,
     OXLINT_IMPORTS,
     OxlintSetup,
     oxlint_config,
     oxlint_paths,
 )
-from checks.rules.typescript import typescript_layers
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import decode_json, entry, excepted, manifests
-lazy from checks.base.schema import JsonValue
-
 from tests.texts import layers_of, oxlint_read
+lazy from checks.base.schema import JsonValue
 
 USE = 'use "core", "shell" or "ui"'
 

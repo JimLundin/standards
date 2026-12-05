@@ -2,10 +2,10 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.values import Finding, Outcome, required
-from checks.rules.rust.rust_test_evidence import mutation_run
 from standards_testkit.helpers import entry, excepted
 
+from checks.base.values import Finding, Outcome, required
+from checks.rules.rust.rust_test_evidence import mutation_run
 from tests.texts import flaky_run, mutants_run
 
 

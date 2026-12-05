@@ -1,4 +1,6 @@
 import pytest
+from ordered.types import FrozenList
+
 from checks.base.values import Finding, Verdict
 from checks.plan.verdicts import (
     FAILED,
@@ -11,7 +13,6 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from ordered.types import FrozenList
 
 MISSING = Verdict("skipped", "tool not installed", "install the tool")
 FINDING = Finding("rule", "message", "a.ts", 3)

@@ -5,6 +5,7 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
+
 from checks.cli import main
 
 

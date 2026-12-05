@@ -6,9 +6,10 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from checks.gates.tsgolint import main, read
 from ordered.types import FrozenList
 from standards_testkit.helpers import decode_json
+
+from checks.gates.tsgolint import main, read
 lazy from checks.base.schema import JsonValue
 
 

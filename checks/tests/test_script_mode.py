@@ -2,10 +2,11 @@ import hashlib
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.git_index import File
-from checks.rules.repository.script_mode import Modes, checked, mode_version
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry, load
+
+from checks.base.git_index import File
+from checks.rules.repository.script_mode import Modes, checked, mode_version
 
 
 def digest(data: bytes) -> str:

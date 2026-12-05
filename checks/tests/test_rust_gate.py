@@ -5,6 +5,10 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
+from ordered.types import FrozenList
+from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.worktrees import repository, write
+
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.rust import (
@@ -22,9 +26,6 @@ from checks.rules.rust.rustdoc import FORMATS
 from checks.rules.rust.verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
-from ordered.types import FrozenList
-from standards_testkit.helpers import STANDARDS, entry
-from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Step, Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -100,6 +101,7 @@ ORDER = (
     "doc-links",
     "glossary",
     "mode",
+    "parts",
     "format",
     "lint",
     "core",
@@ -298,23 +300,23 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert tuple(found.check for found in units) == ORDER
     scopes = {found.check: found.scope for found in units}
     assert scopes == {
-        **dict.fromkeys(ORDER[:6], "project"),
-        **dict.fromkeys(ORDER[6:10], "packages"),
+        **dict.fromkeys(ORDER[:7], "project"),
+        **dict.fromkeys(ORDER[7:11], "packages"),
         "shell-share": "project",
         "test": "packages",
         "test-release": "packages",
-        **dict.fromkeys(ORDER[13:], "project"),
+        **dict.fromkeys(ORDER[14:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in units[:11])
-    assert not any(found.tools for found in units if found.check in ORDER[5:9])
-    for check in ORDER[9:11]:
+    assert all(found.tier == "commit" for found in units[:12])
+    assert not any(found.tools for found in units if found.check in ORDER[6:10])
+    for check in ORDER[10:12]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
-    assert all(found.tier == "release" for found in units[13:])
+    assert all(found.tier == "release" for found in units[14:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -1045,7 +1047,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[11:15] == (
+    assert checks_of(given)[12:16] == (
         "test",
         "test-release",
         "doctest",

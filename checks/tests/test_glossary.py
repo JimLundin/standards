@@ -1,11 +1,12 @@
 lazy from collections.abc import Mapping
 
 import pytest
+lazy from ordered.types import FrozenList
+
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, run
 lazy from checks.base.values import Outcome
-lazy from ordered.types import FrozenList
 
 GLOSSARY = (
     "# Terms\n\n"

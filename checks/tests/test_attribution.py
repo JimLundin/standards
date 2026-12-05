@@ -2,12 +2,12 @@ import json
 lazy from collections.abc import Sequence
 
 import pytest
+from ordered.types import FrozenList
+
 from checks.base.values import Finding, Verdict
 from checks.gates.rust import read_metadata
 from checks.rules.rust.attribution import Evidence, analysis_findings, passed
 from checks.runtime.markup import decode_xml
-from ordered.types import FrozenList
-
 from tests.test_units import METADATA, ROOT
 from tests.texts import cargo_known
 

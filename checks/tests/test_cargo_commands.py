@@ -1,3 +1,5 @@
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
 from checks.rules.rust.cargo_commands import (
     LIBRARY,
     MUTATED,
@@ -13,7 +15,6 @@ from checks.rules.rust.cargo_commands import (
     sources_below,
     wraps_sccache,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 CARGO = FrozenList(("cargo", "+nightly"))
 CONFIG = "/standards/rust/mutants.toml"

@@ -1,6 +1,8 @@
 from dataclasses import replace
 
 import pytest
+from ordered.types import FrozenList
+
 from checks.base.schema import InvalidInputError
 from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.verification import (
@@ -12,7 +14,6 @@ from checks.plan.verification import (
     projected,
     verify,
 )
-from ordered.types import FrozenList
 
 K1, K2, K3, K4 = ("1" * 40, "2" * 40, "3" * 40, "4" * 40)
 

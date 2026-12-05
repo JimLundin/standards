@@ -3,29 +3,28 @@ from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from ordered.types import FrozenList
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import decode_json, entry, load
+
 from checks.base.schema import InvalidInputError
 from checks.gates.rust import read_metadata
 from checks.rules.repository.rust_shell import (
-    TYPESCRIPT_MEASURE,
     Failure,
     Function,
-    MissingMeasurementsError,
     Role,
     functions,
+)
+from checks.rules.rust.cargo import IncompleteMetadataError
+from checks.rules.rust.shell import (
+    RUST_MEASURE,
+    MissingMeasurementsError,
     run,
     share_run,
     targets,
     wanted,
 )
-from checks.rules.rust.cargo import IncompleteMetadataError
-from ordered.types import FrozenList
-from standards_testkit.helpers import (
-    assert_findings_name_the_fix,
-    decode_json,
-    entry,
-    load,
-)
-
+from checks.rules.typescript.shell import TYPESCRIPT_MEASURE
 from tests.texts import (
     exclusions,
     measured_of,
@@ -158,9 +157,9 @@ def test_measures_are_read_relative_to_the_workspace() -> None:
     )
     assert measured(
         failure("C:/work/src/../x.rs", "line 1: expected `)`"), roots_of, ROOT
-    ) == Failure("x.rs", "line 1: expected `)`")
+    ) == Failure("x.rs", "line 1: expected `)`", RUST_MEASURE)
     assert measured(failure("/elsewhere/x.rs", "gone"), roots_of, ROOT) == (
-        Failure("/elsewhere/x.rs", "gone")
+        Failure("/elsewhere/x.rs", "gone", RUST_MEASURE)
     )
 
 
