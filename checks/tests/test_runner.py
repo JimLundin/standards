@@ -25,6 +25,7 @@ from checks.rules.rust.attribution import Evidence, passed
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.keying import Package, Run
+from checks.runtime.markup import decode_xml
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.helpers import assert_lines_name_the_fix, decode_json, entry
@@ -434,7 +435,11 @@ def test_a_step_that_cannot_run_here_fails_in_ci_only_when_it_names_a_fix(
 
 def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
     credited = passed(
-        "test", "1", Evidence(NEXTEST), selected, read_metadata(METADATA)
+        "test",
+        "1",
+        Evidence(tests=decode_xml(NEXTEST)),
+        selected,
+        read_metadata(METADATA),
     )
     finding = Finding("test", "client::wire tests::encodes failed")
     return Verdict(

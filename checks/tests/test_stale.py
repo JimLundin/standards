@@ -1,4 +1,5 @@
-from checks.base.stale import Finding, stale_issues
+from checks.base.stale import Finding, reported, stale_issues
+from checks.base.values import Finding as Reported
 from tests.helpers import entry, load
 
 
@@ -24,3 +25,37 @@ def test_each_unused_name_needs_its_own_finding() -> None:
     )
     assert len(issues) == 1
     assert "`one`" in next(iter(issues)).message
+
+
+def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
+    exceptions = load(entry("src/b.ts", "api"))
+    stale = stale_issues(exceptions.entries, ())
+    found = (
+        Reported("api", "exports too much", "src/a.ts", 12),
+        Reported("api", "has no entry", "src/c.ts"),
+        Reported("api", "nowhere"),
+    )
+    outcome = reported(found, stale)
+    assert outcome.lines == (
+        "src/a.ts:12: exports too much",
+        "src/c.ts: has no entry",
+        "nowhere",
+        "exceptions.toml (src/b.ts, api): matches no finding; fix: remove the entry",
+        "Found 4 issues",
+    )
+    assert outcome.status == 1
+    assert outcome.findings == (
+        *found,
+        Reported(
+            "stale-exception",
+            "(src/b.ts, api) matches no finding; fix: remove the entry",
+            "exceptions.toml",
+        ),
+    )
+
+
+def test_a_rule_without_findings_passes_with_its_summary() -> None:
+    outcome = reported((), passing="no shell")
+    assert outcome.lines == ("no shell",)
+    assert outcome.status == 0
+    assert not outcome.findings

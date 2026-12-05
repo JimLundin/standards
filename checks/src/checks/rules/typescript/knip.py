@@ -1,10 +1,9 @@
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -13,6 +12,7 @@ from checks.base.exceptions import (
     EXCEPTIONS,
     UNUSED,
     Exceptions,
+    Issue,
     named,
     rule_covers,
 )
@@ -33,9 +33,11 @@ from checks.base.schema import (
     accepted,
     recorded,
     sought,
+    valid,
 )
 from checks.base.sides import tests_of
-from checks.base.values import Outcome, listing, matches, required
+from checks.base.stale import reported
+from checks.base.values import Outcome, matches, required
 from checks.rules.typescript.config_data import json_table
 
 CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
@@ -55,11 +57,6 @@ WILDCARDS = "*?[{("
 PRODUCTION = "!"
 REMOVE = "remove it"
 IGNORED = FrozenList(("ignoreBinaries", "ignoreDependencies"))
-IGNORED_KEYS = "|".join(IGNORED)
-UNUSED_IGNORE = re.compile(
-    rf"^(\S+) +Remove from \S+(?: → (.+?))? → ({IGNORED_KEYS}) *$"
-)
-ROOT_HINT = "(root)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -405,27 +402,40 @@ def run(
     )
 
 
-def stale(printed: str, exceptions: Exceptions) -> Outcome:
-    hints = FrozenList(
+class KnipHint(TypedDict):
+    type: str
+    identifier: str
+    workspace: NotRequired[str]
+
+
+def ignored_hints(
+    hints: Sequence[KnipHint] | Malformed,
+) -> FrozenList[tuple[str, str, str]]:
+    return FrozenList(
         (
-            found.group(1),
-            ROOT if found.group(2) in {None, ROOT_HINT} else found.group(2),
-            found.group(3),
+            hint.get("identifier"),
+            hint.get("workspace") or ROOT,
+            hint.get("type"),
         )
-        for line in printed.splitlines()
-        if (found := UNUSED_IGNORE.match(line))
+        for hint in valid(hints)
+        if hint.get("type") in IGNORED
     )
+
+
+def stale(
+    hints: Sequence[KnipHint] | Malformed, exceptions: Exceptions
+) -> Outcome:
+    found = ignored_hints(hints)
     paths = manifests(exceptions)
-    return listing(
-        FrozenList(
-            (
-                f"{EXCEPTIONS} ({paths.get(workspace, workspace)}): unused"
-                f" name `{name}` matches no finding; fix: remove it from"
-                " `names`"
-            )
-            for name, workspace in dict.fromkeys(
-                (name, workspace) for name, workspace, _ in hints
-            )
-            if all((name, workspace, key) in hints for key in IGNORED)
+    issues = FrozenList(
+        Issue(
+            f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
+            f"unused name `{name}` matches no finding; fix: remove it from `names`",
+            entry=paths.get(workspace, workspace),
         )
+        for name, workspace in dict.fromkeys(
+            (name, workspace) for name, workspace, _ in found
+        )
+        if all((name, workspace, key) in found for key in IGNORED)
     )
+    return reported((), issues) if issues else Outcome()

@@ -8,9 +8,7 @@ from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required
 from checks.rules.python.mutmut import (
-    MutmutRun,
     filter_mutmut,
-    module_results,
     mutant_names,
     mutant_patterns,
 )
@@ -244,15 +242,45 @@ def test_filter_mutmut_drops_excepted_modules() -> None:
         "exceptions.toml": entry("src/app/shell.py", "mutation")
         + entry("app/cli/__init__.py", "mutation")
     }
-    stdin = (
-        "    app.shell.x__mutmut_1: survived\n"
-        "app.cli.y__mutmut_2: survived\n"
-        "app.core.z__mutmut_3: survived\n"
-    )
-    outcome = filter_mutmut(MutmutRun(stdin, "", {}), (), excepted(texts))
+    paths = ("src/app/shell.py", "app/cli/__init__.py", "src/app/core.py")
+    metadata = {
+        f"mutants/{path}.meta": json.dumps({"exit_code_by_key": {key: 0}})
+        for path, key in zip(
+            paths,
+            (
+                "app.shell.x__mutmut_1",
+                "app.cli.y__mutmut_2",
+                "app.core.z__mutmut_3",
+            ),
+            strict=True,
+        )
+    }
+    outcome = filter_mutmut(mutmut_run("", metadata), paths, excepted(texts))
     assert lines(outcome) == ("app.core.z__mutmut_3: survived",)
     assert outcome.findings == (
-        Reported("mutation", "app.core.z__mutmut_3: survived"),
+        Reported(
+            "mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"
+        ),
+    )
+
+
+def test_mutmut_results_come_from_the_exit_codes_mutmut_recorded() -> None:
+    path = "src/app/core.py"
+    codes = {
+        "app.core.x_f__mutmut_1": 0,
+        "app.core.x_f__mutmut_2": 1,
+        "app.core.x_f__mutmut_3": 3,
+        "app.core.x_f__mutmut_4": None,
+        "app.core.x_f__mutmut_5": 36,
+        "app.core.x_f__mutmut_6": 99,
+    }
+    metadata = {f"mutants/{path}.meta": json.dumps({"exit_code_by_key": codes})}
+    outcome = filter_mutmut(mutmut_run("", metadata), (path,), load(None))
+    assert lines(outcome) == (
+        "app.core.x_f__mutmut_1: survived",
+        "app.core.x_f__mutmut_4: not checked",
+        "app.core.x_f__mutmut_5: timeout",
+        "app.core.x_f__mutmut_6: suspicious",
     )
 
 
@@ -585,8 +613,7 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
     texts = {
         f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}'
     }
-    found = "\n    pkg.main.x__mutmut_1: survived\n"
-    outcome = filter_mutmut(mutmut_run(found, "", texts), (path,), load(None))
+    outcome = filter_mutmut(mutmut_run("", texts), (path,), load(None))
     assert outcome.findings == (
         Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
     )
@@ -601,24 +628,21 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
             entry(path, "mutation")
             + entry("pkg/*.py", "mutation")
             + entry("pkg/skipped.py", "mutation")
-        ),
-        f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}',
+        )
     }
     paths = (path, "pkg/skipped.py")
 
-    def mutated(results: str) -> Outcome:
-        return filter_mutmut(
-            mutmut_run(results, "", texts), paths, excepted(texts)
-        )
+    def mutated(code: int | None) -> Outcome:
+        meta = json.dumps({"exit_code_by_key": {"pkg.main.x__mutmut_1": code}})
+        found = {**texts, f"mutants/{path}.meta": meta}
+        return filter_mutmut(mutmut_run("", found), paths, excepted(found))
 
-    found = "    pkg.main.x__mutmut_1: survived\n"
-    assert mutated(found).lines == ()
-    stale = mutated("")
+    assert mutated(0).lines == ()
+    stale = mutated(1)
     (line,) = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
     assert stale.findings == (Reported("mutation", line, "exceptions.toml"),)
-    unchecked = "    pkg.main.x__mutmut_1: not checked\n"
-    assert mutated(unchecked).lines == ()
+    assert mutated(None).lines == ()
 
 
 LAYER_MAP = json.dumps([
@@ -733,17 +757,3 @@ def test_a_modules_mutants_are_named_by_its_dotted_path(
 ) -> None:
     assert mutant_names(module) == (f"{name}_", f"{name}\u01c1")
     assert mutant_patterns((module,)) == (f"{name}_*", f"{name}\u01c1*")
-
-
-def test_the_results_keep_only_the_mutants_of_the_modules() -> None:
-    results = (
-        "    app.core.x_f__mutmut_1: survived\n"
-        "    app.core.x\u01c1Model\u01c1g__mutmut_2: killed\n"
-        "    app.core_extra.x_h__mutmut_1: not checked\n"
-        "    app.shell.x_k__mutmut_1: not checked\n"
-    )
-    assert module_results(results, ("src/app/core.py",)) == (
-        "    app.core.x_f__mutmut_1: survived\n"
-        "    app.core.x\u01c1Model\u01c1g__mutmut_2: killed\n"
-    )
-    assert not module_results(results, ())

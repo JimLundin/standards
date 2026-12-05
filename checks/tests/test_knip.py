@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 import pytest
 
 from checks.base.schema import InvalidInputError, JsonValue
-from checks.base.values import required
+from checks.base.values import Finding, Outcome, required
 from checks.rules.typescript import knip
 from tests.helpers import decode_json, entry, excepted
 from tests.texts import knip_run
@@ -161,23 +161,20 @@ def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
     }
 
 
-CONFIG = "node_modules/.cache/standards/knip-tests.json"
+def hint(name: str, workspace: str | None, key: str) -> knip.KnipHint:
+    if workspace is None:
+        return {"type": key, "identifier": name}
+    return {"type": key, "identifier": name, "workspace": workspace}
 
 
-def hint(name: str, workspace: str, key: str) -> str:
-    return f"{name:<10} Remove from {CONFIG} → {workspace} → {key}"
-
-
-HINTS = "\n".join((
-    "Unlisted binaries (1)",
-    "wasm-pack  packages/web/package.json",
-    "Configuration hints (5)",
+HINTS = (
+    hint("[src/main.ts]", None, "entry-top-level"),
     hint("cargo", "packages/web", "ignoreDependencies"),
     hint("wasm-pack", "packages/web", "ignoreDependencies"),
-    hint("pnpm", "(root)", "ignoreDependencies"),
+    hint("pnpm", ".", "ignoreDependencies"),
     hint("cargo", "packages/web", "ignoreBinaries"),
-    hint("pnpm", "(root)", "ignoreBinaries"),
-))
+    hint("pnpm", None, "ignoreBinaries"),
+)
 
 
 def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
@@ -197,7 +194,28 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
             "exceptions.toml (package.json): unused name `pnpm` matches no"
             " finding; fix: remove it from `names`"
         ),
+        "Found 2 issues",
     )
+    assert outcome.status == 1
+    assert outcome.findings == (
+        Finding(
+            "stale-exception",
+            (
+                "(packages/web/package.json) unused name `cargo` matches no"
+                " finding; fix: remove it from `names`"
+            ),
+            "exceptions.toml",
+        ),
+        Finding(
+            "stale-exception",
+            (
+                "(package.json) unused name `pnpm` matches no finding; fix:"
+                " remove it from `names`"
+            ),
+            "exceptions.toml",
+        ),
+    )
+    assert knip.stale(HINTS[:2], excepted(texts)) == Outcome()
 
 
 def test_knip_reports_the_invalid_field_from_its_config() -> None:

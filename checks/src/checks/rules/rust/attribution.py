@@ -1,13 +1,15 @@
-import re
 from dataclasses import dataclass, field
-lazy from collections.abc import Sequence
+from pathlib import PurePosixPath
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.values import normalized
+from checks.base.stale import STALE
+from checks.base.values import DRIVE, Finding, Verdict, normalized
 from checks.rules.rust.cargo import (
     Artifact,
     CargoMetadata,
+    CompilerMessage,
     Package,
     cargo_records,
     dependents,
@@ -15,94 +17,57 @@ from checks.rules.rust.cargo import (
     relative,
     workspace,
 )
+lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
-COULD_NOT = r"could not (?:compile|document) `([^`]+)`"
-BUILD_SCRIPT = r"failed to run custom build command for `([^ `]+)"
-UNBUILT = re.compile(f"{COULD_NOT}|{BUILD_SCRIPT}")
-NEXTEST_FAILURE = (
-    r"^ *(?:FAIL|TIMEOUT|LEAK-FAIL|ABORT|SIG[A-Z]+) +\[ *[0-9.]+s\] +"
-)
-FAILED_TEST_BINARY = re.compile(
-    NEXTEST_FAILURE + r"(?:\( *[0-9]+/[0-9]+\) +)?([^ :]+)", re.MULTILINE
-)
-EVERY_TEST_BINARY_BUILT = re.compile(
-    r"^ *Starting [0-9]+ tests? across", re.MULTILINE
-)
-EVERY_SELECTED_TEST_RAN = re.compile(r"^ *Summary \[", re.MULTILINE)
 TESTS = FrozenOrderedSet(("test", "test-release"))
-CARGO_DIAGNOSTIC_START = re.compile(r"^(?=(?:error|warning)\b)", re.MULTILINE)
-LOCATION = re.compile(r"^ *--> ([^ :]+):[0-9]+", re.MULTILINE)
-STANDARDS_FINDING = re.compile(
-    r"^([^ :]+\.(?:rs|toml)):(?:[0-9]+:)? ", re.MULTILINE
-)
-FOUND = "Found [0-9]+ issues"
-ANALYSIS_LAST_LINE = FrozenOrderedDict({
-    "core": re.compile(rf"^(?:{FOUND}|no_std: .*|no libraries)$", re.MULTILINE),
-    "api": re.compile(rf"^(?:{FOUND}|All checks passed)$", re.MULTILINE),
-    "shell": re.compile(
-        rf"^(?:{FOUND}|no shell|shell makes [0-9]+ of [0-9]+ decisions)$",
-        re.MULTILINE,
-    ),
-})
+ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
 REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
+TEST_FAILURES = FrozenOrderedSet(("failure", "error"))
+ERROR = "error"
 
 
 @dataclass(frozen=True, slots=True)
 class Evidence:
-    log: str
-    built_artifacts: str = ""
+    built: str = ""
     records: Records = field(default_factory=FrozenOrderedDict)
-
-
-def found(pattern: re.Pattern[str], text: str) -> FrozenList[str]:
-    return FrozenList(
-        name
-        for match in pattern.finditer(text)
-        for name in match.groups()
-        if name is not None
-    )
-
-
-def unbuilt(block: str) -> FrozenList[str]:
-    return found(UNBUILT, block)
+    findings: Sequence[Finding] | None = None
+    tests: XmlElement | None = None
+    undocumented: Sequence[str] = ()
 
 
 def owners(
     paths: Sequence[str], root: str, packages: Sequence[Package]
-) -> FrozenList[str]:
-    found = FrozenList(owner(relative(path, root), packages) for path in paths)
-    return FrozenList(package.name if package else "" for package in found)
+) -> FrozenOrderedDict[str, str] | None:
+    inside = FrozenOrderedDict((path, relative(path, root)) for path in paths)
+    found = FrozenOrderedDict(
+        (path, owner(place, packages))
+        for path, place in inside.items()
+        if not outside(place)
+    )
+    if len(found) != len(inside) or None in found.values():
+        return None
+    return FrozenOrderedDict(
+        (path, package.name) for path, package in found.items() if package
+    )
 
 
-def failed_or_unowned(
-    plain: str, packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | None:
-    errors = FrozenList(
-        block
-        for block in CARGO_DIAGNOSTIC_START.split(plain)
-        if block.startswith("error")
+def outside(path: str) -> bool:
+    return (
+        PurePosixPath(path).is_absolute()
+        or path.startswith("../")
+        or DRIVE.match(path) is not None
     )
-    if any(
-        not LOCATION.search(block) and not unbuilt(block) for block in errors
-    ):
-        return None
-    members = FrozenOrderedSet(package.name for package in packages)
-    broken = FrozenOrderedSet(
-        name for block in errors for name in unbuilt(block)
-    )
-    located = FrozenList(
-        path for block in errors for path in found(LOCATION, block)
-    )
-    named = owners((*located, *found(STANDARDS_FINDING, plain)), root, packages)
-    if "" in named or any(name not in members for name in broken):
-        return None
-    return dependents(broken, packages) | FrozenOrderedSet(named)
+
+
+def compiled(evidence: Evidence) -> FrozenList[Artifact | CompilerMessage]:
+    return FrozenList(cargo_records(evidence.built, evidence.records))
 
 
 def built_packages(
-    evidence: Evidence, packages: Sequence[Package], root: str
+    records: Sequence[Artifact | CompilerMessage],
+    packages: Sequence[Package],
+    root: str,
 ) -> FrozenOrderedSet[str]:
     manifests = FrozenOrderedDict(
         (f"{package.path}/Cargo.toml".removeprefix("/"), package.name)
@@ -110,48 +75,112 @@ def built_packages(
     )
     return FrozenOrderedSet(
         name
-        for artifact in cargo_records(
-            evidence.built_artifacts, evidence.records
-        )
+        for artifact in records
         if isinstance(artifact, Artifact)
         if (name := manifests.get(relative(artifact.manifest_path, root)))
         is not None
     )
 
 
+def failed_targets(
+    records: Sequence[Artifact | CompilerMessage],
+) -> FrozenList[str]:
+    return FrozenList(
+        record.target.src_path
+        for record in records
+        if isinstance(record, CompilerMessage) and record.message.level == ERROR
+    )
+
+
+def found_paths(findings: Sequence[Finding]) -> FrozenList[str] | None:
+    if any(
+        finding.rule == STALE or finding.path is None for finding in findings
+    ):
+        return None
+    return FrozenList(finding.path for finding in findings if finding.path)
+
+
+def binary_package(binary: str) -> str:
+    package, _, _ = binary.partition("::")
+    return package
+
+
 def tests_failed(
-    plain: str, packages: Sequence[Package]
+    report: XmlElement | None, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str] | None:
-    if not EVERY_TEST_BINARY_BUILT.search(
-        plain
-    ) or not EVERY_SELECTED_TEST_RAN.search(plain):
+    if report is None:
         return None
     members = FrozenOrderedSet(package.name for package in packages)
-    names = FrozenOrderedSet(found(FAILED_TEST_BINARY, plain))
-    return None if any(name not in members for name in names) else names
+    binaries = FrozenOrderedSet(
+        binary_package(suite.attributes.get("name", ""))
+        for suite in report.children
+        if suite.tag == "testsuite"
+        for case in suite.children
+        if case.tag == "testcase"
+        and any(child.tag in TEST_FAILURES for child in case.children)
+    )
+    return None if any(name not in members for name in binaries) else binaries
+
+
+def unbuilt(
+    records: Sequence[Artifact | CompilerMessage],
+    packages: Sequence[Package],
+    root: str,
+) -> FrozenOrderedSet[str]:
+    built = built_packages(records, packages, root)
+    return FrozenOrderedSet(
+        package.name for package in packages if package.name not in built
+    )
+
+
+def analysed(
+    check: str, evidence: Evidence, packages: Sequence[Package], root: str
+) -> FrozenOrderedSet[str] | None:
+    records = compiled(evidence)
+    findings = evidence.findings if check in ANALYSES else ()
+    paths = found_paths(findings) if findings is not None else None
+    targets = failed_targets(records)
+    named = (
+        owners((*targets, *paths), root, packages)
+        if paths is not None
+        else None
+    )
+    if named is None:
+        return None
+    broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
+        named.get(path, "") for path in targets
+    )
+    failing = dependents(broken, packages) | FrozenOrderedSet(
+        named.get(path, "") for path in paths or ()
+    )
+    if check not in REACHED_ONLY_WHERE_BUILT:
+        return failing
+    missing = unbuilt(records, packages, root)
+    return failing | missing if failing or missing else None
 
 
 def failed_or_unreached(
     check: str, evidence: Evidence, metadata: CargoMetadata
 ) -> FrozenOrderedSet[str] | None:
-    plain = ANSI.sub("", evidence.log)
     packages = workspace(metadata)
     if check in TESTS:
-        return tests_failed(plain, packages)
-    finished = ANALYSIS_LAST_LINE.get(check)
-    if check not in REACHED_ONLY_WHERE_BUILT and finished is None:
-        return None
-    if finished is not None and not finished.search(plain):
-        return None
-    root = normalized(metadata.root)
-    failing = failed_or_unowned(plain, packages, root)
-    if failing is None or check not in REACHED_ONLY_WHERE_BUILT:
-        return failing
-    built = built_packages(evidence, packages, root)
-
-    return failing | FrozenOrderedSet(
-        package.name for package in packages if package.name not in built
+        return tests_failed(evidence.tests, packages)
+    return (
+        analysed(check, evidence, packages, normalized(metadata.root))
+        if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
+        else None
     )
+
+
+def unfinished(statuses: Mapping[str, int]) -> FrozenList[str]:
+    return FrozenList(name for name, status in statuses.items() if status)
+
+
+def analysis_findings(checked: Verdict | None) -> Sequence[Finding] | None:
+    if checked is None:
+        return None
+    finished = checked.status == "passed" or bool(checked.findings)
+    return checked.findings if finished else None
 
 
 def passed(

@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import tempfile
 from dataclasses import dataclass, field
 from functools import partial
@@ -59,7 +58,12 @@ from checks.rules.repository import rust_shell
 from checks.rules.repository.rust_shell import DECISION_RECORD, DecisionRecord
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
-from checks.rules.rust.attribution import ANSI, Evidence, passed
+from checks.rules.rust.attribution import (
+    Evidence,
+    analysis_findings,
+    passed,
+    unfinished,
+)
 from checks.rules.rust.cargo import (
     ARTIFACT,
     CARGO_RECORD,
@@ -210,7 +214,6 @@ TEST_OUTCOMES = FrozenOrderedDict({
     "error": "nextest:error",
     **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
 })
-FLAKY_LINE = re.compile(r"^ *FLAKY ", re.MULTILINE)
 MUTANTS = "cargo-mutants"
 MACHETE = "cargo-machete"
 TESTER = f"cargo-{NEXTEST}"
@@ -536,16 +539,34 @@ def cargo_known(text: str | None) -> Records:
     return staged(partial(cargo_wanted, text or ""))
 
 
+def junit_report(context: Context, check: str) -> XmlElement | None:
+    junit = Path(context.logs, f"{check}.junit.xml")
+    if not junit.is_file():
+        return None
+    try:
+        return decode_xml(logged_text(str(junit)))
+    except InvalidInputError:
+        return None
+
+
 def credited(
-    context: Context, check: str, selected: Sequence[str]
+    context: Context,
+    check: str,
+    selected: Sequence[str],
+    checked: Verdict | None = None,
+    undocumented: Sequence[str] = (),
 ) -> FrozenList[str]:
     try:
         metadata = metadata_of(context)
     except InvalidInputError:
         return FrozenList()
-    artifacts = logged_text(str(Path(context.logs, f"{check}.jsonl")))
+    built = logged_text(str(Path(context.logs, f"{check}.jsonl")))
     evidence = Evidence(
-        logged_text(log_of(context, check)), artifacts, cargo_known(artifacts)
+        built,
+        cargo_known(built),
+        analysis_findings(checked),
+        junit_report(context, check),
+        FrozenList(undocumented),
     )
     return passed(check, "1", evidence, selected, metadata)
 
@@ -595,6 +616,20 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
     )
 
 
+def batch_failed(
+    context: Context,
+    check: str,
+    checked: Verdict,
+    selected: Sequence[str],
+    undocumented: Sequence[str] = (),
+) -> Verdict:
+    return Verdict(
+        "failed",
+        findings=checked.findings,
+        passed=credited(context, check, selected, checked, undocumented),
+    )
+
+
 def outcome_of(
     context: Context,
     check: str,
@@ -605,11 +640,7 @@ def outcome_of(
 ) -> Verdict:
     if completed and checked.status == "passed":
         return checked
-    return Verdict(
-        "failed",
-        findings=checked.findings,
-        passed=credited(context, check, selected),
-    )
+    return batch_failed(context, check, checked, selected)
 
 
 def targeted(log: str, status: int) -> None:
@@ -744,7 +775,18 @@ def apis(
     checked = ruled(
         context, "api", partial(api_of, context, built, completed=completed)
     )
-    return outcome_of(context, "api", checked, selected, completed=completed)
+    return api_outcome(context, checked, selected, unfinished(statuses))
+
+
+def api_outcome(
+    context: Context,
+    checked: Verdict,
+    selected: Sequence[str],
+    undocumented: Sequence[str],
+) -> Verdict:
+    if not undocumented and checked.status == "passed":
+        return checked
+    return batch_failed(context, "api", checked, selected, undocumented)
 
 
 def remeasured(context: Context, since: Trees | None) -> int:
@@ -894,6 +936,7 @@ def test_run(text: str) -> TestRun:
 def listed_flaky(
     context: Context, check: str, config: Path, globs: Sequence[str]
 ) -> Verdict:
+    junit = Path(context.logs, f"{check}.junit.xml")
     reports = FrozenList(
         (glob, Path(context.logs, f"flaky-{index}.json"))
         for index, glob in enumerate(globs)
@@ -921,7 +964,7 @@ def listed_flaky(
             environment(),
         ):
             return Verdict("failed")
-    return ruled(context, check, partial(flaked, context, check, reports))
+    return ruled(context, check, partial(flaked, context, junit, reports))
 
 
 def flaky_checked(
@@ -931,7 +974,7 @@ def flaky_checked(
 
 
 def flaked(
-    context: Context, check: str, reports: Sequence[tuple[str, Path]]
+    context: Context, junit: Path, reports: Sequence[tuple[str, Path]]
 ) -> Outcome:
     root = context.project
     listings = FrozenOrderedDict(
@@ -939,14 +982,9 @@ def flaked(
         for glob, report in reports
     )
     return flaky_run(
-        read(root, log_of(context, check)) or "", listings, exceptions_at(root)
-    )
-
-
-def retried(context: Context, check: str, run: TestRun) -> bool:
-    return run.flaky or (
-        FLAKY_LINE.search(ANSI.sub("", logged_text(log_of(context, check))))
-        is not None
+        decode_xml(read(root, junit.as_posix()) or ""),
+        listings,
+        exceptions_at(root),
     )
 
 
@@ -1004,9 +1042,7 @@ def nextested(
     run = settled(junit_run(context, check, junit))
     unpassed(context, check, selected, run, status)
     stale = flaky_checked(context, check, config, globs)
-    return nextest_verdict(
-        run.findings, stale, retried=retried(context, check, run)
-    )
+    return nextest_verdict(run.findings, stale, retried=run.flaky)
 
 
 @stopping

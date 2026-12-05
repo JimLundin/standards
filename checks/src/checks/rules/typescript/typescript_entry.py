@@ -2,7 +2,8 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-from checks.base.values import Outcome, summarized
+from checks.base.stale import reported
+from checks.base.values import Finding, Outcome
 from checks.rules.typescript.typescript_layers import (
     OUTER_LAYERS,
     Layer,
@@ -22,11 +23,19 @@ lazy from checks.base.schema import Records
 RUN_MAIN = "runMain"
 CREATE_ROOT = "createRoot"
 LIMIT = 1
+ENTRY = "entry"
 
 
-def beyond(items: Sequence[Entry], scope: str, call: str) -> FrozenList[str]:
+def beyond(
+    items: Sequence[Entry], scope: str, call: str
+) -> FrozenList[Finding]:
     return FrozenList(
-        f"{item.path}:{item.line}: {scope} calls {call} {len(items)} times (limit {LIMIT})"
+        Finding(
+            ENTRY,
+            f"{scope} calls {call} {len(items)} times (limit {LIMIT})",
+            item.path,
+            item.line,
+        )
         for item in items
         if len(items) > LIMIT
     )
@@ -42,24 +51,35 @@ def in_package(
     )
 
 
-def runtime(package: Package, items: Sequence[Entry]) -> FrozenList[str]:
+def runtime(package: Package, items: Sequence[Entry]) -> FrozenList[Finding]:
     folder = package.folder or "."
     name = "NodeRuntime.runMain"
     if not items and not package.library:
         return FrozenList((
-            f"{manifest(package.folder)}: {folder} requires one {name}",
+            Finding(
+                ENTRY, f"{folder} requires one {name}", manifest(package.folder)
+            ),
         ))
     return beyond(items, folder, name)
 
 
-def react(package: Package, items: Sequence[Entry]) -> FrozenList[str]:
+def react(package: Package, items: Sequence[Entry]) -> FrozenList[Finding]:
     folder = package.folder or "."
     if not items:
         return FrozenList((
-            f"{manifest(package.folder)}: {folder} requires one createRoot",
+            Finding(
+                ENTRY,
+                f"{folder} requires one createRoot",
+                manifest(package.folder),
+            ),
         ))
     return beyond(items, folder, CREATE_ROOT) + FrozenList(
-        f"{item.path}:{item.line}: render RegistryProvider around the app"
+        Finding(
+            ENTRY,
+            "render RegistryProvider around the app",
+            item.path,
+            item.line,
+        )
         for item in items
         if not item.provider
     )
@@ -75,8 +95,8 @@ def folders(manifests: Sequence[str]) -> FrozenList[str]:
 def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
     measured = records(measures, known)
     items = entries(measured)
-    issues: list[str] = [
-        f"{item.path}: {item.error}"
+    issues: list[Finding] = [
+        Finding(ENTRY, item.error, item.path)
         for item in measured
         if isinstance(item, Failure) and item.layer in OUTER_LAYERS
     ]
@@ -96,7 +116,9 @@ def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
                     )
     mains = sum(item.entry == RUN_MAIN for item in items)
     roots = sum(item.entry == CREATE_ROOT for item in items)
-    return summarized(issues, f"{mains} {RUN_MAIN}, {roots} {CREATE_ROOT}")
+    return reported(
+        issues, passing=f"{mains} {RUN_MAIN}, {roots} {CREATE_ROOT}"
+    )
 
 
 def mounts(items: Sequence[Entry]) -> FrozenList[str]:

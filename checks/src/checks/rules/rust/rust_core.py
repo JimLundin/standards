@@ -7,8 +7,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import BOX, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_issues
-from checks.base.values import Outcome, normalized, summarized, text
+from checks.base.stale import reported, stale_issues
+from checks.base.values import Outcome, normalized, text
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CompilerMessage,
@@ -203,15 +203,15 @@ def run(
         else FrozenList()
     )
     names = " ".join(dict.fromkeys(library.name for library in found))
-    return summarized(
+    return reported(
         FrozenList(
-            f"{finding.path}:{finding.line}: {finding.message}"
+            finding.reported("core")
             for finding in sorted(
                 dict.fromkeys(findings),
                 key=lambda f: (f.path, f.line, f.message),
             )
             if not exceptions.covers(finding.rule, finding.path)
-        )
-        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale),
+        ),
+        stale,
         f"no_std: {names}" if names else "no libraries",
     )

@@ -34,8 +34,12 @@ printf '%s\\n' "$*" >>"$UV_CALLS"
 case "$*" in
 *sys.executable*) echo /usr/bin/python3; exit 0 ;;
 *os.fork*) exit "${FORK_STATUS:-0}" ;;
-*"mutmut run"* | *do_not_mutate*) echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
-*"mutmut results"*) printf '%s' "$RESULTS"; exit 0 ;;
+*"mutmut run"* | *do_not_mutate*)
+	if [ -n "$META_PATH" ]; then
+		mkdir -p "$(dirname "mutants/$META_PATH")"
+		printf '%s' "$META" >"mutants/$META_PATH.meta"
+	fi
+	echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
 *"coverage report"*) exit "${REPORT_STATUS:-0}" ;;
 esac
 for argument; do
@@ -565,27 +569,28 @@ def test_mutation_reports_the_mutants_that_survived(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(tools, {"uv.lock": "", "src/app/core.py": "", "mutants/old": ""})
-    results = (
-        "    app.core.x_f__mutmut_1: survived\n"
-        "    app.other.x_g__mutmut_1: not checked\n"
-    )
-    monkeypatch.setenv("RESULTS", results)
+    codes = {"app.core.x_f__mutmut_1": 0, "app.core.x_f__mutmut_2": 1}
+    monkeypatch.setenv("META_PATH", "src/app/core.py")
+    monkeypatch.setenv("META", json.dumps({"exit_code_by_key": codes}))
     given = context(tools)
     assert ran(given, "mutation") == Verdict(
         "failed",
         findings=FrozenList((
-            Finding("mutation", "app.core.x_f__mutmut_1: survived"),
+            Finding(
+                "mutation",
+                "app.core.x_f__mutmut_1: survived",
+                "src/app/core.py",
+            ),
         )),
     )
-    assert not (tools / "mutants").exists()
+    assert not (tools / "mutants/old").exists()
     assert uv_calls(tools) == (
         "run --frozen -q python -c import os; os.fork",
         "run --frozen -q mutmut run app.core.x_* app.core.x\u01c1*",
-        "run --frozen -q mutmut results",
     )
     assert "mutmut ran" in log(given, "mutation")
     assert "app.core.x_f__mutmut_1: survived" in log(given, "mutation")
-    monkeypatch.setenv("RESULTS", "")
+    monkeypatch.setenv("META", json.dumps({"exit_code_by_key": {}}))
     assert ran(given, "mutation") == Verdict("passed")
 
 
@@ -611,14 +616,20 @@ def test_mutation_leaves_the_shell_unmutated(
             "tests/test_app.py": "",
         },
     )
+    monkeypatch.setenv("META_PATH", "src/app/core/model.py")
     monkeypatch.setenv(
-        "RESULTS", "    app.core.model.x_f__mutmut_1: survived\n"
+        "META",
+        json.dumps({"exit_code_by_key": {"app.core.model.x_f__mutmut_1": 0}}),
     )
     verdict = ran(context(tools), "mutation")
     assert verdict.findings == (
-        Finding("mutation", "app.core.model.x_f__mutmut_1: survived"),
+        Finding(
+            "mutation",
+            "app.core.model.x_f__mutmut_1: survived",
+            "src/app/core/model.py",
+        ),
     )
-    _, run, _ = uv_calls(tools)
+    _, run = uv_calls(tools)
     assert run.startswith("run --frozen -q python -c import sys; ")
     shell_last = (
         "src/app/__main__.py src/app/shell/[[]io].py -- app.__main__.x_*"
@@ -651,7 +662,19 @@ def test_the_shell_units_judge_the_decisions_outside_the_core(
     write(root, {"exceptions.toml": entry("src/app/shell/cli.py", "shell")})
     assert ran(given, "shell") == Verdict("passed")
     write(root, {"pyproject.toml": ""})
-    assert ran(given, "shell") == Verdict("failed")
+    assert ran(given, "shell") == Verdict(
+        "failed",
+        findings=FrozenList((
+            Finding(
+                "stale-exception",
+                (
+                    "(src/app/shell/cli.py, shell) matches no finding; fix:"
+                    " remove the entry"
+                ),
+                "exceptions.toml",
+            ),
+        )),
+    )
     assert "matches no finding" in log(given, "shell")
 
 

@@ -9,7 +9,19 @@ from tests.texts import flaky_run, mutants_run
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
     listings = {glob: required(texts, path) for glob, path in listed}
-    return flaky_run(required(texts, "run.log"), listings, excepted(texts))
+    return flaky_run(required(texts, "junit.xml"), listings, excepted(texts))
+
+
+def junit(*cases: str) -> str:
+    return (
+        '<testsuites name="nextest-run"><testsuite name="app">'
+        f"{''.join(cases)}</testsuite></testsuites>"
+    )
+
+
+def case(name: str, *outcomes: str) -> str:
+    inner = "".join(f"<{outcome}/>" for outcome in outcomes)
+    return f'<testcase name="{name}">{inner}</testcase>'
 
 
 def mutated(texts: Mapping[str, str], *unchecked: str) -> Outcome:
@@ -25,7 +37,7 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
     entries = entry("cases::{first,second}", "flaky") + entry("old_*", "flaky")
     texts = {
         "exceptions.toml": entries,
-        "run.log": "  FLAKY 2/2 [ 0.1s] app cases::first\n",
+        "junit.xml": junit(case("cases::first", "flakyFailure")),
         "matches.json": json.dumps({
             "rust-suites": {
                 "app": {
@@ -47,14 +59,16 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
     first, summary = outcome.lines
     assert "exceptions.toml (old_*, flaky)" in first
     assert summary == "Found 1 issues"
-    texts |= {"run.log": "  PASS [ 0.1s] app cases::first\n"}
+    texts |= {"junit.xml": junit(case("cases::first"))}
     assert flaky(texts, ("cases::{first,second}", "matches.json")).status == 1
+    texts |= {"junit.xml": junit(case("cases::first", "failure"))}
+    assert flaky(texts, ("cases::{first,second}", "matches.json")).status == 0
 
 
 def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
     texts = {
         "exceptions.toml": entry("old_*", "flaky"),
-        "run.log": "",
+        "junit.xml": junit(),
         "report.json": json.dumps({
             "rust-suites": {"app": {"status": "skipped", "testcases": {}}}
         }),
@@ -154,7 +168,7 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
 def test_nextest_does_not_use_unrun_matching_tests_as_evidence() -> None:
     texts = {
         "exceptions.toml": entry("cases::*", "flaky"),
-        "run.log": "PASS [ 0.1s] app cases::first\n",
+        "junit.xml": junit(case("cases::first")),
         "report.json": json.dumps({
             "rust-suites": {
                 "app": {
