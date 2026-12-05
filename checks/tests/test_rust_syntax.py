@@ -3,6 +3,7 @@ import ast
 from ordered.types import FrozenList
 
 from checks.base.comments import named_children, rust_source
+from checks.rules.repository.drift import RUST
 from checks.rules.repository.policy import Policy
 from checks.rules.rust.rust_syntax import rust_imports, type_issues
 from tests.helpers import entry
@@ -40,7 +41,7 @@ fn packet() {
 def test_required_external_value_has_a_file_scoped_exception() -> None:
     source = "fn packet() { let _ = serde_json::Value::Null; }"
     result = run(
-        Policy("rust", "/std", FrozenList(("vendor.rs", "internal.rs"))),
+        Policy(RUST, "/std", FrozenList(("vendor.rs", "internal.rs"))),
         {
             "vendor.rs": source,
             "internal.rs": source,

@@ -17,6 +17,7 @@ from checks.gates.rust_cache import COMMANDS
 from checks.gates.shared import (
     MEASURED,
     SCC,
+    Standard,
     began,
     cached,
     docs,
@@ -55,6 +56,7 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.repository import rust_shell
+from checks.rules.repository.drift import RUST, rust_drift, rust_wanted
 from checks.rules.repository.rust_shell import DECISION_RECORD, DecisionRecord
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
@@ -172,6 +174,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
 ))
+STANDARD_POLICY = Standard(RUST, rust_drift, rust_wanted)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -1286,7 +1289,7 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
 
 def declared(context: Context) -> FrozenList[Unit]:
     return FrozenList((
-        exceptions("rust", KINDS),
+        exceptions(STANDARD_POLICY, KINDS),
         workflow(context),
         docs("doc-links", context),
         docs("glossary", context),

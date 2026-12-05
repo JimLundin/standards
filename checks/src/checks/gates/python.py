@@ -13,6 +13,7 @@ from checks.base.values import Finding, Outcome, Verdict, required
 from checks.gates.shared import (
     NO_UVX,
     SCC,
+    Standard,
     docs,
     duplication,
     exceptions,
@@ -38,7 +39,9 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.python import immutability, purity, pyproject, slop
+from checks.rules.python import shell as python_shell
 from checks.rules.python import structure as structure_rule
+from checks.rules.python.drift import PYTHON, python_drift, python_wanted
 from checks.rules.python.mutmut import (
     MutmutJudgement,
     MutmutMetadata,
@@ -56,6 +59,13 @@ from checks.rules.python.python_commands import (
     release_arguments,
 )
 from checks.rules.python.slop import AST_GREP_RECORD, AstGrepRecord
+from checks.rules.python.tool_config import RuffFinding as StaleFinding
+from checks.rules.python.tool_config import (
+    RuffRun,
+    basedpyright_config,
+    ruff_config,
+    ruff_stale,
+)
 from checks.rules.python.tool_output import (
     Diagnostic,
     RuffFinding,
@@ -66,15 +76,9 @@ from checks.rules.python.tool_output import (
     ruff_findings,
     type_findings,
 )
-from checks.rules.repository import rust_shell
-from checks.rules.repository.tool_config import RuffFinding as StaleFinding
 from checks.rules.repository.tool_config import (
-    RuffRun,
     Swept,
-    basedpyright_config,
     pairs_tests,
-    ruff_config,
-    ruff_stale,
     swept_outcome,
     vulture_paths,
 )
@@ -94,6 +98,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(AST_GREP_RECORD, AstGrepRecord),
     schemas.declared(pyproject.PYPROJECT, Pyproject),
 ))
+STANDARD_POLICY = Standard(PYTHON, python_drift, python_wanted)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -556,13 +561,13 @@ def pure(root: str, files: Sequence[str]) -> Outcome:
 
 
 def shell_limit(root: str, files: Sequence[str]) -> Outcome:
-    return rust_shell.python_run(
+    return python_shell.run(
         pyproject_at(root), texts(root, files), exceptions_at(root)
     )
 
 
 def shell_share(root: str, files: Sequence[str]) -> Outcome:
-    return rust_shell.python_share_run(
+    return python_shell.share_run(
         pyproject_at(root), texts(root, files), exceptions_at(root)
     )
 
@@ -713,7 +718,7 @@ def tools(_: str) -> FrozenList[Tool]:
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        exceptions("python", KINDS),
+        exceptions(STANDARD_POLICY, KINDS),
         workflow(context),
         docs("doc-links", context),
         docs("glossary", context),

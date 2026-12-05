@@ -58,11 +58,27 @@ containers = ["checks"]
 layers = ["plan", "rules", "base"]
 
 [[tool.importlinter.contracts]]
-name = "language rules are independent"
+name = "the Python rules build on the repository rules"
 type = "layers"
 containers = ["checks.rules"]
-layers = ["repository", "python | rust | typescript | docs"]
+layers = ["python", "repository", "rust | typescript | docs"]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "the Python rules import no other language's rules"
+type = "forbidden"
+source_modules = ["checks.rules.python"]
+forbidden_modules = ["checks.rules.rust", "checks.rules.typescript", "checks.rules.docs"]
+allow_indirect_imports = "True"
+
+[[tool.importlinter.contracts]]
+name = "the core names no Python module"
+type = "forbidden"
+source_modules = [
+    "checks.base", "checks.plan", "checks.runtime", "checks.cli",
+    "checks.rules.repository", "checks.rules.docs", "checks.gates.shared",
+]
+forbidden_modules = ["checks.rules.python", "checks.gates.python"]
 
 [[tool.importlinter.contracts]]
 name = "language gates are independent"

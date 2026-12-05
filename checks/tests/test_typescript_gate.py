@@ -32,6 +32,7 @@ from checks.runtime.process import script
 from tests.helpers import STANDARDS, assert_names_the_fix, decode_json, entry
 from tests.test_shared import repository, write
 lazy from checks.base.sides import Language
+lazy from checks.gates.shared import Standard
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.schemas import Kinds
 
@@ -474,12 +475,15 @@ def policy_calls(
 
     def recorded(
         _: Context,
-        language: Language,
+        standard: Standard,
         _kinds: Kinds,
         _paths: Sequence[str],
         resolved: FrozenOrderedDict[str, str] | None = None,
     ) -> Verdict:
-        called.append((language, resolved or FrozenOrderedDict()))
+        called.append((
+            standard.configuration.language,
+            resolved or FrozenOrderedDict(),
+        ))
         return Verdict("passed")
 
     monkeypatch.setattr("checks.gates.typescript.checked_policy", recorded)

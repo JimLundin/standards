@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import partial, wraps
 from pathlib import Path
-lazy from collections.abc import Callable, Iterable, Sequence
+lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -42,10 +42,13 @@ from checks.runtime.git import (
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
+lazy from checks.base.exceptions import Issue
 lazy from checks.base.git_index import Entry, Snapshot
-lazy from checks.base.sides import Language
+lazy from checks.base.schema import Records, Wanted
 lazy from checks.plan.declaration import Context
 lazy from checks.rules.docs.doc_links import Scope
+lazy from checks.rules.repository.drift import Configuration
+lazy from checks.rules.repository.drift import Snapshot as Configured
 lazy from checks.runtime.schemas import Kinds
 
 type Judge = Callable[[], Outcome]
@@ -166,23 +169,46 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
     return told(context, check, found)
 
 
-def policy_outcome(root: str, asked: Policy, kinds: Kinds) -> Outcome:
+@dataclass(frozen=True, slots=True)
+class Standard:
+    configuration: Configuration
+    drift: Callable[[Configured], Iterator[Issue]]
+    wanted: Callable[[Configured], FrozenList[Wanted]]
+
+
+def standard_wanted(
+    asked: Policy, standard: Standard, found: Mapping[str, str], held: Records
+) -> FrozenList[Wanted]:
+    snapshot = policy.snapshot_of(asked, found, held)
+    return policy.wanted(asked, found, held, standard.wanted(snapshot))
+
+
+def standard_run(
+    asked: Policy, standard: Standard, found: Mapping[str, str], held: Records
+) -> Outcome:
+    snapshot = policy.snapshot_of(asked, found, held)
+    drifted = FrozenList(standard.drift(snapshot))
+    return policy.run(asked, found, held, drifted)
+
+
+def policy_outcome(
+    root: str, asked: Policy, standard: Standard, kinds: Kinds
+) -> Outcome:
     found = texts(root, policy.paths(asked, exceptions_at(root)))
-    return policy.run(
-        asked, found, staged(kinds, partial(policy.wanted, asked, found))
-    )
+    held = staged(kinds, partial(standard_wanted, asked, standard, found))
+    return standard_run(asked, standard, found, held)
 
 
 def checked_policy(
     context: Context,
-    language: Language,
+    standard: Standard,
     kinds: Kinds,
     paths: Sequence[str],
     resolved: FrozenOrderedDict[str, str] | None = None,
 ) -> Verdict:
     taken = context.snapshot
     asked = Policy(
-        language,
+        standard.configuration,
         Path(context.standards).as_posix(),
         FrozenList(paths),
         resolved or FrozenOrderedDict(),
@@ -191,19 +217,19 @@ def checked_policy(
     return ruled(
         context,
         "exceptions",
-        partial(policy_outcome, context.project, asked, kinds),
+        partial(policy_outcome, context.project, asked, standard, kinds),
     )
 
 
 def policed(
-    language: Language, kinds: Kinds, context: Context, _: Sequence[str]
+    standard: Standard, kinds: Kinds, context: Context, _: Sequence[str]
 ) -> Verdict:
     paths = listed(context.snapshot, ("*",))
-    return checked_policy(context, language, kinds, paths)
+    return checked_policy(context, standard, kinds, paths)
 
 
-def exceptions(language: Language, kinds: Kinds) -> Unit:
-    run = partial(policed, language, kinds)
+def exceptions(standard: Standard, kinds: Kinds) -> Unit:
+    run = partial(policed, standard, kinds)
     return Unit("exceptions", "commit", "project", run)
 
 

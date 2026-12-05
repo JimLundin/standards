@@ -8,6 +8,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, Verdict, required
+from checks.gates import python as python_gate
+from checks.gates import rust as rust_gate
 from checks.gates.shared import (
     accepted,
     docs,
@@ -158,7 +160,7 @@ def test_exceptions_passes_a_project_that_keeps_the_policy(
     tmp_path: Path,
 ) -> None:
     given = context(STANDARDS / "python/ordered", tmp_path)
-    unit = exceptions("python", KINDS)
+    unit = exceptions(python_gate.STANDARD_POLICY, KINDS)
     assert (unit.check, unit.tier, unit.last, unit.scope) == (
         "exceptions",
         "commit",
@@ -175,7 +177,9 @@ def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
     tracked(root)
     write(root, {".gitignore": "*.log\n"})
     given = context(root / "part")
-    assert ran(exceptions("rust", KINDS), given) == Verdict("failed")
+    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
+        "failed"
+    )
     finding, summary = log(given, "exceptions").splitlines()
     assert finding.startswith("kept.log: git ignores this tracked file")
     assert_names_the_fix(finding)
@@ -193,7 +197,9 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
         },
     )
     given = context(root)
-    assert ran(exceptions("python", KINDS), given) == Verdict("failed")
+    assert ran(
+        exceptions(python_gate.STANDARD_POLICY, KINDS), given
+    ) == Verdict("failed")
     found = log(given, "exceptions")
     assert "app.py:1: " in found
     assert "exceptions.toml (gone.py, comment)" in found
@@ -202,7 +208,9 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
     write(root, {"pyproject.toml": "[tool\n"})
     given = context(root)
-    assert ran(exceptions("python", KINDS), given) == Verdict("failed")
+    assert ran(
+        exceptions(python_gate.STANDARD_POLICY, KINDS), given
+    ) == Verdict("failed")
     (line,) = log(given, "exceptions").splitlines()
     assert line.startswith("exceptions: ")
 
@@ -210,7 +218,9 @@ def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
 def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
     _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
     given = context(root)
-    assert ran(exceptions("python", KINDS), given) == Verdict("failed")
+    assert ran(
+        exceptions(python_gate.STANDARD_POLICY, KINDS), given
+    ) == Verdict("failed")
     (line,) = log(given, "exceptions").splitlines()
     assert line.startswith("exceptions: app.py is not UTF-8: ")
 
@@ -219,7 +229,9 @@ def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
     write(tmp_path / "work", {"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"})
     given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions("rust", KINDS), given) == Verdict("passed")
+    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
+        "passed"
+    )
     assert log(given, "exceptions") == PASSED
 
 

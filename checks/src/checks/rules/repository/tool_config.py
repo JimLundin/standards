@@ -14,7 +14,6 @@ from checks.base.exceptions import (
     UNUSED,
     ExceptionEntry,
     Exceptions,
-    kind,
     mixed_unused,
     named,
     oxlint_rule,
@@ -27,7 +26,7 @@ from checks.base.schema import (
     Wanted,
     valid,
 )
-from checks.base.sides import collected, side_of, tests_of
+from checks.base.sides import collected, side_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
 from checks.base.values import Finding as Reported
@@ -37,95 +36,14 @@ from checks.base.values import (
     listing,
     matches,
     posix,
-    relative,
     required,
     text,
 )
-from checks.rules.python.pyproject import Pyproject, load_pyproject
-from checks.rules.python.python_source import concluded, stale_found
 from checks.rules.typescript import typescript_entry, typescript_layers
 from checks.rules.typescript.typescript_layers import Mapped
 from checks.rules.typescript.typescript_measure import entries, records, wanted
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.sides import Side
-
-TEST_IGNORES = FrozenList((
-    "assert",
-    "implicit-namespace-package",
-    "magic-value-comparison",
-))
-
-
-def ruff_config(entries: Sequence[ExceptionEntry]) -> str:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
-        (glob, TEST_IGNORES) for glob in tests_of("python")
-    )
-    for entry in entries:
-        if kind("python", entry.rule) == "ruff":
-            known = rules.get(entry.path, FrozenList())
-            rules |= {entry.path: FrozenList((*known, entry.rule))}
-    pairs = ", ".join(
-        f"{json.dumps(path)} = {json.dumps(list(names))}"
-        for path, names in rules.items()
-    )
-    return f"lint.extend-per-file-ignores = {{{pairs}}}"
-
-
-class RuffFinding(TypedDict):
-    code: str | None
-    name: str | None
-    filename: str
-
-
-@dataclass(frozen=True, slots=True)
-class RuffRun:
-    files: str
-    report: Sequence[RuffFinding] | Malformed
-    cwd: str
-
-
-def ruff_stale(
-    ran: RuffRun, tracked: Sequence[str], exceptions: Exceptions
-) -> Outcome:
-    scanned = FrozenOrderedSet(
-        relative(path, ran.cwd) for path in ran.files.splitlines()
-    )
-    found = valid(ran.report)
-    invalid = FrozenOrderedSet(
-        relative(item.get("filename"), ran.cwd)
-        for item in found
-        if item.get("code") in {None, "invalid-syntax"}
-    )
-    checked = FrozenList(path for path in scanned if path not in invalid)
-    unchecked = FrozenList(
-        path for path in (*tracked, *invalid) if path not in checked
-    )
-    selectors = FrozenOrderedSet(
-        entry.rule
-        for entry in exceptions.entries
-        if kind("python", entry.rule) == "ruff"
-    )
-    evidence = FrozenList(
-        ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
-        for item in found
-        if (code := item.get("code"))
-        for rule in selectors
-        if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
-    )
-    stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
-    return concluded("ruff", (), stale) if stale else Outcome()
-
-
-def basedpyright_config(
-    path: str, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
-) -> str:
-    project = load_pyproject(pyproject, path=path)
-    config = project.tool.basedpyright
-    if config is None:
-        message = f"{path}: missing tool.basedpyright"
-        raise KeyError(message)
-    return json.dumps({**config, "extraPaths": list(extra_paths)})
-
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
 OXLINT_AUDIT = "node_modules/.cache/standards/oxlint.audit.mjs"

@@ -30,10 +30,7 @@ from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.comment_rule import comment_issues
 from checks.rules.repository.drift import (
-    DRIFT,
-    PROJECT_FILES,
-    STANDARD_FILES,
-    WANTED,
+    Configuration,
     Snapshot,
     oxlint_inspection_drift,
 )
@@ -48,6 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.base.comments import Source
+    from checks.base.sides import Language
 
 DEBUG_TAG = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 INLINE_TESTS = (
@@ -64,11 +62,14 @@ WRAPPED_TESTS = (
 )
 
 
-def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
+def project_paths(
+    configuration: Configuration, files: Sequence[str]
+) -> FrozenList[str]:
+    language = configuration.language
     return FrozenList(
         dict.fromkeys((
             EXCEPTIONS,
-            *required(PROJECT_FILES, language),
+            *configuration.project,
             *(file for file in files if is_source(language, file)),
         ))
     )
@@ -76,7 +77,7 @@ def project_paths(language: str, files: Sequence[str]) -> FrozenList[str]:
 
 @dataclass(frozen=True, slots=True)
 class Policy:
-    language: str
+    configuration: Configuration
     standards: str
     files: FrozenList[str]
     resolved: FrozenOrderedDict[str, str] = field(
@@ -84,18 +85,22 @@ class Policy:
     )
     ignored: FrozenList[str] = field(default_factory=FrozenList)
 
+    @property
+    def language(self) -> Language:
+        return self.configuration.language
+
 
 def snapshot_of(
     policy: Policy, texts: Mapping[str, str], records: Records
 ) -> Snapshot:
     project = FrozenOrderedDict(
         (path, text)
-        for path in project_paths(policy.language, policy.files)
+        for path in project_paths(policy.configuration, policy.files)
         if (text := texts.get(path)) is not None
     )
     shared = FrozenOrderedDict(
         (path, text)
-        for path in required(STANDARD_FILES, policy.language)
+        for path in policy.configuration.standards
         if (text := texts.get(f"{policy.standards}/{path}")) is not None
     )
     resolved = FrozenOrderedDict(
@@ -108,8 +113,7 @@ def snapshot_of(
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
     shared = (
-        f"{policy.standards}/{path}"
-        for path in required(STANDARD_FILES, policy.language)
+        f"{policy.standards}/{path}" for path in policy.configuration.standards
     )
     definitions = (
         slop_rule_files(policy.standards, exceptions).values()
@@ -117,7 +121,7 @@ def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
         else ()
     )
     return FrozenList((
-        *project_paths(policy.language, policy.files),
+        *project_paths(policy.configuration, policy.files),
         *shared,
         *policy.resolved.values(),
         *definitions,
@@ -194,12 +198,13 @@ def source_path(issue: Issue) -> str:
 
 
 def wanted(
-    policy: Policy, texts: Mapping[str, str], records: Records
+    policy: Policy,
+    texts: Mapping[str, str],
+    records: Records,
+    configured: Sequence[Wanted],
 ) -> FrozenList[Wanted]:
     document = sought(EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
-    asked = document + required(WANTED, policy.language)(
-        snapshot_of(policy, texts, records)
-    )
+    asked = document + FrozenList(configured)
     if not all(item in records for item in document):
         return asked
     exceptions = load(
@@ -210,7 +215,12 @@ def wanted(
     )
 
 
-def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
+def run(
+    policy: Policy,
+    texts: Mapping[str, str],
+    records: Records,
+    found: Sequence[Issue],
+) -> Outcome:
     language = policy.language
     snapshot = snapshot_of(policy, texts, records)
     exceptions = load(
@@ -218,7 +228,6 @@ def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
     )
     parsed = sources(language, snapshot.project)
     attributes = used_attributes(parsed)
-    found = FrozenList(required(DRIFT, language)(snapshot))
     drifted = FrozenList(
         issue
         for issue in found

@@ -7,6 +7,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required
+from checks.rules.python import tool_config as python_tool_config
 from checks.rules.python.mutmut import (
     MutmutRun,
     judge_mutmut,
@@ -15,6 +16,7 @@ from checks.rules.python.mutmut import (
     mutmut_outcome,
 )
 from checks.rules.python.pyproject import Ruff
+from checks.rules.python.tool_config import ruff_config, ruff_stale
 from checks.rules.repository import tool_config
 from checks.rules.repository.tool_config import (
     OXLINT_AUDIT,
@@ -35,8 +37,6 @@ from checks.rules.repository.tool_config import (
     oxlint_inspected,
     oxlint_paths,
     pairs_tests,
-    ruff_config,
-    ruff_stale,
     run_by_pytest,
     stryker_config,
     swept_outcome,
@@ -854,7 +854,9 @@ def test_a_malformed_stryker_config_is_named_by_its_default_path() -> None:
 
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
     with pytest.raises(InvalidInputError, match=r"^std\.toml: "):
-        _ = tool_config.basedpyright_config("std.toml", Malformed("bad"), ())
+        _ = python_tool_config.basedpyright_config(
+            "std.toml", Malformed("bad"), ()
+        )
     with pytest.raises(
         KeyError, match=r"std\.toml: missing tool\.basedpyright"
     ):
