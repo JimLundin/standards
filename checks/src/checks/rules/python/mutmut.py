@@ -194,11 +194,7 @@ def module_findings(
     return FrozenOrderedDict(
         (
             module,
-            FrozenList(
-                finding
-                for finding, paths in owned
-                if module in paths or not paths
-            ),
+            FrozenList(finding for finding, paths in owned if module in paths),
         )
         for module in modules
     )
