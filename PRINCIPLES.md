@@ -72,7 +72,7 @@ A value is built and never changed. A collection iterates in an order its type s
 
 In the core, a failure is a value in the return type, which every caller must handle. Nothing is thrown past a caller that did not ask for it.
 
-- Python: no rule yet. Housestyle's exception rules are the candidates (#321).
+- Python: no rule yet. #321 adopted housestyle's `core-no-raise`, `handle-results`, `the-handler-concludes`, `guarded-vendor-calls`, `cancellation-propagates` and `structured-tasks`, which #324 ports once #323 has settled the runtime companion.
 - Rust: clippy's `unwrap_used`, `expect_used` and `panic`.
 - TypeScript: `standards/no-throw` and `standards/no-try`.
 
@@ -97,12 +97,12 @@ Each cell is the language's rules for the principle. A rule of the other modules
 | 1. Reader first | `comment` | `comment` | `comment` |
 | 2. Fits in your head | `STR002`, `C901`, `PLR0913`, `PLR0915` | clippy at its defaults; subset's depth 3, 40 lines and 4 parameters are open (#326) | `max-params`, `max-depth`, `max-lines-per-function` |
 | 3. One form per job | ruff `ALL`, `IMM006` | rustfmt, clippy `style` and `pedantic`; subset's list of allowed syntax is open (#326, #327) | oxfmt, `standards/no-plain-class` |
-| 4. Nothing decoded | `banned-api`, `FBT`, `record-format`; housestyle's `states-are-variants` is open (#321) | `disallowed_types`, `disallowed_methods`, `fn_params_excessive_bools`; subset's ban on `bool` in our own types is open (#326) | `standards/no-untyped-json` |
+| 4. Nothing decoded | `banned-api`, `FBT`, `record-format`; `python/states-are-variants` and the rest of housestyle's rules against dynamism are adopted and wait for #324 | `disallowed_types`, `disallowed_methods`, `fn_params_excessive_bools`; subset's ban on `bool` in our own types is open (#326) | `standards/no-untyped-json` |
 | 5. A name means one thing | `PLW2901`, ruff's `A` rules, `glossary` | `shadow_reuse`, `shadow_same`, `glossary`; subset's ban on all shadowing is open (#326) | `glossary`; no binding rule yet (#330) |
 | 6. One purpose per item | import-linter layers, `STR001` | `layer`, `shell` | `layer`, `shell` |
 | 7. Effects only in the shell | `PUR001`–`PUR003`, `banned-api`, `shell` | `#![no_std]`, `api`, `box`, `print_stdout`, `shell` | `no-restricted-globals`, `purity:<module>`, `api`, `shell` |
 | 8. Data is immutable and ordered | `IMM001`–`IMM007` | `disallowed_types`; subset's ban on `mut` bindings is open (#326) | `standards/readonly-members`, `standards/readonly-types`, `standards/no-module-state` |
-| 9. Failure is a value | none yet (#321) | `unwrap_used`, `expect_used`, `panic` | `standards/no-throw`, `standards/no-try` |
+| 9. Failure is a value | none yet; `python/core-no-raise` and `python/handle-results` are adopted and wait for #323 and #324 | `unwrap_used`, `expect_used`, `panic` | `standards/no-throw`, `standards/no-try` |
 | 10. Rules are mechanical | `exceptions` | `exceptions`, `allow_attributes` | `exceptions` |
 
-#330 closes TypeScript's gaps once #321 and #326 have settled Python's and Rust's.
+#321 settled Python's rules: its outcome table names the principle that each adopted housestyle rule serves, and #324 adds each one to these cells as it ports the rule. #330 closes TypeScript's gaps once #326 has settled Rust's.
