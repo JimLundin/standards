@@ -3,6 +3,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 
+from checks.base.exceptions import SLOP
 from checks.base.schema import InvalidInputError
 from tests.helpers import entry, load
 from tests.texts import slop_run as run
@@ -167,4 +168,5 @@ def test_a_slop_exception_needs_a_finding_at_the_file_threshold() -> None:
         f"exceptions.toml (src/*.py, {rule})",
         f"exceptions.toml ({path}, {rule})",
     )
+    assert tuple(found.rule for found in stale.findings) == (SLOP, SLOP)
     assert run("", ("other.py",), exceptions).status == 0

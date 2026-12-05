@@ -8,7 +8,7 @@ from ordered.types import FrozenList
 from checks.base.exceptions import SLOP, Exceptions
 from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.values import Outcome, posix
+from checks.base.values import Outcome, posix, required
 from checks.rules.python.python_source import (
     Finding,
     concluded,
@@ -97,7 +97,7 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
             (
                 match
                 for match in found
-                if in_file.get((match.finding.scope, match.path), 0)
+                if required(in_file, (match.finding.scope, match.path))
                 >= match.min_file_count
             ),
             key=lambda match: (
