@@ -2,6 +2,7 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
+from standards_testkit.helpers import decode_json
 
 from checks.base.values import Finding
 from checks.rules.rust.cargo import (
@@ -20,7 +21,6 @@ from checks.rules.rust.tool_output import (
     rendered_messages,
     tally,
 )
-from tests.helpers import decode_json
 from tests.texts import compiler_messages
 
 ROOT = "/work"

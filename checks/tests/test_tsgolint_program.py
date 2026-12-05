@@ -7,9 +7,9 @@ lazy from pathlib import Path
 
 import pytest
 from ordered.types import FrozenList
+from standards_testkit.helpers import decode_json
 
 from checks.gates.tsgolint import main, read
-from tests.helpers import decode_json
 lazy from checks.base.schema import JsonValue
 
 

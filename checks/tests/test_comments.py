@@ -1,5 +1,6 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import load
 from tree_sitter import Node, Parser, Point
 
 from checks.base.comments import (
@@ -21,7 +22,6 @@ from checks.base.comments import (
 from checks.base.exceptions import Issue
 from checks.base.values import required
 from checks.rules.repository.suppressions import suppressions
-from tests.helpers import load
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:

@@ -3,12 +3,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import entry, load
 
 from checks.base.schema import JsonValue, Wanted
 from checks.gates.rust import read_metadata
 from checks.rules.rust.rust_api import documents
 from checks.rules.rust.rustdoc import OBJECT_PAYLOAD, unchecked
-from tests.helpers import assert_findings_name_the_fix, entry, load
 from tests.texts import api_run as run
 
 if TYPE_CHECKING:

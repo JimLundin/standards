@@ -1,11 +1,11 @@
 import pytest
 from ordered.types import FrozenList
+from standards_python.rules.drift import PYTHON
+from standards_testkit.helpers import entry
 
 from checks.base.comments import parse
-from checks.rules.python.drift import PYTHON
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.record_formats import lines
-from tests.helpers import entry
 from tests.texts import policy_run as run
 
 

@@ -11,6 +11,14 @@ language = "python"
 path = "python/ordered"
 
 [[part]]
+language = "python"
+path = "packages/python"
+
+[[part]]
+language = "python"
+path = "packages/testkit"
+
+[[part]]
 language = "rust"
 path = "rust/measure"
 toolchains = ["rust"]

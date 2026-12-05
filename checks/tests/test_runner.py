@@ -9,6 +9,8 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import decode_json, entry
 
 from checks.base.git_index import File, project
 from checks.base.values import Finding, Verdict, required
@@ -28,7 +30,6 @@ from checks.runtime.keying import Package, Run
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.helpers import assert_lines_name_the_fix, decode_json, entry
 from tests.test_attribution import NEXTEST, SELECTED
 from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA

@@ -1,5 +1,10 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedSet
+from standards_testkit.fixes import (
+    assert_each_names_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.helpers import entry, load
 
 from checks.base.exceptions import (
     ExceptionDocument,
@@ -17,12 +22,6 @@ from checks.base.exceptions import (
 from checks.base.exceptions import parse_entry as parse_fields
 from checks.base.schema import TomlValue, valid
 from checks.runtime.decoder import validate as validate_payload
-from tests.helpers import (
-    assert_each_names_the_fix,
-    assert_names_the_fix,
-    entry,
-    load,
-)
 
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"

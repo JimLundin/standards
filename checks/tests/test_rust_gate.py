@@ -6,6 +6,8 @@ lazy from collections.abc import Mapping, Sequence
 import pygit2
 import pytest
 from ordered.types import FrozenList
+from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.worktrees import repository, write
 
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
@@ -24,8 +26,6 @@ from checks.rules.rust.rustdoc import FORMATS
 from checks.rules.rust.verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
-from tests.helpers import STANDARDS, entry
-from tests.test_shared import repository, write
 lazy from checks.plan.declaration import Step, Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))

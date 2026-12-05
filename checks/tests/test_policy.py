@@ -3,10 +3,15 @@ lazy from collections.abc import Mapping
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.rules.drift import PYTHON
+from standards_testkit.fixes import (
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.helpers import entry, lines, load
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
-from checks.rules.python.drift import PYTHON
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
@@ -19,14 +24,7 @@ from checks.rules.typescript.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
-from tests.helpers import (
-    CONFIGURATIONS,
-    assert_lines_name_the_fix,
-    assert_names_the_fix,
-    entry,
-    lines,
-    load,
-)
+from tests.helpers import CONFIGURATIONS
 from tests.texts import policy_run as run
 
 STD = "C:/standards"

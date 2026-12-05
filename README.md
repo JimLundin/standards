@@ -117,6 +117,8 @@ The repository is no one language's project. Its parts are declared once, as `[[
 ```bash
 checks gate python commit checks
 checks gate python commit python/ordered
+checks gate python commit packages/python
+checks gate python commit packages/testkit
 checks gate rust commit rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins

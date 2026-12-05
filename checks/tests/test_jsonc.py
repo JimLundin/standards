@@ -1,6 +1,5 @@
 import pytest
-
-from tests.helpers import decode_jsonc
+from standards_testkit.helpers import decode_jsonc
 
 
 def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:

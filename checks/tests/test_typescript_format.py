@@ -3,6 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import manifests
 
 from checks.base.git_index import File
 from checks.base.schema import Malformed
@@ -12,7 +13,6 @@ from checks.rules.typescript.typescript_format import (
     pattern_supported,
     scopes,
 )
-from tests.helpers import manifests
 lazy from checks.base.package_json import PackageManifest, WorkspacePackages
 
 MEMBERS = ("packages/a/package.json", "packages/b/package.json")

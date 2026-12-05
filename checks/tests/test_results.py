@@ -2,6 +2,7 @@ import json
 from dataclasses import asdict, replace
 
 import pytest
+from standards_testkit.helpers import decode_json
 lazy from ordered.types import FrozenList
 
 from checks.base.schema import InvalidInputError
@@ -14,7 +15,6 @@ from checks.plan.results import (
     run_status,
 )
 from checks.runtime.stream import emit
-from tests.helpers import decode_json
 
 SKIPPED = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'

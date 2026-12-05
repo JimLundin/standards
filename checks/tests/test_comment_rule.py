@@ -2,10 +2,11 @@ lazy from collections.abc import Mapping
 
 import pytest
 from ordered.types import FrozenList
+from standards_testkit.helpers import entry, lines
 
 from checks.base.values import required
 from checks.rules.repository.policy import Policy
-from tests.helpers import CONFIGURATIONS, entry, lines
+from tests.helpers import CONFIGURATIONS
 from tests.texts import policy_run as run
 
 STD = "C:/standards"
