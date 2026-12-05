@@ -1,4 +1,5 @@
 import glob
+import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -86,7 +87,7 @@ from checks.runtime import schemas, unused
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
-from checks.runtime.process import appended, captured, printed, removed
+from checks.runtime.process import appended, captured, printed, removed, run
 from checks.runtime.runner import log_of
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -158,8 +159,29 @@ def configured(context: Context, section: str) -> bool:
     )
 
 
+def workspace(project: str) -> str:
+    try:
+        found = run("uv", "workspace", "dir", cwd=project)
+    except OSError:
+        return project
+    root = found.stdout.strip()
+    return root if found.returncode == 0 and root else project
+
+
+def lock_of(context: Context) -> Path:
+    own = Path(context.project, LOCK)
+    return own if own.is_file() else Path(workspace(context.project), LOCK)
+
+
 def locked(context: Context) -> bool:
-    return Path(context.project, LOCK).is_file()
+    return lock_of(context).is_file()
+
+
+def workspace_lock(context: Context) -> str:
+    lock = lock_of(context)
+    if lock.parent == Path(context.project) or not lock.is_file():
+        return ""
+    return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
 def standard(context: Context) -> str:
@@ -785,8 +807,8 @@ class PythonShell:
         return FrozenOrderedDict()
 
     @staticmethod
-    def generated(_: Context, /) -> str | None:
-        return ""
+    def generated(context: Context, /) -> str | None:
+        return workspace_lock(context)
 
     @staticmethod
     def unready(_: str, _pins: Mapping[str, str], /) -> None:

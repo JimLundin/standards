@@ -8,7 +8,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
-from checks.gates.python import LANGUAGE, NO_FORK, NO_LOCK, NO_UV, units
+from checks.gates.python import LANGUAGE, NO_FORK, NO_LOCK, NO_UV, locked, units
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context
 from checks.plan.selection import credited
@@ -254,6 +254,34 @@ def test_the_toolchain_names_uv_and_the_project_python(root: Path) -> None:
     assert chain.startswith("uv ")
     assert chain.endswith(f" Python {required(PINS, 'PYTHON')}")
     assert not LANGUAGE.runtime.packages(context(root))
+    generated = LANGUAGE.runtime.generated(context(root))
+    assert generated is not None
+    assert not generated
+
+
+def test_a_workspace_member_is_locked_by_the_workspace_lock(root: Path) -> None:
+    member = '[project]\nname = "a"\nversion = "0"\n'
+    write(
+        root,
+        {
+            "pyproject.toml": '[tool.uv.workspace]\nmembers = ["a"]\n',
+            "uv.lock": "version = 1\n",
+            "a/pyproject.toml": member,
+        },
+    )
+    given = context(root / "a")
+    assert locked(given)
+    first = LANGUAGE.runtime.generated(given)
+    assert first
+    write(root, {"uv.lock": "version = 2\n"})
+    assert LANGUAGE.runtime.generated(given) not in {first, None}
+
+
+def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
+    write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
+    assert not locked(context(root))
+    write(root, {"uv.lock": "version = 1\n"})
+    assert locked(context(root))
     generated = LANGUAGE.runtime.generated(context(root))
     assert generated is not None
     assert not generated
