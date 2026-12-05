@@ -1,0 +1,107 @@
+lazy from collections.abc import Sequence
+
+import pytest
+from ordered.types import FrozenList
+
+from checks.base.git_index import File
+from checks.rules.rust.cargo import CargoMetadata, CargoPackage, Package, Target
+from checks.rules.rust.inputs import Reads, suite_files, unresolved
+
+LIBRARY = "crates/core/src/lib.rs"
+PACKAGES = (Package("core", "crates/core"),)
+OUTSIDE = "outside/lib.rs"
+READS = Reads(("inputs/**",), ("links/**", "**/alias", OUTSIDE), ("shared/**",))
+
+
+def blob(mode: str) -> str:
+    return f"{mode} 0123456789abcdef"
+
+
+def package(source: str | None) -> CargoPackage:
+    return CargoPackage(
+        "core",
+        "/work/crates/core/Cargo.toml",
+        FrozenList((Target("core", source, FrozenList(("lib",))),)),
+        FrozenList(),
+        shell=False,
+        layer_problem=None,
+    )
+
+
+METADATA = CargoMetadata(
+    "/work", None, FrozenList((package(f"/work/{LIBRARY}"),))
+)
+
+
+@pytest.mark.parametrize(
+    ("path", "mode", "expected"),
+    [
+        ("links/plain", "100644", False),
+        ("links/script", "100755", False),
+        ("links/module", "160000", True),
+        ("links/unread", "120000", False),
+        ("elsewhere", "120000", True),
+        (OUTSIDE, "120000", True),
+        ("crates/core/links/alias", "120000", True),
+        ("inputs/links/alias", "120000", True),
+        ("shared/links/alias", "120000", True),
+    ],
+)
+def test_only_regular_files_and_unread_links_resolve(
+    path: str, mode: str, *, expected: bool
+) -> None:
+    file = File(path, blob(mode))
+    assert unresolved(file, (LIBRARY, OUTSIDE), PACKAGES, READS) is expected
+
+
+def suite(*paths: str, metadata: CargoMetadata = METADATA) -> FrozenList[str]:
+    files = FrozenList(File(path, blob("100644")) for path in paths)
+    return FrozenList(
+        suite_files(files, metadata, PACKAGES, ("**/*.rs", "**/*.toml"), READS)
+    )
+
+
+def test_suite_files_leave_out_targets_inputs_and_shared_files() -> None:
+    assert suite(
+        LIBRARY,
+        "crates/core/tests/flow.rs",
+        "inputs/data.toml",
+        "shared/data.toml",
+        "README.md",
+    ) == ("crates/core/tests/flow.rs",)
+
+
+def test_suite_files_are_none_when_a_target_is_not_listed() -> None:
+    assert not suite("crates/core/tests/flow.rs")
+
+
+def test_suite_files_are_none_when_a_target_has_no_source() -> None:
+    metadata = CargoMetadata("/work", None, FrozenList((package(None),)))
+    assert not suite(LIBRARY, "crates/core/tests/flow.rs", metadata=metadata)
+
+
+def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
+    files = (
+        File(LIBRARY, blob("100644")),
+        File("crates/core/tests/flow.rs", blob("100644")),
+        File("vendor", blob("160000")),
+    )
+    assert not suite_files(files, METADATA, PACKAGES, ("**/*.rs",), READS)
+
+
+@pytest.mark.parametrize(
+    ("metadata", "globs"),
+    [
+        (METADATA, ()),
+        (CargoMetadata("/work", None, FrozenList()), ("**/*.rs",)),
+        (CargoMetadata("", None, METADATA.packages), ("**/*.rs",)),
+    ],
+)
+def test_suite_files_need_globs_packages_and_a_root(
+    metadata: CargoMetadata, globs: Sequence[str]
+) -> None:
+    files = (
+        File(LIBRARY, blob("100644")),
+        File("crates/core/tests/flow.rs", blob("100644")),
+    )
+    assert not suite_files(files, metadata, PACKAGES, globs, READS)

@@ -164,6 +164,18 @@ def test_core_libraries_use_no_pointers() -> None:
     assert checked(*ignored).status == 0
 
 
+def test_diagnostics_after_a_compiled_artifact_are_read() -> None:
+    artifact = json.dumps({
+        "reason": "compiler-artifact",
+        "manifest_path": f"{ROOT}\\core\\Cargo.toml",
+    })
+    box = diagnostic("use of a disallowed type `alloc::boxed::Box`")
+    assert checked(artifact, box).lines == (
+        f"{CORE_ROOT}:7: uses `alloc::boxed::Box`; fix: {NO_POINTER}",
+        "Found 1 issues",
+    )
+
+
 def test_a_box_exception_covers_a_file() -> None:
     arc = diagnostic("use of a disallowed type `alloc::sync::Arc`")
     assert checked(arc, exceptions=entry(CORE_ROOT, "box")).status == 0
