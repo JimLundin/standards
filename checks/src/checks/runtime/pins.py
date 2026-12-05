@@ -81,3 +81,11 @@ def python_folder(pin: str) -> str | None:
     if found.returncode != 0 or not path:
         return None
     return str(Path(path).resolve().parent)
+
+
+def selected(pins: Pins) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({"UV_PYTHON": pins.python})
+
+
+def interpreter(pins: Pins) -> str | None:
+    return python_folder(pins.python)

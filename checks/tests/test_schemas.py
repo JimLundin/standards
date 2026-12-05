@@ -25,10 +25,13 @@ from checks.base.schema import (
     sought,
     valid,
 )
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
-from checks.runtime.schemas import KINDS, decode, known, staged
+from checks.runtime.schemas import KINDS, decode
 from checks.runtime.schemas import decoded as decoded_records
 from tests.helpers import entry
+from tests.texts import KINDS as ALL_KINDS
+from tests.texts import known, staged
 lazy from checks.base.schema import Records
 
 CORE = (
@@ -59,31 +62,35 @@ def declared_schemas() -> FrozenOrderedSet[Schema[object]]:
     )
 
 
-def test_the_shell_knows_the_type_of_every_schema_the_core_declares() -> None:
+def test_the_core_and_the_language_packages_know_every_schema_declared() -> (
+    None
+):
     declared = declared_schemas()
     names = FrozenOrderedSet(schema.name for schema in declared)
-    assert sorted(names) == sorted(KINDS)
-    assert len(declared) == len(KINDS)
+    assert sorted(names) == sorted(ALL_KINDS)
+    assert len(declared) == len(ALL_KINDS)
 
 
 def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
-    assert decode(Wanted(JSON_TABLE, TABLE)) == {"a": 1}
-    assert decode(Wanted(JSON_TABLE, COMMENTED)) == REFUSED
-    assert decode(Wanted(JSONC_TABLE, COMMENTED)) == {"a": 1}
-    document = decode(Wanted(EXCEPTION_DOCUMENT, entry("a.py", "comment")))
+    assert decode(KINDS, Wanted(JSON_TABLE, TABLE)) == {"a": 1}
+    assert decode(KINDS, Wanted(JSON_TABLE, COMMENTED)) == REFUSED
+    assert decode(KINDS, Wanted(JSONC_TABLE, COMMENTED)) == {"a": 1}
+    document = decode(
+        KINDS, Wanted(EXCEPTION_DOCUMENT, entry("a.py", "comment"))
+    )
     assert document == {
         "exception": [{"path": "a.py", "rule": "comment", "reason": "r"}]
     }
-    assert decode(Wanted(EXCEPTION_DOCUMENT, "[[exception]")) == Malformed(
-        "Invalid TOML at line 1, column 12"
-    )
+    assert decode(
+        KINDS, Wanted(EXCEPTION_DOCUMENT, "[[exception]")
+    ) == Malformed("Invalid TOML at line 1, column 12")
 
 
 def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
     first = Wanted(JSON_TABLE, TABLE)
     stale: Records = FrozenOrderedDict({first: {"kept": True}})
     second = Wanted(JSON_TABLE, "[1]")
-    records = decoded_records(FrozenList((first, second)), stale)
+    records = decoded_records(KINDS, FrozenList((first, second)), stale)
     assert records == {first: {"kept": True}, second: REFUSED}
     assert decoded(records, JSON_TABLE, TABLE) == {"kept": True}
     assert known(FrozenList((first,))) == {first: {"a": 1}}
@@ -103,7 +110,7 @@ def test_staging_decodes_until_nothing_new_is_wanted() -> None:
         Wanted(JSON_TABLE, '{"inner": "{}"}'): {"inner": "{}"},
         Wanted(JSON_TABLE, "{}"): {},
     }
-    assert staged(nested, records) == records
+    assert schemas.staged(KINDS, nested, records) == records
 
 
 def test_a_text_that_was_not_read_is_not_decoded() -> None:

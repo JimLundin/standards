@@ -5,10 +5,10 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.cli import commanded_by
+from checks.gates import rust_cache as mtimes
 from checks.rules.rust import target_cache
-from checks.runtime import mtimes
 from checks.runtime.git import git as run_git
-from checks.runtime.mtimes import Told
+from checks.runtime.told import Told
 
 RUSTC = f"""\
 #!{sys.executable}

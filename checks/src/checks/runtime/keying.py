@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -13,6 +14,15 @@ from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Gate, Planning, Shell, Unit
 lazy from checks.plan.selection import Selection
 
+type Write = Callable[[str], object]
+
+
+@dataclass(frozen=True, slots=True)
+class Subcommand:
+    name: str
+    summary: str
+    run: Callable[[Sequence[str], Write, Write], int]
+
 
 @dataclass(frozen=True, slots=True)
 class Package:
@@ -21,6 +31,7 @@ class Package:
     runtime: Shell
     gate: Gate
     suite_packages: bool = False
+    commands: FrozenList[Subcommand] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)

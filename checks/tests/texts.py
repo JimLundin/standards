@@ -1,10 +1,13 @@
 from functools import partial
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.package_json import PackageManifest
 from checks.base.schema import JsonValue, valid
+from checks.gates import python as python_gate
+from checks.gates import rust as rust_gate
+from checks.gates import typescript as typescript_gate
 from checks.rules.python import purity, slop
 from checks.rules.python import tool_output as python_output
 from checks.rules.python.mutmut import MutmutMetadata, MutmutRun
@@ -64,10 +67,10 @@ from checks.rules.typescript.typescript_stale import (
     LintReport,
     LintRule,
 )
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
-from checks.runtime.schemas import known, staged
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records
+lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 lazy from checks.rules.repository.tool_config import OxlintSetup
@@ -75,6 +78,16 @@ lazy from checks.rules.rust.cargo import CompilerMessage
 lazy from checks.rules.rust.clippy import ClippyConfig
 lazy from checks.rules.rust.rust_layers import Layers
 lazy from checks.rules.typescript.typescript_measure import Record
+
+KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
+
+
+def known(wanted: Sequence[Wanted]) -> Records:
+    return schemas.known(KINDS, wanted)
+
+
+def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
+    return schemas.staged(KINDS, want)
 
 
 def pyproject(text: str | None) -> Pyproject | Malformed | None:

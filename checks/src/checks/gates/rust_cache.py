@@ -1,14 +1,18 @@
+import json
 import os
+from argparse import ArgumentParser
 from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
+from checks.base.schema import valid
 from checks.rules.rust.target_cache import (
     BUILT_FROM,
     LOCK,
     SETTLED,
+    TARGET,
     TOOLCHAIN_FILES,
     FullBuildError,
     NoCompilerError,
@@ -28,8 +32,11 @@ from checks.rules.rust.target_cache import (
     unchanged_config,
     unrecorded,
 )
+from checks.runtime.decoder import decode_json
 from checks.runtime.git import git
+from checks.runtime.keying import Subcommand, Write
 from checks.runtime.process import run
+from checks.runtime.told import Told
 lazy from checks.runtime.process import ProcessResult
 
 type Times = tuple[int, int] | None
@@ -41,12 +48,6 @@ class Reuse:
     commit: str
     changed: FrozenList[str]
     settled: FrozenList[str]
-
-
-@dataclass(frozen=True, slots=True)
-class Told:
-    lines: FrozenList[str]
-    status: int = 0
 
 
 def built_from(folder: Path) -> str | None:
@@ -154,3 +155,54 @@ def keyed(directory: str, prefix: str) -> Told:
     files = FrozenList(contents(directory, name) for name in TOOLCHAIN_FILES)
     lock = digest(contents(directory, LOCK))
     return Told(cache_keys(prefix, toolchain_digest(version, files), lock))
+
+
+@dataclass(frozen=True, slots=True)
+class Dating:
+    mode: str
+    target: str
+
+
+@dataclass(frozen=True, slots=True)
+class Keying:
+    prefix: str
+
+
+def told(write: Write, done: Told) -> int:
+    _ = write("".join(f"{line}\n" for line in done.lines))
+    return done.status
+
+
+def date_target(given: Sequence[str], out: Write, _err: Write) -> int:
+    parser = ArgumentParser(prog="checks mtimes", allow_abbrev=False)
+    _ = parser.add_argument("mode", choices=("restore", "record"))
+    _ = parser.add_argument("target", nargs="?", default=TARGET)
+    parsed = vars(parser.parse_args(given))
+    asked = valid(decode_json(json.dumps(parsed), Dating))
+    restoring = asked.mode == "restore"
+    target = asked.target
+    done = restore(".", target) if restoring else record(".", target)
+    return told(out, done)
+
+
+def target_key(given: Sequence[str], out: Write, err: Write) -> int:
+    parser = ArgumentParser(prog="checks target-key", allow_abbrev=False)
+    _ = parser.add_argument("prefix")
+    parsed = vars(parser.parse_args(given))
+    asked = valid(decode_json(json.dumps(parsed), Keying))
+    done = keyed(".", asked.prefix)
+    return told(err if done.status else out, done)
+
+
+COMMANDS = FrozenList((
+    Subcommand(
+        "mtimes",
+        "restore|record [TARGET]: date a cached Rust target's sources",
+        date_target,
+    ),
+    Subcommand(
+        "target-key",
+        "PREFIX: print a cached Rust target's key and its key family",
+        target_key,
+    ),
+))

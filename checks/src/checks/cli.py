@@ -9,14 +9,13 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Literal, cast
+from typing import cast
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
-from checks.gates import typescript
 from checks.plan import verification
 from checks.plan.arguments import (
     Flags,
@@ -29,25 +28,16 @@ from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.tools import due
 from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
-from checks.rules.rust.target_cache import TARGET
-from checks.rules.typescript.tsgolint import (
-    HeadlessPayload,
-    MergedConfig,
-    Overlay,
-    ResolvedConfig,
-    compiler_scope,
-    overlay,
-)
 from checks.runtime import notes, process
 from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json
 from checks.runtime.git import git, repository
-from checks.runtime.keying import Package, Run
-from checks.runtime.mtimes import keyed, record, restore
+from checks.runtime.keying import Package, Run, Subcommand
 from checks.runtime.pins import (
     RUNTIME,
-    python_folder,
+    interpreter,
     read_pins,
+    selected,
     standards,
     unpinned,
 )
@@ -83,43 +73,12 @@ def package_of(language: str) -> Package:
     return declared(load(), point.value)
 
 
-def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
+def subcommands() -> FrozenOrderedDict[str, Subcommand]:
     return FrozenOrderedDict(
-        (path, Path(path).read_bytes().decode().replace("\r\n", "\n"))
-        for path in paths
-        if Path(path).is_file()
+        (command.name, command)
+        for language in languages()
+        for command in package_of(language).commands
     )
-
-
-def overlaid(config: str, original: str) -> Overlay:
-    scope = compiler_scope(
-        os.environ.get("STANDARDS_COMPILER_FILES"),
-        os.environ.get("STANDARDS_COMPILER_RESOLVED"),
-    )
-    found = read(FrozenList((config, original, scope.included, scope.resolved)))
-    return Overlay(
-        merged_path=config,
-        merged=decode_json(required(found, config), MergedConfig),
-        original=required(found, original),
-        included=required(found, scope.included),
-        resolved=decode_json(required(found, scope.resolved), ResolvedConfig),
-        cwd=str(Path.cwd()),
-    )
-
-
-def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
-    try:
-        outcome = overlay(
-            overlaid(config, original),
-            decode_json(sys.stdin.read(), HeadlessPayload),
-        )
-    except InvalidInputError as error:
-        _ = sys.stderr.write(f"{typescript.TSGOLINT}: {error}\n")
-        return 1
-    for payload in outcome.lines:
-        if status := process.pipe(payload.encode(), *command):
-            return status
-    return outcome.status
 
 
 def gate_usage() -> str:
@@ -190,7 +149,7 @@ def told(text: str) -> None:
 def host(pins: Pins) -> Host:
     return Host(
         environment=FrozenOrderedDict(os.environ),
-        interpreter=python_folder(pins.python),
+        interpreter=interpreter(pins),
         clock=time.monotonic,
         present=process.present,
         execute=process.logged,
@@ -216,7 +175,7 @@ def gate(argv: Sequence[str]) -> int:
     except InvalidInputError as error:
         _ = sys.stderr.write(f"checks gate: {error}\n")
         return 2
-    os.environ.update(UV_PYTHON=pins.python)
+    os.environ.update(selected(pins))
     os.chdir(arguments.project)
     message = unpinned(
         gate_tools(found, arguments.tier, home), pins, home
@@ -233,20 +192,6 @@ def gate(argv: Sequence[str]) -> int:
         duplication_base=arguments.duplication_base,
     )
     return run_gate(started, host(pins))
-
-
-def launched(flags: Sequence[str]) -> int:
-    binary = os.environ.get(typescript.TSGOLINT_BINARY)
-    config = os.environ.get(typescript.MERGED_COMPILER)
-    if not binary or not config:
-        needed = (
-            f"{typescript.TSGOLINT_BINARY} and {typescript.MERGED_COMPILER}"
-        )
-        _ = sys.stderr.write(
-            f"{typescript.TSGOLINT}: run it through the TypeScript gate's lint, which sets {needed}\n"
-        )
-        return 2
-    return tsgolint(config, typescript.COMPILER, (binary, *flags))
 
 
 def parser() -> ArgumentParser:
@@ -274,17 +219,6 @@ def parser() -> ArgumentParser:
     _ = github.add_argument(
         "status", help="the exit status of the gate that printed the plan"
     )
-    mtimes = commands.add_parser(
-        "mtimes",
-        help="restore|record [TARGET]: date a cached Rust target's sources",
-    )
-    _ = mtimes.add_argument("mode", choices=("restore", "record"))
-    _ = mtimes.add_argument("target", nargs="?", default=TARGET)
-    key = commands.add_parser(
-        "target-key",
-        help="PREFIX: print a cached Rust target's key and its key family",
-    )
-    _ = key.add_argument("prefix")
     _ = commands.add_parser(
         "push-passes",
         help=f"push the recorded passes to origin, as {PUSH_AS} if set",
@@ -305,6 +239,11 @@ def parser() -> ArgumentParser:
         help="FAMILY: delete this ref's GitHub caches of a key family",
     )
     _ = stale.add_argument("family")
+    for command in subcommands().values():
+        found = commands.add_parser(
+            command.name, help=command.summary, add_help=False
+        )
+        _ = found.add_argument("given", nargs=REMAINDER)
     return parser
 
 
@@ -320,19 +259,6 @@ def verify_plan(status: str) -> int:
         "".join(f"{line}\n" for line in outcome.lines).encode()
     )
     return outcome.status
-
-
-def dated(mode: str, target: str) -> int:
-    done = restore(".", target) if mode == "restore" else record(".", target)
-    _ = sys.stdout.write("".join(f"{line}\n" for line in done.lines))
-    return done.status
-
-
-def target_key(prefix: str) -> int:
-    done = keyed(".", prefix)
-    output = sys.stderr if done.status else sys.stdout
-    _ = output.write("".join(f"{line}\n" for line in done.lines))
-    return done.status
 
 
 def push_passes() -> int:
@@ -356,25 +282,11 @@ def stale_caches(family: str) -> int:
     return done.status
 
 
-type Command = Literal[
-    "gate",
-    "verify-plan",
-    "verify-tier",
-    "mtimes",
-    "target-key",
-    "push-passes",
-    "stale-caches",
-]
-
-
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: Command
+    command: str
     given: Sequence[str] = ()
     status: str = ""
-    mode: str = ""
-    target: str = ""
-    prefix: str = ""
     family: str = ""
     language: str = ""
     tier: str = ""
@@ -427,10 +339,6 @@ def verify_tier(asked: Commanded) -> int:
 
 def dispatched(commanded: Commanded) -> int:
     match commanded.command:
-        case "mtimes":
-            return dated(commanded.mode, commanded.target)
-        case "target-key":
-            return target_key(commanded.prefix)
         case "push-passes":
             return push_passes()
         case "verify-tier":
@@ -441,19 +349,28 @@ def dispatched(commanded: Commanded) -> int:
             return verify_plan(commanded.status)
 
 
+def forwarded(commanded: Commanded, unknown: Sequence[str]) -> int | None:
+    arguments = (*unknown, *commanded.given)
+    if commanded.command == "gate":
+        return gate(arguments)
+    named = subcommands()
+    if commanded.command not in named:
+        return None
+    command = required(named, commanded.command)
+    return command.run(arguments, sys.stdout.write, sys.stderr.write)
+
+
 def commanded_by(given: Sequence[str]) -> int:
     found = parser()
     parsed, unknown = found.parse_known_args(given)
     commanded = valid(decode_json(json.dumps(vars(parsed)), Commanded))
-    if commanded.command == "gate":
-        return gate((*unknown, *commanded.given))
+    if (status := forwarded(commanded, unknown)) is not None:
+        return status
     if unknown:
         found.error(f"unrecognized arguments: {' '.join(unknown)}")
     return dispatched(commanded)
 
 
 def main() -> int:
-    program, *given = sys.argv
-    if Path(program).stem == typescript.TSGOLINT:
-        return launched(given)
+    _, *given = sys.argv
     return commanded_by(given)

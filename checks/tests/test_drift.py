@@ -19,9 +19,8 @@ from checks.rules.repository.drift import (
     typescript_drift,
     vitest_runs,
 )
-from checks.runtime.schemas import staged
 from tests.helpers import assert_each_names_the_fix
-from tests.texts import proptest_cases
+from tests.texts import proptest_cases, staged
 
 
 def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
