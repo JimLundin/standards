@@ -14,6 +14,7 @@ from checks.base.exceptions import EXCEPTIONS, FLAKY, Exceptions, named
 from checks.base.git_index import File, project
 from checks.base.schema import InvalidInputError, Records, valid
 from checks.base.values import Finding, Outcome, Verdict, required
+from checks.gates.rust_cache import COMMANDS
 from checks.gates.shared import (
     MEASURED,
     SCC,
@@ -55,10 +56,17 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.repository import rust_shell
+from checks.rules.repository.rust_shell import DECISION_RECORD, DecisionRecord
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import ANSI, Evidence, passed
 from checks.rules.rust.cargo import (
+    ARTIFACT,
+    CARGO_RECORD,
+    COMPILER_MESSAGE,
+    Artifact,
+    CargoRecord,
+    CompilerMessage,
     MetadataPayload,
     cargo_wanted,
     owned,
@@ -74,9 +82,24 @@ from checks.rules.rust.cargo_commands import (
     sources_below,
     wraps_sccache,
 )
-from checks.rules.rust.clippy import ClippyPayload, clippy_config, rendered
+from checks.rules.rust.clippy import (
+    CLIPPY,
+    ClippyPayload,
+    clippy_config,
+    rendered,
+)
 from checks.rules.rust.inputs import Reads, suite_files
-from checks.rules.rust.rust_config import CargoLints, CargoManifest
+from checks.rules.rust.rust_config import (
+    CARGO_CONFIG,
+    CARGO_MANIFEST,
+    MUTANTS_CONFIG,
+    NEXTEST_CONFIG,
+    CargoConfig,
+    CargoLints,
+    CargoManifest,
+    MutantsConfig,
+    NextestConfig,
+)
 from checks.rules.rust.rust_test_evidence import (
     Mutant,
     MutantsRun,
@@ -84,6 +107,16 @@ from checks.rules.rust.rust_test_evidence import (
     NextestList,
     flaky_run,
     mutation_run,
+)
+from checks.rules.rust.rustdoc import (
+    BOUND_PAYLOAD,
+    OBJECT_PAYLOAD,
+    RUSTDOC_ENVELOPE,
+    RUSTDOC_PAYLOAD,
+    BoundPayload,
+    ObjectPayload,
+    RustdocEnvelope,
+    RustdocPayload,
 )
 from checks.rules.rust.tool_output import (
     clippy_findings,
@@ -95,6 +128,7 @@ from checks.rules.rust.verdicts import (
     library_verdicts,
     nextest_verdict,
 )
+from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.keying import Package
@@ -108,8 +142,8 @@ from checks.runtime.process import (
     run,
 )
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, staged
 lazy from checks.base.markup import XmlElement
+lazy from checks.base.schema import Wanted
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
@@ -117,6 +151,32 @@ lazy from checks.plan.suites import Suites
 lazy from checks.rules.rust.cargo import CargoMetadata
 lazy from checks.rules.rust.cargo import Package as CargoPackage
 lazy from checks.rules.rust.rust_layers import Layers
+lazy from checks.runtime.schemas import Kinds
+
+KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+    schemas.declared(ARTIFACT, Artifact),
+    schemas.declared(BOUND_PAYLOAD, BoundPayload),
+    schemas.declared(CARGO_CONFIG, CargoConfig),
+    schemas.declared(CARGO_MANIFEST, CargoManifest),
+    schemas.declared(CARGO_RECORD, CargoRecord),
+    schemas.declared(CLIPPY, ClippyPayload),
+    schemas.declared(COMPILER_MESSAGE, CompilerMessage),
+    schemas.declared(DECISION_RECORD, DecisionRecord),
+    schemas.declared(MUTANTS_CONFIG, MutantsConfig),
+    schemas.declared(NEXTEST_CONFIG, NextestConfig),
+    schemas.declared(OBJECT_PAYLOAD, ObjectPayload),
+    schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
+    schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
+))
+
+
+def known(wanted: Sequence[Wanted]) -> Records:
+    return schemas.known(KINDS, wanted)
+
+
+def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
+    return schemas.staged(KINDS, want)
+
 
 MANIFEST = "Cargo.toml"
 METADATA = "metadata.json"
@@ -1190,7 +1250,7 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
 
 def declared(context: Context) -> FrozenList[Unit]:
     return FrozenList((
-        exceptions("rust"),
+        exceptions("rust", KINDS),
         workflow(context),
         docs("doc-links", context),
         docs("glossary", context),
@@ -1261,5 +1321,10 @@ class RustGate:
 
 
 LANGUAGE = Package(
-    "rust", RustPlanning(), RustShell(), RustGate(), suite_packages=True
+    "rust",
+    RustPlanning(),
+    RustShell(),
+    RustGate(),
+    suite_packages=True,
+    commands=COMMANDS,
 )

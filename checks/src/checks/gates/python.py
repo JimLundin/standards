@@ -37,7 +37,7 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.python import immutability, purity, slop
+from checks.rules.python import immutability, purity, pyproject, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import (
     MutmutMetadata,
@@ -53,6 +53,7 @@ from checks.rules.python.python_commands import (
     import_linter,
     release_arguments,
 )
+from checks.rules.python.slop import AST_GREP_RECORD, AstGrepRecord
 from checks.rules.python.tool_output import (
     Diagnostic,
     RuffFinding,
@@ -75,16 +76,27 @@ from checks.rules.repository.tool_config import (
     swept_outcome,
     vulture_paths,
 )
-from checks.runtime import unused
+from checks.runtime import schemas, unused
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known
+lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+lazy from checks.runtime.schemas import Kinds
+
+KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+    schemas.declared(AST_GREP_RECORD, AstGrepRecord),
+    schemas.declared(pyproject.PYPROJECT, Pyproject),
+))
+
+
+def known(wanted: Sequence[Wanted]) -> Records:
+    return schemas.known(KINDS, wanted)
+
 
 LOCK = "uv.lock"
 PYPROJECT = "pyproject.toml"
@@ -685,7 +697,7 @@ def tools(_: str) -> FrozenList[Tool]:
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        exceptions("python"),
+        exceptions("python", KINDS),
         workflow(context),
         docs("doc-links", context),
         docs("glossary", context),

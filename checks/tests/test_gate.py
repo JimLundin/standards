@@ -1,4 +1,5 @@
 import sys
+from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Verdict, required
-from checks.cli import gate, gate_tools, main, package_of
+from checks.cli import commanded_by, gate, gate_tools, main, package_of
 from checks.gates import python, rust, typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
@@ -17,6 +18,7 @@ from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git
+from checks.runtime.keying import Subcommand
 from checks.runtime.pins import (
     RUNTIME,
     decode_pins,
@@ -38,6 +40,7 @@ from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
+lazy from checks.runtime.keying import Write
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
@@ -215,6 +218,7 @@ def declare(monkeypatch: pytest.MonkeyPatch, *units: Unit) -> None:
     declared = packaged(FakeGate(FrozenList(units), "rust"))
     packages = FrozenOrderedDict({"rust": declared})
     monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
+    monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
 
 
 def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
@@ -549,3 +553,27 @@ def test_the_gate_plans_and_lists_without_running(
     assert gate(("rust", "--affected", "release")) == 0
     listed = capsys.readouterr()
     assert (listed.out, listed.err) == ("", "")
+
+
+def echoed(given: Sequence[str], out: Write, err: Write) -> int:
+    _ = out(f"out {' '.join(given)}\n")
+    _ = err("err\n")
+    return 3
+
+
+def test_a_language_package_adds_its_own_subcommand(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = replace(
+        packaged(FakeGate(FrozenList(), "rust")),
+        commands=FrozenList((Subcommand("echo", "repeat", echoed),)),
+    )
+    packages = FrozenOrderedDict({"rust": fixture})
+    monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
+    monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
+    assert commanded_by(("echo", "a", "--b")) == 3
+    told = capsys.readouterr()
+    assert (told.out, told.err) == ("out a --b\n", "err\n")
+    with pytest.raises(SystemExit):
+        _ = commanded_by(("--help",))
+    assert "echo" in capsys.readouterr().out

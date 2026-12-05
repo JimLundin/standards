@@ -4,6 +4,11 @@ rule = "banned-api"
 reason = "shell-effect: the shell reads argv, stdin, files and the environment and writes stdout and files for the core"
 
 [[exception]]
+path = "src/checks/gates/tsgolint.py"
+rule = "banned-api"
+reason = "shell-effect: checks-tsgolint is a program of its own that reads its argv, stdin and environment and writes stderr for the TypeScript gate's lint"
+
+[[exception]]
 path = "src/checks/rules/rust/clippy.py"
 rule = "PUR001:tomli_w"
 reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"

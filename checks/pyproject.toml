@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-checks-tsgolint = "checks.cli:main"
+checks-tsgolint = "checks.gates.tsgolint:main"
 
 [project.entry-points."standards.languages"]
 python = "checks.gates.python:LANGUAGE"
@@ -76,12 +76,13 @@ source_modules = ["checks.gates.shared"]
 forbidden_modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
 
 [[tool.importlinter.contracts]]
-name = "planning and keying name no language"
+name = "planning, the runtime and the command line name no language"
 type = "forbidden"
-source_modules = ["checks.plan", "checks.runtime.keying", "checks.runtime.runner"]
+source_modules = ["checks.plan", "checks.runtime", "checks.cli"]
 forbidden_modules = [
     "checks.rules.python", "checks.rules.rust", "checks.rules.typescript",
     "checks.gates.python", "checks.gates.rust", "checks.gates.typescript",
+    "checks.gates.rust_cache", "checks.gates.tsgolint",
 ]
 
 [tool.pytest]

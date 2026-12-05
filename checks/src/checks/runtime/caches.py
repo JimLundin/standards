@@ -8,8 +8,8 @@ from checks.rules.repository.actions import (
     deleted,
     not_deleted,
 )
-from checks.runtime.mtimes import Told
 from checks.runtime.process import run
+from checks.runtime.told import Told
 
 
 class ApiError(Exception):

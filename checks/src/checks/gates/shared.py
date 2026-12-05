@@ -41,11 +41,12 @@ from checks.runtime.git import (
 )
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, staged
+from checks.runtime.schemas import KINDS, known, staged
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.rules.docs.doc_links import Scope
+lazy from checks.runtime.schemas import Kinds
 
 type Judge = Callable[[], Outcome]
 
@@ -165,16 +166,17 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
     return told(context, check, found)
 
 
-def policy_outcome(root: str, asked: Policy) -> Outcome:
+def policy_outcome(root: str, asked: Policy, kinds: Kinds) -> Outcome:
     found = texts(root, policy.paths(asked, exceptions_at(root)))
     return policy.run(
-        asked, found, staged(partial(policy.wanted, asked, found))
+        asked, found, staged(kinds, partial(policy.wanted, asked, found))
     )
 
 
 def checked_policy(
     context: Context,
     language: Language,
+    kinds: Kinds,
     paths: Sequence[str],
     resolved: FrozenOrderedDict[str, str] | None = None,
 ) -> Verdict:
@@ -187,16 +189,22 @@ def checked_policy(
         project_ignored(taken) if taken else FrozenList(),
     )
     return ruled(
-        context, "exceptions", partial(policy_outcome, context.project, asked)
+        context,
+        "exceptions",
+        partial(policy_outcome, context.project, asked, kinds),
     )
 
 
-def policed(language: Language, context: Context, _: Sequence[str]) -> Verdict:
-    return checked_policy(context, language, listed(context.snapshot, ("*",)))
+def policed(
+    language: Language, kinds: Kinds, context: Context, _: Sequence[str]
+) -> Verdict:
+    paths = listed(context.snapshot, ("*",))
+    return checked_policy(context, language, kinds, paths)
 
 
-def exceptions(language: Language) -> Unit:
-    return Unit("exceptions", "commit", "project", partial(policed, language))
+def exceptions(language: Language, kinds: Kinds) -> Unit:
+    run = partial(policed, language, kinds)
+    return Unit("exceptions", "commit", "project", run)
 
 
 def fetch(context: Context, name: str) -> None:
@@ -256,7 +264,7 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
             found,
             files,
             exceptions_at(context.project),
-            known(workflows.wanted(found, files)),
+            known(KINDS, workflows.wanted(found, files)),
         ),
     )
 

@@ -16,7 +16,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
 from checks.base.git_index import project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
-from checks.base.package_json import PackageManifest
+from checks.base.package_json import PACKAGE_MANIFEST, PackageManifest
 from checks.base.schema import (
     InvalidInputError,
     JsonValue,
@@ -65,10 +65,13 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.repository import rust_shell
+from checks.rules.repository.drift import TSCONFIG
 from checks.rules.repository.policy import oxlint_validate
 from checks.rules.repository.tool_config import (
+    STRYKER_FIELDS,
     OxlintRead,
     OxlintSetup,
+    StrykerFields,
     StrykerSetup,
     oxlint_config,
     oxlint_inspected,
@@ -90,13 +93,21 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript.knip import KNIP_FIELDS, KnipFields
 from checks.rules.typescript.reports import StrykerReport, VitestReport
 from checks.rules.typescript.source_candidate import standalone
 from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
 from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.tsgolint import merged
-from checks.rules.typescript.typescript_config import OxlintInspection
+from checks.rules.typescript.typescript_config import (
+    OXLINT_INSPECTION,
+    OXLINT_SETTINGS,
+    OxlintConfig,
+    OxlintInspection,
+    TsConfig,
+)
 from checks.rules.typescript.typescript_layers import Mapped
+from checks.rules.typescript.typescript_measure import MEASUREMENT, Measurement
 from checks.rules.typescript.typescript_stale import (
     Audit,
     KnipReport,
@@ -104,6 +115,7 @@ from checks.rules.typescript.typescript_stale import (
     LintReport,
     LintRule,
 )
+from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_jsonc, optional
 from checks.runtime.keying import Package
@@ -117,12 +129,32 @@ from checks.runtime.process import (
     script,
 )
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, staged
 lazy from checks.base.git_index import File
 lazy from checks.base.package_json import Manifests
+lazy from checks.base.schema import Wanted
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
+lazy from checks.runtime.schemas import Kinds
+
+KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+    schemas.declared(KNIP_FIELDS, KnipFields),
+    schemas.declared(MEASUREMENT, Measurement),
+    schemas.declared(OXLINT_INSPECTION, OxlintInspection),
+    schemas.declared(OXLINT_SETTINGS, OxlintConfig),
+    schemas.declared(PACKAGE_MANIFEST, PackageManifest),
+    schemas.declared(STRYKER_FIELDS, StrykerFields),
+    schemas.declared(TSCONFIG, TsConfig),
+))
+
+
+def known(wanted: Sequence[Wanted]) -> Records:
+    return schemas.known(KINDS, wanted)
+
+
+def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
+    return schemas.staged(KINDS, want)
+
 
 EFFECT = "npm install effect@{} && npm install -D @effect/vitest@{}"
 STRYKER = (
@@ -753,6 +785,7 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
     return checked_policy(
         context,
         "typescript",
+        KINDS,
         paths,
         FrozenOrderedDict({
             OXLINT: project_config.as_posix(),
@@ -784,7 +817,7 @@ def oxlinted(
 def excepted(context: Context, _: Sequence[str]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, ("*",))
     if not project_oxlint(context):
-        return checked_policy(context, "typescript", paths)
+        return checked_policy(context, "typescript", KINDS, paths)
     return oxlinted(context, "exceptions", partial(resolved, paths=paths))
 
 

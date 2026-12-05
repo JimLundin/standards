@@ -33,6 +33,7 @@ from tests.helpers import STANDARDS, assert_names_the_fix, decode_json, entry
 from tests.test_shared import repository, write
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
+lazy from checks.runtime.schemas import Kinds
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 NODE = """\
@@ -474,6 +475,7 @@ def policy_calls(
     def recorded(
         _: Context,
         language: Language,
+        _kinds: Kinds,
         _paths: Sequence[str],
         resolved: FrozenOrderedDict[str, str] | None = None,
     ) -> Verdict:
