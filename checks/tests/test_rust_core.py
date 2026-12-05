@@ -130,6 +130,8 @@ def test_the_root_declares_no_std_unconditionally() -> None:
             f"{CORE_ROOT}:1: {UNCONDITIONAL}",
             "Found 1 issues",
         )
+    (finding,) = checked(root="").findings
+    assert finding.rule == "core"
 
 
 def test_std_is_for_tests_only() -> None:

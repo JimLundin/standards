@@ -726,3 +726,16 @@ def test_shell_exclusions_are_read_from_the_shell_files() -> None:
     ))
     assert exclusions("{") is None
     assert exclusions('{"a": 1}') is None
+
+
+def test_shell_findings_name_their_rule() -> None:
+    broken = failure(f"{ROOT}\\src\\gen.rs", "No such file")
+    measured = measured_of(METADATA, broken)
+    found = run(measured, load(None), "files.json").findings
+    assert tuple(finding.rule for finding in found) == ("shell",)
+    over = "\n".join((
+        *(shell("src/main.rs", line, 2) for line in range(3)),
+        core("src/lib.rs", 1, 15),
+    ))
+    shared_found = share_run(measured_of(METADATA, over), load(None)).findings
+    assert tuple(finding.rule for finding in shared_found) == ("shell-share",)

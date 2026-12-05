@@ -346,7 +346,10 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     None
 ):
     hints = tuple(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
-    assert knip.stale(hints, excepted({})).lines == (
+    outcome = knip.stale(hints, excepted({}))
+    (finding,) = outcome.findings
+    assert finding.message.startswith("(apps/site) unused name `pnpm`")
+    assert outcome.lines == (
         (
             "exceptions.toml (apps/site): unused name `pnpm` matches no"
             " finding; fix: remove it from `names`"

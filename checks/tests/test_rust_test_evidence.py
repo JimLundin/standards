@@ -239,3 +239,21 @@ def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
     assert mutated(texts).status == 0
     texts |= {"exceptions.toml": entry("lib.rs", "mutation")}
     assert next(reversed(mutated(texts).lines)) == "Found 2 issues"
+
+
+def test_a_passed_test_with_output_is_evidence() -> None:
+    texts = {
+        "exceptions.toml": entry("cases::first", "flaky"),
+        "junit.xml": junit(case("cases::first", "system-out")),
+        "report.json": json.dumps({
+            "rust-suites": {
+                "app": {
+                    "status": "listed",
+                    "testcases": {
+                        "cases::first": {"filter-match": {"status": "matches"}}
+                    },
+                }
+            }
+        }),
+    }
+    assert flaky(texts, ("cases::first", "report.json")).status == 1

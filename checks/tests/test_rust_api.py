@@ -358,3 +358,8 @@ def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
     assert next(reversed(check({}, entries, version=62))) == "Found 1 issues"
     assert check({}, entries, completed=False) == ("All checks passed",)
     assert check({}) == ("All checks passed",)
+
+
+def test_an_untested_format_is_an_api_finding() -> None:
+    found = run((document({}, 62),), load("")).findings
+    assert tuple(finding.rule for finding in found) == ("api",)
