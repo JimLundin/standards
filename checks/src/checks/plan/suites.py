@@ -62,7 +62,10 @@ def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
 
 
 def trigger_problems(
-    where: str, fields: TriggerFields, language: str, packages: Sequence[str]
+    where: str,
+    fields: TriggerFields,
+    language: str,
+    packages: Sequence[str] | None,
 ) -> Iterator[str]:
     unknown = unknown_keys(fields, WHEN_KEYS)
     if unknown:
@@ -77,20 +80,22 @@ def trigger_problems(
         if texts(value) is None:
             yield f'{where} {key} {STRINGS}, such as `{key} = ["x"]`'
     named = texts(fields.get("packages")) or FrozenList()
-    if named and language != "rust":
+    if not named:
+        return
+    if packages is None:
         yield (
-            f"{where} packages are only for Rust projects; fix: name the files"
-            " in `paths` instead"
+            f"{where} packages name workspace packages, which a {language}"
+            " project has none of; fix: name the files in `paths` instead"
         )
-    elif named:
-        yield from (
-            (
-                f"{where} names no workspace package `{name}`; fix: name a"
-                f" package of the workspace, or remove `{name}`"
-            )
-            for name in named
-            if name not in packages
+        return
+    yield from (
+        (
+            f"{where} names no workspace package `{name}`; fix: name a"
+            f" package of the workspace, or remove `{name}`"
         )
+        for name in named
+        if name not in packages
+    )
 
 
 def parse_trigger(fields: TriggerFields) -> Trigger:
@@ -140,7 +145,7 @@ def suite_problems(
     where: str,
     fields: SuiteFields,
     language: str,
-    packages: Sequence[str],
+    packages: Sequence[str] | None,
     pinned: Sequence[str],
 ) -> Iterator[str]:
     unknown = unknown_keys(fields, SUITE_KEYS)
@@ -204,7 +209,7 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
 def load(
     document: SuiteDocument | Malformed | None,
     language: str,
-    packages: Sequence[str],
+    packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
 ) -> Suites:
     if isinstance(document, Malformed):
@@ -261,3 +266,13 @@ def argv(suite: Suite, pins: Mapping[str, str]) -> FrozenList[str]:
     return FrozenList(
         PIN.sub(partial(pin, suite, pins), word) for word in suite.command
     )
+
+
+def owned_by_suites(loaded: Suites) -> FrozenList[str]:
+    if loaded.problems:
+        return FrozenList()
+    return FrozenList(glob for suite in loaded.entries for glob in suite.owns)
+
+
+def nameable(packages: Sequence[str], *, named: bool) -> FrozenList[str] | None:
+    return FrozenList(packages) if named else None

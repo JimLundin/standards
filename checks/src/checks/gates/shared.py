@@ -15,8 +15,8 @@ from checks.base.exceptions import (
 )
 from checks.base.git_index import File, project, project_ignored, records
 from checks.base.schema import InvalidInputError
-from checks.base.values import Outcome, required, stamped_status
-from checks.plan.declaration import Command, Unit, Verdict
+from checks.base.values import Outcome, Verdict, required, stamped_status
+from checks.plan.declaration import Command, Unit
 from checks.plan.tools import Tool
 from checks.plan.verdicts import (
     FAILED,
@@ -31,7 +31,7 @@ from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import policy, script_mode, workflows
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
-from checks.runtime.decoder import decode_toml
+from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import (
     blob_name,
     scripts,
@@ -41,7 +41,7 @@ from checks.runtime.git import (
 )
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, optional, staged
+from checks.runtime.schemas import known, staged
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context

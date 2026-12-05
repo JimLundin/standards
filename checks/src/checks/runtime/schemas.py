@@ -63,7 +63,7 @@ from checks.runtime.decoder import (
     decode_toml,
     decode_yaml,
 )
-lazy from checks.base.schema import Malformed, Records, Schema, Wanted
+lazy from checks.base.schema import Records, Schema, Wanted
 
 type Decode = Callable[[str, type[object]], object]
 
@@ -134,11 +134,3 @@ def staged(
     if len(found) == len(before):
         return before
     return staged(want, found)
-
-
-def optional[T](
-    decode: Callable[[str, type[T]], T | Malformed],
-    text: str | None,
-    schema: type[T],
-) -> T | Malformed | None:
-    return decode(text, schema) if text is not None else None

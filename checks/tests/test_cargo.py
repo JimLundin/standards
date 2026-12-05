@@ -5,6 +5,8 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import InvalidInputError
+from checks.base.values import reach
+from checks.gates.rust import read_metadata
 from checks.rules.rust.cargo import (
     Artifact,
     Package,
@@ -14,11 +16,9 @@ from checks.rules.rust.cargo import (
     dependents,
     owned,
     owner,
-    reach,
     relative,
     workspace,
 )
-from checks.runtime.metadata import read_metadata
 from tests.texts import cargo_records
 
 ROOT = "C:\\work"

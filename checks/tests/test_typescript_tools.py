@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 
-from checks.base.values import required
+from checks.base.values import Verdict, required
 from checks.cli import gate
 from checks.gates.typescript import (
     LOCK,
@@ -16,7 +16,6 @@ from checks.gates.typescript import (
     tools_folder,
     unlocked,
 )
-from checks.plan.declaration import Verdict
 from checks.plan.units import pins_of
 from checks.rules.typescript.tool_lock import (
     LOCKED,

@@ -6,14 +6,14 @@ from dataclasses import dataclass, field
 from functools import partial
 from itertools import starmap
 from pathlib import Path
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Callable, Container, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import FLAKY
-from checks.base.git_index import project
+from checks.base.exceptions import EXCEPTIONS, FLAKY, Exceptions, named
+from checks.base.git_index import File, project
 from checks.base.schema import InvalidInputError, Records, valid
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome, Verdict, required
 from checks.gates.shared import (
     MEASURED,
     SCC,
@@ -41,14 +41,9 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan import units, verdicts
-from checks.plan.declaration import Command, Unit, Verdict
-from checks.plan.rust_verdicts import (
-    libraries_of,
-    library_verdicts,
-    nextest_verdict,
-)
-from checks.plan.suites import SUITES, SuiteDocument, load
-from checks.plan.tools import Tool, install_fix
+from checks.plan.declaration import Command, Unit
+from checks.plan.suites import SUITES, SuiteDocument, load, owned_by_suites
+from checks.plan.tools import PLACEHOLDER, Tool
 from checks.plan.verdicts import (
     FAILED,
     NOT_STARTED,
@@ -63,7 +58,13 @@ from checks.rules.repository import rust_shell
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
 from checks.rules.rust.attribution import ANSI, Evidence, passed
-from checks.rules.rust.cargo import MetadataPayload, cargo_wanted, workspace
+from checks.rules.rust.cargo import (
+    MetadataPayload,
+    cargo_wanted,
+    owned,
+    workspace,
+)
+from checks.rules.rust.cargo import metadata_of as cargo_metadata
 from checks.rules.rust.cargo_commands import (
     MUTATED,
     NEXTEST,
@@ -74,6 +75,7 @@ from checks.rules.rust.cargo_commands import (
     wraps_sccache,
 )
 from checks.rules.rust.clippy import ClippyPayload, clippy_config, rendered
+from checks.rules.rust.inputs import Reads, suite_files
 from checks.rules.rust.rust_config import CargoLints, CargoManifest
 from checks.rules.rust.rust_test_evidence import (
     Mutant,
@@ -88,11 +90,15 @@ from checks.rules.rust.tool_output import (
     compiler_messages,
     rendered_messages,
 )
+from checks.rules.rust.verdicts import (
+    libraries_of,
+    library_verdicts,
+    nextest_verdict,
+)
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import decode_json, decode_toml
+from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
-from checks.runtime.metadata import read_metadata
 from checks.runtime.process import (
     appended,
     captured,
@@ -102,12 +108,14 @@ from checks.runtime.process import (
     run,
 )
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, optional, staged
+from checks.runtime.schemas import known, staged
 lazy from checks.base.markup import XmlElement
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
+lazy from checks.plan.suites import Suites
 lazy from checks.rules.rust.cargo import CargoMetadata
+lazy from checks.rules.rust.cargo import Package as CargoPackage
 lazy from checks.rules.rust.rust_layers import Layers
 
 MANIFEST = "Cargo.toml"
@@ -154,6 +162,33 @@ PASSED = Verdict("passed")
 class TestRun:
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     flaky: bool = False
+
+
+def read_metadata(source: str | None) -> CargoMetadata:
+    return cargo_metadata(optional(decode_json, source, MetadataPayload))
+
+
+def program_of(tool: Tool) -> str:
+    first, *rest = tool.version
+    return "-".join((first, *rest[:1])) if first == "cargo" else first
+
+
+def install_fix(
+    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
+) -> str:
+    found = next(
+        (
+            tool
+            for tool in tools
+            if program_of(tool) == program and tool.pin in pins
+        ),
+        None,
+    )
+    if found is None:
+        return f"install {program}"
+    return (
+        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
+    )
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
@@ -258,7 +293,76 @@ def layers(context: Context) -> Layers:
     )
 
 
-def project_files(context: Context) -> units.ProjectFiles | None:
+RUST_INPUTS = FrozenList((
+    "**/*.rs",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/rust-toolchain",
+    "**/rust-toolchain.toml",
+    "**/rustfmt.toml",
+    "**/.rustfmt.toml",
+    "**/clippy.toml",
+    "**/.clippy.toml",
+    "**/.cargo/**",
+    "**/.config/nextest.toml",
+    "**/.gitignore",
+    "**/.gitattributes",
+    EXCEPTIONS,
+    SUITES,
+))
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectFiles:
+    rust_inputs: Sequence[File]
+    shared: Sequence[str]
+    packages: Mapping[str, str]
+
+
+def package_inputs(
+    files: Sequence[File],
+    packages: Sequence[CargoPackage],
+    suite_owned: Container[str],
+) -> FrozenOrderedDict[str, str]:
+    return units.package_inputs(
+        files,
+        FrozenOrderedDict(
+            (file.path, owned(file.path, packages)) for file in files
+        ),
+        FrozenOrderedDict(
+            (package.name, package.dependencies) for package in packages
+        ),
+        suite_owned,
+    )
+
+
+def workspace_files(
+    files: Sequence[File],
+    metadata: CargoMetadata,
+    packages: Sequence[CargoPackage],
+    loaded: Suites,
+    exceptions: Exceptions,
+) -> ProjectFiles:
+    shared = FrozenList(entry.path for entry in named(exceptions.entries))
+    exclusive = suite_files(
+        files,
+        metadata,
+        packages,
+        owned_by_suites(loaded),
+        Reads(RUST_INPUTS, units.READ_BY_NO_CHECK, shared),
+    )
+    return ProjectFiles(
+        FrozenList(
+            file
+            for file in files
+            if file.path not in exclusive or owned(file.path, packages)
+        ),
+        shared,
+        package_inputs(files, packages, exclusive),
+    )
+
+
+def project_files(context: Context) -> ProjectFiles | None:
     taken = context.snapshot
     if taken is None:
         return None
@@ -274,7 +378,7 @@ def project_files(context: Context) -> units.ProjectFiles | None:
         )
     except InvalidInputError:
         return None
-    return units.project_files(
+    return workspace_files(
         files(project(taken)), metadata, packages, loaded, excepted
     )
 
@@ -1156,4 +1260,6 @@ class RustGate:
         return declared(context)
 
 
-LANGUAGE = Package("rust", RustPlanning(), RustShell(), RustGate())
+LANGUAGE = Package(
+    "rust", RustPlanning(), RustShell(), RustGate(), suite_packages=True
+)

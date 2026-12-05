@@ -6,11 +6,11 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.base.schema import JsonValue
-from checks.base.values import Finding, required
+from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.python import LANGUAGE, NO_FORK, NO_LOCK, NO_UV, units
 from checks.gates.shared import NO_UVX
-from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from tests.helpers import STANDARDS, decode_json, entry

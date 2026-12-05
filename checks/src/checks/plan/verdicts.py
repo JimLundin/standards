@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-from checks.plan.declaration import Verdict
+from checks.base.values import Verdict
 lazy from checks.base.values import Finding
 
 NOT_STARTED = 127

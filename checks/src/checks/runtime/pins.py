@@ -1,13 +1,17 @@
+from dataclasses import dataclass
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.plan.tools import Tool, decode_pins, mismatch
+from checks.base.schema import InvalidInputError
+from checks.base.values import required
+from checks.plan.tools import Tool, mismatch
+from checks.plan.units import pins_of
 from checks.runtime.process import run
-lazy from checks.plan.tools import Pins
 
 PINS = "tools.env"
+PYTHON = "PYTHON"
 RUNTIME = FrozenList((
     Tool("UV", FrozenList(("uv", "--version")), "uv self update {}"),
     Tool(
@@ -16,6 +20,20 @@ RUNTIME = FrozenList((
         "uv python install {}",
     ),
 ))
+
+
+@dataclass(frozen=True, slots=True)
+class Pins:
+    python: str
+    versions: FrozenOrderedDict[str, str]
+
+
+def decode_pins(text: str) -> Pins:
+    versions = pins_of(text)
+    if PYTHON not in versions:
+        message = "tools.env pins no PYTHON; fix: add a PYTHON=version line"
+        raise InvalidInputError(message)
+    return Pins(python=required(versions, PYTHON), versions=versions)
 
 
 def standards() -> Path:
@@ -47,7 +65,8 @@ def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
             message
             for tool in tools
             if (found := installed(tool)) is not None
-            and (message := mismatch(tool, pins, found, source)) is not None
+            and (message := mismatch(tool, pins.versions, found, source))
+            is not None
         ),
         None,
     )

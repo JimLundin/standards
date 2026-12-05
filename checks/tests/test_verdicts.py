@@ -1,8 +1,7 @@
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.values import Finding
-from checks.plan.declaration import Verdict
+from checks.base.values import Finding, Verdict
 from checks.plan.verdicts import (
     FAILED,
     NOT_STARTED,

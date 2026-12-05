@@ -7,18 +7,19 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.values import required
+from checks.base.values import Verdict, required
 from checks.cli import gate, gate_tools, main, package_of
 from checks.gates import python, rust, typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
-from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
-from checks.plan.tools import Tool, decode_pins
+from checks.plan.tools import Tool
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git
 from checks.runtime.pins import (
     RUNTIME,
+    decode_pins,
     installed,
     python_folder,
     read_pins,
@@ -37,7 +38,7 @@ from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
-lazy from checks.plan.tools import Pins
+lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
 ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'

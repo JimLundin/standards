@@ -64,8 +64,8 @@ from checks.rules.typescript.typescript_stale import (
     LintReport,
     LintRule,
 )
-from checks.runtime.decoder import decode_json, decode_toml, validate
-from checks.runtime.schemas import known, optional, staged
+from checks.runtime.decoder import decode_json, decode_toml, optional, validate
+from checks.runtime.schemas import known, staged
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Finding, Outcome

@@ -8,23 +8,25 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.base.values import required
+from checks.gates.rust import (
+    ProjectFiles,
+    package_inputs,
+    read_metadata,
+    workspace_files,
+)
+from checks.gates.typescript import source_candidate, workspace_format
 from checks.plan import suites
 from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.units import (
     Context,
-    ProjectFiles,
     digest,
     fingerprint,
-    format_inputs,
     key,
-    package_inputs,
     pins_of,
-    project_files,
     project_inputs,
 )
 from checks.rules.rust.cargo import workspace
-from checks.runtime.metadata import read_metadata
 from tests.helpers import exception_document, load, load_suites, tsconfig
 from tests.texts import manifests
 lazy from checks.base.sides import Language, Side
@@ -178,7 +180,7 @@ def labelled(
         FrozenList(package.name for package in packages),
         FrozenList(pins),
     )
-    found = project_files(
+    found = workspace_files(
         files_of(files), metadata, packages, loaded, load(given.exceptions)
     )
     facts = Facts(
@@ -189,7 +191,6 @@ def labelled(
         given.generated,
         FrozenOrderedDict(found.packages),
         exception_document(given.exceptions),
-        tsconfig(given.config),
     )
     context = declaration.Context(
         ROOT, "/standards", pins, snapshot(files), "/logs"
@@ -207,7 +208,7 @@ def rust_units(
 ) -> FrozenList[Unit]:
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
-    found = project_files(
+    found = workspace_files(
         files_of(files),
         metadata,
         packages,
@@ -807,7 +808,7 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
         path: manifest,
     })
     files = files_of(FrozenOrderedDict((file, "a1") for file in texts))
-    formatting = format_inputs(files, manifests(texts))
+    formatting = workspace_format(files, manifests(texts))
     workspace = FrozenOrderedSet((".",))
     assert FrozenOrderedSet(formatting.scopes) <= workspace
     assert FrozenOrderedSet(formatting.owners.values()) <= workspace
@@ -816,16 +817,15 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
 def measurement_keys(
     files: Mapping[str, str], *, generated: str = ""
 ) -> FrozenOrderedDict[str, str]:
+    candidate = source_candidate(files_of(files), tsconfig(TSCONFIG))
     api = Unit(
-        "api", "commit", "project", TRUE, sources=Sources("", bool, bool)
+        "api",
+        "commit",
+        "project",
+        TRUE,
+        sources=Sources("", bool, bool, lambda _: candidate),
     )
-    given = Given(
-        "typescript",
-        generated=generated,
-        config=TSCONFIG,
-        metadata="{}",
-        suites="",
-    )
+    given = Given("typescript", generated=generated, metadata="{}", suites="")
     return FrozenOrderedDict(
         (scope, unit_key)
         for unit, unit_key in labelled(files, (api,), given).items()

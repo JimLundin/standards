@@ -25,8 +25,8 @@ from checks.base.schema import (
     sought,
     valid,
 )
-from checks.runtime.decoder import decode_json
-from checks.runtime.schemas import KINDS, decode, known, optional, staged
+from checks.runtime.decoder import decode_json, optional
+from checks.runtime.schemas import KINDS, decode, known, staged
 from checks.runtime.schemas import decoded as decoded_records
 from tests.helpers import entry
 lazy from checks.base.schema import Records

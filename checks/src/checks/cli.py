@@ -57,7 +57,8 @@ from checks.runtime.runner import run as run_gate
 from checks.runtime.stream import answer
 lazy from checks.plan.arguments import Arguments
 lazy from checks.plan.results import Tier
-lazy from checks.plan.tools import Pins, Tool
+lazy from checks.plan.tools import Tool
+lazy from checks.runtime.pins import Pins
 
 LANGUAGES = "standards.languages"
 
@@ -189,7 +190,7 @@ def told(text: str) -> None:
 def host(pins: Pins) -> Host:
     return Host(
         environment=FrozenOrderedDict(os.environ),
-        python=python_folder(pins.python),
+        interpreter=python_folder(pins.python),
         clock=time.monotonic,
         present=process.present,
         execute=process.logged,

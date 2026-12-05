@@ -7,7 +7,6 @@ from checks.base.schema import closed_record
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.results import at_least
 from checks.plan.selection import Selection
-lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 lazy from checks.plan.selection import Mode
 
@@ -15,7 +14,7 @@ lazy from checks.plan.selection import Mode
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Flags:
-    language: Language
+    language: str
     words: Sequence[str]
     no_cache: bool
     verify: bool
@@ -30,7 +29,7 @@ class Flags:
 
 @dataclass(frozen=True, slots=True)
 class Arguments:
-    language: Language
+    language: str
     tier: Tier
     project: str
     mode: Mode

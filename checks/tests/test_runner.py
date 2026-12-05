@@ -8,22 +8,23 @@ lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.git_index import project
-from checks.base.values import Finding, required
+from checks.base.git_index import File, project
+from checks.base.values import Finding, Verdict, required
+from checks.gates.rust import read_metadata
 from checks.gates.shared import mode
-from checks.plan.declaration import Command, Sources, Unit, Verdict
+from checks.gates.typescript import candidate_inputs
+from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
-from checks.plan.units import digest
+from checks.plan.units import digest, package_inputs
 from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.rules.rust.attribution import Evidence, passed
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.keying import Package, Run
-from checks.runtime.metadata import read_metadata
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.helpers import assert_lines_name_the_fix, decode_json, entry
@@ -143,7 +144,7 @@ def host(tmp_path: Path, ceiling: int = 3600, **environment: str) -> Host:
     ticks = count()
     return Host(
         environment=FrozenOrderedDict({"PATH": "/usr/bin", **environment}),
-        python="/pinned/bin",
+        interpreter="/pinned/bin",
         clock=lambda: float(next(ticks)),
         present=installed,
         execute=fake_runner,
@@ -762,7 +763,7 @@ def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
 ) -> None:
     write(work / "project/checks.toml", SUITE)
     gate = FakeGate(FrozenList())
-    status = run(started(work, gate), replace(host(work), python=None))
+    status = run(started(work, gate), replace(host(work), interpreter=None))
     assert status == 0
     assert read(work / "logs/scrub.log").splitlines() == [
         "scrub --check --at=26.13.1",
@@ -776,7 +777,11 @@ def sourced(*, proven: bool) -> FakeGate:
         return proven
 
     api = Unit(
-        "api", "commit", "project", PASS, sources=Sources("linux", bool, answer)
+        "api",
+        "commit",
+        "project",
+        PASS,
+        sources=Sources("linux", bool, answer, candidate_inputs),
     )
     return FakeGate(FrozenList((api,)), "typescript")
 
@@ -1196,3 +1201,107 @@ def test_a_failed_command_without_a_reason_names_its_last_line(
 ) -> None:
     (failing,) = gated(work, (unit("lint", FAIL),)).units
     assert failing.reason == "/usr/bin"
+
+
+@dataclass(frozen=True, slots=True)
+class FixtureLanguage:
+    edges: FrozenOrderedDict[str, FrozenList[str]]
+
+    @staticmethod
+    def tools(_: str, /) -> FrozenList[Tool]:
+        return FrozenList()
+
+    @staticmethod
+    def unready(_: str, _pins: Mapping[str, str], /) -> None:
+        return None
+
+    @staticmethod
+    def toolchain(_: Context, /) -> str:
+        return "fixture 1.0"
+
+    def packages(self, context: Context, /) -> FrozenOrderedDict[str, str]:
+        listed = FrozenList(
+            File(entry.path, f"{entry.mode} {entry.blob}")
+            for entry in (project(context.snapshot) if context.snapshot else ())
+        )
+        owners = FrozenOrderedDict(
+            (file.path, folder)
+            for file in listed
+            for folder, _, _ in (file.path.partition("/"),)
+            if folder in self.edges
+        )
+        return package_inputs(listed, owners, self.edges, ())
+
+    @staticmethod
+    def generated(_: Context, /) -> str | None:
+        return ""
+
+    @staticmethod
+    def units(_: Context, /) -> FrozenList[Unit]:
+        return FrozenList((batch("lint", linted),))
+
+
+def linted(_: Context, selected: FrozenList[str]) -> Verdict:
+    return Verdict("passed" if selected else "failed")
+
+
+def fixture_run(work: Path, selection: Selection) -> int:
+    language = FixtureLanguage(
+        FrozenOrderedDict({"lib": FrozenList(), "app": FrozenList(("lib",))})
+    )
+    found = Package("fixture", language, language, language)
+    return run(
+        Run(
+            package=found,
+            selection=selection,
+            project=str(work / "project"),
+            home=str(work / "home"),
+            pins=PINS,
+            logs=str(work / "logs"),
+        ),
+        host(work),
+    )
+
+
+def fixture_dry(work: Path, selection: Selection) -> Dry:
+    status = fixture_run(work, selection)
+    return Dry(status, gone(work / "stdout"), gone(work / "stderr"))
+
+
+def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
+    work: Path,
+) -> None:
+    write(work / "project/lib/core.fx", "lib\n")
+    write(work / "project/app/main.fx", "app\n")
+    assert fixture_dry(work, AFFECTED) == Dry(0, "lib\napp\n", "")
+    ran = told(work, fixture_run(work, Selection("commit")))
+    assert ran.statuses() == (
+        ("lint", "lib", "passed"),
+        ("lint", "app", "passed"),
+    )
+    assert FrozenOrderedSet(result.language for result in ran.units) == (
+        FrozenOrderedSet(("fixture",))
+    )
+    assert FrozenList(sorted(recorded(work).values())) == (
+        "fixture lint app",
+        "fixture lint lib",
+    )
+    verified = told(work, fixture_run(work, Selection("commit", "verify")))
+    assert verified.status == 0
+    assert verified.statuses() == (
+        ("lint", "lib", "recorded"),
+        ("lint", "app", "recorded"),
+    )
+    assert fixture_dry(work, PLAN).plan().status == "proven"
+    assert fixture_dry(work, AFFECTED) == Dry(0, "", "")
+    write(work / "project/app/main.fx", "app 2\n")
+    assert fixture_dry(work, AFFECTED) == Dry(0, "app\n", "")
+    write(work / "project/app/main.fx", "app\n")
+    write(work / "project/lib/core.fx", "lib 2\n")
+    assert fixture_dry(work, AFFECTED) == Dry(0, "lib\napp\n", "")
+    unproven = told(work, fixture_run(work, Selection("commit", "verify")))
+    assert unproven.status == 1
+    assert unproven.statuses() == (
+        ("lint", "lib", "unproven"),
+        ("lint", "app", "unproven"),
+    )

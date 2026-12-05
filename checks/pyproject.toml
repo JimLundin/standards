@@ -75,6 +75,15 @@ type = "forbidden"
 source_modules = ["checks.gates.shared"]
 forbidden_modules = ["checks.gates.python", "checks.gates.rust", "checks.gates.typescript"]
 
+[[tool.importlinter.contracts]]
+name = "planning and keying name no language"
+type = "forbidden"
+source_modules = ["checks.plan", "checks.runtime.keying", "checks.runtime.runner"]
+forbidden_modules = [
+    "checks.rules.python", "checks.rules.rust", "checks.rules.typescript",
+    "checks.gates.python", "checks.gates.rust", "checks.gates.typescript",
+]
+
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
