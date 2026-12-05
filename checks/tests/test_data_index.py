@@ -1,0 +1,313 @@
+import ast
+lazy from collections.abc import Mapping
+
+import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+
+from checks.rules.python.data_index import (
+    assigned_value,
+    assignments,
+    bound_targets,
+    imported_module,
+    imported_type_application,
+    is_type_reference,
+    reference,
+    regex_annotation,
+    regex_value,
+    scoped_bindings,
+    subscriptions,
+    type_argument,
+    type_contexts,
+)
+
+MODULES = FrozenOrderedDict({
+    "re": "re",
+    "typing": "typing",
+    "typing_extensions": "typing_extensions",
+})
+
+
+def expression(text: str) -> ast.expr:
+    return ast.parse(text, mode="eval").body
+
+
+def statement(text: str) -> ast.stmt:
+    (node,) = ast.parse(text).body
+    return node
+
+
+def subscript(text: str) -> ast.Subscript:
+    node = expression(text)
+    assert isinstance(node, ast.Subscript)
+    return node
+
+
+def bound(text: str) -> FrozenList[tuple[str, str]]:
+    return FrozenList(assignments(statement(text), MODULES))
+
+
+def contexts(text: str) -> FrozenList[str]:
+    match statement(text):
+        case ast.Expr(value=node) | node:
+            return FrozenList(
+                ast.unparse(context) for context in type_contexts(node, MODULES)
+            )
+
+
+@pytest.mark.parametrize(
+    ("text", "bindings", "expected"),
+    [
+        ("dict", {}, "class"),
+        ("value", {}, ""),
+        ("value", {"value": "re.compile"}, "re.compile"),
+        ("typing.List", MODULES, "typing.List"),
+        ("typing.List[int]", MODULES, "class"),
+        ("value[0]", {}, ""),
+        ("call()", {}, ""),
+    ],
+)
+def test_reference(
+    text: str, bindings: Mapping[str, str], expected: str
+) -> None:
+    assert reference(expression(text), bindings) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("re.Match", True),
+        ("typing.List", True),
+        ("collections.abc.Sequence", True),
+        ("ordered.types.FrozenList", True),
+        ("ordered.FrozenList", False),
+        ("ordered.other.FrozenList", False),
+        ("List", False),
+    ],
+)
+def test_is_type_reference(name: str, *, expected: bool) -> None:
+    assert is_type_reference(name) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "bindings", "expected"),
+    [
+        ("found", {"found": "pattern"}, "pattern"),
+        ("found", {}, ""),
+        ("re.compile('a')", MODULES, "pattern"),
+        ("re.search('a', b)", MODULES, "match"),
+        ("compile('a')", {}, ""),
+        ("'a'", {}, ""),
+    ],
+)
+def test_regex_value(
+    text: str, bindings: Mapping[str, str], expected: str
+) -> None:
+    assert regex_value(expression(text), bindings) == expected
+
+
+def test_regex_value_of_nothing() -> None:
+    assert not regex_value(None, MODULES)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("re.Match[str]", "match"),
+        ("re.Pattern", "pattern"),
+        ("typing.Pattern[str]", "pattern"),
+        ("re.Pattern[str] | None", "pattern"),
+        ("None | re.Match[str]", "match"),
+        ("int | None", ""),
+        ("int", ""),
+        ("re.Match[str] + re.Pattern[str]", ""),
+    ],
+)
+def test_regex_annotation(text: str, expected: str) -> None:
+    assert regex_annotation(expression(text), MODULES) == expected
+
+
+def test_regex_annotation_of_nothing() -> None:
+    assert not regex_annotation(None, MODULES)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("first", (("first", "value"),)),
+        (
+            "first, [second, *rest]",
+            (("first", ""), ("second", ""), ("rest", "")),
+        ),
+        ("owner.field", ()),
+    ],
+)
+def test_bound_targets(
+    text: str, expected: tuple[tuple[str, str], ...]
+) -> None:
+    assert FrozenList(bound_targets(expression(text), "value")) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("import os", ("os", "os")),
+        ("import os.path", ("os", "os")),
+        ("import a.b.c", ("a", "a")),
+        ("import a.b.c as d", ("d", "a.b.c")),
+    ],
+)
+def test_imported_module(text: str, expected: tuple[str, str]) -> None:
+    node = statement(text)
+    assert isinstance(node, ast.Import)
+    (alias,) = node.names
+    assert imported_module(alias) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("typing.List", "class"), ("re.compile('a')", "pattern"), ("value", "")],
+)
+def test_assigned_value(text: str, expected: str) -> None:
+    assert assigned_value(expression(text), MODULES) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("import a.b as c", (("c", "a.b"),)),
+        ("from a import b as c, d", (("c", "a.b"), ("d", "a.d"))),
+        ("class A:\n    pass\n", (("A", "class"),)),
+        ("def f():\n    pass\n", (("f", ""),)),
+        ("async def f():\n    pass\n", (("f", ""),)),
+        ("type Alias = int", (("Alias", "class"),)),
+        ("A = B = typing.List", (("A", "class"), ("B", "class"))),
+        ("a, b = re.compile('a'), 1", (("a", ""), ("b", ""))),
+        ("found = re.compile('a')", (("found", "pattern"),)),
+        ("found: re.Pattern[str] = value", (("found", "pattern"),)),
+        ("found: object = re.match('a', b)", (("found", "match"),)),
+        ("found: object = value", (("found", ""),)),
+        (
+            "for found in re.finditer('a', b):\n    pass\n",
+            (("found", "match"),),
+        ),
+        ("for item in items:\n    pass\n", (("item", ""),)),
+        ("value + 1", ()),
+    ],
+)
+def test_assignments(text: str, expected: tuple[tuple[str, str], ...]) -> None:
+    assert bound(text) == expected
+
+
+def test_assignments_bind_comprehension_targets() -> None:
+    comprehension = expression("[m for m in re.finditer('a', b)]")
+    assert isinstance(comprehension, ast.ListComp)
+    (generator,) = comprehension.generators
+    assert FrozenList(assignments(generator, MODULES)) == (("m", "match"),)
+
+
+def test_assignments_bind_walrus_targets() -> None:
+    walrus = expression("(found := re.match('a', b))")
+    assert FrozenList(assignments(walrus, MODULES)) == (("found", "match"),)
+
+
+def test_scope_sees_later_imports() -> None:
+    tree = ast.parse("Alias = typing.List\nimport typing\n")
+    assert scoped_bindings(tree, {}) == {"Alias": "class", "typing": "typing"}
+
+
+def test_scope_forgets_conflicting_bindings() -> None:
+    tree = ast.parse("import re\nfound = re.compile('a')\nfound = 1\n")
+    assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
+
+
+def test_scope_forgets_bindings_that_disagree_with_earlier_ones() -> None:
+    tree = ast.parse("import re\nfound = 1\nfound = re.compile('a')\n")
+    assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
+
+
+def test_scope_keeps_agreeing_bindings() -> None:
+    tree = ast.parse(
+        "import re\nfound = re.compile('a')\nfound = re.compile('b')\n"
+    )
+    assert scoped_bindings(tree, {}) == {"re": "re", "found": "pattern"}
+
+
+def test_scope_binds_type_parameters_and_parameters() -> None:
+    function = statement(
+        "def f[T](found: re.Match[str], other: T) -> T:\n    return other\n"
+    )
+    assert scoped_bindings(function, {"re": "re"}) == {
+        "re": "re",
+        "T": "class",
+        "found": "match",
+        "other": "",
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "bindings", "expected"),
+    [
+        ("[int, str]", {}, True),
+        ("(int, str)", {}, True),
+        ("[int, value]", {}, False),
+        ("[int, int]", {"int": ""}, False),
+        ("int | str", {}, True),
+        ("int | value", {}, False),
+        ("value | int", {}, False),
+        ("typing.List[int]", MODULES, True),
+        ("value[int]", {}, False),
+        ("typing.List", MODULES, True),
+        ("value.List", {}, False),
+    ],
+)
+def test_type_argument(
+    text: str, bindings: Mapping[str, str], *, expected: bool
+) -> None:
+    assert type_argument(expression(text), bindings) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "bindings", "expected"),
+    [
+        ("typing.List[int]", MODULES, True),
+        ("typing.List[value]", MODULES, False),
+        ("value.List[int]", {}, False),
+        ("List[int]", {"List": "List"}, False),
+    ],
+)
+def test_imported_type_application(
+    text: str, bindings: Mapping[str, str], *, expected: bool
+) -> None:
+    assert imported_type_application(subscript(text), bindings) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("class A(B, C[int]):\n    pass\n", ("B", "C[int]")),
+        ("Alias = a.B[int]", ("a.B[int]",)),
+        ("Alias = a.B", ()),
+        ("Alias: typing.TypeAlias = a.B[int]", ("a.B[int]",)),
+        ("Alias: typing_extensions.TypeAlias = a.B[int]", ("a.B[int]",)),
+        ("Alias: typing.TypeAlias", ()),
+        ("Alias: int = a.B[int]", ()),
+        ("typing.cast(a.B[int], value, other)", ("a.B[int]",)),
+        ("typing_extensions.cast(a.B[int], value)", ("a.B[int]",)),
+        ("typing.cast(val=value, typ=a.B[int])", ("a.B[int]",)),
+        ("other(a.B[int], value)", ()),
+        ("a.B[int](value)", ("a.B[int]",)),
+        ("value + 1", ()),
+    ],
+)
+def test_type_contexts(text: str, expected: tuple[str, ...]) -> None:
+    assert contexts(text) == expected
+
+
+def test_subscriptions_keep_outer_annotations_in_typed_scopes() -> None:
+    tree = ast.parse("class A(Base):\n    field: Box[int]\n")
+    annotations = FrozenList(
+        node.annotation
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AnnAssign)
+    )
+    assert FrozenList(subscriptions(tree, annotations)) == ()

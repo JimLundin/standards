@@ -58,7 +58,7 @@ FUNCTIONS = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
 LEXICAL_SCOPES = ast.ClassDef | FUNCTIONS | COMPREHENSIONS
 
 
-def reference(node: ast.expr, bindings: Bindings) -> str:
+def reference(node: ast.expr | None, bindings: Bindings) -> str:
     match node:
         case ast.Name(id=name):
             builtin = "class" if name in TYPE_BUILTINS else ""
@@ -96,8 +96,6 @@ def regex_annotation(node: ast.expr | None, bindings: Bindings) -> str:
             return regex_annotation(left, bindings) or regex_annotation(
                 right, bindings
             )
-        case None:
-            return ""
         case _:
             name = reference(node, bindings)
             if name in MATCH_TYPES:
@@ -133,7 +131,7 @@ def assigned_value(node: ast.expr, bindings: Bindings) -> str:
     )
 
 
-def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
+def declarations(node: ast.AST) -> Iterator[tuple[str, str]]:
     match node:
         case ast.Import(names=names):
             yield from (imported_module(alias) for alias in names)
@@ -144,10 +142,16 @@ def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
             )
         case ast.ClassDef(name=name):
             yield name, "class"
-        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
-            yield name, ""
         case ast.TypeAlias(name=target):
             yield from bound_targets(target, "class")
+        case _:
+            pass
+
+
+def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
+    match node:
+        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
+            yield name, ""
         case ast.Assign(targets=targets, value=expression):
             value = assigned_value(expression, bindings)
             yield from chain.from_iterable(
@@ -172,7 +176,7 @@ def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
             value = "match" if regex_value(items, bindings) == "matches" else ""
             yield from bound_targets(target, value)
         case _:
-            pass
+            yield from declarations(node)
 
 
 def lexical_nodes(node: ast.AST) -> Iterator[ast.AST]:
@@ -187,14 +191,7 @@ def lexical_nodes(node: ast.AST) -> Iterator[ast.AST]:
 
 def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
     nodes = FrozenList(lexical_nodes(node))
-    declared = {
-        name: value
-        for child in nodes
-        if isinstance(
-            child, ast.Import | ast.ImportFrom | ast.ClassDef | ast.TypeAlias
-        )
-        for name, value in assignments(child, outer)
-    }
+    declared = dict(chain.from_iterable(map(declarations, nodes)))
     if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
         declared.update(
             (parameter.name, "class")
