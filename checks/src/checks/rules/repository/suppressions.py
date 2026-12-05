@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import Exceptions, Issue
+from checks.base.values import required
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -36,6 +37,16 @@ PYTHON_MARKER = re.compile(
 TYPESCRIPT_MARKER = re.compile(
     rf"{TYPESCRIPT_OPENING}(?:{'|'.join(TYPESCRIPT_MARKERS)})"
 )
+TOOL_MARKERS = FrozenOrderedDict({
+    "python": FrozenOrderedDict({
+        re.compile(rf"{PYTHON_OPENING}(?:{pattern})", re.IGNORECASE): tool
+        for pattern, tool in PYTHON_MARKERS.items()
+    }),
+    "typescript": FrozenOrderedDict({
+        re.compile(rf"{TYPESCRIPT_OPENING}(?:{pattern})"): tool
+        for pattern, tool in TYPESCRIPT_MARKERS.items()
+    }),
+})
 REASON = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
 SUPPRESSING = re.compile(r"\b(allow|expect|skip)\b")
 FORBIDDEN_ATTRIBUTES = FrozenOrderedSet((
@@ -70,14 +81,10 @@ def is_suppression(language: str, comment: Comment) -> bool:
 
 
 def silenced_tool(language: str, marker: str) -> str:
-    if language == "python":
-        opening, tools, flags = PYTHON_OPENING, PYTHON_MARKERS, re.IGNORECASE
-    else:
-        opening, tools, flags = TYPESCRIPT_OPENING, TYPESCRIPT_MARKERS, 0
     return next(
         tool
-        for pattern, tool in tools.items()
-        if re.search(rf"{opening}(?:{pattern})", marker, flags)
+        for pattern, tool in required(TOOL_MARKERS, language).items()
+        if pattern.search(marker)
     )
 
 

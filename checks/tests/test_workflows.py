@@ -51,6 +51,14 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
         assert found.status == status, code
 
 
+def test_a_shellcheck_code_outside_a_shellcheck_finding_keeps_its_kind() -> (
+    None
+):
+    finding = FINDING.replace("is not allowed here", "names SC2086")
+    found = run(f"{finding}\n", load(None))
+    assert "[workflows/expression]" in next(iter(found.lines))
+
+
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
     with pytest.raises(InvalidInputError, match="ActionlintError in line"):

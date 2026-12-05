@@ -1,7 +1,79 @@
+import pytest
 from ordered.types import FrozenList
 
 from checks.rules.repository.policy import Policy
+from tests.helpers import entry
 from tests.texts import policy_run as run
+
+PATH = "src/settings.py"
+IMPORTS = """\
+import pydantic as pd
+import typing as t
+import typing_extensions as te
+from pydantic import TypeAdapter
+from typing import Annotated, Any
+"""
+
+
+def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
+    texts = {
+        PATH: source,
+        **({"exceptions.toml": exceptions} if exceptions else {}),
+    }
+    outcome = run(Policy("python", "standards", FrozenList((PATH,))), texts)
+    return outcome.lines
+
+
+@pytest.mark.parametrize(
+    ("schema", "flagged"),
+    [
+        ("int | None", False),
+        ("int | dict", True),
+        ("dict | int", True),
+        ("Annotated[int, Any]", False),
+        ("Annotated[dict, 'x']", True),
+        ("te.Annotated[dict, 'x']", True),
+        ("Annotated[()]", True),
+        ("Annotated[int]", False),
+        ("t.Mapping[str, t.Any]", True),
+        ("t.Mapping[str, int]", False),
+        ("list[int]", False),
+        ("factory()", False),
+    ],
+)
+def test_a_schema_is_untyped_when_any_part_is_a_bare_type(
+    schema: str, *, flagged: bool
+) -> None:
+    lines = checked(f"{IMPORTS}adapter = pd.TypeAdapter({schema})\n")
+    assert lines == (
+        (
+            (
+                f"{PATH}:6: [record-format] untyped decoder; fix: supply a schema"
+                " that declares the payload and its field types"
+            ),
+            "Found 1 issues",
+        )
+        if flagged
+        else ("All checks passed",)
+    )
+
+
+def test_every_call_is_checked_after_one_that_decodes_nothing() -> None:
+    source = (
+        f"{IMPORTS}print(1)\nfactory()(dict)\nadapter = TypeAdapter(dict)\n"
+    )
+    assert next(iter(checked(source))).startswith(f"{PATH}:8: ")
+
+
+def test_a_record_format_exception_covers_an_untyped_decoder() -> None:
+    source = f"{IMPORTS}adapter = TypeAdapter(dict)\n"
+    excepted = entry(PATH, "record-format", "vendor payload")
+    assert checked(source, excepted) == ("All checks passed",)
+
+
+def test_a_file_that_does_not_parse_has_no_untyped_decoder() -> None:
+    lines = checked("adapter = TypeAdapter(dict\n")
+    assert not any("untyped decoder" in line for line in lines)
 
 
 def test_direct_adapters_require_a_declared_schema() -> None:

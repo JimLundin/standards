@@ -69,7 +69,7 @@ def qualified(node: ast.expr, names: Mapping[str, str]) -> str:
         case ast.Attribute(value=base, attr=attribute):
             return f"{qualified(base, names)}.{attribute}"
         case _:
-            return ""
+            return ast.unparse(node)
 
 
 def untyped(node: ast.expr, names: Mapping[str, str]) -> bool:
