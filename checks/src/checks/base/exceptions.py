@@ -170,6 +170,7 @@ class Issue:
     path: str
     message: str
     rule: str = ""
+    entry: str = ""
 
 
 @dataclass(frozen=True, slots=True)

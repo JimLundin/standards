@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import MUTATION, Exceptions
 from checks.base.schema import Malformed, valid
@@ -15,13 +15,7 @@ from checks.rules.python.python_source import (
 )
 
 
-def module_files(module: str) -> FrozenList[str]:
-    base = module.replace(".", "/")
-    return FrozenList(
-        f"{root}{base}{suffix}"
-        for root in ("src/", "")
-        for suffix in (".py", "/__init__.py")
-    )
+KILLED = "killed"
 
 
 def mutant_names(module: str) -> FrozenList[str]:
@@ -37,15 +31,6 @@ def mutant_patterns(modules: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def module_results(results: str, modules: Sequence[str]) -> str:
-    starts = tuple(name for module in modules for name in mutant_names(module))
-    return "".join(
-        f"{line}\n"
-        for line in results.splitlines()
-        if line.strip().startswith(starts)
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class MutmutMetadata:
     exit_code_by_key: Mapping[str, int | None]
@@ -55,32 +40,64 @@ def mutant_metadata(path: str) -> str:
     return f"mutants/{path}.meta"
 
 
+STATUS_BY_EXIT_CODE: FrozenOrderedDict[int | None, str] = FrozenOrderedDict({
+    1: KILLED,
+    3: KILLED,
+    0: "survived",
+    5: "no tests",
+    2: "check was interrupted by user",
+    None: "not checked",
+    33: "no tests",
+    34: "skipped",
+    35: "suspicious",
+    36: "timeout",
+    37: "caught by type check",
+    -24: "timeout",
+    24: "timeout",
+    152: "timeout",
+    255: "timeout",
+    -11: "segfault",
+    -9: "segfault",
+})
+INCOMPLETE = FrozenOrderedSet((
+    "not checked",
+    "check was interrupted by user",
+    "skipped",
+))
+
+
+def status_of(code: int | None) -> str:
+    return STATUS_BY_EXIT_CODE.get(code, "suspicious")
+
+
 @dataclass(frozen=True, slots=True)
 class MutmutResult:
-    line: str
-    file: str | None
-    paths: FrozenList[str]
-    incomplete: bool
+    key: str
+    status: str
+    file: str
 
+    def text(self) -> str:
+        return f"{self.key}: {self.status}"
 
-def mutant_result(line: str, paths: Mapping[str, str]) -> MutmutResult:
-    key, _, status = line.strip().partition(": ")
-    file = paths.get(key)
-    module, _, _ = key.rpartition(".")
-    owned = FrozenList((file,)) if file else module_files(module)
-    incomplete = status in {
-        "not checked",
-        "check was interrupted by user",
-        "skipped",
-    }
-    return MutmutResult(line, file, owned, incomplete)
+    def incomplete(self) -> bool:
+        return self.status in INCOMPLETE
 
 
 @dataclass(frozen=True, slots=True)
 class MutmutRun:
-    results: str
     log: str
     metadata: Mapping[str, MutmutMetadata | Malformed]
+
+
+def mutmut_results(
+    metadata: Mapping[str, Mapping[str, int | None]],
+) -> FrozenList[MutmutResult]:
+    return FrozenList(
+        MutmutResult(key, status, path)
+        for path, codes in metadata.items()
+        for key, code in codes.items()
+        if (status := status_of(code)) != KILLED
+    )
 
 
 def filter_mutmut(
@@ -91,16 +108,11 @@ def filter_mutmut(
         for path in paths
         if (data := ran.metadata.get(mutant_metadata(path))) is not None
     )
-    by_key = FrozenOrderedDict(
-        (key, path) for path, keys in metadata.items() for key in keys
-    )
-    found = FrozenList(
-        mutant_result(line, by_key) for line in ran.results.splitlines()
-    )
+    found = mutmut_results(metadata)
     kept = FrozenList(
         result
         for result in found
-        if not any(exceptions.covers(MUTATION, file) for file in result.paths)
+        if not exceptions.covers(MUTATION, result.file)
     )
     unchecked = FrozenList((
         *(
@@ -109,33 +121,26 @@ def filter_mutmut(
             if path not in metadata
             or f"Unsupported syntax in {path} (" in ran.log
         ),
-        *(
-            path
-            for result in found
-            if result.incomplete
-            for path in result.paths
-        ),
+        *(result.file for result in found if result.incomplete()),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path, MUTATION)
+        ExceptionFinding(result.file, MUTATION)
         for result in found
-        if not result.incomplete
-        for path in result.paths
+        if not result.incomplete()
     )
     stale = stale_found(
         MUTATION, FrozenList(metadata), exceptions, evidence, unchecked
     )
     outcome = listing((
-        *(result.line for result in kept),
+        *(result.text() for result in kept),
         *(stale_line(issue) for issue in stale),
     ))
     return replace(
         outcome,
         findings=FrozenList((
             *(
-                Reported(MUTATION, result.line.strip(), result.file)
+                Reported(MUTATION, result.text(), result.file)
                 for result in kept
-                if result.line.strip()
             ),
             *(stale_finding(MUTATION, issue) for issue in stale),
         )),

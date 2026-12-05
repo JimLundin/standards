@@ -840,8 +840,10 @@ def test_shell_credits_the_packages_without_findings(
 ) -> None:
     monkeypatch.setenv("DECISIONS", "3")
     given = context(decider)
-    assert ran(given, "shell", ("core", "app")) == Verdict(
-        "failed", passed=FrozenList(("core",))
+    verdict = ran(given, "shell", ("core", "app"))
+    assert (verdict.status, verdict.passed) == ("failed", ("core",))
+    assert tuple(finding.path for finding in verdict.findings) == (
+        "app/src/main.rs",
     )
     assert "app/src/main.rs:1: the shell function `main` makes 3" in log(
         given, "shell"

@@ -344,9 +344,8 @@ def ruff_run(files: str, report: str, cwd: str) -> RuffRun:
     )
 
 
-def mutmut_run(results: str, log: str, texts: Mapping[str, str]) -> MutmutRun:
+def mutmut_run(log: str, texts: Mapping[str, str]) -> MutmutRun:
     return MutmutRun(
-        results,
         log,
         FrozenOrderedDict(
             (path, decode_json(text, MutmutMetadata))

@@ -14,8 +14,10 @@ from checks.base.schema import (
     Wanted,
     accepted,
 )
-from checks.base.stale import Finding, stale_issues
-from checks.base.values import Outcome, matches, summarized
+from checks.base.exceptions import Issue
+from checks.base.stale import Finding, reported, stale_issues
+from checks.base.values import Finding as Reported
+from checks.base.values import Outcome, matches
 from checks.rules.python import decisions as python_decisions
 from checks.rules.python.purity import core_modules, in_shell
 from checks.rules.rust.cargo import (
@@ -56,6 +58,7 @@ RUST_MEASURE = "make the file parse as Rust so rust-decisions measures it"
 TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
 PYTHON_MEASURE = "make the file parse as Python"
 MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
+SHELL_SHARE = "shell-share"
 
 
 class Role(StrEnum):
@@ -253,14 +256,23 @@ def complex_functions(
 
 def findings(
     items: Sequence[Function | Failure], exceptions: Exceptions
-) -> FrozenList[str]:
+) -> FrozenList[Reported]:
     unmeasured = FrozenList(
-        f"{item.path}: {UNMEASURED}: {item.error}; fix: {item.fix}, {MEASURE_EXCEPTION}"
+        Reported(
+            SHELL,
+            f"{UNMEASURED}: {item.error}; fix: {item.fix}, {MEASURE_EXCEPTION}",
+            item.path,
+        )
         for item in failures(items)
         if not exceptions.covers(SHELL, item.path)
     )
     over_limit = FrozenList(
-        f"{item.path}:{item.line}: {item.role} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}"
+        Reported(
+            SHELL,
+            f"{item.role} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}",
+            item.path,
+            item.line,
+        )
         for item in complex_functions(items)
         if not exceptions.covers(SHELL, item.path)
     )
@@ -274,12 +286,16 @@ def excessive_share(items: Sequence[Function]) -> bool:
 
 def share_findings(
     items: Sequence[Function], exceptions: Exceptions, manifest: str
-) -> FrozenList[str]:
+) -> FrozenList[Reported]:
     total = decisions(items)
     shell = decisions(shell_functions(items))
     return FrozenList(
         (
-            f"{manifest}: {SHARED} {shell} of {total} decisions (limit {SHARE:.0%}){MOVE}",
+            Reported(
+                SHELL_SHARE,
+                f"{SHARED} {shell} of {total} decisions (limit {SHARE:.0%}){MOVE}",
+                manifest,
+            ),
         )
         if excessive_share(items) and not exceptions.covers(SHELL, manifest)
         else ()
@@ -335,9 +351,9 @@ def measures_of(measured: Measured) -> FrozenList[Function | Failure]:
 def share_run(measured: Measured, exceptions: Exceptions) -> Outcome:
     items = measures_of(measured)
     measured_functions = functions(items)
-    return summarized(
-        share_findings(measured_functions, exceptions, CARGO)
-        + rust_stale(measured, exceptions, items, share=True),
+    return reported(
+        share_findings(measured_functions, exceptions, CARGO),
+        rust_stale(measured, exceptions, items, share=True),
         passing(measured_functions),
     )
 
@@ -348,7 +364,7 @@ def rust_stale(
     items: Sequence[Function | Failure],
     *,
     share: bool,
-) -> FrozenList[str]:
+) -> FrozenList[Issue]:
     if failures(items) or not measured.read():
         return FrozenList()
     entries = FrozenList(
@@ -361,18 +377,15 @@ def rust_stale(
     )
     if share and excessive_share(functions(items)):
         found += (Finding(CARGO, SHELL),)
-    return FrozenList(
-        f"{issue.path}: {issue.message}"
-        for issue in stale_issues(entries, found)
-    )
+    return stale_issues(entries, found)
 
 
 def run(measured: Measured, exceptions: Exceptions, files: str) -> Outcome:
     items = measures_of(measured)
     return replace(
-        summarized(
-            findings(items, exceptions)
-            + rust_stale(measured, exceptions, items, share=False),
+        reported(
+            findings(items, exceptions),
+            rust_stale(measured, exceptions, items, share=False),
             passing(functions(items)),
         ),
         writes=FrozenOrderedDict({
@@ -387,7 +400,7 @@ def manifest_stale(
     manifest: str,
     *,
     share: bool,
-) -> FrozenList[str]:
+) -> FrozenList[Issue]:
     entries = FrozenList(
         entry
         for entry in exceptions.entries
@@ -404,19 +417,16 @@ def manifest_stale(
             unchecked += (manifest,)
         if excessive_share(functions(items)):
             found += (Finding(manifest, SHELL),)
-    return FrozenList(
-        f"{issue.path}: {issue.message}"
-        for issue in stale_issues(entries, found, unchecked)
-    )
+    return stale_issues(entries, found, unchecked)
 
 
 def manifest_share_run(
     items: Sequence[Function | Failure], exceptions: Exceptions, manifest: str
 ) -> Outcome:
     measured = functions(items)
-    return summarized(
-        share_findings(measured, exceptions, manifest)
-        + manifest_stale(items, exceptions, manifest, share=True),
+    return reported(
+        share_findings(measured, exceptions, manifest),
+        manifest_stale(items, exceptions, manifest, share=True),
         passing(measured),
     )
 
@@ -424,9 +434,9 @@ def manifest_share_run(
 def manifest_run(
     items: Sequence[Function | Failure], exceptions: Exceptions, manifest: str
 ) -> Outcome:
-    return summarized(
-        findings(items, exceptions)
-        + manifest_stale(items, exceptions, manifest, share=False),
+    return reported(
+        findings(items, exceptions),
+        manifest_stale(items, exceptions, manifest, share=False),
         passing(functions(items)),
     )
 
