@@ -50,3 +50,42 @@ def test_required_external_value_has_a_file_scoped_exception() -> None:
     diagnostic, summary = result.lines
     assert diagnostic.startswith("internal.rs:1:")
     assert summary == "Found 1 issues"
+
+
+def test_every_record_format_crate_is_checked_and_others_are_not() -> None:
+    bans = clippy_config(
+        'disallowed-types = ["toml::Value", "ciborium::Value", "rmpv::Value", "std::rc::Rc"]'
+    ).disallowed_types
+    source = rust_source(
+        """\
+fn f() {
+    let _ = toml::Value::Integer(1);
+    let _ = ciborium::Value::Null;
+    let _ = rmpv::Value::Nil;
+    let _ = std::rc::Rc::new(1);
+}
+"""
+    )
+    issues = tuple(type_issues({"src/lib.rs": source}, bans))
+    assert tuple((issue.path, issue.message) for issue in issues) == tuple(
+        (
+            f"src/lib.rs:{line}",
+            f"[record-format] uses a disallowed type `{path}`; fix: choose an allowed type",
+        )
+        for line, path in (
+            (2, "toml::Value"),
+            (3, "ciborium::Value"),
+            (4, "rmpv::Value"),
+        )
+    )
+
+
+def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
+    source = rust_source("use serde_json::Value::Null;\n")
+    issues = tuple(type_issues({"src/lib.rs": source}, BANS))
+    assert tuple(issue.path for issue in issues) == ("src/lib.rs:1",)
+
+
+def test_only_rust_files_are_checked() -> None:
+    source = rust_source("use serde_json::Value;\n")
+    assert not tuple(type_issues({"src/lib.txt": source}, BANS))

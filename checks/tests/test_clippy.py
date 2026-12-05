@@ -1,9 +1,10 @@
 from datetime import date
 
 import pytest
+from ordered.types import FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError
-from checks.rules.rust.clippy import PLAIN, POINTERS, rendered
+from checks.rules.rust.clippy import PLAIN, POINTERS, ClippyBan, rendered
 from tests.texts import clippy_config
 
 
@@ -70,3 +71,15 @@ def test_workspace_clippy_keeps_the_standard_bans_alongside_project_settings() -
 def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
     with pytest.raises(InvalidInputError, match="disallowed-types"):
         _ = clippy_config(f"disallowed-types = {setting}")
+
+
+def test_a_ban_without_options_keeps_none() -> None:
+    config = clippy_config('disallowed-types = ["a::B", { path = "c::D" }]')
+    assert config.disallowed_types == (
+        ClippyBan("a::B", FrozenOrderedDict()),
+        ClippyBan("c::D", FrozenOrderedDict()),
+    )
+    assert [ban.setting() for ban in config.disallowed_types] == [
+        "a::B",
+        "c::D",
+    ]

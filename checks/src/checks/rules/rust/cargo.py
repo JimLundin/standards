@@ -406,18 +406,20 @@ def cargo_records(
     text: str, records: Records
 ) -> Iterator[Artifact | CompilerMessage]:
     for line in text.splitlines():
-        if not line.lstrip().startswith("{"):
-            continue
-        record = decoded(records, CARGO_RECORD, line)
-        if isinstance(record, Malformed):
-            continue
-        match record.reason:
-            case "compiler-artifact":
-                yield accepted(records, ARTIFACT, line)
-            case "compiler-message":
-                yield accepted(records, COMPILER_MESSAGE, line)
-            case _:
-                pass
+        if line.lstrip().startswith("{"):
+            yield from detailed(line, records)
+
+
+def detailed(
+    line: str, records: Records
+) -> Iterator[Artifact | CompilerMessage]:
+    record = decoded(records, CARGO_RECORD, line)
+    if isinstance(record, Malformed):
+        return
+    if record.reason == "compiler-artifact":
+        yield accepted(records, ARTIFACT, line)
+    elif record.reason == "compiler-message":
+        yield accepted(records, COMPILER_MESSAGE, line)
 
 
 def owner(file: str, packages: Sequence[Package]) -> Package | None:

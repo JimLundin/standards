@@ -121,7 +121,7 @@ def run(
     exceptions: Exceptions,
     records: Records,
     *,
-    completed: bool = False,
+    completed: bool,
 ) -> Outcome:
     crates = FrozenList(
         read_crate(document, records) for document in documented

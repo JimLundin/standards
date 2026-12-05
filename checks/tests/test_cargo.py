@@ -9,11 +9,15 @@ from checks.base.values import reach
 from checks.gates.rust import read_metadata
 from checks.rules.rust.cargo import (
     Artifact,
+    CargoMetadata,
+    CargoPackage,
     Package,
     Resolved,
+    Target,
     closure,
     dependencies,
     dependents,
+    library_of,
     owned,
     owner,
     relative,
@@ -52,15 +56,18 @@ METADATA = json.dumps({
         member("app", "client"),
     ],
 })
-PACKAGES = workspace(read_metadata(METADATA))
+
+
+def members() -> FrozenList[Package]:
+    return workspace(read_metadata(METADATA))
 
 
 def test_workspace_reads_members_and_their_path_dependencies() -> None:
-    assert PACKAGES[:2] == (
+    assert members()[:2] == (
         Package("proto", "crates/proto"),
         Package("client", "crates/client", FrozenList(("proto",))),
     )
-    daemon = next(package for package in PACKAGES if package.name == "daemon")
+    daemon = next(package for package in members() if package.name == "daemon")
     assert daemon.dependencies == ("home", "client")
 
 
@@ -83,29 +90,29 @@ def test_a_root_package_and_an_outside_member() -> None:
 
 
 def test_dependents_close_over_reverse_dependencies_in_order() -> None:
-    assert dependents(FrozenOrderedSet(("home",)), PACKAGES) == (
+    assert dependents(FrozenOrderedSet(("home",)), members()) == (
         FrozenOrderedSet(("home", "daemon", "conductord"))
     )
-    assert dependents(FrozenOrderedSet(("conductord",)), PACKAGES) == (
+    assert dependents(FrozenOrderedSet(("conductord",)), members()) == (
         FrozenOrderedSet(("conductord",))
     )
 
 
 def test_dependencies_close_over_dependencies_in_order() -> None:
-    assert dependencies(FrozenOrderedSet(("conductord",)), PACKAGES) == (
+    assert dependencies(FrozenOrderedSet(("conductord",)), members()) == (
         FrozenOrderedSet(("conductord", "daemon", "home", "client", "proto"))
     )
-    assert dependencies(FrozenOrderedSet(("proto",)), PACKAGES) == (
+    assert dependencies(FrozenOrderedSet(("proto",)), members()) == (
         FrozenOrderedSet(("proto",))
     )
 
 
 def test_owned_files_are_every_file_in_a_package_s_folder() -> None:
-    assert owned("crates/home/src/lib.rs", PACKAGES) == "home"
-    assert owned("crates/home/README.md", PACKAGES) == "home"
-    assert owned("crates/home/Cargo.toml", PACKAGES) == "home"
-    assert owned("crates/home/src/flow/test-flow.toml", PACKAGES) == "home"
-    assert not owned("tools/check.sh", PACKAGES)
+    assert owned("crates/home/src/lib.rs", members()) == "home"
+    assert owned("crates/home/README.md", members()) == "home"
+    assert owned("crates/home/Cargo.toml", members()) == "home"
+    assert owned("crates/home/src/flow/test-flow.toml", members()) == "home"
+    assert not owned("tools/check.sh", members())
 
 
 def test_reach_follows_edges_and_keeps_names_without_any() -> None:
@@ -181,42 +188,47 @@ SERDE = FrozenOrderedDict((
     ("source", REGISTRY),
     ("manifest_path", "/home/.cargo/registry/serde-1.0.0/Cargo.toml"),
 ))
-RESOLVED = read_metadata(
-    json.dumps({
-        "workspace_root": "/work",
-        "workspace_members": [
-            local_id(name) for name in ("app", "model", "vectors", "generate")
-        ],
-        "packages": [
-            local("app"),
-            local("model"),
-            local("vectors"),
-            local("generate"),
-            dict(SERDE),
-        ],
-        "resolve": {
-            "nodes": [
-                node(
-                    local_id("app"),
-                    FrozenList((local_id("model"), None)),
-                    FrozenList((local_id("vectors"), "dev")),
-                    FrozenList((local_id("generate"), "build")),
-                ),
-                node(local_id("model"), FrozenList((SERDE_ID, None))),
-                node(
-                    local_id("vectors"), FrozenList((local_id("model"), None))
-                ),
-                node(local_id("generate")),
-                node(SERDE_ID, features=("derive", "std")),
-            ]
-        },
-    })
-)
+
+
+def resolved() -> CargoMetadata:
+    return read_metadata(
+        json.dumps({
+            "workspace_root": "/work",
+            "workspace_members": [
+                local_id(name)
+                for name in ("app", "model", "vectors", "generate")
+            ],
+            "packages": [
+                local("app"),
+                local("model"),
+                local("vectors"),
+                local("generate"),
+                dict(SERDE),
+            ],
+            "resolve": {
+                "nodes": [
+                    node(
+                        local_id("app"),
+                        FrozenList((local_id("model"), None)),
+                        FrozenList((local_id("vectors"), "dev")),
+                        FrozenList((local_id("generate"), "build")),
+                    ),
+                    node(local_id("model"), FrozenList((SERDE_ID, None))),
+                    node(
+                        local_id("vectors"),
+                        FrozenList((local_id("model"), None)),
+                    ),
+                    node(local_id("generate")),
+                    node(SERDE_ID, features=("derive", "std")),
+                ]
+            },
+        })
+    )
 
 
 def test_normal_and_build_closure_leaves_out_dev_dependencies() -> None:
     reached = closure(
-        RESOLVED,
+        resolved(),
         FrozenOrderedSet(("app",)),
         FrozenOrderedSet(("normal", "build")),
     )
@@ -235,7 +247,7 @@ def test_normal_and_build_closure_leaves_out_dev_dependencies() -> None:
 
 
 def test_an_external_package_keeps_its_source_and_resolved_features() -> None:
-    serde = RESOLVED.graph.get(SERDE_ID)
+    serde = resolved().graph.get(SERDE_ID)
     assert serde is not None
     assert serde == Resolved(
         SERDE_ID,
@@ -251,7 +263,7 @@ def test_an_external_package_keeps_its_source_and_resolved_features() -> None:
 
 def test_dev_edges_join_the_closure_when_asked_for() -> None:
     reached = closure(
-        RESOLVED,
+        resolved(),
         FrozenOrderedSet(("app",)),
         FrozenOrderedSet(("normal", "dev")),
     )
@@ -273,7 +285,10 @@ def test_metadata_without_dependencies_has_an_empty_graph() -> None:
 
 
 def test_a_resolved_node_without_its_package_is_rejected() -> None:
-    with pytest.raises(InvalidInputError, match="package entry"):
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^Cargo metadata for lost needs its package entry$",
+    ):
         _ = read_metadata(
             json.dumps({"packages": [], "resolve": {"nodes": [node("lost")]}})
         )
@@ -298,3 +313,41 @@ def test_only_workspace_members_root_a_closure() -> None:
     assert not closure(
         metadata, FrozenOrderedSet(("app",)), FrozenOrderedSet(("normal",))
     )
+
+
+def test_a_package_without_a_version_resolves_to_an_empty_one() -> None:
+    bare = {"name": "bare", "id": "bare-id", "source": None}
+    metadata = read_metadata(
+        json.dumps({
+            "workspace_root": "/work",
+            "packages": [bare],
+            "resolve": {"nodes": [node("bare-id")]},
+        })
+    )
+    assert metadata.graph.get("bare-id") == Resolved(
+        "bare-id", "bare", "", None, None, FrozenList(), FrozenOrderedDict()
+    )
+
+
+def test_a_member_without_a_manifest_path_is_rejected() -> None:
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^Cargo metadata for lost needs a manifest path$",
+    ):
+        _ = workspace(read_metadata('{"packages":[{"name":"lost"}]}'))
+
+
+def test_a_library_target_without_a_source_path_is_rejected() -> None:
+    package = CargoPackage(
+        "lost",
+        "/work/Cargo.toml",
+        FrozenList((Target("lost", None, FrozenList(("lib",))),)),
+        FrozenList(),
+        shell=False,
+        layer_problem=None,
+    )
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^Cargo metadata for lost needs a target source path$",
+    ):
+        _ = tuple(library_of(package, "/work"))
