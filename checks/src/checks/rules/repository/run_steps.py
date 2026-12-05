@@ -112,7 +112,8 @@ def job_steps(name: str, job: Job) -> FrozenList[Located]:
 
 def located(file: StepFile) -> FrozenList[Located]:
     runs = file.get("runs", Runs())
-    steps = runs.get("steps", ()) if runs.get("using") == COMPOSITE else ()
+    using = runs.get("using")
+    steps = runs.get("steps", ()) if using == COMPOSITE else ()
     return FrozenList((
         default_of("the defaults", file.get("defaults")),
         *steps_of("", steps),
