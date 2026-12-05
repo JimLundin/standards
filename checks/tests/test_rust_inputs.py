@@ -9,7 +9,8 @@ from checks.rules.rust.inputs import Reads, suite_files, unresolved
 
 LIBRARY = "crates/core/src/lib.rs"
 PACKAGES = (Package("core", "crates/core"),)
-READS = Reads(("inputs/**",), ("links/**",), ("shared/**",))
+OUTSIDE = "outside/lib.rs"
+READS = Reads(("inputs/**",), ("links/**", "**/alias", OUTSIDE), ("shared/**",))
 
 
 def blob(mode: str) -> str:
@@ -40,7 +41,7 @@ METADATA = CargoMetadata(
         ("links/module", "160000", True),
         ("links/unread", "120000", False),
         ("elsewhere", "120000", True),
-        (LIBRARY, "120000", True),
+        (OUTSIDE, "120000", True),
         ("crates/core/links/alias", "120000", True),
         ("inputs/links/alias", "120000", True),
         ("shared/links/alias", "120000", True),
@@ -50,7 +51,7 @@ def test_only_regular_files_and_unread_links_resolve(
     path: str, mode: str, *, expected: bool
 ) -> None:
     file = File(path, blob(mode))
-    assert unresolved(file, (LIBRARY,), PACKAGES, READS) is expected
+    assert unresolved(file, (LIBRARY, OUTSIDE), PACKAGES, READS) is expected
 
 
 def suite(*paths: str, metadata: CargoMetadata = METADATA) -> FrozenList[str]:

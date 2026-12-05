@@ -1,8 +1,10 @@
+import ast
+
 from ordered.types import FrozenList
 
-from checks.base.comments import rust_source
+from checks.base.comments import named_children, rust_source
 from checks.rules.repository.policy import Policy
-from checks.rules.rust.rust_syntax import type_issues
+from checks.rules.rust.rust_syntax import rust_imports, type_issues
 from tests.helpers import entry
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
@@ -80,8 +82,31 @@ fn f() {
     )
 
 
+def test_imports_name_what_each_use_binds() -> None:
+    syntax = rust_source(
+        """\
+use a::b::*;
+use a::{*};
+use a::{self as e, f::g as h};
+use a::b;
+"""
+    ).syntax
+    assert syntax is not None
+    assert not isinstance(syntax, ast.Module)
+    assert FrozenList(
+        FrozenList(rust_imports(node))
+        for node in named_children(syntax)
+        if node.type == "use_declaration"
+    ) == (
+        (("*", "a::b"),),
+        (("*", "a"),),
+        (("e", "a"), ("h", "a::f::g")),
+        (("b", "a::b"),),
+    )
+
+
 def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
-    source = rust_source("use serde_json::Value::Null;\n")
+    source = rust_source("use serde_json::{Value::Null};\n")
     issues = tuple(type_issues({"src/lib.rs": source}, BANS))
     assert tuple(issue.path for issue in issues) == ("src/lib.rs:1",)
 

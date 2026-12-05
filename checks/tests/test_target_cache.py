@@ -12,7 +12,9 @@ COMMIT = "a" * 40
 
 
 def test_the_compiler_version_drops_only_the_trailing_newlines() -> None:
-    assert compiler_version(0, " rustc 1.99.0 \n\n", "") == " rustc 1.99.0 "
+    printed = " rustc 1.99.0-X \n\n"
+    assert compiler_version(0, printed, "") == " rustc 1.99.0-X "
+    assert compiler_version(0, "rustc 1.99.0-X\n", "") == "rustc 1.99.0-X"
 
 
 def test_a_failing_compiler_reports_its_stripped_errors() -> None:
