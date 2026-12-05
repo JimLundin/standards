@@ -108,7 +108,7 @@ def ruff_stale(
     evidence = FrozenList(
         ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
         for item in found
-        if (code := item.get("code")) and code != "invalid-syntax"
+        if (code := item.get("code"))
         for rule in selectors
         if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
     )
@@ -256,7 +256,7 @@ def oxlint_config(
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
     if audit:
-        exceptions = Exceptions(FrozenList(), FrozenList())
+        exceptions = replace(exceptions, entries=FrozenList())
     placed = typescript_layers.placed(setup.files, read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
@@ -395,21 +395,21 @@ def drops(entry: ExceptionEntry, finding: Finding) -> bool:
     )
 
 
-def bound(node: ast.AST) -> tuple[int, str] | None:
+def bound(node: ast.AST) -> FrozenList[tuple[int, str]]:
     match node:
         case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
-            return node.lineno, node.name
+            return FrozenList(((node.lineno, node.name),))
         case ast.Name(ctx=ast.Store()):
-            return node.lineno, node.id
+            return FrozenList(((node.lineno, node.id),))
         case ast.Attribute(ctx=ast.Store()):
-            return node.lineno, node.attr
+            return FrozenList(((node.lineno, node.attr),))
         case ast.alias():
             name, _, _ = (node.asname or node.name).partition(".")
-            return node.lineno, name
+            return FrozenList(((node.lineno, name),))
         case ast.arg():
-            return node.lineno, node.arg
+            return FrozenList(((node.lineno, node.arg),))
         case _:
-            return None
+            return FrozenList()
 
 
 def items(text: str) -> FrozenList[str]:
@@ -421,7 +421,7 @@ def items(text: str) -> FrozenList[str]:
     return FrozenList(
         qualified(found, *binding)
         for node in ast.walk(tree)
-        if (binding := bound(node))
+        for binding in bound(node)
     )
 
 
@@ -503,8 +503,7 @@ def filter_vulture(
     stale_broad = stale_issues(
         broad,
         FrozenList(
-            ExceptionFinding(finding.file, UNUSED, finding.item)
-            for finding in complete
+            ExceptionFinding(finding.file, UNUSED) for finding in complete
         ),
         unchecked,
     )
@@ -639,7 +638,7 @@ def stryker_wrapper(
     excluded: Sequence[str],
     vitest_config: str,
     cwd: str,
-    report: tuple[Literal["audit", "report"], str] | None = None,
+    report: tuple[Literal["audit", "report"], str],
 ) -> Outcome:
     json_config = path.endswith(".json")
     config = json.dumps(file_url(absolute(path, cwd)))
@@ -651,13 +650,11 @@ def stryker_wrapper(
         if json_config and vitest_config
         else ""
     )
-    kind, report_path = report or ("", "")
+    kind, report_path = report
     audit = (
         stryker_audit(report_path)
         if kind == "audit"
         else stryker_report(report_path)
-        if kind == "report"
-        else ""
     )
     written = STRYKER_AUDIT_CONFIG if kind == "audit" else STRYKER_JS_CONFIG
     source = (
