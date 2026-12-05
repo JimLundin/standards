@@ -12,7 +12,6 @@ from checks.base.exceptions import (
     RECORD_FORMAT,
     Exceptions,
     Issue,
-    kind,
     load,
     slop_definitions,
     slop_rule_files,
@@ -153,7 +152,7 @@ def oxlint_validate(
 
 
 def stale_drift(
-    language: str, exceptions: Exceptions, found: Sequence[Issue]
+    exceptions: Exceptions, found: Sequence[Issue]
 ) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
@@ -161,7 +160,7 @@ def stale_drift(
             "matches no drift; fix: remove the entry",
         )
         for entry in exceptions.entries
-        if kind(language, entry.rule) == "drift"
+        if entry.rule.startswith("drift:")
         and not any(entry.covers(issue.rule, issue.path) for issue in found)
     )
 
@@ -234,12 +233,8 @@ def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
         if language == "rust"
         else ()
     )
-    slop = (
-        slop_definitions(
-            slop_rule_files(policy.standards, exceptions), texts, records
-        )
-        if language == "python"
-        else ()
+    slop = slop_definitions(
+        slop_rule_files(policy.standards, exceptions), texts, records
     )
     source_issues = FrozenList((
         *comment_issues(language, parsed),
@@ -247,7 +242,7 @@ def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
         *record_format_issues(parsed),
         *type_issues(parsed, banned_types),
         *test_module_issues(parsed),
-        *(untyped_adapters(parsed) if language == "python" else ()),
+        *untyped_adapters(parsed),
     ))
     unchecked = FrozenList(
         path
@@ -262,7 +257,7 @@ def run(policy: Policy, texts: Mapping[str, str], records: Records) -> Outcome:
     )
     issues = (
         *validate(language, exceptions, snapshot.files, attributes, slop),
-        *stale_drift(language, exceptions, found),
+        *stale_drift(exceptions, found),
         *suppressions(language, parsed, exceptions),
         *(
             issue

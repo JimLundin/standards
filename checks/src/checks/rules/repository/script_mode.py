@@ -55,24 +55,27 @@ def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
     return f"{path}: starts with `#!/` but is not executable; fix: run {fix} from the repository root"
 
 
-def interpreter(shebang: str) -> str:
+def runs_in_shell(shebang: str) -> bool:
     names = (
         PurePosixPath(word).name for word in shebang.removeprefix("#!").split()
     )
-    return next(
-        (name for name in names if name != "env" and not name.startswith("-")),
-        "",
-    )
+    interpreter = FrozenList(
+        name for name in names if name != "env" and not name.startswith("-")
+    )[:1]
+    return any(name in SHELLS for name in interpreter)
 
 
 def shell_scripts(
     files: Sequence[File], shebangs: FrozenOrderedDict[str, str]
 ) -> FrozenOrderedSet[str]:
+    shebanged = FrozenOrderedSet(
+        path for path, shebang in shebangs.items() if runs_in_shell(shebang)
+    )
     return FrozenOrderedSet(
         file.path
         for file in files
         if PurePosixPath(file.path).suffix in SHELL_SUFFIXES
-        or interpreter(shebangs.get(file.path, "")) in SHELLS
+        or file.path in shebanged
     )
 
 

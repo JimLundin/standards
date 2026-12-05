@@ -45,6 +45,8 @@ def faults(script: str, shell: str | None = None) -> str:
         "git -c user.name=ci commit -m 'for now; if ever'",
         "pip install -e .",
         "# a comment | with operators\nmake",
+        "make \\\n  for",
+        "echo '$(date) ${NAME#prefix}'",
         "",
     ],
 )
@@ -82,6 +84,8 @@ def test_plain_commands_pass(script: str) -> None:
         ("uv run python3.15 -I -c 'print(1)'", "inline `python3.15 -c` code"),
         ("/usr/bin/node -e 1", "inline `node -e` code"),
         ("bash -c make", "inline `bash -c` code"),
+        ("node -e 1 -p 2", "inline `node -e` code"),
+        ("pyth\\\non -c 1", "inline `python -c` code"),
         ("echo 'unclosed", "an unclosed quote"),
     ],
 )
@@ -113,6 +117,16 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
         "action.yml: step 1 uses `|`",
         "action.yml: the defaults of job `build` uses `shell: python`",
     )
+
+
+def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
+    python = Defaults(run={"shell": "python"})
+    file = StepFile(jobs={"build": Job(defaults=python)})
+    assert FrozenList(
+        named(line, " [") for line in findings("a.yml", file)
+    ) == ("a.yml: the defaults of job `build` uses `shell: python`",)
+    action = {"action.yml": "runs:\n  using: composite\n"}
+    assert run("", load(None), action).lines == ("All checks passed",)
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:

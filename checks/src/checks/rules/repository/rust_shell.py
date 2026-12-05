@@ -359,7 +359,7 @@ def rust_stale(
     found = FrozenList(
         Finding(item.path, SHELL) for item in complex_functions(items)
     )
-    if share and excessive_share(functions(items)):
+    if excessive_share(functions(items)):
         found += (Finding(CARGO, SHELL),)
     return FrozenList(
         f"{issue.path}: {issue.message}"
@@ -399,11 +399,10 @@ def manifest_stale(
         Finding(item.path, SHELL) for item in complex_functions(items)
     )
     unchecked = FrozenList(item.path for item in failures(items))
-    if share:
-        if unchecked:
-            unchecked += (manifest,)
-        if excessive_share(functions(items)):
-            found += (Finding(manifest, SHELL),)
+    if unchecked:
+        unchecked += (manifest,)
+    if excessive_share(functions(items)):
+        found += (Finding(manifest, SHELL),)
     return FrozenList(
         f"{issue.path}: {issue.message}"
         for issue in stale_issues(entries, found, unchecked)

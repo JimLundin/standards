@@ -135,7 +135,9 @@ def operators(tokens: Sequence[str]) -> FrozenList[str]:
 
 
 def openings(tokens: Sequence[str]) -> FrozenList[str]:
-    first = next(iter(tokens), "")
+    if not tokens:
+        return FrozenList()
+    first = next(iter(tokens))
     if first in KEYWORDS:
         return FrozenList((f"`{first}`",))
     if ASSIGNMENT.match(first):
@@ -186,7 +188,7 @@ def line_faults(line: str) -> FrozenList[str]:
 
 def script_faults(script: str) -> FrozenList[str]:
     expression = ("a `${{ }}` expression",) if EXPRESSION in script else ()
-    joined = script.replace("\\\n", " ")
+    joined = script.replace("\\\n", "")
     return FrozenList((
         *expression,
         *(fault for line in joined.splitlines() for fault in line_faults(line)),
@@ -196,9 +198,8 @@ def script_faults(script: str) -> FrozenList[str]:
 def faults(step: Located) -> FrozenList[str]:
     shell = step.shell
     wrong = (f"`shell: {shell}`",) if shell not in {None, SHELL} else ()
-    return FrozenList(
-        FrozenOrderedSet((*wrong, *script_faults(step.run or "")))
-    )
+    found = script_faults(step.run) if step.run else ()
+    return FrozenList(FrozenOrderedSet((*wrong, *found)))
 
 
 def reported(path: str, step: Located, found: Sequence[str]) -> str:

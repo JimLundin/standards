@@ -1204,3 +1204,149 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
                 )
             )
         )
+
+
+@pytest.mark.parametrize(
+    ("project", "expected"),
+    [
+        ("[tool.ruff]\nline-length = 100\n", ()),
+        (
+            '[tool.ruff]\nline-length = 100\n[tool.ruff.lint.per-file-ignores]\n"t/**" = ["S101"]\n',
+            (
+                (
+                    "pyproject.toml",
+                    "tool.ruff.lint.per-file-ignores.t/**:S101",
+                    "tool.ruff.lint.per-file-ignores.t/** adds `S101`; fix: remove `S101` from tool.ruff.lint.per-file-ignores.t/**",
+                ),
+            ),
+        ),
+    ],
+)
+def test_ruff_settings_either_side_leaves_out_are_empty(
+    project: str, expected: Sequence[tuple[str, str, str]]
+) -> None:
+    standards = {"python/pyproject.toml": "[tool.ruff]\nline-length = 88\n"}
+    found = python_drift(snapshot({"pyproject.toml": project}, standards))
+    assert tuple(found) == issues(*expected)
+
+
+def test_a_malformed_python_standard_is_named() -> None:
+    standards = {"python/pyproject.toml": "[tool.ruff]\npreview = 1\n"}
+    with pytest.raises(InvalidInputError, match=r"python/pyproject\.toml"):
+        _ = tuple(python_drift(snapshot({"pyproject.toml": ""}, standards)))
+
+
+def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:
+    project = {
+        "pyproject.toml": STANDARD_PYPROJECT,
+        "tests/conftest.py": STANDARD_CONFTEST,
+        "tools/run.pyw": "import os as os\n__all__ = ()\n",
+    }
+    found = python_drift(snapshot(project, PYTHON_STANDARDS))
+    assert tuple(issue.path for issue in found) == (
+        "tools/run.pyw",
+        "tools/run.pyw",
+    )
+
+
+@pytest.mark.parametrize(
+    ("lints", "drifted"),
+    [
+        (
+            (
+                'pedantic = { level = "deny", priority = 1 }\n'
+                'missing_errors_doc = "allow"\nmissing_panics_doc = "allow"\n'
+            ),
+            (
+                "lints.clippy.missing_errors_doc",
+                "lints.clippy.missing_panics_doc",
+            ),
+        ),
+        (
+            (
+                'pedantic = { level = "deny", priority = -1 }\n'
+                'missing_errors_doc = "allow"\n'
+                'missing_panics_doc = { level = "allow", priority = 1 }\n'
+            ),
+            (),
+        ),
+    ],
+)
+def test_an_allowed_lint_is_overridden_only_by_a_stricter_later_entry(
+    lints: str, drifted: Sequence[str]
+) -> None:
+    project = {"Cargo.toml": f"[lints.clippy]\n{lints}"}
+    found = rust_drift(snapshot(project, DOC_LINT_STANDARDS))
+    assert tuple(issue.rule.removeprefix("drift:") for issue in found) == (
+        drifted
+    )
+
+
+def test_a_rust_project_without_the_standard_s_files_has_no_drift() -> None:
+    project = {
+        "Cargo.toml": '[lints.rust]\nunsafe_code = "deny"\n',
+        "clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n',
+    }
+    assert tuple(rust_drift(snapshot(project, {}))) == ()
+
+
+def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
+    standards = RUST_STANDARDS | {
+        "rust/clippy.toml": 'disallowed-macros = [{ path = "std::dbg" }]\n'
+    }
+    project = {"clippy.toml": ""}
+    assert tuple(rust_drift(snapshot(project, standards))) == issues((
+        "clippy.toml",
+        "disallowed-macros:std::dbg",
+        "disallowed-macros lacks `std::dbg`; fix: add `std::dbg` to disallowed-macros",
+    ))
+
+
+def test_a_pnpm_workspace_is_refused() -> None:
+    files = ("package.json", "pnpm-workspace.yaml")
+    found = typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS, files))
+    assert tuple(found) == refused((
+        "pnpm-workspace.yaml",
+        (
+            "declares pnpm workspaces, which knip reads in place of package.json's,"
+            " though the standard is npm-only; fix: remove it, and list the"
+            " workspaces in package.json"
+        ),
+    ))
+
+
+def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
+    standards = dict(TYPESCRIPT_STANDARDS) | {
+        "typescript/tsconfig.base.json": json.dumps({"compilerOptions": {}})
+    }
+    project = {"tsconfig.json": json.dumps({"compilerOptions": {"strict": 1}})}
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^tsconfig.json: compilerOptions.strict must be a boolean$",
+    ):
+        _ = tuple(typescript_drift(snapshot(project, standards)))
+
+
+def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
+    files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
+    resolved = {OXLINT: json.dumps({"rules": {"no-console": "allow"}})}
+    found = typescript_drift(
+        snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
+    )
+    assert tuple(found) == ()
+
+
+@pytest.mark.parametrize("side", [OXLINT, f"typescript/{OXLINT}"])
+def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
+    side: str,
+) -> None:
+    files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
+    resolved = {OXLINT: "{}", f"typescript/{OXLINT}": "{}"} | {
+        side: json.dumps({"rules": {"no-console": "loud"}})
+    }
+    with pytest.raises(InvalidInputError, match=f"^{side}: rules.no-console"):
+        _ = tuple(
+            typescript_drift(
+                snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
+            )
+        )
