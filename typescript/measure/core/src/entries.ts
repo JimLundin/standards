@@ -1,9 +1,14 @@
+import type { Call, Syntax } from "./syntax.ts";
 import { bindings, refersTo, resolved } from "./imports.ts";
 import type { Reference } from "./imports.ts";
-import type { Syntax } from "./syntax.ts";
 
 type Entry =
-  | { readonly call: "runMain"; readonly line: number; readonly start?: number | undefined }
+  | {
+      readonly call: "runMain";
+      readonly line: number;
+      readonly start?: number | undefined;
+      readonly provider?: undefined;
+    }
   | {
       readonly call: "createRoot";
       readonly line: number;
@@ -23,30 +28,28 @@ const PIPE: ReadonlyArray<Reference> = [
   { module: "effect/Function", path: ["pipe"] },
 ];
 const EMPTY = 0;
+const FIRST = 0;
 const MEMBER = 1;
+const NEXT = 1;
 const RENDER = "render";
-
-const isMountReceiver = (identifier: boolean, member: string): boolean =>
-  identifier && member === RENDER;
 
 const constantStart = (constant: boolean, start: number | undefined): number | undefined =>
   constant ? start : undefined;
 
-const isRuntimeModule = (module: string): boolean =>
-  RUN_MAIN.some((target) => target.module === module);
+const RUNTIME_MODULES: ReadonlySet<string> = new Set(RUN_MAIN.map(({ module }) => module));
 
 type Identifies = (node: Syntax | undefined, targets: ReadonlyArray<Reference>) => boolean;
 
 const pipeSteps = (
-  target: Syntax | undefined,
+  target: Syntax,
   args: ReadonlyArray<Syntax>,
   identifies: Identifies,
 ): ReadonlyArray<Syntax> => {
-  if (target?.kind === "property" && target.children[MEMBER].name === "pipe") {
+  if (target.kind === "property" && target.children[MEMBER].name === "pipe") {
     return args;
   }
-  const [, ...steps] = args;
-  return identifies(target, PIPE) ? steps : [];
+  const skipped = identifies(target, PIPE) ? NEXT : args.length;
+  return args.slice(skipped);
 };
 
 const JSX_CHILDREN: ReadonlySet<Syntax["kind"]> = new Set([
@@ -89,22 +92,22 @@ const rendersValue = (value: Syntax | undefined): boolean => {
 };
 
 const childrenProp = ({ kind, children }: Syntax): boolean => {
-  const [name, value] = children;
+  const [, value] = children;
   return (
     (kind === "jsx-attribute" || kind === "property-assignment") &&
-    name?.name === "children" &&
+    children.findIndex(({ name }) => name === "children") === FIRST &&
     rendersValue(value)
   );
 };
 
 const jsxProvider = (element: Syntax, identifies: Identifies): boolean => {
-  const [first, ...nested] = element.children;
-  const opening = first?.kind === "jsx-opening" ? first.children : element.children;
+  const opening =
+    element.children.find(({ kind }) => kind === "jsx-opening")?.children ?? element.children;
   const [tag] = opening;
   if (!identifies(tag, [PROVIDER])) {
     return false;
   }
-  const children = jsxChildren(nested).filter((child) => {
+  const children = jsxChildren(element.children).filter((child) => {
     switch (child.kind) {
       case "jsx-text": {
         return child.name.trim() !== "";
@@ -120,8 +123,7 @@ const jsxProvider = (element: Syntax, identifies: Identifies): boolean => {
   if (children.length > EMPTY) {
     return children.some((child) => rendersValue(child));
   }
-  const props = opening.find((child) => child.kind === "jsx-attributes");
-  return props?.children.some((child) => childrenProp(child)) === true;
+  return opening.flatMap((part) => part.children).some((child) => childrenProp(child));
 };
 
 const createdProvider = (element: Syntax, identifies: Identifies): boolean => {
@@ -131,26 +133,15 @@ const createdProvider = (element: Syntax, identifies: Identifies): boolean => {
   }
   return children.length > EMPTY
     ? children.some((child) => rendersValue(child))
-    : props?.kind === "object" && props.children.some((child) => childrenProp(child));
+    : props?.children.some((child) => childrenProp(child)) === true;
 };
 
-const hasProvider = (element: Syntax, identifies: Identifies): boolean => {
-  switch (element.kind) {
-    case "jsx": {
-      return jsxProvider(element, identifies);
-    }
-    case "call": {
-      return createdProvider(element, identifies);
-    }
-    default: {
-      return false;
-    }
-  }
-};
+const hasProvider = (element: Syntax, identifies: Identifies): boolean =>
+  element.kind === "jsx" ? jsxProvider(element, identifies) : createdProvider(element, identifies);
 
-const wrappedRoot = (node: Syntax, identifies: Identifies): number | undefined => {
+const wrappedRoot = (node: Call, identifies: Identifies): number | undefined => {
   const [target, element] = node.children;
-  if (node.kind !== "call" || target?.kind !== "property" || element === undefined) {
+  if (target.kind !== "property" || element === undefined) {
     return undefined;
   }
   const [root, member] = target.children;
@@ -160,23 +151,19 @@ const wrappedRoot = (node: Syntax, identifies: Identifies): number | undefined =
   return root.kind === "call" ? root.start : target.receiverStart;
 };
 
-const calls = (node: Syntax): ReadonlyArray<Syntax> =>
-  node.kind === "import"
-    ? []
-    : [...node.children.flatMap(calls), ...(node.kind === "call" ? [node] : [])];
+const calls = (node: Syntax): ReadonlyArray<Call> => [
+  ...node.children.flatMap(calls),
+  ...(node.kind === "call" ? [node] : []),
+];
 
 const configuredRuntime = (node: Syntax, identifies: Identifies): boolean =>
-  node.kind === "call" &&
-  node.returnsFunction === true &&
-  identifies(node.children.at(EMPTY), RUN_MAIN);
+  node.returnsFunction === true && identifies(node.children.at(FIRST), RUN_MAIN);
 
-const runtimeSteps = (node: Syntax, identifies: Identifies): ReadonlyArray<Syntax> => {
+const runtimeSteps = (node: Call, identifies: Identifies): ReadonlyArray<Syntax> => {
   const [target, ...args] = node.children;
   const direct =
-    target !== undefined &&
-    args.length > EMPTY &&
-    (configuredRuntime(target, identifies) ||
-      (node.returnsFunction !== true && identifies(target, RUN_MAIN)));
+    configuredRuntime(target, identifies) ||
+    (node.returnsFunction !== true && identifies(target, RUN_MAIN));
   return [
     ...(direct ? [target] : []),
     ...pipeSteps(target, args, identifies).filter(
@@ -200,7 +187,7 @@ const entries = (file: Syntax): ReadonlyArray<Entry> => {
         {
           call: "createRoot",
           line: node.line,
-          provider: node.start !== undefined && wrapped.has(node.start),
+          provider: wrapped.has(node.start),
           start: node.start,
         },
       ];
@@ -213,5 +200,5 @@ const entries = (file: Syntax): ReadonlyArray<Entry> => {
   });
 };
 
-export { constantStart, entries, isMountReceiver, isRuntimeModule };
+export { RENDER, RUNTIME_MODULES, constantStart, entries };
 export type { Entry };

@@ -41,7 +41,7 @@ interface Location {
   readonly name: string;
   readonly line: number;
   readonly imported: boolean;
-  readonly start?: number;
+  readonly start: number;
   readonly returnsFunction?: boolean | undefined;
 }
 
@@ -51,12 +51,17 @@ interface Property extends Location {
   readonly children: readonly [receiver: Syntax, member: Syntax];
 }
 
+interface Call extends Location {
+  readonly kind: "call";
+  readonly children: readonly [callee: Syntax, ...arguments: ReadonlyArray<Syntax>];
+}
+
 interface Other extends Location {
-  readonly kind: Exclude<Kind, "property">;
+  readonly kind: Exclude<Kind, "property" | "call">;
   readonly children: ReadonlyArray<Syntax>;
 }
 
-type Syntax = Property | Other;
+type Syntax = Property | Call | Other;
 
 const syntaxNode = (
   kind: Other["kind"] | undefined,
@@ -65,4 +70,4 @@ const syntaxNode = (
 ): Syntax => ({ ...location, children, kind: kind ?? "other" });
 
 export { syntaxNode };
-export type { Kind, Location, Syntax };
+export type { Call, Kind, Location, Syntax };
