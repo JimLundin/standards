@@ -114,7 +114,10 @@ def unwrapped(node: SyntaxNode) -> SyntaxNode:
 
 
 def function(node: SyntaxNode) -> SyntaxNode | None:
-    return node.child_by_field_name("function")
+    callee = node.child_by_field_name("function")
+    if callee is not None and callee.type == "generic_function":
+        return callee.child_by_field_name("function")
+    return callee
 
 
 def method(node: SyntaxNode) -> tuple[str | None, SyntaxNode | None]:

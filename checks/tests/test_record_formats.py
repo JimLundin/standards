@@ -106,6 +106,25 @@ def test_only_flags_delimiters_at_file_io(
             True,
         ),
         (
+            "a.rs",
+            'fn f() { std::fs::write::<_, _>(path, fields.join("|")); }\n',
+            True,
+        ),
+        (
+            "a.rs",
+            (
+                "use std::fs::write;\n"
+                'fn f() { write::<_, _>(path, fields.join("|")); }\n'
+            ),
+            True,
+        ),
+        (
+            "a.rs",
+            "fn f() { std::fs::read_to_string::<_>(path)?.split('|'); }\n",
+            True,
+        ),
+        ("a.rs", "fn f() { std::fs::write::<_, _>(path, text); }\n", False),
+        (
             "a.ts",
             (
                 'import {readFileSync as read} from "fs";\n'
