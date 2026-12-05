@@ -23,6 +23,10 @@ def run(*arguments: str, cwd: str | None = None) -> ProcessResult:
     )
 
 
+def streamed(*arguments: str) -> int:
+    return subprocess.run(arguments, check=False).returncode
+
+
 def pipe(payload: bytes, *arguments: str) -> int:
     return subprocess.run(arguments, input=payload, check=False).returncode
 

@@ -25,12 +25,20 @@ from checks.plan.arguments import (
     selection_of,
 )
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
+from checks.plan.parts import (
+    PartDocument,
+    gate_command,
+    gate_outcome,
+    matrix_entry,
+)
+from checks.plan.parts import load as load_parts
+from checks.plan.suites import SUITES
 from checks.plan.tools import due
 from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.runtime import notes, process
 from checks.runtime.caches import delete_stale
-from checks.runtime.decoder import decode_json
+from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import git, repository
 from checks.runtime.keying import Package, Run, Subcommand
 from checks.runtime.pins import (
@@ -46,6 +54,7 @@ from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
 from checks.runtime.stream import answer
 lazy from checks.plan.arguments import Arguments
+lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.pins import Pins
@@ -234,6 +243,22 @@ def parser() -> ArgumentParser:
     _ = tier.add_argument(
         "--require-passes", choices=("true", "false"), default="false"
     )
+    listed = commands.add_parser(
+        "parts",
+        help=f"[github]: print the parts that {SUITES} declares, as JSON",
+    )
+    _ = listed.add_argument(
+        "output",
+        nargs="?",
+        choices=("json", "github"),
+        default="json",
+        help="github appends parts=JSON to $GITHUB_OUTPUT",
+    )
+    every = commands.add_parser(
+        "gate-all",
+        help=f"TIER: run the gate of each part that {SUITES} declares",
+    )
+    _ = every.add_argument("tier", choices=("commit", "step", "release"))
     stale = commands.add_parser(
         "stale-caches",
         help="FAMILY: delete this ref's GitHub caches of a key family",
@@ -282,6 +307,49 @@ def stale_caches(family: str) -> int:
     return done.status
 
 
+def read_parts() -> Parts | None:
+    path = Path(SUITES)
+    text = path.read_text(encoding="utf-8") if path.is_file() else None
+    loaded = load_parts(optional(decode_toml, text, PartDocument), languages())
+    if loaded.problems:
+        _ = sys.stderr.write("".join(f"{line}\n" for line in loaded.problems))
+        return None
+    return loaded
+
+
+def parts(output: str) -> int:
+    loaded = read_parts()
+    if loaded is None:
+        return 2
+    entries = [matrix_entry(part) for part in loaded.entries]
+    listed = json.dumps(entries, separators=(",", ":"))
+    if output != "github":
+        _ = sys.stdout.write(f"{listed}\n")
+        return 0
+    target = Path(required(os.environ, "GITHUB_OUTPUT"))
+    with target.open("a", encoding="utf-8") as written:
+        _ = written.write(f"parts={listed}\n")
+    return 0
+
+
+def gated(part: Part, tier: str) -> int:
+    told(f"checks gate-all: {part.language} {part.path}\n")
+    command = gate_command(part, tier)
+    return process.streamed(
+        sys.executable, "-I", "-m", "checks", "gate", *command
+    )
+
+
+def gate_all(tier: str) -> int:
+    loaded = read_parts()
+    if loaded is None:
+        return 2
+    statuses = FrozenList(gated(part, tier) for part in loaded.entries)
+    outcome = gate_outcome(loaded.entries, statuses)
+    _ = sys.stderr.write("".join(f"{line}\n" for line in outcome.lines))
+    return outcome.status
+
+
 @dataclass(frozen=True, slots=True)
 class Commanded:
     command: str
@@ -293,6 +361,7 @@ class Commanded:
     project: str = ""
     commit: str = ""
     require_passes: str = ""
+    output: str = ""
 
 
 def checkout() -> tuple[str, str]:
@@ -345,6 +414,10 @@ def dispatched(commanded: Commanded) -> int:
             return verify_tier(commanded)
         case "stale-caches":
             return stale_caches(commanded.family)
+        case "parts":
+            return parts(commanded.output)
+        case "gate-all":
+            return gate_all(commanded.tier)
         case _:
             return verify_plan(commanded.status)
 
