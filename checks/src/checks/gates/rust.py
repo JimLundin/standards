@@ -910,7 +910,7 @@ def first_outcome(case: XmlElement) -> XmlElement | None:
 
 
 def test_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
-    name = case.attributes.get("name", "")
+    name = case.attribute("name")
     message = outcome.attributes.get(
         "message", outcome.attributes.get("type", "")
     )
@@ -921,7 +921,7 @@ def test_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
 
 def test_run(text: str) -> TestRun:
     outcomes = FrozenList(
-        (suite.attributes.get("name", ""), case, outcome)
+        (suite.attribute("name"), case, outcome)
         for suite in decode_xml(text).children
         if suite.tag == "testsuite"
         for case in suite.children

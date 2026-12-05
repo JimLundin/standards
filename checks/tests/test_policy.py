@@ -4,12 +4,18 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
     Policy,
+    oxlint_validate,
     paths,
+)
+from checks.rules.typescript.typescript_config import (
+    OxlintConfig,
+    OxlintInspection,
 )
 from tests.helpers import (
     assert_lines_name_the_fix,
@@ -274,6 +280,12 @@ def test_paths_name_the_definitions_of_excepted_slop_rules() -> None:
         f"{STD}/python/slop/rules/for-range-len.yml",
         f"{STD}/python/slop/rules/no-such-rule.yml",
     )
+
+
+def test_paths_name_slop_definitions_for_python_alone() -> None:
+    excepted = load(entry("src/a.rs", "slop:for-range-len"))
+    policy = Policy("rust", STD, FrozenList(("src/a.rs",)))
+    assert not any("slop" in path for path in paths(policy, excepted))
 
 
 @pytest.mark.parametrize(
@@ -695,3 +707,51 @@ def test_clean_source_reports_its_stale_policy_exception(
         f"exceptions.toml ({path}, {rule}): matches no finding; fix: remove the entry",
         "Found 1 issues",
     )
+
+
+def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
+    path = "src/odd:name.py"
+    outcome = run(
+        Policy("python", STD, FrozenList((path,))),
+        {"exceptions.toml": entry(path, "comment"), path: "x = 1\n# note\n"},
+    )
+    assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+
+
+EXTENDS = (
+    "oxlint.config.ts: oxlint.config.ts doesn't extend the standard's; fix:"
+)
+
+
+def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
+    outcome = oxlint_validate(
+        OxlintInspection(extends_standard=False), load(None)
+    )
+    assert outcome.status == 1
+    (line,) = outcome.lines
+    assert line.startswith(EXTENDS)
+
+
+def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
+    excepted = load(entry("oxlint.config.ts", "drift:extends"))
+    clean = Outcome(FrozenList(), 0)
+    assert (
+        oxlint_validate(OxlintInspection(extends_standard=False), excepted)
+        == clean
+    )
+    assert (
+        oxlint_validate(OxlintInspection(extends_standard=True), load(None))
+        == clean
+    )
+
+
+def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
+    None
+):
+    bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
+    inspection = OxlintInspection(extends_standard=True, standard=(bad,))
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^typescript/oxlint\.config\.ts: categories\.style",
+    ):
+        _ = oxlint_validate(inspection, load(None))

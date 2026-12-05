@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.stale import STALE
-from checks.base.values import DRIVE, Finding, Verdict, normalized
+from checks.base.values import DRIVE, Finding, Verdict, normalized, required
 from checks.rules.rust.cargo import (
     Artifact,
     CargoMetadata,
@@ -112,7 +112,7 @@ def tests_failed(
         return None
     members = FrozenOrderedSet(package.name for package in packages)
     binaries = FrozenOrderedSet(
-        binary_package(suite.attributes.get("name", ""))
+        binary_package(suite.attribute("name"))
         for suite in report.children
         if suite.tag == "testsuite"
         for case in suite.children
@@ -148,15 +148,14 @@ def analysed(
     if named is None:
         return None
     broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
-        named.get(path, "") for path in targets
+        required(named, path) for path in targets
     )
     failing = dependents(broken, packages) | FrozenOrderedSet(
-        named.get(path, "") for path in paths or ()
+        required(named, path) for path in paths or ()
     )
     if check not in REACHED_ONLY_WHERE_BUILT:
         return failing
-    missing = unbuilt(records, packages, root)
-    return failing | missing if failing or missing else None
+    return failing | unbuilt(records, packages, root)
 
 
 def failed_or_unreached(

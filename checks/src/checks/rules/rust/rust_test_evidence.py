@@ -67,7 +67,7 @@ def no_retry_needed(
 
 def junit_cases(report: XmlElement) -> FrozenList[tuple[str, XmlElement]]:
     return FrozenList(
-        (suite.attributes.get("name", ""), case)
+        (suite.attribute("name"), case)
         for suite in report.children
         if suite.tag == "testsuite"
         for case in suite.children
@@ -86,12 +86,12 @@ def flaky_run(
 ) -> Outcome:
     cases = junit_cases(report)
     finished = FrozenOrderedSet(
-        (binary, case.attributes.get("name", ""))
+        (binary, case.attribute("name"))
         for binary, case in cases
         if not ran_with(case, UNFINISHED)
     )
     retried = FrozenOrderedSet(
-        (binary, case.attributes.get("name", ""))
+        (binary, case.attribute("name"))
         for binary, case in cases
         if ran_with(case, RETRIES)
     )

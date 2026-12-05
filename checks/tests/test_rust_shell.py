@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -11,12 +12,15 @@ from checks.rules.repository.rust_shell import (
     TYPESCRIPT_MEASURE,
     Failure,
     Function,
+    MissingMeasurementsError,
     Role,
     functions,
     run,
     share_run,
     targets,
+    wanted,
 )
+from checks.rules.rust.cargo import IncompleteMetadataError
 from tests.helpers import assert_findings_name_the_fix, decode_json, entry, load
 from tests.texts import (
     exclusions,
@@ -124,6 +128,23 @@ def test_binaries_libraries_and_shell_packages_are_measured() -> None:
         f"{ROOT}\\src/lib.rs": False,
         f"{ROOT}\\io/src/lib.rs": True,
     }
+
+
+def test_a_measured_target_without_a_source_names_its_package() -> None:
+    sourceless = package("app", {"kind": ["bin"]})
+    text = json.dumps({"workspace_root": ROOT, "packages": [sourceless]})
+    with pytest.raises(IncompleteMetadataError, match="for app needs"):
+        _ = targets(read_metadata(text))
+
+
+def test_a_record_without_an_error_or_measurements_names_its_path() -> None:
+    bare = json.dumps({"root": f"{ROOT}\\src\\main.rs", "path": "src/a.rs"})
+    with pytest.raises(MissingMeasurementsError, match=r"for src/a\.rs lacks"):
+        _ = measured(bare, {}, ROOT)
+
+
+def test_missing_measures_want_no_records() -> None:
+    assert wanted(None) == FrozenList()
 
 
 def test_measures_are_read_relative_to_the_workspace() -> None:
@@ -551,6 +572,36 @@ def test_shell_share_removal_makes_the_manifest_exception_stale() -> None:
     assert "exceptions.toml (Cargo.toml, shell)" in first
 
 
+def test_unread_measures_cannot_make_a_shell_exception_stale() -> None:
+    unread = replace(measured_of(METADATA, ""), measures=None)
+    result = run(unread, load(entry("src/*.rs", "shell")), "files.json")
+    assert result.status == 0
+
+
+def test_an_excessive_share_keeps_function_exceptions_live() -> None:
+    thick = tuple(shell("src/main.rs", line, 3) for line in range(7))
+    _, status, _ = outcome(*thick, exceptions=entry("src/*.rs", "shell"))
+    assert status == 0
+    ts_thick = tuple(
+        typescript("shell", "packages/io/src/main.ts", line, 3)
+        for line in range(7)
+    )
+    excepted = entry("packages/io/src/main.ts", "shell")
+    _, ts_status = typescript_outcome(*ts_thick, exceptions=excepted)
+    assert ts_status == 0
+
+
+def test_an_unmeasured_file_keeps_its_typescript_exception_live() -> None:
+    unread = compact({
+        "layer": "shell",
+        "root": ".",
+        "path": "missing.ts",
+        "error": "not in the project",
+    })
+    excepted = entry("missing.ts", "shell")
+    assert typescript_outcome(unread, exceptions=excepted) == (("no shell",), 0)
+
+
 def test_incomplete_measurement_cannot_make_a_shell_exception_stale() -> None:
     broken = failure(f"{ROOT}\\src\\missing.rs", "No such file")
     entries = entry("src/missing.rs", "shell") + entry("src/other.rs", "shell")
@@ -675,3 +726,16 @@ def test_shell_exclusions_are_read_from_the_shell_files() -> None:
     ))
     assert exclusions("{") is None
     assert exclusions('{"a": 1}') is None
+
+
+def test_shell_findings_name_their_rule() -> None:
+    broken = failure(f"{ROOT}\\src\\gen.rs", "No such file")
+    measured = measured_of(METADATA, broken)
+    found = run(measured, load(None), "files.json").findings
+    assert tuple(finding.rule for finding in found) == ("shell",)
+    over = "\n".join((
+        *(shell("src/main.rs", line, 2) for line in range(3)),
+        core("src/lib.rs", 1, 15),
+    ))
+    shared_found = share_run(measured_of(METADATA, over), load(None)).findings
+    assert tuple(finding.rule for finding in shared_found) == ("shell-share",)

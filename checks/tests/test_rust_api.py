@@ -4,8 +4,10 @@ from typing import TYPE_CHECKING
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.schema import JsonValue, Wanted
 from checks.gates.rust import read_metadata
 from checks.rules.rust.rust_api import documents
+from checks.rules.rust.rustdoc import OBJECT_PAYLOAD, unchecked
 from tests.helpers import assert_findings_name_the_fix, entry, load
 from tests.texts import api_run as run
 
@@ -219,6 +221,25 @@ def test_every_way_to_hand_the_core_an_effect() -> None:
     )
 
 
+def test_an_unknown_trait_without_a_path_is_named_none() -> None:
+    index = {"20": function("port", span(5), [dyn("99")])}
+    assert check(index) == (
+        f"core/src/lib.rs:5: `port` takes a trait object `dyn None`{ONLY_DATA}",
+        "Found 1 issues",
+    )
+
+
+def test_only_types_outside_function_pointers_are_decoded() -> None:
+    traits: JsonValue = {"traits": []}
+    inside: JsonValue = {
+        "function_pointer": {"sig": {"inputs": [{"dyn_trait": traits}]}}
+    }
+    assert not tuple(unchecked(inside))
+    assert tuple(unchecked([{"dyn_trait": traits}, inside])) == (
+        Wanted(OBJECT_PAYLOAD, json.dumps(traits)),
+    )
+
+
 def test_impls() -> None:
     boxed_fn = {"angle_bracketed": {"args": [{"type": dyn("3")}]}}
     index = {
@@ -337,3 +358,8 @@ def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
     assert next(reversed(check({}, entries, version=62))) == "Found 1 issues"
     assert check({}, entries, completed=False) == ("All checks passed",)
     assert check({}) == ("All checks passed",)
+
+
+def test_an_untested_format_is_an_api_finding() -> None:
+    found = run((document({}, 62),), load("")).findings
+    assert tuple(finding.rule for finding in found) == ("api",)

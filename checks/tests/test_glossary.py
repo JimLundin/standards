@@ -1,5 +1,8 @@
 lazy from collections.abc import Mapping
 
+import pytest
+lazy from ordered.types import FrozenList
+
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, run
@@ -137,3 +140,137 @@ def test_malformed_svg_reports_its_location() -> None:
         "figure.svg:2: invalid SVG XML (mismatched tag)",
         "Found 1 issues",
     )
+
+
+TERMS = (
+    "## Core\n\n"
+    "_Avoid_: factory, `X-ray`, X, ``\n\n"
+    "## Reset factory\n\n"
+    "## Factory reset\n"
+)
+
+
+def flagged(
+    markdown: str, glossary: str = TERMS, name: str = "doc.md"
+) -> FrozenList[str]:
+    texts = {
+        "index": f"100644 a 0\tGLOSSARY.md\x00100644 b 0\t{name}\x00",
+        "GLOSSARY.md": glossary,
+        name: markdown,
+    }
+    return checked("", texts).lines
+
+
+@pytest.mark.parametrize(
+    ("markdown", "line"),
+    [
+        ("a\nUse `one\ntwo` and factory.", 3),
+        ('[a\nb](x.md\n"t") factory', 3),
+        ('[a  \nb](x.md\n"t") factory', 3),
+        ("[`a\nb`](x.md) factory", 2),
+        ("`a\nb` c\nfactory", 3),
+        ("a  \nfactory", 2),
+        ("a\n<b\nc>factory", 3),
+    ],
+)
+def test_lines_follow_breaks_and_code_links_and_html_that_span_lines(
+    markdown: str, line: int
+) -> None:
+    assert flagged(markdown) == (
+        f'doc.md:{line}: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+@pytest.mark.parametrize("markdown", ["the`x`factory", "the![i](p.png)factory"])
+def test_code_and_images_hide_their_text_but_still_end_a_word(
+    markdown: str,
+) -> None:
+    assert flagged(markdown) == (
+        'doc.md:1: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_only_an_avoided_word_inside_a_preferred_term_is_allowed() -> None:
+    assert flagged("A factory reset and a factory.") == (
+        'doc.md:1: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+    assert flagged("Use the reset factory.") == ("All checks passed",)
+
+
+def test_aliases_drop_backticks_and_empty_aliases() -> None:
+    assert flagged("An X-ray, an X and `` here.") == (
+        'doc.md:1: "X"; fix: use "Core"',
+        'doc.md:1: "X-ray"; fix: use "Core"',
+        "Found 2 issues",
+    )
+
+
+def test_an_avoided_alias_before_any_term_names_no_term() -> None:
+    glossary = "_Avoid_: factory\n\n## Core\n\n_Avoid_: adapter\n"
+    assert flagged("A factory adapter.", glossary) == (
+        'doc.md:1: "adapter"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_the_glossary_prose_is_checked_beside_its_avoid_lines() -> None:
+    glossary = "## Core\n_Avoid_: factory\nfactory is wrong.\n"
+    assert flagged("", glossary) == (
+        'GLOSSARY.md:3: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_an_avoid_line_outside_the_glossary_is_checked() -> None:
+    assert flagged("_Avoid_: factory\n") == (
+        'doc.md:1: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
+    index = "100644 b 0\tdocs/guide.md\x00"
+    texts = {"index": index, "docs/guide.md": "x"}
+    assert documents(scope_of(index, "")) == ()
+    assert checked("", texts).lines == ("All checks passed",)
+    assert flagged("A factory.", "## Core\n") == ("All checks passed",)
+
+
+@pytest.mark.parametrize(
+    ("svg", "found"),
+    [
+        (
+            (
+                '<s:svg xmlns:s="http://www.w3.org/2000/svg">'
+                "<s:text>factory</s:text></s:svg>"
+            ),
+            ('figure.svg:1: "factory"; fix: use "Core"', "Found 1 issues"),
+        ),
+        ("<svg><text>x</text> factory</svg>", ("All checks passed",)),
+        (
+            "<svg><text><tspan>a</tspan> factory</text></svg>",
+            ('figure.svg:1: "factory"; fix: use "Core"', "Found 1 issues"),
+        ),
+        (
+            "<svg><text><tspan>decision</tspan> maker</text></svg>",
+            (
+                'figure.svg:1: "decision maker"; fix: use "Core"',
+                "Found 1 issues",
+            ),
+        ),
+        (
+            "<svg>\n<text>factory",
+            (
+                "figure.svg:2: invalid SVG XML (no element found)",
+                "Found 1 issues",
+            ),
+        ),
+    ],
+)
+def test_svg_labels_are_whole_text_elements(
+    svg: str, found: FrozenList[str]
+) -> None:
+    assert checked(COMMAND, inputs(svg=svg)).lines == found

@@ -5,6 +5,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.comments import named_children, node_text
 from checks.base.exceptions import RECORD_FORMAT, Issue
+from checks.base.values import required
 from checks.rules.rust.rust_syntax import rust_imports
 
 if TYPE_CHECKING:
@@ -35,9 +36,12 @@ SPLITS = FrozenOrderedSet((
 ))
 WRAPPERS = FrozenOrderedSet((
     "await_expression",
+    "non_null_expression",
     "parenthesized_expression",
+    "reference_expression",
     "try_expression",
 ))
+NODE_MODULES = FrozenOrderedDict({"fs": "fs", "fs/promises": "fs.promises"})
 DELIMITERS = FrozenOrderedSet((",", "|", ";", ":", "=", "\t", r"\t"))
 
 
@@ -72,25 +76,29 @@ def python_read(node: ast.expr) -> bool:
     )
 
 
+def python_written(call: ast.Call) -> bool:
+    return any(python_join(arg) for arg in call.args[:1]) or any(
+        item.arg == "data" and python_join(item.value) for item in call.keywords
+    )
+
+
+def python_split(call: ast.Call) -> bool:
+    return any(python_delimiter(arg) for arg in call.args[:1]) or any(
+        item.arg == "sep" and python_delimiter(item.value)
+        for item in call.keywords
+    )
+
+
 def python_match(call: ast.Call) -> bool:
-    match call.func:
-        case ast.Attribute(attr="write_text"):
-            return any(python_join(arg) for arg in call.args[:1]) or any(
-                item.arg == "data" and python_join(item.value)
-                for item in call.keywords
-            )
-        case ast.Attribute(value=receiver, attr=attribute) if (
-            attribute in SPLITS
-        ):
-            return (
-                any(python_delimiter(arg) for arg in call.args[:1])
-                or any(
-                    item.arg == "sep" and python_delimiter(item.value)
-                    for item in call.keywords
-                )
-            ) and python_read(receiver)
-        case _:
-            return False
+    callee = call.func
+    return isinstance(callee, ast.Attribute) and (
+        (callee.attr == "write_text" and python_written(call))
+        or (
+            callee.attr in SPLITS
+            and python_split(call)
+            and python_read(callee.value)
+        )
+    )
 
 
 def python_lines(tree: ast.Module) -> Iterator[int]:
@@ -101,23 +109,15 @@ def python_lines(tree: ast.Module) -> Iterator[int]:
 
 def unwrapped(node: SyntaxNode) -> SyntaxNode:
     while node.type in WRAPPERS:
-        match node.named_children:
-            case [child]:
-                node = child
-            case _:
-                break
+        node = next(reversed(node.named_children))
     return node
 
 
 def function(node: SyntaxNode) -> SyntaxNode | None:
-    return (
-        node.child_by_field_name("function")
-        if node.type == "call_expression"
-        else None
-    )
+    return node.child_by_field_name("function")
 
 
-def method(node: SyntaxNode) -> tuple[str, SyntaxNode | None]:
+def method(node: SyntaxNode) -> tuple[str | None, SyntaxNode | None]:
     callee = function(node)
     if callee is not None:
         receiver = (
@@ -132,13 +132,14 @@ def method(node: SyntaxNode) -> tuple[str, SyntaxNode | None]:
         )
         if member is not None:
             return node_text(member), receiver
-    return "", None
+    return None, None
 
 
 def arguments(node: SyntaxNode) -> FrozenList[SyntaxNode]:
-    found = node.child_by_field_name("arguments")
-    return (
-        FrozenList(found.named_children) if found is not None else FrozenList()
+    return FrozenList(
+        argument
+        for found in node.children_by_field_name("arguments")
+        for argument in found.named_children
     )
 
 
@@ -183,65 +184,59 @@ def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
     )
 
 
-def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str:
+def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
     text = node_text(callee)
     if text.startswith("std::fs::"):
         return text
     separator = "::" if callee.type == "scoped_identifier" else "."
     base, delimiter, suffix = text.partition(separator)
-    resolved = bindings.get(base, "")
-    return f"{resolved}{delimiter}{suffix}" if resolved else ""
-
-
-def node_module(text: str) -> str:
-    match text.removeprefix("node:"):
-        case "fs":
-            return "fs"
-        case "fs/promises":
-            return "fs.promises"
-        case _:
-            return ""
+    if base not in bindings:
+        return None
+    return f"{required(bindings, base)}{delimiter}{suffix}"
 
 
 def typescript_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
     source = node.child_by_field_name("source")
     if source is None or any(child.type == "type" for child in node.children):
         return
-    module = node_module(node_text(source)[1:-1])
-    if not module:
+    specifier = node_text(source)[1:-1].removeprefix("node:")
+    if specifier not in NODE_MODULES:
         return
+    module = required(NODE_MODULES, specifier)
     for child in named_children(node):
-        match child.type, child.named_children:
-            case "import_clause", [name, *_] if name.type == "identifier":
-                yield node_text(name), module
-            case "namespace_import", [name]:
-                yield node_text(name), module
-            case "import_specifier", _:
-                name = child.child_by_field_name("name")
-                alias = child.child_by_field_name("alias")
-                if name is not None and not any(
-                    token.type == "type" for token in child.children
-                ):
-                    yield (
-                        node_text(alias if alias is not None else name),
-                        f"{module}.{node_text(name)}",
-                    )
-            case _:
-                pass
+        if child.type in {"import_clause", "namespace_import"}:
+            yield from (
+                (node_text(name), module)
+                for name in child.named_children
+                if name.type == "identifier"
+            )
+        elif child.type == "import_specifier":
+            yield from specifier_binding(child, module)
+
+
+def specifier_binding(
+    child: SyntaxNode, module: str
+) -> Iterator[tuple[str, str]]:
+    name = child.child_by_field_name("name")
+    alias = child.child_by_field_name("alias")
+    if name is not None and not any(
+        token.type == "type" for token in child.children
+    ):
+        yield (
+            node_text(alias if alias is not None else name),
+            f"{module}.{node_text(name)}",
+        )
 
 
 def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
-    match node.type:
-        case "use_declaration":
-            yield from (
-                (name, path)
-                for name, path in rust_imports(node)
-                if path in {"std::fs", *READS, *WRITES}
-            )
-        case "import_statement":
-            yield from typescript_imports(node)
-        case _:
-            pass
+    if node.type == "use_declaration":
+        yield from (
+            (name, path)
+            for name, path in rust_imports(node)
+            if path in {"std::fs", *READS, *WRITES}
+        )
+    elif node.type == "import_statement":
+        yield from typescript_imports(node)
 
 
 def lines(source: Source) -> Iterator[int]:

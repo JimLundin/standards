@@ -1,11 +1,12 @@
 import json
 lazy from collections.abc import Sequence
 
+import pytest
 from ordered.types import FrozenList
 
-from checks.base.values import Finding
+from checks.base.values import Finding, Verdict
 from checks.gates.rust import read_metadata
-from checks.rules.rust.attribution import Evidence, passed
+from checks.rules.rust.attribution import Evidence, analysis_findings, passed
 from checks.runtime.markup import decode_xml
 from tests.test_units import METADATA, ROOT
 from tests.texts import cargo_known
@@ -251,3 +252,42 @@ def test_the_root_package_s_artifact_reaches_it() -> None:
 def test_a_failure_outside_the_selected_packages_records_nothing() -> None:
     records = built(*SELECTED, messages=(failed("home"),))
     assert attributed("lint", "1", evidence(records), ("proto", "client")) == ()
+
+
+ROOTED = json.dumps({
+    "workspace_root": ROOT,
+    "packages": [
+        {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
+        {"name": "lib", "manifest_path": f"{ROOT}/lib/Cargo.toml"},
+    ],
+})
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/elsewhere/src/lib.rs", "../elsewhere/src/lib.rs", "C:/src/lib.rs"],
+)
+def test_a_finding_outside_the_workspace_records_nothing(path: str) -> None:
+    given = evidence(findings=(Finding("api", "x", path, 1),))
+    assert attributed("shell", "1", given, ("tool", "lib"), ROOTED) == ()
+
+
+def test_a_finding_without_a_path_records_nothing() -> None:
+    found = (
+        Finding("box", "x", "crates/home/src/lib.rs", 1),
+        Finding("box", "y"),
+    )
+    assert attributed("shell", "1", evidence(findings=found)) == ()
+
+
+def test_a_failed_test_outside_the_workspace_hides_the_others() -> None:
+    report = junit(proto=case("a", "failure"), libc=case("b", "failure"))
+    assert attributed("test", "1", evidence(tests=report)) == ()
+
+
+def test_only_a_finished_analysis_has_findings() -> None:
+    found = FrozenList((Finding("box", "x", "crates/home/src/lib.rs", 1),))
+    assert analysis_findings(None) is None
+    assert analysis_findings(Verdict("failed")) is None
+    assert analysis_findings(Verdict("passed")) == ()
+    assert analysis_findings(Verdict("failed", findings=found)) == found

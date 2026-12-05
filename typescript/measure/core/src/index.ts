@@ -3,7 +3,7 @@ export type { Export, Look, Origin, Part, Plan, Shape } from "./api.ts";
 export { functions } from "./decisions.ts";
 export { LayerMap, apiRecords, entry, failure, functionRecord } from "./records.ts";
 export type { Placement } from "./records.ts";
-export { constantStart, entries, isMountReceiver, isRuntimeModule } from "./entries.ts";
+export { RENDER, RUNTIME_MODULES, constantStart, entries } from "./entries.ts";
 export { syntaxNode } from "./syntax.ts";
 export type { Kind, Location, Syntax } from "./syntax.ts";
 export { covers, only, outsideProgram } from "./coverage.ts";

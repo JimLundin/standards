@@ -160,10 +160,6 @@ class ExceptionEntry:
     def covers(self, rule: ExceptionKey, path: str) -> bool:
         return rule_covers(self.rule, rule) and matches(path, self.path)
 
-    def rule_text(self) -> str:
-        key = read_python_key(self.rule)
-        return key.written() if key is not None else self.rule
-
 
 @dataclass(frozen=True, slots=True)
 class Issue:
@@ -502,7 +498,7 @@ def validate(
     slop: Container[SlopKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule_text()})", message)
+        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
         for entry in exceptions.entries
         if (message := invalidity(language, entry, files, attributes, slop))
     )

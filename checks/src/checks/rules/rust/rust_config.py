@@ -72,9 +72,9 @@ MUTANTS_CONFIG: Schema[MutantsConfig] = Schema("MutantsConfig", "toml")
 
 def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
     manifest = valid(document)
-    package = manifest.get("lints", CargoLints())
+    package = manifest.get("lints")
     workspace = manifest.get("workspace", CargoWorkspace())
-    if package and not package.get("workspace", False):
+    if package and not package.get("workspace"):
         return package
     return workspace.get("lints", CargoLints())
 

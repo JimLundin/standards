@@ -41,3 +41,8 @@ def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
 ) -> None:
     with pytest.raises(InvalidInputError, match=error):
         _ = decode_xml(text)
+
+
+def test_an_absent_attribute_reads_as_empty() -> None:
+    element = XmlElement("a", FrozenOrderedDict({"x": "1"}), FrozenList())
+    assert (element.attribute("x"), element.attribute("y")) == ("1", "")

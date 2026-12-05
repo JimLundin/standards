@@ -81,7 +81,7 @@ def functions(path: str, tree: ast.Module) -> FrozenList[Function]:
 
 def measured(path: str, text: str) -> FrozenList[Function | Failure]:
     try:
-        tree = ast.parse(text, filename=path)
+        tree = ast.parse(text)
     except SyntaxError as error:
         failure = Failure(path, f"{error.msg} (line {error.lineno})")
         return FrozenList((failure,))

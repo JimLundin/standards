@@ -9,10 +9,10 @@ import type { Kind, Location, Syntax } from "@standards/measure-core";
 import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import { Option, pipe } from "effect";
 import {
+  RENDER,
+  RUNTIME_MODULES,
   constantStart,
   hasFlag,
-  isMountReceiver,
-  isRuntimeModule,
   syntaxNode,
 } from "@standards/measure-core";
 import {
@@ -33,7 +33,7 @@ const IMPORT_BINDINGS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ImportSpecifier,
   SyntaxKind.NamespaceImport,
 ]);
-const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property">> = new Map([
+const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property" | "call">> = new Map([
   [SyntaxKind.AmpersandAmpersandToken, "and"],
   [SyntaxKind.ArrayLiteralExpression, "array"],
   [SyntaxKind.ArrowFunction, "closure"],
@@ -137,7 +137,7 @@ const usesRuntime = ({ statements }: SourceFile): boolean =>
     .filter((statement) => isImportDeclaration(statement))
     .map(({ moduleSpecifier }) => moduleSpecifier)
     .filter((specifier) => isStringLiteral(specifier))
-    .some(({ text }) => isRuntimeModule(text));
+    .some(({ text }) => RUNTIME_MODULES.has(text));
 
 const returnsFunction = ({ checker, hasRuntime }: Conversion, node: CallExpression): boolean =>
   hasRuntime &&
@@ -160,7 +160,7 @@ const renderReceiver = (
   { checker, file }: Conversion,
   { expression, name }: PropertyAccessExpression,
 ): number | undefined => {
-  if (!isMountReceiver(isIdentifier(expression), name.text)) {
+  if (!isIdentifier(expression) || name.text !== RENDER) {
     return undefined;
   }
   const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
@@ -182,8 +182,15 @@ const converted = (context: Conversion, source: Node): Syntax => {
     };
   }
   if (isCallExpression(node)) {
-    const children = [node.expression, ...node.arguments].map((child) => converted(context, child));
-    return syntaxNode("call", children, { ...at, returnsFunction: returnsFunction(context, node) });
+    return {
+      ...at,
+      children: [
+        converted(context, node.expression),
+        ...node.arguments.map((child) => converted(context, child)),
+      ],
+      kind: "call",
+      returnsFunction: returnsFunction(context, node),
+    };
   }
   return syntaxNode(
     KINDS.get(node.kind),

@@ -1,5 +1,5 @@
 import re
-from itertools import pairwise, takewhile
+from itertools import groupby, takewhile
 from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -26,14 +26,14 @@ SAFETY = re.compile(r"(?://|/\*)\s*SAFETY:")
 KNIP_TAG = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
 
 
+def run_start(pair: tuple[int, Comment]) -> int:
+    index, comment = pair
+    return comment.line - index
+
+
 def blocks(found: FrozenList[Comment]) -> Iterator[FrozenList[Comment]]:
-    start = 0
-    for index, (previous, current) in enumerate(pairwise(found), 1):
-        if current.line != previous.line + 1:
-            yield found[start:index]
-            start = index
-    if found:
-        yield found[start:]
+    for _, run in groupby(enumerate(found), run_start):
+        yield FrozenList(comment for _, comment in run)
 
 
 def opens_file(lines: FrozenList[str], block: FrozenList[Comment]) -> bool:
@@ -53,15 +53,18 @@ def is_whole_line(comment: Comment, line: str) -> bool:
 
 def licence(text: str, found: FrozenList[Comment]) -> FrozenList[Comment]:
     lines = FrozenList(text.splitlines())
-    first = next(blocks(found), FrozenList())
-    if not first or not opens_file(lines, first):
+    numbered = FrozenOrderedDict(enumerate(lines, 1))
+    if not found:
         return FrozenList()
-    start = next(iter(first)).line - 1
+    first = next(blocks(found))
+    if not opens_file(lines, first):
+        return FrozenList()
     header = FrozenList(
-        comment
-        for comment, _ in takewhile(
-            lambda pair: is_whole_line(*pair),
-            zip(first, lines[start : start + len(first)], strict=True),
+        takewhile(
+            lambda comment: is_whole_line(
+                comment, required(numbered, comment.line)
+            ),
+            first,
         )
     )
     named = any(LICENCE.search(comment.text) for comment in header)

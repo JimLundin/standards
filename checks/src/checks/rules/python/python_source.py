@@ -8,6 +8,7 @@ from ordered.types import FrozenList
 
 from checks.base.exceptions import (
     EXCEPTIONS,
+    ExceptionEntry,
     Exceptions,
     Issue,
     kind,
@@ -84,13 +85,19 @@ def stale_found(
     found: Sequence[ExceptionFinding],
     unchecked: Sequence[str] = (),
 ) -> FrozenList[Issue]:
-    entries = FrozenList(
+    entries = stale_entries(family, paths, exceptions)
+    return stale_issues(entries, found, unchecked)
+
+
+def stale_entries(
+    family: str, paths: Sequence[str], exceptions: Exceptions
+) -> FrozenList[ExceptionEntry]:
+    return FrozenList(
         entry
         for entry in exceptions.entries
         if kind("python", entry.rule) == family
         and any(matches(path, entry.path) for path in paths)
     )
-    return stale_issues(entries, found, unchecked)
 
 
 def stale_line(issue: Issue) -> str:
@@ -160,23 +167,19 @@ def unquoted(text: str) -> Iterator[ast.expr]:
 
 def dotted(node: ast.AST) -> str | None:
     match node:
-        case ast.Name(id=name):
-            return name
         case ast.Attribute(value=value, attr=attribute):
             base = dotted(value)
             return f"{base}.{attribute}" if base is not None else None
         case _:
-            return None
+            return node.id if isinstance(node, ast.Name) else None
 
 
 def name_of(node: ast.AST) -> str | None:
     match node:
         case ast.Name(id=name) | ast.Attribute(attr=name):
             return name
-        case ast.Call(func=callee):
-            return name_of(callee)
         case _:
-            return None
+            return name_of(node.func) if isinstance(node, ast.Call) else None
 
 
 def source(path: str) -> Source:

@@ -1,5 +1,7 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
+
+import pytest
 
 from checks.base.values import Finding, Outcome, required
 from checks.rules.rust.rust_test_evidence import mutation_run
@@ -193,3 +195,65 @@ def test_mutation_ignores_path_coverage_omitted_by_the_tool_scope() -> None:
         ]),
     }
     assert mutated(texts).status == 0
+
+
+CAUGHT = mutation_report("src/lib.rs", "mutant", "CaughtMutant")
+
+
+@pytest.mark.parametrize(
+    "outcomes",
+    [
+        [{"scenario": "Baseline", "summary": "Timeout"}, CAUGHT],
+        [
+            {"scenario": "Baseline", "summary": "Success"},
+            mutation_report("src/lib.rs", "mutant", "Failure"),
+        ],
+    ],
+)
+def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
+    outcomes: Sequence[Mapping[str, object]],
+) -> None:
+    texts = {
+        "mutants.json": json.dumps([{"file": "src/lib.rs", "name": "mutant"}]),
+        "outcomes.json": json.dumps({"outcomes": outcomes}),
+    }
+    assert mutated(texts).lines == (
+        "cargo-mutants did not report a complete mutation run; fix: review the tool log",
+        "Found 1 issues",
+    )
+    complete = [{"scenario": "Baseline", "summary": "Success"}, CAUGHT]
+    texts |= {"outcomes.json": json.dumps({"outcomes": complete})}
+    assert mutated(texts).lines == ("All checks passed",)
+
+
+def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
+    texts = {
+        "exceptions.toml": entry("core.rs", "mutation"),
+        "mutants.json": json.dumps([{"file": "src/core.rs", "name": "mutant"}]),
+        "outcomes.json": json.dumps({
+            "outcomes": [
+                mutation_report("src/core.rs", "mutant", "MissedMutant")
+            ]
+        }),
+    }
+    assert mutated(texts).status == 0
+    texts |= {"exceptions.toml": entry("lib.rs", "mutation")}
+    assert next(reversed(mutated(texts).lines)) == "Found 2 issues"
+
+
+def test_a_passed_test_with_output_is_evidence() -> None:
+    texts = {
+        "exceptions.toml": entry("cases::first", "flaky"),
+        "junit.xml": junit(case("cases::first", "system-out")),
+        "report.json": json.dumps({
+            "rust-suites": {
+                "app": {
+                    "status": "listed",
+                    "testcases": {
+                        "cases::first": {"filter-match": {"status": "matches"}}
+                    },
+                }
+            }
+        }),
+    }
+    assert flaky(texts, ("cases::first", "report.json")).status == 1

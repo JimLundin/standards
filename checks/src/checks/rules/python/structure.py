@@ -38,8 +38,7 @@ COGNITIVE_LIMIT = 10
 class Definition:
     name: str
     node: Function | ast.ClassDef
-    method: bool
-    inherits: bool
+    owner: ast.ClassDef | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,9 +50,9 @@ class Module:
 
 
 def modules_imported(statement: ast.Import) -> Iterator[tuple[str, str]]:
-    for alias in statement.names:
-        root, _, _ = alias.name.partition(".")
-        yield (alias.asname, alias.name) if alias.asname else (root, root)
+    yield from (
+        (alias.asname, alias.name) for alias in statement.names if alias.asname
+    )
 
 
 def names_imported(
@@ -66,36 +65,24 @@ def names_imported(
 
 
 def imported(statement: ast.stmt, origin: Source) -> Iterator[tuple[str, str]]:
-    match statement:
-        case ast.Import():
-            yield from modules_imported(statement)
-        case ast.ImportFrom():
-            yield from names_imported(statement, origin)
-        case _:
-            pass
+    if isinstance(statement, ast.Import):
+        yield from modules_imported(statement)
+    elif isinstance(statement, ast.ImportFrom):
+        yield from names_imported(statement, origin)
 
 
 def definitions(
-    body: Sequence[ast.stmt],
-    owner: str,
-    *,
-    method: bool = False,
-    inherits: bool = False,
+    body: Sequence[ast.stmt], prefix: str, owner: ast.ClassDef | None
 ) -> Iterator[Definition]:
     for statement in body:
         if isinstance(statement, ast.ClassDef):
-            name = f"{owner}.{statement.name}"
-            yield Definition(name, statement, method, inherits)
-            yield from definitions(
-                statement.body,
-                name,
-                method=True,
-                inherits=bool(statement.bases or statement.keywords),
-            )
+            name = f"{prefix}.{statement.name}"
+            yield Definition(name, statement, None)
+            yield from definitions(statement.body, name, statement)
         elif isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
-            name = f"{owner}.{statement.name}"
-            yield Definition(name, statement, method, inherits)
-            yield from definitions(statement.body, name)
+            name = f"{prefix}.{statement.name}"
+            yield Definition(name, statement, owner)
+            yield from definitions(statement.body, name, None)
 
 
 def parsed(path: str, text: str) -> Module:
@@ -105,7 +92,9 @@ def parsed(path: str, text: str) -> Module:
         pair for statement in tree.body for pair in imported(statement, origin)
     )
     name = origin.module
-    return Module(path, name, imports, FrozenList(definitions(tree.body, name)))
+    return Module(
+        path, name, imports, FrozenList(definitions(tree.body, name, None))
+    )
 
 
 def candidates(name: str, module: Module) -> Iterator[str]:
@@ -129,18 +118,15 @@ def returned(function: Function) -> ast.expr | None:
             and isinstance(statement.value.value, str)
         )
     )
-    match statements:
-        case (ast.Return(value=value),):
-            return value
-        case _:
-            return None
+    only = next(iter(statements)) if len(statements) == 1 else None
+    return only.value if isinstance(only, ast.Return) else None
 
 
 def forwarded(definition: Definition, function: Function) -> FrozenList[str]:
     return FrozenList(
         parameter.arg
         for parameter in parameters(function.args)
-        if not (definition.method and parameter.arg in RECEIVERS)
+        if not (definition.owner and parameter.arg in RECEIVERS)
     )
 
 
@@ -161,10 +147,11 @@ def calls_through(
 
 def kept(definition: Definition, function: Function) -> bool:
     name = function.name
+    owner = definition.owner
     return (
         bool(function.decorator_list)
         or (name.startswith("__") and name.endswith("__"))
-        or (definition.method and definition.inherits)
+        or bool(owner and (owner.bases or owner.keywords))
     )
 
 

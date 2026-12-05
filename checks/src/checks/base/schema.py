@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Annotated, TypeIs, cast
+from typing import Annotated, TypeIs
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -126,14 +126,22 @@ def valid[T](record: T | Malformed, origin: str = "") -> T:
     return record
 
 
+ABSENT = object()
+
+
+def is_record[T](
+    record: object, records: Records, schema: Schema[T], source: str
+) -> TypeIs[T | Malformed]:
+    return records.get(Wanted(schema, source), ABSENT) is record
+
+
 def decoded[T](
     records: Records, schema: Schema[T], source: str
 ) -> T | Malformed:
-    missing = object()
-    record = records.get(Wanted(schema, source), missing)
-    if record is missing:
+    record = records.get(Wanted(schema, source))
+    if not is_record(record, records, schema, source):
         raise KeyError(schema.name)
-    return cast("T | Malformed", record)
+    return record
 
 
 def accepted[T](

@@ -150,11 +150,15 @@ def diagnostic_finding(
 def diagnostic_findings(
     ran: CoreRun, found: Sequence[Library], root: str
 ) -> Iterator[Finding]:
+    if ran.diagnostics is None:
+        return
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(ran.diagnostics or "", ran.records):
-        if not isinstance(record, CompilerMessage):
-            continue
-        if (finding := diagnostic_finding(record, sources, root)) is not None:
+    for record in cargo_records(ran.diagnostics, ran.records):
+        if (
+            isinstance(record, CompilerMessage)
+            and (finding := diagnostic_finding(record, sources, root))
+            is not None
+        ):
             yield finding
 
 

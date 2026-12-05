@@ -96,6 +96,8 @@ KEPT_WRAPPERS = (
     f"{TARGET}def f(x):\n    return g(x.y)\n",
     f"{TARGET}def f():\n    return g()\n",
     f"{TARGET}def f(x):\n    y = x\n    return g(y)\n",
+    f"{TARGET}def f(x):\n    return g(x)\n    h(x)\n",
+    'def f(x):\n    """Documented only."""\n',
     "def f(x):\n    return f(x)\n",
     "def f(x):\n    return\n",
     f"{TARGET}class A:\n    def f(self):\n        return self\n",
@@ -262,3 +264,100 @@ def test_completed_structure_reports_stale_exceptions() -> None:
     assert any("exceptions.toml (*.py, STR001)" in line for line in found)
     assert any("exceptions.toml (a.py, STR001:f)" in line for line in found)
     assert findings({"a.py": TARGET, "b.py": TARGET}) == ()
+
+
+def test_a_completed_stale_exception_is_reported_under_structure() -> None:
+    outcome = checked(
+        ("a.py",),
+        FrozenOrderedDict({
+            "a.py": TARGET,
+            "exceptions.toml": entry("a.py", "STR001"),
+        }),
+    )
+    assert tuple(found.rule for found in outcome.findings) == ("structure",)
+
+
+ALIASED = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"
+DOTTED = "import a.b.c\n\ndef f(x):\n    return a.b.c.g(x)\n"
+RESOLVED_CALLS = (
+    ({"src/a/b/c.py": TARGET, "src/m.py": ALIASED}, ("src/m.py:3:1",)),
+    ({"src/a/b/c.py": TARGET, "src/m.py": DOTTED}, ("src/m.py:3:1",)),
+    (
+        {
+            "g.py": "def h(x):\n    return x + 1\n",
+            "m.py": "from . import g\n\ndef f(x):\n    return g.h(x)\n",
+        },
+        ("m.py:3:1",),
+    ),
+    ({"m.py": f"{TARGET}def f(x):\n    return g()(x)\n"}, ()),
+    ({"m.py": f"{TARGET}def __f(x):\n    return g(x)\n"}, ("m.py:4:1",)),
+    ({"m.py": f"{TARGET}def f__(x):\n    return g(x)\n"}, ("m.py:4:1",)),
+    ({"m.py": f"{TARGET}def f(self):\n    return g(self)\n"}, ("m.py:4:1",)),
+)
+
+
+@pytest.mark.parametrize(("sources", "expected"), RESOLVED_CALLS)
+def test_a_wrapper_resolves_what_it_calls(
+    sources: Mapping[str, str], expected: Sequence[str]
+) -> None:
+    located = FrozenList(
+        location
+        for location, _, _ in (
+            line.partition(": ") for line in findings(sources)
+        )
+    )
+    assert located == expected
+
+
+def test_a_nested_wrapper_exception_names_its_enclosing_function() -> None:
+    source = f"{TARGET}def h():\n    def f(x):\n        return g(x)\n"
+    assert findings({"a.py": source}, entry("a.py", "STR001:h.f")) == ()
+
+
+def test_an_unparsable_source_names_its_file() -> None:
+    with pytest.raises(SyntaxError) as raised:
+        _ = checked(("m.py",), FrozenOrderedDict({"m.py": "def f(:\n"}))
+    assert raised.value.filename == "m.py"
+
+
+ELIF_BODY = """\
+def f(x):
+    if a:  # 1
+        pass
+    elif b:  # 1 + 1
+        if c:  # 1 + 2
+            if d:  # 1 + 3
+                if e:  # 1 + 4
+                    pass
+"""
+FOR_ELSE_BODY = """\
+def f(x):
+    for i in x:  # 1
+        pass
+    else:  # 1 + 1
+        if a:  # 1 + 2
+            if b:  # 1 + 3
+                if c:  # 1 + 4
+                    pass
+"""
+NESTED_CLAUSES = (
+    ELIF_BODY,
+    FOR_ELSE_BODY,
+    FOR_ELSE_BODY.replace("for i in x:", "while x:"),
+)
+
+
+@pytest.mark.parametrize("source", NESTED_CLAUSES)
+def test_a_clause_body_nests_below_its_clause(source: str) -> None:
+    assert findings({"m.py": source}) == (f"m.py:1:1: {complex_function(15)}",)
+
+
+def test_a_boolean_operand_keeps_its_nesting() -> None:
+    source = """\
+def f(x):
+    if a:  # 1
+        if b:  # 1 + 1
+            if h:  # 1 + 2
+                return c and (d if e else g)  # 1, and 1 + 3
+"""
+    assert findings({"m.py": source}) == (f"m.py:1:1: {complex_function(11)}",)

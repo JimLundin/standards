@@ -18,7 +18,7 @@ class Reads:
 
 def unresolved(
     file: File,
-    targets: Container[str],
+    targets: Container[str | None],
     packages: Sequence[Package],
     reads: Reads,
 ) -> bool:
@@ -43,7 +43,7 @@ def suite_files(
         return FrozenOrderedSet()
     listed = FrozenOrderedSet(file.path for file in files)
     targets = FrozenOrderedSet(
-        relative(target.source, metadata.root) if target.source else ""
+        relative(target.source, metadata.root) if target.source else None
         for package in metadata.packages
         for target in package.targets
     )

@@ -51,7 +51,7 @@ def stale_issues(
 
 
 def written(entry: ExceptionEntry) -> str:
-    return f"{entry.path}, {entry.rule_text()}"
+    return f"{entry.path}, {entry.rule}"
 
 
 def stale_finding(issue: Issue) -> Reported:

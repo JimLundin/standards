@@ -216,9 +216,7 @@ def code(files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(file for file in files if not tooling(file))
 
 
-def run(
-    files: Sequence[str], manifests: Manifests, *, ui: bool = False
-) -> Outcome:
+def run(files: Sequence[str], manifests: Manifests, *, ui: bool) -> Outcome:
     found = placed(files, manifests)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
@@ -451,8 +449,8 @@ def local_paths(
     return FrozenList({"name": name, "message": message} for name in names)
 
 
-def local_specifiers(file: str, source: str) -> FrozenList[str]:
-    if "./" not in source:
+def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
+    if source is None or "./" not in source:
         return FrozenList()
     syntax = typescript_syntax(file, source)
     return FrozenList(
@@ -478,7 +476,7 @@ def target_layer(target: str, packages: Sequence[Package]) -> Layer:
 
 
 def relative_imports(
-    placement: Placement, packages: Sequence[Package], source: str
+    placement: Placement, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
     directory = PurePosixPath(placement.file).parent
     denied = denied_layers(placement.package.layer)
@@ -524,9 +522,7 @@ def adjusted(
         policy = FileRules(
             placement.package,
             allowed_imports(placement, exceptions),
-            relative_imports(
-                placement, packages, texts.get(placement.file, "")
-            ),
+            relative_imports(placement, packages, texts.get(placement.file)),
         )
         if policy.allowed or policy.relative:
             files = grouped.get(policy, FrozenList())

@@ -14,6 +14,7 @@ type Mode = Literal["run", "verify", "verify-plan", "affected", "plan"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 
 SUITE = "suite"
+SETTLED: FrozenList[Status] = FrozenList(("recorded", "unproven"))
 VERIFYING: FrozenOrderedSet[Mode] = FrozenOrderedSet(("verify", "verify-plan"))
 FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
@@ -185,9 +186,12 @@ def declared_status(verdict: Verdict, *, strict: bool) -> Status:
 
 
 def credited(verdict: Verdict, scope: str) -> Verdict:
-    if verdict.status == "failed" and scope in verdict.passed:
+    if verdict.status != "failed":
+        return verdict
+    if scope in verdict.passed:
         return Verdict("passed")
-    return verdict
+    own = verdict.owned.get(scope)
+    return replace(verdict, findings=own) if own is not None else verdict
 
 
 def unchanged(
@@ -221,11 +225,7 @@ def recordable(
 
 
 def settled_status(action: Action) -> Status | None:
-    match action:
-        case "recorded" | "unproven":
-            return action
-        case _:
-            return None
+    return next((status for status in SETTLED if status == action), None)
 
 
 def settled(

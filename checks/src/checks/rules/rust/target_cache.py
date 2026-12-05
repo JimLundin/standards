@@ -47,12 +47,11 @@ def nul_separated(text: str) -> FrozenList[str]:
 
 
 def stamped_commit(target: str, stamp: str | None) -> str:
-    commit = (stamp or "").strip()
-    ensured(
-        f"{target}/{BUILT_FROM} holds no commit",
-        condition=COMMIT.fullmatch(commit) is not None,
-    )
-    return commit
+    found = COMMIT.fullmatch(stamp.strip()) if stamp is not None else None
+    if found is None:
+        reason = f"{target}/{BUILT_FROM} holds no commit"
+        raise FullBuildError(reason)
+    return found.group()
 
 
 def absent(target: str, commit: str) -> str:

@@ -64,7 +64,7 @@ const entry = ({ layer, path, root }: Placement, found: Entry): string =>
     layer,
     line: found.line,
     path,
-    provider: found.call === "createRoot" ? found.provider : undefined,
+    provider: found.provider,
     root,
     start: found.start,
   } satisfies EntryRecord);

@@ -17,11 +17,14 @@ from checks.base.schema import (
     JSONC_TABLE,
     InvalidInputError,
     Malformed,
+    Refusal,
     Schema,
     Wanted,
     accepted,
+    allows_untyped,
     decoded,
     recorded,
+    refusal_message,
     sought,
     valid,
 )
@@ -137,3 +140,56 @@ def test_a_malformed_record_is_refused_where_the_core_needs_it() -> None:
     with pytest.raises(InvalidInputError) as named:
         _ = accepted(records, JSON_TABLE, COMMENTED, "a.json")
     assert str(named.value) == f"a.json: {REFUSED.message}"
+
+
+@pytest.mark.parametrize(
+    ("schema", "untyped"),
+    [
+        ({"type": "any"}, True),
+        ({"type": "int"}, False),
+        ({"type": "typed-dict", "extra_behavior": "allow"}, True),
+        ({"extra_behavior": "allow", "extras_schema": {"type": "int"}}, False),
+        ({"extra_behavior": "forbid"}, False),
+        ({"type": "list", "items_schema": {"type": "any"}}, True),
+        ({"type": "union", "choices": [{"type": "int"}]}, False),
+        (
+            {"type": "union", "choices": [{"type": "int"}, {"type": "any"}]},
+            True,
+        ),
+        ([{"type": "any"}], True),
+        ([{"type": "int"}], False),
+        ("any", False),
+    ],
+)
+def test_a_schema_allows_untyped_values_anywhere_it_nests_them(
+    schema: object, *, untyped: bool
+) -> None:
+    assert allows_untyped(schema) is untyped
+
+
+def test_a_refusal_names_the_declared_fields_it_failed_and_counts_errors() -> (
+    None
+):
+    fields = {"a": int, "b": int}
+    locations = (("a", 0), ("b",), ("a",), ("c",), (0,), "a")
+    assert refusal_message(Refusal("JSON", "T", 2), fields, locations) == (
+        "Invalid JSON for T in a, b (2 validation errors)"
+    )
+    assert refusal_message(Refusal("data", "T", 1), None, locations) == (
+        "Invalid data for T (1 validation error)"
+    )
+
+
+def malformed() -> int | Malformed:
+    return Malformed("bad")
+
+
+def test_a_malformed_record_is_refused_with_no_origin_by_default() -> None:
+    with pytest.raises(InvalidInputError) as refused:
+        _ = valid(malformed())
+    assert str(refused.value) == "bad"
+
+
+def test_a_record_decoded_as_null_is_known() -> None:
+    records: Records = FrozenOrderedDict({Wanted(JSON_TABLE, "null"): None})
+    assert decoded(records, JSON_TABLE, "null") is None

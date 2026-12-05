@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 def path_of(node: SyntaxNode) -> str:
     name = node.child_by_field_name("name")
     path = node.child_by_field_name("path")
-    if node.type == "scoped_identifier" and name is not None:
+    if name is not None:
         prefix = f"{path_of(path)}::" if path is not None else ""
         return f"{prefix}{path_of(name)}"
     return node_text(node).removeprefix("r#")
@@ -32,8 +32,9 @@ def use_entries(
                 yield from use_entries(child, prefix)
         case "scoped_use_list":
             group = node.child_by_field_name("list")
-            if path is not None and group is not None:
-                yield from use_entries(group, f"{prefix}{path_of(path)}::")
+            scope = f"{path_of(path)}::" if path is not None else ""
+            if group is not None:
+                yield from use_entries(group, f"{prefix}{scope}")
         case "use_wildcard":
             child = next(iter(node.named_children), None)
             imported = (
@@ -57,25 +58,26 @@ def use_entries(
 
 def rust_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
     argument = node.child_by_field_name("argument")
-    if node.type == "use_declaration" and argument is not None:
+    if argument is not None:
         yield from use_entries(argument)
+
+
+def use_references(node: SyntaxNode, line: int) -> Iterator[tuple[int, str]]:
+    for _, imported in rust_imports(node):
+        yield line, imported
+        parent, _, _ = imported.rpartition("::")
+        yield line, parent
 
 
 def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
     for node in named_children(syntax):
         line = node.start_point.row + 1
-        match node.type:
-            case "use_declaration":
-                for _, imported in rust_imports(node):
-                    yield line, imported
-                    parent, _, _ = imported.rpartition("::")
-                    yield line, parent
-            case "scoped_identifier":
-                path = node.child_by_field_name("path")
-                if path is not None:
-                    yield line, path_of(path)
-            case _:
-                pass
+        if node.type == "use_declaration":
+            yield from use_references(node, line)
+        elif node.type == "scoped_identifier":
+            path = node.child_by_field_name("path")
+            if path is not None:
+                yield line, path_of(path)
 
 
 def explain_ban(ban: ClippyBan) -> str:

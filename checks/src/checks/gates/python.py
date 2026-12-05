@@ -40,11 +40,14 @@ from checks.plan.verdicts import (
 from checks.rules.python import immutability, purity, pyproject, slop
 from checks.rules.python import structure as structure_rule
 from checks.rules.python.mutmut import (
+    MutmutJudgement,
     MutmutMetadata,
     MutmutRun,
-    filter_mutmut,
+    judge_mutmut,
+    module_findings,
     mutant_metadata,
     mutant_patterns,
+    mutmut_outcome,
 )
 from checks.rules.python.pyproject import Pyproject
 from checks.rules.python.python_commands import (
@@ -436,7 +439,9 @@ def tests(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def survived(context: Context, modules: Sequence[str], log: Path) -> Outcome:
+def survived(
+    context: Context, modules: Sequence[str], log: Path
+) -> MutmutJudgement:
     ran = MutmutRun(
         read(context.project, log.as_posix()) or "",
         FrozenOrderedDict(
@@ -446,8 +451,28 @@ def survived(context: Context, modules: Sequence[str], log: Path) -> Outcome:
             ).items()
         ),
     )
-    outcome = filter_mutmut(ran, modules, exceptions_at(context.project))
-    return replace(outcome, status=1 if outcome.lines else 0)
+    return judge_mutmut(ran, modules, exceptions_at(context.project))
+
+
+def mutation_verdict(
+    context: Context, judged: MutmutJudgement, modules: Sequence[str]
+) -> Verdict:
+    outcome = mutmut_outcome(judged)
+    verdict = told(
+        context, "mutation", replace(outcome, status=1 if outcome.lines else 0)
+    )
+    if verdict.status == "passed":
+        return verdict
+    owned = module_findings(judged, modules)
+    return replace(
+        verdict,
+        passed=FrozenList(
+            module for module, found in owned.items() if not found
+        ),
+        owned=FrozenOrderedDict(
+            (module, found) for module, found in owned.items() if found
+        ),
+    )
 
 
 def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
@@ -491,9 +516,11 @@ def mutated(
         return Verdict("passed")
     succeeded(status, FAILED)
     mutable = FrozenList(path for path in modules if path not in shell)
-    return ruled(
-        context, "mutation", partial(survived, context, mutable, run_log)
-    )
+    try:
+        judged = survived(context, mutable, run_log)
+    except InvalidInputError as error:
+        return undecoded(context, "mutation", error)
+    return mutation_verdict(context, judged, modules)
 
 
 def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:

@@ -15,7 +15,7 @@ from checks.gates.rust import (
     workspace_files,
 )
 from checks.gates.typescript import source_candidate, workspace_format
-from checks.plan import suites
+from checks.plan import suites, units
 from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.units import (
@@ -554,7 +554,7 @@ def test_a_record_s_path_may_hold_a_tab() -> None:
 
 @pytest.mark.parametrize("record", ["100644 abc 0", "100644 abc 0\t"])
 def test_a_record_requires_a_path(record: str) -> None:
-    with pytest.raises(ValueError, match="Git index record has no path"):
+    with pytest.raises(ValueError, match=r"^Git index record has no path$"):
         _ = parse_record(record)
 
 
@@ -860,3 +860,24 @@ def test_mixed_unused_glob_keys_the_other_side_for_its_owner() -> None:
     before = python_keys(exceptions=exceptions)
     after = python_keys("tests/test_core.py", exceptions=exceptions)
     assert changed_keys(before, after) == ("lint", "unused", "unused-tests")
+
+
+def test_a_key_hashes_its_fields_and_only_a_given_input_key() -> None:
+    plain = Context("rust", "tree", "cargo")
+    fields = ("rust", "lint", ".", "tree", "cargo", "in")
+    assert key(plain, "lint", ".", "in") == digest(fields)[:40]
+    generated = replace(plain, input_key="gen")
+    assert key(generated, "lint", ".", "in") == digest((*fields, "gen"))[:40]
+
+
+def test_a_file_no_package_owns_is_common_to_every_package() -> None:
+    library = File("a/lib.rs", "100644 b")
+    files = FrozenList((File("Cargo.toml", "100644 a"), library))
+    edges = FrozenOrderedDict({"a": FrozenList[str]()})
+    owners = FrozenOrderedDict({"a/lib.rs": "a"})
+    assert units.package_inputs(files, owners, edges, ()) == (
+        units.package_inputs(files, {**owners, "Cargo.toml": ""}, edges, ())
+    )
+    assert units.package_inputs(files, owners, edges, ()) != (
+        units.package_inputs((library,), owners, edges, ())
+    )

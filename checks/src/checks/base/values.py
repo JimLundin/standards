@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import Literal, cast
+from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -28,6 +28,9 @@ class Verdict:
     fix: str | None = None
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     passed: FrozenList[str] = field(default_factory=FrozenList)
+    owned: FrozenOrderedDict[str, FrozenList[Finding]] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,12 +99,16 @@ def stamped_status(stamp: str, measured: Sequence[str]) -> int | None:
     return int(next(iter(lines)))
 
 
+@dataclass(frozen=True, slots=True)
+class Missing:
+    pass
+
+
 def required[K, V](mapping: Mapping[K, V], key: K) -> V:
-    missing = object()
-    value = mapping.get(key, missing)
-    if value is missing:
+    value = mapping.get(key, Missing())
+    if isinstance(value, Missing):
         raise KeyError(key)
-    return cast("V", value)
+    return value
 
 
 def text(texts: Mapping[str, str], path: str) -> str:

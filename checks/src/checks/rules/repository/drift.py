@@ -453,7 +453,7 @@ def priority(value: Lint) -> int:
 
 def overridden(lints: Mapping[str, Lint], value: Lint) -> bool:
     return any(
-        RANKS.get(level(other), ALLOW_RANK) > ALLOW_RANK
+        required(RANKS, level(other)) > ALLOW_RANK
         and priority(other) > priority(value)
         for other in lints.values()
     )
@@ -462,7 +462,7 @@ def overridden(lints: Mapping[str, Lint], value: Lint) -> bool:
 def rust_lint_problem(
     key: str, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
 ) -> Iterator[Issue]:
-    needed = RANKS.get(level(value), ALLOW_RANK)
+    needed = required(RANKS, level(value))
     current = RANKS.get(level(setting)) if setting is not None else None
     if needed == ALLOW_RANK and (
         setting is None or current != needed or overridden(actual, setting)
@@ -502,8 +502,7 @@ def rust_lint_drift(
                 "remove it",
             )
             for name, value in actual.items()
-            if name not in wanted
-            and RANKS.get(level(value), ALLOW_RANK) < DENY_RANK
+            if name not in wanted and required(RANKS, level(value)) < DENY_RANK
         )
 
 
@@ -654,6 +653,10 @@ def by_printed(rules: Mapping[str, RuleSetting]) -> Mapping[str, RuleSetting]:
     )
 
 
+def severity_of(value: RuleSetting | None) -> Severity:
+    return rule_severity(value) or "off"
+
+
 def weaker(
     path: str,
     key: str,
@@ -661,10 +664,7 @@ def weaker(
     project: Mapping[str, RuleSetting],
 ) -> Iterator[Issue]:
     for name, value in standard.items():
-        wanted, actual = (
-            rule_severity(value) or "off",
-            rule_severity(project.get(name)) or "off",
-        )
+        wanted, actual = severity_of(value), severity_of(project.get(name))
         if required(OXLINT_RANKS, actual) < required(OXLINT_RANKS, wanted):
             label = f"{key}.{name}"
             yield drift(
@@ -684,19 +684,13 @@ def js_plugins(config: OxlintConfig) -> FrozenList[str]:
 
 
 def option_names(option: JsonValue) -> Iterator[str]:
-    match option:
-        case str():
-            yield option
-        case dict():
-            if isinstance(name := option.get("name"), str):
-                yield name
-            if isinstance(paths := option.get("paths"), list):
-                yield from (
-                    name for path in paths for name in option_names(path)
-                )
-
-        case _:
-            return
+    if isinstance(option, str):
+        yield option
+    elif isinstance(option, dict):
+        if isinstance(name := option.get("name"), str):
+            yield name
+        if isinstance(paths := option.get("paths"), list):
+            yield from (name for path in paths for name in option_names(path))
 
 
 def restricted(value: RuleSetting | None) -> FrozenList[str]:
@@ -710,7 +704,7 @@ def oxlint_overrides(
     config: OxlintConfig,
 ) -> FrozenOrderedSet[tuple[str, str, Severity]]:
     return FrozenOrderedSet(
-        (",".join(override.files), rule, rule_severity(value) or "off")
+        (",".join(override.files), rule, severity_of(value))
         for override in config.overrides
         for rule, value in override.rules.items()
     )
@@ -746,7 +740,7 @@ def oxlint_drift(
         for files, rule, setting in oxlint_overrides(project)
         if (files, rule, setting) not in standard_overrides
         and required(OXLINT_RANKS, setting)
-        < required(OXLINT_RANKS, rule_severity(wanted.get(rule)) or "off")
+        < required(OXLINT_RANKS, severity_of(wanted.get(rule)))
     )
     options = project.options
     yield from (
@@ -956,7 +950,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
                 " exception for them with its reason"
             ),
         )
-        for found in refusals(knip.fields, snapshot.files)
+        for found in refusals(knip.table, snapshot.files)
     )
     if PNPM_WORKSPACE in snapshot.files:
         yield refusal(

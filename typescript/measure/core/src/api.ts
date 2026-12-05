@@ -131,7 +131,7 @@ const notData = ({ name, path }: Origin): string => {
     return `\`${module.slice(module.lastIndexOf("/") + NEXT)}.${name}\``;
   }
   return module.startsWith(LIBRARY) && LIB_NOT_DATA.has(name)
-    ? `\`${name.replace(/Constructor$/u, "")}\``
+    ? `\`${name.replace("Constructor", "")}\``
     : "";
 };
 

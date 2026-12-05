@@ -242,6 +242,7 @@ describe("restricted library types", () => {
       ["Packet", 2, "reaches `Uint8Array`"],
       ["handle", 3, "reaches `Error`"],
       ["Fault", 4, "reaches `Error`"],
+      ["Buffered", 5, "reaches `Uint8Array`"],
     ]),
   );
 });
