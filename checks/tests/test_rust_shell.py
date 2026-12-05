@@ -12,15 +12,18 @@ from checks.rules.repository.rust_shell import (
     TYPESCRIPT_MEASURE,
     Failure,
     Function,
-    MissingMeasurementsError,
     Role,
     functions,
+)
+from checks.rules.rust.cargo import IncompleteMetadataError
+from checks.rules.rust.shell import (
+    RUST_MEASURE,
+    MissingMeasurementsError,
     run,
     share_run,
     targets,
     wanted,
 )
-from checks.rules.rust.cargo import IncompleteMetadataError
 from tests.helpers import assert_findings_name_the_fix, decode_json, entry, load
 from tests.texts import (
     exclusions,
@@ -157,9 +160,9 @@ def test_measures_are_read_relative_to_the_workspace() -> None:
     )
     assert measured(
         failure("C:/work/src/../x.rs", "line 1: expected `)`"), roots_of, ROOT
-    ) == Failure("x.rs", "line 1: expected `)`")
+    ) == Failure("x.rs", "line 1: expected `)`", RUST_MEASURE)
     assert measured(failure("/elsewhere/x.rs", "gone"), roots_of, ROOT) == (
-        Failure("/elsewhere/x.rs", "gone")
+        Failure("/elsewhere/x.rs", "gone", RUST_MEASURE)
     )
 
 

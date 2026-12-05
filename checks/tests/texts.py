@@ -31,6 +31,7 @@ from checks.rules.rust import (
     rust_layers,
     rust_test_evidence,
 )
+from checks.rules.rust import shell as cargo_shell
 from checks.rules.rust import tool_output as rust_output
 from checks.rules.rust.cargo import (
     Artifact,
@@ -127,7 +128,7 @@ def measures_known(text: str) -> Records:
 
 
 def decisions_known(text: str | None) -> Records:
-    return known(rust_shell.wanted(text))
+    return known(cargo_shell.wanted(text))
 
 
 def oxlint_read(setup: OxlintSetup, texts: Mapping[str, str]) -> OxlintRead:
@@ -245,8 +246,8 @@ def typescript_api_run(measures: str, exceptions: Exceptions) -> Outcome:
     return typescript_api.run(measures, exceptions, measures_known(measures))
 
 
-def measured_of(metadata_text: str, measures: str) -> rust_shell.Measured:
-    return rust_shell.Measured(
+def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
+    return cargo_shell.Measured(
         metadata(metadata_text), measures, decisions_known(measures)
     )
 
@@ -254,8 +255,8 @@ def measured_of(metadata_text: str, measures: str) -> rust_shell.Measured:
 def shell_measured(
     line: str, roots: Mapping[str, bool], root: str
 ) -> rust_shell.Function | rust_shell.Failure:
-    return rust_shell.measured(
-        valid(decode_json(line, rust_shell.DecisionRecord)), roots, root
+    return cargo_shell.measured(
+        valid(decode_json(line, cargo_shell.DecisionRecord)), roots, root
     )
 
 
@@ -263,7 +264,7 @@ def shell_records(
     lines: Sequence[str], found: CargoMetadata
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
     text = "\n".join(lines)
-    return rust_shell.records(text, found, decisions_known(text))
+    return cargo_shell.records(text, found, decisions_known(text))
 
 
 def typescript_records(
