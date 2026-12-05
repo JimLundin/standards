@@ -66,6 +66,7 @@ class Job(TypedDict, total=False):
 
 
 class Runs(TypedDict, total=False):
+    using: str
     steps: Sequence[Step]
 
 
