@@ -86,7 +86,7 @@ A rule is a check a tool runs, so two readers can't apply it differently. A rule
 
 ## Measures are evidence
 
-A measure, such as subset's score, a project's volume, the shell's share of decisions or a function's **NPath**, is not a principle. It is evidence for or against a rule: a proposal reports it, and a limit may be set on it, but the limit serves one of the principles above.
+A measure, such as subset's score, a project's volume or the shell's share of decisions, is not a principle. It is evidence for or against a rule: a proposal reports it, and a limit may be set on it, but the limit serves one of the principles above.
 
 ## Parity
 
