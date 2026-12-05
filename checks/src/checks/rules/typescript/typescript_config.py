@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenOrderedDict
@@ -70,13 +70,9 @@ class OxlintInspection:
 
 
 def severity(value: JsonValue) -> Severity | None:
-    match value:
-        case str() if value in OXLINT_RANKS:
-            return cast("Severity", value)
-        case int() if not isinstance(value, bool):
-            return NUMERIC_LEVELS.get(value)
-        case _:
-            return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return NUMERIC_LEVELS.get(value)
+    return next((level for level in OXLINT_RANKS if level == value), None)
 
 
 def rule_severity(value: RuleSetting) -> Severity | None:

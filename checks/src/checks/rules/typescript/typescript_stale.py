@@ -55,7 +55,7 @@ def lint_findings(
 ) -> Iterator[Finding]:
     for item in diagnostics:
         path = normalized(item.filename)
-        code = RULE.fullmatch(item.code or "")
+        code = RULE.fullmatch(item.code) if item.code else None
         if code is None:
             continue
         plugin, name = code.groups()

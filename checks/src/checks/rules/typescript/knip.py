@@ -1,7 +1,7 @@
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TypedDict, cast
@@ -109,8 +109,8 @@ def config_wanted(
         return FrozenList()
     source = required(texts, path)
     table = Wanted(written_as(path), source)
-    raw = records.get(table, Malformed(""))
-    if isinstance(raw, Malformed):
+    raw = records.get(table)
+    if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
     return FrozenList((table, Wanted(KNIP_FIELDS, json.dumps(raw))))
 
@@ -252,8 +252,10 @@ def covering(
     keys = sorted(
         (key for key in workspaces if matches(workspace, key)), key=depth
     )
-    best = next(reversed(keys), None)
-    return json_table(workspaces.get(best)) if best is not None else {}
+    return next(
+        (json_table(workspaces.get(key)) for key in reversed(keys)),
+        FrozenOrderedDict[str, JsonValue](),
+    )
 
 
 def with_names(
@@ -394,7 +396,7 @@ def run(
     written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
     config = required(CONFIGURED, setup.mode)(
         texts,
-        Exceptions(FrozenList(), FrozenList()) if audit else exceptions,
+        replace(exceptions, entries=FrozenList()) if audit else exceptions,
         records,
     )
     if setup.fallback is not None:

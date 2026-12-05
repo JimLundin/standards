@@ -2,11 +2,20 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.schema import InvalidInputError
+from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import required
-from checks.rules.typescript import typescript_mutation, typescript_stale
+from checks.rules.typescript import (
+    typescript_layers,
+    typescript_mutation,
+    typescript_stale,
+)
+from checks.rules.typescript.typescript_layers import Layer, Mapped
+from checks.rules.typescript.typescript_mutation import (
+    MutationReport,
+    MutationRun,
+)
 from tests.helpers import entry, excepted, load
 from tests.texts import (
     audit,
@@ -232,3 +241,190 @@ def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:
     assert linted(texts, PATH).status == 0
     typed = {key: text for key, text in texts.items() if key != "rules.json"}
     assert linted(typed, PATH).status == 1
+
+
+def stale_lint(path: str, rule: str) -> str:
+    return (
+        f"exceptions.toml ({path}, {rule}): matches no finding; fix: remove"
+        " the entry"
+    )
+
+
+LAYER_RULES = (
+    "eslint(no-restricted-imports)",
+    "eslint(no-restricted-globals)",
+    "eslint(no-restricted-properties)",
+)
+
+
+def test_only_a_layer_exception_is_kept_live_by_the_imports_audit() -> None:
+    codes = (*LAYER_RULES, "eslint(no-debugger)")
+    texts = {
+        EXCEPTIONS: "".join(
+            entry(PATH, f"lint/{plugin}/{name.removesuffix(')')}")
+            for plugin, name in (code.split("(") for code in codes)
+        ),
+        MAIN: oxlint_report(),
+        MAIN_FILES: PATH,
+        IMPORTS: oxlint_report(
+            *(
+                {"filename": PATH, "code": code, "message": "m"}
+                for code in codes
+            )
+        ),
+        IMPORT_FILES: PATH,
+    }
+    debugger = stale_lint(PATH, "lint/eslint/no-debugger")
+    assert linted(texts, PATH, imports=True).lines == (
+        debugger,
+        "Found 1 issues",
+    )
+    unchecked = {**texts, IMPORTS: oxlint_report(), IMPORT_FILES: ""}
+    assert linted(unchecked, PATH, imports=True).lines == (
+        debugger,
+        "Found 1 issues",
+    )
+    checked = {**unchecked, IMPORT_FILES: PATH}
+    assert linted(checked, PATH, imports=True).lines == (
+        debugger,
+        *(
+            stale_lint(PATH, f"lint/eslint/{rule}")
+            for rule in (
+                "no-restricted-imports",
+                "no-restricted-globals",
+                "no-restricted-properties",
+            )
+        ),
+        "Found 4 issues",
+    )
+
+
+def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
+    texts = {EXCEPTIONS: entry(PATH, "unused")}
+    issues: FrozenList[Mapping[str, JsonValue]] = FrozenList((
+        {"file": PATH, "owners": [{"name": "team"}]},
+        {"file": PATH, "exports": []},
+        {"file": PATH, "exports": "f"},
+    ))
+    for issue in issues:
+        report = json.dumps({"issues": [issue]})
+        assert stale_knip((report,), excepted(texts)).lines == (
+            stale_lint(PATH, "unused"),
+            "Found 1 issues",
+        )
+    live = json.dumps({
+        "issues": [{"file": f"./{PATH}", "owners": [], "types": ["T"]}]
+    })
+    assert stale_knip((live,), excepted(texts)).status == 0
+
+
+def restricted(module: str, code: str = "eslint(no-restricted-imports)") -> str:
+    return oxlint_report({
+        "filename": PATH,
+        "code": code,
+        "message": f"'{module}' import is restricted from being used.",
+        "help": typescript_layers.CORE,
+    })
+
+
+PURITY = "purity:some-package"
+
+
+def test_a_core_import_diagnostic_keeps_its_purity_exception_live() -> None:
+    texts = {
+        EXCEPTIONS: entry(GLOB, PURITY),
+        MAIN: restricted("some-package/fn"),
+        MAIN_FILES: PATH,
+    }
+    assert linted(texts, PATH).status == 0
+    stale = (stale_lint(GLOB, PURITY), "Found 1 issues")
+    local = "purity:./local"
+    assert linted(
+        {**texts, EXCEPTIONS: entry(GLOB, local), MAIN: restricted("./local")},
+        PATH,
+    ).lines == (stale_lint(GLOB, local), "Found 1 issues")
+    for report in (
+        restricted("other-package"),
+        restricted("some-package", "eslint(no-debugger)"),
+        oxlint_report({
+            "filename": PATH,
+            "code": "eslint(no-restricted-imports)",
+            "message": "'some-package' import is restricted.",
+        }),
+    ):
+        assert linted({**texts, MAIN: report}, PATH).lines == stale
+
+
+def test_a_restricted_import_judges_only_purity_exceptions() -> None:
+    rule = "lint/eslint/no-restricted-imports"
+    texts = {
+        EXCEPTIONS: entry(PATH, rule) + entry(PATH, "purity:other"),
+        MAIN: oxlint_report(),
+        MAIN_FILES: PATH,
+        IMPORTS: restricted("some-package"),
+        IMPORT_FILES: PATH,
+    }
+    assert linted(texts, PATH, imports=True).lines == (
+        stale_lint(PATH, "purity:other"),
+        "Found 1 issues",
+    )
+
+
+def test_a_diagnostic_without_a_code_skips_only_its_own_file() -> None:
+    texts = {
+        EXCEPTIONS: entry(PATH, "lint/eslint/no-debugger"),
+        MAIN: oxlint_report(
+            {"filename": "src/b.ts", "message": "syntax error"},
+            {"filename": PATH, "code": "eslint(no-debugger)", "message": "d"},
+        ),
+        MAIN_FILES: f"{PATH}\nsrc/b.ts",
+    }
+    assert linted(texts, PATH).status == 0
+
+
+def test_an_unaudited_file_leaves_a_standard_exception_unjudged() -> None:
+    skipped = "src/skipped.ts"
+    texts = {
+        EXCEPTIONS: entry(skipped, "lint/eslint/no-debugger"),
+        MAIN: oxlint_report(),
+        MAIN_FILES: PATH,
+        IMPORTS: oxlint_report(),
+        IMPORT_FILES: f"{PATH}\n{skipped}",
+    }
+    assert linted(texts, PATH, skipped, imports=True).status == 0
+
+
+def mapped(layer: Layer, path: str) -> Mapped:
+    return {"layer": layer, "folder": ".", "path": path}
+
+
+def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
+    core, shell = "src/core.ts", "src/shell.ts"
+    ran = MutationRun(
+        MutationReport(FrozenOrderedDict()),
+        (),
+        "",
+        FrozenList((
+            FrozenList((mapped(Layer.CORE, core), mapped(Layer.SHELL, shell))),
+        )),
+    )
+    texts = {EXCEPTIONS: entry(core, "mutation") + entry(shell, "mutation")}
+    assert typescript_mutation.mutation(ran, excepted(texts)).lines == (
+        stale_lint(shell, "mutation"),
+        "Found 1 issues",
+    )
+
+
+def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
+    texts = {
+        EXCEPTIONS: entry(PATH, "mutation"),
+        MAIN_FILES: json.dumps([PATH]),
+    }
+    for status, lines in (
+        ("Pending", ()),
+        ("Killed", (stale_lint(PATH, "mutation"), "Found 1 issues")),
+    ):
+        report = json.dumps({
+            "files": {f"./{PATH}": {"mutants": [{"status": status}]}}
+        })
+        assert mutated({**texts, MAIN: report}).lines == lines

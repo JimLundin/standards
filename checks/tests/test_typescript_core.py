@@ -121,6 +121,39 @@ def test_a_missing_vitest_report_has_no_findings() -> None:
         _ = vitest_report("", "/root")
 
 
+def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
+    report = """{"testResults": [{
+        "name": "/root/a.test.ts",
+        "status": "failed",
+        "assertionResults": [
+            {"fullName": "a", "status": "failed"},
+            {
+                "fullName": "b",
+                "status": "failed",
+                "failureMessages": ["\\n expected 1\\n at a.ts\\n", "c"],
+                "location": {"line": 7}
+            },
+            {"fullName": "c", "status": "passed"}
+        ]
+    }]}"""
+    assert vitest_report(report, "/root") == (
+        Finding("vitest", "a", "a.test.ts"),
+        Finding("vitest", "b: expected 1", "a.test.ts", 7),
+    )
+
+
+def test_a_test_file_failing_without_a_message_says_it_failed() -> None:
+    report = """{"testResults": [{
+        "name": "/root/a.test.ts",
+        "status": "failed",
+        "assertionResults": [],
+        "message": " "
+    }]}"""
+    assert vitest_report(report, "/root") == (
+        Finding("vitest", "the test file failed", "a.test.ts"),
+    )
+
+
 def test_project_entries_are_empty_without_a_snapshot() -> None:
     inner = Entry("sub/a.ts", "100644", "a" * 40)
     outer = Entry("b.ts", "100644", "b" * 40)

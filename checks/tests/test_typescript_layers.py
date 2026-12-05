@@ -2,8 +2,10 @@ import json
 from typing import TypedDict
 lazy from collections.abc import Mapping, Sequence
 
+import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
 from checks.rules.repository.tool_config import (
     OXLINT_CONFIG,
@@ -13,7 +15,7 @@ from checks.rules.repository.tool_config import (
     oxlint_paths,
 )
 from checks.rules.typescript import typescript_layers
-from tests.helpers import decode_json, entry, excepted
+from tests.helpers import decode_json, entry, excepted, manifests
 from tests.texts import layers_of, oxlint_read
 lazy from checks.base.schema import JsonValue
 
@@ -622,3 +624,93 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
 
 def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
     assert layers_of((), {}) == Outcome(FrozenList(("[]",)))
+
+
+SPLIT = FrozenOrderedDict({
+    "packages/io/package.json": named("@w/io", "shell"),
+    "packages/app/package.json": named("@w/app", "ui"),
+})
+
+
+def test_a_relative_import_into_the_opposite_layer_is_restricted() -> None:
+    importer = "packages/io/a.ts"
+    texts = {
+        **SPLIT,
+        importer: (
+            'import "../app/c";\n'
+            'import "../../src/x";\n'
+            'import "../../../up";\n'
+            'import "../../..";\n'
+            'export * from "./b";\n'
+        ),
+    }
+    *_, relative = overrides(texts, importer, "packages/app/c.tsx")
+    assert scope(relative) == ((importer,), TOOLING)
+    assert paths(relative) == (
+        {
+            "name": "../app/c",
+            "message": "the shell meets the UI only through contracts in core",
+        },
+    )
+
+
+def test_a_relative_import_leaving_the_project_is_not_restricted() -> None:
+    importer = "packages/io/a.ts"
+    texts = {
+        "package.json": named("@w/root", "ui"),
+        "packages/io/package.json": named("@w/io", "shell"),
+        importer: (
+            'import "../../../up";\nimport "../../..";\nimport "../../src/x";\n'
+        ),
+    }
+    *_, relative = overrides(texts, importer, "src/x.ts")
+    assert scope(relative) == ((importer,), TOOLING)
+    assert FrozenList(path.get("name") for path in paths(relative)) == (
+        "../../src/x",
+    )
+
+
+def test_an_unreadable_manifest_is_refused_naming_its_path() -> None:
+    texts = {"packages/a/package.json": "["}
+    with pytest.raises(InvalidInputError, match=r"^packages/a/package\.json: "):
+        _ = typescript_layers.package_at(manifests(texts), "packages/a")
+
+
+def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
+    return {
+        "no-restricted-globals": [
+            "error",
+            *({"message": IN_BROWSER, "name": name} for name in names),
+        ],
+        "no-restricted-properties": [
+            "error",
+            *(
+                {
+                    "message": IN_BROWSER,
+                    "object": "globalThis",
+                    "property": name,
+                }
+                for name in names
+            ),
+        ],
+    }
+
+
+def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
+    files = ("packages/app/c.tsx", "packages/io/a.ts")
+    placements = typescript_layers.placed(files, manifests(SPLIT)).placements
+    mount = "packages/app/main.tsx"
+    package = {
+        "files": ["packages/app/**"],
+        "excludeFiles": list(TOOLING),
+        "rules": browser_bans("window", "document", "localStorage"),
+    }
+    assert ui_bans(typescript_layers.ui_overrides(placements)) == (package,)
+    assert ui_bans(typescript_layers.ui_overrides(placements, (mount,))) == (
+        package,
+        {
+            "files": [mount],
+            "excludeFiles": list(TOOLING),
+            "rules": browser_bans("window", "localStorage"),
+        },
+    )

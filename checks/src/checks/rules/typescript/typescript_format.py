@@ -76,7 +76,7 @@ def scopes(files: Sequence[File], manifests: Manifests) -> FrozenList[str]:
         return FrozenList()
     try:
         names = FrozenList(
-            load_package_json(manifests.get(path), path=path).get("name")
+            load_package_json(manifests.get(path)).get("name")
             for path in candidates
         )
     except InvalidInputError:
@@ -88,9 +88,7 @@ def scopes(files: Sequence[File], manifests: Manifests) -> FrozenList[str]:
 
 def owner(path: str, scopes: Sequence[str]) -> str:
     return max(
-        (scope for scope in scopes if path.startswith(f"{scope}/")),
-        key=len,
-        default=".",
+        (scope for scope in scopes if path.startswith(f"{scope}/")), default="."
     )
 
 
