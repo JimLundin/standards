@@ -34,7 +34,7 @@ toolchains = ["node"]
 [[part]]
 language = "python"
 path = "."
-checks = ["workflows", "doc-links", "glossary", "mode"]
+checks = ["workflows", "doc-links", "glossary", "mode", "parts"]
 toolchains = ["node"]
 
 # The TypeScript gate on the fixture workspaces, whose npm install needs Node
