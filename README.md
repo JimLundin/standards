@@ -2,7 +2,7 @@
 
 Shared tool configuration and checks that hold Python, Rust and TypeScript projects to one design: a pure **core** of data and pure functions, and a thin imperative **shell** that performs the effects and calls it. `GLOSSARY.md` defines the terms.
 
-A project pins the commit of this repository it uses.
+`PRINCIPLES.md` lists the principles every rule serves, with a table of each language's rules for each, and `COMPROMISES.md` the rules a reviewer applies in part. A project pins the commit of this repository it uses.
 
 ## Install
 
