@@ -6,7 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.comments import named_children, node_text
 from checks.base.exceptions import RECORD_FORMAT, Issue
 from checks.base.values import required
-from checks.rules.rust.rust_syntax import rust_imports
+from checks.rules.repository.use_paths import rust_imports
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

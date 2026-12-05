@@ -55,11 +55,10 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.repository import rust_shell
-from checks.rules.repository.drift import RUST, rust_drift, rust_wanted
-from checks.rules.repository.rust_shell import DECISION_RECORD, DecisionRecord
+from checks.rules.repository.rust_shell import exclusions
 from checks.rules.repository.tool_config import nextest_config
 from checks.rules.rust import cargo_commands, rust_api, rust_core, rust_layers
+from checks.rules.rust import shell as rust_shell
 from checks.rules.rust.attribution import (
     Evidence,
     analysis_findings,
@@ -94,6 +93,7 @@ from checks.rules.rust.clippy import (
     clippy_config,
     rendered,
 )
+from checks.rules.rust.drift import RUST, rust_drift, rust_sources, rust_wanted
 from checks.rules.rust.inputs import Reads, suite_files
 from checks.rules.rust.rust_config import (
     CARGO_CONFIG,
@@ -124,6 +124,7 @@ from checks.rules.rust.rustdoc import (
     RustdocEnvelope,
     RustdocPayload,
 )
+from checks.rules.rust.shell import DECISION_RECORD, DecisionRecord
 from checks.rules.rust.tool_output import (
     clippy_findings,
     compiler_messages,
@@ -174,7 +175,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
 ))
-STANDARD_POLICY = Standard(RUST, rust_drift, rust_wanted)
+STANDARD_POLICY = Standard(RUST, rust_drift, rust_wanted, rust_sources)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -1147,7 +1148,7 @@ def shell_files(context: Context) -> Path:
 
 def shell_exclusions(context: Context) -> FrozenList[str] | None:
     found = shell_files(context)
-    return rust_shell.exclusions(
+    return exclusions(
         optional(
             decode_json,
             logged_text(str(found)) if found.is_file() else None,

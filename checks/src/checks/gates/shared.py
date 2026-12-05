@@ -7,6 +7,7 @@ lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base import comments
 from checks.base.exceptions import (
     EXCEPTIONS,
     ExceptionDocument,
@@ -42,6 +43,7 @@ from checks.runtime.git import (
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
+lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
@@ -169,11 +171,20 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
     return told(context, check, found)
 
 
+def no_source_issues(
+    _snapshot: Configured, _sources: Mapping[str, Source]
+) -> Iterator[Issue]:
+    yield from ()
+
+
 @dataclass(frozen=True, slots=True)
 class Standard:
     configuration: Configuration
     drift: Callable[[Configured], Iterator[Issue]]
     wanted: Callable[[Configured], FrozenList[Wanted]]
+    sourced: Callable[[Configured, Mapping[str, Source]], Iterator[Issue]] = (
+        no_source_issues
+    )
 
 
 def standard_wanted(
@@ -188,7 +199,10 @@ def standard_run(
 ) -> Outcome:
     snapshot = policy.snapshot_of(asked, found, held)
     drifted = FrozenList(standard.drift(snapshot))
-    return policy.run(asked, found, held, drifted)
+    parsed = comments.sources(asked.language, snapshot.project)
+    sourced = FrozenList(standard.sourced(snapshot, parsed))
+    judged = policy.Judged(drifted, parsed, sourced)
+    return policy.run(asked, found, held, judged)
 
 
 def policy_outcome(

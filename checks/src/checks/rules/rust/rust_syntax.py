@@ -3,63 +3,15 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.comments import named_children, node_text
+from checks.base.comments import named_children
 from checks.base.exceptions import RECORD_FORMAT, Issue
+from checks.rules.repository.use_paths import path_of, rust_imports
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.base.comments import Source, SyntaxNode
     from checks.rules.rust.clippy import ClippyBan
-
-
-def path_of(node: SyntaxNode) -> str:
-    name = node.child_by_field_name("name")
-    path = node.child_by_field_name("path")
-    if name is not None:
-        prefix = f"{path_of(path)}::" if path is not None else ""
-        return f"{prefix}{path_of(name)}"
-    return node_text(node).removeprefix("r#")
-
-
-def use_entries(
-    node: SyntaxNode, prefix: str = ""
-) -> Iterator[tuple[str, str]]:
-    path = node.child_by_field_name("path")
-    match node.type:
-        case "use_list":
-            for child in node.named_children:
-                yield from use_entries(child, prefix)
-        case "scoped_use_list":
-            group = node.child_by_field_name("list")
-            scope = f"{path_of(path)}::" if path is not None else ""
-            if group is not None:
-                yield from use_entries(group, f"{prefix}{scope}")
-        case "use_wildcard":
-            child = next(iter(node.named_children), None)
-            imported = (
-                f"{prefix}{path_of(child)}"
-                if child is not None
-                else prefix.removesuffix("::")
-            )
-            yield "*", imported
-        case _:
-            alias = node.child_by_field_name("alias")
-            target = path_of(node if alias is None or path is None else path)
-            imported = (
-                prefix.removesuffix("::")
-                if target == "self"
-                else f"{prefix}{target}"
-            )
-            _, _, member = imported.rpartition("::")
-            name = path_of(alias) if alias is not None else member
-            yield name, imported
-
-
-def rust_imports(node: SyntaxNode) -> Iterator[tuple[str, str]]:
-    argument = node.child_by_field_name("argument")
-    if argument is not None:
-        yield from use_entries(argument)
 
 
 def use_references(node: SyntaxNode, line: int) -> Iterator[tuple[int, str]]:

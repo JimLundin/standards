@@ -17,12 +17,11 @@ from checks.rules.python.drift import (
 from checks.rules.repository.drift import (
     Snapshot,
     printed,
-    rust_drift,
-    rust_wanted,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
 )
+from checks.rules.rust.drift import rust_drift, rust_wanted
 from tests.helpers import assert_each_names_the_fix
 from tests.texts import proptest_cases, staged
 
