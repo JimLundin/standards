@@ -1,5 +1,5 @@
 import ast
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -141,9 +141,7 @@ def test_regex_annotation_of_nothing() -> None:
         ("owner.field", ()),
     ],
 )
-def test_bound_targets(
-    text: str, expected: tuple[tuple[str, str], ...]
-) -> None:
+def test_bound_targets(text: str, expected: Sequence[tuple[str, str]]) -> None:
     assert FrozenList(bound_targets(expression(text), "value")) == expected
 
 
@@ -194,7 +192,7 @@ def test_assigned_value(text: str, expected: str) -> None:
         ("value + 1", ()),
     ],
 )
-def test_assignments(text: str, expected: tuple[tuple[str, str], ...]) -> None:
+def test_assignments(text: str, expected: Sequence[tuple[str, str]]) -> None:
     assert bound(text) == expected
 
 
@@ -299,7 +297,7 @@ def test_imported_type_application(
         ("value + 1", ()),
     ],
 )
-def test_type_contexts(text: str, expected: tuple[str, ...]) -> None:
+def test_type_contexts(text: str, expected: Sequence[str]) -> None:
     assert contexts(text) == expected
 
 
