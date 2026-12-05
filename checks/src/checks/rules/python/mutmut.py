@@ -14,7 +14,6 @@ from checks.rules.python.python_source import (
     stale_line,
 )
 
-
 KILLED = "killed"
 
 

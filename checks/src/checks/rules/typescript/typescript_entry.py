@@ -75,7 +75,10 @@ def react(package: Package, items: Sequence[Entry]) -> FrozenList[Finding]:
         ))
     return beyond(items, folder, CREATE_ROOT) + FrozenList(
         Finding(
-            ENTRY, "render RegistryProvider around the app", item.path, item.line
+            ENTRY,
+            "render RegistryProvider around the app",
+            item.path,
+            item.line,
         )
         for item in items
         if not item.provider
@@ -113,7 +116,9 @@ def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
                     )
     mains = sum(item.entry == RUN_MAIN for item in items)
     roots = sum(item.entry == CREATE_ROOT for item in items)
-    return reported(issues, passing=f"{mains} {RUN_MAIN}, {roots} {CREATE_ROOT}")
+    return reported(
+        issues, passing=f"{mains} {RUN_MAIN}, {roots} {CREATE_ROOT}"
+    )
 
 
 def mounts(items: Sequence[Entry]) -> FrozenList[str]:

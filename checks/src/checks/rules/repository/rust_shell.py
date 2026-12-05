@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import SHELL, Exceptions
+from checks.base.exceptions import SHELL, Exceptions, Issue
 from checks.base.schema import (
     InvalidInputError,
     Malformed,
@@ -14,7 +14,6 @@ from checks.base.schema import (
     Wanted,
     accepted,
 )
-from checks.base.exceptions import Issue
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches

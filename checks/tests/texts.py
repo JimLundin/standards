@@ -29,7 +29,6 @@ from checks.rules.rust import (
     rust_test_evidence,
 )
 from checks.rules.rust import tool_output as rust_output
-from checks.rules.rust.attribution import Evidence
 from checks.rules.rust.cargo import (
     Artifact,
     CargoMetadata,
@@ -69,6 +68,7 @@ from checks.rules.typescript.typescript_stale import (
 )
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
+from checks.runtime.markup import decode_xml
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
@@ -362,10 +362,10 @@ def cargo_records(
 
 
 def flaky_run(
-    log: str, listings: Mapping[str, str], exceptions: Exceptions
+    report: str, listings: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return rust_test_evidence.flaky_run(
-        log,
+        decode_xml(report),
         FrozenOrderedDict(
             (glob, decode_json(text, NextestList))
             for glob, text in listings.items()
@@ -420,10 +420,6 @@ def stale_knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
         FrozenList(decode_json(report, KnipReport) for report in reports),
         exceptions,
     )
-
-
-def evidence(log: str, artifacts: str = "") -> Evidence:
-    return Evidence(log, artifacts, cargo_known(artifacts))
 
 
 def core_run(

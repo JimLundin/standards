@@ -79,6 +79,5 @@ def reported(
         FrozenList((*map(shown, found), *map(issue_line, stale))), passing
     )
     return replace(
-        outcome,
-        findings=FrozenList((*found, *map(stale_finding, stale))),
+        outcome, findings=FrozenList((*found, *map(stale_finding, stale)))
     )

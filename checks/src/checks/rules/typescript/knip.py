@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -405,7 +405,7 @@ def run(
 class KnipHint(TypedDict):
     type: str
     identifier: str
-    workspace: str | None
+    workspace: NotRequired[str]
 
 
 def ignored_hints(
@@ -422,14 +422,15 @@ def ignored_hints(
     )
 
 
-def stale(hints: Sequence[KnipHint] | Malformed, exceptions: Exceptions) -> Outcome:
+def stale(
+    hints: Sequence[KnipHint] | Malformed, exceptions: Exceptions
+) -> Outcome:
     found = ignored_hints(hints)
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(
             f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
-            f"unused name `{name}` matches no finding; fix: remove it from"
-            " `names`",
+            f"unused name `{name}` matches no finding; fix: remove it from `names`",
             entry=paths.get(workspace, workspace),
         )
         for name, workspace in dict.fromkeys(

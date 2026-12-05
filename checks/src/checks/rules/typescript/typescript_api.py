@@ -23,7 +23,10 @@ def finding(item: Reached | Failure) -> Reported:
     match item:
         case Reached():
             return Reported(
-                API, f"`{item.export}` {item.api}{ONLY_DATA}", item.path, item.line
+                API,
+                f"`{item.export}` {item.api}{ONLY_DATA}",
+                item.path,
+                item.line,
             )
         case Failure():
             return Reported(API, f"cannot be judged: {item.error}", item.path)

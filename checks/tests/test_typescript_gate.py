@@ -329,8 +329,9 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
     (call,) = calls(tools)
     standard = (STANDARDS / "typescript/.oxfmtrc.json").as_posix()
-    assert f" --list-different --no-error-on-unmatched-pattern --config={standard} " in (
-        f"{call} "
+    assert (
+        f" --list-different --no-error-on-unmatched-pattern --config={standard} "
+        in (f"{call} ")
     )
     checked = call.split()
     assert "packages/a/src/x.ts" in checked

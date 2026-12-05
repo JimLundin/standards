@@ -247,14 +247,20 @@ def test_filter_mutmut_drops_excepted_modules() -> None:
         f"mutants/{path}.meta": json.dumps({"exit_code_by_key": {key: 0}})
         for path, key in zip(
             paths,
-            ("app.shell.x__mutmut_1", "app.cli.y__mutmut_2", "app.core.z__mutmut_3"),
+            (
+                "app.shell.x__mutmut_1",
+                "app.cli.y__mutmut_2",
+                "app.core.z__mutmut_3",
+            ),
             strict=True,
         )
     }
     outcome = filter_mutmut(mutmut_run("", metadata), paths, excepted(texts))
     assert lines(outcome) == ("app.core.z__mutmut_3: survived",)
     assert outcome.findings == (
-        Reported("mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"),
+        Reported(
+            "mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"
+        ),
     )
 
 
@@ -622,7 +628,7 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
             entry(path, "mutation")
             + entry("pkg/*.py", "mutation")
             + entry("pkg/skipped.py", "mutation")
-        ),
+        )
     }
     paths = (path, "pkg/skipped.py")
 
@@ -751,5 +757,3 @@ def test_a_modules_mutants_are_named_by_its_dotted_path(
 ) -> None:
     assert mutant_names(module) == (f"{name}_", f"{name}\u01c1")
     assert mutant_patterns((module,)) == (f"{name}_*", f"{name}\u01c1*")
-
-

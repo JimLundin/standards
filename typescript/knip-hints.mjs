@@ -1,14 +1,15 @@
-const named = (identifier) =>
-  identifier instanceof RegExp ? identifier.source : String(identifier);
+const named = (identifier) => (typeof identifier === "string" ? identifier : identifier.source);
 
-export default ({ configurationHints, write }) => {
+const knipHints = ({ configurationHints, write }) => {
   write(
     JSON.stringify(
-      configurationHints.map(({ type, identifier, workspaceName, configKey }) => ({
-        type,
+      configurationHints.map(({ configKey, identifier, type, workspaceName }) => ({
         identifier: named(identifier),
-        workspace: configKey ?? workspaceName ?? null,
+        type,
+        workspace: configKey ?? workspaceName,
       })),
     ),
   );
 };
+
+export default knipHints;

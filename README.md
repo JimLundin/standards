@@ -30,6 +30,17 @@ Each unit is a check over a scope: the project, one package, or for Python mutat
 
 `--checks` runs only the named checks of the tier, and every suite; `--checks=` with no names runs the suites alone. `--suite` and `--suites` run only those suites. `--duplication-base=REV` runs duplication at any tier and fails only on clones absent from that commit, which must be fetched first.
 
+### Reading tool output
+
+A unit's findings come from what its tool writes for programs: JSON (ruff, basedpyright, oxlint, knip, cargo's `--message-format=json`, rustdoc, cargo-mutants, Stryker), JUnit (pytest, nextest), mutmut's `mutants/*.meta` files, and lists of paths one a line (`oxfmt --list-different`, `oxlint --debug=files`, `tsgo --listFilesOnly`). Knip prints its configuration hints only as text, so `typescript/knip-hints.mjs` is a knip reporter that writes them as JSON. The standards' own rules return their findings as records and write their log lines from the same values.
+
+Four parsers of human text stay, because their tools give the fact nowhere else:
+
+- `rules/typescript/tool_output.py`, `COMPILED`: tsgo's `error TS…` lines, since tsgo has no machine-readable diagnostics.
+- `rules/typescript/typescript_stale.py`, `RULE` and `IMPORT`: oxlint's JSON `code` joins the plugin and rule as `plugin(rule)`, and a restricted import names its module only in the `message`.
+- `rules/rust/rust_core.py`, `QUOTED`: clippy's `disallowed_types` names the type only in the message of its JSON diagnostic.
+- `rules/python/mutmut.py`: mutmut reports a file it can't parse only as an `Unsupported syntax in <path>` warning in its log, so that file's exceptions are left undecided.
+
 ## Recorded passes
 
 A unit's key hashes the check, the standards, the toolchain, its tool pins and the files it reads. A pass is recorded as a git note on `refs/notes/checks`, and a unit whose key has a pass reports `recorded` without running. `--no-cache` runs every unit and still records its passes.

@@ -162,6 +162,8 @@ def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
 
 
 def hint(name: str, workspace: str | None, key: str) -> knip.KnipHint:
+    if workspace is None:
+        return {"type": key, "identifier": name}
     return {"type": key, "identifier": name, "workspace": workspace}
 
 
@@ -198,14 +200,18 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
     assert outcome.findings == (
         Finding(
             "stale-exception",
-            "(packages/web/package.json) unused name `cargo` matches no"
-            " finding; fix: remove it from `names`",
+            (
+                "(packages/web/package.json) unused name `cargo` matches no"
+                " finding; fix: remove it from `names`"
+            ),
             "exceptions.toml",
         ),
         Finding(
             "stale-exception",
-            "(package.json) unused name `pnpm` matches no finding; fix:"
-            " remove it from `names`",
+            (
+                "(package.json) unused name `pnpm` matches no finding; fix:"
+                " remove it from `names`"
+            ),
             "exceptions.toml",
         ),
     )

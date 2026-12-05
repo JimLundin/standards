@@ -577,7 +577,9 @@ def test_mutation_reports_the_mutants_that_survived(
         "failed",
         findings=FrozenList((
             Finding(
-                "mutation", "app.core.x_f__mutmut_1: survived", "src/app/core.py"
+                "mutation",
+                "app.core.x_f__mutmut_1: survived",
+                "src/app/core.py",
             ),
         )),
     )
@@ -665,8 +667,10 @@ def test_the_shell_units_judge_the_decisions_outside_the_core(
         findings=FrozenList((
             Finding(
                 "stale-exception",
-                "(src/app/shell/cli.py, shell) matches no finding; fix:"
-                " remove the entry",
+                (
+                    "(src/app/shell/cli.py, shell) matches no finding; fix:"
+                    " remove the entry"
+                ),
                 "exceptions.toml",
             ),
         )),
