@@ -241,8 +241,8 @@ reason = "external-caller: project tools outside this package import closure as 
 [[exception]]
 path = "src/checks/rules/repository/run_steps.py"
 rule = "unused"
-names = ["StepFile.jobs"]
-reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"
+names = ["StepFile.jobs", "Runs.using"]
+reason = "external-caller: the typed decoder reads jobs and a composite action's runs.using by their YAML keys from a workflow or an action"
 
 [[exception]]
 path = "src/checks/gates/python.py"

@@ -10,6 +10,7 @@ from checks.rules.repository.run_steps import (
     StepFile,
     findings,
 )
+from checks.runtime.decoder import decode_yaml
 from tests.helpers import assert_lines_name_the_fix, entry, load
 from tests.texts import workflows_run as run
 
@@ -127,6 +128,12 @@ def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
     ) == ("a.yml: the defaults of job `build` uses `shell: python`",)
     action = {"action.yml": "runs:\n  using: composite\n"}
     assert run("", load(None), action).lines == ("All checks passed",)
+
+
+def test_a_composite_action_without_steps_keeps_its_runner() -> None:
+    action = decode_yaml("runs:\n  using: composite\n", StepFile)
+    assert action == StepFile(runs=Runs(using="composite"))
+    assert not findings("action.yml", StepFile(runs=Runs(using="composite")))
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
