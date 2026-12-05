@@ -15,8 +15,8 @@ from checks.base.exceptions import (
     oxlint_rule,
 )
 from checks.base.schema import JsonValue, Malformed, valid
-from checks.base.stale import Finding, stale_issues
-from checks.base.values import Outcome, normalized, summarized
+from checks.base.stale import Finding, reported, stale_issues
+from checks.base.values import Outcome, normalized
 from checks.rules.typescript.typescript_layers import (
     CORE,
     IMPORT_RULE,
@@ -45,9 +45,7 @@ class LintReport:
 def result(issues: Sequence[Issue]) -> Outcome:
     if not issues:
         return Outcome()
-    return summarized(
-        FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
-    )
+    return reported((), issues)
 
 
 def lint_findings(

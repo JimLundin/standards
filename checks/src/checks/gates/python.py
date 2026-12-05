@@ -45,7 +45,6 @@ from checks.rules.python.mutmut import (
     MutmutRun,
     judge_mutmut,
     module_findings,
-    module_results,
     mutant_metadata,
     mutant_patterns,
     mutmut_outcome,
@@ -444,7 +443,6 @@ def survived(
     context: Context, modules: Sequence[str], log: Path
 ) -> MutmutJudgement:
     ran = MutmutRun(
-        module_results(logged_text(context, "mutmut-results"), modules),
         read(context.project, log.as_posix()) or "",
         FrozenOrderedDict(
             (path, decode_json(text, MutmutMetadata))
@@ -517,15 +515,6 @@ def mutated(
     if NOTHING_MATCHES in told_run:
         return Verdict("passed")
     succeeded(status, FAILED)
-    succeeded(
-        into(
-            context,
-            "mutation",
-            "mutmut-results",
-            (*UV_RUN, "mutmut", "results"),
-        ),
-        FAILED,
-    )
     mutable = FrozenList(path for path in modules if path not in shell)
     try:
         judged = survived(context, mutable, run_log)

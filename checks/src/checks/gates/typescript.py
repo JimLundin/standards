@@ -1,6 +1,5 @@
 import os
 import platform
-import re
 import sys
 import tempfile
 from dataclasses import dataclass, field, replace
@@ -93,7 +92,7 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
-from checks.rules.typescript.knip import KNIP_FIELDS, KnipFields
+from checks.rules.typescript.knip import KNIP_FIELDS, KnipFields, KnipHint
 from checks.rules.typescript.reports import StrykerReport, VitestReport
 from checks.rules.typescript.source_candidate import standalone
 from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
@@ -224,7 +223,6 @@ MEASURES: FrozenOrderedDict[
     "shell-share": rust_shell.typescript_share_run,
 })
 ENTRY = "entry"
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STRYKER_CONFIGS = FrozenList(
     f"{prefix}.{kind}.{extension}"
     for prefix in ("stryker", ".stryker")
@@ -234,6 +232,8 @@ STRYKER_CONFIGS = FrozenList(
 STRYKER_FALLBACK = f"{knip.CACHE}/stryker-fallback.json"
 STRYKER_CORE = "node_modules/@stryker-mutator/core"
 STRYKER_SCOPE = "stryker-scope.config.mjs"
+KNIP_HINTS = "knip-hints.mjs"
+HINTS_SUFFIX = ".hints.json"
 STRYKER_TOOLS = FrozenList(("STRYKER", "VITEST", "EFFECT"))
 NO_STRYKER = Verdict(
     "skipped",
@@ -597,7 +597,7 @@ def formatted(
         (
             "node",
             (tools / "node_modules/oxfmt/bin/oxfmt").as_posix(),
-            "--check",
+            "--list-different",
             "--no-error-on-unmatched-pattern",
             *config,
             *paths,
@@ -1231,18 +1231,15 @@ def combined(
     if skipped is not None:
         return skipped
     outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
-    lines = FrozenList(line for part in outcomes for line in part.lines)
-    stale = tool_output.stale_findings(lines)
     joined = told(
         context,
         check,
         Outcome(
-            lines,
-            max((int(bool(stale)), *(part.status for part in outcomes))),
+            FrozenList(line for part in outcomes for line in part.lines),
+            max((0, *(part.status for part in outcomes))),
             findings=FrozenList(
                 finding for part in outcomes for finding in part.findings
-            )
-            + stale,
+            ),
         ),
     )
     failed = next(iter(verdicts), None)
@@ -1312,6 +1309,9 @@ class Knip:
         report.unlink(missing_ok=True)
         printed = report.with_suffix(".txt")
         printed.unlink(missing_ok=True)
+        hints = report.with_suffix(HINTS_SUFFIX)
+        hints.unlink(missing_ok=True)
+        reporter = (standard_folder(self.context) / KNIP_HINTS).as_posix()
         status = started(
             appended(
                 (
@@ -1323,6 +1323,10 @@ class Knip:
                     "json",
                     "--output-file",
                     f"json={report.as_posix()}",
+                    "--reporter",
+                    reporter,
+                    "--output-file",
+                    f"{reporter}={hints.as_posix()}",
                     "--config",
                     config,
                 ),
@@ -1393,8 +1397,8 @@ def unused_tests(context: Context, _: Sequence[str]) -> Verdict:
     tools = settled(prepared_tools(context, "unused-tests"))
     run = Knip(context, tools, "unused-tests")
     found = settled(run.reported("knip-tests", "tests", ()))
-    printed = Path(context.logs, "knip-tests.txt").read_bytes()
-    hints = ANSI.sub("", printed.decode(errors="replace"))
+    hints = Path(context.logs, f"knip-tests{HINTS_SUFFIX}").as_posix()
+    root = context.project
     return combined(
         context,
         "unused-tests",
@@ -1403,7 +1407,10 @@ def unused_tests(context: Context, _: Sequence[str]) -> Verdict:
             applied(
                 context,
                 "unused-tests",
-                lambda: knip.stale(hints, exceptions_at(context.project)),
+                lambda: knip.stale(
+                    decode_json(read_or_empty(root, hints), list[KnipHint]),
+                    exceptions_at(root),
+                ),
             ),
             run.audited(),
         ),
@@ -1449,15 +1456,7 @@ def judged(check: str, context: Context, _: Sequence[str]) -> Verdict:
         )
     )
     unchanged(context, check, drift=moved(context, since))
-    return combined(
-        context,
-        check,
-        (
-            replace(
-                found, findings=tool_output.measure_findings(check, found.lines)
-            ),
-        ),
-    )
+    return combined(context, check, (found,))
 
 
 def measure_units(context: Context) -> FrozenList[Unit]:

@@ -1,8 +1,10 @@
 import json
+from dataclasses import replace
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.stale import shown
 from checks.base.values import Outcome
 from checks.rules.typescript.typescript_entry import mounts
 from checks.rules.typescript.typescript_layers import Layer
@@ -59,7 +61,10 @@ FUNCTION = json.dumps({
 
 
 def entered(*lines: str, packages: Mapping[str, str] = PACKAGES) -> Outcome:
-    return entry_run("\n".join(lines), packages)
+    outcome = entry_run("\n".join(lines), packages)
+    assert all(finding.rule == "entry" for finding in outcome.findings)
+    assert FrozenList(map(shown, outcome.findings)) == outcome.lines[:-1]
+    return replace(outcome, findings=FrozenList())
 
 
 def test_one_run_main_and_one_provider_wrapped_root_per_ui_package_pass() -> (

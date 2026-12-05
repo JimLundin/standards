@@ -1,6 +1,11 @@
 import pytest
 
-from checks.rules.python.mutmut import mutant_names, mutant_result
+from checks.rules.python.mutmut import (
+    MutmutResult,
+    mutant_names,
+    mutmut_results,
+    status_of,
+)
 
 KEY = "app.core.x_f__mutmut_1"
 
@@ -9,35 +14,39 @@ KEY = "app.core.x_f__mutmut_1"
     "status", ["not checked", "check was interrupted by user", "skipped"]
 )
 def test_an_unfinished_mutant_is_incomplete(status: str) -> None:
-    assert mutant_result(f"    {KEY}: {status}", {}).incomplete
+    assert MutmutResult(KEY, status, "app/core.py").incomplete()
 
 
 @pytest.mark.parametrize("status", ["survived", "no tests", "timeout"])
 def test_a_finished_mutant_is_complete(status: str) -> None:
-    assert not mutant_result(f"    {KEY}: {status}", {}).incomplete
+    assert not MutmutResult(KEY, status, "app/core.py").incomplete()
+
+
+def test_a_mutant_reads_as_its_key_and_status() -> None:
+    assert MutmutResult(KEY, "survived", "a.py").text() == f"{KEY}: survived"
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        (0, "survived"),
+        (1, "killed"),
+        (3, "killed"),
+        (None, "not checked"),
+        (34, "skipped"),
+        (-9, "segfault"),
+        (99, "suspicious"),
+    ],
+)
+def test_an_exit_code_names_its_status(code: int | None, status: str) -> None:
+    assert status_of(code) == status
 
 
 def test_a_mutant_belongs_to_the_file_its_metadata_names() -> None:
-    result = mutant_result(f"{KEY}: survived", {KEY: "lib/app/core.py"})
-    assert result.file == "lib/app/core.py"
-    assert result.paths == ("lib/app/core.py",)
-
-
-def test_a_mutant_without_metadata_belongs_to_its_module_files() -> None:
-    result = mutant_result(f"{KEY}: survived", {})
-    assert result.file is None
-    assert result.paths == (
-        "src/app/core.py",
-        "src/app/core/__init__.py",
-        "app/core.py",
-        "app/core/__init__.py",
+    metadata = {"lib/app/core.py": {KEY: 0, "app.core.x_g__mutmut_1": 1}}
+    assert mutmut_results(metadata) == (
+        MutmutResult(KEY, "survived", "lib/app/core.py"),
     )
-
-
-def test_a_status_ends_at_the_first_separator() -> None:
-    result = mutant_result(f"{KEY}: skipped: odd", {KEY: "app/core.py"})
-    assert result.file == "app/core.py"
-    assert not result.incomplete
 
 
 def test_a_dotted_directory_stays_in_the_mutant_name() -> None:

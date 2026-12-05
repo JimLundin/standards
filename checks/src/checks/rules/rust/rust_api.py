@@ -6,8 +6,9 @@ from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import API, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_issues
-from checks.base.values import Outcome, posix, summarized
+from checks.base.stale import reported, stale_issues
+from checks.base.values import Finding as Reported
+from checks.base.values import Outcome, posix
 from checks.rules.rust.cargo import CargoMetadata, is_library
 from checks.rules.rust.rustdoc import (
     Crate,
@@ -57,6 +58,9 @@ class Finding:
     line: int
     message: str = ""
     rule: str = ""
+
+    def reported(self, check: str) -> Reported:
+        return Reported(self.rule or check, self.message, self.path, self.line)
 
 
 def problems(item: Item, crate: Crate) -> Iterator[str]:
@@ -144,13 +148,13 @@ def run(
         and all(isinstance(crate, Crate) for crate in crates)
         else FrozenList()
     )
-    return summarized(
+    return reported(
         FrozenList(
-            f"{finding.path}:{finding.line}: {finding.message}"
+            finding.reported(API)
             for finding in sorted(
                 findings, key=lambda f: (f.path, f.line, f.message)
             )
             if not exceptions.covers(finding.rule, finding.path)
-        )
-        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
+        ),
+        stale,
     )

@@ -840,8 +840,10 @@ def test_shell_credits_the_packages_without_findings(
 ) -> None:
     monkeypatch.setenv("DECISIONS", "3")
     given = context(decider)
-    assert ran(given, "shell", ("core", "app")) == Verdict(
-        "failed", passed=FrozenList(("core",))
+    verdict = ran(given, "shell", ("core", "app"))
+    assert (verdict.status, verdict.passed) == ("failed", ("core",))
+    assert tuple(finding.path for finding in verdict.findings) == (
+        "app/src/main.rs",
     )
     assert "app/src/main.rs:1: the shell function `main` makes 3" in log(
         given, "shell"
@@ -1097,19 +1099,6 @@ def test_nextest_runs_the_selected_packages_with_the_standard_config(
     assert step(given, FrozenList(("core",))) == NO_CARGO
 
 
-def ran_log(failing: str, *, finished: bool = True) -> str:
-    return "".join((
-        "    Starting 3 tests across 2 binaries\n",
-        "        PASS [   0.004s] core tests::good\n",
-        f"        FAIL [   0.005s] {failing} tests::bad\n",
-        *(
-            ("     Summary [   0.006s] 3 tests run: 1 passed, 2 failed\n",)
-            if finished
-            else ()
-        ),
-    ))
-
-
 def test_nextest_findings_come_from_its_junit_report(
     nextest: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1141,16 +1130,13 @@ def test_nextest_findings_come_from_its_junit_report(
                 "nextest:failure", "app::bin/app tests::slow: test timeout"
             ),
         )),
+        passed=FrozenList(("core",)),
     )
-    for failing, finished, passed in (
-        ("app::bin/app", True, ("core",)),
-        ("other", True, ()),
-        ("app::bin/app", False, ()),
-    ):
-        Path(given.logs, "test.log").unlink()
-        monkeypatch.setenv("NEXTEST_LOG", ran_log(failing, finished=finished))
-        assert ran(given, "test", ("core", "app")).passed == passed
-    monkeypatch.delenv("NEXTEST_LOG")
+    monkeypatch.setenv(
+        "JUNIT",
+        junit(core=(case("tests::good"),), other=(case("t", "failure", "no"),)),
+    )
+    assert ran(given, "test", ("core", "app")).passed == ()
     monkeypatch.delenv("JUNIT")
     assert ran(given, "test", ("core",)) == Verdict("failed")
     monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
@@ -1203,7 +1189,7 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
     assert ran(given, "test", ("core",)).status == "flaky"
     monkeypatch.delenv("JUNIT")
     monkeypatch.setenv("NEXTEST_LOG", f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n")
-    assert ran(given, "test", ("core",)) == Verdict("flaky")
+    assert ran(given, "test", ("core",)).status == "failed"
 
 
 def test_a_flaky_exception_no_test_needed_fails_the_tests(

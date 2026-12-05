@@ -43,7 +43,11 @@ case "$*" in
 *knip.js*)
 	for argument; do
 		case $previous in
-		--output-file) report=${argument#json=} ;;
+		--output-file)
+			case $argument in
+			json=*) report=${argument#json=} ;;
+			*knip-hints.mjs=*) hints=${argument#*knip-hints.mjs=} ;;
+			esac ;;
 		--config) config=${argument##*/} ;;
 		esac
 		previous=$argument
@@ -54,6 +58,7 @@ case "$*" in
 	knip-tests.json) printf '%s' "$KNIP_TESTS" >"$report" ;;
 	*) printf '%s' "$KNIP_AUDIT" >"$report" ;;
 	esac
+	printf '%s' "${KNIP_HINTS:-[]}" >"$hints"
 	printf '%s' "$KNIP_TEXT"
 	exit "${KNIP_STATUS:-0}" ;;
 *--version*) echo v0.0.0 ;;
@@ -105,13 +110,7 @@ WORKSPACE = FrozenOrderedDict({
     "package-lock.json": "{}\n",
     "README.md": "# Read me\n",
 })
-UNFORMATTED = """\
-Checking formatting...
-
-packages/a/src/x.ts (0ms)
-
-Format issues found in above 1 files. Run without `--check` to fix.
-"""
+UNFORMATTED = "packages/a/src/x.ts\n"
 COMPILED = """\
 src/y.ts(3,7): warning TS377136: `effect/Path#Path` is an unstable API.
 src/y.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
@@ -160,11 +159,11 @@ UNUSED_FINDINGS = FrozenList((
     Finding("knip/binaries", "unlisted binary `wasm-pack`", "package.json"),
     Finding("knip/files", "unused file `src/dead.ts`", "src/dead.ts"),
 ))
-HINTS = """\
-Configuration hints (2)
-cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreBinaries
-cargo  Remove from node_modules/.cache/standards/knip-tests.json → (root) → ignoreDependencies
-"""
+HINTS_REPORTER = (STANDARDS / "typescript/knip-hints.mjs").as_posix()
+HINTS = json.dumps([
+    {"type": "ignoreBinaries", "identifier": "cargo", "workspace": "."},
+    {"type": "ignoreDependencies", "identifier": "cargo", "workspace": "."},
+])
 MEASURE = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
@@ -330,8 +329,9 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
     (call,) = calls(tools)
     standard = (STANDARDS / "typescript/.oxfmtrc.json").as_posix()
-    assert f" --check --no-error-on-unmatched-pattern --config={standard} " in (
-        f"{call} "
+    assert (
+        f" --list-different --no-error-on-unmatched-pattern --config={standard} "
+        in (f"{call} ")
     )
     checked = call.split()
     assert "packages/a/src/x.ts" in checked
@@ -340,7 +340,7 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     assert "src/y.ts" not in checked
     assert "package-lock.json" not in checked
     log = Path(tools.parent / "logs/format.log").read_text(encoding="utf-8")
-    assert "packages/a/src/x.ts (0ms)" in log
+    assert "packages/a/src/x.ts" in log
 
 
 def test_format_keeps_a_project_config_and_checks_every_file(
@@ -732,6 +732,10 @@ def test_unused_reports_the_issues_in_knip_json(
         "json",
         "--output-file",
         f"json={report}",
+        "--reporter",
+        HINTS_REPORTER,
+        "--output-file",
+        f"{HINTS_REPORTER}={report.removesuffix('.json')}.hints.json",
         "--config",
         "node_modules/.cache/standards/knip.json",
     )
@@ -813,9 +817,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
         },
     )
     monkeypatch.setenv("KNIP_TESTS", KNIP_REPORT)
-    monkeypatch.setenv(
-        "KNIP_TEXT", HINTS.replace("cargo", "\x1b[1mcargo\x1b[22m")
-    )
+    monkeypatch.setenv("KNIP_HINTS", HINTS)
     monkeypatch.setenv("KNIP_STATUS", "1")
     verdict = ran(context(tools), "unused-tests", FrozenList())
     stale = Finding(
@@ -873,6 +875,10 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
         "json",
         "--output-file",
         f"json={logs}/knip-audit.json",
+        "--reporter",
+        HINTS_REPORTER,
+        "--output-file",
+        f"{HINTS_REPORTER}={logs}/knip-audit.hints.json",
         "--config",
         "node_modules/.cache/standards/knip-audit.json",
     )
@@ -884,6 +890,10 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
         "json",
         "--output-file",
         f"json={logs}/knip-tests-audit.json",
+        "--reporter",
+        HINTS_REPORTER,
+        "--output-file",
+        f"{HINTS_REPORTER}={logs}/knip-tests-audit.hints.json",
         "--config",
         "node_modules/.cache/standards/knip-tests-audit.json",
     )
@@ -905,7 +915,7 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
             + 'names = ["cargo"]\n',
         },
     )
-    monkeypatch.setenv("KNIP_TEXT", HINTS)
+    monkeypatch.setenv("KNIP_HINTS", HINTS)
     verdict = ran(context(tools), "unused-tests", FrozenList())
     assert verdict.status == "failed"
     (finding,) = verdict.findings

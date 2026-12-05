@@ -4,13 +4,9 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.exceptions import EXCEPTIONS
 from checks.base.schema import Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
 
-UNFORMATTED = re.compile(r"(?P<path>\S.*) \(\d[^)]*\)")
-LOCATED = re.compile(r"(?P<path>[^\s:].*?)(?::(?P<line>\d+))?: (?P<message>.+)")
-STALE = re.compile(r"exceptions\.toml \((?P<entry>.+?)\): (?P<message>.*)")
 COMPILED = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
@@ -78,15 +74,15 @@ def line_number(found: re.Match[str]) -> int | None:
     return int(found["line"]) if found["line"] else None
 
 
-def unformatted(lines: Sequence[str]) -> FrozenList[Finding]:
+def unformatted(paths: Sequence[str]) -> FrozenList[Finding]:
     return FrozenList(
         Finding(
             "oxfmt",
             "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            found["path"],
+            normalized(path),
         )
-        for line in lines
-        if (found := UNFORMATTED.fullmatch(line))
+        for path in paths
+        if path
     )
 
 
@@ -97,26 +93,6 @@ def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
         )
         for line in lines
         if (found := COMPILED.fullmatch(line))
-    )
-
-
-def stale_findings(lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(
-            "stale-exception",
-            f"({found['entry']}) {found['message']}",
-            EXCEPTIONS,
-        )
-        for line in lines
-        if (found := STALE.fullmatch(line))
-    )
-
-
-def measure_findings(check: str, lines: Sequence[str]) -> FrozenList[Finding]:
-    return FrozenList(
-        Finding(check, found["message"], found["path"], line_number(found))
-        for line in lines
-        if not STALE.fullmatch(line) and (found := LOCATED.fullmatch(line))
     )
 
 

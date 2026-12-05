@@ -1,4 +1,3 @@
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
@@ -11,21 +10,15 @@ from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import stale_issues
 from checks.base.values import Finding, Outcome, matches, posix, summarized
-from checks.rules.rust.attribution import ANSI
+lazy from checks.base.markup import XmlElement
 
-NEXTTEST_STATUS = re.compile(
-    r"""
-    ^[ ]*
-    (?:
-        (?P<retry>TRY[ ][0-9]+[ ])?(?:PASS|LEAK)
-        | (?P<flaky>FLAKY[ ][0-9]+/[0-9]+)
-    )
-    [ ]+ \[[^]]*\] [ ]+
-    (?:\( [ ]* [0-9]+/[0-9]+ \) [ ]+)?
-    (?P<binary>\S+) [ ] (?P<test>.+)$
-    """,
-    re.MULTILINE | re.VERBOSE,
-)
+UNFINISHED = FrozenOrderedSet(("failure", "error", "skipped"))
+RETRIES = FrozenOrderedSet((
+    "flakyFailure",
+    "flakyError",
+    "rerunFailure",
+    "rerunError",
+))
 MUTATION_FINDINGS = FrozenOrderedDict({
     "MissedMutant": "cargo-mutants:missed",
     "Timeout": "cargo-mutants:timeout",
@@ -72,19 +65,35 @@ def no_retry_needed(
     return matched <= finished and not (matched & retried)
 
 
+def junit_cases(report: XmlElement) -> FrozenList[tuple[str, XmlElement]]:
+    return FrozenList(
+        (suite.attributes.get("name", ""), case)
+        for suite in report.children
+        if suite.tag == "testsuite"
+        for case in suite.children
+        if case.tag == "testcase"
+    )
+
+
+def ran_with(case: XmlElement, tags: FrozenOrderedSet[str]) -> bool:
+    return any(child.tag in tags for child in case.children)
+
+
 def flaky_run(
-    log: str,
+    report: XmlElement,
     listings: Mapping[str, NextestList | Malformed],
     exceptions: Exceptions,
 ) -> Outcome:
-    rows = FrozenList(NEXTTEST_STATUS.finditer(ANSI.sub("", log)))
+    cases = junit_cases(report)
     finished = FrozenOrderedSet(
-        (row.group("binary"), row.group("test")) for row in rows
+        (binary, case.attributes.get("name", ""))
+        for binary, case in cases
+        if not ran_with(case, UNFINISHED)
     )
     retried = FrozenOrderedSet(
-        (row.group("binary"), row.group("test"))
-        for row in rows
-        if row.group("retry") or row.group("flaky")
+        (binary, case.attributes.get("name", ""))
+        for binary, case in cases
+        if ran_with(case, RETRIES)
     )
     stale = FrozenOrderedSet(
         glob

@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 from ordered.types import FrozenList
 
 from checks.base.exceptions import API
-from checks.base.stale import Finding, stale_issues
-from checks.base.values import summarized
+from checks.base.stale import Finding, reported, stale_issues
+from checks.base.values import Finding as Reported
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import Failure, Reached, records
 lazy from checks.base.schema import Records
@@ -19,12 +19,17 @@ if TYPE_CHECKING:
 ONLY_DATA = "; the core's API takes only data"
 
 
-def finding(item: Reached | Failure) -> str:
+def finding(item: Reached | Failure) -> Reported:
     match item:
         case Reached():
-            return f"{item.path}:{item.line}: `{item.export}` {item.api}{ONLY_DATA}"
+            return Reported(
+                API,
+                f"`{item.export}` {item.api}{ONLY_DATA}",
+                item.path,
+                item.line,
+            )
         case Failure():
-            return f"{item.path}: cannot be judged: {item.error}"
+            return Reported(API, f"cannot be judged: {item.error}", item.path)
 
 
 def judged(items: Sequence[Record]) -> FrozenList[Reached | Failure]:
@@ -46,7 +51,7 @@ def run(measures: str, exceptions: Exceptions, known: Records) -> Outcome:
         ),
         FrozenList(item.path for item in items if isinstance(item, Failure)),
     )
-    return summarized(
+    return reported(
         FrozenList(
             finding(item)
             for item in sorted(
@@ -57,6 +62,6 @@ def run(measures: str, exceptions: Exceptions, known: Records) -> Outcome:
                 ),
             )
             if not exceptions.covers(API, item.path)
-        )
-        + FrozenList(f"{issue.path}: {issue.message}" for issue in stale)
+        ),
+        stale,
     )

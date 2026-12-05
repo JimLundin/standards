@@ -11,11 +11,9 @@ from checks.rules.typescript.tool_output import (
     compiled,
     knip_findings,
     knip_symbol,
-    measure_findings,
     named,
     oxlint_finding,
     oxlint_line,
-    stale_findings,
     unformatted,
 )
 from tests.helpers import decode_json
@@ -50,25 +48,15 @@ def symbol(text: str) -> KnipSymbol:
     return decode_json(text, KnipSymbol)
 
 
-def test_unformatted_names_each_file_oxfmt_lists() -> None:
-    assert unformatted((
-        "src/a.ts (12ms)",
-        "b c.ts (3 ms)",
-        "Checking formatting...",
-        "x.ts",
-    )) == (
+def test_unformatted_names_each_path_oxfmt_lists() -> None:
+    assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == tuple(
         Finding(
             "oxfmt",
             "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            "src/a.ts",
-        ),
-        Finding(
-            "oxfmt",
-            "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            "b c.ts",
-        ),
+            path,
+        )
+        for path in ("src/a.ts", "b c.ts", "src/d.ts")
     )
-    assert unformatted((" a.ts (1ms)", "a.ts (ms)", "a.ts (1ms) ")) == ()
 
 
 def test_compiled_reads_located_and_global_errors() -> None:
@@ -80,34 +68,6 @@ def test_compiled_reads_located_and_global_errors() -> None:
     )) == (
         Finding("TS2322", "Type 'x' is not assignable.", "src/a.ts", 4),
         Finding("TS5083", "Cannot read file.", None, None),
-    )
-
-
-def test_stale_findings_point_at_the_exceptions_file() -> None:
-    assert stale_findings((
-        "exceptions.toml (lint a.ts): matches nothing",
-        "a.ts:1: other",
-        "exceptions.toml lint: no",
-    )) == (
-        Finding(
-            "stale-exception", "(lint a.ts) matches nothing", "exceptions.toml"
-        ),
-    )
-
-
-def test_measure_findings_skip_stale_lines_and_read_optional_lines() -> None:
-    assert measure_findings(
-        "api",
-        (
-            "src/a.ts:12: exports too much",
-            "src/b.ts: has no entry",
-            "exceptions.toml (api src/a.ts): matches nothing",
-            " src/c.ts:1: indented",
-            "no location here",
-        ),
-    ) == (
-        Finding("api", "exports too much", "src/a.ts", 12),
-        Finding("api", "has no entry", "src/b.ts", None),
     )
 
 
