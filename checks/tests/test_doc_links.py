@@ -93,3 +93,57 @@ def test_nested_projects_can_link_to_ancestors_without_checking_their_links() ->
 
     assert read(texts, "docs/") == ("docs/guide.md", "README.md")
     assert checked(texts, "docs/").status == 0
+
+
+def test_a_missing_image_and_a_missing_heading_of_the_same_file_fail() -> None:
+    texts = {
+        "index": INDEX,
+        "README.md": (
+            "# Here\n\n![gone](docs/gone.png) [here](#here) [there](#there)"
+            " [root](/absent.md) [top](./)"
+        ),
+    }
+    assert checked(texts).lines == (
+        "README.md: docs/gone.png; fix: link to an existing project path",
+        "README.md: #there; fix: use an existing heading anchor",
+        "Found 2 issues",
+    )
+
+
+def test_a_markdown_extension_file_is_a_source() -> None:
+    texts = {
+        "index": "100644 a 0\tdocs/a.markdown\0",
+        "docs/a.markdown": "[gone](gone.md)",
+    }
+    assert checked(texts).lines == (
+        "docs/a.markdown: gone.md; fix: link to an existing project path",
+        "Found 1 issues",
+    )
+
+
+def test_heading_anchors_keep_inline_text_marks_and_numbers() -> None:
+    headings = (
+        "# A `b` c\n"
+        "# <b>Bold</b> move\n"
+        "# ![Logo](docs/image.png) *Intro*\n"
+        "# Step 2: Café snake_case\n"
+        "# [Linked `b` c](README.md)\n"
+        "# Dup\n# Dup\n# Dup\n# Dup-1\n"
+    )
+    anchors = (
+        "a-b-c",
+        "bold-move",
+        "logo-intro",
+        "step-2-café-snake_case",
+        "linked-b-c",
+        "dup",
+        "dup-1",
+        "dup-2",
+        "dup-1-1",
+    )
+    links = " ".join(f"[x](#{anchor})" for anchor in anchors)
+    texts = {"index": INDEX, "README.md": f"{headings}\n{links} [x](#dup-3)"}
+    assert checked(texts).lines == (
+        "README.md: #dup-3; fix: use an existing heading anchor",
+        "Found 1 issues",
+    )
