@@ -1,0 +1,91 @@
+name: Queue
+
+on:
+  push:
+    branches: ["queue/**"]
+
+permissions: {}
+
+concurrency:
+  group: queue
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.merged.outputs.commit }}
+    env:
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - run: git config user.name "github-actions[bot]"
+
+      - run: git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - run: git fetch origin "$BRANCH"
+
+      - run: git merge --no-ff --no-edit "origin/$BRANCH"
+
+      - run: git push origin "HEAD:refs/heads/$BRANCH"
+
+      - id: merged
+        run: git log -1 --format=commit=%H >> "$GITHUB_OUTPUT"
+
+  gate:
+    needs: merge
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/gate.yml
+    with:
+      release: false
+      push-passes: true
+      commit: ${{ needs.merge.outputs.commit }}
+
+  land:
+    needs: [merge, gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      BRANCH: ${{ github.ref_name }}
+      COMMIT: ${{ needs.merge.outputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.merge.outputs.commit }}
+
+      - run: git push origin "$COMMIT:refs/heads/main"
+
+      - run: git push origin --delete "$BRANCH"
+
+      - run: gh workflow run standards.yml --ref main
+
+      - run: echo "Landed $BRANCH on main as $COMMIT." >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [merge, gate, land]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    env:
+      BRANCH: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.run_id }}
+    steps:
+      - run: echo "Landing $BRANCH failed and main is unchanged. Failed jobs:" >> "$GITHUB_STEP_SUMMARY"
+
+      - run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name)"' >> "$GITHUB_STEP_SUMMARY"

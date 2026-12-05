@@ -11,6 +11,10 @@ on:
         description: Push the recorded passes to origin's refs/notes/checks at the end of the job
         type: boolean
         required: true
+      commit:
+        description: Commit to check out and gate, when it is not the commit that triggered the run
+        type: string
+        default: ""
 
 jobs:
   parts:
@@ -21,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - id: pins
@@ -54,6 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - id: pins
@@ -129,7 +135,7 @@ jobs:
         uses: ./.github/actions/verify-tier
         with:
           directory: .
-          commit: ${{ github.sha }}
+          commit: ${{ inputs.commit || github.sha }}
           language: ${{ matrix.language }}
           tier: commit
           project: ${{ matrix.path }}
@@ -147,7 +153,7 @@ jobs:
         uses: ./.github/actions/verify-tier
         with:
           directory: .
-          commit: ${{ github.sha }}
+          commit: ${{ inputs.commit || github.sha }}
           language: ${{ matrix.language }}
           tier: step
           project: ${{ matrix.path }}
@@ -165,7 +171,7 @@ jobs:
         uses: ./.github/actions/verify-tier
         with:
           directory: .
-          commit: ${{ github.sha }}
+          commit: ${{ inputs.commit || github.sha }}
           language: ${{ matrix.language }}
           tier: release
           project: ${{ matrix.path }}
@@ -182,7 +188,7 @@ jobs:
         uses: ./.github/actions/verify-tier
         with:
           directory: .
-          commit: ${{ github.sha }}
+          commit: ${{ inputs.commit || github.sha }}
           language: ${{ matrix.language }}
           tier: ${{ inputs.release && 'release' || 'step' }}
           project: ${{ matrix.path }}
