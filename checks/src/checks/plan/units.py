@@ -129,7 +129,9 @@ def suite_inputs(
 def project_inputs(
     files: Sequence[File], side: Side | None, shared: Sequence[str]
 ) -> str:
-    excluded = OTHER.get(side) if side else None
+    excluded = next(
+        (other for mine, other in OTHER.items() if mine == side), None
+    )
     return fingerprint(
         FrozenList(
             file

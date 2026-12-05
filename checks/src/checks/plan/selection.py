@@ -14,6 +14,7 @@ type Mode = Literal["run", "verify", "verify-plan", "affected", "plan"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 
 SUITE = "suite"
+SETTLED: FrozenList[Status] = FrozenList(("recorded", "unproven"))
 VERIFYING: FrozenOrderedSet[Mode] = FrozenOrderedSet(("verify", "verify-plan"))
 FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
@@ -221,11 +222,7 @@ def recordable(
 
 
 def settled_status(action: Action) -> Status | None:
-    match action:
-        case "recorded" | "unproven":
-            return action
-        case _:
-            return None
+    return next((status for status in SETTLED if status == action), None)
 
 
 def settled(
