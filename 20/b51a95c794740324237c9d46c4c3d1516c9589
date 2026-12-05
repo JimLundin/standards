@@ -1,0 +1,1 @@
+python mutation src/checks/rules/rust/tool_output.py
