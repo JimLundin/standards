@@ -1,7 +1,23 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from tree_sitter import Node, Parser, Point
 
-from checks.base.comments import Comment, comments, is_source, sources
+from checks.base.comments import (
+    RUST,
+    Attribute,
+    Comment,
+    Source,
+    attribute_of,
+    comments,
+    is_source,
+    is_test_only,
+    named_children,
+    node_text,
+    parse,
+    predicates,
+    requires_test,
+    sources,
+)
 from checks.base.exceptions import Issue
 from checks.base.values import required
 from checks.rules.repository.suppressions import suppressions
@@ -184,3 +200,78 @@ def test_a_test_only_module_with_a_body_is_inline(text: str, line: int) -> None:
 )
 def test_a_module_cfg_test_does_not_require_is_not_inline(text: str) -> None:
     assert inline_modules(text) == ()
+
+
+def test_a_python_docstring_keeps_all_its_lines() -> None:
+    assert found("a.py", '"""Doc.\n\nMore."""\n') == (
+        Comment(1, "docstring", '"""Doc.\n\nMore."""'),
+    )
+
+
+def test_a_rust_doc_comment_is_known_by_its_marker() -> None:
+    text = "/// outer\n//! inner\n/** block */\n// plain\n/* plain */\n"
+    assert FrozenList(
+        (comment.kind, comment.text) for comment in found("a.rs", text)
+    ) == (
+        ("doc", "/// outer"),
+        ("doc", "//! inner"),
+        ("doc", "/** block */"),
+        ("line", "// plain"),
+        ("block", "/* plain */"),
+    )
+
+
+def test_a_rust_comment_that_ends_its_block_precedes_nothing() -> None:
+    assert found("a.rs", "fn f() {\n    g();\n    // last\n}\n") == (
+        Comment(3, "line", "// last"),
+    )
+
+
+def test_a_rust_attribute_keeps_its_arguments() -> None:
+    text = '#[test]\n#[derive(A, B)]\n#[doc = "x"]\nfn f() {}\n'
+    assert parse("a.rs", text).attributes == (
+        Attribute(1, "test", ""),
+        Attribute(2, "derive", "(A, B)"),
+        Attribute(3, "doc", ""),
+    )
+
+
+def test_a_file_in_no_known_language_has_no_comments() -> None:
+    assert parse("a.md", "# Title\n") == Source(
+        "# Title\n", FrozenList(), FrozenList()
+    )
+
+
+def test_a_tsx_file_parses_jsx_and_a_ts_file_type_assertions() -> None:
+    assert parse("a.tsx", "const a = <div>a</div>;\n").complete
+    assert parse("a.ts", "const n = <number>x;\n").complete
+    assert not parse("a.ts", "const a = <div>a</div>;\n").complete
+
+
+def test_a_node_of_an_edited_tree_has_no_text() -> None:
+    tree = Parser(RUST).parse(b"fn f() {}\n")
+    tree.edit(0, 0, 1, Point(0, 0), Point(0, 0), Point(0, 1))
+    assert not node_text(tree.root_node)
+
+
+def attribute_items(text: str) -> FrozenList[Node]:
+    root = Parser(RUST).parse(text.encode()).root_node
+    return FrozenList(
+        node for node in named_children(root) if node.type == "attribute_item"
+    )
+
+
+def test_an_attribute_that_is_not_cfg_test_is_not_test_only() -> None:
+    items = attribute_items("#[expect(test)]\n#[cfg(test)]\n")
+    assert FrozenList(map(is_test_only, items)) == (False, True)
+
+
+def test_each_cfg_predicate_says_whether_it_requires_test() -> None:
+    (item,) = attribute_items("#[cfg(test, unix, all(test), all(unix))]\n")
+    _, tree = attribute_of(item).named_children
+    assert FrozenList(map(requires_test, predicates(tree))) == (
+        True,
+        False,
+        True,
+        False,
+    )

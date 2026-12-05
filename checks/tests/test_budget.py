@@ -65,7 +65,10 @@ def test_a_unit_over_its_budget_names_its_time_budget_and_log() -> None:
 def test_durations_round_trip_and_skip_malformed_lines() -> None:
     lasted = FrozenOrderedDict({"lint": 12, "test": 300})
     assert durations_of(durations_text(lasted)) == lasted
-    assert durations_of("x\tlint\n12\t\n5\tformat\n") == {"format": 5}
+    assert durations_of("x\tlint\n12\t\n5\tformat\n7\ta\tb\n") == {
+        "format": 5,
+        "a\tb": 7,
+    }
     assert took(lasted, "lint", 3.6) == {"lint": 4, "test": 300}
 
 
@@ -98,7 +101,7 @@ def test_the_estimate_sums_the_known_durations() -> None:
 
 def test_the_family_of_a_process_is_its_descendants() -> None:
     parents = parents_of(
-        "  1     0\n 10     1\n 11    10\n 12    11\n 20     1\nbad\n"
+        "  1     0\n 10     1\n 11    10\n 12    11\n 20     1\nbad\n 30 x\n"
     )
     assert descendants(parents, 10) == FrozenList((11, 12))
     assert descendants(parents, 1) == FrozenList((10, 11, 12, 20))

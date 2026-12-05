@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -79,14 +79,14 @@ def inputs_of(context: Context, unit: Unit, found: Listed) -> str | None:
     return units.project_inputs(found.files, side_of(unit, found), found.shared)
 
 
-def keying(facts: Facts, check: str = "", tool: str = "") -> units.Context:
+def keying(facts: Facts, tools: Mapping[str, str]) -> units.Context:
     return units.Context(
-        facts.language,
-        facts.standards,
-        facts.toolchain,
-        FrozenOrderedDict({check: tool} if tool else {}),
-        facts.generated,
+        facts.language, facts.standards, facts.toolchain, tools, facts.generated
     )
+
+
+def tool_keying(facts: Facts, check: str, tool: str) -> units.Context:
+    return keying(facts, FrozenOrderedDict({check: tool} if tool else {}))
 
 
 def source_keys(
@@ -102,7 +102,7 @@ def source_keys(
         (
             (unit.check, scope),
             units.key(
-                keying(facts, unit.check, tool),
+                tool_keying(facts, unit.check, tool),
                 unit.check,
                 scope,
                 units.digest((unit.sources.host, inputs)),
@@ -116,7 +116,7 @@ def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
         (
             (unit.check, name),
             units.key(
-                keying(facts, unit.check, tool), unit.check, name, inputs
+                tool_keying(facts, unit.check, tool), unit.check, name, inputs
             ),
         )
         for name, inputs in facts.packages.items()
@@ -132,7 +132,7 @@ def module_keys(
         (
             (unit.check, name),
             units.key(
-                keying(facts, unit.check, tool),
+                tool_keying(facts, unit.check, tool),
                 unit.check,
                 name,
                 required(inputs, name),
@@ -149,7 +149,7 @@ def project_keys(
     if inputs is None:
         return None
     whole = units.key(
-        keying(facts, unit.check, tool), unit.check, units.PROJECT, inputs
+        tool_keying(facts, unit.check, tool), unit.check, units.PROJECT, inputs
     )
     return FrozenList((
         ((unit.check, units.PROJECT), whole),
@@ -179,7 +179,7 @@ def suite_keys(
         (
             (SUITE, suite.name),
             units.key(
-                keying(facts),
+                keying(facts, FrozenOrderedDict()),
                 f"{SUITE} {line(suite)}",
                 suite.name,
                 units.suite_inputs(

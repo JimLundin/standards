@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from functools import reduce
-from itertools import count, pairwise
+from itertools import pairwise
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from unicodedata import category
@@ -57,6 +57,7 @@ def is_markdown(path: str) -> bool:
 
 
 SOURCE_BREAK = "source_break"
+SLUG_PUNCTUATION = FrozenOrderedSet(" _-")
 
 
 def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
@@ -74,7 +75,7 @@ def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
                 for token in state.tokens[previous:]
             )
             skipped = state.src.count("\n", start, state.pos) - represented
-            if skipped > 0:
+            if skipped:
                 state.push(SOURCE_BREAK, "", 0).content = "\n" * skipped
         return matched
 
@@ -143,19 +144,18 @@ def slug(title: str) -> str:
     return "".join(
         character.replace(" ", "-")
         for character in title.lower()
-        if character in " _-" or category(character).startswith(("L", "M", "N"))
+        if character in SLUG_PUNCTUATION
+        or category(character).startswith(("L", "M", "N"))
     )
 
 
-def add_anchor(used: FrozenOrderedSet[str], base: str) -> FrozenOrderedSet[str]:
-    if base not in used:
-        return used | FrozenOrderedSet((base,))
-    unique = next(
-        f"{base}-{suffix}"
-        for suffix in count(1)
-        if f"{base}-{suffix}" not in used
-    )
-    return used | FrozenOrderedSet((unique,))
+def add_anchor(
+    used: FrozenOrderedSet[str], base: str, suffix: int = 0
+) -> FrozenOrderedSet[str]:
+    anchor = f"{base}-{suffix}" if suffix else base
+    if anchor not in used:
+        return used | FrozenOrderedSet((anchor,))
+    return add_anchor(used, base, suffix + 1)
 
 
 def anchors(source: str) -> FrozenOrderedSet[str]:

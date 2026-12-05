@@ -10,6 +10,7 @@ from checks.base.exceptions import (
     SlopKey,
     StructureKey,
     kind,
+    python_finding_key,
     read_python_key,
     validate,
 )
@@ -384,3 +385,31 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
     assert not exceptions_for("STR001").covers("STR001:", "src/a.py")
+
+
+def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
+    exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
+    issues = validate("python", exceptions, ("src/a.py", "src/b.ts"), ())
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/*, unused)",
+            (
+                "names items, which only Python's unused checks and knip's"
+                " package.json checks read, and its path covers `src/b.ts`;"
+                " fix: narrow the path to Python files or one package.json, or"
+                " remove `names`"
+            ),
+        ),
+    )
+
+
+def test_every_malformed_entry_is_a_problem() -> None:
+    loaded = load(entry("", "E501") + entry("a.py", "") + entry("a.py", "E1"))
+    assert len(loaded.problems) == 2
+    assert len(loaded.entries) == 1
+
+
+def test_a_structure_finding_is_keyed_by_its_scope() -> None:
+    assert python_finding_key("STR001", "C.f") == StructureKey("STR001", "C.f")
+    assert python_finding_key("slop", "rule") == SlopKey("rule")
+    assert python_finding_key("E501", "") == "E501"

@@ -386,7 +386,10 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
         )
         assert not found.keys
         (error,) = found.errors
-        assert broken.check in error
+        assert error == (
+            f"could not fingerprint what {broken.check} reads; fix: read what"
+            " its gate printed, and run the gate again"
+        )
         assert_lines_name_the_fix(found.errors)
 
 
@@ -425,3 +428,31 @@ def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
         if (found := LANGUAGE_NAMES.findall(path.read_text(encoding="utf-8")))
     )
     assert not named
+
+
+def test_module_units_key_each_module_with_their_tools() -> None:
+    mutation = Unit(
+        "mutation",
+        "commit",
+        "modules",
+        TRUE,
+        tools=FrozenList(("RUFF",)),
+        packages=FrozenList(("pkg/core.py",)),
+    )
+    found = labelled(
+        keys(facts(), context(PYTHON_FILES), (mutation,), NO_SUITES)
+    )
+    inputs = units.module_inputs(files(PYTHON_FILES), ("pkg/core.py",))
+    assert found == {
+        "mutation pkg/core.py": units.key(
+            units.Context(
+                "python",
+                "tree",
+                "uv 0.13.8",
+                FrozenOrderedDict({"mutation": "0.17.6"}),
+            ),
+            "mutation",
+            "pkg/core.py",
+            inputs.get("pkg/core.py", ""),
+        )
+    }

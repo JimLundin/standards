@@ -3,11 +3,14 @@ from dataclasses import replace
 import pytest
 from ordered.types import FrozenList
 
+from checks.base.schema import InvalidInputError
 from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.verification import (
     MissingPass,
     VerificationPlan,
     exit_code,
+    exit_status,
+    github,
     projected,
     verify,
 )
@@ -95,3 +98,54 @@ def test_an_error_empties_the_plan(results: FrozenList[UnitResult]) -> None:
     assert found == VerificationPlan("error", (), (), ())
     assert verify("error", found) == found
     assert exit_code(found.status) == 2
+
+
+INVALID = "^Verification plan has an invalid missing pass or unit selection$"
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        VerificationPlan("missing", (MissingPass(".", "lint", "-"),), (), ()),
+        VerificationPlan("missing", (), (), ()),
+        VerificationPlan(
+            "missing", (MissingPass(".", "Lint", "-"),), ("Lint",), ()
+        ),
+        VerificationPlan(
+            "missing", (MissingPass("", "lint", "-"),), ("lint",), ()
+        ),
+        VerificationPlan(
+            "missing", (MissingPass(".", "lint", "k"),), ("lint",), ()
+        ),
+    ],
+)
+def test_a_plan_whose_missing_passes_and_selection_disagree_is_refused(
+    plan: VerificationPlan,
+) -> None:
+    with pytest.raises(InvalidInputError, match=INVALID):
+        _ = verify("missing", plan)
+
+
+def test_an_exit_status_names_the_plan_status() -> None:
+    assert FrozenList(map(exit_status, ("0", "1", "2"))) == (
+        "proven",
+        "missing",
+        "error",
+    )
+    with pytest.raises(InvalidInputError) as invalid:
+        _ = exit_status("3")
+    assert str(invalid.value) == "Invalid verification exit status 3"
+
+
+def test_github_outputs_join_the_units_to_run() -> None:
+    plan = VerificationPlan(
+        "missing",
+        (MissingPass(".", "lint", "-"), MissingPass("s", "scrub", "-")),
+        ("lint",),
+        ("scrub", "lint"),
+    )
+    assert github("1", plan).lines == (
+        "missing=true",
+        "checks=lint",
+        "suites=scrub,lint",
+    )

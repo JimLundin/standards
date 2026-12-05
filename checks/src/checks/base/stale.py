@@ -40,7 +40,7 @@ def stale_issues(
     unchecked: Sequence[str] = (),
 ) -> FrozenList[Issue]:
     return FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule_text()})", message)
+        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
         for entry in entries
         if not any(matches(path, entry.path) for path in unchecked)
         for message in unmatched(entry, found)

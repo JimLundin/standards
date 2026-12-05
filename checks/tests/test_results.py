@@ -78,9 +78,13 @@ def test_the_record_field_marks_a_unit_line() -> None:
 def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
     ran = replace(unit("passed"), log="/logs/lint.log", seconds=1.5)
     assert compact(decode_json(compact(ran), UnitResult)) == compact(ran)
-    with pytest.raises(ValueError, match="both a log and its seconds"):
+    with pytest.raises(
+        ValueError, match=r"^a unit that ran has both a log and its seconds$"
+    ):
         _ = replace(unit("passed"), log="/logs/lint.log")
-    with pytest.raises(ValueError, match="both a log and its seconds"):
+    with pytest.raises(
+        ValueError, match=r"^a unit that ran has both a log and its seconds$"
+    ):
         _ = replace(unit("passed"), seconds=0.0)
     with pytest.raises(InvalidInputError):
         _ = decode_json(
@@ -91,7 +95,9 @@ def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
 def test_a_fix_stands_only_beside_a_reason() -> None:
     assert replace(unit("passed"), fix=None, reason=None).reason is None
     assert replace(unit("skipped"), fix=None).reason is not None
-    with pytest.raises(ValueError, match="beside the reason"):
+    with pytest.raises(
+        ValueError, match=r"^a fix stands beside the reason it answers$"
+    ):
         _ = replace(unit("skipped"), reason=None)
     with pytest.raises(InvalidInputError):
         _ = decode_json(

@@ -36,6 +36,11 @@ class Term:
 
 
 @dataclass(frozen=True, slots=True)
+class Avoided:
+    aliases: str
+
+
+@dataclass(frozen=True, slots=True)
 class Label:
     text: str
     lines: FrozenList[tuple[int, int]]
@@ -52,14 +57,16 @@ def label_at(parts: Sequence[tuple[int, str]]) -> Label:
     )
 
 
-def glossary_path(directory: PurePosixPath, files: Container[str]) -> str:
+def glossary_path(
+    directory: PurePosixPath, files: Container[str]
+) -> str | None:
     return next(
         (
             path
             for ancestor in (directory, *directory.parents)
             if (path := str(ancestor / "GLOSSARY.md")) in files
         ),
-        "",
+        None,
     )
 
 
@@ -74,22 +81,24 @@ def sources(files: FrozenOrderedSet[str], glossary: str) -> FrozenList[str]:
 
 def documents(scope: Scope) -> FrozenList[str]:
     glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
-    return sources(scope.files, glossary) if glossary else FrozenList()
+    return (
+        sources(scope.files, glossary) if glossary is not None else FrozenList()
+    )
 
 
 def glossary_lines(
     inline: Token, *, is_heading: bool
-) -> Iterator[tuple[str, str]]:
+) -> Iterator[str | Avoided]:
     if is_heading:
-        yield heading_text(inline.children or ()), ""
+        yield heading_text(inline.children or ())
     for line in inline.content.splitlines():
         if term := TERM.match(line):
-            yield term[1], ""
+            yield term[1]
         if avoid := AVOID.fullmatch(line.strip()):
-            yield "", avoid[1]
+            yield Avoided(avoid[1])
 
 
-def declarations(tokens: Sequence[Token]) -> Iterator[tuple[str, str]]:
+def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
     for before, inline in pairwise(tokens):
         if inline.type == "inline":
             yield from glossary_lines(
@@ -97,22 +106,29 @@ def declarations(tokens: Sequence[Token]) -> Iterator[tuple[str, str]]:
             )
 
 
-def terms(tokens: Sequence[Token]) -> Iterator[Term]:
-    preferred = ""
-    for heading, avoid in declarations(tokens):
-        if heading:
-            preferred = heading
-            yield Term(preferred, FrozenList())
-        elif preferred and avoid:
-            aliases = FrozenList(
+def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
+    if preferred is not None:
+        yield Term(
+            preferred,
+            FrozenList(
                 whole_phrase(item.strip("`"))
                 for item in takewhile(
                     lambda item: not QUALIFIER.match(item),
                     (item.strip() for item in avoid.split(",")),
                 )
                 if item.strip("`")
-            )
-            yield Term(preferred, aliases)
+            ),
+        )
+
+
+def terms(tokens: Sequence[Token]) -> Iterator[Term]:
+    preferred: str | None = None
+    for declared in declarations(tokens):
+        if isinstance(declared, Avoided):
+            yield from avoided(preferred, declared.aliases)
+        elif declared:
+            preferred = declared
+            yield Term(preferred, FrozenList())
 
 
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
@@ -135,8 +151,8 @@ def markdown_labels(
     tokens: Sequence[Token], *, is_glossary: bool
 ) -> Iterator[Label]:
     for token in tokens:
-        if token.type == "inline" and token.map is not None:
-            start, _ = token.map
+        if token.type == "inline":
+            start, _ = token.map or []
             excluded = FrozenOrderedSet(
                 number
                 for number, line in enumerate(
@@ -223,10 +239,8 @@ def document_findings(
 ) -> Iterator[str]:
     try:
         labels = (
-            markdown_labels(tokens, is_glossary=True)
-            if tokens
-            else markdown_labels(parse(source), is_glossary=False)
-            if is_markdown(path)
+            markdown_labels(tokens or parse(source), is_glossary=bool(tokens))
+            if tokens or is_markdown(path)
             else svg_labels(source)
         )
     except expat.ExpatError as error:
@@ -240,7 +254,7 @@ def document_findings(
 def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
     project = PurePosixPath(scope.prefix)
     glossary_pathname = glossary_path(project, scope.files)
-    if not glossary_pathname:
+    if glossary_pathname is None:
         return summarized(())
     glossary_tokens = parse(text(texts, glossary_pathname))
     glossary = FrozenList(terms(glossary_tokens))

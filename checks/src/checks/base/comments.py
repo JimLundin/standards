@@ -35,10 +35,6 @@ TYPESCRIPT = Language(tree_sitter_typescript.language_typescript())
 TSX = Language(tree_sitter_typescript.language_tsx())
 WITHOUT_JSX = FrozenList((".ts", ".mts", ".cts"))
 RUST_COMMENTS = FrozenOrderedSet(("line_comment", "block_comment"))
-DOC_MARKERS = FrozenOrderedSet((
-    "outer_doc_comment_marker",
-    "inner_doc_comment_marker",
-))
 ATTRIBUTES = FrozenOrderedSet(("attribute_item", "inner_attribute_item"))
 BEFORE_ITEM = FrozenOrderedSet(("attribute_item", *RUST_COMMENTS))
 STATEMENTS = FrozenOrderedSet(("expression_statement", "let_declaration"))
@@ -130,7 +126,7 @@ def named_children(node: Node) -> Iterator[Node]:
 
 
 def has_doc_marker(node: Node) -> bool:
-    return any(child.type in DOC_MARKERS for child in node.named_children)
+    return node.child_by_field_name("doc") is not None
 
 
 def opens_unsafe(statement: Node) -> bool:
@@ -168,8 +164,8 @@ def attribute_of(node: Node) -> Node:
 
 def rust_attribute(node: Node) -> Attribute:
     path, *rest = attribute_of(node).named_children
-    arguments = "".join(
-        node_text(child) for child in rest if child.type == "token_tree"
+    arguments = next(
+        (node_text(child) for child in rest if child.type == "token_tree"), ""
     )
     return Attribute(node.start_point.row + 1, node_text(path), arguments)
 
@@ -186,9 +182,7 @@ def is_comma(node: Node) -> bool:
 
 def requires_test(predicate: Sequence[Node]) -> bool:
     match predicate:
-        case (identifier,) if (
-            identifier.type == "identifier" and node_text(identifier) == "test"
-        ):
+        case (token,) if node_text(token) == "test":
             return True
         case (identifier, tree) if (
             identifier.type == "identifier"

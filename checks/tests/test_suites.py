@@ -3,7 +3,15 @@ lazy from collections.abc import Sequence
 import pytest
 from ordered.types import FrozenList
 
-from checks.plan.suites import Suite, Suites, Trigger, active, argv, line
+from checks.plan.suites import (
+    Suite,
+    Suites,
+    Trigger,
+    active,
+    argv,
+    line,
+    nameable,
+)
 from tests.helpers import assert_lines_name_the_fix, load_suites
 
 PACKAGES = ("proto", "client", "app")
@@ -275,3 +283,8 @@ def test_a_command_is_keyed_as_the_line_a_shell_would_read() -> None:
     )
     scrub, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
     assert line(scrub) == "tools/scrub.sh --check"
+
+
+def test_packages_are_nameable_only_where_suites_name_them() -> None:
+    assert nameable(("proto", "app"), named=True) == ("proto", "app")
+    assert nameable(("proto", "app"), named=False) is None

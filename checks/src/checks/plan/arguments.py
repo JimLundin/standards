@@ -5,7 +5,7 @@ from ordered.types import FrozenList
 
 from checks.base.schema import closed_record
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
-from checks.plan.results import at_least
+from checks.plan.results import TIERS, at_least
 from checks.plan.selection import Selection
 lazy from checks.plan.results import Tier
 lazy from checks.plan.selection import Mode
@@ -41,11 +41,7 @@ class Arguments:
 
 
 def tier_of(word: str) -> Tier | None:
-    match word:
-        case "commit" | "step" | "release":
-            return word
-        case _:
-            return None
+    return next((tier for tier in TIERS if tier == word), None)
 
 
 def tiers_in(words: Sequence[str]) -> FrozenList[Tier]:
