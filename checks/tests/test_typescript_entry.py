@@ -4,6 +4,9 @@ lazy from collections.abc import Mapping
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Outcome
+from checks.rules.typescript.typescript_entry import mounts
+from checks.rules.typescript.typescript_layers import Layer
+from checks.rules.typescript.typescript_measure import Entry
 from tests.texts import entry_run
 
 SHELL = "packages/shell"
@@ -153,3 +156,75 @@ def test_a_root_without_a_provider_fails() -> None:
         )),
         1,
     )
+
+
+def failure(layer: str, path: str) -> str:
+    return json.dumps({
+        "layer": layer,
+        "root": SHELL,
+        "path": path,
+        "error": "cannot parse",
+    })
+
+
+def test_an_outer_file_the_measure_could_not_read_is_an_issue() -> None:
+    assert entered(
+        failure("shell", f"{SHELL}/a.ts"),
+        failure("core", f"{SHELL}/b.ts"),
+        failure("ui", f"{UI}/c.tsx"),
+        run_main(f"{SHELL}/main.ts", 5),
+        packages={f"{SHELL}/package.json": SHELL_MANIFEST},
+    ) == Outcome(
+        FrozenList((
+            f"{SHELL}/a.ts: cannot parse",
+            f"{UI}/c.tsx: cannot parse",
+            "Found 2 issues",
+        )),
+        1,
+    )
+
+
+def test_the_root_package_counts_only_its_own_entries() -> None:
+    packages = {
+        "package.json": UI_MANIFEST,
+        f"{SHELL}/package.json": SHELL_MANIFEST,
+        "packages/core/package.json": '{"standards":{"layer":"core"}}',
+    }
+    assert entered(
+        create_root(UI, f"{UI}/src/main.tsx", 4),
+        run_main("main.ts", 2, "."),
+        packages=packages,
+    ) == Outcome(
+        FrozenList((
+            "package.json: . requires one createRoot",
+            f"{SHELL}/package.json: {SHELL} requires one NodeRuntime.runMain",
+            "Found 2 issues",
+        )),
+        1,
+    )
+    assert entered(
+        create_root(".", "src/main.tsx", 4),
+        run_main(f"{SHELL}/main.ts", 5),
+        packages=packages,
+    ) == Outcome(FrozenList(("1 runMain, 1 createRoot",)), 0)
+
+
+def mount(
+    root: str, *, layer: Layer = Layer.UI, call: str = "createRoot"
+) -> Entry:
+    return Entry(layer, root, f"{root}/main.tsx", 1, call, provider=True)
+
+
+def test_a_ui_package_s_one_provider_wrapped_root_is_its_mount() -> None:
+    items = (
+        mount("a"),
+        Entry(Layer.UI, "b", "b/main.tsx", 1, "createRoot"),
+        mount("c"),
+        mount("c"),
+        mount("d", layer=Layer.SHELL),
+        mount("e", call="runMain"),
+        mount("f"),
+        mount("f", layer=Layer.SHELL),
+        mount("f", call="runMain"),
+    )
+    assert mounts(items) == ("a/main.tsx", "f/main.tsx")

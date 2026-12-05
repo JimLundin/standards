@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict
+from typing import TypedDict, cast
 lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -121,12 +121,17 @@ def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
     )
 
 
+def fields_of(raw: Mapping[str, JsonValue]) -> KnipFields:
+    return cast("KnipFields", raw)
+
+
 def config_of(texts: Mapping[str, str], records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
         return Config(next(iter(CONFIGS)), KnipFields())
     raw = accepted(records, written_as(path), required(texts, path), path)
-    return Config(path, accepted(records, KNIP_FIELDS, json.dumps(raw), path))
+    _ = accepted(records, KNIP_FIELDS, json.dumps(raw), path)
+    return Config(path, fields_of(raw))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
