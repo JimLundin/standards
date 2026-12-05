@@ -18,6 +18,7 @@ NAME = re.compile(r"[a-z][a-z0-9-]*")
 PIN = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 TIER_NAMES = " or ".join(f"`{tier}`" for tier in TIERS)
 SUITE = "[[suite]]"
+TABLES = FrozenOrderedSet(("suite", "part"))
 SUITE_KEY_NAMES = ", ".join(f"`{key}`" for key in SUITE_KEYS)
 WHEN_KEY_NAMES = ", ".join(f"`{key}`" for key in WHEN_KEYS)
 STRINGS = (
@@ -219,7 +220,7 @@ def load(
     problems = FrozenList(
         f"{SUITES}: unknown table `{key}`; fix: remove it, or make it a {SUITE}"
         for key in data
-        if key != "suite"
+        if key not in TABLES
     )
     names: FrozenList[str] = FrozenList()
     suites: FrozenList[Suite] = FrozenList()
