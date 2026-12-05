@@ -66,11 +66,8 @@ class StrykerReport:
 
 
 def first_line(text: str) -> str:
-    match text.strip().splitlines():
-        case [first, *_]:
-            return first
-        case _:
-            return ""
+    first, *_ = (*text.strip().splitlines(), "")
+    return first
 
 
 def relative(root: str, path: str) -> str:

@@ -252,7 +252,10 @@ def covering(
     keys = sorted(
         (key for key in workspaces if matches(workspace, key)), key=depth
     )
-    return json_table(workspaces.get(next(reversed(keys), workspace)))
+    return next(
+        (json_table(workspaces.get(key)) for key in reversed(keys)),
+        FrozenOrderedDict[str, JsonValue](),
+    )
 
 
 def with_names(
