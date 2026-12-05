@@ -2,6 +2,7 @@ import io
 import json
 import re
 import sys
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
@@ -243,3 +244,78 @@ def test_gate_all_runs_each_part_and_names_the_failed_ones(
     ]
     assert out == "checks gate-all: python checks\nchecks gate-all: python .\n"
     assert err == "checks gate-all: failed: .\n"
+
+
+FOLDER = (
+    "has no relative folder in `path`; fix: set `path` to the folder of the"
+    ' part from the root, such as `path = "checks"`, or `"."` for the root'
+)
+LANGUAGE = "has no known language; fix: set `language` to `python` or `rust` or `typescript`"
+LIST = (
+    "must be a list of strings; fix: write it as a list of non-empty strings"
+    " of lowercase letters, digits and -, such as"
+)
+BAD_LISTS = '[[part]]\nlanguage = "rust"\npath = "a"\nchecks = ["A"]\n'
+REPEATED = (
+    '[[part]]\nlanguage = "rust"\npath = "a"\n'
+    '[[part]]\nlanguage = "rust"\npath = "b"\n'
+    '[[part]]\nlanguage = "go"\npath = "a"'
+)
+TWO_BAD = '[[part]]\nlanguage = "go"\npath = "a"\n[[part]]\nlanguage = "rust"\npath = "/b"'
+REPEATS = (
+    "checks.toml: part 3 repeats the path `a`; fix: declare each folder once"
+)
+UNKNOWN = (
+    "checks.toml: part 1 has unknown keys: name; fix: remove them, keeping"
+    " `language`, `path`, `checks`, `toolchains`"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "problems"),
+    [
+        (
+            "[[part]]\npath = 'a\\b'\nlanguage = \"rust\"",
+            [f"checks.toml: part 1 {FOLDER}"],
+        ),
+        (
+            '[[part]]\nlanguage = "go"\npath = "a"',
+            [f"checks.toml: part 1 {LANGUAGE}"],
+        ),
+        (
+            f"{BAD_LISTS}toolchains = [1]",
+            [
+                f'checks.toml: part 1 checks {LIST} `checks = ["doc-links"]`',
+                f'checks.toml: part 1 toolchains {LIST} `toolchains = ["node"]`',
+            ],
+        ),
+        ('[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"', [UNKNOWN]),
+        (REPEATED, [f"checks.toml: part 3 {LANGUAGE}", REPEATS]),
+        (
+            TWO_BAD,
+            [
+                f"checks.toml: part 1 {LANGUAGE}",
+                f"checks.toml: part 2 {FOLDER}",
+            ],
+        ),
+    ],
+)
+def test_load_words_each_problem_in_full(
+    text: str, problems: Sequence[str]
+) -> None:
+    assert list(parts(text).problems) == problems
+
+
+def test_load_declares_no_parts_from_malformed_toml() -> None:
+    assert parts("[[part]").entries == FrozenList()
+
+
+def test_gate_outcome_lists_every_failed_part() -> None:
+    declared_parts = parts(DECLARED).entries
+    failed = gate_outcome(declared_parts, (1, 1))
+    assert failed.lines == ("checks gate-all: failed: checks, .",)
+
+
+def test_gate_outcome_needs_a_status_for_each_part() -> None:
+    with pytest.raises(ValueError, match="zip"):
+        _ = gate_outcome(parts(DECLARED).entries, (0,))

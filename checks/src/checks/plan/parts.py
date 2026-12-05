@@ -46,11 +46,13 @@ class PartDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 def relative(path: str | None) -> bool:
-    pure = PurePosixPath(path or "/")
+    if path is None:
+        return False
+    pure = PurePosixPath(path)
     return (
         not pure.is_absolute()
         and ".." not in pure.parts
-        and "\\" not in str(path)
+        and "\\" not in path
         and str(pure) == path
     )
 
