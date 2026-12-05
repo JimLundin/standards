@@ -9,7 +9,6 @@ from checks.base.schema import InvalidInputError
 from checks.gates.rust import read_metadata
 from checks.rules.python.shell import PYTHON_MEASURE
 from checks.rules.repository.rust_shell import (
-    TYPESCRIPT_MEASURE,
     Failure,
     Function,
     Role,
@@ -24,6 +23,7 @@ from checks.rules.rust.shell import (
     targets,
     wanted,
 )
+from checks.rules.typescript.shell import TYPESCRIPT_MEASURE
 from tests.helpers import assert_findings_name_the_fix, decode_json, entry, load
 from tests.texts import (
     exclusions,

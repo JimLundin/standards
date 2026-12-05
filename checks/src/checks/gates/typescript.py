@@ -64,26 +64,6 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.repository import rust_shell
-from checks.rules.repository.drift import (
-    TSCONFIG,
-    TYPESCRIPT,
-    typescript_drift,
-    typescript_wanted,
-)
-from checks.rules.repository.policy import oxlint_validate
-from checks.rules.repository.tool_config import (
-    STRYKER_FIELDS,
-    OxlintRead,
-    OxlintSetup,
-    StrykerFields,
-    StrykerSetup,
-    oxlint_config,
-    oxlint_inspected,
-    oxlint_paths,
-    oxlint_wanted,
-    stryker_config,
-)
 from checks.rules.typescript import (
     generated,
     knip,
@@ -98,9 +78,29 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript import shell as typescript_shell
+from checks.rules.typescript.drift import (
+    TSCONFIG,
+    TYPESCRIPT,
+    oxlint_validate,
+    typescript_drift,
+    typescript_wanted,
+)
 from checks.rules.typescript.knip import KNIP_FIELDS, KnipFields, KnipHint
 from checks.rules.typescript.reports import StrykerReport, VitestReport
 from checks.rules.typescript.source_candidate import standalone
+from checks.rules.typescript.tool_config import (
+    STRYKER_FIELDS,
+    OxlintRead,
+    OxlintSetup,
+    StrykerFields,
+    StrykerSetup,
+    oxlint_config,
+    oxlint_inspected,
+    oxlint_paths,
+    oxlint_wanted,
+    stryker_config,
+)
 from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
 from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.tsgolint import merged
@@ -226,8 +226,8 @@ MEASURES: FrozenOrderedDict[
     str, Callable[[str, Exceptions, Records], Outcome]
 ] = FrozenOrderedDict({
     "api": typescript_api.run,
-    "shell": rust_shell.typescript_run,
-    "shell-share": rust_shell.typescript_share_run,
+    "shell": typescript_shell.typescript_run,
+    "shell-share": typescript_shell.typescript_share_run,
 })
 ENTRY = "entry"
 STRYKER_CONFIGS = FrozenList(

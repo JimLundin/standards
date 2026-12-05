@@ -18,19 +18,14 @@ from checks.base.exceptions import (
     slop_wanted,
     validate,
 )
-from checks.base.schema import Malformed, Records, Wanted, recorded, sought
+from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, stale_issues
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.comment_rule import comment_issues
-from checks.rules.repository.drift import (
-    Configuration,
-    Snapshot,
-    oxlint_inspection_drift,
-)
+from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import suppressions, used_attributes
 from checks.rules.repository.untyped_adapters import issues as untyped_adapters
-lazy from checks.rules.typescript.typescript_config import OxlintInspection
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -130,20 +125,6 @@ def ignored(policy: Policy) -> FrozenList[Issue]:
         )
         for path in policy.ignored
     )
-
-
-def oxlint_validate(
-    inspection: OxlintInspection | Malformed, exceptions: Exceptions
-) -> Outcome:
-    issues = oxlint_inspection_drift(
-        "oxlint.config.ts", "typescript/oxlint.config.ts", inspection
-    )
-    lines = FrozenList(
-        f"{issue.path}: {issue.message}"
-        for issue in issues
-        if not exceptions.covers(issue.rule, issue.path)
-    )
-    return Outcome(lines, int(bool(lines)))
 
 
 def stale_drift(

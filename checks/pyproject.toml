@@ -58,10 +58,10 @@ containers = ["checks"]
 layers = ["plan", "rules", "base"]
 
 [[tool.importlinter.contracts]]
-name = "the Python and Rust rules build on the repository rules"
+name = "the language rules build on the repository rules"
 type = "layers"
 containers = ["checks.rules"]
-layers = ["python | rust", "repository", "typescript | docs"]
+layers = ["python | rust | typescript", "repository", "docs"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -95,6 +95,22 @@ source_modules = [
     "checks.rules.repository", "checks.rules.docs", "checks.gates.shared",
 ]
 forbidden_modules = ["checks.rules.rust", "checks.gates.rust", "checks.gates.rust_cache"]
+
+[[tool.importlinter.contracts]]
+name = "the TypeScript rules import no other language's rules"
+type = "forbidden"
+source_modules = ["checks.rules.typescript"]
+forbidden_modules = ["checks.rules.python", "checks.rules.rust", "checks.rules.docs"]
+allow_indirect_imports = "True"
+
+[[tool.importlinter.contracts]]
+name = "the core names no TypeScript module"
+type = "forbidden"
+source_modules = [
+    "checks.base", "checks.plan", "checks.runtime", "checks.cli",
+    "checks.rules.repository", "checks.rules.docs", "checks.gates.shared",
+]
+forbidden_modules = ["checks.rules.typescript", "checks.gates.typescript", "checks.gates.tsgolint"]
 
 [[tool.importlinter.contracts]]
 name = "language gates are independent"

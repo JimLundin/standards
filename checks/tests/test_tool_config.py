@@ -17,32 +17,34 @@ from checks.rules.python.mutmut import (
 )
 from checks.rules.python.pyproject import Ruff
 from checks.rules.python.tool_config import ruff_config, ruff_stale
-from checks.rules.repository import tool_config
 from checks.rules.repository.tool_config import (
-    OXLINT_AUDIT,
-    OXLINT_AUDIT_IMPORTS,
-    OXLINT_IMPORTS,
     Finding,
-    OxlintSetup,
-    StrykerConfig,
-    StrykerFields,
-    StrykerSetup,
     Swept,
-    file_url,
     filter_vulture,
     finding_of,
     items,
     nextest_config,
-    oxlint_config,
-    oxlint_inspected,
-    oxlint_paths,
     pairs_tests,
     run_by_pytest,
-    stryker_config,
     swept_outcome,
     vulture_paths,
 )
-from checks.rules.repository.tool_config import (
+from checks.rules.typescript import tool_config
+from checks.rules.typescript.tool_config import (
+    OXLINT_AUDIT,
+    OXLINT_AUDIT_IMPORTS,
+    OXLINT_IMPORTS,
+    OxlintSetup,
+    StrykerConfig,
+    StrykerFields,
+    StrykerSetup,
+    file_url,
+    oxlint_config,
+    oxlint_inspected,
+    oxlint_paths,
+    stryker_config,
+)
+from checks.rules.typescript.tool_config import (
     OXLINT_CONFIG as OXLINT_CONFIG_PATH,
 )
 from tests.helpers import (

@@ -7,15 +7,14 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
 from checks.rules.python.drift import PYTHON
-from checks.rules.repository.drift import TYPESCRIPT
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
     Policy,
-    oxlint_validate,
     paths,
 )
 from checks.rules.rust.drift import RUST
+from checks.rules.typescript.drift import TYPESCRIPT, oxlint_validate
 from checks.rules.typescript.typescript_config import (
     OxlintConfig,
     OxlintInspection,
