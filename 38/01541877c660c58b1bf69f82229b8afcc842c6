@@ -1,0 +1,1 @@
+python mutation src/checks/rules/python/python_commands.py
