@@ -5,13 +5,13 @@ import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.gates import python as python_gate
+from standards_rust.gates import rust as rust_gate
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.worktrees import repository, tracked, write
 
 from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, Verdict, required
-from checks.gates import rust as rust_gate
 from checks.gates.shared import (
     accepted,
     docs,

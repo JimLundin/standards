@@ -4,25 +4,25 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList
-from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import decode_json, entry, load
-
-from checks.base.schema import InvalidInputError
-from checks.gates.rust import read_metadata
-from checks.rules.repository.rust_shell import (
-    Failure,
-    Function,
-    Role,
-    functions,
-)
-from checks.rules.rust.cargo import IncompleteMetadataError
-from checks.rules.rust.shell import (
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.cargo import IncompleteMetadataError
+from standards_rust.rules.shell import (
     RUST_MEASURE,
     MissingMeasurementsError,
     run,
     share_run,
     targets,
     wanted,
+)
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import decode_json, entry, load
+
+from checks.base.schema import InvalidInputError
+from checks.rules.repository.rust_shell import (
+    Failure,
+    Function,
+    Role,
+    functions,
 )
 from checks.rules.typescript.shell import TYPESCRIPT_MEASURE
 from tests.texts import (

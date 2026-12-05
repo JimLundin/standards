@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.rules.drift import PYTHON
+from standards_rust.rules.drift import RUST
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
@@ -18,7 +19,6 @@ from checks.rules.repository.policy import (
     Policy,
     paths,
 )
-from checks.rules.rust.drift import RUST
 from checks.rules.typescript.drift import TYPESCRIPT, oxlint_validate
 from checks.rules.typescript.typescript_config import (
     OxlintConfig,

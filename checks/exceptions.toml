@@ -9,11 +9,6 @@ rule = "banned-api"
 reason = "shell-effect: checks-tsgolint is a program of its own that reads its argv, stdin and environment and writes stderr for the TypeScript gate's lint"
 
 [[exception]]
-path = "src/checks/rules/rust/clippy.py"
-rule = "PUR001:tomli_w"
-reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
-
-[[exception]]
 path = "src/checks/runtime/decoder.py"
 rule = "banned-api"
 reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
@@ -129,22 +124,6 @@ rule = "PUR001:tree_sitter_typescript"
 reason = "pure-package: tree_sitter_typescript supplies the TypeScript and TSX grammars that tree-sitter parses in-memory text with, and does no I/O"
 
 [[exception]]
-path = "src/checks/rules/rust/rust_config.py"
-rule = "unused"
-names = [
-    "CargoLints.rust",
-    "CargoEnvValue.force",
-    "MutantsConfig.exclude_globs",
-    "MutantsConfig.exclude_re",
-    "MutantsConfig.examine_globs",
-    "MutantsConfig.examine_re",
-    "NextestOverride.retries",
-    "NextestProfile.retries",
-    "NextestConfig.retries",
-]
-reason = "external-caller: the typed decoder reads these fields by their TOML keys from Cargo, cargo-mutants and nextest config"
-
-[[exception]]
 path = "src/checks/rules/typescript/tsgolint.py"
 rule = "unused"
 names = [
@@ -168,16 +147,6 @@ names = [
     "Scope.excludeFiles",
 ]
 reason = "external-caller: the typed decoder reads these fields by their wire names from the Oxlint overrides the test validates"
-
-[[exception]]
-path = "src/checks/rules/rust/cargo.py"
-rule = "slop:dataclass-count-explosion"
-reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
-
-[[exception]]
-path = "src/checks/rules/rust/rustdoc.py"
-rule = "slop:dataclass-count-explosion"
-reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
@@ -216,22 +185,10 @@ names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_
 reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
 
 [[exception]]
-path = "src/checks/rules/rust/cargo.py"
-rule = "unused"
-names = ["closure"]
-reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"
-
-[[exception]]
 path = "src/checks/rules/repository/run_steps.py"
 rule = "unused"
 names = ["StepFile.jobs"]
 reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"
-
-[[exception]]
-path = "src/checks/gates/rust.py"
-rule = "unused"
-names = ["LANGUAGE"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml"
 
 [[exception]]
 path = "src/checks/gates/typescript.py"
@@ -248,5 +205,41 @@ reason = "external-caller: the Python language package, standards-python, reads 
 [[exception]]
 path = "src/checks/rules/repository/tool_config.py"
 rule = "unused"
-names = ["pairs_tests", "swept_outcome", "vulture_paths"]
-reason = "external-caller: the Python language package's gate, standards-python, runs vulture over the sources these pair and sweep"
+names = ["pairs_tests", "swept_outcome", "vulture_paths", "nextest_config"]
+reason = "external-caller: the Python language package's gate, standards-python, runs vulture over the sources these pair and sweep, and the Rust language package's gate, standards-rust, reads the nextest configuration with nextest_config"
+
+[[exception]]
+path = "src/checks/plan/suites.py"
+rule = "unused"
+names = ["owned_by_suites"]
+reason = "external-caller: the Rust language package's gate, standards-rust, leaves the files a suite owns out of its package inputs with owned_by_suites"
+
+[[exception]]
+path = "src/checks/plan/units.py"
+rule = "unused"
+names = ["package_inputs"]
+reason = "external-caller: the Rust language package's gate, standards-rust, keys each Cargo package's units on its inputs with package_inputs"
+
+[[exception]]
+path = "src/checks/rules/repository/rust_shell.py"
+rule = "unused"
+names = ["shell_files", "exclusions"]
+reason = "external-caller: the Rust language package, standards-rust, lists the shell's files with shell_files and reads its exclusions with exclusions"
+
+[[exception]]
+path = "src/checks/rules/typescript/tool_lock.py"
+rule = "unused"
+names = ["LockedPackage.dependencies"]
+reason = "external-caller: the typed decoder reads dependencies by its key from the locked tools package"
+
+[[exception]]
+path = "src/checks/runtime/markup.py"
+rule = "unused"
+names = ["decode_xml"]
+reason = "external-caller: the Rust language package's gate, standards-rust, decodes nextest's JUnit report with decode_xml"
+
+[[exception]]
+path = "tests/test_runner.py"
+rule = "unused"
+names = ["FakeGate.unready", "FixtureLanguage.unready"]
+reason = "external-caller: the core's runner calls unready on the Language protocol these test doubles implement"

@@ -3,10 +3,10 @@ lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 
 from checks.base.values import Finding, Verdict
-from checks.gates.rust import read_metadata
-from checks.rules.rust.attribution import Evidence, analysis_findings, passed
 from checks.runtime.markup import decode_xml
 from tests.test_units import METADATA, ROOT
 from tests.texts import cargo_known
