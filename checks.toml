@@ -1,3 +1,42 @@
+# The parts of this repository, each checked on its own from the root.
+# `checks gate-all TIER` runs them, CI builds its matrix from `checks parts`,
+# and the README's "This repository" commands must equal them.
+[[part]]
+language = "python"
+path = "checks"
+toolchains = ["rust", "node"]
+
+[[part]]
+language = "python"
+path = "python/ordered"
+
+[[part]]
+language = "rust"
+path = "rust/measure"
+toolchains = ["rust"]
+
+[[part]]
+language = "typescript"
+path = "typescript"
+toolchains = ["node"]
+
+[[part]]
+language = "typescript"
+path = "typescript/oxlint-plugins"
+toolchains = ["node"]
+
+[[part]]
+language = "typescript"
+path = "typescript/measure"
+toolchains = ["node"]
+
+# The root files, and the root suites below.
+[[part]]
+language = "python"
+path = "."
+checks = ["workflows", "doc-links", "glossary", "mode"]
+toolchains = ["node"]
+
 # The TypeScript gate on the fixture workspaces, whose npm install needs Node
 # and the network, so it stays out of commit.
 [[suite]]

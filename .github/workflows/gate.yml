@@ -13,40 +13,11 @@ on:
         required: true
 
 jobs:
-  part:
-    name: ${{ matrix.language }} ${{ matrix.part }}
+  parts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: python
-            part: checks
-            rust: true
-            node: true
-          - language: python
-            part: python/ordered
-          - language: rust
-            part: rust/measure
-            rust: true
-          - language: typescript
-            part: typescript
-            node: true
-          - language: typescript
-            part: typescript/oxlint-plugins
-            node: true
-          - language: typescript
-            part: typescript/measure
-            node: true
-          - language: python
-            part: .
-            only: workflows,doc-links,glossary,mode
-            node: true
-    env:
-      GIT_TERMINAL_PROMPT: "0"
-      LANGUAGE: ${{ matrix.language }}
-      PART: ${{ matrix.part }}
+    timeout-minutes: 10
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,11 +35,44 @@ jobs:
           PYTHON: ${{ steps.pins.outputs.PYTHON }}
         run: uv python install "$PYTHON"
 
-      - if: matrix.rust
+      - id: parts
+        run: uv run --frozen -q --project checks python -I -m checks parts github
+
+  part:
+    needs: parts
+    name: ${{ matrix.language }} ${{ matrix.path }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.parts.outputs.parts) }}
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      LANGUAGE: ${{ matrix.language }}
+      PART: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
+
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
+
+      - if: contains(matrix.toolchains, 'rust')
         working-directory: rust
         run: rustup toolchain install
 
-      - if: matrix.rust
+      - if: contains(matrix.toolchains, 'rust')
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: >-
@@ -77,23 +81,23 @@ jobs:
             cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
           fallback: none
 
-      - if: matrix.part == 'rust/measure'
+      - if: matrix.path == 'rust/measure'
         uses: ./.github/actions/rust-target-cache
         with:
           mode: restore
           directory: rust/measure
 
-      - if: matrix.rust
+      - if: contains(matrix.toolchains, 'rust')
         working-directory: rust/measure
         run: cargo install --locked --path .
 
-      - if: matrix.node || inputs.release
+      - if: contains(matrix.toolchains, 'node') || inputs.release
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.pins.outputs.NODE }}
           package-manager-cache: false
 
-      - if: matrix.node
+      - if: contains(matrix.toolchains, 'node')
         run: |
           npm ci --prefix typescript/oxlint-plugins
           npm ci --prefix typescript/measure
@@ -113,22 +117,22 @@ jobs:
           go install "github.com/boyter/scc/v4@v$SCC"
           echo "$GOBIN" >> "$GITHUB_PATH"
 
-      - if: matrix.only
+      - if: matrix.checks
         env:
-          ONLY: ${{ matrix.only }}
+          ONLY: ${{ matrix.checks }}
         run: >-
           uv run --frozen -q --project checks python -I -m checks
           gate "$LANGUAGE" step "--checks=$ONLY" "$PART"
 
       - id: commit
-        if: ${{ !matrix.only }}
+        if: ${{ !matrix.checks }}
         uses: ./.github/actions/verify-tier
         with:
           directory: .
           commit: ${{ github.sha }}
           language: ${{ matrix.language }}
           tier: commit
-          project: ${{ matrix.part }}
+          project: ${{ matrix.path }}
 
       - if: steps.commit.outputs.missing == 'true'
         env:
@@ -139,14 +143,14 @@ jobs:
           gate "$LANGUAGE" commit "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
       - id: step
-        if: ${{ !matrix.only }}
+        if: ${{ !matrix.checks }}
         uses: ./.github/actions/verify-tier
         with:
           directory: .
           commit: ${{ github.sha }}
           language: ${{ matrix.language }}
           tier: step
-          project: ${{ matrix.part }}
+          project: ${{ matrix.path }}
 
       - if: steps.step.outputs.missing == 'true'
         env:
@@ -157,14 +161,14 @@ jobs:
           gate "$LANGUAGE" step "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
       - id: release
-        if: ${{ inputs.release && !matrix.only }}
+        if: ${{ inputs.release && !matrix.checks }}
         uses: ./.github/actions/verify-tier
         with:
           directory: .
           commit: ${{ github.sha }}
           language: ${{ matrix.language }}
           tier: release
-          project: ${{ matrix.part }}
+          project: ${{ matrix.path }}
 
       - if: steps.release.outputs.missing == 'true'
         env:
@@ -174,17 +178,17 @@ jobs:
           uv run --frozen -q --project checks python -I -m checks
           gate "$LANGUAGE" release "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
-      - if: ${{ !matrix.only }}
+      - if: ${{ !matrix.checks }}
         uses: ./.github/actions/verify-tier
         with:
           directory: .
           commit: ${{ github.sha }}
           language: ${{ matrix.language }}
           tier: ${{ inputs.release && 'release' || 'step' }}
-          project: ${{ matrix.part }}
+          project: ${{ matrix.path }}
           require-passes: "true"
 
-      - if: matrix.part == 'rust/measure'
+      - if: matrix.path == 'rust/measure'
         uses: ./.github/actions/rust-target-cache
         with:
           mode: save

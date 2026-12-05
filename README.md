@@ -111,7 +111,7 @@ These are the decisions the checks hold a project to. The gate's findings say ho
 
 ## This repository
 
-The repository is no one language's project. Its gate is each part checked on its own, from the root:
+The repository is no one language's project. Its parts are declared once, as `[[part]]` entries of a `language`, a `path` and the `checks` it runs, if not all, in the root `checks.toml`. Its gate is each part checked on its own, from the root, which `checks gate-all commit` runs in turn:
 
 ```bash
 checks gate python commit checks
@@ -120,8 +120,9 @@ checks gate rust commit rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins
 checks gate typescript commit typescript/measure
+checks gate python commit --checks=workflows,doc-links,glossary,mode .
 ```
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
 
-CI (`.github/workflows/standards.yml`) runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; `checks gate python step --checks=workflows,doc-links,glossary,mode .` covers the root files and runs the root `checks.toml` suites.
+`checks parts` prints the parts as JSON, and a test of `checks` fails when these commands differ from them. CI (`.github/workflows/standards.yml`) builds its matrix from `checks parts` and runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; the root part covers the root files and runs the root `checks.toml` suites at `step`.
