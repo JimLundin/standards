@@ -10,6 +10,7 @@ from ordered.types import FrozenList, FrozenOrderedSet
 from checks.base.schema import Malformed, Schema
 
 RULE = "workflows/run"
+COMPOSITE = "composite"
 SHELL = "bash"
 EXPRESSION = "${{"
 REDIRECTS = FrozenOrderedSet((">", ">>"))
@@ -111,9 +112,11 @@ def job_steps(name: str, job: Job) -> FrozenList[Located]:
 
 def located(file: StepFile) -> FrozenList[Located]:
     runs = file.get("runs", Runs())
+    using = runs.get("using")
+    steps = runs.get("steps", ()) if using == COMPOSITE else ()
     return FrozenList((
         default_of("the defaults", file.get("defaults")),
-        *steps_of("", runs.get("steps", ())),
+        *steps_of("", steps),
         *(
             found
             for name, job in file.get("jobs", {}).items()

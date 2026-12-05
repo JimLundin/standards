@@ -109,7 +109,7 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
     file = StepFile(
         defaults=python,
         jobs={"build": Job(defaults=python, steps=[Step()])},
-        runs=Runs(steps=[scripted]),
+        runs=Runs(using="composite", steps=[scripted]),
     )
     assert FrozenList(
         named(line, " [") for line in findings("action.yml", file)
@@ -134,6 +134,13 @@ def test_a_composite_action_without_steps_keeps_its_runner() -> None:
     action = decode_yaml("runs:\n  using: composite\n", StepFile)
     assert action == StepFile(runs=Runs(using="composite"))
     assert not findings("action.yml", StepFile(runs=Runs(using="composite")))
+
+
+def test_only_a_composite_action_runs_its_steps() -> None:
+    steps = [Step(run="a | b")]
+    assert not findings("action.yml", StepFile(runs=Runs(steps=steps)))
+    node = Runs(using="node24", steps=steps)
+    assert not findings("action.yml", StepFile(runs=node))
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
