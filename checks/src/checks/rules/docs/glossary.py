@@ -36,6 +36,11 @@ class Term:
 
 
 @dataclass(frozen=True, slots=True)
+class Avoided:
+    aliases: str
+
+
+@dataclass(frozen=True, slots=True)
 class Label:
     text: str
     lines: FrozenList[tuple[int, int]]
@@ -83,17 +88,17 @@ def documents(scope: Scope) -> FrozenList[str]:
 
 def glossary_lines(
     inline: Token, *, is_heading: bool
-) -> Iterator[tuple[str, str]]:
+) -> Iterator[str | Avoided]:
     if is_heading:
-        yield heading_text(inline.children or ()), ""
+        yield heading_text(inline.children or ())
     for line in inline.content.splitlines():
         if term := TERM.match(line):
-            yield term[1], ""
+            yield term[1]
         if avoid := AVOID.fullmatch(line.strip()):
-            yield "", avoid[1]
+            yield Avoided(avoid[1])
 
 
-def declarations(tokens: Sequence[Token]) -> Iterator[tuple[str, str]]:
+def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
     for before, inline in pairwise(tokens):
         if inline.type == "inline":
             yield from glossary_lines(
@@ -118,11 +123,11 @@ def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
 
 def terms(tokens: Sequence[Token]) -> Iterator[Term]:
     preferred: str | None = None
-    for heading, avoid in declarations(tokens):
-        if avoid:
-            yield from avoided(preferred, avoid)
-        elif heading:
-            preferred = heading
+    for declared in declarations(tokens):
+        if isinstance(declared, Avoided):
+            yield from avoided(preferred, declared.aliases)
+        elif declared:
+            preferred = declared
             yield Term(preferred, FrozenList())
 
 
