@@ -98,7 +98,7 @@ Under a `**Term**:` entry, `_Avoid_:` lists synonyms separated by commas. The `g
 
 ## Policy
 
-These are the decisions the checks hold a project to. The gate's findings say how each one is enforced.
+These are the decisions the checks hold a project to. The gate's findings say how each one is enforced. Each serves a principle of `PRINCIPLES.md`, and `COMPROMISES.md` lists the rules a reviewer completes.
 
 - **Core and shell.** The core performs no effects and its public API takes and returns only data: no callbacks, trait objects, iterators or services, so the shell can't hand it an effect. A Rust core library is `#![no_std]` and holds no `Box`, `Rc` or `Arc`.
 - **Thin shell.** In Rust, TypeScript and Python, the shell and the UI make few **decisions**, in each function and as a share of the project's. Logic beyond that moves to the core, for the UI to core **view models**. A Python project's core is the bottom layer of its import-linter layers contract; without one it has no shell.
