@@ -16,8 +16,8 @@ from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
 from checks.rules.python.drift import PYTHON
 from checks.rules.python.pyproject import Pyproject
-from checks.rules.repository.drift import TYPESCRIPT
 from checks.rules.rust.drift import RUST
+from checks.rules.typescript.drift import TYPESCRIPT
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.process import inherited, logged

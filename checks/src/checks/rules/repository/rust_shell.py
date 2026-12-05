@@ -5,17 +5,14 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import SHELL, Exceptions, Issue
-from checks.base.schema import Malformed, Records
+from checks.base.schema import Malformed
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
-from checks.rules.typescript import typescript_measure
-from checks.rules.typescript.typescript_layers import OUTER_LAYERS, Layer
 
 LIMIT = 2
 SHARE = 0.25
 FLOOR = 20
-PACKAGE = "package.json"
 SHARED = "the shell makes"
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -23,7 +20,6 @@ MOVE = (
     " reason"
 )
 UNMEASURED = "cannot be measured"
-TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
 MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
 SHELL_SHARE = "shell-share"
 
@@ -48,37 +44,6 @@ class Failure:
     path: str
     error: str
     fix: str
-
-
-def typescript_item(
-    record: typescript_measure.Function | typescript_measure.Failure,
-) -> Function | Failure:
-    match record:
-        case typescript_measure.Function():
-            return Function(
-                record.path,
-                record.line,
-                record.function,
-                record.decisions,
-                record.layer in OUTER_LAYERS,
-                Role.COMPONENT
-                if record.layer == Layer.UI
-                else Role.SHELL_FUNCTION,
-            )
-        case typescript_measure.Failure():
-            return Failure(record.path, record.error, TYPESCRIPT_MEASURE)
-
-
-def typescript_records(
-    text: str, known: Records
-) -> FrozenList[Function | Failure]:
-    return FrozenList(
-        typescript_item(record)
-        for record in typescript_measure.records(text, known)
-        if isinstance(
-            record, (typescript_measure.Function, typescript_measure.Failure)
-        )
-    )
 
 
 def functions(items: Sequence[Function | Failure]) -> FrozenList[Function]:
@@ -226,20 +191,4 @@ def manifest_run(
         findings(items, exceptions),
         manifest_stale(items, exceptions, manifest, share=False),
         passing(functions(items)),
-    )
-
-
-def typescript_share_run(
-    measures: str, exceptions: Exceptions, known: Records
-) -> Outcome:
-    return manifest_share_run(
-        typescript_records(measures, known), exceptions, PACKAGE
-    )
-
-
-def typescript_run(
-    measures: str, exceptions: Exceptions, known: Records
-) -> Outcome:
-    return manifest_run(
-        typescript_records(measures, known), exceptions, PACKAGE
     )

@@ -16,13 +16,7 @@ from checks.rules.python import tool_config as python_tool_config
 from checks.rules.python import tool_output as python_output
 from checks.rules.python.mutmut import MutmutMetadata, MutmutRun
 from checks.rules.python.pyproject import Pyproject
-from checks.rules.repository import rust_shell, tool_config, workflows
-from checks.rules.repository.tool_config import (
-    OxlintRead,
-    StrykerConfig,
-    StrykerFields,
-    oxlint_wanted,
-)
+from checks.rules.repository import rust_shell, workflows
 from checks.rules.rust import (
     cargo,
     clippy,
@@ -51,6 +45,7 @@ from checks.rules.rust.rust_test_evidence import (
 from checks.rules.typescript import knip as knip_rule
 from checks.rules.typescript import (
     reports,
+    tool_config,
     typescript_api,
     typescript_entry,
     typescript_layers,
@@ -58,8 +53,15 @@ from checks.rules.typescript import (
     typescript_mutation,
     typescript_stale,
 )
+from checks.rules.typescript import shell as typescript_shell
 from checks.rules.typescript import tool_output as typescript_output
 from checks.rules.typescript.reports import VitestReport
+from checks.rules.typescript.tool_config import (
+    OxlintRead,
+    StrykerConfig,
+    StrykerFields,
+    oxlint_wanted,
+)
 from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.typescript_layers import Mapped
 from checks.rules.typescript.typescript_mutation import MutationRun
@@ -77,10 +79,10 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.rules.repository.tool_config import OxlintSetup
 lazy from checks.rules.rust.cargo import CompilerMessage
 lazy from checks.rules.rust.clippy import ClippyConfig
 lazy from checks.rules.rust.rust_layers import Layers
+lazy from checks.rules.typescript.tool_config import OxlintSetup
 lazy from checks.rules.typescript.typescript_measure import Record
 
 KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
@@ -270,17 +272,17 @@ def shell_records(
 def typescript_records(
     text: str,
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    return rust_shell.typescript_records(text, measures_known(text))
+    return typescript_shell.typescript_records(text, measures_known(text))
 
 
 def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return rust_shell.typescript_run(
+    return typescript_shell.typescript_run(
         measures, exceptions, measures_known(measures)
     )
 
 
 def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return rust_shell.typescript_share_run(
+    return typescript_shell.typescript_share_run(
         measures, exceptions, measures_known(measures)
     )
 

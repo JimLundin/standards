@@ -14,14 +14,14 @@ from checks.rules.python.drift import (
     python_drift,
     python_wanted,
 )
-from checks.rules.repository.drift import (
-    Snapshot,
+from checks.rules.repository.drift import Snapshot
+from checks.rules.rust.drift import rust_drift, rust_wanted
+from checks.rules.typescript.drift import (
     printed,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
 )
-from checks.rules.rust.drift import rust_drift, rust_wanted
 from tests.helpers import assert_each_names_the_fix
 from tests.texts import proptest_cases, staged
 
