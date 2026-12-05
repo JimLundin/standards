@@ -73,7 +73,6 @@ jobs:
         with:
           tool: >-
             cargo-nextest@${{ steps.pins.outputs.NEXTEST }},
-            sccache@${{ steps.pins.outputs.SCCACHE }},
             cargo-mutants@${{ steps.pins.outputs.CARGO_MUTANTS }},
             cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
           fallback: none
