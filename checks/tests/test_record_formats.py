@@ -2,6 +2,7 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.base.comments import parse
+from checks.rules.python.drift import PYTHON
 from checks.rules.repository.policy import Policy
 from checks.rules.repository.record_formats import lines
 from tests.helpers import entry
@@ -195,7 +196,7 @@ def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
     outcome = run(
         Policy(
-            "python", "/standards", FrozenList(("external.py", "internal.py"))
+            PYTHON, "/standards", FrozenList(("external.py", "internal.py"))
         ),
         {
             "exceptions.toml": entry(

@@ -27,6 +27,7 @@ from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     SCC,
+    Standard,
     accepted,
     applied,
     began,
@@ -64,7 +65,12 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.repository import rust_shell
-from checks.rules.repository.drift import TSCONFIG
+from checks.rules.repository.drift import (
+    TSCONFIG,
+    TYPESCRIPT,
+    typescript_drift,
+    typescript_wanted,
+)
 from checks.rules.repository.policy import oxlint_validate
 from checks.rules.repository.tool_config import (
     STRYKER_FIELDS,
@@ -145,6 +151,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(STRYKER_FIELDS, StrykerFields),
     schemas.declared(TSCONFIG, TsConfig),
 ))
+STANDARD_POLICY = Standard(TYPESCRIPT, typescript_drift, typescript_wanted)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -784,7 +791,7 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
         return rejected(context, inspection)
     return checked_policy(
         context,
-        "typescript",
+        STANDARD_POLICY,
         KINDS,
         paths,
         FrozenOrderedDict({
@@ -817,7 +824,7 @@ def oxlinted(
 def excepted(context: Context, _: Sequence[str]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, ("*",))
     if not project_oxlint(context):
-        return checked_policy(context, "typescript", KINDS, paths)
+        return checked_policy(context, STANDARD_POLICY, KINDS, paths)
     return oxlinted(context, "exceptions", partial(resolved, paths=paths))
 
 

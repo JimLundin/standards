@@ -9,14 +9,18 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import Issue
 from checks.base.schema import InvalidInputError, Records, Wanted
-from checks.rules.repository.drift import (
-    WANTED,
-    Snapshot,
+from checks.rules.python.drift import (
     hypothesis_profiles,
-    printed,
     python_drift,
+    python_wanted,
+)
+from checks.rules.repository.drift import (
+    Snapshot,
+    printed,
     rust_drift,
+    rust_wanted,
     typescript_drift,
+    typescript_wanted,
     vitest_runs,
 )
 from tests.helpers import assert_each_names_the_fix
@@ -25,7 +29,11 @@ from tests.texts import proptest_cases, staged
 
 def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
     held = replace(bare, records=records)
-    return FrozenList(each for want in WANTED.values() for each in want(held))
+    return FrozenList(
+        each
+        for want in (python_wanted, rust_wanted, typescript_wanted)
+        for each in want(held)
+    )
 
 
 def snapshot(

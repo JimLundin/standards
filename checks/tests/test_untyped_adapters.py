@@ -1,6 +1,7 @@
 import pytest
 from ordered.types import FrozenList
 
+from checks.rules.python.drift import PYTHON
 from checks.rules.repository.policy import Policy
 from tests.helpers import entry
 from tests.texts import policy_run as run
@@ -20,7 +21,7 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
         PATH: source,
         **({"exceptions.toml": exceptions} if exceptions else {}),
     }
-    outcome = run(Policy("python", "standards", FrozenList((PATH,))), texts)
+    outcome = run(Policy(PYTHON, "standards", FrozenList((PATH,))), texts)
     return outcome.lines
 
 
@@ -87,7 +88,7 @@ bare = Adapter(list)
 typed = Adapter(dict[str, list[int]])
 """
     outcome = run(
-        Policy("python", "standards", FrozenList((path,))), {path: source}
+        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
     )
     assert outcome.status == 1
     assert tuple(
@@ -109,7 +110,7 @@ class Settings(pd.BaseModel):
 adapter = pd.TypeAdapter(Settings)
 """
     outcome = run(
-        Policy("python", "standards", FrozenList((path,))), {path: source}
+        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
     )
     assert outcome.status == 0
 
@@ -125,7 +126,7 @@ typed = codec.decode(data, type=Settings)
 reader = Reader(Settings)
 """
     outcome = run(
-        Policy("python", "standards", FrozenList((path,))), {path: source}
+        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
     )
     assert tuple(
         location

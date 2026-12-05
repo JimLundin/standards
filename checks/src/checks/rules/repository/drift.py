@@ -1,4 +1,3 @@
-import ast
 import json
 import re
 from dataclasses import dataclass, field
@@ -18,7 +17,6 @@ from checks.base.schema import (
     decoded,
 )
 from checks.base.values import required, text
-from checks.rules.python.pyproject import PYPROJECT, load_pyproject
 from checks.rules.repository.tool_config import (
     STRYKER_FIELDS,
     StrykerConfig,
@@ -52,19 +50,9 @@ from checks.rules.typescript.typescript_config import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from checks.rules.python.pyproject import Basedpyright, ImportLinter, Ruff
+    from checks.base.sides import Language
     from checks.rules.rust.rust_config import CargoLints, Lint, LintLevel
 
-WEAK = FrozenOrderedSet((
-    "off",
-    "none",
-    "info",
-    "information",
-    "hint",
-    "warn",
-    "warning",
-    "allow",
-))
 ALLOW_RANK = 0
 DENY_RANK = 2
 RANKS = FrozenOrderedDict({
@@ -81,36 +69,23 @@ VITEST_CONFIGS_IN_ORDER_READ = FrozenList((
     "vite.config.ts",
 ))
 PNPM_WORKSPACE = "pnpm-workspace.yaml"
-PROJECT_FILES = FrozenOrderedDict({
-    "python": FrozenList(("pyproject.toml",)),
-    "rust": FrozenList((
-        "Cargo.toml",
-        "clippy.toml",
-        ".clippy.toml",
-        ".cargo/mutants.toml",
-        ".cargo/config.toml",
-        ".config/nextest.toml",
-    )),
-    "typescript": FrozenList((
-        "oxlint.config.ts",
-        "tsconfig.json",
-        "stryker.config.json",
-        "knip.json",
-        "knip.jsonc",
-        "vitest.config.ts",
-        "vite.config.ts",
-    )),
-})
-STANDARD_FILES = FrozenOrderedDict({
-    "python": FrozenList(("python/pyproject.toml", "python/conftest.py")),
-    "rust": FrozenList(("rust/Cargo.fragment.toml", "rust/clippy.toml")),
-    "typescript": FrozenList((
-        "typescript/oxlint.config.ts",
-        "typescript/tsconfig.base.json",
-        "typescript/stryker.config.json",
-        "typescript/vitest.config.ts",
-    )),
-})
+RUST_FILES = FrozenList((
+    "Cargo.toml",
+    "clippy.toml",
+    ".clippy.toml",
+    ".cargo/mutants.toml",
+    ".cargo/config.toml",
+    ".config/nextest.toml",
+))
+TYPESCRIPT_FILES = FrozenList((
+    "oxlint.config.ts",
+    "tsconfig.json",
+    "stryker.config.json",
+    "knip.json",
+    "knip.jsonc",
+    "vitest.config.ts",
+    "vite.config.ts",
+))
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +95,13 @@ class Snapshot:
     standards: FrozenOrderedDict[str, str]
     resolved: FrozenOrderedDict[str, str]
     records: Records = field(default_factory=FrozenOrderedDict)
+
+
+@dataclass(frozen=True, slots=True)
+class Configuration:
+    language: Language
+    project: FrozenList[str]
+    standards: FrozenList[str]
 
 
 def recorded[T](
@@ -199,98 +181,6 @@ def hidden_settings(
     )
 
 
-def ruff_drift(standard: Ruff, project: Ruff) -> Iterator[Issue]:
-    path, key = "pyproject.toml", "tool.ruff.lint"
-    standard_lint = standard.get("lint", {})
-    project_lint = project.get("lint", {})
-    yield from missing(
-        path,
-        f"{key}.select",
-        standard_lint.get("select", []),
-        project_lint.get("select", []),
-    )
-    yield from extra(
-        path,
-        f"{key}.ignore",
-        project_lint.get("ignore", []),
-        standard_lint.get("ignore", []),
-    )
-    standard_files = standard_lint.get("per-file-ignores", {})
-    for glob, rules in project_lint.get("per-file-ignores", {}).items():
-        yield from extra(
-            path,
-            f"{key}.per-file-ignores.{glob}",
-            rules,
-            standard_files.get(glob, []),
-        )
-    banned = "flake8-tidy-imports"
-    standard_tidy = standard_lint.get(banned, {})
-    project_tidy = project_lint.get(banned, {})
-    yield from missing(
-        path,
-        f"{key}.{banned}.banned-api",
-        FrozenList(standard_tidy.get("banned-api", {})),
-        FrozenList(project_tidy.get("banned-api", {})),
-    )
-    hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
-    yield from present(path, project_lint, hidden, key)
-    yield from present(
-        path, project, FrozenList(("exclude", "extend-exclude")), "tool.ruff"
-    )
-    if standard.get("preview") is True and project.get("preview") is not True:
-        yield drift(
-            path,
-            "tool.ruff.preview",
-            "tool.ruff.preview is off",
-            "set it to true",
-        )
-
-
-def basedpyright_drift(
-    standard: Basedpyright, project: Basedpyright
-) -> Iterator[Issue]:
-    path, key = "pyproject.toml", "tool.basedpyright"
-    mode = "typeCheckingMode"
-    if project.get(mode) != standard.get(mode):
-        wanted = standard.get(mode)
-        yield drift(
-            path,
-            f"{key}.{mode}",
-            f"{key}.{mode} is not `{wanted}`",
-            f"set it to `{wanted}`",
-        )
-    yield from (
-        drift(
-            path,
-            f"{key}.{name}",
-            f"{key}.{name} weakens a check",
-            f"remove {key}.{name}",
-        )
-        for name, value in project.items()
-        if name not in standard
-        and (value is False or (isinstance(value, str) and value in WEAK))
-    )
-    yield from present(path, project, FrozenList(("exclude", "ignore")), key)
-
-
-def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
-    if text is None:
-        return FrozenOrderedDict()
-    return FrozenOrderedDict(
-        (name.value, examples.value)
-        for node in ast.walk(ast.parse(text))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "register_profile"
-        and isinstance(name := next(iter(node.args), None), ast.Constant)
-        and isinstance(name.value, str)
-        for keyword in node.keywords
-        if keyword.arg == "max_examples"
-        and isinstance(examples := keyword.value, ast.Constant)
-        and isinstance(examples.value, int)
-    )
-
-
 def intensity(
     path: str,
     key: str,
@@ -307,140 +197,6 @@ def intensity(
                 f"{key} `{name}` runs fewer than {value} cases",
                 f"set its {setting} to at least {value}",
             )
-
-
-def layered(data: ImportLinter) -> bool:
-    return any(
-        contract.type == "layers" and contract.exhaustive
-        for contract in data.contracts
-    )
-
-
-def parsed(text: str) -> ast.Module:
-    try:
-        return ast.parse(text)
-    except SyntaxError:
-        return ast.Module()
-
-
-def binds_all(text: str) -> bool:
-    return any(
-        isinstance(node, ast.Name)
-        and node.id == "__all__"
-        and isinstance(node.ctx, ast.Store)
-        for node in ast.walk(parsed(text))
-    )
-
-
-def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
-    module = parsed(text)
-    read = FrozenOrderedSet(
-        node.id
-        for node in ast.walk(module)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-    )
-    _, _, filename = file.rpartition("/")
-    package = filename == "__init__.py"
-    return (
-        alias
-        for node in ast.walk(module)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-        for alias in node.names
-        if alias.asname == alias.name
-        or (package and alias.asname and alias.asname not in read)
-    )
-
-
-PYTHON_STANDARD = "python/pyproject.toml"
-
-
-def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    path = "pyproject.toml"
-    standard_path = PYTHON_STANDARD
-    standard = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.standards.get(standard_path)),
-        path=standard_path,
-    ).tool
-    project = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.project.get(path))
-    ).tool
-    if project.ruff:
-        yield from ruff_drift(standard.ruff, project.ruff)
-    if project.basedpyright:
-        yield from basedpyright_drift(
-            standard.basedpyright or {}, project.basedpyright
-        )
-    if project.vulture is not None:
-        yield refusal(
-            path,
-            "tool.vulture would take code out of unused, and vulture never reads it",
-            "remove tool.vulture, or name the items it kept in an `unused` exception",
-        )
-    yield from (
-        refusal(
-            file,
-            "__all__ would keep its names out of unused",
-            "remove __all__, or name a library's public items in an `unused` exception",
-        )
-        for file, text in snapshot.project.items()
-        if file.endswith((".py", ".pyw")) and binds_all(text)
-    )
-    yield from (
-        refusal(
-            file,
-            f"`{alias.name} as {alias.asname}` would keep {alias.name} out of unused",
-            "import it without `as`, or name a library's public items in an `unused` exception",
-        )
-        for file, text in snapshot.project.items()
-        if file.endswith((".py", ".pyw"))
-        for alias in hiding_aliases(file, text)
-    )
-    yield from missing(
-        path,
-        "tool.pytest.addopts",
-        standard.pytest.addopts,
-        project.pytest.addopts,
-    )
-    mutmut = project.mutmut
-    yield from hidden_settings(
-        path,
-        "tool.mutmut",
-        (
-            ("do_not_mutate", mutmut.do_not_mutate),
-            ("only_mutate", mutmut.only_mutate),
-            ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
-        ),
-    )
-    yield from missing(
-        path,
-        "tool.mutmut.pytest_add_cli_args",
-        standard.mutmut.pytest_add_cli_args,
-        mutmut.pytest_add_cli_args,
-    )
-    if layered(standard.importlinter) and not layered(project.importlinter):
-        yield drift(
-            path,
-            "tool.importlinter.layers",
-            "tool.importlinter lacks an exhaustive layers contract",
-            "add a `layers` contract with `exhaustive = true`",
-        )
-    conftests = FrozenList(
-        file for file in snapshot.files if file.endswith("conftest.py")
-    )
-    profiles = FrozenOrderedDict(
-        (name, value)
-        for file in conftests
-        for name, value in hypothesis_profiles(
-            snapshot.project.get(file)
-        ).items()
-    )
-    yield from intensity(
-        next(iter(conftests), "tests/conftest.py"),
-        "hypothesis",
-        "max_examples",
-        hypothesis_profiles(snapshot.standards.get("python/conftest.py")),
-        profiles,
-    )
 
 
 def level(value: Lint) -> LintLevel:
@@ -863,17 +619,6 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     ) + config_wanted(snapshot.project, snapshot.records)
 
 
-def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
-    return FrozenList(
-        Wanted(PYPROJECT, source)
-        for source in (
-            snapshot.standards.get(PYTHON_STANDARD),
-            snapshot.project.get("pyproject.toml"),
-        )
-        if source is not None
-    )
-
-
 def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
     folder = "typescript/"
     yield from typescript_oxlint_drift(snapshot)
@@ -963,13 +708,16 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
 
 
-DRIFT = FrozenOrderedDict({
-    "python": python_drift,
-    "rust": rust_drift,
-    "typescript": typescript_drift,
-})
-WANTED = FrozenOrderedDict({
-    "python": python_wanted,
-    "rust": rust_wanted,
-    "typescript": typescript_wanted,
-})
+RUST = Configuration(
+    "rust", RUST_FILES, FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD))
+)
+TYPESCRIPT = Configuration(
+    "typescript",
+    TYPESCRIPT_FILES,
+    FrozenList((
+        "typescript/oxlint.config.ts",
+        TSCONFIG_BASE,
+        STRYKER_STANDARD,
+        "typescript/vitest.config.ts",
+    )),
+)

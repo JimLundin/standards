@@ -5,17 +5,20 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.package_json import PackageManifest
 from checks.base.schema import JsonValue, valid
+from checks.base.values import required
 from checks.gates import python as python_gate
 from checks.gates import rust as rust_gate
 from checks.gates import typescript as typescript_gate
+from checks.gates.shared import standard_run, standard_wanted
 from checks.rules.python import purity, slop
+from checks.rules.python import shell as python_shell
+from checks.rules.python import tool_config as python_tool_config
 from checks.rules.python import tool_output as python_output
 from checks.rules.python.mutmut import MutmutMetadata, MutmutRun
 from checks.rules.python.pyproject import Pyproject
-from checks.rules.repository import policy, rust_shell, tool_config, workflows
+from checks.rules.repository import rust_shell, tool_config, workflows
 from checks.rules.repository.tool_config import (
     OxlintRead,
-    RuffRun,
     StrykerConfig,
     StrykerFields,
     oxlint_wanted,
@@ -141,10 +144,17 @@ def oxlint_read(setup: OxlintSetup, texts: Mapping[str, str]) -> OxlintRead:
     )
 
 
+POLICIES = FrozenOrderedDict({
+    "python": python_gate.STANDARD_POLICY,
+    "rust": rust_gate.STANDARD_POLICY,
+    "typescript": typescript_gate.STANDARD_POLICY,
+})
+
+
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
-    return policy.run(
-        asked, texts, staged(partial(policy.wanted, asked, texts))
-    )
+    standard = required(POLICIES, asked.language)
+    held = staged(partial(standard_wanted, asked, standard, texts))
+    return standard_run(asked, standard, texts, held)
 
 
 def clippy_config(text: str) -> ClippyConfig:
@@ -277,19 +287,19 @@ def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
 def python_records(
     text: str | None, sources: Mapping[str, str]
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    return rust_shell.python_records(pyproject(text), sources)
+    return python_shell.records(pyproject(text), sources)
 
 
 def python_run(
     text: str | None, sources: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
-    return rust_shell.python_run(pyproject(text), sources, exceptions)
+    return python_shell.run(pyproject(text), sources, exceptions)
 
 
 def python_share_run(
     text: str | None, sources: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
-    return rust_shell.python_share_run(pyproject(text), sources, exceptions)
+    return python_shell.share_run(pyproject(text), sources, exceptions)
 
 
 def purity_run(
@@ -317,7 +327,7 @@ def layers_of(
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> str:
-    return tool_config.basedpyright_config(
+    return python_tool_config.basedpyright_config(
         path, decode_toml(text, Pyproject), extra_paths
     )
 
@@ -338,9 +348,9 @@ def mutation_exclusions(
     )
 
 
-def ruff_run(files: str, report: str, cwd: str) -> RuffRun:
-    return RuffRun(
-        files, decode_json(report, list[tool_config.RuffFinding]), cwd
+def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
+    return python_tool_config.RuffRun(
+        files, decode_json(report, list[python_tool_config.RuffFinding]), cwd
     )
 
 

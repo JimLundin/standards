@@ -14,7 +14,9 @@ from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
+from checks.rules.python.drift import PYTHON
 from checks.rules.python.pyproject import Pyproject
+from checks.rules.repository.drift import RUST, TYPESCRIPT
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.process import inherited, logged
@@ -174,3 +176,10 @@ def exception_document(
 
 def tsconfig(text: str | None) -> Mapping[str, JsonValue] | Malformed | None:
     return optional(decoder.decode_jsonc, text, dict[str, JsonValue])
+
+
+CONFIGURATIONS = FrozenOrderedDict({
+    "python": PYTHON,
+    "rust": RUST,
+    "typescript": TYPESCRIPT,
+})

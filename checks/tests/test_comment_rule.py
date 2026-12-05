@@ -5,7 +5,7 @@ from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.repository.policy import Policy
-from tests.helpers import entry, lines
+from tests.helpers import CONFIGURATIONS, entry, lines
 from tests.texts import policy_run as run
 
 STD = "C:/standards"
@@ -18,7 +18,7 @@ RESHAPE = (
 
 def checked(language: str, texts: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(path for path in texts if path != "exceptions.toml")
-    found = run(Policy(language, STD, files), texts)
+    found = run(Policy(required(CONFIGURATIONS, language), STD, files), texts)
     return lines(found)
 
 

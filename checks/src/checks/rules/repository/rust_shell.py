@@ -17,8 +17,6 @@ from checks.base.schema import (
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches
-from checks.rules.python import decisions as python_decisions
-from checks.rules.python.purity import core_modules, in_shell
 from checks.rules.rust.cargo import (
     CargoMetadata,
     CargoPackage,
@@ -29,7 +27,6 @@ from checks.rules.rust.cargo import (
 )
 from checks.rules.typescript import typescript_measure
 from checks.rules.typescript.typescript_layers import OUTER_LAYERS, Layer
-lazy from checks.rules.python.pyproject import Pyproject
 
 LIMIT = 2
 SHARE = 0.25
@@ -45,7 +42,6 @@ MEASURED_KINDS = FrozenOrderedSet((
 ))
 CARGO = "Cargo.toml"
 PACKAGE = "package.json"
-PYPROJECT = "pyproject.toml"
 SHARED = "the shell makes"
 MOVE = (
     "; fix: move the decisions into pure functions of the core and call them"
@@ -55,7 +51,6 @@ MOVE = (
 UNMEASURED = "cannot be measured"
 RUST_MEASURE = "make the file parse as Rust so rust-decisions measures it"
 TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
-PYTHON_MEASURE = "make the file parse as Python"
 MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
 SHELL_SHARE = "shell-share"
 
@@ -196,34 +191,6 @@ def typescript_records(
         if isinstance(
             record, (typescript_measure.Function, typescript_measure.Failure)
         )
-    )
-
-
-def python_item(
-    record: python_decisions.Function | python_decisions.Failure,
-    cores: Sequence[str],
-) -> Function | Failure:
-    match record:
-        case python_decisions.Function():
-            return Function(
-                record.path,
-                record.line,
-                record.function,
-                record.decisions,
-                in_shell(record.path, cores),
-                Role.SHELL_FUNCTION,
-            )
-        case python_decisions.Failure():
-            return Failure(record.path, record.error, PYTHON_MEASURE)
-
-
-def python_records(
-    pyproject: Pyproject | Malformed | None, sources: Mapping[str, str]
-) -> FrozenList[Function | Failure]:
-    cores = core_modules(pyproject)
-    return FrozenList(
-        python_item(record, cores)
-        for record in python_decisions.records(sources)
     )
 
 
@@ -452,24 +419,4 @@ def typescript_run(
 ) -> Outcome:
     return manifest_run(
         typescript_records(measures, known), exceptions, PACKAGE
-    )
-
-
-def python_share_run(
-    pyproject: Pyproject | Malformed | None,
-    sources: Mapping[str, str],
-    exceptions: Exceptions,
-) -> Outcome:
-    return manifest_share_run(
-        python_records(pyproject, sources), exceptions, PYPROJECT
-    )
-
-
-def python_run(
-    pyproject: Pyproject | Malformed | None,
-    sources: Mapping[str, str],
-    exceptions: Exceptions,
-) -> Outcome:
-    return manifest_run(
-        python_records(pyproject, sources), exceptions, PYPROJECT
     )
