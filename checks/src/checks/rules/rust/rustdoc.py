@@ -124,8 +124,11 @@ class FunctionPointer:
 type Effect = TraitObject | TraitBound | FunctionPointer
 
 
+UNKNOWN_TRAIT = "<unknown trait>"
+
+
 def reference(trait: TraitReference) -> Reference:
-    return Reference(str(trait.get("id")), trait.get("path", "None"))
+    return Reference(str(trait.get("id")), trait.get("path", UNKNOWN_TRAIT))
 
 
 OBJECT_PAYLOAD: Schema[ObjectPayload] = Schema("ObjectPayload", "data")

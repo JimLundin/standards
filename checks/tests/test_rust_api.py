@@ -221,10 +221,10 @@ def test_every_way_to_hand_the_core_an_effect() -> None:
     )
 
 
-def test_an_unknown_trait_without_a_path_is_named_none() -> None:
+def test_an_unknown_trait_without_a_path_is_named_unknown() -> None:
     index = {"20": function("port", span(5), [dyn("99")])}
     assert check(index) == (
-        f"core/src/lib.rs:5: `port` takes a trait object `dyn None`{ONLY_DATA}",
+        f"core/src/lib.rs:5: `port` takes a trait object `dyn <unknown trait>`{ONLY_DATA}",
         "Found 1 issues",
     )
 
