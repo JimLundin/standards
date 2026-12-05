@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.stale import STALE
-from checks.base.values import DRIVE, Finding, Verdict, normalized
+from checks.base.values import DRIVE, Finding, Verdict, normalized, required
 from checks.rules.rust.cargo import (
     Artifact,
     CargoMetadata,
@@ -148,10 +148,10 @@ def analysed(
     if named is None:
         return None
     broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
-        named[path] for path in targets
+        required(named, path) for path in targets
     )
     failing = dependents(broken, packages) | FrozenOrderedSet(
-        named[path] for path in paths or ()
+        required(named, path) for path in paths or ()
     )
     if check not in REACHED_ONLY_WHERE_BUILT:
         return failing
