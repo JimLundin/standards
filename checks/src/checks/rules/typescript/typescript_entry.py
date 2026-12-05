@@ -72,6 +72,14 @@ def folders(manifests: Sequence[str]) -> FrozenList[str]:
     )
 
 
+def started(package: Package, items: Sequence[Entry]) -> FrozenList[str]:
+    if package.layer == Layer.SHELL:
+        return runtime(package, in_package(items, package, RUN_MAIN))
+    if package.layer == Layer.UI:
+        return react(package, in_package(items, package, CREATE_ROOT))
+    return FrozenList()
+
+
 def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
     measured = records(measures, known)
     items = entries(measured)
@@ -83,17 +91,7 @@ def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
     for folder in folders(FrozenList(manifests)):
         package = package_at(manifests, folder)
         if isinstance(package, Package):
-            match package.layer:
-                case Layer.CORE:
-                    pass
-                case Layer.SHELL:
-                    issues.extend(
-                        runtime(package, in_package(items, package, RUN_MAIN))
-                    )
-                case Layer.UI:
-                    issues.extend(
-                        react(package, in_package(items, package, CREATE_ROOT))
-                    )
+            issues.extend(started(package, items))
     mains = sum(item.entry == RUN_MAIN for item in items)
     roots = sum(item.entry == CREATE_ROOT for item in items)
     return summarized(issues, f"{mains} {RUN_MAIN}, {roots} {CREATE_ROOT}")
