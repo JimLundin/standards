@@ -17,6 +17,8 @@
 # - workflows/run (a workflow or action whose run steps hold shell logic or
 #   inline code);
 # - "shell-script" (a tracked shell script);
+# - "parts" (a tracked source file that no [[part]] of its language in
+#   checks.toml gates);
 # - a drift:… rule printed by the check.
 #
 # Python also accepts:
@@ -52,3 +54,8 @@
 # path = "src/app/main.py"
 # rule = "banned-api"
 # reason = "shell-effect: the CLI entry point reads sys.argv and writes to stdout"
+
+[[exception]]
+path = "python/conftest.py"
+rule = "parts"
+reason = "loading-convention: pytest loads this shipped configuration from a project's root once copied there, so no part of this repository runs it; #313 moves it into the Python package"

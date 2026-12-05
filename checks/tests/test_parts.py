@@ -12,13 +12,21 @@ from checks.plan.parts import (
     Part,
     PartDocument,
     Parts,
+    covered,
     gate_command,
     gate_outcome,
     load,
     matrix_entry,
+    uncovered,
 )
 from checks.runtime.decoder import decode_toml, optional
-from tests.helpers import STANDARDS, assert_lines_name_the_fix, load_suites
+from tests.helpers import (
+    STANDARDS,
+    assert_lines_name_the_fix,
+    entry,
+    load_suites,
+)
+from tests.helpers import load as load_exceptions
 
 LANGUAGES = ("python", "rust", "typescript")
 DECLARED = """
@@ -242,3 +250,75 @@ def test_gate_all_runs_each_part_and_names_the_failed_ones(
     ]
     assert out == "checks gate-all: python checks\nchecks gate-all: python .\n"
     assert err == "checks gate-all: failed: .\n"
+
+
+GATED = FrozenList((
+    Part("python", "checks"),
+    Part("rust", "rust/measure"),
+    Part("typescript", "web"),
+    Part("python", ".", FrozenList(("mode",))),
+))
+
+
+def test_uncovered_names_each_file_no_full_part_of_its_language_holds() -> None:
+    paths = FrozenList((
+        "checks/src/app.py",
+        "checks/build.rs",
+        "rust/measure/src/lib.rs",
+        "rust/measurement/lib.rs",
+        "web/a.ts",
+        "web/b.tsx",
+        "web/c.js",
+        "web/d.mjs",
+        "tools/run.py",
+        "tools/view.tsx",
+        "tools/old.js",
+        "tools/new.mjs",
+        "tools/main.ts",
+        "README.md",
+        "web/data.json",
+    ))
+    assert dict(uncovered(paths, GATED)) == {
+        "checks/build.rs": "rust",
+        "rust/measurement/lib.rs": "rust",
+        "tools/run.py": "python",
+        "tools/view.tsx": "typescript",
+        "tools/old.js": "typescript",
+        "tools/new.mjs": "typescript",
+        "tools/main.ts": "typescript",
+    }
+
+
+def test_a_full_part_at_the_root_holds_every_file_of_its_language() -> None:
+    paths = FrozenList(("a.py", "deep/b.py", "c.rs"))
+    root = FrozenList((Part("python", "."),))
+    assert dict(uncovered(paths, root)) == {"c.rs": "rust"}
+
+
+def test_covered_names_the_fix_and_honours_exceptions() -> None:
+    paths = FrozenList(("tools/run.py", "python/conftest.py", "checks/a.py"))
+    found = covered(paths, GATED, load_exceptions(None))
+    assert found.status == 1
+    *lines, summary = found.lines
+    fix = (
+        "no python part of checks.toml gates it; fix: declare a `[[part]]`"
+        ' with `language = "python"` and no `checks` whose `path` holds it,'
+        " or move it into one"
+    )
+    assert lines == [
+        f"{path}: {fix}" for path in ("tools/run.py", "python/conftest.py")
+    ]
+    assert summary == "Found 2 issues"
+    excepted = load_exceptions(
+        entry("tools/run.py", "parts") + entry("python/*.py", "parts")
+    )
+    assert covered(paths, GATED, excepted).status == 0
+
+
+def test_covered_reports_an_exception_that_covers_no_finding() -> None:
+    excepted = load_exceptions(entry("gone.py", "parts"))
+    found = covered(FrozenList(("checks/a.py",)), GATED, excepted)
+    assert found.status == 1
+    stale, _ = found.lines
+    assert stale.startswith("gone.py")
+    assert "matches no finding" in stale

@@ -15,6 +15,7 @@ from checks.gates.shared import (
     NO_UVX,
     SCC,
     Standard,
+    declared_parts,
     docs,
     duplication,
     exceptions,
@@ -745,6 +746,7 @@ def units(context: Context) -> FrozenList[Unit]:
         docs("doc-links", context),
         docs("glossary", context),
         mode(context),
+        declared_parts(context),
         Unit(
             "format",
             "commit",

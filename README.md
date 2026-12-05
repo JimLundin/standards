@@ -85,7 +85,7 @@ An exception is legitimate only under one of these allowances, and its reason st
 - `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
 - `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.
 - `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own, the standard library and its type stubs included, fixes the shape the rule rejects.
-- `loading-convention`: a lint rule or `shell-script`, where a framework or tool loads the file in a way the rule forbids.
+- `loading-convention`: a lint rule, `shell-script` or `parts`, where a framework or tool loads the file in a way the rule forbids.
 - `inherited-signature`: an immutability or lint rule, on a method that overrides one from the standard library or a third-party base and must keep its signature.
 - `ordered-implementation`: the immutability rules, in `python/ordered` or a copy of it; and `PUR003` there, for a constructor that takes an `Iterable` as the builtin type's does.
 - `equivalent-mutant`: `mutation`, for a file whose only surviving mutants are equivalent; the reason names each.
@@ -120,11 +120,11 @@ checks gate rust commit rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins
 checks gate typescript commit typescript/measure
-checks gate python commit --checks=workflows,doc-links,glossary,mode .
+checks gate python commit --checks=workflows,doc-links,glossary,mode,parts .
 ```
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
 
-`checks parts` prints the parts as JSON, and a test of `checks` fails when these commands differ from them. CI (`.github/workflows/standards.yml`) builds its matrix from `checks parts` and runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; the root part covers the root files and runs the root `checks.toml` suites at `step`.
+`checks parts` prints the parts as JSON, and a test of `checks` fails when these commands differ from them. The `parts` unit fails on each tracked Python, Rust or TypeScript file that no part of its language holds; a part that runs only some `checks` holds none. CI (`.github/workflows/standards.yml`) builds its matrix from `checks parts` and runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; the root part covers the root files and runs the root `checks.toml` suites at `step`.
 
 To land a change, push it to a branch named `queue/<name>`. The queue (`.github/workflows/queue.yml`) takes one landing at a time. It merges the branch onto the current `main` with a merge commit, runs every part at `step` on that commit, and pushes the recorded passes. Only when every part passes does it fast-forward `main` to the commit and delete the branch. It then starts the `main` run, which finds the `commit` and `step` passes already recorded and adds `release`. A failed landing leaves `main` unchanged and lists the failed jobs in the run's summary. If `main` moved outside the queue while a landing ran, re-run it, and it merges again. GitHub keeps only one waiting run in a concurrency group, so a third push while one landing runs and another waits replaces the waiting one, which must be pushed again.

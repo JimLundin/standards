@@ -12,6 +12,7 @@ from checks.gates import python as python_gate
 from checks.gates import rust as rust_gate
 from checks.gates.shared import (
     accepted,
+    declared_parts,
     docs,
     duplication,
     exceptions,
@@ -714,3 +715,63 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     write(uvx, {"exceptions.toml": entry(ACTION, "workflows/run")})
     excepted = context(uvx)
     assert ran(workflow(excepted), excepted) == Verdict("passed")
+
+
+PARTED = """\
+[[part]]
+language = "python"
+path = "app"
+"""
+
+
+def test_parts_reports_a_source_file_no_part_gates(root: Path) -> None:
+    write(root, {"checks.toml": PARTED, "app/a.py": "", "tools/run.py": ""})
+    tracked(root)
+    given = context(root)
+    unit = declared_parts(given)
+    assert (unit.check, unit.tier, unit.scope) == ("parts", "commit", "project")
+    assert unit.paths == ("checks.toml", "exceptions.toml")
+    assert ran(unit, given) == Verdict("failed")
+    finding, summary = log(given, "parts").splitlines()
+    assert finding.startswith("tools/run.py: no python part of checks.toml")
+    assert summary == "Found 1 issues"
+    write(root, {"exceptions.toml": entry("tools/run.py", "parts")})
+    assert ran(unit, context(root)) == Verdict("passed")
+
+
+def test_parts_keys_on_the_tracked_paths(root: Path) -> None:
+    write(root, {"checks.toml": PARTED, "app/a.py": ""})
+    tracked(root)
+    before = context(root)
+    unit = declared_parts(before)
+    assert ran(unit, before) == Verdict("passed")
+    write(root, {"app/b.py": ""})
+    tracked(root)
+    after = context(root)
+    assert tool(after, unit) != tool(before, unit)
+
+
+def test_parts_skips_a_project_that_declares_none(root: Path) -> None:
+    write(root, {"run.py": ""})
+    tracked(root)
+    given = context(root)
+    assert ran(declared_parts(given), given) == Verdict(
+        "skipped", "no [[part]] in checks.toml"
+    )
+
+
+def test_parts_reports_a_declaration_with_problems(root: Path) -> None:
+    write(root, {"checks.toml": '[[part]]\npath = "app"\n'})
+    tracked(root)
+    given = context(root)
+    assert ran(declared_parts(given), given) == Verdict("failed")
+    assert "no known language" in log(given, "parts")
+
+
+def test_parts_reports_exceptions_that_are_not_utf8(root: Path) -> None:
+    write(root, {"checks.toml": PARTED})
+    _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
+    given = context(root)
+    assert ran(declared_parts(given), given) == Verdict("failed")
+    (line,) = log(given, "parts").splitlines()
+    assert line.startswith("parts: exceptions.toml is not UTF-8: ")

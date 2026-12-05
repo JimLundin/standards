@@ -20,6 +20,7 @@ from checks.gates.shared import (
     Standard,
     began,
     cached,
+    declared_parts,
     docs,
     drifted,
     duplication,
@@ -1295,6 +1296,7 @@ def declared(context: Context) -> FrozenList[Unit]:
         docs("doc-links", context),
         docs("glossary", context),
         mode(context),
+        declared_parts(context),
         Unit(
             "format",
             "commit",

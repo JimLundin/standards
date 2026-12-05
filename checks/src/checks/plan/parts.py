@@ -3,10 +3,13 @@ from pathlib import PurePosixPath
 from typing import TypedDict
 lazy from collections.abc import Iterator, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base.exceptions import PARTS
 from checks.base.schema import Malformed, Recoverable, TomlValue
-from checks.base.values import Outcome
+from checks.base.sides import LANGUAGES, language_of
+from checks.base.stale import Finding, stale_issues
+from checks.base.values import Outcome, summarized
 from checks.plan.suites import (
     NAME,
     STRINGS,
@@ -15,9 +18,11 @@ from checks.plan.suites import (
     unknown_keys,
     unknown_problem,
 )
+lazy from checks.base.exceptions import Exceptions
 
 PART_KEYS = FrozenOrderedSet(("language", "path", "checks", "toolchains"))
 PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
+PART_LANGUAGES = FrozenList(LANGUAGES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,3 +166,50 @@ def matrix_entry(part: Part) -> dict[str, object]:
         "checks": ",".join(part.checks),
         "toolchains": list(part.toolchains),
     }
+
+
+def gates(part: Part, language: str, path: str) -> bool:
+    return (
+        part.language == language
+        and not part.checks
+        and PurePosixPath(path).is_relative_to(part.path)
+    )
+
+
+def uncovered(
+    paths: Sequence[str], parts: Sequence[Part]
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, language)
+        for path in paths
+        if (language := language_of(path))
+        and not any(gates(part, language, path) for part in parts)
+    )
+
+
+def outside(path: str, language: str) -> str:
+    return (
+        f"{path}: no {language} part of {SUITES} gates it; fix: declare a"
+        f' `[[part]]` with `language = "{language}"` and no `checks` whose'
+        " `path` holds it, or move it into one"
+    )
+
+
+def covered(
+    paths: Sequence[str], parts: Sequence[Part], exceptions: Exceptions
+) -> Outcome:
+    found = uncovered(paths, parts)
+    issues = stale_issues(
+        FrozenList(
+            entry for entry in exceptions.entries if entry.rule == PARTS
+        ),
+        FrozenList(Finding(path, PARTS) for path in found),
+    )
+    return summarized(
+        FrozenList(
+            outside(path, language)
+            for path, language in found.items()
+            if not exceptions.covers(PARTS, path)
+        )
+        + FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
+    )

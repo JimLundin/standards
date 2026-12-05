@@ -16,8 +16,16 @@ from checks.base.exceptions import (
 )
 from checks.base.git_index import File, project, project_ignored, records
 from checks.base.schema import InvalidInputError
-from checks.base.values import Outcome, Verdict, required, stamped_status
+from checks.base.values import (
+    Outcome,
+    Verdict,
+    required,
+    stamped_status,
+    summarized,
+)
+from checks.plan import parts as declared
 from checks.plan.declaration import Command, Unit
+from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
 from checks.plan.verdicts import (
     FAILED,
@@ -428,6 +436,52 @@ def mode(context: Context) -> Unit:
         executable if context.snapshot is not None else NO_WORKTREE,
         version=mode_key,
         paths=FrozenList((EXCEPTIONS,)),
+    )
+
+
+NO_PARTS = Verdict("skipped", f"no [[part]] in {SUITES}")
+
+
+def project_paths(context: Context) -> FrozenList[str]:
+    taken = context.snapshot
+    if taken is None:
+        return FrozenList()
+    return FrozenList(entry.path for entry in project(taken))
+
+
+def parts_key(context: Context) -> str:
+    listed_paths = "\0".join(project_paths(context))
+    return sha256(listed_paths.encode(errors="surrogateescape"))
+
+
+def gated(context: Context, _: Sequence[str]) -> Verdict:
+    try:
+        document = optional(
+            decode_toml, read(context.project, SUITES), declared.PartDocument
+        )
+        excepted = exceptions_at(context.project)
+    except InvalidInputError as error:
+        return undecoded(context, "parts", error)
+    loaded = declared.load(document, declared.PART_LANGUAGES)
+    if loaded.problems:
+        return told(context, "parts", summarized(loaded.problems))
+    if not loaded.entries:
+        return NO_PARTS
+    return told(
+        context,
+        "parts",
+        declared.covered(project_paths(context), loaded.entries, excepted),
+    )
+
+
+def declared_parts(context: Context) -> Unit:
+    return Unit(
+        "parts",
+        "commit",
+        "project",
+        gated if context.snapshot is not None else NO_WORKTREE,
+        version=parts_key,
+        paths=FrozenList((SUITES, EXCEPTIONS)),
     )
 
 
