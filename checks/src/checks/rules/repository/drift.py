@@ -950,7 +950,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
                 " exception for them with its reason"
             ),
         )
-        for found in refusals(knip.fields, snapshot.files)
+        for found in refusals(knip.table, snapshot.files)
     )
     if PNPM_WORKSPACE in snapshot.files:
         yield refusal(

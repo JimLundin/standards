@@ -65,13 +65,10 @@ def names_imported(
 
 
 def imported(statement: ast.stmt, origin: Source) -> Iterator[tuple[str, str]]:
-    match statement:
-        case ast.Import():
-            yield from modules_imported(statement)
-        case ast.ImportFrom():
-            yield from names_imported(statement, origin)
-        case _:
-            pass
+    if isinstance(statement, ast.Import):
+        yield from modules_imported(statement)
+    elif isinstance(statement, ast.ImportFrom):
+        yield from names_imported(statement, origin)
 
 
 def definitions(
@@ -121,11 +118,8 @@ def returned(function: Function) -> ast.expr | None:
             and isinstance(statement.value.value, str)
         )
     )
-    match statements:
-        case (ast.Return(value=value),):
-            return value
-        case _:
-            return None
+    only = next(iter(statements)) if len(statements) == 1 else None
+    return only.value if isinstance(only, ast.Return) else None
 
 
 def forwarded(definition: Definition, function: Function) -> FrozenList[str]:

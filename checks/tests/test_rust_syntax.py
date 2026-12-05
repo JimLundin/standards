@@ -89,6 +89,7 @@ use a::b::*;
 use a::{*};
 use a::{self as e, f::g as h};
 use a::b;
+use ::{c, d::i};
 """
     ).syntax
     assert syntax is not None
@@ -102,6 +103,7 @@ use a::b;
         (("*", "a"),),
         (("e", "a"), ("h", "a::f::g")),
         (("b", "a::b"),),
+        (("c", "c"), ("i", "d::i")),
     )
 
 

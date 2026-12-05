@@ -36,7 +36,9 @@ SPLITS = FrozenOrderedSet((
 ))
 WRAPPERS = FrozenOrderedSet((
     "await_expression",
+    "non_null_expression",
     "parenthesized_expression",
+    "reference_expression",
     "try_expression",
 ))
 NODE_MODULES = FrozenOrderedDict({"fs": "fs", "fs/promises": "fs.promises"})
@@ -106,8 +108,8 @@ def python_lines(tree: ast.Module) -> Iterator[int]:
 
 
 def unwrapped(node: SyntaxNode) -> SyntaxNode:
-    while node.type in WRAPPERS and len(node.named_children) == 1:
-        node = next(iter(node.named_children))
+    while node.type in WRAPPERS:
+        node = next(reversed(node.named_children))
     return node
 
 

@@ -1,4 +1,5 @@
 import ast
+from itertools import compress
 from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -57,6 +58,10 @@ NAMED_COLLECTIONS = FrozenOrderedDict({
 })
 ITEM_AND_ELLIPSIS = 2
 SET_CONSTRUCTORS = FrozenOrderedSet(("set", "frozenset"))
+SET_BUILDERS = FrozenOrderedDict[type[ast.expr], str]({
+    ast.Set: "a set literal",
+    ast.SetComp: "a set comprehension",
+})
 MUTABLE_TYPES = FrozenOrderedSet((
     "list",
     "dict",
@@ -116,24 +121,18 @@ def is_mutable_value(value: ast.expr | None) -> bool:
 
 def annotations(tree: ast.Module) -> Iterator[ast.expr]:
     for node in ast.walk(tree):
-        match node:
-            case (
-                ast.FunctionDef(args=arguments)
-                | ast.AsyncFunctionDef(args=arguments)
-            ):
-                yield from (
-                    parameter.annotation
-                    for parameter in parameters(arguments)
-                    if parameter.annotation is not None
-                )
-            case ast.ClassDef(body=body):
-                yield from (
-                    statement.annotation
-                    for statement in body
-                    if isinstance(statement, ast.AnnAssign)
-                )
-            case _:
-                pass
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield from (
+                parameter.annotation
+                for parameter in parameters(node.args)
+                if parameter.annotation is not None
+            )
+        elif isinstance(node, ast.ClassDef):
+            yield from (
+                statement.annotation
+                for statement in node.body
+                if isinstance(statement, ast.AnnAssign)
+            )
 
 
 def node_annotations(node: ast.AST) -> Iterator[ast.expr]:
@@ -176,16 +175,17 @@ def annotation_node(
 
 
 def is_homogeneous_tuple(node: ast.expr) -> bool:
-    match node:
-        case ast.Subscript(value=value, slice=ast.Tuple(elts=elements)):
-            return (
-                name_of(value) == "tuple"
-                and len(elements) == ITEM_AND_ELLIPSIS
-                and isinstance(last := next(reversed(elements)), ast.Constant)
-                and last.value is Ellipsis
-            )
-        case _:
-            return False
+    if not isinstance(node, ast.Subscript) or not isinstance(
+        node.slice, ast.Tuple
+    ):
+        return False
+    elements = node.slice.elts
+    return (
+        name_of(node.value) == "tuple"
+        and len(elements) == ITEM_AND_ELLIPSIS
+        and isinstance(last := next(reversed(elements)), ast.Constant)
+        and last.value is Ellipsis
+    )
 
 
 def membership_sets(tree: ast.Module) -> FrozenOrderedSet[int]:
@@ -193,24 +193,22 @@ def membership_sets(tree: ast.Module) -> FrozenOrderedSet[int]:
         id(right)
         for node in ast.walk(tree)
         if isinstance(node, ast.Compare)
-        for operator, right in zip(node.ops, node.comparators, strict=True)
-        if isinstance(operator, ast.In | ast.NotIn)
+        for right in compress(
+            node.comparators,
+            (isinstance(operator, ast.In | ast.NotIn) for operator in node.ops),
+        )
         if isinstance(right, ast.Set)
     )
 
 
 def built_set(node: ast.expr) -> str:
-    match node:
-        case ast.Set():
-            return "a set literal"
-        case ast.SetComp():
-            return "a set comprehension"
-        case ast.Call(func=ast.Name(id=name) as func) if (
-            name in SET_CONSTRUCTORS
-        ):
-            return f"`{name_of(func)}()`"
-        case _:
-            return ""
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in SET_CONSTRUCTORS
+    ):
+        return f"`{node.func.id}()`"
+    return SET_BUILDERS.get(type(node)) or ""
 
 
 def hash_ordered_sets(tree: ast.Module) -> Iterator[Finding]:

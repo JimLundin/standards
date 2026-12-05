@@ -49,11 +49,20 @@ class Label:
         return next(line for end, line in self.lines if offset < end)
 
 
+def extended(span: tuple[int, int], part: tuple[int, int]) -> tuple[int, int]:
+    end, _ = span
+    length, line = part
+    return end + length, line
+
+
 def label_at(parts: Sequence[tuple[int, str]]) -> Label:
-    offsets = accumulate(len(content) for _, content in parts)
     return Label(
         "".join(content for _, content in parts),
-        FrozenList(zip(offsets, (line for line, _ in parts), strict=True)),
+        FrozenList(
+            accumulate(
+                ((len(content), line) for line, content in parts), extended
+            )
+        ),
     )
 
 

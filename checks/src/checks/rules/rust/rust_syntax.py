@@ -32,8 +32,9 @@ def use_entries(
                 yield from use_entries(child, prefix)
         case "scoped_use_list":
             group = node.child_by_field_name("list")
-            if path is not None and group is not None:
-                yield from use_entries(group, f"{prefix}{path_of(path)}::")
+            scope = f"{path_of(path)}::" if path is not None else ""
+            if group is not None:
+                yield from use_entries(group, f"{prefix}{scope}")
         case "use_wildcard":
             child = next(iter(node.named_children), None)
             imported = (

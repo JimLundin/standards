@@ -3,7 +3,13 @@ lazy from collections.abc import Mapping
 from ordered.types import FrozenList
 
 from checks.base.values import required
-from checks.rules.docs.doc_links import run, scope_of, targets
+from checks.rules.docs.doc_links import (
+    SOURCE_BREAK,
+    parse,
+    run,
+    scope_of,
+    targets,
+)
 lazy from checks.base.values import Outcome
 
 INDEX = (
@@ -146,4 +152,19 @@ def test_heading_anchors_keep_inline_text_marks_and_numbers() -> None:
     assert checked(texts).lines == (
         "README.md: #dup-3; fix: use an existing heading anchor",
         "Found 1 issues",
+    )
+
+
+def test_a_source_break_is_a_bare_token_that_nests_nothing() -> None:
+    children = FrozenList(
+        (child.type, child.tag, child.nesting, child.level, child.content)
+        for token in parse("[a](x\n'title') after\n")
+        for child in token.children or ()
+    )
+    assert children == (
+        ("link_open", "a", 1, 0, ""),
+        ("text", "", 0, 1, "a"),
+        ("link_close", "a", -1, 0, ""),
+        (SOURCE_BREAK, "", 0, 0, "\n"),
+        ("text", "", 0, 0, " after"),
     )

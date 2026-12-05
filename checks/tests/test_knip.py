@@ -246,7 +246,7 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
 
 def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:
     config = knip.config_of({}, FrozenOrderedDict())
-    assert config == knip.Config("knip.json", {})
+    assert config == knip.Config("knip.json", {}, {})
 
 
 def test_the_refusals_name_each_pattern_that_hides_files() -> None:

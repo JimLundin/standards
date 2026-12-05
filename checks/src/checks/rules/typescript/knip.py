@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict, cast
+from typing import TypedDict
 lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -91,6 +91,7 @@ KnipFields = TypedDict(
 @dataclass(frozen=True, slots=True)
 class Config:
     path: str
+    table: Mapping[str, JsonValue]
     fields: KnipFields
 
 
@@ -121,17 +122,18 @@ def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
     )
 
 
-def fields_of(raw: Mapping[str, JsonValue]) -> KnipFields:
-    return cast("KnipFields", raw)
-
-
 def config_of(texts: Mapping[str, str], records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
-        return Config(next(iter(CONFIGS)), KnipFields())
+        return Config(
+            next(iter(CONFIGS)),
+            FrozenOrderedDict[str, JsonValue](),
+            KnipFields(),
+        )
     raw = accepted(records, written_as(path), required(texts, path), path)
-    _ = accepted(records, KNIP_FIELDS, json.dumps(raw), path)
-    return Config(path, fields_of(raw))
+    return Config(
+        path, raw, accepted(records, KNIP_FIELDS, json.dumps(raw), path)
+    )
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -275,7 +277,7 @@ def with_names(
 
 def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
     return {
-        **config.fields,
+        **config.table,
         "ignore": [
             *patterns(config.fields.get("ignore", ())),
             *excepted(exceptions),

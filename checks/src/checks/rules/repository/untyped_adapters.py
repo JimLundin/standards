@@ -64,12 +64,11 @@ def imported_names(tree: ast.AST) -> FrozenOrderedDict[str, str]:
 
 def qualified(node: ast.expr, names: Mapping[str, str]) -> str:
     match node:
-        case ast.Name(id=name):
-            return names.get(name, name)
         case ast.Attribute(value=base, attr=attribute):
             return f"{qualified(base, names)}.{attribute}"
         case _:
-            return ast.unparse(node)
+            name = ast.unparse(node)
+            return names.get(name, name)
 
 
 def untyped(node: ast.expr, names: Mapping[str, str]) -> bool:

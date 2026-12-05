@@ -96,6 +96,8 @@ KEPT_WRAPPERS = (
     f"{TARGET}def f(x):\n    return g(x.y)\n",
     f"{TARGET}def f():\n    return g()\n",
     f"{TARGET}def f(x):\n    y = x\n    return g(y)\n",
+    f"{TARGET}def f(x):\n    return g(x)\n    h(x)\n",
+    'def f(x):\n    """Documented only."""\n',
     "def f(x):\n    return f(x)\n",
     "def f(x):\n    return\n",
     f"{TARGET}class A:\n    def f(self):\n        return self\n",

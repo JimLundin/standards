@@ -90,6 +90,30 @@ def test_only_flags_delimiters_at_file_io(
             False,
         ),
         (
+            "a.rs",
+            (
+                "use std::fs::write;\n"
+                'fn f() { write(path, &fields.join("|")); }\n'
+            ),
+            True,
+        ),
+        (
+            "a.rs",
+            (
+                "use std::fs::write;\n"
+                'fn f() { write(path, &mut (fields.join("|"))); }\n'
+            ),
+            True,
+        ),
+        (
+            "a.ts",
+            (
+                'import {readFileSync as read} from "fs";\n'
+                'read(path, "utf8")!.split("|");\n'
+            ),
+            True,
+        ),
+        (
             "a.ts",
             (
                 'import disk from "node:fs";\n'
