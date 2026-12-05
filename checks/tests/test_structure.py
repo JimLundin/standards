@@ -309,6 +309,34 @@ def test_a_wrapper_resolves_what_it_calls(
     assert located == expected
 
 
+SHADOWED = "import g.h\n\ndef f(x):\n    return g(x)\n"
+REDEFINED = (
+    "import g.h\n\ndef g(x):\n    return x + 1\n\ndef f(x):\n    return g(x)\n"
+)
+LAST_BINDING = (
+    ({"m.py": f"{TARGET}{SHADOWED}"}, ()),
+    (
+        {"m.py": f"{TARGET}from ext import g\n\ndef f(x):\n    return g(x)\n"},
+        (),
+    ),
+    ({"m.py": REDEFINED}, ("m.py:6:1",)),
+    ({"m.py": SHADOWED}, ()),
+)
+
+
+@pytest.mark.parametrize(("sources", "expected"), LAST_BINDING)
+def test_a_name_resolves_to_its_last_module_level_binding(
+    sources: Mapping[str, str], expected: Sequence[str]
+) -> None:
+    located = FrozenList(
+        location
+        for location, _, _ in (
+            line.partition(": ") for line in findings(sources)
+        )
+    )
+    assert located == expected
+
+
 def test_a_nested_wrapper_exception_names_its_enclosing_function() -> None:
     source = f"{TARGET}def h():\n    def f(x):\n        return g(x)\n"
     assert findings({"a.py": source}, entry("a.py", "STR001:h.f")) == ()

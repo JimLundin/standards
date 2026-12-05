@@ -7,6 +7,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import STR001, STR002
 from checks.base.values import required
+from checks.rules.python.data_index import imported_module
 from checks.rules.python.python_source import (
     Finding,
     Rule,
@@ -50,9 +51,7 @@ class Module:
 
 
 def modules_imported(statement: ast.Import) -> Iterator[tuple[str, str]]:
-    yield from (
-        (alias.asname, alias.name) for alias in statement.names if alias.asname
-    )
+    yield from (imported_module(alias) for alias in statement.names)
 
 
 def names_imported(
@@ -69,6 +68,27 @@ def imported(statement: ast.stmt, origin: Source) -> Iterator[tuple[str, str]]:
         yield from modules_imported(statement)
     elif isinstance(statement, ast.ImportFrom):
         yield from names_imported(statement, origin)
+
+
+def bindings(
+    body: Sequence[ast.stmt], origin: Source
+) -> Iterator[tuple[str, str | None]]:
+    for statement in body:
+        if isinstance(
+            statement, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+        ):
+            yield statement.name, None
+        else:
+            yield from imported(statement, origin)
+
+
+def imports_bound(
+    body: Sequence[ast.stmt], origin: Source
+) -> FrozenOrderedDict[str, str]:
+    last = FrozenOrderedDict(bindings(body, origin))
+    return FrozenOrderedDict(
+        (name, bound) for name, bound in last.items() if bound is not None
+    )
 
 
 def definitions(
@@ -88,9 +108,7 @@ def definitions(
 def parsed(path: str, text: str) -> Module:
     tree = ast.parse(text, filename=path)
     origin = source(path)
-    imports = FrozenOrderedDict(
-        pair for statement in tree.body for pair in imported(statement, origin)
-    )
+    imports = imports_bound(tree.body, origin)
     name = origin.module
     return Module(
         path, name, imports, FrozenList(definitions(tree.body, name, None))
@@ -104,8 +122,8 @@ def candidates(name: str, module: Module) -> Iterator[str]:
         yield f"{origin}.{rest}" if rest else origin
     else:
         yield name
-    if not rest:
-        yield f"{module.name}.{name}"
+        if not rest:
+            yield f"{module.name}.{name}"
 
 
 def returned(function: Function) -> ast.expr | None:
