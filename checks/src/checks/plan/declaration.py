@@ -6,7 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Side
-lazy from checks.base.values import Finding
+lazy from checks.base.values import Verdict
 lazy from checks.plan.results import Tier
 lazy from checks.plan.tools import Tool
 
@@ -34,19 +34,11 @@ class Command:
 
 
 @dataclass(frozen=True, slots=True)
-class Verdict:
-    status: Literal["passed", "failed", "flaky", "skipped"]
-    reason: str | None = None
-    fix: str | None = None
-    findings: FrozenList[Finding] = field(default_factory=FrozenList)
-    passed: FrozenList[str] = field(default_factory=FrozenList)
-
-
-@dataclass(frozen=True, slots=True)
 class Sources:
     host: str
     available: Probe
     proven: Probe
+    inputs: Fingerprint
 
 
 @dataclass(frozen=True, slots=True)

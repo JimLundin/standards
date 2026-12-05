@@ -4,27 +4,23 @@ from pathlib import Path
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
-from checks.base.schema import JsonValue
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, keys
 from checks.plan.selection import Project, chosen_units
-from checks.plan.suites import SUITES, SuiteDocument, load
-from checks.runtime.decoder import decode_jsonc, decode_toml
+from checks.plan.suites import SUITES, SuiteDocument, load, nameable
+from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
-from checks.runtime.schemas import optional
-lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Gate, Planning, Shell, Unit
 lazy from checks.plan.selection import Selection
-
-CONFIG = "tsconfig.json"
 
 
 @dataclass(frozen=True, slots=True)
 class Package:
-    language: Language
+    language: str
     plan: Planning
     runtime: Shell
     gate: Gate
+    suite_packages: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +77,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     suites = load(
         optional(decode_toml, read(run.project, SUITES), SuiteDocument),
         language,
-        FrozenList(packages),
+        nameable(FrozenList(packages), named=run.package.suite_packages),
         FrozenList(run.pins),
     )
     project = Project(language, FrozenList(packages), suites, context)
@@ -101,9 +97,6 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         packages=packages,
         exceptions=optional(
             decode_toml, read(run.project, EXCEPTIONS), ExceptionDocument
-        ),
-        config=optional(
-            decode_jsonc, read(run.project, CONFIG), dict[str, JsonValue]
         ),
     )
     found = keys(

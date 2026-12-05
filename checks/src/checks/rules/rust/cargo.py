@@ -16,7 +16,7 @@ from checks.base.schema import (
     decoded,
     valid,
 )
-from checks.base.values import normalized
+from checks.base.values import normalized, reach
 
 LAYERS = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS = FrozenOrderedSet(("lib", "rlib"))
@@ -432,18 +432,6 @@ def owner(file: str, packages: Sequence[Package]) -> Package | None:
 def owned(file: str, packages: Sequence[Package]) -> str:
     package = owner(file, packages)
     return package.name if package else ""
-
-
-def reach(
-    names: FrozenOrderedSet[str], edges: Mapping[str, Sequence[str]]
-) -> FrozenOrderedSet[str]:
-    more = FrozenOrderedSet(
-        other
-        for name in names
-        for other in edges.get(name, ())
-        if other not in names
-    )
-    return reach(names | more, edges) if more else names
 
 
 def dependencies(

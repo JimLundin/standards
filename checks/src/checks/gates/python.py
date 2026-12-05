@@ -9,7 +9,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.git_index import project_entries
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.sides import language_of, side_of
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome, Verdict, required
 from checks.gates.shared import (
     NO_UVX,
     SCC,
@@ -27,7 +27,7 @@ from checks.gates.shared import (
     volume,
     workflow,
 )
-from checks.plan.declaration import Command, Unit, Verdict
+from checks.plan.declaration import Command, Unit
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -76,12 +76,12 @@ from checks.rules.repository.tool_config import (
     vulture_paths,
 )
 from checks.runtime import unused
-from checks.runtime.decoder import decode_json, decode_toml, validate
+from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, optional
+from checks.runtime.schemas import known
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool

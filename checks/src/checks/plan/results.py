@@ -5,7 +5,6 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.schema import closed_record
-lazy from checks.base.sides import Language
 lazy from checks.base.values import Finding
 
 type Tier = Literal["commit", "step", "release"]
@@ -23,7 +22,7 @@ EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
 @closed_record
 @dataclass(frozen=True, slots=True)
 class UnitResult:
-    language: Language
+    language: str
     kind: Kind
     unit: str
     scope: str

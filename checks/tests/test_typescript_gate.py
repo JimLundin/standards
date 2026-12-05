@@ -8,7 +8,7 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import JsonValue
-from checks.base.values import Finding, required
+from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.shared import MEASURED
 from checks.gates.typescript import (
@@ -24,7 +24,7 @@ from checks.gates.typescript import (
     tools_folder,
     units_of,
 )
-from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.rules.repository import rust_shell
 from checks.runtime.git import worktree

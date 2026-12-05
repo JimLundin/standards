@@ -7,7 +7,7 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import project_ignored
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
     docs,
@@ -20,7 +20,7 @@ from checks.gates.shared import (
     volume,
     workflow,
 )
-from checks.plan.declaration import Command, Context, Verdict
+from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree

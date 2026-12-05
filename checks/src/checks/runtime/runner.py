@@ -6,8 +6,9 @@ lazy from collections.abc import Callable, Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base.values import Verdict
 from checks.plan.budget import CEILING, budget_of, over_budget, plan_lines, took
-from checks.plan.declaration import Command, Verdict
+from checks.plan.declaration import Command
 from checks.plan.results import (
     RunResult,
     UnitResult,
@@ -67,7 +68,7 @@ UNREAD = (
 @dataclass(frozen=True, slots=True)
 class Host:
     environment: FrozenOrderedDict[str, str]
-    python: str | None
+    interpreter: str | None
     clock: Callable[[], float]
     present: Probe
     execute: Callable[[Command, str], int]
@@ -183,8 +184,8 @@ def suite_command(host: Host, context: Context, suite: Suite) -> Command:
     pinned = host.environment | context.pins
     path = pinned.get("PATH", "")
     env = (
-        pinned | {"PATH": f"{host.python}{os.pathsep}{path}"}
-        if host.python
+        pinned | {"PATH": f"{host.interpreter}{os.pathsep}{path}"}
+        if host.interpreter
         else pinned
     )
     return Command(argv(suite, context.pins), env, context.project)

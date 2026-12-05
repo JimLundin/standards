@@ -1,16 +1,19 @@
-from dataclasses import replace
+import re
+from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.git_index import Entry, File, Snapshot, project
+from checks.base.values import Verdict
+from checks.gates.rust import read_metadata, workspace_files
+from checks.gates.typescript import source_candidate, source_candidate_inputs
 from checks.plan import units
-from checks.plan.declaration import Command, Context, Sources, Unit, Verdict
+from checks.plan.declaration import Command, Context, Sources, Unit
 from checks.plan.keys import Facts, Keys, keys
 from checks.plan.suites import Suites, active, line
-from checks.plan.units import project_files
 from checks.rules.rust.cargo import workspace
-from checks.runtime.metadata import read_metadata
+from checks.runtime import keying, runner
 from tests.helpers import (
     assert_lines_name_the_fix,
     exception_document,
@@ -79,7 +82,6 @@ def facts(language: Language = "python", **given: str) -> Facts:
         generated=given.get("generated", ""),
         packages=FrozenOrderedDict(),
         exceptions=exception_document(given.get("exceptions")),
-        config=tsconfig(given.get("config", "")),
     )
 
 
@@ -205,7 +207,7 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
     metadata = read_metadata(METADATA)
     names = FrozenList(package.name for package in workspace(metadata))
     loaded = load(SUITES, "rust", names, FrozenList(("NODE", "DX")))
-    packages = project_files(
+    packages = workspace_files(
         files_of(FILES),
         metadata,
         workspace(metadata),
@@ -221,7 +223,6 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
             "",
             FrozenOrderedDict(packages),
             None,
-            tsconfig(""),
         )
         found = keys(
             given,
@@ -272,29 +273,33 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
         assert ("suite browser" in expected) == (tier == "release")
 
 
+def candidate(config: str | None) -> Sources:
+    found = source_candidate(
+        files(TYPESCRIPT_FILES),
+        tsconfig(config) if config is not None else None,
+    )
+    return Sources("linux sensitive", bool, bool, lambda _: found)
+
+
 def test_a_sources_unit_gets_the_second_key_of_the_units_command() -> None:
-    probe = bool
     api = Unit(
         "api",
         "commit",
         "project",
         TRUE,
         tools=FrozenList(("NODE",)),
-        sources=Sources("linux sensitive", probe, probe),
+        sources=candidate(TSCONFIG),
     )
     found = labelled(
         keys(
-            facts("typescript", generated="generated", config=TSCONFIG),
+            facts("typescript", generated="generated"),
             context(TYPESCRIPT_FILES),
             (api, unit("lint")),
             NO_SUITES,
         )
     )
     listed = files(TYPESCRIPT_FILES)
-    sources = units.digest((
-        "linux sensitive",
-        units.source_candidate_inputs(listed),
-    ))
+    sources = units.digest(("linux sensitive", source_candidate_inputs(listed)))
     whole = units.fingerprint(listed)
     assert found == {
         "api .": derived("typescript", "api", whole, "26.13.1", "generated"),
@@ -315,9 +320,7 @@ def test_a_sources_unit_gets_the_second_key_of_the_units_command() -> None:
 
 
 def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
-    api = Unit(
-        "api", "commit", "project", TRUE, sources=Sources("host", bool, bool)
-    )
+    api = Unit("api", "commit", "project", TRUE, sources=candidate(""))
     found = keys(
         facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
     )
@@ -325,15 +328,14 @@ def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
 
 
 def test_a_project_without_a_config_is_keyed_as_an_empty_config() -> None:
-    api = Unit(
-        "api", "commit", "project", TRUE, sources=Sources("host", bool, bool)
+    absent = Unit("api", "commit", "project", TRUE, sources=candidate(None))
+    empty = Unit("api", "commit", "project", TRUE, sources=candidate(""))
+    found = keys(
+        facts("typescript"), context(TYPESCRIPT_FILES), (absent,), NO_SUITES
     )
-    absent = replace(facts("typescript"), config=None)
-    found = keys(absent, context(TYPESCRIPT_FILES), (api,), NO_SUITES)
-    empty = keys(
-        facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
+    assert found == keys(
+        facts("typescript"), context(TYPESCRIPT_FILES), (empty,), NO_SUITES
     )
-    assert found == empty
     assert tuple(labelled(found)) == ("api .",)
 
 
@@ -395,3 +397,22 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     assert tuple(labelled(found)) == ("lint .",)
     outside = Context("/work", "/standards", VERSIONS, None, "/logs")
     assert keys(facts(), outside, (unit("lint"),), NO_SUITES) == Keys()
+
+
+LANGUAGE_NAMES = re.compile(
+    r"\b(python|rust|typescript|cargo|npm|uv)\b", re.IGNORECASE
+)
+
+
+def test_the_planning_and_keying_name_no_language() -> None:
+    core = (
+        *sorted(Path(units.__file__).parent.glob("*.py")),
+        Path(keying.__file__),
+        Path(runner.__file__),
+    )
+    named = FrozenOrderedDict(
+        (path.name, found)
+        for path in core
+        if (found := LANGUAGE_NAMES.findall(path.read_text(encoding="utf-8")))
+    )
+    assert not named

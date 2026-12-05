@@ -5,6 +5,7 @@ import pytest
 from ordered.types import FrozenList
 
 from checks.base.schema import InvalidInputError
+from checks.gates.rust import read_metadata
 from checks.rules.repository.rust_shell import (
     PYTHON_MEASURE,
     TYPESCRIPT_MEASURE,
@@ -16,7 +17,6 @@ from checks.rules.repository.rust_shell import (
     share_run,
     targets,
 )
-from checks.runtime.metadata import read_metadata
 from tests.helpers import assert_findings_name_the_fix, decode_json, entry, load
 from tests.texts import (
     exclusions,

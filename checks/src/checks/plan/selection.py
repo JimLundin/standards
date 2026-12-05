@@ -4,12 +4,11 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.values import required
-from checks.plan.declaration import Context, Unit, Verdict
+from checks.base.values import Verdict, required
+from checks.plan.declaration import Context, Unit
 from checks.plan.results import Kind, Status, Tier, UnitResult, at_least
 from checks.plan.suites import Suite, Suites, active
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
-lazy from checks.base.sides import Language
 
 type Mode = Literal["run", "verify", "verify-plan", "affected", "plan"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
@@ -34,7 +33,7 @@ class Selection:
 
 @dataclass(frozen=True, slots=True)
 class Project:
-    language: Language
+    language: str
     members: FrozenList[str]
     suites: Suites
     context: Context

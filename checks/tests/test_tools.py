@@ -2,17 +2,9 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError
-from checks.plan.tools import (
-    Pins,
-    Tool,
-    at_pin,
-    cache_parts,
-    decode_pins,
-    due,
-    install_fix,
-    mismatch,
-    program_of,
-)
+from checks.gates.rust import install_fix, program_of
+from checks.plan.tools import Tool, at_pin, cache_parts, due, mismatch
+from checks.runtime.pins import Pins, decode_pins
 from tests.helpers import assert_names_the_fix
 
 PINS = Pins(
@@ -55,11 +47,13 @@ def test_a_longer_or_different_version_is_not_at_the_pin(found: str) -> None:
 
 
 def test_a_tool_at_its_pin_gives_no_mismatch() -> None:
-    assert mismatch(NODE, PINS, "v26.13.1", "tools.env") is None
+    assert mismatch(NODE, PINS.versions, "v26.13.1", "tools.env") is None
 
 
 def test_a_mismatch_names_the_tool_the_pin_and_the_install_command() -> None:
-    assert mismatch(NODE, PINS, "v22.23.5", "/standards/tools.env") == (
+    assert mismatch(
+        NODE, PINS.versions, "v22.23.5", "/standards/tools.env"
+    ) == (
         "v22.23.5 is not NODE=26.13.1 from /standards/tools.env; install it"
         " with: nvm install 26.13.1, or another way to put Node 26.13.1 on"
         " PATH"

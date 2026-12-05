@@ -1,19 +1,18 @@
 from dataclasses import dataclass, field
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project
-from checks.base.values import required
+from checks.base.values import Verdict, required
 from checks.plan import units
-from checks.plan.declaration import Verdict
 from checks.plan.selection import SUITE
 from checks.plan.suites import active, line
 lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Snapshot
-lazy from checks.base.schema import JsonValue, Malformed
-lazy from checks.base.sides import Language, Side
+lazy from checks.base.schema import Malformed
+lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Unit
 lazy from checks.plan.results import Tier
 lazy from checks.plan.suites import Suites
@@ -25,14 +24,13 @@ GENERATED = "could not fingerprint generated inputs; fix: regenerate the inputs"
 
 @dataclass(frozen=True, slots=True)
 class Facts:
-    language: Language
+    language: str
     tier: Tier
     standards: str
     toolchain: str
     generated: str
     packages: FrozenOrderedDict[str, str]
     exceptions: ExceptionDocument | Malformed | None
-    config: Mapping[str, JsonValue] | Malformed | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,24 +89,26 @@ def keying(facts: Facts, check: str = "", tool: str = "") -> units.Context:
     )
 
 
-def unit_keys(records: Sequence[units.UnitRecord]) -> Iterator[Keyed]:
-    for _, check, scope, key in records:
-        yield (check, scope), key
-
-
 def source_keys(
-    facts: Facts, unit: Unit, tool: str, found: Listed
-) -> Iterator[Keyed]:
+    facts: Facts, context: Context, unit: Unit, tool: str
+) -> FrozenList[Keyed]:
     if unit.sources is None:
-        return
-    yield from unit_keys(
-        units.source_candidates(
-            units.SourceCandidate(unit.check, unit.sources.host),
-            keying(facts, unit.check, tool),
-            found.files,
-            facts.config,
-        )
-    )
+        return FrozenList()
+    inputs = unit.sources.inputs(context)
+    if inputs is None:
+        return FrozenList()
+    scope = units.SOURCE_CANDIDATE
+    return FrozenList((
+        (
+            (unit.check, scope),
+            units.key(
+                keying(facts, unit.check, tool),
+                unit.check,
+                scope,
+                units.digest((unit.sources.host, inputs)),
+            ),
+        ),
+    ))
 
 
 def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
@@ -127,7 +127,7 @@ def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
 def module_keys(
     facts: Facts, unit: Unit, tool: str, found: Listed
 ) -> FrozenList[Keyed]:
-    inputs = units.module_inputs(found.files, facts.language)
+    inputs = units.module_inputs(found.files, unit.packages)
     return FrozenList(
         (
             (unit.check, name),
@@ -153,7 +153,7 @@ def project_keys(
     )
     return FrozenList((
         ((unit.check, units.PROJECT), whole),
-        *source_keys(facts, unit, tool, found),
+        *source_keys(facts, context, unit, tool),
     ))
 
 

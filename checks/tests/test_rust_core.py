@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList
 
 from checks.base.values import Outcome, required
+from checks.gates.rust import read_metadata
 from checks.rules.rust.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
@@ -12,7 +13,6 @@ from checks.rules.rust.rust_core import (
     run,
     sources_of,
 )
-from checks.runtime.metadata import read_metadata
 from tests.helpers import assert_findings_name_the_fix, entry, excepted
 from tests.texts import core_run
 

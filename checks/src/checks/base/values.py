@@ -2,10 +2,10 @@ import re
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import cast
+from typing import Literal, cast
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import closed_record
 
@@ -19,6 +19,15 @@ class Finding:
     message: str
     path: str | None = None
     line: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    status: Literal["passed", "failed", "flaky", "skipped"]
+    reason: str | None = None
+    fix: str | None = None
+    findings: FrozenList[Finding] = field(default_factory=FrozenList)
+    passed: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,3 +106,19 @@ def required[K, V](mapping: Mapping[K, V], key: K) -> V:
 
 def text(texts: Mapping[str, str], path: str) -> str:
     return texts.get(path, "")
+
+
+def reach(
+    names: FrozenOrderedSet[str], edges: Mapping[str, Sequence[str]]
+) -> FrozenOrderedSet[str]:
+    more = FrozenOrderedSet(
+        other
+        for name in names
+        for other in edges.get(name, ())
+        if other not in names
+    )
+    return reach(names | more, edges) if more else names
+
+
+def any_match(path: str, globs: Sequence[str]) -> bool:
+    return any(matches(path, glob) for glob in globs)

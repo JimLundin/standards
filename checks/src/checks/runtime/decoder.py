@@ -102,3 +102,11 @@ def decode_data[T](text: str, schema: type[T]) -> T | Malformed:
     except ValidationError:
         return Malformed("Invalid JSON")
     return validate(value, schema)
+
+
+def optional[T](
+    decode: Callable[[str, type[T]], T | Malformed],
+    text: str | None,
+    schema: type[T],
+) -> T | Malformed | None:
+    return decode(text, schema) if text is not None else None

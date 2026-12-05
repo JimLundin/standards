@@ -37,7 +37,7 @@ paths = ["crates/app/**", "crates/proto/**"]
 def load(
     text: str | None,
     language: str,
-    packages: Sequence[str],
+    packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
 ) -> Suites:
     loaded = load_suites(text, language, packages, pinned)
@@ -165,10 +165,10 @@ def test_load_reports_each_problem(text: str, problem: str) -> None:
     assert loaded.entries == ()
 
 
-def test_packages_are_only_for_rust() -> None:
+def test_packages_are_only_for_a_language_that_declares_them() -> None:
     text = '[[suite]]\nname = "a"\ncommand = ["b"]\n[[suite.when]]\ntier = "step"\npackages = ["proto"]\n'
-    assert load(text, "python", ()).problems == (
-        "checks.toml: suite 1 when 1 packages are only for Rust projects; fix: name the files in `paths` instead",
+    assert load(text, "python", None).problems == (
+        "checks.toml: suite 1 when 1 packages name workspace packages, which a python project has none of; fix: name the files in `paths` instead",
     )
 
 
@@ -214,10 +214,10 @@ def test_every_problem_of_a_suite_is_reported() -> None:
         "checks.toml: suite 3 when 2 names no workspace package `spirit`; fix: name a package of the workspace, or remove `spirit`",
     )
     rust_only = '[[suite]]\nname = "a"\ncommand = ["b"]\n[[suite.when]]\ntier = "x"\npaths = "p"\npackages = ["proto"]\n'
-    assert load(rust_only, "python", ()).problems == (
+    assert load(rust_only, "python", None).problems == (
         "checks.toml: suite 1 when 1 has no valid tier; fix: set `tier` to `commit` or `step` or `release`",
         'checks.toml: suite 1 when 1 paths must be a list of strings; fix: write it as a list of non-empty strings, such as `paths = ["x"]`',
-        "checks.toml: suite 1 when 1 packages are only for Rust projects; fix: name the files in `paths` instead",
+        "checks.toml: suite 1 when 1 packages name workspace packages, which a python project has none of; fix: name the files in `paths` instead",
     )
 
 

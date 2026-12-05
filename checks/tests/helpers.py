@@ -16,8 +16,8 @@ from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
 from checks.rules.python.pyproject import Pyproject
 from checks.runtime import decoder
+from checks.runtime.decoder import optional
 from checks.runtime.process import inherited, logged
-from checks.runtime.schemas import optional
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.values import Outcome
 
@@ -92,7 +92,7 @@ def load(text: str | None) -> Exceptions:
 def load_suites(
     text: str | None,
     language: str,
-    packages: Sequence[str],
+    packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
 ) -> Suites:
     return suites.load(

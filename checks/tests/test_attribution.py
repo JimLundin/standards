@@ -3,8 +3,8 @@ lazy from collections.abc import Sequence
 
 lazy from ordered.types import FrozenList
 
+from checks.gates.rust import read_metadata
 from checks.rules.rust.attribution import Evidence, passed
-from checks.runtime.metadata import read_metadata
 from tests.test_units import METADATA, ROOT
 from tests.texts import evidence
 

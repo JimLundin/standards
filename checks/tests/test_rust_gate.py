@@ -7,7 +7,7 @@ import pygit2
 import pytest
 from ordered.types import FrozenList
 
-from checks.base.values import Finding, required
+from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.rust import (
     BANS,
@@ -17,11 +17,11 @@ from checks.gates.rust import (
     declared,
     lints,
 )
-from checks.plan.declaration import Command, Context, Verdict
-from checks.plan.rust_verdicts import NO_LIBRARIES, UNDESCRIBED
+from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.rules.rust.rust_layers import UNLISTED
 from checks.rules.rust.rustdoc import FORMATS
+from checks.rules.rust.verdicts import NO_LIBRARIES, UNDESCRIBED
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
 from tests.helpers import STANDARDS, entry

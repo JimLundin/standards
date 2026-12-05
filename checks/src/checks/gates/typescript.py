@@ -3,7 +3,7 @@ import platform
 import re
 import sys
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
@@ -17,9 +17,15 @@ from checks.base.exceptions import MUTATION, UNUSED, Exceptions
 from checks.base.git_index import project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.package_json import PackageManifest
-from checks.base.schema import InvalidInputError, Malformed, Records, valid
+from checks.base.schema import (
+    InvalidInputError,
+    JsonValue,
+    Malformed,
+    Records,
+    valid,
+)
 from checks.base.sides import language_of, side_of
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     SCC,
     accepted,
@@ -47,7 +53,7 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan import units
-from checks.plan.declaration import Sources, Unit, Verdict
+from checks.plan.declaration import Sources, Unit
 from checks.plan.tools import Tool
 from checks.plan.verdicts import (
     FAILED,
@@ -85,6 +91,7 @@ from checks.rules.typescript import (
     typescript_stale,
 )
 from checks.rules.typescript.reports import StrykerReport, VitestReport
+from checks.rules.typescript.source_candidate import standalone
 from checks.rules.typescript.tool_lock import LOCKED, ToolsLock, lock_mismatch
 from checks.rules.typescript.tool_output import KnipJson, OxlintReport
 from checks.rules.typescript.tsgolint import merged
@@ -98,7 +105,7 @@ from checks.rules.typescript.typescript_stale import (
     LintRule,
 )
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import decode_json
+from checks.runtime.decoder import decode_json, decode_jsonc, optional
 from checks.runtime.keying import Package
 from checks.runtime.process import (
     appended,
@@ -110,8 +117,9 @@ from checks.runtime.process import (
     script,
 )
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import known, optional, staged
+from checks.runtime.schemas import known, staged
 lazy from checks.base.git_index import File
+lazy from checks.base.package_json import Manifests
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
@@ -372,6 +380,86 @@ def config_key(context: Context) -> str | None:
     return sha256(listing.encode()).hexdigest()
 
 
+@dataclass(frozen=True, slots=True)
+class Formatting:
+    scopes: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+    owners: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+
+
+def workspace_format(files: Sequence[File], manifests: Manifests) -> Formatting:
+    scopes = typescript_format.scopes(files, manifests)
+    if not scopes:
+        return Formatting()
+    scripts = FrozenList(
+        file
+        for file in files
+        if typescript_format.independently_formatted(file.path)
+    )
+    owners = FrozenOrderedDict(
+        (file.path, typescript_format.owner(file.path, scopes))
+        for file in scripts
+    )
+    common = units.fingerprint(
+        FrozenList(file for file in files if file.path not in owners)
+    )
+    fingerprints = FrozenOrderedDict(
+        (
+            scope,
+            units.digest((
+                "workspace format",
+                common,
+                units.fingerprint(
+                    FrozenList(
+                        file
+                        for file in scripts
+                        if owners.get(file.path) == scope
+                    )
+                ),
+            )),
+        )
+        for scope in (units.PROJECT, *scopes)
+        if scope != units.PROJECT or units.PROJECT in owners.values()
+    )
+    return Formatting(fingerprints, owners)
+
+
+def source_candidate_inputs(files: Sequence[File]) -> str:
+    return units.digest(
+        FrozenList(
+            file.mode + " " + file.path
+            if language_of(file.path) == "typescript"
+            and side_of(file.path) == "tests"
+            else file.blob + " " + file.path
+            for file in files
+        )
+    )
+
+
+def candidate_inputs(context: Context) -> str | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    try:
+        config = optional(
+            decode_jsonc, read(context.project, COMPILER), dict[str, JsonValue]
+        )
+    except InvalidInputError:
+        return None
+    return source_candidate(files(project(taken)), config)
+
+
+def source_candidate(
+    listing: Sequence[File], config: Mapping[str, JsonValue] | Malformed | None
+) -> str | None:
+    if not standalone(listing, config):
+        return None
+    return source_candidate_inputs(listing)
+
+
 def format_inputs(context: Context) -> str | None:
     key = config_key(context)
     if key is None:
@@ -403,16 +491,16 @@ def manifests(
     return manifests_at(context.project, (PACKAGE, *members))
 
 
-def formatting(context: Context) -> units.Formatting:
+def formatting(context: Context) -> Formatting:
     taken = context.snapshot
     if taken is None or own(context) or format_configs(context):
-        return units.Formatting()
+        return Formatting()
     listing = files(project(taken))
     try:
         found = manifests(context, listing)
     except InvalidInputError:
-        return units.Formatting()
-    return units.format_inputs(listing, found)
+        return Formatting()
+    return workspace_format(listing, found)
 
 
 def prepared_tools(context: Context, check: str) -> Path | Verdict:
@@ -793,7 +881,7 @@ def sources(context: Context) -> Sources | None:
         return None
     case = "insensitive" if (root / COMPILER.upper()).exists() else "sensitive"
     host = f"{sys.platform}-{platform.machine()}:{case}"
-    return Sources(host, source_workspace, proven)
+    return Sources(host, source_workspace, proven, candidate_inputs)
 
 
 def remeasured(context: Context, layers: Path, since: Trees | None) -> int:

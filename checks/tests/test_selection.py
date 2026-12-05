@@ -5,15 +5,8 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import Entry, Snapshot
-from checks.base.values import Finding
-from checks.plan.declaration import (
-    Command,
-    Context,
-    Probe,
-    Sources,
-    Unit,
-    Verdict,
-)
+from checks.base.values import Finding, Verdict
+from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
 from checks.plan.results import Kind, Status, Tier, UnitResult
@@ -30,7 +23,7 @@ from checks.plan.selection import (
     unchanged,
 )
 from checks.plan.suites import Suite, Suites, Trigger
-from tests.helpers import assert_lines_name_the_fix, tsconfig
+from tests.helpers import assert_lines_name_the_fix
 from tests.helpers import load_suites as load
 
 MEMBERS = FrozenList(("proto", "client", "app"))
@@ -49,6 +42,10 @@ def here(context: Context) -> bool:
 
 
 def unasked(context: Context) -> bool:
+    raise AssertionError(context)
+
+
+def unkeyed(context: Context) -> str | None:
     raise AssertionError(context)
 
 
@@ -152,7 +149,7 @@ def sourced(
         "commit",
         "project",
         run,
-        sources=Sources("host", available, unasked),
+        sources=Sources("host", available, unasked, unkeyed),
     )
 
 
@@ -765,14 +762,7 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         FrozenList(),
     )
     facts = Facts(
-        "python",
-        "commit",
-        "tree",
-        "uv 0.13.8",
-        "",
-        FrozenOrderedDict(),
-        None,
-        tsconfig(""),
+        "python", "commit", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None
     )
     declared = (unit("format"), unit("lint"))
     keys_found = derive(
