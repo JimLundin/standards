@@ -199,7 +199,6 @@ def run(
 ) -> Outcome:
     language = policy.language
     found, parsed = judged.drifted, judged.parsed
-    snapshot = snapshot_of(policy, texts, records)
     exceptions = load(
         recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
     )
@@ -222,7 +221,7 @@ def run(
     ))
     unchecked = FrozenList(
         path
-        for path in snapshot.files
+        for path in policy.files
         if is_source(language, path)
         and (path not in parsed or not required(parsed, path).complete)
     )
@@ -232,7 +231,7 @@ def run(
         if issue.rule
     )
     issues = (
-        *validate(language, exceptions, snapshot.files, attributes, slop),
+        *validate(language, exceptions, policy.files, attributes, slop),
         *stale_drift(exceptions, found),
         *suppressions(language, parsed, exceptions),
         *(

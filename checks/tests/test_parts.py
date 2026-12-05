@@ -242,3 +242,86 @@ def test_gate_all_runs_each_part_and_names_the_failed_ones(
     ]
     assert out == "checks gate-all: python checks\nchecks gate-all: python .\n"
     assert err == "checks gate-all: failed: .\n"
+
+
+FOLDER = (
+    "has no relative folder in `path`; fix: set `path` to the folder of the"
+    ' part from the root, such as `path = "checks"`, or `"."` for the root'
+)
+LIST = "of lowercase letters, digits and -, such as"
+
+
+@pytest.mark.parametrize(
+    ("text", "problems"),
+    [
+        (
+            "[[part]]\npath = 'a\\b'\nlanguage = \"rust\"",
+            (f"checks.toml: part 1 {FOLDER}",),
+        ),
+        (
+            '[[part]]\nlanguage = "go"\npath = "a"',
+            (
+                "checks.toml: part 1 has no known language; fix: set"
+                " `language` to `python` or `rust` or `typescript`",
+            ),
+        ),
+        (
+            '[[part]]\nlanguage = "rust"\npath = "a"\nchecks = ["A"]\n'
+            "toolchains = [1]",
+            (
+                f'checks.toml: part 1 checks must be a list of strings; fix:'
+                f" write it as a list of non-empty strings {LIST}"
+                ' `checks = ["doc-links"]`',
+                f"checks.toml: part 1 toolchains must be a list of strings;"
+                f" fix: write it as a list of non-empty strings {LIST}"
+                ' `toolchains = ["node"]`',
+            ),
+        ),
+        (
+            '[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"',
+            (
+                "checks.toml: part 1 has unknown keys: name; fix: remove them,"
+                " keeping `language`, `path`, `checks`, `toolchains`",
+            ),
+        ),
+        (
+            '[[part]]\nlanguage = "rust"\npath = "a"\n'
+            '[[part]]\nlanguage = "rust"\npath = "b"\n'
+            '[[part]]\nlanguage = "go"\npath = "a"',
+            (
+                "checks.toml: part 3 has no known language; fix: set"
+                " `language` to `python` or `rust` or `typescript`",
+                "checks.toml: part 3 repeats the path `a`; fix: declare each"
+                " folder once",
+            ),
+        ),
+        (
+            '[[part]]\nlanguage = "go"\npath = "a"\n'
+            '[[part]]\nlanguage = "rust"\npath = "/b"',
+            (
+                "checks.toml: part 1 has no known language; fix: set"
+                " `language` to `python` or `rust` or `typescript`",
+                f"checks.toml: part 2 {FOLDER}",
+            ),
+        ),
+    ],
+)
+def test_load_words_each_problem_in_full(
+    text: str, problems: tuple[str, ...]
+) -> None:
+    assert parts(text).problems == problems
+
+
+def test_load_declares_no_parts_from_malformed_toml() -> None:
+    assert parts("[[part]").entries == FrozenList()
+
+
+def test_gate_outcome_lists_every_failed_part() -> None:
+    declared_parts = parts(DECLARED).entries
+    failed = gate_outcome(declared_parts, (1, 1))
+    assert failed.lines == ("checks gate-all: failed: checks, .",)
+
+
+def test_gate_outcome_needs_a_status_for_each_part() -> None:
+    with pytest.raises(ValueError, match="zip"):
+        _ = gate_outcome(parts(DECLARED).entries, (0,))

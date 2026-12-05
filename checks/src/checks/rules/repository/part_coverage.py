@@ -25,9 +25,9 @@ def coverage_version(paths: Sequence[str]) -> str:
 
 
 def gates(part: Gated, path: str) -> bool:
-    return part.language == language_of(path) and (
-        part.path == "." or PurePosixPath(path).is_relative_to(part.path)
-    )
+    return part.language == language_of(path) and PurePosixPath(
+        path
+    ).is_relative_to(part.path)
 
 
 def uncovered(
