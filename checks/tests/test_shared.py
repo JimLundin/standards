@@ -452,6 +452,17 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     assert summary == "Found 1 issues"
 
 
+def test_mode_passes_rust_inner_attributes_and_executable_scripts(
+    root: Path,
+) -> None:
+    write(root, {"src/lib.rs": "#![no_std]\n", "run.py": SCRIPT})
+    (root / "run.py").chmod(0o755)
+    tracked(root)
+    given = context(root)
+    assert ran(mode(given), given) == Verdict("passed")
+    assert log(given, "mode") == PASSED
+
+
 def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     write(root, {"run.py": SCRIPT, "part/app.py": ""})
     tracked(root)
