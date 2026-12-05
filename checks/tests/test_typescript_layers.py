@@ -654,6 +654,22 @@ def test_a_relative_import_into_the_opposite_layer_is_restricted() -> None:
     )
 
 
+def test_a_relative_import_leaving_the_project_is_not_restricted() -> None:
+    importer = "packages/io/a.ts"
+    texts = {
+        "package.json": named("@w/root", "ui"),
+        "packages/io/package.json": named("@w/io", "shell"),
+        importer: (
+            'import "../../../up";\nimport "../../..";\nimport "../../src/x";\n'
+        ),
+    }
+    *_, relative = overrides(texts, importer, "src/x.ts")
+    assert scope(relative) == ((importer,), TOOLING)
+    assert FrozenList(path.get("name") for path in paths(relative)) == (
+        "../../src/x",
+    )
+
+
 def test_an_unreadable_manifest_is_refused_naming_its_path() -> None:
     texts = {"packages/a/package.json": "["}
     with pytest.raises(InvalidInputError, match=r"^packages/a/package\.json: "):

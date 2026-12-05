@@ -216,9 +216,7 @@ def code(files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(file for file in files if not tooling(file))
 
 
-def run(
-    files: Sequence[str], manifests: Manifests, *, ui: bool = False
-) -> Outcome:
+def run(files: Sequence[str], manifests: Manifests, *, ui: bool) -> Outcome:
     found = placed(files, manifests)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)

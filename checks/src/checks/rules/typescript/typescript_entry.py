@@ -85,7 +85,7 @@ def run(measures: str, manifests: Manifests, known: Records) -> Outcome:
         if isinstance(package, Package):
             match package.layer:
                 case Layer.CORE:
-                    continue
+                    pass
                 case Layer.SHELL:
                     issues.extend(
                         runtime(package, in_package(items, package, RUN_MAIN))
