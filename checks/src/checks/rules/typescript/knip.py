@@ -1,10 +1,10 @@
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import TypedDict, cast
+from typing import TypedDict
 lazy from collections.abc import Iterator
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -109,8 +109,8 @@ def config_wanted(
         return FrozenList()
     source = required(texts, path)
     table = Wanted(written_as(path), source)
-    raw = records.get(table, Malformed(""))
-    if isinstance(raw, Malformed):
+    raw = records.get(table)
+    if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
     return FrozenList((table, Wanted(KNIP_FIELDS, json.dumps(raw))))
 
@@ -121,17 +121,12 @@ def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
     )
 
 
-def fields_of(raw: Mapping[str, JsonValue]) -> KnipFields:
-    return cast("KnipFields", raw)
-
-
 def config_of(texts: Mapping[str, str], records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
         return Config(next(iter(CONFIGS)), KnipFields())
     raw = accepted(records, written_as(path), required(texts, path), path)
-    _ = accepted(records, KNIP_FIELDS, json.dumps(raw), path)
-    return Config(path, fields_of(raw))
+    return Config(path, accepted(records, KNIP_FIELDS, json.dumps(raw), path))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -252,8 +247,7 @@ def covering(
     keys = sorted(
         (key for key in workspaces if matches(workspace, key)), key=depth
     )
-    best = next(reversed(keys), None)
-    return json_table(workspaces.get(best)) if best is not None else {}
+    return json_table(workspaces.get(next(reversed(keys), workspace)))
 
 
 def with_names(
@@ -394,7 +388,7 @@ def run(
     written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
     config = required(CONFIGURED, setup.mode)(
         texts,
-        Exceptions(FrozenList(), FrozenList()) if audit else exceptions,
+        replace(exceptions, entries=FrozenList()) if audit else exceptions,
         records,
     )
     if setup.fallback is not None:

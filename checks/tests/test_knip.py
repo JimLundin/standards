@@ -2,8 +2,16 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
+from ordered.types import FrozenOrderedDict
 
-from checks.base.schema import InvalidInputError, JsonValue
+from checks.base.schema import (
+    JSON_TABLE,
+    JSONC_TABLE,
+    InvalidInputError,
+    JsonValue,
+    Malformed,
+    Wanted,
+)
 from checks.base.values import required
 from checks.rules.typescript import knip
 from tests.helpers import decode_json, entry, excepted
@@ -205,3 +213,121 @@ def test_knip_reports_the_invalid_field_from_its_config() -> None:
         InvalidInputError, match=r"knip.json: Invalid data.*entry"
     ):
         _ = production({"knip.json": '{"entry":false}'})
+
+
+def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
+    None
+):
+    commented = '// kept\n{"ignore": ["gen/**"]}'
+    assert required(production({"knip.jsonc": commented}), "ignore") == [
+        "gen/**"
+    ]
+    with pytest.raises(InvalidInputError, match=r"^knip\.json: "):
+        _ = production({"knip.json": commented})
+
+
+def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
+    table = Wanted(JSON_TABLE, "{}")
+    assert knip.config_wanted({}, FrozenOrderedDict()) == ()
+    assert knip.config_wanted({"knip.json": "{}"}, FrozenOrderedDict()) == (
+        table,
+    )
+    malformed = FrozenOrderedDict({table: Malformed("bad")})
+    assert knip.config_wanted({"knip.json": "{}"}, malformed) == (table,)
+    assert knip.config_wanted(
+        {"knip.json": "{}"}, FrozenOrderedDict({table: {}})
+    ) == (table, Wanted(knip.KNIP_FIELDS, "{}"))
+    jsonc = Wanted(JSONC_TABLE, "{}")
+    assert knip.config_wanted({"knip.jsonc": "{}"}, FrozenOrderedDict()) == (
+        jsonc,
+    )
+
+
+def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:
+    config = knip.config_of({}, FrozenOrderedDict())
+    assert config == knip.Config("knip.json", {})
+
+
+def test_the_refusals_name_each_pattern_that_hides_files() -> None:
+    config: Mapping[str, JsonValue] = {
+        "$schema": "s",
+        "entry": ["./src/cli.ts!", "src/gone.ts!", 3, "src/*.ts!"],
+        "ignore": "gen/**",
+        "workspaces": {"web": {"entry": "!main.ts"}, "api": "x"},
+    }
+    assert knip.refusals(config, ("src/cli.ts",)) == (
+        knip.Refusal(
+            "entry",
+            "src/gone.ts!",
+            "names the unlisted file",
+            "name a file git lists, or remove it",
+        ),
+        knip.Refusal("entry", "3", "lacks `!` on", "end it in `!`"),
+        knip.Refusal("entry", "src/*.ts!", "has the wildcard", "remove it"),
+        knip.Refusal("ignore", "gen/**", "sets", "remove it"),
+        knip.Refusal("workspaces.web.entry", "!main.ts", "negates", "remove it"),
+    )
+
+
+def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
+    config = {
+        "workspaces": {
+            "**/packages/*": {"entry": ["deep.ts!"]},
+            "packages/*": {"entry": ["shallow.ts!"]},
+        }
+    }
+    texts = {
+        "knip.json": json.dumps(config),
+        "exceptions.toml": named("packages/web/package.json", '["cargo"]')
+        + named("apps/site/package.json", '["pnpm"]'),
+    }
+    assert required(written("tests", WRITTEN_TESTS, texts), "workspaces") == {
+        **required(config, "workspaces"),
+        "packages/web": {"entry": ["deep.ts!"], **ignoring("cargo")},
+        "apps/site": ignoring("pnpm"),
+    }
+
+
+def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
+    manifest = {"workspaces": {"nohoist": ["**/a"]}}
+    assert required(
+        production({"package.json": json.dumps(manifest)}), "workspaces"
+    ) == {".": {"entry": []}}
+
+
+def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
+    path = "node_modules/.cache/standards/stryker.config.json"
+    setup = knip.KnipSetup("tests", path)
+    texts = {"knip.json": json.dumps({"entry": ["a.ts!"]})}
+    outcome = knip_run(setup, texts, excepted(texts))
+    assert decode_json(
+        required(outcome.writes, WRITTEN_TESTS), dict[str, JsonValue]
+    ) == {"entry": ["a.ts!"], "ignore": [], "stryker": {"config": [path]}}
+
+
+def test_an_audit_writes_the_config_without_the_exceptions() -> None:
+    texts = {
+        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "exceptions.toml": entry("src/generated/**", "unused")
+        + named("package.json", '["pnpm"]'),
+    }
+    path = "node_modules/.cache/standards/knip-tests-audit.json"
+    outcome = knip_run(
+        knip.KnipSetup("tests", audit=True), texts, excepted(texts)
+    )
+    assert outcome.lines == (path,)
+    assert decode_json(
+        required(outcome.writes, path), dict[str, JsonValue]
+    ) == {"ignore": ["dist/**"]}
+
+
+def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
+    None
+):
+    printed = "\n".join(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
+    assert knip.stale(printed, excepted({})).lines == (
+        (
+            "exceptions.toml (apps/site): unused name `pnpm` matches no"
+            " finding; fix: remove it from `names`"
+        ),
+    )
