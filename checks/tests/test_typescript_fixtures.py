@@ -242,6 +242,7 @@ COMMIT_UNITS = FrozenList((
     "doc-links",
     "glossary",
     "mode",
+    "parts",
     "format",
     "lint",
     "types",
@@ -253,9 +254,9 @@ COMMIT_UNITS = FrozenList((
 ))
 
 STEP_UNITS = FrozenList((
-    *COMMIT_UNITS[:9],
+    *COMMIT_UNITS[:10],
     "unused-tests",
-    *COMMIT_UNITS[9:],
+    *COMMIT_UNITS[10:],
     "test",
 ))
 

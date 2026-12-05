@@ -20,6 +20,7 @@ from checks.gates.shared import (
     exceptions,
     exceptions_at,
     mode,
+    parts,
     read,
     ruled,
     stopping,
@@ -745,6 +746,7 @@ def units(context: Context) -> FrozenList[Unit]:
         docs("doc-links", context),
         docs("glossary", context),
         mode(context),
+        parts(context),
         Unit(
             "format",
             "commit",

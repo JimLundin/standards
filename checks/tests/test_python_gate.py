@@ -79,6 +79,7 @@ STATIC = (
     "doc-links",
     "glossary",
     "mode",
+    "parts",
     "format",
     "lint",
     "types",

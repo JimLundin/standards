@@ -18,7 +18,7 @@ uv run --frozen -q --project /path/to/standards/checks python -I -m checks gate 
 
 This README writes that as `checks gate <language> <tier> <project>`; `checks gate --help` lists the options. The tiers are cumulative:
 
-- `commit`, the default: exceptions, workflows, doc links, glossary, script modes, format, lint, types and the structural checks of the language.
+- `commit`, the default: exceptions, workflows, doc links, glossary, script modes, declared parts, format, lint, types and the structural checks of the language.
 - `step` adds the tests.
 - `release` adds mutation testing, the full test run with coverage, duplication and volume.
 
@@ -84,6 +84,7 @@ An exception is legitimate only under one of these allowances, and its reason st
 - `pure-package`: `PUR001:<package>` or `purity:<module>`, for a package that does no I/O when the core uses it. The reason says what it computes.
 - `external-caller`: `unused`, for a name that code outside the project, or a framework by name, reaches. The reason names the caller.
 - `interpreter-only`: `mode`, for a script that runs only through its interpreter and must keep its shebang.
+- `shipped-file`: `parts`, for a source file the standards ship into projects, whose own gates check it.
 - `third-party-shape`: a lint or immutability rule, `api`, `record-format` or `slop:dataclass-count-explosion`, where an API or format the project doesn't own, the standard library and its type stubs included, fixes the shape the rule rejects.
 - `loading-convention`: a lint rule or `shell-script`, where a framework or tool loads the file in a way the rule forbids.
 - `inherited-signature`: an immutability or lint rule, on a method that overrides one from the standard library or a third-party base and must keep its signature.
@@ -111,7 +112,7 @@ These are the decisions the checks hold a project to. The gate's findings say ho
 
 ## This repository
 
-The repository is no one language's project. Its parts are declared once, as `[[part]]` entries of a `language`, a `path` and the `checks` it runs, if not all, in the root `checks.toml`. Its gate is each part checked on its own, from the root, which `checks gate-all commit` runs in turn:
+The repository is no one language's project. Its parts are declared once, as `[[part]]` entries of a `language`, a `path` and the `checks` it runs, if not all, in the root `checks.toml`. Its gate is each part checked on its own, from the root, which `checks gate-all commit` runs in turn. The `parts` unit fails on a tracked Python, Rust or TypeScript file that no part of its language holds, counting only parts that run every check:
 
 ```bash
 checks gate python commit checks
@@ -120,7 +121,7 @@ checks gate rust commit rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins
 checks gate typescript commit typescript/measure
-checks gate python commit --checks=workflows,doc-links,glossary,mode .
+checks gate python commit --checks=workflows,doc-links,glossary,mode,parts .
 ```
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
