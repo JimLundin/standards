@@ -1,8 +1,6 @@
 from hashlib import sha256
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.git_index import Entry, Snapshot, project_entries
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
@@ -12,6 +10,8 @@ from checks.rules.typescript.typescript_format import (
     config_flags,
     selected_paths,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
+
 from tests.texts import vitest_report
 
 PATHS = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))

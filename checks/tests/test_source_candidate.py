@@ -1,8 +1,6 @@
 lazy from collections.abc import Mapping
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.git_index import File
 from checks.base.schema import JsonValue, Malformed
 from checks.rules.typescript.source_candidate import (
@@ -10,6 +8,7 @@ from checks.rules.typescript.source_candidate import (
     standalone,
     standalone_config,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
 
 CLOSED: Mapping[str, JsonValue] = FrozenOrderedDict({
     "noResolve": True,

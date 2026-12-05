@@ -1,14 +1,10 @@
 from dataclasses import replace
 from pathlib import Path
-lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, Verdict, required
-from checks.gates import python as python_gate
 from checks.gates import rust as rust_gate
 from checks.gates.shared import (
     accepted,
@@ -26,9 +22,13 @@ from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
-from tests.helpers import STANDARDS, assert_names_the_fix, entry
-from tests.texts import KINDS
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.gates import python as python_gate
+from standards_testkit.helpers import STANDARDS, assert_names_the_fix, entry
+from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Unit
+
+from tests.texts import KINDS
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
@@ -57,28 +57,6 @@ PASSED = "All checks passed\n"
 PROBE = "ab12"
 NOTHING_ADDED = ""
 TAG = f"[DEBUG-{PROBE}]"
-
-
-def write(folder: Path, files: Mapping[str, str]) -> None:
-    for path, text in files.items():
-        (folder / path).parent.mkdir(parents=True, exist_ok=True)
-        _ = (folder / path).write_text(text, encoding="utf-8", newline="\n")
-
-
-def tracked(root: Path) -> None:
-    index = pygit2.Repository(str(root)).index
-    index.add_all()
-    index.write()
-
-
-def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    write(tmp_path, {"gitconfig": ""})
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
-    (tmp_path / "logs").mkdir()
-    _ = pygit2.init_repository(str(tmp_path / "work"))
-    return tmp_path / "work"
 
 
 @pytest.fixture

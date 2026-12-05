@@ -1,6 +1,4 @@
 import pytest
-from ordered.types import FrozenOrderedDict
-
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.rules.typescript.typescript_config import (
     OxlintConfig,
@@ -12,6 +10,7 @@ from checks.rules.typescript.typescript_config import (
     rule_severity,
     severity,
 )
+from ordered.types import FrozenOrderedDict
 
 
 @pytest.mark.parametrize(

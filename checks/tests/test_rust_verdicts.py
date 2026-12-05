@@ -1,5 +1,3 @@
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.values import Finding, Verdict
 from checks.rules.rust.rust_layers import Layers
 from checks.rules.rust.verdicts import (
@@ -11,6 +9,7 @@ from checks.rules.rust.verdicts import (
     library_verdicts,
     nextest_verdict,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
 
 MISSING = Verdict("skipped", "cargo not installed", "install cargo")
 LIBRARIES = FrozenList(("core", "model"))

@@ -1,8 +1,6 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList
-
 from checks.plan.suites import (
     Suite,
     Suites,
@@ -12,7 +10,8 @@ from checks.plan.suites import (
     line,
     nameable,
 )
-from tests.helpers import assert_lines_name_the_fix, load_suites
+from ordered.types import FrozenList
+from standards_testkit.helpers import assert_lines_name_the_fix, load_suites
 
 PACKAGES = ("proto", "client", "app")
 PINNED = ("NODE", "DX")

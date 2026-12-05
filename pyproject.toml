@@ -1,0 +1,5 @@
+# The uv workspace of the standards' Python distributions: the core
+# (`checks`), the Python language package, the `ordered` collections and the
+# test helpers the packages share. One lock, `uv.lock`, pins them all.
+[tool.uv.workspace]
+members = ["checks", "checks/testkit", "python/ordered", "python/package"]

@@ -2,15 +2,13 @@ import pkgutil
 from importlib import import_module
 lazy from collections.abc import Mapping
 
-import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
 import checks.base
 import checks.plan
-import checks.rules.python
 import checks.rules.repository
 import checks.rules.rust
 import checks.rules.typescript
+import pytest
+import standards_python.rules
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.schema import (
     JSON_TABLE,
@@ -32,15 +30,17 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from checks.runtime.schemas import KINDS, decode
 from checks.runtime.schemas import decoded as decoded_records
-from tests.helpers import entry
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import entry
+lazy from checks.base.schema import Records
+
 from tests.texts import KINDS as ALL_KINDS
 from tests.texts import known, staged
-lazy from checks.base.schema import Records
 
 CORE = (
     checks.base,
     checks.plan,
-    checks.rules.python,
+    standards_python.rules,
     checks.rules.repository,
     checks.rules.rust,
     checks.rules.typescript,

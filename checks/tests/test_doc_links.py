@@ -1,7 +1,5 @@
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList
-
 from checks.base.values import required
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
@@ -10,6 +8,7 @@ from checks.rules.docs.doc_links import (
     scope_of,
     targets,
 )
+from ordered.types import FrozenList
 lazy from checks.base.values import Outcome
 
 INDEX = (

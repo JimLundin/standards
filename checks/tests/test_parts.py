@@ -5,8 +5,6 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList
-
 from checks.cli import main
 from checks.plan.parts import (
     Part,
@@ -18,7 +16,12 @@ from checks.plan.parts import (
     matrix_entry,
 )
 from checks.runtime.decoder import decode_toml, optional
-from tests.helpers import STANDARDS, assert_lines_name_the_fix, load_suites
+from ordered.types import FrozenList
+from standards_testkit.helpers import (
+    STANDARDS,
+    assert_lines_name_the_fix,
+    load_suites,
+)
 
 LANGUAGES = ("python", "rust", "typescript")
 DECLARED = """

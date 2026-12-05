@@ -1,21 +1,12 @@
 from functools import partial
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.package_json import PackageManifest
 from checks.base.schema import JsonValue, valid
 from checks.base.values import required
-from checks.gates import python as python_gate
 from checks.gates import rust as rust_gate
 from checks.gates import typescript as typescript_gate
 from checks.gates.shared import standard_run, standard_wanted
-from checks.rules.python import purity, slop
-from checks.rules.python import shell as python_shell
-from checks.rules.python import tool_config as python_tool_config
-from checks.rules.python import tool_output as python_output
-from checks.rules.python.mutmut import MutmutMetadata, MutmutRun
-from checks.rules.python.pyproject import Pyproject
 from checks.rules.repository import rust_shell, tool_config, workflows
 from checks.rules.repository.tool_config import (
     OxlintRead,
@@ -72,6 +63,14 @@ from checks.rules.typescript.typescript_stale import (
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.markup import decode_xml
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.gates import python as python_gate
+from standards_python.rules import purity, slop
+from standards_python.rules import shell as python_shell
+from standards_python.rules import tool_config as python_tool_config
+from standards_python.rules import tool_output as python_output
+from standards_python.rules.mutmut import MutmutMetadata, MutmutRun
+from standards_python.rules.pyproject import Pyproject
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
@@ -173,25 +172,6 @@ def layered(text: str | None) -> Layers:
     return rust_layers.layered(metadata(text))
 
 
-def ruff_findings(report: str, root: str) -> FrozenList[Finding]:
-    return python_output.ruff_findings(
-        decode_json(report, list[python_output.RuffFinding]), root
-    )
-
-
-def type_findings(report: str, root: str) -> FrozenList[Finding]:
-    decoded = decode_json(report, Mapping[str, JsonValue])
-    return python_output.type_findings(
-        validate(
-            python_output.diagnostics_of(decoded),
-            list[python_output.Diagnostic],
-        ),
-        root,
-    )
-
-
-def slop_run(
-    report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     return slop.run(report, files, exceptions, known(slop.wanted(report)))
 
@@ -284,32 +264,20 @@ def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
     )
 
 
-def python_records(
-    text: str | None, sources: Mapping[str, str]
 ) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
     return python_shell.records(pyproject(text), sources)
 
 
-def python_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return python_shell.run(pyproject(text), sources, exceptions)
 
 
-def python_share_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return python_shell.share_run(pyproject(text), sources, exceptions)
 
 
-def purity_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return purity.run(pyproject(text), sources, exceptions)
-
-
-def core_modules(text: str | None) -> FrozenList[str]:
-    return purity.core_modules(pyproject(text))
 
 
 def entry_run(measures: str, packages: Mapping[str, str]) -> Outcome:
@@ -324,8 +292,6 @@ def layers_of(
     return typescript_layers.run(files, manifests(texts), ui=ui)
 
 
-def basedpyright_config(
-    path: str, text: str, extra_paths: Sequence[str]
 ) -> str:
     return python_tool_config.basedpyright_config(
         path, decode_toml(text, Pyproject), extra_paths
@@ -345,12 +311,6 @@ def mutation_exclusions(
 ) -> FrozenList[str]:
     return tool_config.mutation_exclusions(
         exceptions, layer_maps(texts), audit=audit
-    )
-
-
-def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
-    return python_tool_config.RuffRun(
-        files, decode_json(report, list[python_tool_config.RuffFinding]), cwd
     )
 
 

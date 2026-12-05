@@ -2,7 +2,6 @@ import sys
 lazy from pathlib import Path
 
 import pytest
-
 from checks.cli import commanded_by
 
 GH = f"""\

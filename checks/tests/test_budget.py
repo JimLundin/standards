@@ -2,8 +2,6 @@ import os
 import sys
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.plan.budget import (
     CEILING,
     FLOOR,
@@ -23,6 +21,7 @@ from checks.plan.budget import (
 )
 from checks.runtime.budget import OverBudgetError, bounded
 from checks.runtime.process import run
+from ordered.types import FrozenList, FrozenOrderedDict
 
 
 def test_a_budget_is_four_times_the_last_run_within_its_bounds() -> None:

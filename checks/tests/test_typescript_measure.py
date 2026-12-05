@@ -2,7 +2,6 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-
 from checks.base.schema import InvalidInputError
 from checks.rules.typescript.typescript_layers import Layer
 from checks.rules.typescript.typescript_measure import (
@@ -11,6 +10,7 @@ from checks.rules.typescript.typescript_measure import (
     Function,
     Reached,
 )
+
 from tests.texts import records
 
 CORE = "packages/core"

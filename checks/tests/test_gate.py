@@ -6,11 +6,9 @@ from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.values import Verdict, required
 from checks.cli import commanded_by, gate, gate_tools, main, package_of
-from checks.gates import python, rust, typescript
+from checks.gates import rust, typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
 from checks.plan.declaration import Command, Unit
@@ -30,19 +28,22 @@ from checks.runtime.pins import (
 )
 from checks.runtime.process import run
 from checks.runtime.revision import commit
-from tests.helpers import (
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.gates import python
+from standards_testkit.helpers import (
     STANDARDS,
     assert_lines_name_the_fix,
     assert_names_the_fix,
     decode_json,
 )
-from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 lazy from checks.runtime.keying import Write
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
+
+from tests.test_runner import FakeGate, packaged
 
 ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
 PROVEN_PLAN = (

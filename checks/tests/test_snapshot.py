@@ -5,11 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedSet
-
 from checks.base.git_index import Entry, Snapshot, project, records
 from checks.runtime.git import scripts, snapshot, tracks_modes
 from checks.runtime.process import inherited
+from ordered.types import FrozenList, FrozenOrderedSet
 
 IDENTITY = (
     "-c",

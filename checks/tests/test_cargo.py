@@ -2,8 +2,6 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
 from checks.base.schema import InvalidInputError
 from checks.base.values import reach
 from checks.gates.rust import read_metadata
@@ -23,6 +21,8 @@ from checks.rules.rust.cargo import (
     relative,
     workspace,
 )
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
 from tests.texts import cargo_records
 
 ROOT = "C:\\work"

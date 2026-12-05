@@ -1,5 +1,4 @@
 import pytest
-
 from checks.base.package_json import load_package_json
 from checks.base.schema import InvalidInputError, Malformed
 

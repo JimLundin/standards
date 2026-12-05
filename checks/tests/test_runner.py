@@ -8,8 +8,6 @@ lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
 from checks.base.git_index import File, project
 from checks.base.values import Finding, Verdict, required
 from checks.gates.rust import read_metadata
@@ -28,13 +26,19 @@ from checks.runtime.keying import Package, Run
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.helpers import assert_lines_name_the_fix, decode_json, entry
-from tests.test_attribution import NEXTEST, SELECTED
-from tests.test_keys import NAMED, TSCONFIG
-from tests.test_units import METADATA
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import (
+    assert_lines_name_the_fix,
+    decode_json,
+    entry,
+)
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+
+from tests.test_attribution import NEXTEST, SELECTED
+from tests.test_keys import NAMED, TSCONFIG
+from tests.test_units import METADATA
 
 PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
 ABSENT = "no-such-program-of-checks"

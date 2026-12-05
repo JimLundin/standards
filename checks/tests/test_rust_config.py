@@ -1,5 +1,4 @@
 import pytest
-
 from checks.rules.rust.rust_config import (
     CargoLints,
     CargoManifest,
@@ -8,6 +7,7 @@ from checks.rules.rust.rust_config import (
     nextest_retries,
 )
 from checks.runtime.decoder import decode_toml
+
 from tests.texts import proptest_cases
 
 

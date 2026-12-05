@@ -1,6 +1,5 @@
 import pytest
-
-from tests.helpers import assert_names_the_fix
+from standards_testkit.helpers import assert_names_the_fix
 
 RESHAPE = (
     "fix: name, type or restructure the code so it needs none,"

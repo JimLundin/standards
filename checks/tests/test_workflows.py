@@ -1,10 +1,10 @@
 import json
 
 import pytest
-
 from checks.base.schema import InvalidInputError
 from checks.rules.repository.workflows import actionlint_failed
-from tests.helpers import assert_findings_name_the_fix, entry, load
+from standards_testkit.helpers import assert_findings_name_the_fix, entry, load
+
 from tests.texts import workflows_run as run
 
 FINDING = json.dumps({

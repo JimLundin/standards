@@ -2,8 +2,6 @@ from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
 from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Finding, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
@@ -23,8 +21,9 @@ from checks.plan.selection import (
     unchanged,
 )
 from checks.plan.suites import Suite, Suites, Trigger
-from tests.helpers import assert_lines_name_the_fix
-from tests.helpers import load_suites as load
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import assert_lines_name_the_fix
+from standards_testkit.helpers import load_suites as load
 
 MEMBERS = FrozenList(("proto", "client", "app"))
 TRUE = Command(FrozenList(("true",)))

@@ -1,11 +1,10 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList
-
 from checks.base.git_index import File
 from checks.rules.rust.cargo import CargoMetadata, CargoPackage, Package, Target
 from checks.rules.rust.inputs import Reads, suite_files, unresolved
+from ordered.types import FrozenList
 
 LIBRARY = "crates/core/src/lib.rs"
 PACKAGES = (Package("core", "crates/core"),)

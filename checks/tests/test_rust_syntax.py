@@ -1,12 +1,12 @@
 import ast
 
-from ordered.types import FrozenList
-
 from checks.base.comments import named_children, rust_source
 from checks.rules.repository.drift import RUST
 from checks.rules.repository.policy import Policy
 from checks.rules.rust.rust_syntax import rust_imports, type_issues
-from tests.helpers import entry
+from ordered.types import FrozenList
+from standards_testkit.helpers import entry
+
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 
