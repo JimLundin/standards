@@ -47,6 +47,7 @@ const restrictedSource = `type Bytes = Uint8Array;
 export interface Packet { readonly body: Bytes; }
 export const handle = (failure: Error): string => failure.message;
 export class Fault extends Error {}
+export class Buffered extends Uint8Array {}
 `;
 
 const lookalikeSource = `interface Promise {
