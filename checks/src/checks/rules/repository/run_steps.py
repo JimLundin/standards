@@ -109,10 +109,10 @@ def job_steps(name: str, job: Job) -> FrozenList[Located]:
 
 
 def located(file: StepFile) -> FrozenList[Located]:
-    runs = file.get("runs")
+    runs = file.get("runs", Runs())
     return FrozenList((
         default_of("the defaults", file.get("defaults")),
-        *steps_of("", runs.get("steps", ()) if runs else ()),
+        *steps_of("", runs.get("steps", ())),
         *(
             found
             for name, job in file.get("jobs", {}).items()

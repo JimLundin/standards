@@ -1196,7 +1196,8 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
 ) -> None:
     inspection = {"extendsStandard": True, stage: [config]}
     resolved = {f"{OXLINT}#inspection": json.dumps(inspection)}
-    with pytest.raises(ValueError, match=setting):
+    path = OXLINT if stage == "project" else f"typescript/{OXLINT}"
+    with pytest.raises(ValueError, match=f"^{path}: {setting}"):
         _ = tuple(
             typescript_drift(
                 snapshot(
@@ -1350,3 +1351,20 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
                 snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
             )
         )
+
+
+def test_ruff_lists_one_side_leaves_out_are_empty() -> None:
+    standards = {"python/pyproject.toml": '[tool.ruff.lint]\nselect = ["E"]\n'}
+    project = {"pyproject.toml": '[tool.ruff.lint]\nignore = ["D"]\n'}
+    assert tuple(python_drift(snapshot(project, standards))) == issues(
+        (
+            "pyproject.toml",
+            "tool.ruff.lint.select:E",
+            "tool.ruff.lint.select lacks `E`; fix: add `E` to tool.ruff.lint.select",
+        ),
+        (
+            "pyproject.toml",
+            "tool.ruff.lint.ignore:D",
+            "tool.ruff.lint.ignore adds `D`; fix: remove `D` from tool.ruff.lint.ignore",
+        ),
+    )
