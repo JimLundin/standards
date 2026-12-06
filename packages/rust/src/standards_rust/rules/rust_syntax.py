@@ -1,4 +1,5 @@
 import ast
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from checks.base.comments import named_children, node_text
@@ -73,14 +74,12 @@ def type_issues(
 
 
 def macro_name(node: SyntaxNode) -> str:
-    if node.type == "scoped_identifier":
-        name = node.child_by_field_name("name")
-        return node_text(name) if name is not None else ""
-    return node_text(node) if node.type == "identifier" else ""
+    *_, name = node_text(node).rpartition("::")
+    return name
 
 
 def condition(arguments: SyntaxNode) -> FrozenList[str]:
-    tokens = FrozenList(node_text(child) for child in arguments.children[1:-1])
+    tokens = FrozenList(node_text(child) for child in arguments.children)
     return FrozenList(tokens[: tokens.index(",")]) if "," in tokens else tokens
 
 
@@ -90,10 +89,7 @@ def compares_unequal(arguments: SyntaxNode) -> bool:
 
 
 def assertions(node: SyntaxNode) -> Iterator[tuple[str, SyntaxNode]]:
-    children = node.children
-    for name, bang, arguments in zip(
-        children, children[1:], children[2:], strict=False
-    ):
+    for (name, bang), (_, arguments) in pairwise(pairwise(node.children)):
         macro = macro_name(name)
         if (
             macro in ASSERTIONS

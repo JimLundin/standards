@@ -129,6 +129,8 @@ fn f() {
     assert!(items.iter().all(|item| item != 0));
     assert!(!(left != right));
     assert!(ready, "left != right");
+    assert!(ready, "{}", left != right);
+    core::panic!(left != right);
     other!(left != right);
     let _ = left != right;
 }
