@@ -236,7 +236,7 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
 
 RESOLVED = FrozenOrderedDict({
     "oxlint.config.ts": "/logs/project.json",
-    "typescript/oxlint.config.ts": "/logs/standard.json",
+    "packages/typescript/config/oxlint.config.ts": "/logs/standard.json",
 })
 
 
@@ -762,6 +762,6 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
     inspection = OxlintInspection(extends_standard=True, standard=(bad,))
     with pytest.raises(
         InvalidInputError,
-        match=r"^typescript/oxlint\.config\.ts: categories\.style",
+        match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
     ):
         _ = oxlint_validate(inspection, load(None))

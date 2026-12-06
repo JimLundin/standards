@@ -11,7 +11,7 @@ reason = "third-party-shape: @oxlint/plugins hands a rule its context and AST no
 [[exception]]
 path = "index.ts"
 rule = "unused"
-reason = "external-caller: typescript/oxlint.config.ts, outside this package, loads the plugin from this file's default export"
+reason = "external-caller: ../oxlint.config.ts, outside this package, loads the plugin from this file's default export"
 
 [[exception]]
 path = "index.ts"

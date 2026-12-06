@@ -102,6 +102,7 @@ from standards_typescript.rules import (
 )
 from standards_typescript.rules import shell as typescript_shell
 from standards_typescript.rules.drift import (
+    CONFIG,
     TSCONFIG,
     TYPESCRIPT,
     oxlint_validate,
@@ -174,10 +175,10 @@ EFFECT = "npm install effect@{} && npm install -D @effect/vitest@{}"
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
-TOOLS = "typescript/tools"
+TOOLS = f"{CONFIG}/tools"
 MANIFEST = PACKAGE
 LOCK = "package-lock.json"
-STANDARD = "typescript"
+STANDARD = CONFIG
 GENERATED = "STANDARDS_TYPESCRIPT_GENERATED"
 OWN_PARTS = ("fixtures/", "oxlint-plugins/", "measure/")
 LOCKS = FrozenOrderedSet((
@@ -275,7 +276,7 @@ def installed(pin: str, script: str, install: str, tier: Tier) -> Tool:
 
 
 def measure_install(standards: str) -> str:
-    measure = f"{standards}/typescript/measure"
+    measure = f"{standards}/{CONFIG}/measure"
     return f"npm ci --prefix {measure} && npm install -g {measure}"
 
 

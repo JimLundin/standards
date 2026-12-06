@@ -224,7 +224,7 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "oxlint.config.ts"
     if path not in snapshot.project:
         return
-    standard_path = f"typescript/{path}"
+    standard_path = f"{CONFIG}/{path}"
     if inspection := snapshot.resolved.get(f"{path}#inspection"):
         yield from oxlint_inspection_drift(
             path,
@@ -278,11 +278,13 @@ TSCONFIG: Schema[TsConfig] = Schema("TsConfig", "jsonc")
 
 OXLINT = "oxlint.config.ts"
 
-TSCONFIG_BASE = "typescript/tsconfig.base.json"
+CONFIG = "packages/typescript/config"
+
+TSCONFIG_BASE = f"{CONFIG}/tsconfig.base.json"
 
 STRYKER = "stryker.config.json"
 
-STRYKER_STANDARD = f"typescript/{STRYKER}"
+STRYKER_STANDARD = f"{CONFIG}/{STRYKER}"
 
 
 def compiler_options(
@@ -297,7 +299,7 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     sources: FrozenList[tuple[Schema[object], str | None]] = FrozenList((
         (OXLINT_INSPECTION, snapshot.resolved.get(f"{OXLINT}#inspection")),
         (OXLINT_SETTINGS, snapshot.resolved.get(OXLINT)),
-        (OXLINT_SETTINGS, snapshot.resolved.get(f"typescript/{OXLINT}")),
+        (OXLINT_SETTINGS, snapshot.resolved.get(f"{CONFIG}/{OXLINT}")),
         (TSCONFIG, snapshot.project.get("tsconfig.json")),
         (TSCONFIG, snapshot.standards.get(TSCONFIG_BASE)),
         (STRYKER_FIELDS, snapshot.project.get(STRYKER)),
@@ -311,7 +313,7 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
 
 
 def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    folder = "typescript/"
+    folder = f"{CONFIG}/"
     yield from typescript_oxlint_drift(snapshot)
     compiler = "compilerOptions"
     options = compiler_options(
@@ -403,10 +405,10 @@ TYPESCRIPT = Configuration(
     "typescript",
     TYPESCRIPT_FILES,
     FrozenList((
-        "typescript/oxlint.config.ts",
+        f"{CONFIG}/oxlint.config.ts",
         TSCONFIG_BASE,
         STRYKER_STANDARD,
-        "typescript/vitest.config.ts",
+        f"{CONFIG}/vitest.config.ts",
     )),
 )
 
@@ -415,7 +417,7 @@ def oxlint_validate(
     inspection: OxlintInspection | Malformed, exceptions: Exceptions
 ) -> Outcome:
     issues = oxlint_inspection_drift(
-        "oxlint.config.ts", "typescript/oxlint.config.ts", inspection
+        "oxlint.config.ts", f"{CONFIG}/oxlint.config.ts", inspection
     )
     lines = FrozenList(
         f"{issue.path}: {issue.message}"

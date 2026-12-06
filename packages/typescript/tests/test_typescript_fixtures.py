@@ -27,7 +27,7 @@ lazy from checks.plan.results import UnitResult
 
 from standards_typescript.rules.knip import KnipFields
 
-TYPESCRIPT = STANDARDS / "typescript"
+TYPESCRIPT = STANDARDS / "packages/typescript/config"
 FIXTURES = TYPESCRIPT / "fixtures"
 COMPLIANT = "compliant"
 COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))

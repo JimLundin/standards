@@ -50,7 +50,10 @@ PROVEN_PLAN = (
     '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
 )
 REFUSAL = "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows"
-MEASURE = "npm ci --prefix /s/typescript/measure && npm install -g /s/typescript/measure"
+MEASURE = (
+    "npm ci --prefix /s/packages/typescript/config/measure"
+    " && npm install -g /s/packages/typescript/config/measure"
+)
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )

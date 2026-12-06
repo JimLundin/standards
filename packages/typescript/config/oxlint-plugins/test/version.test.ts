@@ -9,7 +9,7 @@ it.effect("uses the Oxlint binary pinned by Standards", () =>
     const files = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const pinFile = yield* path.fromFileUrl(new URL("../../../tools.env", import.meta.url));
+    const pinFile = yield* path.fromFileUrl(new URL("../../../../../tools.env", import.meta.url));
     const pins = yield* files.readFileString(pinFile);
     const { pin } = /^OXLINT=(?<pin>.+)$/mu.exec(pins)?.groups ?? {};
     expect(pin, "tools.env must define OXLINT").toBeDefined();

@@ -162,7 +162,9 @@ UNUSED_FINDINGS = FrozenList((
     Finding("knip/binaries", "unlisted binary `wasm-pack`", "package.json"),
     Finding("knip/files", "unused file `src/dead.ts`", "src/dead.ts"),
 ))
-HINTS_REPORTER = (STANDARDS / "typescript/knip-hints.mjs").as_posix()
+HINTS_REPORTER = (
+    STANDARDS / "packages/typescript/config/knip-hints.mjs"
+).as_posix()
 HINTS = json.dumps([
     {"type": "ignoreBinaries", "identifier": "cargo", "workspace": "."},
     {"type": "ignoreDependencies", "identifier": "cargo", "workspace": "."},
@@ -331,7 +333,9 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     (finding,) = verdict.findings
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
     (call,) = calls(tools)
-    standard = (STANDARDS / "typescript/.oxfmtrc.json").as_posix()
+    standard = (
+        STANDARDS / "packages/typescript/config/.oxfmtrc.json"
+    ).as_posix()
     assert (
         f" --list-different --no-error-on-unmatched-pattern --config={standard} "
         in (f"{call} ")
@@ -395,7 +399,9 @@ def test_types_reports_the_errors_effect_tsgo_found(
     assert decode_json(merged, dict[str, JsonValue]) == {
         "extends": [
             f"{real}/tsconfig.json",
-            (STANDARDS / "typescript/tsconfig.base.json").as_posix(),
+            (
+                STANDARDS / "packages/typescript/config/tsconfig.base.json"
+            ).as_posix(),
         ],
         "compilerOptions": {"typeRoots": [f"{real}/node_modules/@types"]},
     }
@@ -507,7 +513,7 @@ def test_exceptions_pass_the_resolved_configs_to_policy(
     assert resolved == {
         "oxlint.config.ts": f"{logs}/oxlint.project.json",
         "oxlint.config.ts#inspection": f"{logs}/oxlint.inspection.json",
-        "typescript/oxlint.config.ts": f"{logs}/oxlint.standard.json",
+        "packages/typescript/config/oxlint.config.ts": f"{logs}/oxlint.standard.json",
     }
 
 
@@ -516,10 +522,10 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
 ) -> None:
     called = policy_calls(monkeypatch)
     own = Context(
-        str(STANDARDS / "typescript"),
+        str(STANDARDS / "packages/typescript/config"),
         str(STANDARDS),
         PINS,
-        worktree(str(STANDARDS / "typescript")),
+        worktree(str(STANDARDS / "packages/typescript/config")),
         str(tools.parent / "logs"),
     )
     assert ran(own, "exceptions", FrozenList()) == Verdict("passed")
@@ -528,7 +534,7 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
 
 
 def test_the_standards_own_check_leaves_out_their_parts() -> None:
-    own = context(STANDARDS / "typescript")
+    own = context(STANDARDS / "packages/typescript/config")
     paths = project_paths(own)
     assert "tsconfig.base.json" in paths
     assert not any(
@@ -809,7 +815,7 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
             "config": ["node_modules/.cache/standards/stryker-fallback.json"]
         },
     }
-    standard = STANDARDS / "typescript/stryker.config.json"
+    standard = STANDARDS / "packages/typescript/config/stryker.config.json"
     assert fallback.read_bytes() == standard.read_bytes()
 
 
@@ -1354,7 +1360,7 @@ def test_the_tests_report_the_failures_in_vitest_json(
     )
     for name in ("vitest.config.ts", "vitest.setup.ts"):
         copied = npx / "node_modules/.cache/standards" / name
-        standard = STANDARDS / "typescript" / name
+        standard = STANDARDS / "packages/typescript/config" / name
         assert copied.read_bytes() == standard.read_bytes()
     log = (npx.parent / f"logs/{check}.log").read_text(encoding="utf-8")
     assert "vitest printed" in log
@@ -1477,7 +1483,9 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
     )
     config = generated_config(npx, "stryker.config.mjs")
-    standard = (STANDARDS / "typescript/stryker.config.json").as_uri()
+    standard = (
+        STANDARDS / "packages/typescript/config/stryker.config.json"
+    ).as_uri()
     assert f'import config from "{standard}"' in config
     assert 'configFile: "node_modules/.cache/standards/vitest.config.ts"' in (
         config
@@ -1539,7 +1547,7 @@ def test_mutation_audits_an_exception_against_every_mutant(
         " --logLevel info --fileLogLevel off"
     )
     scope = npx / "node_modules/.cache/standards/stryker-scope.config.mjs"
-    standard = STANDARDS / "typescript/stryker-scope.config.mjs"
+    standard = STANDARDS / "packages/typescript/config/stryker-scope.config.mjs"
     assert scope.read_bytes() == standard.read_bytes()
     report = (npx.parent / "logs/stryker-audit.json").as_posix()
     config = generated_config(npx, "stryker.audit.mjs")
