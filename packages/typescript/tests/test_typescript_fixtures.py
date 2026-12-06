@@ -1001,7 +1001,7 @@ def test_boolean_assertions_require_strict_matchers(
         )
 
 
-DOUBLED = """export const doubled = (value: number): number => value * 2;
+DOUBLED = """export const doubled = (value: number): number => value + value;
 """
 EQUALITY_ASSERTIONS = """import { describe, expect, it } from "@effect/vitest";
 import { doubled } from "./doubled.ts";
