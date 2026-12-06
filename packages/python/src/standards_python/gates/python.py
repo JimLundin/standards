@@ -73,7 +73,13 @@ from standards_python.rules.dependencies import (
     workspace_names,
     workspace_sourced,
 )
-from standards_python.rules.drift import PYTHON, python_drift, python_wanted
+from standards_python.rules.drift import (
+    PYTHON,
+    PYTHON_STANDARD,
+    SLOP_CONFIG,
+    python_drift,
+    python_wanted,
+)
 from standards_python.rules.mutmut import (
     MutmutJudgement,
     MutmutMetadata,
@@ -201,7 +207,7 @@ def workspace_lock(context: Context) -> str:
 
 
 def standard(context: Context) -> str:
-    return Path(context.standards, "python", PYPROJECT).as_posix()
+    return Path(context.standards, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
@@ -706,9 +712,7 @@ def scanned(
             "ast-grep",
             "scan",
             "--config",
-            Path(
-                context.standards, "python", "slop", "sgconfig.yml"
-            ).as_posix(),
+            Path(context.standards, SLOP_CONFIG).as_posix(),
             "--json=stream",
             "--include-metadata",
             "--",

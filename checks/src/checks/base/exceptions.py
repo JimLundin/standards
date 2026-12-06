@@ -33,7 +33,6 @@ STR001 = "STR001"
 STR002 = "STR002"
 STRUCTURE_CODES = FrozenOrderedSet((STR001, STR002))
 SLOP = "slop"
-SLOP_RULES = "python/slop/rules"
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
 SLOP_KEY = re.compile(rf"{SLOP}:([\w-]+)")
@@ -285,15 +284,15 @@ def mixed_unused(
     )
 
 
-def slop_rule_file(standards: str, key: SlopKey) -> str:
-    return f"{standards}/{SLOP_RULES}/{key.rule_id}.yml"
+def slop_rule_file(rules: str, key: SlopKey) -> str:
+    return f"{rules}/{key.rule_id}.yml"
 
 
 def slop_rule_files(
-    standards: str, exceptions: Exceptions
+    rules: str, exceptions: Exceptions
 ) -> FrozenOrderedDict[SlopKey, str]:
     return FrozenOrderedDict(
-        (key, slop_rule_file(standards, key))
+        (key, slop_rule_file(rules, key))
         for entry in exceptions.entries
         if isinstance(key := read_python_key(entry.rule), SlopKey)
     )

@@ -21,7 +21,6 @@ An entry's reason starts with an allowance and says how the case meets it. Avoid
 - `pure-package`: a package that does no I/O; say what it computes.
 - `external-caller`: a name reached from outside the project; name the caller.
 - `interpreter-only`: a script that runs only through its interpreter.
-- `shipped-file`: a file the standards ship into projects.
 - `third-party-shape`: code or a format the project doesn't own fixes the shape.
 - `loading-convention`: a framework loads the file in a way the rule forbids.
 - `inherited-signature`: an override that must keep its signature.
