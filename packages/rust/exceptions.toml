@@ -1,20 +1,4 @@
 [[exception]]
-path = "src/standards_rust/rules/rust_config.py"
-rule = "unused"
-names = [
-    "CargoLints.rust",
-    "CargoEnvValue.force",
-    "MutantsConfig.exclude_globs",
-    "MutantsConfig.exclude_re",
-    "MutantsConfig.examine_globs",
-    "MutantsConfig.examine_re",
-    "NextestOverride.retries",
-    "NextestProfile.retries",
-    "NextestConfig.retries",
-]
-reason = "external-caller: the typed decoder reads these fields by their TOML keys from Cargo, cargo-mutants and nextest config"
-
-[[exception]]
 path = "src/standards_rust/rules/cargo.py"
 rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
@@ -23,9 +7,3 @@ reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON w
 path = "src/standards_rust/rules/rustdoc.py"
 rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"
-
-[[exception]]
-path = "src/standards_rust/rules/cargo.py"
-rule = "unused"
-names = ["closure"]
-reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"

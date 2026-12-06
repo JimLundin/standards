@@ -1,0 +1,41 @@
+from checks.base.keyed import keyed
+
+RECORD = """\
+import typing
+from typing import TypedDict
+
+
+class Record(TypedDict):
+    read: str
+    unread: int
+
+
+class Other(typing.TypedDict):
+    named: str
+
+
+class Plain:
+    read: str
+
+
+class Child(Plain):
+    read: str
+
+
+class Empty(TypedDict):
+    pass
+"""
+
+
+def test_a_typed_dict_field_named_by_a_string_is_keyed() -> None:
+    sources = {"a.py": RECORD, "b.py": 'value = record.get("read")\n'}
+    assert tuple(keyed(sources)) == (("a.py", 6, "read"),)
+
+
+def test_a_field_of_a_qualified_typed_dict_is_keyed() -> None:
+    sources = {"a.py": RECORD + 'key = "named"\n'}
+    assert tuple(keyed(sources)) == (("a.py", 11, "named"),)
+
+
+def test_a_field_named_nowhere_is_not_keyed() -> None:
+    assert not keyed({"a.py": RECORD})

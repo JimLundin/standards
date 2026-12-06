@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
+from checks.base.keyed import keyed
 from checks.base.sides import side_of
 from checks.base.values import posix, required
 
@@ -25,6 +26,9 @@ class Item(Protocol):
 
     @property
     def filename(self) -> Path: ...
+
+    @property
+    def first_lineno(self) -> int: ...
 
     def get_report(self) -> str: ...
 
@@ -96,12 +100,17 @@ def findings(
     scan.scavenge(FrozenList((*checked, *callers)))
     if scan.exit_code:
         return None
+    scanned = FrozenOrderedSet(map(resolved, (*checked, *callers)))
     reported = FrozenOrderedSet(map(resolved, checked))
+    fields = keyed({
+        path: Path(path).read_text(encoding="utf-8") for path in scanned
+    })
     entered = FrozenOrderedSet((resolved(path), name) for path, name in loaded)
     return FrozenList(
         item.get_report()
         for item in scan.get_unused_code()
         if (found := resolved(str(item.filename))) in reported
         and (found, item.name) not in entered
+        and (found, item.first_lineno, item.name) not in fields
         and not unused_argument(item)
     )

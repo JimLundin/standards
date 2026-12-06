@@ -1,35 +1,4 @@
 [[exception]]
-path = "src/standards_typescript/rules/tsgolint.py"
-rule = "unused"
-names = [
-    "CompilerOptions.typeRoots",
-    "FileRules.file_paths",
-    "HeadlessPayload.report_semantic",
-    "HeadlessPayload.report_syntactic",
-    "HeadlessPayload.source_overrides",
-    "MergedConfig.compilerOptions",
-    "MergedConfig.extends",
-]
-reason = "external-caller: the typed decoder and encoder read and write these fields by their wire names in tsconfig and tsgolint's JSON payload"
-
-[[exception]]
-path = "tests/test_typescript_layers.py"
-rule = "unused"
-names = [
-    "ImportPath.allowImportNames",
-    "ImportPath.importNames",
-    "ImportPattern.caseSensitive",
-    "Scope.excludeFiles",
-]
-reason = "external-caller: the typed decoder reads these fields by their wire names from the Oxlint overrides the test validates"
-
-[[exception]]
-path = "src/standards_typescript/rules/tool_lock.py"
-rule = "unused"
-names = ["LockedPackage.dependencies"]
-reason = "external-caller: the typed decoder reads dependencies by its key from the locked tools package"
-
-[[exception]]
 path = "pyproject.toml"
 rule = "shell"
 reason = "shell-effect: the package's shell is the TypeScript gate, which runs the tools and hands their output to the rules; it moved from checks unchanged in #315 (b), where the core's rules held the share, and shrinking it is work of its own"

@@ -32,9 +32,3 @@ names = [
     "svg_labels.CharacterDataHandler",
 ]
 reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
-
-[[exception]]
-path = "src/checks/rules/repository/run_steps.py"
-rule = "unused"
-names = ["StepFile.jobs"]
-reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"

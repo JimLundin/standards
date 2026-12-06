@@ -28,12 +28,10 @@ class FileRules(TypedDict):
     rules: Sequence[Rule]
 
 
-class HeadlessPayload(TypedDict):
+class HeadlessPayload(TypedDict, extra_items=JsonValue):
     version: Literal[2]
     configs: Sequence[FileRules]
     source_overrides: Mapping[str, str] | None
-    report_syntactic: bool
-    report_semantic: bool
 
 
 def merged(project_config: str, standard_config: str, type_roots: str) -> str:

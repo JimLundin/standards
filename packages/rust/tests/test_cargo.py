@@ -1,20 +1,17 @@
 import json
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import reach
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.cargo import (
     Artifact,
-    CargoMetadata,
     CargoPackage,
     Package,
-    Resolved,
     Target,
-    closure,
     dependencies,
     dependents,
     library_of,
@@ -150,183 +147,6 @@ def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
     with pytest.raises(InvalidInputError, match="manifest_path"):
         _ = tuple(cargo_records((line,)))
-
-
-def node(
-    identity: str, *edges: FrozenList[str | None], features: Sequence[str] = ()
-) -> Mapping[str, object]:
-    return {
-        "id": identity,
-        "features": list(features),
-        "deps": [
-            {"pkg": target, "dep_kinds": [{"kind": kind, "target": None}]}
-            for target, kind in edges
-        ],
-    }
-
-
-def local_id(name: str) -> str:
-    return f"path+file:///work/crates/{name}#0.1.0"
-
-
-def local(name: str) -> Mapping[str, object]:
-    return {
-        "name": name,
-        "id": local_id(name),
-        "version": "0.1.0",
-        "source": None,
-        "manifest_path": f"/work/crates/{name}/Cargo.toml",
-    }
-
-
-REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
-SERDE_ID = f"{REGISTRY}#serde@1.0.0"
-SERDE = FrozenOrderedDict((
-    ("name", "serde"),
-    ("id", SERDE_ID),
-    ("version", "1.0.0"),
-    ("source", REGISTRY),
-    ("manifest_path", "/home/.cargo/registry/serde-1.0.0/Cargo.toml"),
-))
-
-
-def resolved() -> CargoMetadata:
-    return read_metadata(
-        json.dumps({
-            "workspace_root": "/work",
-            "workspace_members": [
-                local_id(name)
-                for name in ("app", "model", "vectors", "generate")
-            ],
-            "packages": [
-                local("app"),
-                local("model"),
-                local("vectors"),
-                local("generate"),
-                dict(SERDE),
-            ],
-            "resolve": {
-                "nodes": [
-                    node(
-                        local_id("app"),
-                        FrozenList((local_id("model"), None)),
-                        FrozenList((local_id("vectors"), "dev")),
-                        FrozenList((local_id("generate"), "build")),
-                    ),
-                    node(local_id("model"), FrozenList((SERDE_ID, None))),
-                    node(
-                        local_id("vectors"),
-                        FrozenList((local_id("model"), None)),
-                    ),
-                    node(local_id("generate")),
-                    node(SERDE_ID, features=("derive", "std")),
-                ]
-            },
-        })
-    )
-
-
-def test_normal_and_build_closure_leaves_out_dev_dependencies() -> None:
-    reached = closure(
-        resolved(),
-        FrozenOrderedSet(("app",)),
-        FrozenOrderedSet(("normal", "build")),
-    )
-    assert FrozenList(package.name for package in reached) == (
-        "app",
-        "model",
-        "generate",
-        "serde",
-    )
-    assert FrozenList(package.path for package in reached) == (
-        "crates/app",
-        "crates/model",
-        "crates/generate",
-        None,
-    )
-
-
-def test_an_external_package_keeps_its_source_and_resolved_features() -> None:
-    serde = resolved().graph.get(SERDE_ID)
-    assert serde is not None
-    assert serde == Resolved(
-        SERDE_ID,
-        "serde",
-        "1.0.0",
-        REGISTRY,
-        None,
-        FrozenList(("derive", "std")),
-        serde.edges,
-    )
-    assert not serde.edges
-
-
-def test_dev_edges_join_the_closure_when_asked_for() -> None:
-    reached = closure(
-        resolved(),
-        FrozenOrderedSet(("app",)),
-        FrozenOrderedSet(("normal", "dev")),
-    )
-    assert FrozenList(package.name for package in reached) == (
-        "app",
-        "model",
-        "vectors",
-        "serde",
-    )
-
-
-def test_metadata_without_dependencies_has_an_empty_graph() -> None:
-    assert not read_metadata(METADATA).graph
-    assert not closure(
-        read_metadata(METADATA),
-        FrozenOrderedSet(("app",)),
-        FrozenOrderedSet(("normal",)),
-    )
-
-
-def test_a_resolved_node_without_its_package_is_rejected() -> None:
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^Cargo metadata for lost needs its package entry$",
-    ):
-        _ = read_metadata(
-            json.dumps({"packages": [], "resolve": {"nodes": [node("lost")]}})
-        )
-
-
-def test_only_workspace_members_root_a_closure() -> None:
-    outside = {
-        "name": "app",
-        "id": "path+file:///vendor/app#0.1.0",
-        "version": "0.1.0",
-        "source": None,
-        "manifest_path": "/vendor/app/Cargo.toml",
-    }
-    metadata = read_metadata(
-        json.dumps({
-            "workspace_root": "/work",
-            "workspace_members": [],
-            "packages": [outside],
-            "resolve": {"nodes": [node("path+file:///vendor/app#0.1.0")]},
-        })
-    )
-    assert not closure(
-        metadata, FrozenOrderedSet(("app",)), FrozenOrderedSet(("normal",))
-    )
-
-
-def test_a_package_without_a_version_resolves_to_an_empty_one() -> None:
-    bare = {"name": "bare", "id": "bare-id", "source": None}
-    metadata = read_metadata(
-        json.dumps({
-            "workspace_root": "/work",
-            "packages": [bare],
-            "resolve": {"nodes": [node("bare-id")]},
-        })
-    )
-    assert metadata.graph.get("bare-id") == Resolved(
-        "bare-id", "bare", "", None, None, FrozenList(), FrozenOrderedDict()
-    )
 
 
 def test_a_member_without_a_manifest_path_is_rejected() -> None:

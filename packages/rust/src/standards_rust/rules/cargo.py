@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import (
     InvalidInputError,
@@ -77,9 +77,6 @@ class PackageMetadata:
 @dataclass(frozen=True, slots=True)
 class PackagePayload:
     name: str
-    id: str | None = None
-    version: str | None = None
-    source: str | None = None
     manifest_path: str | None = None
     targets: Sequence[TargetPayload] = ()
     dependencies: Sequence[CargoDependency] = ()
@@ -87,35 +84,10 @@ class PackagePayload:
 
 
 @dataclass(frozen=True, slots=True)
-class EdgeKindPayload:
-    kind: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class EdgePayload:
-    pkg: str
-    dep_kinds: Sequence[EdgeKindPayload] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class NodePayload:
-    id: str
-    deps: Sequence[EdgePayload] = ()
-    features: Sequence[str] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class ResolvePayload:
-    nodes: Sequence[NodePayload] = ()
-
-
-@dataclass(frozen=True, slots=True)
 class MetadataPayload:
     workspace_root: str = ""
     target_directory: str | None = None
     packages: Sequence[PackagePayload] = ()
-    workspace_members: Sequence[str] = ()
-    resolve: ResolvePayload | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,25 +108,10 @@ class CargoPackage:
 
 
 @dataclass(frozen=True, slots=True)
-class Resolved:
-    id: str
-    name: str
-    version: str
-    source: str | None
-    path: str | None
-    features: FrozenList[str]
-    edges: FrozenOrderedDict[str, FrozenOrderedSet[str]]
-
-
-@dataclass(frozen=True, slots=True)
 class CargoMetadata:
     root: str
     target_directory: str | None
     packages: FrozenList[CargoPackage]
-    graph: FrozenOrderedDict[str, Resolved] = field(
-        default_factory=FrozenOrderedDict
-    )
-    members: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
 def package_of(payload: PackagePayload) -> CargoPackage:
@@ -179,55 +136,6 @@ def package_of(payload: PackagePayload) -> CargoPackage:
     )
 
 
-def edge_kinds(edge: EdgePayload) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(kind.kind or "normal" for kind in edge.dep_kinds)
-
-
-def resolved_of(
-    node: NodePayload, package: PackagePayload, root: str
-) -> Resolved:
-    return Resolved(
-        node.id,
-        package.name,
-        package.version or "",
-        package.source,
-        relative(folder(package.manifest_path), root)
-        if package.source is None and package.manifest_path is not None
-        else None,
-        FrozenList(node.features),
-        FrozenOrderedDict((edge.pkg, edge_kinds(edge)) for edge in node.deps),
-    )
-
-
-def graph_of(payload: MetadataPayload) -> FrozenOrderedDict[str, Resolved]:
-    if payload.resolve is None:
-        return FrozenOrderedDict()
-    packages = FrozenOrderedDict(
-        (package.id, package)
-        for package in payload.packages
-        if package.id is not None
-    )
-    return FrozenOrderedDict(
-        (
-            node.id,
-            resolved_of(
-                node, package_for(packages, node), payload.workspace_root
-            ),
-        )
-        for node in payload.resolve.nodes
-    )
-
-
-def package_for(
-    packages: Mapping[str, PackagePayload], node: NodePayload
-) -> PackagePayload:
-    match packages.get(node.id):
-        case None:
-            raise IncompleteMetadataError(node.id, "its package entry")
-        case package:
-            return package
-
-
 def metadata_of(document: MetadataPayload | Malformed | None) -> CargoMetadata:
     return metadata_from(
         valid(document) if document is not None else MetadataPayload()
@@ -239,40 +147,6 @@ def metadata_from(payload: MetadataPayload) -> CargoMetadata:
         payload.workspace_root,
         payload.target_directory,
         FrozenList(map(package_of, payload.packages)),
-        graph_of(payload),
-        FrozenOrderedSet(payload.workspace_members),
-    )
-
-
-def closure(
-    metadata: CargoMetadata,
-    names: FrozenOrderedSet[str],
-    kinds: FrozenOrderedSet[str],
-) -> FrozenList[Resolved]:
-    graph = metadata.graph
-    roots = FrozenOrderedSet(
-        node.id
-        for node in graph.values()
-        if node.id in metadata.members and node.name in names
-    )
-    reached = reach(
-        roots,
-        FrozenOrderedDict(
-            (
-                node.id,
-                FrozenList(
-                    target
-                    for target, used in node.edges.items()
-                    if used & kinds
-                ),
-            )
-            for node in graph.values()
-        ),
-    )
-    return FrozenList(
-        node
-        for identity in reached
-        if (node := graph.get(identity)) is not None
     )
 
 

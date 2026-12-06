@@ -31,8 +31,6 @@ class CargoManifest(TypedDict, total=False, extra_items=TomlValue):
 
 class CargoEnvValue(TypedDict):
     value: str | int
-    force: NotRequired[bool]
-    relative: NotRequired[bool]
 
 
 class CargoEnv(TypedDict, total=False, extra_items=TomlValue):

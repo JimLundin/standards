@@ -412,6 +412,12 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
     )
 
 
+def test_an_entry_without_names_may_cover_several_manifests() -> None:
+    exceptions = load(entry("*/package.json", "unused"))
+    files = ("a/package.json", "b/package.json")
+    assert not validate(PYTHON_RULES, exceptions, files, ())
+
+
 def test_every_malformed_entry_is_a_problem() -> None:
     loaded = load(entry("", "E501") + entry("a.py", "") + entry("a.py", "E1"))
     assert len(loaded.problems) == 2
