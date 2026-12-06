@@ -50,20 +50,24 @@ def failing(unit: UnitResult) -> str:
     return f"  {unit.status} {unit.unit} ({unit.scope}): {reason}{fix}"
 
 
-def pace(unit: UnitResult) -> tuple[float, str, str]:
-    return -(unit.seconds or 0.0), unit.unit, unit.scope
+type Timing = tuple[float, UnitResult]
 
 
-def timed(unit: UnitResult, seconds: float) -> str:
-    return f"  {seconds:.2f}s {unit.unit} ({unit.scope})"
+def pace(timing: Timing) -> tuple[float, str, str]:
+    seconds, unit = timing
+    return -seconds, unit.unit, unit.scope
 
 
 def slowest(units: Sequence[UnitResult]) -> FrozenList[str]:
-    ran = sorted((unit for unit in units if unit.seconds is not None), key=pace)
-    return FrozenList(
-        timed(unit, seconds)
-        for unit in ran[:SLOWEST]
+    timings = FrozenList(
+        (seconds, unit)
+        for unit in units
         if (seconds := unit.seconds) is not None
+    )
+    ranked = sorted(timings, key=pace)
+    return FrozenList(
+        f"  {seconds:.2f}s {unit.unit} ({unit.scope})"
+        for seconds, unit in ranked[:SLOWEST]
     )
 
 

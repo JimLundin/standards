@@ -14,6 +14,7 @@ from checks.plan.results import (
     RunResult,
     RunStatus,
     Status,
+    Tier,
     UnitResult,
 )
 from checks.plan.summary import summary
@@ -38,8 +39,8 @@ def unit(
     )
 
 
-def run(status: RunStatus, *errors: str) -> RunResult:
-    return RunResult(tier="commit", status=status, errors=errors, logs="/l")
+def run(status: RunStatus, *errors: str, tier: Tier = "commit") -> RunResult:
+    return RunResult(tier=tier, status=status, errors=errors, logs="/l")
 
 
 def lines(*records: UnitResult | RunResult) -> str:
@@ -177,3 +178,9 @@ def test_a_file_is_read_in_place_of_stdin(
     monkeypatch.setattr(sys, "argv", ["checks", "summary", str(recorded)])
     assert main() == 0
     assert capsys.readouterr().out == "run: commit passed\nunits: none\n"
+
+
+def test_each_run_is_named_in_order() -> None:
+    runs = (run("passed"), run("failed", tier="release"))
+    first, *_ = summary(runs).lines
+    assert first == "run: commit passed, release failed"
