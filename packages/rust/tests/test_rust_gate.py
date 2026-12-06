@@ -41,7 +41,8 @@ def cargo_installed(program: str, pin: str) -> Verdict:
 
 
 NO_DECIDER = uninstalled(
-    "rust-decisions", f"cargo install --locked --path {STANDARDS}/rust/measure"
+    "rust-decisions",
+    f"cargo install --locked --path {STANDARDS}/packages/rust/measure",
 )
 NO_NEXTEST = cargo_installed("cargo-nextest", "NEXTEST")
 CARGO = """\
@@ -425,7 +426,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
     tools: Path,
 ) -> None:
     given = context(tools)
-    config = (STANDARDS / "rust/rustfmt.toml").as_posix()
+    config = (STANDARDS / "packages/rust/config/rustfmt.toml").as_posix()
     assert unit(given, "format").run == Command(
         FrozenList((
             "cargo",
@@ -1287,7 +1288,7 @@ def test_mutation_runs_cargo_mutants_without_the_shell_files(
     assert ran(given, "mutation") == Verdict("passed")
     options, output = mutants_call(release)
     assert options == (
-        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml"
+        f"+nightly mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
         " --profile test --test-tool nextest --exclude app/src/main.rs"
     )
     assert Path(output).parent == Path(given.logs)
@@ -1323,7 +1324,7 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
     assert options == (
-        f"+nightly mutants --config {STANDARDS}/rust/mutants.toml --test-tool nextest"
+        f"+nightly mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
     )
     write(release, {".cargo/mutants.toml": ""})
     _ = ran(given, "mutation")
@@ -1493,7 +1494,7 @@ def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, guarded: bool
 ) -> None:
     clippy = (
-        f"{(STANDARDS / 'rust/clippy.toml').read_text(encoding='utf-8')}\n"
+        f"{(STANDARDS / 'packages/rust/config/clippy.toml').read_text(encoding='utf-8')}\n"
         "allow-unwrap-in-tests = true\n"
     )
     wrapped = "\n".join(

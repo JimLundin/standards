@@ -30,7 +30,7 @@ toolchains = ["node"]
 
 [[part]]
 language = "rust"
-path = "rust/measure"
+path = "packages/rust/measure"
 toolchains = ["rust"]
 
 [[part]]

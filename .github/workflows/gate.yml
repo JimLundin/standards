@@ -75,7 +75,7 @@ jobs:
         run: uv python install "$PYTHON"
 
       - if: contains(matrix.toolchains, 'rust')
-        working-directory: rust
+        working-directory: packages/rust/config
         run: rustup toolchain install
 
       - if: contains(matrix.toolchains, 'rust')
@@ -87,14 +87,14 @@ jobs:
             cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
           fallback: none
 
-      - if: matrix.path == 'rust/measure'
+      - if: matrix.path == 'packages/rust/measure'
         uses: ./.github/actions/rust-target-cache
         with:
           mode: restore
-          directory: rust/measure
+          directory: packages/rust/measure
 
       - if: contains(matrix.toolchains, 'rust')
-        working-directory: rust/measure
+        working-directory: packages/rust/measure
         run: cargo install --locked --path .
 
       - if: contains(matrix.toolchains, 'node') || inputs.release
@@ -194,11 +194,11 @@ jobs:
           project: ${{ matrix.path }}
           require-passes: "true"
 
-      - if: matrix.path == 'rust/measure'
+      - if: matrix.path == 'packages/rust/measure'
         uses: ./.github/actions/rust-target-cache
         with:
           mode: save
-          directory: rust/measure
+          directory: packages/rust/measure
 
       - if: ${{ !cancelled() && inputs.push-passes }}
         env:
