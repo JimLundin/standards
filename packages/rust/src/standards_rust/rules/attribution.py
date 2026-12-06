@@ -23,6 +23,7 @@ from standards_rust.rules.cargo import (
 TESTS = FrozenOrderedSet(("test", "test-release"))
 ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
 REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
+FOUND_WHERE_OWNED = FrozenOrderedSet(("mutation",))
 TEST_FAILURES = FrozenOrderedSet(("failure", "error"))
 ERROR = "error"
 
@@ -158,12 +159,37 @@ def analysed(
     return failing | unbuilt(records, packages, root)
 
 
+def owning(
+    paths: Sequence[str], root: str, packages: Sequence[Package]
+) -> FrozenOrderedSet[str] | None:
+    named = owners(paths, root, packages)
+    return (
+        FrozenOrderedSet(required(named, path) for path in paths)
+        if named is not None
+        else None
+    )
+
+
+def found_in(
+    findings: Sequence[Finding], packages: Sequence[Package], root: str
+) -> FrozenOrderedSet[str] | None:
+    paths = found_paths(findings)
+    return owning(paths, root, packages) if paths is not None else None
+
+
 def failed_or_unreached(
     check: str, evidence: Evidence, metadata: CargoMetadata
 ) -> FrozenOrderedSet[str] | None:
     packages = workspace(metadata)
     if check in TESTS:
         return tests_failed(evidence.tests, packages)
+    found = evidence.findings
+    if check in FOUND_WHERE_OWNED:
+        return (
+            found_in(found, packages, normalized(metadata.root))
+            if found is not None
+            else None
+        )
     return (
         analysed(check, evidence, packages, normalized(metadata.root))
         if check in ANALYSES | REACHED_ONLY_WHERE_BUILT

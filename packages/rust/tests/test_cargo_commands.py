@@ -89,14 +89,20 @@ def test_mutation_options_use_the_test_profile_unless_one_is_declared() -> None:
     ) == FrozenList(("--config", CONFIG))
 
 
-def test_mutants_flags_name_the_tester_and_each_exclusion() -> None:
+def test_mutants_flags_name_the_tester_each_package_and_each_exclusion() -> (
+    None
+):
     assert FrozenOrderedSet((0, 2, 3)) == MUTATED
-    assert mutants_flags((), ()) == FrozenList(("--test-tool", "nextest"))
+    assert mutants_flags((), (), ()) == FrozenList(("--test-tool", "nextest"))
     assert mutants_flags(
-        ("--config", CONFIG), ("src/main.rs", "src/io.rs")
+        ("--config", CONFIG), ("src/main.rs", "src/io.rs"), ("core", "app")
     ) == FrozenList((
         "--config",
         CONFIG,
+        "--package",
+        "core",
+        "--package",
+        "app",
         "--test-tool",
         "nextest",
         "--exclude",
@@ -104,7 +110,7 @@ def test_mutants_flags_name_the_tester_and_each_exclusion() -> None:
         "--exclude",
         "src/io.rs",
     ))
-    assert mutants_flags((), ("a.rs",)) == FrozenList((
+    assert mutants_flags((), ("a.rs",), ()) == FrozenList((
         "--test-tool",
         "nextest",
         "--exclude",
