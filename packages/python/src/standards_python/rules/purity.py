@@ -53,10 +53,12 @@ PURE_MODULES = FrozenOrderedSet((
     "itertools",
     "json",
     "keyword",
+    "markdown_it",
     "math",
     "numbers",
     "operator",
     "ordered",
+    "pydantic",
     "random",
     "re",
     "shlex",
@@ -64,12 +66,17 @@ PURE_MODULES = FrozenOrderedSet((
     "string",
     "struct",
     "textwrap",
+    "tomli_w",
     "tomllib",
+    "tree_sitter",
+    "tree_sitter_rust",
+    "tree_sitter_typescript",
     "types",
     "typing",
     "unicodedata",
     "urllib.parse",
     "uuid",
+    "xml.parsers.expat",
     "zlib",
 ))
 PURE_NAMES = FrozenOrderedSet((
@@ -151,9 +158,33 @@ def imported(
             yield node, module, members
 
 
+def type_checking(test: ast.expr) -> bool:
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def typing_only(tree: ast.Module) -> FrozenOrderedSet[tuple[int, int]]:
+    return FrozenOrderedSet(
+        (node.lineno, node.col_offset)
+        for block in ast.walk(tree)
+        if isinstance(block, ast.If) and type_checking(block.test)
+        for statement in block.body
+        for node in ast.walk(statement)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+    )
+
+
+def pure_members(members: Sequence[str], pure: Sequence[str]) -> bool:
+    return bool(members) and all(
+        member in PURE_NAMES or within(member, pure) for member in members
+    )
+
+
 def import_findings(
-    tree: ast.Module, origin: Source, cores: Sequence[str]
+    tree: ast.Module, origin: Source, pure: Sequence[str]
 ) -> Iterator[Finding]:
+    typed = typing_only(tree)
     yield from (
         Finding(
             node.lineno,
@@ -167,8 +198,9 @@ def import_findings(
             scope=name,
         )
         for node, name, members in imported(tree, origin)
-        if not within(name, (*PURE_MODULES, *cores))
-        and not (members and all(member in PURE_NAMES for member in members))
+        if (node.lineno, node.col_offset) not in typed
+        and not within(name, pure)
+        and not pure_members(members, pure)
     )
 
 
@@ -303,8 +335,11 @@ def api_findings(
 
 
 def check(
-    trees: Mapping[str, ast.Module], cores: Sequence[str]
+    trees: Mapping[str, ast.Module],
+    cores: Sequence[str],
+    trusted: Sequence[str] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
+    pure = FrozenList((*PURE_MODULES, *cores, *trusted))
     local_ports = FrozenOrderedSet(
         name for tree in trees.values() for name in ports(tree)
     )
@@ -312,7 +347,7 @@ def check(
         (
             path,
             FrozenList((
-                *import_findings(tree, source(path), cores),
+                *import_findings(tree, source(path), pure),
                 *builtin_findings(tree),
                 *api_findings(tree, local_ports),
             )),
@@ -325,6 +360,7 @@ def run(
     pyproject: Pyproject | Malformed | None,
     sources: Mapping[str, str],
     exceptions: Exceptions,
+    trusted: Sequence[str] = (),
 ) -> Outcome:
     cores = core_modules(pyproject)
     trees = FrozenOrderedDict(
@@ -332,4 +368,4 @@ def run(
         for path, text in sources.items()
         if within(source(path).module, cores)
     )
-    return completed("purity", check(trees, cores), exceptions)
+    return completed("purity", check(trees, cores, trusted), exceptions)

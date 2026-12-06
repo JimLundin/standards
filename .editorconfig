@@ -11,7 +11,6 @@ max_line_length = 80
 indent_style = space
 indent_size = 4
 
-# oxfmt's defaults, which it reads from here unless its config sets them.
 [*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,css,html}]
 indent_style = space
 indent_size = 2

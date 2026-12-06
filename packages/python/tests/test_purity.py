@@ -116,6 +116,12 @@ def test_only_core_files_are_checked() -> None:
         "from tokenize import COMMENT, TokenError, generate_tokens\n",
         "from app.core import other\nfrom . import sibling\nfrom .x import y\n",
         "import app.core.other\n",
+        "import pydantic\nfrom markdown_it import MarkdownIt\nimport tomli_w\n",
+        "import tree_sitter\nimport tree_sitter_rust, tree_sitter_typescript\n",
+        "from xml.parsers import expat\nimport xml.parsers.expat\n",
+        "from app import core\n",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import os\n",
+        "import typing\nif typing.TYPE_CHECKING:\n    from os import path\n",
     ],
 )
 def test_pure_imports(code: str) -> None:
@@ -137,10 +143,22 @@ def test_pure_imports(code: str) -> None:
         ("import app\n", "app"),
         ("import httpx\n", "httpx"),
         ("import collectionsx\n", "collectionsx"),
+        ("from xml.parsers import expat, other\n", "xml.parsers"),
+        ("import xml.parsers\n", "xml.parsers"),
+        ("import markdown_itx\n", "markdown_itx"),
     ],
 )
 def test_impure_imports(code: str, module: str) -> None:
     assert findings(code) == (f"1:1: PUR001 {imports(module)}",)
+
+
+def test_only_the_type_checking_branch_is_exempt() -> None:
+    assert findings("if CHECKING:\n    import os\n") == (
+        f"2:5: PUR001 {imports('os')}",
+    )
+    assert findings("if TYPE_CHECKING:\n    pass\nelse:\n    import os\n") == (
+        f"4:5: PUR001 {imports('os')}",
+    )
 
 
 def test_relative_imports_from_a_package() -> None:
@@ -389,4 +407,17 @@ def test_completed_purity_reports_stale_exceptions() -> None:
     found = findings("", exceptions=entry("**/*.py", "PUR001:attrs"))
     assert any(
         "exceptions.toml (**/*.py, PUR001:attrs)" in line for line in found
+    )
+
+
+def test_a_dependency_s_declared_core_is_trusted() -> None:
+    code = "from lib.core import x\nfrom lib.shell import y\n"
+    outcome = run(
+        PYPROJECT,
+        FrozenOrderedDict({"src/app/core/m.py": code}),
+        load(None),
+        ("lib.core",),
+    )
+    assert outcome.lines[:-1] == (
+        f"src/app/core/m.py:2:1: PUR001 {imports('lib.shell')}",
     )

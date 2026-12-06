@@ -1,17 +1,7 @@
 [[exception]]
-path = "src/checks/cli.py"
-rule = "banned-api"
-reason = "shell-effect: the shell reads argv, stdin, files and the environment and writes stdout and files for the core"
-
-[[exception]]
 path = "src/checks/runtime/decoder.py"
 rule = "banned-api"
 reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
-
-[[exception]]
-path = "src/checks/base/schema.py"
-rule = "PUR001:pydantic"
-reason = "pure-package: pydantic's type adapter validates in-memory data against a declared schema and does no I/O"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
@@ -20,11 +10,6 @@ reason = "equivalent-mutant: the mutants of run and of pipe that turn check=Fals
 
 [[exception]]
 path = "src/checks/runtime/process.py"
-rule = "banned-api"
-reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
-
-[[exception]]
-path = "src/checks/runtime/process.py"
 rule = "suspicious-subprocess-import"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
@@ -32,86 +17,6 @@ reason = "shell-effect: the process helper's job is to run the program and argum
 path = "src/checks/runtime/process.py"
 rule = "subprocess-without-shell-equals-true"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
-
-[[exception]]
-path = "src/checks/runtime/markup.py"
-rule = "suspicious-xml-etree-import"
-reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
-
-[[exception]]
-path = "src/checks/runtime/markup.py"
-rule = "suspicious-xml-element-tree-usage"
-reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "banned-api"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "suspicious-subprocess-import"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "start-process-with-partial-path"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "banned-api"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "suspicious-subprocess-import"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "start-process-with-partial-path"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter"
-reason = "pure-package: tree-sitter parses in-memory source text into a syntax tree, which tells a Rust or TypeScript comment from a string, and does no I/O"
-
-[[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter_rust"
-reason = "pure-package: tree_sitter_rust supplies the Rust grammar that tree-sitter parses in-memory text with, and does no I/O"
-
-[[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter_typescript"
-reason = "pure-package: tree_sitter_typescript supplies the TypeScript and TSX grammars that tree-sitter parses in-memory text with, and does no I/O"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it"
-reason = "pure-package: markdown-it parses in-memory Markdown text into tokens and does no I/O"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it.parser_inline"
-reason = "pure-package: markdown_it.parser_inline is imported for the type of an inline rule callback alone"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it.rules_inline"
-reason = "pure-package: markdown_it.rules_inline parses spans of in-memory Markdown and tracks source line breaks, and does no I/O"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
@@ -120,18 +25,12 @@ reason = "third-party-shape: markdown-it calls an inline rule callback with its 
 
 [[exception]]
 path = "src/checks/rules/docs/glossary.py"
-rule = "PUR001:markdown_it.token"
-reason = "pure-package: markdown_it.token is imported for the type of in-memory parser output alone"
-
-[[exception]]
-path = "src/checks/rules/docs/glossary.py"
-rule = "PUR001:xml.parsers"
-reason = "pure-package: Expat parses the supplied SVG string into element and text events, and reads no path and resolves no external entity"
-
-[[exception]]
-path = "src/checks/rules/docs/glossary.py"
 rule = "unused"
-names = ["svg_labels.StartElementHandler", "svg_labels.EndElementHandler", "svg_labels.CharacterDataHandler"]
+names = [
+    "svg_labels.StartElementHandler",
+    "svg_labels.EndElementHandler",
+    "svg_labels.CharacterDataHandler",
+]
 reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
 
 [[exception]]
@@ -139,100 +38,3 @@ path = "src/checks/rules/repository/run_steps.py"
 rule = "unused"
 names = ["StepFile.jobs"]
 reason = "external-caller: the typed decoder reads jobs by its YAML key from a workflow or an action"
-
-[[exception]]
-path = "src/checks/base/exceptions.py"
-rule = "unused"
-names = ["StructureKey.display", "SlopKey.display", "python_finding_key"]
-reason = "external-caller: the Python language package, standards-python, reads exception keys of its structure and slop rules through these"
-
-[[exception]]
-path = "src/checks/rules/repository/tool_config.py"
-rule = "unused"
-names = ["pairs_tests", "swept_outcome", "vulture_paths", "nextest_config"]
-reason = "external-caller: the Python language package's gate, standards-python, runs vulture over the sources these pair and sweep, and the Rust language package's gate, standards-rust, reads the nextest configuration with nextest_config"
-
-[[exception]]
-path = "src/checks/plan/suites.py"
-rule = "unused"
-names = ["owned_by_suites"]
-reason = "external-caller: the Rust language package's gate, standards-rust, leaves the files a suite owns out of its package inputs with owned_by_suites"
-
-[[exception]]
-path = "src/checks/plan/units.py"
-rule = "unused"
-names = ["package_inputs"]
-reason = "external-caller: the Rust language package's gate, standards-rust, keys each Cargo package's units on its inputs with package_inputs"
-
-[[exception]]
-path = "src/checks/rules/repository/rust_shell.py"
-rule = "unused"
-names = ["shell_files", "exclusions"]
-reason = "external-caller: the Rust language package, standards-rust, lists the shell's files with shell_files and reads its exclusions with exclusions"
-
-[[exception]]
-path = "src/checks/runtime/markup.py"
-rule = "unused"
-names = ["decode_xml"]
-reason = "external-caller: the Rust language package's gate, standards-rust, decodes nextest's JUnit report with decode_xml"
-
-[[exception]]
-path = "tests/test_runner.py"
-rule = "unused"
-names = ["FakeGate.unready", "FixtureLanguage.unready"]
-reason = "external-caller: the core's runner calls unready on the Language protocol these test doubles implement"
-
-[[exception]]
-path = "src/checks/base/package_json.py"
-rule = "unused"
-names = [
-    "PackageStandards.layer",
-    "PackageStandards.library",
-    "PackageManifest.workspaces",
-    "Manifests",
-    "PACKAGE_MANIFEST",
-    "load_package_json",
-]
-reason = "external-caller: the TypeScript language package, standards-typescript, decodes and reads each package.json through these"
-
-[[exception]]
-path = "src/checks/base/git_index.py"
-rule = "unused"
-names = ["project_entries"]
-reason = "external-caller: the TypeScript language package, standards-typescript, lists a project's index entries with project_entries"
-
-[[exception]]
-path = "src/checks/base/schema.py"
-rule = "unused"
-names = ["camel_record", "JsonRoot"]
-reason = "external-caller: the TypeScript language package, standards-typescript, declares its camel-case and root JSON records with these"
-
-[[exception]]
-path = "src/checks/gates/shared.py"
-rule = "unused"
-names = ["SCC", "workflow", "docs", "duplication", "volume", "began", "moved", "cached"]
-reason = "external-caller: the TypeScript language package's gate, standards-typescript, builds its shared units and its unit cache with these"
-
-[[exception]]
-path = "src/checks/plan/verdicts.py"
-rule = "unused"
-names = ["exited"]
-reason = "external-caller: the TypeScript language package's gate, standards-typescript, turns a tool's exit status into a verdict with exited"
-
-[[exception]]
-path = "src/checks/rules/repository/drift.py"
-rule = "unused"
-names = ["intensity"]
-reason = "external-caller: the TypeScript language package, standards-typescript, reads a rule's severity in its Oxlint drift with intensity"
-
-[[exception]]
-path = "src/checks/rules/repository/rust_shell.py"
-rule = "unused"
-names = ["Role.SHELL_FUNCTION", "Role.COMPONENT", "manifest_share_run", "manifest_run"]
-reason = "external-caller: the TypeScript language package, standards-typescript, reports its shell measures through these"
-
-[[exception]]
-path = "src/checks/runtime/process.py"
-rule = "unused"
-names = ["pipe", "copied", "removed", "appended"]
-reason = "external-caller: the TypeScript language package's gate, standards-typescript, runs its tools and moves their files with these"

@@ -31,9 +31,9 @@ EXPANDING_ENTITIES = "".join((
         ("<a>", "Invalid XML at line 1, column 4"),
         (
             '<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>',
-            "Invalid XML at line 1, column 58",
+            "Refused XML: EntitiesForbidden",
         ),
-        (EXPANDING_ENTITIES, "Invalid XML at line 1, column "),
+        (EXPANDING_ENTITIES, "Refused XML: EntitiesForbidden"),
     ],
 )
 def test_xml_refuses_malformed_text_and_entities_it_would_resolve(

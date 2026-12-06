@@ -35,6 +35,57 @@ def repository(directory: str) -> Repository | None:
     return pygit2.Repository(found) if found else None
 
 
+def resolved(directory: str, revision: str) -> str | None:
+    repo = repository(directory)
+    if repo is None:
+        return None
+    try:
+        found = repo.revparse_single(revision).peel(pygit2.Commit)
+    except KeyError, ValueError, pygit2.GitError:
+        return None
+    return str(found.id)
+
+
+def changes(directory: str) -> FrozenList[str]:
+    repo = repository(directory)
+    if repo is None:
+        return FrozenList()
+    return FrozenList(repo.status(untracked_files="all"))
+
+
+def root_of(directory: str) -> str | None:
+    repo = repository(directory)
+    if repo is None or repo.is_bare:
+        return None
+    return Path(repo.workdir).as_posix()
+
+
+def changed_since(root: str, commit: str) -> FrozenList[str]:
+    repo = pygit2.Repository(root)
+    tree = repo.revparse_single(commit).peel(pygit2.Tree)
+    staged = tree.diff_to_index(repo.index)
+    unstaged = repo.index.diff_to_workdir()
+    return FrozenList(
+        FrozenOrderedSet(
+            path
+            for diff in (staged, unstaged)
+            for delta in diff.deltas
+            for path in (str(delta.old_file.path), str(delta.new_file.path))
+        )
+    )
+
+
+def listed(root: str) -> FrozenList[str]:
+    return FrozenList(
+        FrozenOrderedSet(
+            str(entry.path)
+            for entry in cast(
+                "Iterable[pygit2.IndexEntry]", pygit2.Repository(root).index
+            )
+        )
+    )
+
+
 def top(repo: Repository) -> str:
     return repo.path if repo.is_bare else repo.workdir
 

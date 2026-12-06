@@ -1,7 +1,6 @@
-import os
-import subprocess
 from pathlib import Path
 
+import pygit2
 import pytest
 from ordered.types import FrozenList
 
@@ -9,6 +8,7 @@ from checks.cli import commanded_by
 from checks.rules.repository.actions import PUSH_AS, authorized
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
+from checks.runtime.process import inherited, run
 lazy from checks.runtime.git import Repository
 
 FIRST = "1" * 40
@@ -27,22 +27,13 @@ FAN = 2
 
 
 def git(directory: str | Path, *arguments: str) -> str:
-    return subprocess.run(
-        ("git", "-C", str(directory), *arguments),
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    return fed(directory, None, *arguments)
 
 
-def fed(directory: str | Path, text: str, *arguments: str) -> str:
-    return subprocess.run(
-        ("git", "-C", str(directory), *arguments),
-        input=text,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+def fed(directory: str | Path, text: str | None, *arguments: str) -> str:
+    done = run("git", "-C", str(directory), *arguments, stdin=text)
+    done.check_returncode()
+    return done.stdout
 
 
 @pytest.fixture
@@ -54,7 +45,7 @@ def origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("NAME", "EMAIL"):
         for role in ("AUTHOR", "COMMITTER"):
             monkeypatch.delenv(f"GIT_{role}_{name}", raising=False)
-    _ = git(tmp_path, "init", "-q", "--bare", "origin.git")
+    _ = pygit2.init_repository(str(tmp_path / "origin.git"), bare=True)
     return tmp_path / "origin.git"
 
 
@@ -65,13 +56,13 @@ def opened(directory: str | Path) -> Repository:
 
 
 def local(origin: Path, name: str) -> Repository:
-    _ = git(origin.parent, "init", "-q", name)
+    _ = pygit2.init_repository(str(origin.parent / name))
     return opened(origin.parent / name)
 
 
 def clone(origin: Path, name: str) -> Repository:
     repo = local(origin, name)
-    _ = git(repo.workdir, "remote", "add", "origin", str(origin))
+    _ = repo.remotes.create("origin", str(origin))
     return repo
 
 
@@ -493,8 +484,8 @@ def test_push_passes_names_the_push_origin_rejected(
 def test_push_passes_authorizes_git_with_the_token(
     origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    environment = {**os.environ, PUSH_AS: "t", "GIT_CONFIG_COUNT": "1"}
-    monkeypatch.setattr(os, "environ", environment)
+    environment = {**inherited(), PUSH_AS: "t", "GIT_CONFIG_COUNT": "1"}
+    monkeypatch.setattr("os.environ", environment)
     monkeypatch.chdir(origin.parent)
     assert commanded_by(("push-passes",)) == 0
     assert environment.get("GIT_CONFIG_COUNT") == "2"

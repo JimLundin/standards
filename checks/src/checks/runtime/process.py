@@ -17,10 +17,27 @@ def inherited() -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(os.environ)
 
 
-def run(*arguments: str, cwd: str | None = None) -> ProcessResult:
+def run(
+    *arguments: str,
+    cwd: str | None = None,
+    stdin: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> ProcessResult:
     return subprocess.run(
-        arguments, capture_output=True, text=True, cwd=cwd, check=False
+        arguments,
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        env=env,
+        check=False,
     )
+
+
+def output(
+    *arguments: str, env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(arguments, capture_output=True, env=env, check=False)
 
 
 def streamed(*arguments: str) -> int:

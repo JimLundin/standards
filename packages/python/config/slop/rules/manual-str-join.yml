@@ -11,7 +11,7 @@ rule:
     - has:
         field: right
         any:
-          - kind: string              # matches "..." and f"..." both
+          - kind: string
           - pattern: str($_)
           - pattern: $_.format($$$)
           - pattern: repr($_)

@@ -1,67 +1,3 @@
-# The exceptions of the Rust language package. The rules import the core's
-# base layer, which the core's own purity check holds pure; the core is an
-# external package here, so each module the rules import is named.
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.exceptions"
-reason = "pure-package: checks.base.exceptions is the core's exception records and their matching, which read no file, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.catalog"
-reason = "pure-package: checks.base.catalog is the core's rule records and their lookup, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.git_index"
-reason = "pure-package: checks.base.git_index is the core's git index records, which it decodes from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.markup"
-reason = "pure-package: checks.base.markup is the core's XML element records, built from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.schema"
-reason = "pure-package: checks.base.schema is the core's schemas and decoded values, which validate in-memory data, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.stale"
-reason = "pure-package: checks.base.stale is the core's stale-exception findings, computed from in-memory findings, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.values"
-reason = "pure-package: checks.base.values is the core's finding and outcome values, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.rules.repository.drift"
-reason = "pure-package: checks.rules.repository.drift is the core's drift tables and snapshot records, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.rules.repository.rust_shell"
-reason = "pure-package: checks.rules.repository.rust_shell is the core's shell-measure records and findings, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.base.comments"
-reason = "pure-package: checks.base.comments is the core's comment and syntax-tree helpers, which parse in-memory source text with tree-sitter, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/*.py"
-rule = "PUR001:checks.rules.repository.use_paths"
-reason = "pure-package: checks.rules.repository.use_paths is the core's reader of import paths in in-memory source text, which imports only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_rust/rules/clippy.py"
-rule = "PUR001:tomli_w"
-reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
-
 [[exception]]
 path = "src/standards_rust/rules/rust_config.py"
 rule = "unused"
@@ -79,12 +15,6 @@ names = [
 reason = "external-caller: the typed decoder reads these fields by their TOML keys from Cargo, cargo-mutants and nextest config"
 
 [[exception]]
-path = "src/standards_rust/rules/rustdoc.py"
-rule = "unused"
-names = ["TraitReference.args"]
-reason = "external-caller: the typed decoder reads args by its wire name from rustdoc's JSON"
-
-[[exception]]
 path = "src/standards_rust/rules/cargo.py"
 rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
@@ -99,9 +29,3 @@ path = "src/standards_rust/rules/cargo.py"
 rule = "unused"
 names = ["closure"]
 reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"
-
-[[exception]]
-path = "src/standards_rust/gates/rust.py"
-rule = "unused"
-names = ["LANGUAGE", "RustShell.generated", "RustShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"

@@ -1,14 +1,14 @@
 from importlib import import_module
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.sides import side_of
 from checks.base.values import posix, required
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from checks.base.sides import Side
 
@@ -22,6 +22,9 @@ class Item(Protocol):
 
     @property
     def confidence(self) -> int: ...
+
+    @property
+    def filename(self) -> Path: ...
 
     def get_report(self) -> str: ...
 
@@ -71,20 +74,34 @@ def scanner() -> Scan:
     return cast("Callable[[], Scan]", required(CORE, "Vulture"))()
 
 
-def findings(side: Side, paths: Sequence[str]) -> FrozenList[str] | None:
+def resolved(path: str) -> str:
+    return Path(path).resolve().as_posix()
+
+
+def findings(
+    side: Side,
+    paths: Sequence[str],
+    callers: Sequence[str] = (),
+    loaded: Sequence[tuple[str, str]] = (),
+) -> FrozenList[str] | None:
     CORE.update({
         "_is_test_file": no_test_file,
         "_ignore_variable": ignored_variable,
     })
     NOQA.update({"ignore_line": no_noqa})
     scan = scanner()
-    scan.scavenge(
-        FrozenList(file for file in paths if side_of(posix(file)) == side)
+    checked = FrozenList(
+        posix(file) for file in paths if side_of(posix(file)) == side
     )
+    scan.scavenge(FrozenList((*checked, *callers)))
     if scan.exit_code:
         return None
+    reported = FrozenOrderedSet(map(resolved, checked))
+    entered = FrozenOrderedSet((resolved(path), name) for path, name in loaded)
     return FrozenList(
         item.get_report()
         for item in scan.get_unused_code()
-        if not unused_argument(item)
+        if (found := resolved(str(item.filename))) in reported
+        and (found, item.name) not in entered
+        and not unused_argument(item)
     )

@@ -1,87 +1,3 @@
-# The exceptions of the TypeScript language package. The rules import the
-# core's base layer, which the core's own purity check holds pure; the core is
-# an external package here, so each module the rules import is named.
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.comments"
-reason = "pure-package: checks.base.comments is the core's comment and syntax-tree helpers, which parse in-memory source text with tree-sitter, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.exceptions"
-reason = "pure-package: checks.base.exceptions is the core's exception records and their matching, which read no file, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.catalog"
-reason = "pure-package: checks.base.catalog is the core's rule records and their lookup, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.git_index"
-reason = "pure-package: checks.base.git_index is the core's git index records, which it decodes from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.package_json"
-reason = "pure-package: checks.base.package_json is the core's package.json records, decoded from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.schema"
-reason = "pure-package: checks.base.schema is the core's schemas and decoded values, which validate in-memory data, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.sides"
-reason = "pure-package: checks.base.sides is the core's split of paths into sources and tests, computed from the paths it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.stale"
-reason = "pure-package: checks.base.stale is the core's stale-exception findings, computed from in-memory findings, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.base.values"
-reason = "pure-package: checks.base.values is the core's finding and outcome values, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.rules.repository.drift"
-reason = "pure-package: checks.rules.repository.drift is the core's drift tables and snapshot records, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/rules/*.py"
-rule = "PUR001:checks.rules.repository.rust_shell"
-reason = "pure-package: checks.rules.repository.rust_shell is the core's shell-measure records and findings, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_typescript/gates/tsgolint.py"
-rule = "banned-api"
-reason = "shell-effect: checks-tsgolint is a program of its own that reads its argv, stdin and environment and writes stderr for the TypeScript gate's lint"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "suspicious-subprocess-import"
-reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "start-process-with-partial-path"
-reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "banned-api"
-reason = "shell-effect: the test can only run the real gate, npm and git in fixture workspaces, by name from PATH with fixed arguments"
-
 [[exception]]
 path = "src/standards_typescript/rules/tsgolint.py"
 rule = "unused"
@@ -108,28 +24,10 @@ names = [
 reason = "external-caller: the typed decoder reads these fields by their wire names from the Oxlint overrides the test validates"
 
 [[exception]]
-path = "src/standards_typescript/gates/typescript.py"
-rule = "unused"
-names = ["LANGUAGE", "TypeScriptShell.toolchain", "TypeScriptShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"
-
-[[exception]]
 path = "src/standards_typescript/rules/tool_lock.py"
 rule = "unused"
 names = ["LockedPackage.dependencies"]
 reason = "external-caller: the typed decoder reads dependencies by its key from the locked tools package"
-
-[[exception]]
-path = "src/standards_typescript/rules/knip.py"
-rule = "unused"
-names = ["KnipHint.identifier"]
-reason = "external-caller: the typed decoder reads identifier by its key from knip's JSON hints"
-
-[[exception]]
-path = "src/standards_typescript/rules/tool_output.py"
-rule = "unused"
-names = ["OxlintSpan.column"]
-reason = "external-caller: the typed decoder reads column by its key from oxlint's JSON spans"
 
 [[exception]]
 path = "pyproject.toml"

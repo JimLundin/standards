@@ -1,6 +1,4 @@
 import os
-import shutil
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +13,9 @@ from checks.base.git_index import (
     records,
 )
 from checks.runtime.git import scripts, snapshot, tracks_modes
-from checks.runtime.process import inherited
+from checks.runtime.process import inherited, run
+from checks.runtime.process import output as binary
+lazy from checks.runtime.process import ProcessResult
 
 IDENTITY = (
     "-c",
@@ -56,15 +56,8 @@ def shebangs(found: str) -> FrozenOrderedSet[str]:
     )
 
 
-def attempt(
-    directory: Path, *arguments: str
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ("git", "-C", str(directory), *IDENTITY, *arguments),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def attempt(directory: Path, *arguments: str) -> ProcessResult:
+    return run("git", "-C", str(directory), *IDENTITY, *arguments)
 
 
 def git(directory: Path, *arguments: str) -> str:
@@ -84,12 +77,7 @@ def output(
         **inherited(),
         **({"GIT_INDEX_FILE": str(index)} if index else {}),
     }
-    done = subprocess.run(
-        ("git", "-C", str(directory), *arguments),
-        capture_output=True,
-        check=False,
-        env=environment,
-    )
+    done = binary("git", "-C", str(directory), *arguments, env=environment)
     assert done.returncode <= 1, done.stderr
     return done.stdout
 
@@ -113,7 +101,7 @@ class Oracle:
             .strip()
         )
         if real.is_file():
-            _ = shutil.copyfile(real, index)
+            _ = index.write_bytes(real.read_bytes())
         _ = output(directory, "add", "-A", "--", ".", index=index)
         return output(directory, *arguments, index=index)
 
@@ -325,7 +313,7 @@ def test_no_process_is_started(
         message = f"started a process: {arguments} {options}"
         raise AssertionError(message)
 
-    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr("subprocess.Popen", refuse)
     monkeypatch.setenv("PATH", "")
     taken = taken_in(root / "project")
     assert taken.worktree

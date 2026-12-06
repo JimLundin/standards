@@ -1,66 +1,11 @@
-# The exceptions of the Python language package. The rules import the core's
-# base layer, which the core's own purity check holds pure; the core is an
-# external package here, so each module the rules import is named.
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.exceptions"
-reason = "pure-package: checks.base.exceptions is the core's exception records and their matching, which read no file, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.catalog"
-reason = "pure-package: checks.base.catalog is the core's rule records and their lookup, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.git_index"
-reason = "pure-package: checks.base.git_index is the core's git index records, which it decodes from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.markup"
-reason = "pure-package: checks.base.markup is the core's XML element records, built from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.schema"
-reason = "pure-package: checks.base.schema is the core's schemas and decoded values, which validate in-memory data, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.sides"
-reason = "pure-package: checks.base.sides is the core's source and test sides of a path, computed from the path, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.stale"
-reason = "pure-package: checks.base.stale is the core's stale-exception findings, computed from in-memory findings, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.values"
-reason = "pure-package: checks.base.values is the core's finding and outcome values, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.rules.repository.drift"
-reason = "pure-package: checks.rules.repository.drift is the core's drift tables and snapshot records, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.rules.repository.rust_shell"
-reason = "pure-package: checks.rules.repository.rust_shell is the core's shell-measure records and findings, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/pyproject.py"
-rule = "PUR001:pydantic"
-reason = "pure-package: pydantic declares the frozen schemas that validate in-memory pyproject records and does no I/O"
-
 [[exception]]
 path = "src/standards_python/rules/pyproject.py"
 rule = "unused"
-names = ["Basedpyright.typeCheckingMode", "Basedpyright.exclude", "Basedpyright.ignore"]
+names = [
+    "Basedpyright.typeCheckingMode",
+    "Basedpyright.exclude",
+    "Basedpyright.ignore",
+]
 reason = "external-caller: the typed decoder reads these Basedpyright settings by their TOML keys, for the drift check and the config written for Basedpyright"
 
 [[exception]]
@@ -72,11 +17,5 @@ reason = "external-caller: the typed decoder reads ruleId by its wire name from 
 [[exception]]
 path = "src/standards_python/rules/tool_output.py"
 rule = "unused"
-names = ["Location.row", "Diagnostic.severity"]
+names = ["Diagnostic.severity"]
 reason = "external-caller: the typed decoder reads these fields by their wire names from the JSON ruff and basedpyright print"
-
-[[exception]]
-path = "src/standards_python/gates/python.py"
-rule = "unused"
-names = ["LANGUAGE", "PythonShell.toolchain", "PythonShell.packages", "PythonShell.generated", "PythonShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"
