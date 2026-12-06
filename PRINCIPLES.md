@@ -2,7 +2,7 @@
 
 Every rule serves one of these. A rule that serves none is not adopted.
 
-1. **Reader first.** No comments: rename, type or restructure the code instead.
+1. **Reader first.** No comments: rename, type or restructure the code instead. A failed assertion shows both values it compared.
 2. **Fits in your head.** A function is understood from its own text; its size, nesting and arguments are limited.
 3. **One form per job.** Each task has one idiom.
 4. **Nothing decoded.** States have names and data has declared types. Outside data is decoded once, by a schema; no flags, sentinels, untyped JSON or delimited fields.
