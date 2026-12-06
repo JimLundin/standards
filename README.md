@@ -12,7 +12,11 @@ uv run --frozen -q --project /path/to/standards/checks python -I -m checks gate 
 
 Tiers are cumulative: `commit` (static checks), `step` (adds tests) and `release` (adds mutation testing, coverage, duplication and volume). `step` and `release` run only in CI unless `STANDARDS_LOCAL_TIERS=1`. `--help` lists the options.
 
+## Recorded passes
+
 A pass is recorded as a git note keyed by everything the check reads, so an unchanged unit is not run again. `--verify-plan` reports what still needs to run, and `--verify` fails a commit without a pass for every unit.
+
+A unit's key hashes its language, check and scope, the toolchain and the check's tool versions, the project files the unit reads, and two trees of this repository: the core (`checks`) and the package that owns the unit (`packages/<language>`, with its `config`). An edit anywhere else in the standards, such as another language's package, leaves the key unchanged.
 
 ## Adopting
 
