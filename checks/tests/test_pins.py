@@ -37,9 +37,9 @@ def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
 def test_ts_measure_is_pinned_at_the_version_of_typescript_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     manifest = decode_json(
-        (STANDARDS / "typescript/measure/package.json").read_text(
-            encoding="utf-8"
-        ),
+        (
+            STANDARDS / "packages/typescript/config/measure/package.json"
+        ).read_text(encoding="utf-8"),
         PackageManifest,
     )
     assert required(pins, "TS_MEASURE") == manifest.get("version")
@@ -60,7 +60,7 @@ class NpmLock(TypedDict):
 
 
 def npm_file(path: str) -> Path:
-    return STANDARDS / "typescript" / path
+    return STANDARDS / "packages/typescript/config" / path
 
 
 @pytest.mark.parametrize(

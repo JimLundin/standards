@@ -294,10 +294,10 @@ STANDARD_STRYKER = json.dumps({
     "mutate": ["src/**", "!src/**/*.test.ts"],
 })
 TYPESCRIPT_STANDARDS = FrozenOrderedDict({
-    "typescript/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
-    "typescript/tsconfig.base.json": STANDARD_TSCONFIG,
-    "typescript/stryker.config.json": STANDARD_STRYKER,
-    "typescript/vitest.config.ts": (
+    "packages/typescript/config/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
+    "packages/typescript/config/tsconfig.base.json": STANDARD_TSCONFIG,
+    "packages/typescript/config/stryker.config.json": STANDARD_STRYKER,
+    "packages/typescript/config/vitest.config.ts": (
         "const modes = {\n"
         "\tfast: { runs: 10 },\n"
         "\tfull: {runs:1000},\n"
@@ -326,7 +326,9 @@ def oxlint_drift_of(
     resolved = {
         OXLINT: json.dumps(dict(project)),
         f"{OXLINT}#inspection": json.dumps({"extendsStandard": extends}),
-        "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
+        "packages/typescript/config/oxlint.config.ts": json.dumps(
+            dict(STANDARD_OXLINT)
+        ),
     }
     return FrozenList(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
@@ -345,7 +347,9 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
     }
     resolved = {
         OXLINT: json.dumps(dict(STANDARD_OXLINT)),
-        "typescript/oxlint.config.ts": json.dumps(dict(STANDARD_OXLINT)),
+        "packages/typescript/config/oxlint.config.ts": json.dumps(
+            dict(STANDARD_OXLINT)
+        ),
     }
     files = (*project, "src/cli.ts")
     found = typescript_drift(
@@ -483,7 +487,9 @@ def resolved_drift(
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
     resolved = {
         OXLINT: json.dumps(dict(project)),
-        "typescript/oxlint.config.ts": json.dumps(dict(standard)),
+        "packages/typescript/config/oxlint.config.ts": json.dumps(
+            dict(standard)
+        ),
     }
     return FrozenList(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
@@ -670,7 +676,9 @@ def test_typescript_project_that_weakens_every_check() -> None:
 
 def test_typescript_strict_off_without_a_standard_flag() -> None:
     standards = dict(TYPESCRIPT_STANDARDS) | {
-        "typescript/tsconfig.base.json": json.dumps({"compilerOptions": {}})
+        "packages/typescript/config/tsconfig.base.json": json.dumps({
+            "compilerOptions": {}
+        })
     }
     project = {
         "tsconfig.json": json.dumps({"compilerOptions": {"strict": False}}),
@@ -701,7 +709,9 @@ def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
     if side == "project":
         project.update({"stryker.config.json": malformed})
     else:
-        standard.update({"typescript/stryker.config.json": malformed})
+        standard.update({
+            "packages/typescript/config/stryker.config.json": malformed
+        })
     with pytest.raises(InvalidInputError, match=r".+"):
         _ = tuple(typescript_drift(snapshot(project, standard)))
 
@@ -842,7 +852,9 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
 ) -> None:
     inspection = {"extendsStandard": True, stage: [config]}
     resolved = {f"{OXLINT}#inspection": json.dumps(inspection)}
-    path = OXLINT if stage == "project" else f"typescript/{OXLINT}"
+    path = (
+        OXLINT if stage == "project" else f"packages/typescript/config/{OXLINT}"
+    )
     with pytest.raises(ValueError, match=f"^{path}: {setting}"):
         _ = tuple(
             typescript_drift(
@@ -921,7 +933,9 @@ def test_a_pnpm_workspace_is_refused() -> None:
 
 def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
     standards = dict(TYPESCRIPT_STANDARDS) | {
-        "typescript/tsconfig.base.json": json.dumps({"compilerOptions": {}})
+        "packages/typescript/config/tsconfig.base.json": json.dumps({
+            "compilerOptions": {}
+        })
     }
     project = {"tsconfig.json": json.dumps({"compilerOptions": {"strict": 1}})}
     with pytest.raises(
@@ -940,12 +954,14 @@ def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
     assert tuple(found) == ()
 
 
-@pytest.mark.parametrize("side", [OXLINT, f"typescript/{OXLINT}"])
+@pytest.mark.parametrize(
+    "side", [OXLINT, f"packages/typescript/config/{OXLINT}"]
+)
 def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
     side: str,
 ) -> None:
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
-    resolved = {OXLINT: "{}", f"typescript/{OXLINT}": "{}"} | {
+    resolved = {OXLINT: "{}", f"packages/typescript/config/{OXLINT}": "{}"} | {
         side: json.dumps({"rules": {"no-console": "loud"}})
     }
     with pytest.raises(InvalidInputError, match=f"^{side}: rules.no-console"):

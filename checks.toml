@@ -35,17 +35,17 @@ toolchains = ["rust"]
 
 [[part]]
 language = "typescript"
-path = "typescript"
+path = "packages/typescript/config"
 toolchains = ["node"]
 
 [[part]]
 language = "typescript"
-path = "typescript/oxlint-plugins"
+path = "packages/typescript/config/oxlint-plugins"
 toolchains = ["node"]
 
 [[part]]
 language = "typescript"
-path = "typescript/measure"
+path = "packages/typescript/config/measure"
 toolchains = ["node"]
 
 # The root files, and the root suites below.
