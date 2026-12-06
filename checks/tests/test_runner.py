@@ -30,13 +30,24 @@ from checks.runtime.keying import Package, Run
 from checks.runtime.markup import decode_xml
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.test_attribution import NEXTEST, SELECTED
 from tests.test_keys import NAMED, TSCONFIG
 from tests.test_units import METADATA
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
+SELECTED = ("proto", "client", "home", "app")
+NEXTEST = (
+    '<testsuites name="nextest-run">'
+    '<testsuite name="proto"><testcase name="tests::round_trip"/></testsuite>'
+    '<testsuite name="client::wire"><testcase name="tests::encodes">'
+    '<failure message="no"/></testcase></testsuite>'
+    '<testsuite name="home"><testcase name="tests::waits">'
+    '<error message="no"/></testcase></testsuite>'
+    '<testsuite name="app"><testcase name="tests::flaky">'
+    '<flakyFailure message="no"/></testcase></testsuite>'
+    "</testsuites>"
+)
 PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
 ABSENT = "no-such-program-of-checks"
 PASS = Command(FrozenList(("pass",)))
