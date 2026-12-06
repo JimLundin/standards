@@ -5,18 +5,25 @@ from itertools import starmap
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.exceptions import Issue
+from checks.base.schema import InvalidInputError, Records, Wanted
+from checks.base.values import Outcome
+from checks.rules.repository.drift import Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
+from standards_testkit.helpers import entry, load
+
 from standards_typescript.rules.drift import (
+    oxlint_validate,
     printed,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
 )
-
-from checks.base.exceptions import Issue
-from checks.base.schema import InvalidInputError, Records, Wanted
-from checks.rules.repository.drift import Snapshot
+from standards_typescript.rules.typescript_config import (
+    OxlintConfig,
+    OxlintInspection,
+)
 from tests.texts import staged
 
 
@@ -671,3 +678,54 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
                 snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
             )
         )
+
+
+EXTENDS = (
+    "oxlint.config.ts: oxlint.config.ts doesn't extend the standard's; fix:"
+)
+
+
+def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
+    outcome = oxlint_validate(
+        OxlintInspection(extends_standard=False), load(None)
+    )
+    assert outcome.status == 1
+    (line,) = outcome.lines
+    assert line.startswith(EXTENDS)
+
+
+def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
+    excepted = load(entry("oxlint.config.ts", "drift:extends"))
+    clean = Outcome(FrozenList(), 0)
+    assert (
+        oxlint_validate(OxlintInspection(extends_standard=False), excepted)
+        == clean
+    )
+    assert (
+        oxlint_validate(OxlintInspection(extends_standard=True), load(None))
+        == clean
+    )
+
+
+def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
+    None
+):
+    bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
+    inspection = OxlintInspection(extends_standard=True, standard=(bad,))
+    with pytest.raises(
+        InvalidInputError,
+        match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
+    ):
+        _ = oxlint_validate(inspection, load(None))
+
+
+def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
+    None
+):
+    unextended = OxlintInspection(extends_standard=False)
+    for exceptions in (
+        entry("oxlint.config.ts", "drift:other"),
+        entry("other.config.ts", "drift:extends"),
+    ):
+        outcome = oxlint_validate(unextended, load(exceptions))
+        assert outcome.status == 1
