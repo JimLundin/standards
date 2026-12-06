@@ -1,11 +1,11 @@
 from typing import TYPE_CHECKING
 
-from checks.base.exceptions import API
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Finding as Reported
 from ordered.types import FrozenList
 lazy from checks.base.schema import Records
 
+from standards_typescript.rules.catalog import API
 from standards_typescript.rules.typescript_layers import Layer
 from standards_typescript.rules.typescript_measure import (
     Failure,

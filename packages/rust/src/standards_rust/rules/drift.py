@@ -12,6 +12,7 @@ from checks.rules.repository.drift import (
 )
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.clippy import CLIPPY, clippy_config
 from standards_rust.rules.rust_config import (
     CARGO_CONFIG,
@@ -250,5 +251,8 @@ def rust_sources(
 
 
 RUST = Configuration(
-    "rust", RUST_FILES, FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD))
+    "rust",
+    RUST_FILES,
+    FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
+    RUST_RULES,
 )

@@ -16,6 +16,7 @@ from checks.rules.repository.drift import (
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import PYPROJECT, load_pyproject
 
 if TYPE_CHECKING:
@@ -282,4 +283,5 @@ PYTHON = Configuration(
     "python",
     FrozenList(("pyproject.toml",)),
     FrozenList((PYTHON_STANDARD, "python/conftest.py")),
+    PYTHON_RULES,
 )

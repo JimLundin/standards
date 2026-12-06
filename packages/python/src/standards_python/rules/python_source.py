@@ -9,7 +9,6 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     Issue,
-    kind,
     python_finding_key,
 )
 from checks.base.stale import Finding as ExceptionFinding
@@ -17,6 +16,8 @@ from checks.base.stale import stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, posix, summarized
 from ordered.types import FrozenList
+
+from standards_python.rules.catalog import PYTHON_RULES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -94,7 +95,7 @@ def stale_entries(
     return FrozenList(
         entry
         for entry in exceptions.entries
-        if kind("python", entry.rule) == family
+        if PYTHON_RULES.kind(entry.rule) == family
         and any(matches(path, entry.path) for path in paths)
     )
 

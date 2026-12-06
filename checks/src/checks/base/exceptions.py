@@ -1,12 +1,10 @@
 import re
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
 from typing import TypedDict
 lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.package_json import MANIFEST
 from checks.base.schema import (
     Malformed,
     Records,
@@ -22,47 +20,23 @@ from checks.base.values import matches, within
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES = "names"
-API = "api"
 SHELL = "shell"
 FLAKY = "flaky"
-BOX = "box"
 MUTATION = "mutation"
 COMMENT = "comment"
 RECORD_FORMAT = "record-format"
 MODE = "mode"
 SHELL_SCRIPT = "shell-script"
 PARTS = "parts"
-EVERY_LANGUAGE = FrozenOrderedSet((
-    MUTATION,
-    COMMENT,
-    RECORD_FORMAT,
-    MODE,
-    SHELL_SCRIPT,
-    PARTS,
-))
 UNUSED = "unused"
-RUST_RULES = FrozenOrderedSet((API, SHELL, FLAKY, BOX))
-TYPESCRIPT_RULES = FrozenOrderedSet((API, SHELL))
-SECTIONED = FrozenOrderedDict({
-    "rust": RUST_RULES,
-    "python": FrozenOrderedSet((SHELL,)),
-})
-UNPATHED = FrozenOrderedSet(("drift", FLAKY))
 STR001 = "STR001"
 STR002 = "STR002"
 STRUCTURE_CODES = FrozenOrderedSet((STR001, STR002))
 SLOP = "slop"
 SLOP_RULES = "python/slop/rules"
-IMMUTABILITY = re.compile(r"IMM\d{3}")
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
 SLOP_KEY = re.compile(rf"{SLOP}:([\w-]+)")
-RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
-OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
-OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
-WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
-KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
-TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
 
 
 def qualified_key(code: str, qualifier: str) -> str:
@@ -122,10 +96,6 @@ def python_finding_key(code: str, scope: str) -> ExceptionKey:
             return StructureKey(code, scope)
         case _:
             return qualified_key(code, scope)
-
-
-def reserved_python_rule(rule: str) -> bool:
-    return rule == SLOP or rule.startswith(("STR", f"{SLOP}:"))
 
 
 def python_key_covers(key: PythonExceptionKey, found: ExceptionKey) -> bool:
@@ -315,56 +285,6 @@ def mixed_unused(
     )
 
 
-def oxlint_rule(rule: str) -> str:
-    found = OXLINT.fullmatch(rule)
-    return found.group(1) if found else ""
-
-
-def kind(language: str, rule: str) -> str:
-    if (
-        rule in EVERY_LANGUAGE
-        or rule in SECTIONED.get(language, ())
-        or WORKFLOWS.fullmatch(rule)
-    ):
-        section, _, _ = rule.partition("/")
-        return section
-    if rule.startswith("drift:"):
-        return "drift"
-    if language == "python":
-        return python_kind(rule)
-    if language == "rust" and RUST_LINT.fullmatch(rule):
-        return "attribute"
-    if language == "typescript":
-        return typescript_kind(rule)
-    return ""
-
-
-def typescript_kind(rule: str) -> str:
-    if rule in TYPESCRIPT_RULES:
-        return rule
-    if oxlint_rule(rule):
-        return "oxlint"
-    if TYPESCRIPT_PURITY.fullmatch(rule):
-        return "purity"
-    return UNUSED if rule == UNUSED else ""
-
-
-def python_kind(rule: str) -> str:
-    if IMMUTABILITY.fullmatch(rule):
-        return "immutability"
-    if PURITY.fullmatch(rule):
-        return "purity"
-    match read_python_key(rule):
-        case StructureKey():
-            return "structure"
-        case SlopKey():
-            return SLOP
-        case _ if reserved_python_rule(rule):
-            return ""
-        case _:
-            return UNUSED if rule == UNUSED else "ruff"
-
-
 def slop_rule_file(standards: str, key: SlopKey) -> str:
     return f"{standards}/{SLOP_RULES}/{key.rule_id}.yml"
 
@@ -424,83 +344,3 @@ def python_rule_is_known(rule: str, slop: Container[SlopKey]) -> bool:
             return key in slop
         case _:
             return True
-
-
-def supported_kind(language: str, rule: str, slop: Container[SlopKey]) -> str:
-    if language == "python" and not python_rule_is_known(rule, slop):
-        return ""
-    return kind(language, rule)
-
-
-def invalidity(
-    language: str,
-    entry: ExceptionEntry,
-    files: Sequence[str],
-    attributes: Container[tuple[str, str]],
-    slop: Container[SlopKey],
-) -> str:
-    rule_kind = supported_kind(language, entry.rule, slop)
-    matched = FrozenList(file for file in files if matches(file, entry.path))
-    if not rule_kind:
-        return (
-            f"unknown rule for {language}; fix: name a rule the {language}"
-            " checks print, or remove the entry"
-        )
-    if rule_kind not in UNPATHED and not matched:
-        return (
-            "path matches no tracked file; fix: point the path at a tracked"
-            " file, or remove the entry"
-        )
-    typescript = next(
-        (file for file in matched if language_of(file) == "typescript"), None
-    )
-    if entry.names and typescript is not None:
-        return (
-            "names items, which only Python's unused checks and knip's"
-            f" package.json checks read, and its path covers `{typescript}`;"
-            " fix: narrow the path to Python files or one package.json, or"
-            " remove `names`"
-        )
-    manifests = FrozenList(
-        file for file in matched if PurePosixPath(file).name == MANIFEST
-    )
-    if entry.names and manifests:
-        return manifest_names(entry, manifests)
-    if rule_kind == "attribute" and not any(
-        (file, entry.rule) in attributes for file in matched
-    ):
-        return "no matching #[expect] attribute; fix: remove the entry"
-    return ""
-
-
-def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
-    if manifests != (entry.path,):
-        covered = ", ".join(f"`{file}`" for file in manifests)
-        return (
-            "names a package.json's binaries and dependencies, which knip"
-            f" ignores in one workspace, and its path covers {covered}; fix:"
-            " point the path at one package.json"
-        )
-    pattern = next(
-        (name for name in entry.names if KNIP_PATTERN.search(name)), None
-    )
-    if pattern is not None:
-        return (
-            f"names `{pattern}`, which knip reads as a pattern; fix: name the"
-            " binary or dependency exactly"
-        )
-    return ""
-
-
-def validate(
-    language: str,
-    exceptions: Exceptions,
-    files: Sequence[str],
-    attributes: Container[tuple[str, str]],
-    slop: Container[SlopKey] = (),
-) -> FrozenList[Issue]:
-    return exceptions.problems + FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
-        for entry in exceptions.entries
-        if (message := invalidity(language, entry, files, attributes, slop))
-    )
