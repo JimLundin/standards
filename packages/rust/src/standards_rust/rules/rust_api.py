@@ -2,14 +2,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.exceptions import API, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from ordered.types import FrozenList, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
 
 from standards_rust.rules.cargo import CargoMetadata, is_library
+from standards_rust.rules.catalog import API
 from standards_rust.rules.rustdoc import (
     Crate,
     FunctionPointer,

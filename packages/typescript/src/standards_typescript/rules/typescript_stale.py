@@ -3,20 +3,17 @@ from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.exceptions import (
-    TYPESCRIPT_PURITY,
-    UNUSED,
-    ExceptionEntry,
-    Exceptions,
-    Issue,
-    kind,
-    oxlint_rule,
-)
+from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Outcome, normalized
 from ordered.types import FrozenList, FrozenOrderedSet
 
+from standards_typescript.rules.catalog import (
+    TYPESCRIPT_PURITY,
+    TYPESCRIPT_RULES,
+    oxlint_rule,
+)
 from standards_typescript.rules.typescript_layers import (
     CORE,
     IMPORT_RULE,
@@ -150,7 +147,7 @@ def lint(
 def layer_entry(entry: ExceptionEntry) -> bool:
     return (
         oxlint_rule(entry.rule) in LAYER_LINT_RULES
-        or kind("typescript", entry.rule) == "purity"
+        or TYPESCRIPT_RULES.kind(entry.rule) == "purity"
     )
 
 
@@ -162,7 +159,8 @@ def audited_entries(
         return FrozenList(
             entry
             for entry in entries
-            if kind("typescript", entry.rule) == "oxlint" or layer_entry(entry)
+            if TYPESCRIPT_RULES.kind(entry.rule) == "oxlint"
+            or layer_entry(entry)
         )
     return FrozenList(
         entry for entry in entries if entry.rule == family and not entry.names

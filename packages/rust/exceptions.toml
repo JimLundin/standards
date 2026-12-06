@@ -9,6 +9,11 @@ reason = "pure-package: checks.base.exceptions is the core's exception records a
 
 [[exception]]
 path = "src/standards_rust/rules/*.py"
+rule = "PUR001:checks.base.catalog"
+reason = "pure-package: checks.base.catalog is the core's rule records and their lookup, and does no I/O"
+
+[[exception]]
+path = "src/standards_rust/rules/*.py"
 rule = "PUR001:checks.base.git_index"
 reason = "pure-package: checks.base.git_index is the core's git index records, which it decodes from text it is given, and does no I/O"
 

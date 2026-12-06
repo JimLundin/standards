@@ -1,0 +1,191 @@
+import re
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+lazy from collections.abc import Container, Sequence
+
+from ordered.types import FrozenList, FrozenOrderedSet
+
+from checks.base.exceptions import (
+    COMMENT,
+    EXCEPTIONS,
+    FLAKY,
+    MODE,
+    MUTATION,
+    PARTS,
+    RECORD_FORMAT,
+    SHELL_SCRIPT,
+    ExceptionEntry,
+    Exceptions,
+    Issue,
+    SlopKey,
+    python_rule_is_known,
+)
+from checks.base.package_json import MANIFEST
+from checks.base.sides import language_of
+from checks.base.values import matches
+
+WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+DRIFT = re.compile(r"drift:.*", re.DOTALL)
+UNPATHED = FrozenOrderedSet(("drift", FLAKY))
+KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
+
+
+@dataclass(frozen=True, slots=True)
+class Rule:
+    id: str
+    statement: str
+    exceptable: bool = True
+
+    def accepts(self, rule: str) -> bool:
+        return rule == self.id
+
+    @property
+    def kind(self) -> str:
+        return self.id
+
+
+@dataclass(frozen=True, slots=True)
+class Family:
+    kind: str
+    statement: str
+    pattern: re.Pattern[str]
+    exceptable: bool = True
+
+    def accepts(self, rule: str) -> bool:
+        return self.pattern.fullmatch(rule) is not None
+
+
+type Entry = Rule | Family
+
+
+CORE: FrozenList[Entry] = FrozenList((
+    Rule(MUTATION, "A test kills every mutant of the code it reaches."),
+    Rule(COMMENT, "Source files hold no comments."),
+    Rule(RECORD_FORMAT, "A record format is read and written typed."),
+    Rule(MODE, "A tracked file's execute bit matches its shebang."),
+    Rule(SHELL_SCRIPT, "A project's scripts are Python, not shell."),
+    Rule(PARTS, "Every tracked source file belongs to a declared part."),
+    Family(
+        "workflows",
+        "Workflows pass actionlint and the run-step rules.",
+        WORKFLOWS,
+    ),
+    Family("drift", "Shipped tool configuration equals the standards'.", DRIFT),
+))
+
+
+@dataclass(frozen=True, slots=True)
+class Catalog:
+    language: str
+    entries: FrozenList[Entry]
+
+    def entry(self, rule: str) -> Entry | None:
+        return next(
+            (entry for entry in self.entries if entry.accepts(rule)), None
+        )
+
+    def kind(self, rule: str) -> str:
+        found = self.entry(rule)
+        return found.kind if found is not None else ""
+
+    def exceptable(self, rule: str) -> bool:
+        found = self.entry(rule)
+        return found is not None and found.exceptable
+
+
+def catalog(language: str, entries: Sequence[Entry]) -> Catalog:
+    return Catalog(language, CORE + FrozenList(entries))
+
+
+def supported_kind(
+    catalog: Catalog, rule: str, slop: Container[SlopKey]
+) -> str:
+    if catalog.language == "python" and not python_rule_is_known(rule, slop):
+        return ""
+    return catalog.kind(rule)
+
+
+def rule_problem(catalog: Catalog, rule: str, slop: Container[SlopKey]) -> str:
+    language = catalog.language
+    if not supported_kind(catalog, rule, slop):
+        return (
+            f"unknown rule for {language}; fix: name a rule the {language}"
+            " checks print, or remove the entry"
+        )
+    if not catalog.exceptable(rule):
+        return (
+            "names a rule no exception can cover; fix: change the code to"
+            " pass the rule, and remove the entry"
+        )
+    return ""
+
+
+def invalidity(
+    catalog: Catalog,
+    entry: ExceptionEntry,
+    files: Sequence[str],
+    attributes: Container[tuple[str, str]],
+    slop: Container[SlopKey],
+) -> str:
+    if problem := rule_problem(catalog, entry.rule, slop):
+        return problem
+    rule_kind = catalog.kind(entry.rule)
+    matched = FrozenList(file for file in files if matches(file, entry.path))
+    if rule_kind not in UNPATHED and not matched:
+        return (
+            "path matches no tracked file; fix: point the path at a tracked"
+            " file, or remove the entry"
+        )
+    typescript = next(
+        (file for file in matched if language_of(file) == "typescript"), None
+    )
+    if entry.names and typescript is not None:
+        return (
+            "names items, which only Python's unused checks and knip's"
+            f" package.json checks read, and its path covers `{typescript}`;"
+            " fix: narrow the path to Python files or one package.json, or"
+            " remove `names`"
+        )
+    manifests = FrozenList(
+        file for file in matched if PurePosixPath(file).name == MANIFEST
+    )
+    if entry.names and manifests:
+        return manifest_names(entry, manifests)
+    if rule_kind == "attribute" and not any(
+        (file, entry.rule) in attributes for file in matched
+    ):
+        return "no matching #[expect] attribute; fix: remove the entry"
+    return ""
+
+
+def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
+    if manifests != (entry.path,):
+        covered = ", ".join(f"`{file}`" for file in manifests)
+        return (
+            "names a package.json's binaries and dependencies, which knip"
+            f" ignores in one workspace, and its path covers {covered}; fix:"
+            " point the path at one package.json"
+        )
+    pattern = next(
+        (name for name in entry.names if KNIP_PATTERN.search(name)), None
+    )
+    if pattern is not None:
+        return (
+            f"names `{pattern}`, which knip reads as a pattern; fix: name the"
+            " binary or dependency exactly"
+        )
+    return ""
+
+
+def validate(
+    catalog: Catalog,
+    exceptions: Exceptions,
+    files: Sequence[str],
+    attributes: Container[tuple[str, str]],
+    slop: Container[SlopKey] = (),
+) -> FrozenList[Issue]:
+    return exceptions.problems + FrozenList(
+        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
+        for entry in exceptions.entries
+        if (message := invalidity(catalog, entry, files, attributes, slop))
+    )
