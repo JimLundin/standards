@@ -16,6 +16,8 @@ Tiers are cumulative: `commit` (static checks), `step` (adds tests) and `release
 
 A pass is recorded as a git note keyed by everything the check reads, so an unchanged unit is not run again. `--verify-plan` reports what still needs to run, and `--verify` fails a commit without a pass for every unit.
 
+`checks summary [FILE]` reads a gate's JSON Lines from a file or stdin and prints the units counted by status, each failing unit with its reason and fix, the findings per rule and per scope, and the ten slowest units.
+
 A unit's key hashes its language, check and scope, the toolchain and the check's tool versions, the project files the unit reads, and two trees of this repository: the core (`checks`) and the package that owns the unit (`packages/<language>`, with its `config`). An edit anywhere else in the standards, such as another language's package, leaves the key unchanged.
 
 A Python module's `mutation` key holds the module, the project files that aren't tests, and only the test files whose static imports reach it, followed through the project's own modules and the sources of its path and workspace dependencies. Every `conftest.py` counts as imported by every test. A test that imports `importlib`, `subprocess` or `runpy`, calls `__import__`, names `-m`, or doesn't parse, counts as reaching every module, so its edit reruns them all. An edit to one test file reruns only the modules it reaches.
