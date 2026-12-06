@@ -99,6 +99,7 @@ ORDER = (
     "shell",
     "shell-share",
     "entry",
+    "unused-members",
     "test",
     "test-release",
     "mutation",
@@ -271,6 +272,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "shell": ("TS_MEASURE",),
         "shell-share": ("TS_MEASURE",),
         "entry": ("TS_MEASURE",),
+        "unused-members": ("TS_MEASURE",),
         "test": ("VITEST", "EFFECT"),
         "test-release": ("VITEST", "EFFECT"),
         "mutation": ("STRYKER", "VITEST", "EFFECT"),
@@ -279,9 +281,16 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     tiers = {found.check: (found.tier, found.last) for found in declared}
     assert {
         check: required(tiers, check)
-        for check in ("unused", "unused-tests", "test", "test-release")
+        for check in (
+            "unused",
+            "unused-tests",
+            "unused-members",
+            "test",
+            "test-release",
+        )
     } == {
         "unused": ("commit", "release"),
+        "unused-members": ("release", "release"),
         "unused-tests": ("step", "release"),
         "test": ("step", "step"),
         "test-release": ("release", "release"),

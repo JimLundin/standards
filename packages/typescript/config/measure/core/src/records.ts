@@ -36,6 +36,22 @@ interface EntryRecord extends Placement {
   readonly start?: number | undefined;
 }
 
+interface Member {
+  readonly character: number;
+  readonly kind: "class" | "interface" | "object";
+  readonly line: number;
+  readonly member: string;
+  readonly references: ReadonlyArray<string>;
+}
+
+interface MemberRecord extends Placement, Omit<Member, "references"> {}
+
+interface ReferenceRecord {
+  readonly member: string;
+  readonly path: string;
+  readonly reference: string;
+}
+
 interface FailureRecord extends Placement {
   readonly error: string;
 }
@@ -69,8 +85,23 @@ const entry = ({ layer, path, root }: Placement, found: Entry): string =>
     start: found.start,
   } satisfies EntryRecord);
 
+const memberRecords = ({ layer, path, root }: Placement, found: Member): ReadonlyArray<string> => [
+  JSON.stringify({
+    character: found.character,
+    kind: found.kind,
+    layer,
+    line: found.line,
+    member: found.member,
+    path,
+    root,
+  } satisfies MemberRecord),
+  ...found.references.map((reference) =>
+    JSON.stringify({ member: found.member, path, reference } satisfies ReferenceRecord),
+  ),
+];
+
 const failure = ({ layer, path, root }: Placement, error: string): string =>
   JSON.stringify({ error, layer, path, root } satisfies FailureRecord);
 
-export { LayerMap, apiRecords, entry, failure, functionRecord };
-export type { Placement };
+export { LayerMap, apiRecords, entry, failure, functionRecord, memberRecords };
+export type { Member, Placement };

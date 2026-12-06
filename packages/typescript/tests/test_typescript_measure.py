@@ -9,7 +9,9 @@ from standards_typescript.rules.typescript_measure import (
     Entry,
     Failure,
     Function,
+    Member,
     Reached,
+    Reference,
 )
 from tests.texts import records
 
@@ -53,6 +55,20 @@ def test_each_kind_of_record_is_read_once_into_its_type() -> None:
             "root": CORE,
         }),
         function,
+        compact({
+            "character": 2,
+            "kind": "interface",
+            "layer": "core",
+            "line": 4,
+            "member": "Shape.size",
+            "path": f"{CORE}/src/a.ts",
+            "root": CORE,
+        }),
+        compact({
+            "member": "Shape.size",
+            "path": f"{CORE}/src/a.ts",
+            "reference": f"{CORE}/src/b.ts",
+        }),
     ))
     assert records(text) == (
         Entry(
@@ -74,6 +90,16 @@ def test_each_kind_of_record_is_read_once_into_its_type() -> None:
             "reaches `Promise`",
         ),
         Failure(Layer.CORE, CORE, f"{CORE}/src/gone.ts", "not in the project"),
+        Member(
+            Layer.CORE,
+            CORE,
+            f"{CORE}/src/a.ts",
+            4,
+            2,
+            "Shape.size",
+            "interface",
+        ),
+        Reference(f"{CORE}/src/a.ts", "Shape.size", f"{CORE}/src/b.ts"),
     )
 
 

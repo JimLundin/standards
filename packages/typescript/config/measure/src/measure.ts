@@ -9,12 +9,14 @@ import {
   failure,
   functionRecord,
   functions,
+  memberRecords,
   only,
 } from "@standards/measure-core";
 import { API } from "typescript/unstable/sync";
 import type { PlatformError } from "effect/PlatformError";
 import type { Scope } from "effect";
 import { apiReader } from "./api.ts";
+import { members } from "./members.ts";
 import { saveWitness } from "./witness.ts";
 import { syntaxOf } from "./syntax.ts";
 
@@ -39,8 +41,13 @@ interface Target {
   readonly placement: Placement;
 }
 
+interface Readers {
+  readonly api: ReturnType<typeof apiReader>;
+  readonly relative: (path: string) => string;
+}
+
 const measured = (
-  api: ReturnType<typeof apiReader>,
+  { api, relative }: Readers,
   snapshot: Snapshot,
   { file, placement }: Target,
 ): ReadonlyArray<string> => {
@@ -54,6 +61,9 @@ const measured = (
     ...functions(syntax).map((found) => functionRecord(placement, found)),
     ...entries(syntax).map((found) => entry(placement, found)),
     ...api(project, source, placement),
+    ...members({ checker: project.checker, file: source, relative }, syntax).flatMap((found) =>
+      memberRecords(placement, found),
+    ),
   ];
 };
 
@@ -106,9 +116,12 @@ const measureTargets = (
     const paths = yield* Path.Path;
     const files = targets.map(({ file }) => file);
     using snapshot = yield* compiled(() => compiler.updateSnapshot({ openFiles: files }));
-    const api = apiReader();
+    const readers: Readers = {
+      api: apiReader(),
+      relative: (file) => paths.relative(cwd, file),
+    };
     const lines = yield* compiled(() =>
-      targets.flatMap((target) => measured(api, snapshot, target)),
+      targets.flatMap((target) => measured(readers, snapshot, target)),
     );
     const config = paths.resolve(cwd, "tsconfig.json");
     const witness = Option.some(testsFile).pipe(Option.filter(Boolean));
