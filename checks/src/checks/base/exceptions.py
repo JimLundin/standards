@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 from typing import TypedDict
-lazy from collections.abc import Container, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -333,13 +333,3 @@ def slop_definitions(
         if (source := texts.get(path)) is not None
         and defines_slop_rule(decoded(records, SLOP_DEFINITION, source), key)
     )
-
-
-def python_rule_is_known(rule: str, slop: Container[SlopKey]) -> bool:
-    match read_python_key(rule):
-        case StructureKey(code=code):
-            return code in STRUCTURE_CODES
-        case SlopKey() as key:
-            return key in slop
-        case _:
-            return True
