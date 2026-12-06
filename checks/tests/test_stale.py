@@ -60,3 +60,7 @@ def test_a_rule_without_findings_passes_with_its_summary() -> None:
     assert outcome.lines == ("no shell",)
     assert outcome.status == 0
     assert not outcome.findings
+
+
+def test_a_rule_without_findings_passes_by_default() -> None:
+    assert reported(()).lines == ("All checks passed",)
