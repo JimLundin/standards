@@ -8,7 +8,7 @@ Shared tool configuration and checks that hold Python, Rust and TypeScript proje
 
 The gates live in `checks`, a uv project, so every language needs [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool the gates run. An installed tool at another version than its pin stops the gate before any unit runs, naming the command that installs the pin. A unit whose tool is missing is skipped with a reason that names the tool and its fix, and every other unit still runs. In CI (`CI` set, as GitHub Actions sets it), and at `step` and `release` wherever they run, such a skip fails, so no tree passes a landing with a unit that didn't run.
 
-Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. The TypeScript gate installs its npm tools itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
+Two tools are built from this repository. Install `rust-decisions` with `cargo install --locked --path packages/rust/measure`, and `typescript-measure` with `npm ci --prefix typescript/measure && npm install -g ./typescript/measure`. The TypeScript gate installs its npm tools itself, from `typescript/tools/package-lock.json`, into a cache folder (`STANDARDS_CACHE` overrides its place).
 
 ## Running the gate
 
@@ -64,7 +64,7 @@ A key holds the pin of each check tool, not the version installed, so verifying 
 Each config file can be copied to its usual place in a project, and the gate uses a project's own copy when it has one. The drift check holds a project's copy to be no weaker than the standard's.
 
 - **Python**: `python/pyproject.toml` holds the tool settings and an import-linter template whose last layer is the core. `python/ordered` is a package of collections whose iteration order is part of their type; projects copy it or depend on it. Its code is in `ordered.types` and `ordered` itself exports nothing, so every import names the module: `from ordered.types import FrozenList`.
-- **Rust**: `rust/Cargo.fragment.toml` (lints), `rust/clippy.toml`, `rust/rustfmt.toml`, `rust/mutants.toml`, `rust/rust-toolchain.toml` and `rust/cargo-config.toml` (as `.cargo/config.toml`). A package is core unless its `Cargo.toml` declares `layer = "shell"` under `[package.metadata.standards]`.
+- **Rust**: the Rust package ships them in `packages/rust/config/`: `Cargo.fragment.toml` (lints), `clippy.toml`, `rustfmt.toml`, `mutants.toml`, `rust-toolchain.toml` and `cargo-config.toml` (as `.cargo/config.toml`). A package is core unless its `Cargo.toml` declares `layer = "shell"` under `[package.metadata.standards]`.
 - **TypeScript**: merge `typescript/package.fragment.json` into `package.json`. A project's `oxlint.config.ts` imports the standard's as `#standards/oxlint` and extends it; `typescript/.oxfmtrc.json`, `tsconfig.base.json` and `vitest.config.ts` are the other defaults. A workspace package declares its layer in `package.json` as `"standards": { "layer": "core" }`, `"shell"` or `"ui"`, and is core when it declares none; a shell library adds `"library": true`. A project's knip config declares only entry files.
 - **Every language**: `exceptions.toml`, a `GLOSSARY.md` for the terms of the project's docs, and `checks.toml` for the project's own suites.
 
@@ -121,7 +121,7 @@ checks gate python commit packages/python
 checks gate python commit packages/testkit
 checks gate python commit packages/rust
 checks gate python commit packages/typescript
-checks gate rust commit rust/measure
+checks gate rust commit packages/rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins
 checks gate typescript commit typescript/measure
@@ -130,6 +130,6 @@ checks gate python commit --checks=workflows,doc-links,glossary,mode,parts .
 
 Run `npm ci` in `typescript/oxlint-plugins` and `typescript/measure` first. The trees under `typescript/fixtures/` are the inputs of the `typescript-fixtures` suite.
 
-`checks parts` prints the parts as JSON, and a test of `checks` fails when these commands differ from them. CI (`.github/workflows/standards.yml`) builds its matrix from `checks parts` and runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; the root part covers the root files and runs the root `checks.toml` suites at `step`.
+`checks parts` prints the parts as JSON, and a test of `checks` fails when these commands differ from them. CI (`.github/workflows/standards.yml`) builds its matrix from `checks parts` and runs each part at `commit` and `step` on pull requests, adding `release` on pushes to `main`, whose recorded passes it pushes (`checks push-passes`), and caches `packages/rust/measure`'s `target/` with `.github/actions/rust-target-cache`, which keys the cache by the toolchain and `Cargo.lock` (`checks target-key`) and dates the files unchanged since the cached build back (`checks mtimes restore`) so cargo rebuilds only what changed; the root part covers the root files and runs the root `checks.toml` suites at `step`.
 
 To land a change, push it to a branch named `queue/<name>`. The queue (`.github/workflows/queue.yml`) takes one landing at a time. It merges the branch onto the current `main` with a merge commit, runs every part at `step` on that commit, and pushes the recorded passes. Only when every part passes does it fast-forward `main` to the commit and delete the branch. It then starts the `main` run, which finds the `commit` and `step` passes already recorded and adds `release`. A failed landing leaves `main` unchanged and lists the failed jobs in the run's summary. If `main` moved outside the queue while a landing ran, re-run it, and it merges again. GitHub keeps only one waiting run in a concurrency group, so a third push while one landing runs and another waits replaces the waiting one, which must be pushed again.

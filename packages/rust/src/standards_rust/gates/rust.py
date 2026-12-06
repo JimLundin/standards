@@ -121,6 +121,9 @@ from standards_rust.rules.clippy import (
     rendered,
 )
 from standards_rust.rules.drift import (
+    CLIPPY_STANDARD,
+    CONFIG,
+    MEASURE,
     RUST,
     rust_drift,
     rust_sources,
@@ -289,7 +292,7 @@ def tools(standards: str) -> FrozenList[Tool]:
         Tool(
             "RUST_DECISIONS",
             FrozenList(("rust-decisions", "--version")),
-            f"cargo install --locked --path {standards}/rust/measure",
+            f"cargo install --locked --path {standards}/{MEASURE}",
         ),
         cargo("CARGO_MUTANTS", "mutants", "release"),
         cargo("CARGO_MACHETE", "machete", "release"),
@@ -477,7 +480,7 @@ def formatting(context: Context) -> Command:
         else (
             "--",
             "--config-path",
-            Path(context.standards, "rust", "rustfmt.toml").as_posix(),
+            Path(context.standards, CONFIG, "rustfmt.toml").as_posix(),
         )
     )
     return Command(FrozenList((*cargo_of(context), "fmt", "--check", *options)))
@@ -516,7 +519,7 @@ def lints(context: Context) -> FrozenList[str]:
     if declares_lints(context):
         return BANS
     fragment = read(
-        Path(context.standards, "rust").as_posix(), "Cargo.fragment.toml"
+        Path(context.standards, CONFIG).as_posix(), "Cargo.fragment.toml"
     )
     manifest = valid(decode_toml(fragment or "", CargoManifest))
     return fragment_lints(manifest.get("lints", CargoLints()))
@@ -538,7 +541,7 @@ def rewritten(target: Path, data: bytes) -> None:
 
 
 def configured(context: Context, layer: str, folder: Path) -> None:
-    standard = Path(context.standards, "rust", "clippy.toml")
+    standard = Path(context.standards, CLIPPY_STANDARD)
     own = existing(context, CLIPPY_CONFIGS)
     base = Path(context.project, own) if own else standard
     config = rendered(
@@ -1145,7 +1148,7 @@ def mutation_options(context: Context) -> FrozenList[str]:
     if Path(context.project, ".cargo", "mutants.toml").exists():
         return FrozenList()
     return cargo_commands.mutation_options(
-        Path(context.standards, "rust", "mutants.toml").as_posix(),
+        Path(context.standards, CONFIG, "mutants.toml").as_posix(),
         read(context.project, MANIFEST),
     )
 

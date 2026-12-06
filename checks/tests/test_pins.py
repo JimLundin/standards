@@ -25,7 +25,9 @@ class ManifestVersion(TypedDict):
 def test_rust_decisions_is_pinned_at_the_version_of_rust_measure() -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     manifest = decode_toml(
-        (STANDARDS / "rust/measure/Cargo.toml").read_text(encoding="utf-8"),
+        (STANDARDS / "packages/rust/measure/Cargo.toml").read_text(
+            encoding="utf-8"
+        ),
         ManifestVersion,
     )
     package = manifest.get("package")

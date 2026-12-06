@@ -17,7 +17,7 @@ from standards_rust.rules.cargo_commands import (
 )
 
 CARGO = FrozenList(("cargo", "+nightly"))
-CONFIG = "/standards/rust/mutants.toml"
+CONFIG = "/standards/packages/rust/config/mutants.toml"
 
 
 def test_proptest_cases_follow_the_tier_and_the_project_config() -> None:

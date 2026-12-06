@@ -47,7 +47,7 @@ def test_required_external_value_has_a_file_scoped_exception() -> None:
             "vendor.rs": source,
             "internal.rs": source,
             "exceptions.toml": entry("vendor.rs", "record-format"),
-            "/std/rust/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
+            "/std/packages/rust/config/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
         },
     )
     assert result.status == 1

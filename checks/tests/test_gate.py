@@ -496,7 +496,7 @@ def test_the_gates_name_the_command_that_installs_each_tool() -> None:
     assert FrozenList(tool.install for tool in rust.tools("/s")) == (
         "cargo install --locked cargo-nextest@{}",
         "cargo install --locked sccache@{}",
-        "cargo install --locked --path /s/rust/measure",
+        "cargo install --locked --path /s/packages/rust/measure",
         "cargo install --locked cargo-mutants@{}",
         "cargo install --locked cargo-machete@{}",
         "go install github.com/boyter/scc/v4@v{}",
