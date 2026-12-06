@@ -1,0 +1,163 @@
+lazy from collections.abc import Mapping
+
+from checks.base.values import required
+from ordered.types import FrozenList, FrozenOrderedDict
+
+from standards_python.rules.python_source import source
+from standards_python.rules.reach import Located, Module, located, reached
+
+SOURCES = FrozenList((
+    "src/app/__init__.py",
+    "src/app/core.py",
+    "src/app/shell.py",
+    "src/app/deep/__init__.py",
+    "src/app/deep/leaf.py",
+))
+FILES = FrozenOrderedDict({
+    "src/app/__init__.py": "",
+    "src/app/core.py": "from .deep import leaf\n",
+    "src/app/shell.py": "import app.core\n",
+    "src/app/deep/__init__.py": "",
+    "src/app/deep/leaf.py": "X = 1\n",
+})
+
+
+def modules(files: Mapping[str, str]) -> FrozenList[Module]:
+    return FrozenList(
+        Module(path, source(path), text) for path, text in files.items()
+    )
+
+
+def reach_of(tests: Mapping[str, str]) -> dict[str, FrozenList[str]]:
+    return dict(
+        reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
+    )
+
+
+def test_a_test_reaches_what_its_imports_reach() -> None:
+    test = "from app import core\nNAME = 'core'\n"
+    assert reach_of({"tests/test_core.py": test}) == {
+        "tests/test_core.py": (
+            "src/app/__init__.py",
+            "src/app/core.py",
+            "src/app/deep/__init__.py",
+            "src/app/deep/leaf.py",
+        )
+    }
+
+
+def test_an_import_statement_reaches_its_enclosing_packages() -> None:
+    assert reach_of({"tests/test_leaf.py": "import app.deep.leaf\n"}) == {
+        "tests/test_leaf.py": (
+            "src/app/__init__.py",
+            "src/app/deep/__init__.py",
+            "src/app/deep/leaf.py",
+        )
+    }
+
+
+def test_a_test_that_imports_nothing_of_ours_reaches_nothing() -> None:
+    assert reach_of({"tests/test_other.py": "import json\n"}) == {
+        "tests/test_other.py": ()
+    }
+
+
+def test_a_helper_test_module_passes_its_reach_on() -> None:
+    found = reach_of({
+        "tests/helpers.py": "from app.deep.leaf import X\n",
+        "tests/test_helped.py": "from tests.helpers import X\n",
+    })
+    assert required(found, "tests/test_helped.py") == required(
+        found, "tests/helpers.py"
+    )
+    assert "src/app/deep/leaf.py" in required(found, "tests/test_helped.py")
+
+
+def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
+    found = reach_of({
+        "tests/conftest.py": "import app.shell\n",
+        "tests/test_other.py": "import json\n",
+    })
+    assert FrozenList(found) == ("tests/test_other.py",)
+    assert "src/app/shell.py" in required(found, "tests/test_other.py")
+
+
+def test_dynamic_imports_and_launches_reach_every_module() -> None:
+    for text in (
+        "import importlib\n",
+        "from importlib import import_module\n",
+        "import importlib.util\n",
+        "import subprocess\n",
+        "import runpy\n",
+        "__import__('app')\n",
+        "ARGS = ['python', '-m', 'app']\n",
+    ):
+        assert reach_of({"tests/test_dynamic.py": text}) == {}, text
+
+
+def test_a_dynamic_helper_makes_its_importers_reach_every_module() -> None:
+    found = reach_of({
+        "tests/launch.py": "import subprocess\n",
+        "tests/test_cli.py": "from tests import launch\n",
+        "tests/test_core.py": "from app import core\n",
+    })
+    assert FrozenList(found) == ("tests/test_core.py",)
+
+
+def test_a_dynamic_source_does_not_widen_a_test() -> None:
+    files = {**FILES, "src/app/shell.py": "import subprocess\n"}
+    tests = {"tests/test_shell.py": "import app.shell\n"}
+    found = reached(modules({**files, **tests}), SOURCES, FrozenList(tests))
+    assert dict(found) == {
+        "tests/test_shell.py": ("src/app/__init__.py", "src/app/shell.py")
+    }
+
+
+def test_a_test_that_does_not_parse_reaches_every_module() -> None:
+    assert reach_of({"tests/test_broken.py": "def (\n"}) == {}
+
+
+def test_a_test_without_a_module_reaches_every_module() -> None:
+    found = reached(modules(FILES), SOURCES, FrozenList(("tests/test_x.py",)))
+    assert dict(found) == {}
+
+
+def test_the_first_module_of_a_name_wins() -> None:
+    shadow = Module("../other/src/app/core.py", source("src/app/core.py"), "")
+    tests = {"tests/test_core.py": "import app.core\n"}
+    found = reached(
+        FrozenList((*modules({**FILES, **tests}), shadow)),
+        SOURCES,
+        FrozenList(tests),
+    )
+    assert "src/app/deep/leaf.py" in required(found, "tests/test_core.py")
+
+
+def test_a_module_of_another_package_carries_the_reach_through() -> None:
+    other = Module(
+        "/work/kit/src/kit/__init__.py",
+        source("src/kit/__init__.py"),
+        "from app import shell\n",
+    )
+    tests = {"tests/test_kit.py": "import kit\n"}
+    found = reached(
+        FrozenList((*modules({**FILES, **tests}), other)),
+        SOURCES,
+        FrozenList(tests),
+    )
+    assert "src/app/shell.py" in required(found, "tests/test_kit.py")
+
+
+def test_a_dependency_file_is_named_inside_its_folder() -> None:
+    found = located(
+        "/work",
+        FrozenList((
+            Located("kit", "kit/src/kit/a.py", "A = 1\n"),
+            Located(".", "src/top/b.py", "B = 1\n"),
+            Located("kit", "kit/src/kit/gone.py", None),
+        )),
+    )
+    assert FrozenList((m.path, m.origin.module) for m in found) == (
+        ("/work/kit/src/kit/a.py", "kit.a"),
+        ("/work/src/top/b.py", "top.b"),
+    )

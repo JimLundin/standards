@@ -737,6 +737,37 @@ def test_a_test_or_a_config_reruns_every_module() -> None:
     assert module_rerun("web/app.ts") == MODULES
 
 
+def core_tests(
+    context: declaration.Context,
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    reached = ("pkg/core.py",) if context.project == ROOT else ()
+    return FrozenOrderedDict({"tests/test_core.py": FrozenList(reached)})
+
+
+def no_reach(_: object) -> None:
+    return None
+
+
+def test_a_mapped_test_reruns_only_the_modules_it_reaches() -> None:
+    reaching = (replace(MUTATION, reached=core_tests),)
+    before = module_keys(declared=reaching)
+    after = module_keys("tests/test_core.py", declared=reaching)
+    assert changed_keys(before, after) == ("mutation pkg/core.py",)
+
+
+def test_an_unmapped_test_still_reruns_every_module() -> None:
+    reaching = (replace(MUTATION, reached=core_tests),)
+    for path in ("conftest.py", "pkg/test_core.py", "pyproject.toml"):
+        before = module_keys(declared=reaching)
+        after = module_keys(path, declared=reaching)
+        assert len(changed_keys(before, after)) == len(MODULES), path
+
+
+def test_an_unknown_reach_keys_every_test_into_every_module() -> None:
+    unknown = (replace(MUTATION, reached=no_reach),)
+    assert module_keys(declared=unknown) == module_keys(declared=(MUTATION,))
+
+
 def test_a_file_no_check_reads_reruns_no_module() -> None:
     assert module_rerun("README.md", "docs/notes.txt") == ()
 

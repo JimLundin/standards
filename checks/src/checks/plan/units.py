@@ -144,7 +144,9 @@ def project_inputs(
 
 
 def module_inputs(
-    files: Sequence[File], names: Container[str]
+    files: Sequence[File],
+    names: Container[str],
+    reached: Mapping[str, Sequence[str]],
 ) -> FrozenOrderedDict[str, str]:
     modules = FrozenOrderedDict(
         (file.path, file.blob) for file in files if file.path in names
@@ -154,9 +156,25 @@ def module_inputs(
             file
             for file in files
             if file.path not in modules
+            and file.path not in reached
             and not any_match(file.path, READ_BY_NO_CHECK)
         )
     )
     return FrozenOrderedDict(
-        (path, digest((shared, blob))) for path, blob in modules.items()
+        (
+            path,
+            digest((
+                shared,
+                blob,
+                fingerprint(
+                    FrozenList(
+                        file
+                        for file in files
+                        if file.path not in modules
+                        and path in reached.get(file.path, ())
+                    )
+                ),
+            )),
+        )
+        for path, blob in modules.items()
     )

@@ -12,6 +12,7 @@ lazy from checks.plan.tools import Tool
 
 type Scope = Literal["project", "packages", "modules"]
 type Fingerprint = Callable[[Context], str | None]
+type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Step = Callable[[Context, FrozenList[str]], Verdict]
 
@@ -55,6 +56,7 @@ class Unit:
     inputs: Fingerprint | None = None
     packages: FrozenList[str] = field(default_factory=FrozenList)
     sources: Sources | None = None
+    reached: Reach | None = None
 
 
 class Planning(Protocol):
