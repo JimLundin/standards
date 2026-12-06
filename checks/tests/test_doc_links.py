@@ -1,10 +1,12 @@
 lazy from collections.abc import Mapping
 
+import pytest
 from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
+    SPAN_FIX,
     parse,
     run,
     scope_of,
@@ -168,3 +170,53 @@ def test_a_source_break_is_a_bare_token_that_nests_nothing() -> None:
         (SOURCE_BREAK, "", 0, 0, "\n"),
         ("text", "", 0, 0, " after"),
     )
+
+
+def test_a_code_span_naming_a_renamed_file_fails_on_its_line() -> None:
+    texts = {
+        "index": INDEX,
+        "README.md": "# Files\n\nSee `docs/guide.md` and\n`docs/old.md:12-40`.\n",
+    }
+    assert checked(texts).lines == (
+        f"README.md:4: `docs/old.md:12-40`; {SPAN_FIX}",
+        "Found 1 issues",
+    )
+
+
+ROOTED = "`docs/image.png` `image.png` `guide.md` `./guide.md:3`"
+
+
+def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (
+    None
+):
+    texts = {
+        "index": INDEX,
+        "docs/guide.md": f"{ROOTED}\n`../README.md` `docs/` `README.md`",
+    }
+    assert checked(texts).status == 0
+
+
+@pytest.mark.parametrize(
+    "span",
+    [
+        "**/tests/**",
+        "docs/[a-z].md",
+        "--config=gone/x.toml",
+        "https://example.org/gone.md",
+        "<part>/config.toml",
+        "slop:no-gone",
+        "PT009",
+        "uv run gone/x.py",
+        "/etc/gone.toml",
+    ],
+)
+def test_globs_flags_urls_placeholders_and_rule_ids_are_not_paths(
+    span: str,
+) -> None:
+    texts = {"index": INDEX, "README.md": f"`{span}`"}
+    assert checked(texts).status == 0
+
+
+def test_a_code_span_in_a_fenced_block_is_not_read() -> None:
+    texts = {"index": INDEX, "README.md": "```md\n`docs/gone.md`\n```\n"}
+    assert checked(texts).status == 0
