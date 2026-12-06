@@ -8,6 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.gates import python
+from standards_rust.gates import rust
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
@@ -16,7 +17,7 @@ from standards_testkit.helpers import STANDARDS, decode_json
 
 from checks.base.values import Verdict, required
 from checks.cli import commanded_by, gate, gate_tools, main, package_of
-from checks.gates import rust, typescript
+from checks.gates import typescript
 from checks.gates.shared import SCC
 from checks.plan.arguments import Arguments
 from checks.plan.declaration import Command, Unit

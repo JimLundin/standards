@@ -4,13 +4,13 @@ lazy from collections.abc import Mapping
 
 import pytest
 import standards_python.rules
+import standards_rust.rules
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry
 
 import checks.base
 import checks.plan
 import checks.rules.repository
-import checks.rules.rust
 import checks.rules.typescript
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.schema import (
@@ -42,7 +42,7 @@ CORE = (
     checks.plan,
     standards_python.rules,
     checks.rules.repository,
-    checks.rules.rust,
+    standards_rust.rules,
     checks.rules.typescript,
 )
 TABLE = '{"a": 1}'

@@ -1,9 +1,9 @@
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_rust.gates.rust import install_fix, program_of
 from standards_testkit.fixes import assert_names_the_fix
 
 from checks.base.schema import InvalidInputError
-from checks.gates.rust import install_fix, program_of
 from checks.plan.tools import Tool, at_pin, cache_parts, due, mismatch
 from checks.runtime.pins import Pins, decode_pins
 

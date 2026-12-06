@@ -1,0 +1,198 @@
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+lazy from collections.abc import Mapping, Sequence
+
+from checks.base.stale import STALE
+from checks.base.values import DRIVE, Finding, Verdict, normalized, required
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.markup import XmlElement
+lazy from checks.base.schema import Records
+
+from standards_rust.rules.cargo import (
+    Artifact,
+    CargoMetadata,
+    CompilerMessage,
+    Package,
+    cargo_records,
+    dependents,
+    owner,
+    relative,
+    workspace,
+)
+
+TESTS = FrozenOrderedSet(("test", "test-release"))
+ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
+REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
+TEST_FAILURES = FrozenOrderedSet(("failure", "error"))
+ERROR = "error"
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    built: str = ""
+    records: Records = field(default_factory=FrozenOrderedDict)
+    findings: Sequence[Finding] | None = None
+    tests: XmlElement | None = None
+    undocumented: Sequence[str] = ()
+
+
+def owners(
+    paths: Sequence[str], root: str, packages: Sequence[Package]
+) -> FrozenOrderedDict[str, str] | None:
+    inside = FrozenOrderedDict((path, relative(path, root)) for path in paths)
+    found = FrozenOrderedDict(
+        (path, owner(place, packages))
+        for path, place in inside.items()
+        if not outside(place)
+    )
+    if len(found) != len(inside) or None in found.values():
+        return None
+    return FrozenOrderedDict(
+        (path, package.name) for path, package in found.items() if package
+    )
+
+
+def outside(path: str) -> bool:
+    return (
+        PurePosixPath(path).is_absolute()
+        or path.startswith("../")
+        or DRIVE.match(path) is not None
+    )
+
+
+def compiled(evidence: Evidence) -> FrozenList[Artifact | CompilerMessage]:
+    return FrozenList(cargo_records(evidence.built, evidence.records))
+
+
+def built_packages(
+    records: Sequence[Artifact | CompilerMessage],
+    packages: Sequence[Package],
+    root: str,
+) -> FrozenOrderedSet[str]:
+    manifests = FrozenOrderedDict(
+        (f"{package.path}/Cargo.toml".removeprefix("/"), package.name)
+        for package in packages
+    )
+    return FrozenOrderedSet(
+        name
+        for artifact in records
+        if isinstance(artifact, Artifact)
+        if (name := manifests.get(relative(artifact.manifest_path, root)))
+        is not None
+    )
+
+
+def failed_targets(
+    records: Sequence[Artifact | CompilerMessage],
+) -> FrozenList[str]:
+    return FrozenList(
+        record.target.src_path
+        for record in records
+        if isinstance(record, CompilerMessage) and record.message.level == ERROR
+    )
+
+
+def found_paths(findings: Sequence[Finding]) -> FrozenList[str] | None:
+    if any(
+        finding.rule == STALE or finding.path is None for finding in findings
+    ):
+        return None
+    return FrozenList(finding.path for finding in findings if finding.path)
+
+
+def binary_package(binary: str) -> str:
+    package, _, _ = binary.partition("::")
+    return package
+
+
+def tests_failed(
+    report: XmlElement | None, packages: Sequence[Package]
+) -> FrozenOrderedSet[str] | None:
+    if report is None:
+        return None
+    members = FrozenOrderedSet(package.name for package in packages)
+    binaries = FrozenOrderedSet(
+        binary_package(suite.attribute("name"))
+        for suite in report.children
+        if suite.tag == "testsuite"
+        for case in suite.children
+        if case.tag == "testcase"
+        and any(child.tag in TEST_FAILURES for child in case.children)
+    )
+    return None if any(name not in members for name in binaries) else binaries
+
+
+def unbuilt(
+    records: Sequence[Artifact | CompilerMessage],
+    packages: Sequence[Package],
+    root: str,
+) -> FrozenOrderedSet[str]:
+    built = built_packages(records, packages, root)
+    return FrozenOrderedSet(
+        package.name for package in packages if package.name not in built
+    )
+
+
+def analysed(
+    check: str, evidence: Evidence, packages: Sequence[Package], root: str
+) -> FrozenOrderedSet[str] | None:
+    records = compiled(evidence)
+    findings = evidence.findings if check in ANALYSES else ()
+    paths = found_paths(findings) if findings is not None else None
+    targets = failed_targets(records)
+    named = (
+        owners((*targets, *paths), root, packages)
+        if paths is not None
+        else None
+    )
+    if named is None:
+        return None
+    broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
+        required(named, path) for path in targets
+    )
+    failing = dependents(broken, packages) | FrozenOrderedSet(
+        required(named, path) for path in paths or ()
+    )
+    if check not in REACHED_ONLY_WHERE_BUILT:
+        return failing
+    return failing | unbuilt(records, packages, root)
+
+
+def failed_or_unreached(
+    check: str, evidence: Evidence, metadata: CargoMetadata
+) -> FrozenOrderedSet[str] | None:
+    packages = workspace(metadata)
+    if check in TESTS:
+        return tests_failed(evidence.tests, packages)
+    return (
+        analysed(check, evidence, packages, normalized(metadata.root))
+        if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
+        else None
+    )
+
+
+def unfinished(statuses: Mapping[str, int]) -> FrozenList[str]:
+    return FrozenList(name for name, status in statuses.items() if status)
+
+
+def analysis_findings(checked: Verdict | None) -> Sequence[Finding] | None:
+    if checked is None:
+        return None
+    finished = checked.status == "passed" or bool(checked.findings)
+    return checked.findings if finished else None
+
+
+def passed(
+    check: str,
+    status: str,
+    evidence: Evidence,
+    selected: Sequence[str],
+    metadata: CargoMetadata,
+) -> FrozenList[str]:
+    if status == "0":
+        return FrozenList(selected)
+    failing = failed_or_unreached(check, evidence, metadata)
+
+    if failing is None or not any(name in failing for name in selected):
+        return FrozenList()
+    return FrozenList(name for name in selected if name not in failing)

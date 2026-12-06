@@ -10,6 +10,7 @@ dependencies = [
     "pygit2>=1.21.0",
     "pyyaml>=6.0.3",
     "standards-python",
+    "standards-rust",
     "tomli-w>=1.2",
     "tree-sitter>=0.27.0",
     "tree-sitter-rust>=0.24.2",
@@ -21,7 +22,6 @@ dependencies = [
 checks-tsgolint = "checks.gates.tsgolint:main"
 
 [project.entry-points."standards.languages"]
-rust = "checks.gates.rust:LANGUAGE"
 typescript = "checks.gates.typescript:LANGUAGE"
 
 [build-system]
@@ -42,6 +42,7 @@ required-version = ">=0.13"
 [tool.uv.sources]
 ordered = { path = "../python/ordered", editable = true }
 standards-python = { workspace = true }
+standards-rust = { workspace = true }
 standards-testkit = { workspace = true }
 
 [tool.importlinter]
@@ -65,36 +66,20 @@ layers = ["plan", "rules", "base"]
 name = "the language rules build on the repository rules"
 type = "layers"
 containers = ["checks.rules"]
-layers = ["rust | typescript", "repository", "docs"]
+layers = ["typescript", "repository", "docs"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "the core imports no language package"
 type = "forbidden"
 source_modules = ["checks"]
-forbidden_modules = ["standards_python"]
-
-[[tool.importlinter.contracts]]
-name = "the Rust rules import no other language's rules"
-type = "forbidden"
-source_modules = ["checks.rules.rust"]
-forbidden_modules = ["checks.rules.typescript", "checks.rules.docs"]
-allow_indirect_imports = "True"
-
-[[tool.importlinter.contracts]]
-name = "the core names no Rust module"
-type = "forbidden"
-source_modules = [
-    "checks.base", "checks.plan", "checks.runtime", "checks.cli",
-    "checks.rules.repository", "checks.rules.docs", "checks.gates.shared",
-]
-forbidden_modules = ["checks.rules.rust", "checks.gates.rust", "checks.gates.rust_cache"]
+forbidden_modules = ["standards_python", "standards_rust"]
 
 [[tool.importlinter.contracts]]
 name = "the TypeScript rules import no other language's rules"
 type = "forbidden"
 source_modules = ["checks.rules.typescript"]
-forbidden_modules = ["checks.rules.rust", "checks.rules.docs"]
+forbidden_modules = ["checks.rules.docs"]
 allow_indirect_imports = "True"
 
 [[tool.importlinter.contracts]]
@@ -107,24 +92,18 @@ source_modules = [
 forbidden_modules = ["checks.rules.typescript", "checks.gates.typescript", "checks.gates.tsgolint"]
 
 [[tool.importlinter.contracts]]
-name = "language gates are independent"
-type = "independence"
-modules = ["checks.gates.rust", "checks.gates.typescript"]
-
-[[tool.importlinter.contracts]]
 name = "the shared gate imports no language gate"
 type = "forbidden"
 source_modules = ["checks.gates.shared"]
-forbidden_modules = ["checks.gates.rust", "checks.gates.typescript"]
+forbidden_modules = ["checks.gates.typescript"]
 
 [[tool.importlinter.contracts]]
 name = "planning, the runtime and the command line name no language"
 type = "forbidden"
 source_modules = ["checks.plan", "checks.runtime", "checks.cli"]
 forbidden_modules = [
-    "checks.rules.rust", "checks.rules.typescript",
-    "checks.gates.rust", "checks.gates.typescript",
-    "checks.gates.rust_cache", "checks.gates.tsgolint",
+    "checks.rules.typescript", "checks.gates.typescript",
+    "checks.gates.tsgolint",
 ]
 
 [tool.pytest]

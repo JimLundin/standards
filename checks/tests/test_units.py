@@ -5,6 +5,13 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_rust.gates.rust import (
+    ProjectFiles,
+    package_inputs,
+    read_metadata,
+    workspace_files,
+)
+from standards_rust.rules.cargo import workspace
 from standards_testkit.helpers import (
     exception_document,
     load,
@@ -14,12 +21,6 @@ from standards_testkit.helpers import (
 
 from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.base.values import required
-from checks.gates.rust import (
-    ProjectFiles,
-    package_inputs,
-    read_metadata,
-    workspace_files,
-)
 from checks.gates.typescript import source_candidate, workspace_format
 from checks.plan import suites, units
 from checks.plan.declaration import Command, Sources, Unit
@@ -32,7 +33,6 @@ from checks.plan.units import (
     pins_of,
     project_inputs,
 )
-from checks.rules.rust.cargo import workspace
 from tests.texts import manifests
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan import declaration

@@ -4,39 +4,24 @@ lazy from collections.abc import Callable, Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.gates import python as python_gate
 from standards_python.rules.mutmut import MutmutMetadata, MutmutRun
-
-from checks.base.package_json import PackageManifest
-from checks.base.schema import valid
-from checks.base.values import required
-from checks.gates import rust as rust_gate
-from checks.gates import typescript as typescript_gate
-from checks.gates.shared import standard_run, standard_wanted
-from checks.rules.repository import rust_shell, workflows
-from checks.rules.rust import (
-    cargo,
-    clippy,
-    rust_api,
-    rust_config,
-    rust_layers,
-    rust_test_evidence,
-)
-from checks.rules.rust import shell as cargo_shell
-from checks.rules.rust import tool_output as rust_output
-from checks.rules.rust.cargo import (
-    Artifact,
+from standards_rust.gates import rust as rust_gate
+from standards_rust.rules import clippy, rust_config
+from standards_rust.rules import shell as cargo_shell
+from standards_rust.rules.cargo import (
     CargoMetadata,
     MetadataPayload,
     cargo_wanted,
 )
-from checks.rules.rust.clippy import ClippyPayload
-from checks.rules.rust.rust_config import CargoConfig
-from checks.rules.rust.rust_core import CoreRun
-from checks.rules.rust.rust_test_evidence import (
-    Mutant,
-    MutantsRun,
-    MutationReport,
-    NextestList,
-)
+from standards_rust.rules.clippy import ClippyPayload
+from standards_rust.rules.rust_config import CargoConfig
+lazy from standards_rust.rules.clippy import ClippyConfig
+
+from checks.base.package_json import PackageManifest
+from checks.base.schema import valid
+from checks.base.values import required
+from checks.gates import typescript as typescript_gate
+from checks.gates.shared import standard_run, standard_wanted
+from checks.rules.repository import rust_shell, workflows
 from checks.rules.typescript import knip as knip_rule
 from checks.rules.typescript import (
     reports,
@@ -69,14 +54,10 @@ from checks.rules.typescript.typescript_stale import (
 )
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
-from checks.runtime.markup import decode_xml
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.rules.rust.cargo import CompilerMessage
-lazy from checks.rules.rust.clippy import ClippyConfig
-lazy from checks.rules.rust.rust_layers import Layers
 lazy from checks.rules.typescript.tool_config import OxlintSetup
 lazy from checks.rules.typescript.typescript_measure import Record
 
@@ -159,38 +140,12 @@ def proptest_cases(text: str | None) -> int | None:
     return rust_config.proptest_cases(decode_toml(text or "", CargoConfig))
 
 
-def layers_run(text: str | None) -> Outcome:
-    return rust_layers.run(metadata(text))
-
-
-def layered(text: str | None) -> Layers:
-    return rust_layers.layered(metadata(text))
-
-
 def workflows_run(
     errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
 ) -> Outcome:
     given = files or {}
     return workflows.run(
         errors, given, exceptions, known(workflows.wanted(errors, given))
-    )
-
-
-def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
-    return rust_output.compiler_messages(text, cargo_known(text))
-
-
-def api_run(
-    documented: Sequence[str | None],
-    exceptions: Exceptions,
-    *,
-    completed: bool = False,
-) -> Outcome:
-    return rust_api.run(
-        documented,
-        exceptions,
-        staged(partial(rust_api.wanted, documented)),
-        completed=completed,
     )
 
 
@@ -293,36 +248,6 @@ def mutmut_run(log: str, texts: Mapping[str, str]) -> MutmutRun:
     )
 
 
-def cargo_records(
-    lines: Sequence[str],
-) -> FrozenList[Artifact | CompilerMessage]:
-    text = "\n".join(lines)
-    return FrozenList(cargo.cargo_records(text, cargo_known(text)))
-
-
-def flaky_run(
-    report: str, listings: Mapping[str, str], exceptions: Exceptions
-) -> Outcome:
-    return rust_test_evidence.flaky_run(
-        decode_xml(report),
-        FrozenOrderedDict(
-            (glob, decode_json(text, NextestList))
-            for glob, text in listings.items()
-        ),
-        exceptions,
-    )
-
-
-def mutants_run(
-    mutants: str, outcomes: str | None, eligible: str | None
-) -> MutantsRun:
-    return MutantsRun(
-        decode_json(mutants, Sequence[Mutant]),
-        optional(decode_json, outcomes, MutationReport),
-        optional(decode_json, eligible, Sequence[Mutant]),
-    )
-
-
 def knip_run(
     setup: knip_rule.KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
@@ -358,14 +283,6 @@ def stale_knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
     return typescript_stale.knip(
         FrozenList(decode_json(report, KnipReport) for report in reports),
         exceptions,
-    )
-
-
-def core_run(
-    metadata: CargoMetadata, diagnostics: str | None, *, completed: bool
-) -> CoreRun:
-    return CoreRun(
-        metadata, diagnostics, completed, cargo_known(diagnostics or "")
     )
 
 
