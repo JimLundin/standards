@@ -3,6 +3,7 @@ from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry
 
+from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST
 from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 from tests.texts import clippy_config
@@ -157,3 +158,8 @@ def test_the_policy_reports_an_assert_over_an_inequality() -> None:
     assert diagnostic.startswith("src/lib.rs:1:")
     assert "[assert-comparison]" in diagnostic
     assert summary == "Found 1 issues"
+
+
+def test_an_exception_may_name_assert_comparison() -> None:
+    assert RUST_RULES.kind("assert-comparison") == "assert-comparison"
+    assert RUST_RULES.exceptable("assert-comparison")
