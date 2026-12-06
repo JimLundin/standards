@@ -5,13 +5,13 @@ lazy from collections.abc import Mapping
 import pytest
 import standards_python.rules
 import standards_rust.rules
+import standards_typescript.rules
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry
 
 import checks.base
 import checks.plan
 import checks.rules.repository
-import checks.rules.typescript
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.schema import (
     JSON_TABLE,
@@ -43,7 +43,7 @@ CORE = (
     standards_python.rules,
     checks.rules.repository,
     standards_rust.rules,
-    checks.rules.typescript,
+    standards_typescript.rules,
 )
 TABLE = '{"a": 1}'
 COMMENTED = '{"a": 1} // one'

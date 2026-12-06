@@ -8,16 +8,16 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_rust.rules.drift import rust_drift, rust_wanted
 from standards_testkit.fixes import assert_each_names_the_fix
-
-from checks.base.exceptions import Issue
-from checks.base.schema import InvalidInputError, Records, Wanted
-from checks.rules.repository.drift import Snapshot
-from checks.rules.typescript.drift import (
+from standards_typescript.rules.drift import (
     printed,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
 )
+
+from checks.base.exceptions import Issue
+from checks.base.schema import InvalidInputError, Records, Wanted
+from checks.rules.repository.drift import Snapshot
 from tests.texts import proptest_cases, staged
 
 

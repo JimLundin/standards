@@ -10,6 +10,11 @@ from standards_testkit.fixes import (
     assert_names_the_fix,
 )
 from standards_testkit.helpers import entry, lines, load
+from standards_typescript.rules.drift import TYPESCRIPT, oxlint_validate
+from standards_typescript.rules.typescript_config import (
+    OxlintConfig,
+    OxlintInspection,
+)
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
@@ -18,11 +23,6 @@ from checks.rules.repository.policy import (
     WRAPPED_TESTS,
     Policy,
     paths,
-)
-from checks.rules.typescript.drift import TYPESCRIPT, oxlint_validate
-from checks.rules.typescript.typescript_config import (
-    OxlintConfig,
-    OxlintInspection,
 )
 from tests.helpers import CONFIGURATIONS
 from tests.texts import policy_run as run

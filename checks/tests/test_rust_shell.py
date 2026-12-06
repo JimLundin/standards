@@ -16,6 +16,7 @@ from standards_rust.rules.shell import (
 )
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import decode_json, entry, load
+from standards_typescript.rules.shell import TYPESCRIPT_MEASURE
 
 from checks.base.schema import InvalidInputError
 from checks.rules.repository.rust_shell import (
@@ -24,7 +25,6 @@ from checks.rules.repository.rust_shell import (
     Role,
     functions,
 )
-from checks.rules.typescript.shell import TYPESCRIPT_MEASURE
 from tests.texts import (
     exclusions,
     measured_of,
