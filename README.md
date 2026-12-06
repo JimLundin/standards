@@ -36,8 +36,8 @@ A unit's findings come from what its tool writes for programs: JSON (ruff, based
 
 Four parsers of human text stay, because their tools give the fact nowhere else:
 
-- `rules/typescript/tool_output.py`, `COMPILED`: tsgo's `error TS…` lines, since tsgo has no machine-readable diagnostics.
-- `rules/typescript/typescript_stale.py`, `RULE` and `IMPORT`: oxlint's JSON `code` joins the plugin and rule as `plugin(rule)`, and a restricted import names its module only in the `message`.
+- `standards_typescript/rules/tool_output.py`, `COMPILED`: tsgo's `error TS…` lines, since tsgo has no machine-readable diagnostics.
+- `standards_typescript/rules/typescript_stale.py`, `RULE` and `IMPORT`: oxlint's JSON `code` joins the plugin and rule as `plugin(rule)`, and a restricted import names its module only in the `message`.
 - `standards_rust/rules/rust_core.py`, `QUOTED`: clippy's `disallowed_types` names the type only in the message of its JSON diagnostic.
 - `rules/python/mutmut.py`: mutmut reports a file it can't parse only as an `Unsupported syntax in <path>` warning in its log, so that file's exceptions are left undecided.
 
@@ -120,6 +120,7 @@ checks gate python commit python/ordered
 checks gate python commit packages/python
 checks gate python commit packages/testkit
 checks gate python commit packages/rust
+checks gate python commit packages/typescript
 checks gate rust commit rust/measure
 checks gate typescript commit typescript
 checks gate typescript commit typescript/oxlint-plugins

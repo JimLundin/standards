@@ -18,10 +18,13 @@ from standards_testkit.helpers import (
     load_suites,
     tsconfig,
 )
+from standards_typescript.gates.typescript import (
+    source_candidate,
+    workspace_format,
+)
 
 from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.base.values import required
-from checks.gates.typescript import source_candidate, workspace_format
 from checks.plan import suites, units
 from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.keys import Facts, keys

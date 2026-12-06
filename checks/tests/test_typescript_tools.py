@@ -8,10 +8,7 @@ import pytest
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
-
-from checks.base.values import Verdict, required
-from checks.cli import gate
-from checks.gates.typescript import (
+from standards_typescript.gates.typescript import (
     LOCK,
     MANIFEST,
     TOOLS,
@@ -19,13 +16,16 @@ from checks.gates.typescript import (
     tools_folder,
     unlocked,
 )
-from checks.plan.units import pins_of
-from checks.rules.typescript.tool_lock import (
+from standards_typescript.rules.tool_lock import (
     LOCKED,
     LockedPackage,
     ToolsLock,
     lock_mismatch,
 )
+
+from checks.base.values import Verdict, required
+from checks.cli import gate
+from checks.plan.units import pins_of
 from checks.runtime.cache import cache_root
 from tests.test_gate import ERROR_PLAN, at_pins
 

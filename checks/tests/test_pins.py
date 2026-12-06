@@ -5,13 +5,13 @@ lazy from pathlib import Path
 
 import pytest
 from standards_testkit.helpers import STANDARDS, decode_json, decode_toml
+from standards_typescript.rules.config_data import json_table
+from standards_typescript.rules.tool_lock import LOCKED
 
 from checks.base.package_json import PackageManifest
 from checks.base.schema import JsonValue
 from checks.base.values import required
 from checks.plan.units import pins_of
-from checks.rules.typescript.config_data import json_table
-from checks.rules.typescript.tool_lock import LOCKED
 
 
 class PackageVersion(TypedDict):

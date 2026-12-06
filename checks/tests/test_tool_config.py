@@ -12,6 +12,24 @@ from standards_python.rules.mutmut import (
 )
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import decode_json, entry, excepted, lines, load
+from standards_typescript.rules import tool_config
+from standards_typescript.rules.tool_config import (
+    OXLINT_AUDIT,
+    OXLINT_AUDIT_IMPORTS,
+    OXLINT_IMPORTS,
+    OxlintSetup,
+    StrykerConfig,
+    StrykerFields,
+    StrykerSetup,
+    file_url,
+    oxlint_config,
+    oxlint_inspected,
+    oxlint_paths,
+    stryker_config,
+)
+from standards_typescript.rules.tool_config import (
+    OXLINT_CONFIG as OXLINT_CONFIG_PATH,
+)
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Finding as Reported
@@ -27,24 +45,6 @@ from checks.rules.repository.tool_config import (
     run_by_pytest,
     swept_outcome,
     vulture_paths,
-)
-from checks.rules.typescript import tool_config
-from checks.rules.typescript.tool_config import (
-    OXLINT_AUDIT,
-    OXLINT_AUDIT_IMPORTS,
-    OXLINT_IMPORTS,
-    OxlintSetup,
-    StrykerConfig,
-    StrykerFields,
-    StrykerSetup,
-    file_url,
-    oxlint_config,
-    oxlint_inspected,
-    oxlint_paths,
-    stryker_config,
-)
-from checks.rules.typescript.tool_config import (
-    OXLINT_CONFIG as OXLINT_CONFIG_PATH,
 )
 from tests.texts import (
     layer_maps,

@@ -9,11 +9,14 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import exception_document, tsconfig
 from standards_testkit.helpers import load as load_exceptions
 from standards_testkit.helpers import load_suites as load
+from standards_typescript.gates.typescript import (
+    source_candidate,
+    source_candidate_inputs,
+)
 
 from checks import cli
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.base.values import Verdict
-from checks.gates.typescript import source_candidate, source_candidate_inputs
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Sources, Unit
 from checks.plan.keys import Facts, Keys, keys

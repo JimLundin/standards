@@ -13,11 +13,11 @@ from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.attribution import Evidence, passed
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import decode_json, entry
+from standards_typescript.gates.typescript import candidate_inputs
 
 from checks.base.git_index import File, project
 from checks.base.values import Finding, Verdict, required
 from checks.gates.shared import mode
-from checks.gates.typescript import candidate_inputs
 from checks.plan.declaration import Command, Sources, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection

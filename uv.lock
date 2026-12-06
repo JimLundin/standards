@@ -8,6 +8,7 @@ members = [
     "standards-python",
     "standards-rust",
     "standards-testkit",
+    "standards-typescript",
 ]
 
 [[package]]
@@ -78,6 +79,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "standards-python" },
     { name = "standards-rust" },
+    { name = "standards-typescript" },
     { name = "tomli-w" },
     { name = "tree-sitter" },
     { name = "tree-sitter-rust" },
@@ -108,6 +110,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "standards-python", editable = "packages/python" },
     { name = "standards-rust", editable = "packages/rust" },
+    { name = "standards-typescript", editable = "packages/typescript" },
     { name = "tomli-w", specifier = ">=1.2" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-rust", specifier = ">=0.24.2" },
@@ -783,6 +786,47 @@ dev = [
     { name = "mutmut", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "vulture" },
+]
+
+[[package]]
+name = "standards-typescript"
+version = "0.1.0"
+source = { editable = "packages/typescript" }
+dependencies = [
+    { name = "checks" },
+    { name = "ordered" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "basedpyright" },
+    { name = "coverage" },
+    { name = "hypothesis" },
+    { name = "import-linter" },
+    { name = "mutmut", marker = "sys_platform != 'win32'" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "standards-testkit" },
+    { name = "vulture" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "checks", editable = "checks" },
+    { name = "ordered", editable = "python/ordered" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "basedpyright" },
+    { name = "coverage" },
+    { name = "hypothesis" },
+    { name = "import-linter" },
+    { name = "mutmut", marker = "sys_platform != 'win32'" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "standards-testkit", editable = "packages/testkit" },
     { name = "vulture" },
 ]
 

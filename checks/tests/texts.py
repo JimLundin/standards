@@ -14,52 +14,34 @@ from standards_rust.rules.cargo import (
 )
 from standards_rust.rules.clippy import ClippyPayload
 from standards_rust.rules.rust_config import CargoConfig
-lazy from standards_rust.rules.clippy import ClippyConfig
-
-from checks.base.package_json import PackageManifest
-from checks.base.schema import valid
-from checks.base.values import required
-from checks.gates import typescript as typescript_gate
-from checks.gates.shared import standard_run, standard_wanted
-from checks.rules.repository import rust_shell, workflows
-from checks.rules.typescript import knip as knip_rule
-from checks.rules.typescript import (
-    reports,
+from standards_typescript.gates import typescript as typescript_gate
+from standards_typescript.rules import shell as typescript_shell
+from standards_typescript.rules import (
     tool_config,
     typescript_api,
-    typescript_entry,
-    typescript_layers,
     typescript_measure,
-    typescript_mutation,
-    typescript_stale,
 )
-from checks.rules.typescript import shell as typescript_shell
-from checks.rules.typescript import tool_output as typescript_output
-from checks.rules.typescript.reports import VitestReport
-from checks.rules.typescript.tool_config import (
+from standards_typescript.rules.tool_config import (
     OxlintRead,
     StrykerConfig,
     StrykerFields,
     oxlint_wanted,
 )
-from checks.rules.typescript.tool_output import KnipJson, OxlintReport
-from checks.rules.typescript.typescript_layers import Mapped
-from checks.rules.typescript.typescript_mutation import MutationRun
-from checks.rules.typescript.typescript_stale import (
-    Audit,
-    KnipReport,
-    LintAudit,
-    LintReport,
-    LintRule,
-)
+from standards_typescript.rules.typescript_layers import Mapped
+lazy from standards_rust.rules.clippy import ClippyConfig
+lazy from standards_typescript.rules.tool_config import OxlintSetup
+
+from checks.base.package_json import PackageManifest
+from checks.base.schema import valid
+from checks.base.values import required
+from checks.gates.shared import standard_run, standard_wanted
+from checks.rules.repository import rust_shell, workflows
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
-lazy from checks.base.values import Finding, Outcome
+lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.rules.typescript.tool_config import OxlintSetup
-lazy from checks.rules.typescript.typescript_measure import Record
 
 KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
 
@@ -149,24 +131,6 @@ def workflows_run(
     )
 
 
-def oxlint(text: str, status: int) -> Outcome:
-    return typescript_output.oxlint(decode_json(text, OxlintReport), status)
-
-
-def knip(text: str) -> FrozenList[Finding]:
-    return typescript_output.knip(decode_json(text, KnipJson))
-
-
-def vitest_report(text: str | None, root: str) -> FrozenList[Finding]:
-    return reports.vitest_report(
-        optional(decode_json, text, VitestReport), root
-    )
-
-
-def records(text: str) -> FrozenList[Record]:
-    return typescript_measure.records(text, measures_known(text))
-
-
 def typescript_api_run(measures: str, exceptions: Exceptions) -> Outcome:
     return typescript_api.run(measures, exceptions, measures_known(measures))
 
@@ -210,18 +174,6 @@ def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
     )
 
 
-def entry_run(measures: str, packages: Mapping[str, str]) -> Outcome:
-    return typescript_entry.run(
-        measures, manifests(packages), measures_known(measures)
-    )
-
-
-def layers_of(
-    files: Sequence[str], texts: Mapping[str, str], *, ui: bool = False
-) -> Outcome:
-    return typescript_layers.run(files, manifests(texts), ui=ui)
-
-
 def stryker_config_of(
     text: str | None, *, path: str = "stryker.config.json"
 ) -> StrykerConfig:
@@ -245,44 +197,6 @@ def mutmut_run(log: str, texts: Mapping[str, str]) -> MutmutRun:
             (path, decode_json(text, MutmutMetadata))
             for path, text in texts.items()
         ),
-    )
-
-
-def knip_run(
-    setup: knip_rule.KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
-) -> Outcome:
-    return knip_rule.run(
-        setup, texts, exceptions, staged(partial(knip_rule.wanted, texts))
-    )
-
-
-def audit(report: str, scope: str) -> Audit:
-    return Audit(decode_json(report, LintReport), scope)
-
-
-def lint_audit(
-    main: Audit, imports: Audit | None, rules: str | None
-) -> LintAudit:
-    return LintAudit(
-        main, imports, optional(decode_json, rules, list[LintRule])
-    )
-
-
-def mutation_run(
-    report: str, scope: str, cwd: str, files: FrozenList[str]
-) -> MutationRun:
-    return MutationRun(
-        decode_json(report, typescript_mutation.MutationReport),
-        decode_json(scope, list[str]),
-        cwd,
-        files=files,
-    )
-
-
-def stale_knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
-    return typescript_stale.knip(
-        FrozenList(decode_json(report, KnipReport) for report in reports),
-        exceptions,
     )
 
 
