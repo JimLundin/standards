@@ -29,3 +29,14 @@ use ::{c, d::i};
         (("b", "a::b"),),
         (("c", "c"), ("i", "d::i")),
     )
+
+
+def test_imports_drop_the_raw_prefix_of_each_segment() -> None:
+    syntax = rust_source("use ::r#a::r#b;\nuse r#c;\n").syntax
+    assert syntax is not None
+    assert not isinstance(syntax, ast.Module)
+    assert FrozenList(
+        FrozenList(rust_imports(node))
+        for node in named_children(syntax)
+        if node.type == "use_declaration"
+    ) == ((("b", "a::b"),), (("c", "c"),))
