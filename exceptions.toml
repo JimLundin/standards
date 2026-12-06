@@ -1,7 +1,7 @@
 # The only place to relax a check. Suppression comments in code and weakened
 # tool configs fail the exceptions step. Each entry needs a path glob, a rule
 # and a reason. The reason starts with the name of the allowance the entry
-# falls under, as the README's "Exceptions" section lists them.
+# falls under, as PRINCIPLES.md lists them.
 #
 # Every language accepts:
 # - "mutation" (a source file whose surviving mutants don't fail the unit);
