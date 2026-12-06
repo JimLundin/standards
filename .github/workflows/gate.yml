@@ -23,7 +23,7 @@ jobs:
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
       - id: pins
         run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: ${{ steps.pins.outputs.UV }}
           python-version: ${{ steps.pins.outputs.PYTHON }}
@@ -57,7 +57,7 @@ jobs:
       LANGUAGE: ${{ matrix.language }}
       PART: ${{ matrix.path }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
@@ -65,7 +65,7 @@ jobs:
       - id: pins
         run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: ${{ steps.pins.outputs.UV }}
           python-version: ${{ steps.pins.outputs.PYTHON }}
@@ -79,7 +79,7 @@ jobs:
         run: rustup toolchain install
 
       - if: contains(matrix.toolchains, 'rust')
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
           tool: >-
             cargo-nextest@${{ steps.pins.outputs.NEXTEST }},
@@ -98,7 +98,7 @@ jobs:
         run: cargo install --locked --path .
 
       - if: contains(matrix.toolchains, 'node') || inputs.release
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: ${{ steps.pins.outputs.NODE }}
           package-manager-cache: false
@@ -110,7 +110,7 @@ jobs:
           npm install -g ./packages/typescript/config/measure
 
       - if: inputs.release
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: stable
           cache: false

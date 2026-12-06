@@ -7,7 +7,7 @@ requires-python = ">=3.15"
 dev = [
     "ruff", "basedpyright", "vulture", "import-linter",
     "pytest", "coverage", "hypothesis",
-    "mutmut; sys_platform != 'win32'",  # mutmut needs WSL on Windows
+    "mutmut; sys_platform != 'win32'",
 ]
 
 [tool.ruff]
@@ -20,12 +20,12 @@ skip-magic-trailing-comma = true
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-    "D",  # no required docstrings
-    "DOC",  # no required docstring sections
-    "line-too-long",  # line length is the formatter's job
-    "doc-line-too-long",  # doc line length is the formatter's job
-    "missing-trailing-comma",  # conflicts with the formatter
-    "missing-copyright-notice",  # no copyright headers
+    "D",
+    "DOC",
+    "line-too-long",
+    "doc-line-too-long",
+    "missing-trailing-comma",
+    "missing-copyright-notice",
 ]
 
 [tool.ruff.lint.isort]
@@ -121,8 +121,6 @@ split-on-trailing-comma = false
 [tool.uv]
 required-version = ">=0.13"
 
-# Template: rename app to the project's package. app.core holds the pure code
-# and app.shell everything else; the purity check treats the last layer as the core.
 [tool.importlinter]
 root_package = "app"
 
@@ -136,7 +134,6 @@ exhaustive = true
 [tool.basedpyright]
 typeCheckingMode = "all"
 
-# Plain pytest runs the fast profile; the gate's full run overrides both options.
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
@@ -145,7 +142,7 @@ markers = ["slow: runs only in the full profile"]
 
 [tool.mutmut]
 source_paths = ["src/"]
-pytest_add_cli_args = ["--hypothesis-profile=mutation"]  # from conftest.py
+pytest_add_cli_args = ["--hypothesis-profile=mutation"]
 
 [tool.coverage.run]
 branch = true

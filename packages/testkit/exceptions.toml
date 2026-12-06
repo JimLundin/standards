@@ -1,5 +1,3 @@
-# The exceptions of the test helpers the standards' Python packages share.
-
 [[exception]]
 path = "src/standards_testkit/*.py"
 rule = "unused"

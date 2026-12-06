@@ -1,6 +1,3 @@
-# The parts of this repository, each checked on its own from the root.
-# `checks gate-all TIER` runs them, CI builds its matrix from `checks parts`,
-# and the README's "This repository" commands must equal them.
 [[part]]
 language = "python"
 path = "checks"
@@ -48,15 +45,12 @@ language = "typescript"
 path = "packages/typescript/config/measure"
 toolchains = ["node"]
 
-# The root files, and the root suites below.
 [[part]]
 language = "python"
 path = "."
 checks = ["workflows", "doc-links", "glossary", "mode", "parts"]
 toolchains = ["node"]
 
-# The TypeScript gate on the fixture workspaces, whose npm install needs Node
-# and the network, so it stays out of commit.
 [[suite]]
 name = "typescript-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--project", "packages/typescript", "python", "-m", "pytest", "-q", "packages/typescript/tests/test_typescript_fixtures.py"]
@@ -71,8 +65,6 @@ tools = ["NODE", "JSCPD"]
 [[suite.when]]
 tier = "step"
 
-# The workflows unit on fixture workflows, which fetches its tools, so it
-# stays out of commit.
 [[suite]]
 name = "workflow-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]

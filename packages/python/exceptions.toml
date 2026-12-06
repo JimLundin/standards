@@ -1,7 +1,3 @@
-# The exceptions of the Python language package. The rules import the core's
-# base layer, which the core's own purity check holds pure; the core is an
-# external package here, so each module the rules import is named.
-
 [[exception]]
 path = "src/standards_python/rules/*.py"
 rule = "PUR001:checks.base.exceptions"

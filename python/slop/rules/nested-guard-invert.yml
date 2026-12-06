@@ -7,7 +7,6 @@ metadata:
 rule:
   kind: if_statement
   all:
-  # outer if must not have else/elif
   - not:
       any:
       - has:
@@ -16,12 +15,10 @@ rule:
       - has:
           stopBy: neighbor
           kind: elif_clause
-  # outer if body contains nested early-exit if plus sibling code
   - has:
       stopBy: neighbor
       kind: block
       all:
-      # contains a nested if without else/elif whose body has an early exit
       - has:
           stopBy: neighbor
           kind: if_statement
@@ -44,13 +41,10 @@ rule:
                 - kind: continue_statement
                 - kind: raise_statement
                 - kind: break_statement
-      # ...AND has at least one direct child that is not the nested if
-      # (this is what distinguishes from nested-if-no-else)
       - has:
           stopBy: neighbor
           not:
             kind: if_statement
-  # only suggest inversion when this if is tail-position in its parent block
   - not:
       precedes:
         stopBy: neighbor
