@@ -115,6 +115,7 @@ ORDER = (
     "doctest",
     "mutation",
     "unused-dependencies",
+    "unused-public",
     "duplication",
     "volume",
 )
@@ -1540,3 +1541,104 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
     options, _ = mutants_call(release)
     assert " --package core --package app " in f"{options} "
     assert unit(given, "mutation").scope == "packages"
+
+
+def analyzer_installed() -> bool:
+    listed = printed(
+        (
+            "rustup",
+            "component",
+            "list",
+            "--toolchain",
+            "nightly",
+            "--installed",
+        ),
+        ".",
+    )
+    return any(line.startswith("rust-analyzer") for line in listed.splitlines())
+
+
+UNUSED_LIBRARY = """\
+pub fn only_tests() -> u8 { 1 }
+pub struct Inner { pub shown: u8, pub hidden: u8 }
+pub fn make() -> Inner { Inner { shown: 1, hidden: 2 } }
+pub enum Mode { Loud, Quiet }
+pub fn mode(quiet: bool) -> Mode { if quiet { Mode::Quiet } else { Mode::Loud } }
+pub trait Speak { fn speak(&self) -> u8; }
+pub trait Other { fn other(&self) -> u8; }
+pub struct Dog;
+impl Speak for Dog { fn speak(&self) -> u8 { 3 } }
+pub struct Wrap(pub u8);
+macro_rules! getter {
+    ($t:ident) => { impl $t { pub fn get(&self) -> u8 { 0 } } };
+}
+pub struct First;
+pub struct Second;
+getter!(First);
+getter!(Second);
+macro_rules! helpers { () => { pub fn helper() -> u8 { 0 } }; }
+pub mod one { helpers!(); }
+pub mod two { helpers!(); }
+"""
+UNUSED_APP = """\
+use lib_a::Speak as _;
+struct Cat;
+impl lib_a::Other for Cat { fn other(&self) -> u8 { 5 } }
+fn bound<T: lib_a::Speak>(_: &T) {}
+fn main() {
+    bound(&lib_a::Dog);
+    let inner: lib_a::Inner = lib_a::make();
+    let loud = matches!(lib_a::mode(false), lib_a::Mode::Loud);
+    let _ = lib_a::Wrap(4);
+    let _ = (inner.shown, loud, lib_a::Dog.speak(), Cat);
+    let _ = lib_a::First.get() + lib_a::Second.get();
+    let _ = lib_a::one::helper() + lib_a::two::helper();
+}
+"""
+
+
+@pytest.mark.skipif(
+    not analyzer_installed(),
+    reason="nightly with rust-analyzer isn't installed",
+)
+def test_unused_public_reports_the_planted_items_of_a_real_workspace(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    edition = 'version = "0.1.0"\nedition = "2024"\n'
+    write(
+        root,
+        {
+            "Cargo.toml": (
+                '[workspace]\nmembers = ["lib_a", "app", "published"]\n'
+                'resolver = "3"\n'
+            ),
+            "lib_a/Cargo.toml": (
+                f'[package]\nname = "lib_a"\n{edition}publish = false\n'
+            ),
+            "lib_a/src/lib.rs": UNUSED_LIBRARY,
+            "lib_a/tests/only.rs": (
+                "#[test]\nfn only() { assert_eq!(lib_a::only_tests(), 1); }\n"
+            ),
+            "app/Cargo.toml": (
+                f'[package]\nname = "app"\n{edition}publish = false\n'
+                '[dependencies]\nlib_a = { path = "../lib_a" }\n'
+            ),
+            "app/src/main.rs": UNUSED_APP,
+            "published/Cargo.toml": f'[package]\nname = "published"\n{edition}',
+            "published/src/lib.rs": "pub fn unused() {}\n",
+            ".gitignore": "target\n",
+        },
+    )
+    verdict = ran(context(root), "unused-public")
+    assert verdict.status == "failed"
+    assert [(found.rule, found.line) for found in verdict.findings] == [
+        ("unused-public:only_tests", 1),
+        ("unused-public:Inner::hidden", 2),
+        ("unused-public:Mode::Quiet", 4),
+        ("unused-public:helper", 19),
+        ("unused-public:helper", 20),
+    ]
+    *_, last = verdict.findings
+    assert "uses are unknown" in last.message
+    assert unit(context(root), "unused-public").tier == "release"

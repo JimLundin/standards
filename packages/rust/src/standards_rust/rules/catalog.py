@@ -7,8 +7,10 @@ from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
 
 API = "api"
 BOX = "box"
+UNUSED_PUBLIC = "unused-public"
 
 RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
+PUBLIC_ITEM = re.compile(rf"{UNUSED_PUBLIC}:[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)?")
 
 RUST_RULES = catalog(
     "rust",
@@ -22,6 +24,14 @@ RUST_RULES = catalog(
         Rule(
             ASSERT_COMPARISON,
             "An inequality assertion is `assert_ne!`, which shows both values.",
+        ),
+        Family(
+            UNUSED_PUBLIC,
+            (
+                "A library's public item is used outside its crate by code"
+                " other than tests."
+            ),
+            PUBLIC_ITEM,
         ),
         Family(
             "attribute",
