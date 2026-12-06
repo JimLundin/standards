@@ -84,6 +84,8 @@ from standards_rust.rules import (
     rust_api,
     rust_core,
     rust_layers,
+    scip,
+    unused_public,
 )
 from standards_rust.rules import shell as rust_shell
 from standards_rust.rules.attribution import (
@@ -102,6 +104,8 @@ from standards_rust.rules.cargo import (
     MetadataPayload,
     cargo_wanted,
     owned,
+    package_roots,
+    unpublished_libraries,
     workspace,
 )
 from standards_rust.rules.cargo import metadata_of as cargo_metadata
@@ -114,6 +118,7 @@ from standards_rust.rules.cargo_commands import (
     sources_below,
     wraps_sccache,
 )
+from standards_rust.rules.catalog import UNUSED_PUBLIC
 from standards_rust.rules.clippy import (
     CLIPPY,
     ClippyPayload,
@@ -130,6 +135,12 @@ from standards_rust.rules.drift import (
     rust_wanted,
 )
 from standards_rust.rules.inputs import Reads, suite_files
+from standards_rust.rules.public_items import (
+    PUBLIC_DOCUMENT,
+    PublicDocument,
+    public_wanted,
+    read_public,
+)
 from standards_rust.rules.rust_config import (
     CARGO_CONFIG,
     CARGO_MANIFEST,
@@ -186,6 +197,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(MUTANTS_CONFIG, MutantsConfig),
     schemas.declared(NEXTEST_CONFIG, NextestConfig),
     schemas.declared(OBJECT_PAYLOAD, ObjectPayload),
+    schemas.declared(PUBLIC_DOCUMENT, PublicDocument),
     schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
 ))
@@ -222,6 +234,8 @@ FLAGS = FrozenOrderedDict({
     "forbid": "-F",
 })
 NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
+INDEX = "index.scip"
+INDEX_SETTINGS = '{"cfg": {"setTest": false}}\n'
 DECIDER = "rust-decisions"
 DECISIONS = "decisions.jsonl"
 SHELL_FILES = "shell-files.json"
@@ -745,9 +759,12 @@ def api_of(
 
 
 def documented(
-    context: Context, environ: FrozenOrderedDict[str, str], library: str
+    context: Context,
+    environ: FrozenOrderedDict[str, str],
+    library: str,
+    check: str = "api",
 ) -> int:
-    log = log_of(context, "api")
+    log = log_of(context, check)
     status = appended(
         (
             *cargo_of(context),
@@ -1291,9 +1308,111 @@ def releases(context: Context) -> FrozenList[Unit]:
             unused_dependencies,
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
+        Unit(UNUSED_PUBLIC, "release", "project", unused_public_items),
         duplication(context, "rust"),
         volume("rs"),
     ))
+
+
+def analyzer_of(context: Context) -> FrozenList[str]:
+    return FrozenList(
+        word.replace("cargo", "rust-analyzer") for word in cargo_of(context)
+    )
+
+
+def indexed(context: Context, libraries: Sequence[str]) -> int:
+    if not libraries:
+        return 0
+    settings = Path(context.logs, "rust-analyzer.json")
+    _ = settings.write_text(INDEX_SETTINGS, encoding="utf-8")
+    return appended(
+        (
+            *analyzer_of(context),
+            "scip",
+            ".",
+            "--config-path",
+            settings.as_posix(),
+            "--output",
+            Path(context.logs, INDEX).as_posix(),
+        ),
+        context.project,
+        log_of(context, UNUSED_PUBLIC),
+        environment(),
+    )
+
+
+def public_documents(
+    context: Context, libraries: Sequence[str]
+) -> FrozenOrderedDict[str, int]:
+    environ = environment()
+    return FrozenOrderedDict(
+        (library, documented(context, environ, library, UNUSED_PUBLIC))
+        for library in libraries
+    )
+
+
+def public_of(
+    context: Context,
+    metadata: CargoMetadata,
+    built: Sequence[str],
+    *,
+    completed: bool,
+) -> Outcome:
+    root = context.project
+    documents = FrozenOrderedDict(
+        (name, next(iter(rust_api.documents(metadata, (name,))), None))
+        for name in built
+    )
+    found = texts(
+        root, (document for document in documents.values() if document)
+    )
+    sources = FrozenOrderedDict(
+        (name, found.get(document) if document else None)
+        for name, document in documents.items()
+    )
+    records = staged(partial(public_wanted, FrozenList(sources.values())))
+    index = scip.index(Path(context.logs, INDEX).read_bytes())
+    roots = package_roots(metadata)
+    return unused_public.run(
+        unused_public.workspace(
+            index, roots, texts(root, (document.path for document in index))
+        ),
+        FrozenList(
+            unused_public.Library(
+                name, roots.get(name, ""), read_public(source, records)
+            )
+            for name, source in sources.items()
+        ),
+        exceptions_at(root),
+        completed=completed,
+    )
+
+
+@stopping
+def unused_public_items(context: Context, _: Sequence[str]) -> Verdict:
+    installed(context)
+    metadata = read_metadata(described(context))
+    libraries = unpublished_libraries(metadata)
+    statuses = public_documents(context, libraries)
+    log = log_of(context, UNUSED_PUBLIC)
+    stopped = unused_public.stopped(
+        statuses, indexed(context, libraries), logged_text(log)
+    )
+    if stopped is not None:
+        return stopped
+    built = FrozenList(name for name, code in statuses.items() if not code)
+    checked = ruled(
+        context,
+        UNUSED_PUBLIC,
+        partial(
+            public_of,
+            context,
+            metadata,
+            built,
+            completed=len(built) == len(libraries),
+        ),
+    )
+    return unused_public.settled(checked, statuses)
 
 
 def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:

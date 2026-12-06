@@ -81,6 +81,7 @@ class PackagePayload:
     targets: Sequence[TargetPayload] = ()
     dependencies: Sequence[CargoDependency] = ()
     metadata: PackageMetadata | None = None
+    publish: Sequence[str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +106,7 @@ class CargoPackage:
     dependency_paths: FrozenList[str]
     shell: bool
     layer_problem: str | None
+    publishable: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +135,7 @@ def package_of(payload: PackagePayload) -> CargoPackage:
         if declared is None
         or (isinstance(declared, str) and declared in LAYERS)
         else json.dumps(declared),
+        payload.publish is None or bool(payload.publish),
     )
 
 
@@ -174,6 +177,21 @@ def library_of(package: CargoPackage, root: str) -> Iterator[Library]:
 def target_kinds(package: CargoPackage) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         kind for target in package.targets for kind in target.kinds
+    )
+
+
+def unpublished_libraries(metadata: CargoMetadata) -> FrozenList[str]:
+    return FrozenList(
+        package.name
+        for package in metadata.packages
+        if any(map(is_library, package.targets)) and not package.publishable
+    )
+
+
+def package_roots(metadata: CargoMetadata) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (package.name, relative(folder(manifest_of(package)), metadata.root))
+        for package in metadata.packages
     )
 
 

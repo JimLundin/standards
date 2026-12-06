@@ -1,4 +1,4 @@
 [toolchain]
 channel = "nightly"
-components = ["clippy", "rustfmt"]
+components = ["clippy", "rust-analyzer", "rustfmt"]
 targets = ["wasm32v1-none"]
