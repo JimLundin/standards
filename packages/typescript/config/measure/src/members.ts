@@ -12,17 +12,21 @@ interface Reader {
 
 const resolved = (handle: NodeHandle): Node | undefined => handle.resolve();
 
+const declares = (declarations: ReadonlySet<Node | undefined>, node: Node | undefined): boolean =>
+  [node, node?.parent].some((candidate) => declarations.has(candidate));
+
 const referencesOf = (
   { checker, file, relative }: Reader,
   start: number,
 ): ReadonlyArray<string> => {
-  const entries = checker.getReferencedSymbolsForNode(getTouchingPropertyName(file, start), start);
-  const definitions = new Set(entries.map(({ definition }) => resolved(definition)));
+  const name = getTouchingPropertyName(file, start);
+  const entries = checker.getReferencedSymbolsForNode(name, start);
+  const declarations = new Set([name, ...entries.map(({ definition }) => resolved(definition))]);
   return [
     ...new Set(
       entries
         .flatMap(({ references }) => references)
-        .filter((reference) => !definitions.has(reference.resolve()?.parent))
+        .filter((reference) => !declares(declarations, reference.resolve()))
         .map(({ path }) => relative(path)),
     ),
   ].toSorted();

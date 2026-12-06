@@ -116,6 +116,31 @@ const satisfying = `const settings = { quiet: true, "loud-name": false } satisfi
 export { settings };
 `;
 
+const skipped = `export class Box<T> {
+  #secret = 1;
+  "b#" = 2;
+  value?: T;
+}
+export interface Holder<U> {
+  held: U;
+}
+const base = { inherited: 1 };
+const shorthand = 2;
+export const table: Readonly<Record<string, unknown>> = {
+  ...base,
+  shorthand,
+  method(): number {
+    return 1;
+  },
+};
+export const { picked } = { picked: 1 };
+export const Made = class {
+  built(): number {
+    return 1;
+  }
+};
+`;
+
 describe("the members of a file", () => {
   it.effect("lists each kind with the files that use it, its own declarations left out", () =>
     lists(
@@ -152,5 +177,22 @@ describe("the members of a file", () => {
         [[1, 32, "object", "settings.loud-name"], []],
       ],
     ),
+  );
+});
+
+describe("what is not a public member", () => {
+  it.effect(
+    "leaves out private names, type parameters, spreads and what is not a const object",
+    () =>
+      lists(
+        [inCore(planted, skipped)],
+        [
+          [[3, 2, "class", "Box.b#"], []],
+          [[4, 2, "class", "Box.value"], []],
+          [[7, 2, "interface", "Holder.held"], []],
+          [[13, 2, "object", "table.shorthand"], []],
+          [[14, 2, "object", "table.method"], []],
+        ],
+      ),
   );
 });

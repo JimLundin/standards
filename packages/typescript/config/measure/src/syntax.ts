@@ -49,7 +49,6 @@ const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property" | "call">> = new M
   [SyntaxKind.DefaultClause, "case"],
   [SyntaxKind.DoStatement, "loop"],
   [SyntaxKind.ExportAssignment, "export"],
-  [SyntaxKind.ExportDeclaration, "exports"],
   [SyntaxKind.ExportKeyword, "export-keyword"],
   [SyntaxKind.ExportSpecifier, "export-specifier"],
   [SyntaxKind.FalseKeyword, "empty-child"],

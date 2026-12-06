@@ -54,10 +54,7 @@ const descendants = (node: Syntax, kind: Kind): ReadonlyArray<Syntax> =>
   node.children.flatMap((child) => (child.kind === kind ? [child] : descendants(child, kind)));
 
 const exportedNames = (file: Syntax): ReadonlyArray<string | undefined> =>
-  file.children
-    .filter((statement) => statement.kind === "exports")
-    .flatMap((statement) => descendants(statement, "export-specifier"))
-    .map((specifier) => nameOf(specifier)?.name);
+  descendants(file, "export-specifier").map((specifier) => nameOf(specifier)?.name);
 
 const exportsItself = (statement: Syntax): boolean =>
   statement.children.some((child) => child.kind === "export-keyword");

@@ -16,7 +16,6 @@ type Kind =
   | "export"
   | "export-keyword"
   | "export-specifier"
-  | "exports"
   | "function"
   | "identifier"
   | "if"
