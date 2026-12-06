@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Literal
 lazy from collections.abc import Sequence
 
 from checks.base.schema import (
@@ -57,7 +58,27 @@ class Failure:
     error: str
 
 
-type Record = Entry | Reached | Failure | Function
+@closed_record
+@dataclass(frozen=True, slots=True)
+class Member:
+    layer: Layer
+    root: str
+    path: str
+    line: int
+    character: int
+    member: str
+    kind: Literal["class", "interface", "object"]
+
+
+@closed_record
+@dataclass(frozen=True, slots=True)
+class Reference:
+    path: str
+    member: str
+    reference: str
+
+
+type Record = Entry | Reached | Failure | Function | Member | Reference
 
 
 class Measurement(JsonRoot[Record]):
@@ -92,3 +113,11 @@ def records(text: str, known: Records) -> FrozenList[Record]:
 
 def entries(items: Sequence[Record]) -> FrozenList[Entry]:
     return FrozenList(item for item in items if isinstance(item, Entry))
+
+
+def members(items: Sequence[Record]) -> FrozenList[Member]:
+    return FrozenList(item for item in items if isinstance(item, Member))
+
+
+def references(items: Sequence[Record]) -> FrozenList[Reference]:
+    return FrozenList(item for item in items if isinstance(item, Reference))

@@ -30,6 +30,8 @@ const records = (placed: Placed, counted: ReadonlyArray<Counted>): ReadonlyArray
   );
 
 const ENTRY = '{"entry"';
+const MEMBER = '{"character"';
+const OTHERS = [ENTRY, MEMBER] as const;
 
 const counts = (
   placed: Placed,
@@ -37,7 +39,9 @@ const counts = (
   counted: ReadonlyArray<Counted>,
 ): Effect.Effect<void, unknown> =>
   Effect.map(measured(placed, source), (lines) => {
-    expect(lines.filter((line) => !line.startsWith(ENTRY))).toStrictEqual(records(placed, counted));
+    expect(lines.filter((line) => !OTHERS.some((prefix) => line.startsWith(prefix)))).toStrictEqual(
+      records(placed, counted),
+    );
   });
 
 const written = `export const ifs = (a: boolean): number => {

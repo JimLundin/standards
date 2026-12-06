@@ -99,8 +99,10 @@ from standards_typescript.rules import (
     typescript_measure,
     typescript_mutation,
     typescript_stale,
+    unused_members,
 )
 from standards_typescript.rules import shell as typescript_shell
+from standards_typescript.rules.catalog import UNUSED_MEMBERS
 from standards_typescript.rules.drift import (
     CONFIG,
     TSCONFIG,
@@ -238,6 +240,9 @@ MEASURES: FrozenOrderedDict[
     "shell": typescript_shell.typescript_run,
     "shell-share": typescript_shell.typescript_share_run,
 })
+RELEASE_MEASURES: FrozenOrderedDict[
+    str, Callable[[str, Exceptions, Records], Outcome]
+] = FrozenOrderedDict({UNUSED_MEMBERS: unused_members.run})
 ENTRY = "entry"
 STRYKER_CONFIGS = FrozenList(
     f"{prefix}.{kind}.{extension}"
@@ -1459,7 +1464,8 @@ def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
         return typescript_entry.run(
             measures, manifests_at(root, manifest_paths(context)), lines
         )
-    return required(MEASURES, check)(measures, exceptions_at(root), lines)
+    judge = required(MEASURES | RELEASE_MEASURES, check)
+    return judge(measures, exceptions_at(root), lines)
 
 
 @stopping
@@ -1477,16 +1483,20 @@ def judged(check: str, context: Context, _: Sequence[str]) -> Verdict:
 
 def measure_units(context: Context) -> FrozenList[Unit]:
     candidate = sources(context)
+    tiers = FrozenOrderedDict[str, Tier]((
+        *((check, "commit") for check in (*MEASURES, ENTRY)),
+        *((check, "release") for check in RELEASE_MEASURES),
+    ))
     return FrozenList(
         Unit(
             check,
-            "commit",
+            tier,
             "project",
             partial(judged, check),
             tools=MEASURE_TOOLS,
             sources=candidate,
         )
-        for check in (*MEASURES, ENTRY)
+        for check, tier in tiers.items()
     )
 
 

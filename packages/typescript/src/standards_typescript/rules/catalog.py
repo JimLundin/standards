@@ -4,9 +4,11 @@ from checks.base.catalog import Family, Rule, catalog
 from checks.base.exceptions import SHELL, UNUSED
 
 API = "api"
+UNUSED_MEMBERS = "unused-members"
 
 OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
 OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+MEMBER = re.compile(rf"{UNUSED_MEMBERS}:[\w$]+\.\S+")
 TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
 
 
@@ -29,5 +31,13 @@ TYPESCRIPT_RULES = catalog(
             TYPESCRIPT_PURITY,
         ),
         Rule(UNUSED, "No code is unused outside tests."),
+        Family(
+            UNUSED_MEMBERS,
+            (
+                "A public class member, interface property or exported"
+                " object's property is used by code other than tests."
+            ),
+            MEMBER,
+        ),
     ),
 )
