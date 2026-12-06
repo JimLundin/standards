@@ -356,3 +356,21 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
         ),
         "Found 1 issues",
     )
+
+
+def test_a_workspace_s_entries_are_read_under_its_folder() -> None:
+    config: Mapping[str, JsonValue] = {
+        "ignoreFiles": 3,
+        "workspaces": {
+            "packages/web": {"entry": ["src/main.ts!", "src/gone.ts!"]}
+        },
+    }
+    assert knip.refusals(config, ("packages/web/src/main.ts",)) == (
+        knip.Refusal("ignoreFiles", "3", "sets", "remove it"),
+        knip.Refusal(
+            "workspaces.packages/web.entry",
+            "src/gone.ts!",
+            "names the unlisted file",
+            "name a file git lists, or remove it",
+        ),
+    )

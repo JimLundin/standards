@@ -8,11 +8,14 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
+lazy from checks.rules.repository import rust_shell
 
 from standards_typescript.gates import typescript as typescript_gate
 from standards_typescript.rules import knip as knip_rule
 from standards_typescript.rules import (
     reports,
+    tool_config,
+    typescript_api,
     typescript_entry,
     typescript_layers,
     typescript_measure,
@@ -22,8 +25,14 @@ from standards_typescript.rules import (
 from standards_typescript.rules import shell as typescript_shell
 from standards_typescript.rules import tool_output as typescript_output
 from standards_typescript.rules.reports import VitestReport
-from standards_typescript.rules.tool_config import OxlintRead, oxlint_wanted
+from standards_typescript.rules.tool_config import (
+    OxlintRead,
+    StrykerConfig,
+    StrykerFields,
+    oxlint_wanted,
+)
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
+from standards_typescript.rules.typescript_layers import Mapped
 from standards_typescript.rules.typescript_mutation import MutationRun
 from standards_typescript.rules.typescript_stale import (
     Audit,
@@ -59,6 +68,34 @@ def measures_known(text: str) -> Records:
     return known(typescript_measure.wanted(text))
 
 
+def layer_maps(
+    texts: Mapping[str, str],
+) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
+    return FrozenOrderedDict(
+        (path, decode_json(text, list[Mapped])) for path, text in texts.items()
+    )
+
+
+def stryker_config_of(
+    text: str | None, *, path: str = "stryker.config.json"
+) -> StrykerConfig:
+    return tool_config.stryker_config_of(
+        optional(decode_json, text, StrykerFields), path=path
+    )
+
+
+def mutation_exclusions(
+    exceptions: Exceptions, texts: Mapping[str, str], *, audit: bool
+) -> FrozenList[str]:
+    return tool_config.mutation_exclusions(
+        exceptions, layer_maps(texts), audit=audit
+    )
+
+
+def typescript_api_run(measures: str, exceptions: Exceptions) -> Outcome:
+    return typescript_api.run(measures, exceptions, measures_known(measures))
+
+
 def oxlint_read(setup: OxlintSetup, texts: Mapping[str, str]) -> OxlintRead:
     return OxlintRead(
         texts,
@@ -89,6 +126,12 @@ def vitest_report(text: str | None, root: str) -> FrozenList[Finding]:
 
 def records(text: str) -> FrozenList[Record]:
     return typescript_measure.records(text, measures_known(text))
+
+
+def typescript_records(
+    text: str,
+) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
+    return typescript_shell.typescript_records(text, measures_known(text))
 
 
 def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:

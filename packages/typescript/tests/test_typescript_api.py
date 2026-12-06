@@ -1,12 +1,12 @@
 import json
 lazy from collections.abc import Mapping
 
+from checks.base.values import required
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, excepted
-
-from checks.base.values import required
-from tests.texts import typescript_api_run
 lazy from checks.base.values import Outcome
+
+from tests.texts import typescript_api_run
 
 RECORDS = "measure.jsonl"
 ONLY_DATA = "; the core's API takes only data"

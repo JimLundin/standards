@@ -11,20 +11,8 @@ from standards_rust.rules.clippy import ClippyPayload
 from standards_rust.rules.rust_config import CargoConfig
 from standards_typescript.gates import typescript as typescript_gate
 from standards_typescript.rules import shell as typescript_shell
-from standards_typescript.rules import (
-    tool_config,
-    typescript_api,
-    typescript_measure,
-)
-from standards_typescript.rules.tool_config import (
-    OxlintRead,
-    StrykerConfig,
-    StrykerFields,
-    oxlint_wanted,
-)
-from standards_typescript.rules.typescript_layers import Mapped
+from standards_typescript.rules import typescript_measure
 lazy from standards_rust.rules.clippy import ClippyConfig
-lazy from standards_typescript.rules.tool_config import OxlintSetup
 
 from checks.base.package_json import PackageManifest
 from checks.base.values import required
@@ -61,34 +49,12 @@ def manifests(
     )
 
 
-def layer_maps(
-    texts: Mapping[str, str],
-) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
-    return FrozenOrderedDict(
-        (path, decode_json(text, list[Mapped])) for path, text in texts.items()
-    )
-
-
 def measures_known(text: str) -> Records:
     return known(typescript_measure.wanted(text))
 
 
 def decisions_known(text: str | None) -> Records:
     return known(cargo_shell.wanted(text))
-
-
-def oxlint_read(setup: OxlintSetup, texts: Mapping[str, str]) -> OxlintRead:
-    return OxlintRead(
-        texts,
-        manifests(
-            FrozenOrderedDict(
-                (path, text)
-                for path, text in texts.items()
-                if path.endswith("package.json")
-            )
-        ),
-        known(oxlint_wanted(setup, texts)),
-    )
 
 
 POLICIES = FrozenOrderedDict({
@@ -121,20 +87,10 @@ def workflows_run(
     )
 
 
-def typescript_api_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return typescript_api.run(measures, exceptions, measures_known(measures))
-
-
 def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
     return cargo_shell.Measured(
         metadata(metadata_text), measures, decisions_known(measures)
     )
-
-
-def typescript_records(
-    text: str,
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    return typescript_shell.typescript_records(text, measures_known(text))
 
 
 def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
@@ -146,22 +102,6 @@ def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
 def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
     return typescript_shell.typescript_share_run(
         measures, exceptions, measures_known(measures)
-    )
-
-
-def stryker_config_of(
-    text: str | None, *, path: str = "stryker.config.json"
-) -> StrykerConfig:
-    return tool_config.stryker_config_of(
-        optional(decode_json, text, StrykerFields), path=path
-    )
-
-
-def mutation_exclusions(
-    exceptions: Exceptions, texts: Mapping[str, str], *, audit: bool
-) -> FrozenList[str]:
-    return tool_config.mutation_exclusions(
-        exceptions, layer_maps(texts), audit=audit
     )
 
 

@@ -10,13 +10,8 @@ from standards_testkit.fixes import (
     assert_names_the_fix,
 )
 from standards_testkit.helpers import entry, lines, load
-from standards_typescript.rules.drift import TYPESCRIPT, oxlint_validate
-from standards_typescript.rules.typescript_config import (
-    OxlintConfig,
-    OxlintInspection,
-)
+from standards_typescript.rules.drift import TYPESCRIPT
 
-from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
 from checks.rules.repository.policy import (
     INLINE_TESTS,
@@ -726,42 +721,3 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
         {"exceptions.toml": entry(path, "comment"), path: "x = 1\n# note\n"},
     )
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
-
-
-EXTENDS = (
-    "oxlint.config.ts: oxlint.config.ts doesn't extend the standard's; fix:"
-)
-
-
-def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
-    outcome = oxlint_validate(
-        OxlintInspection(extends_standard=False), load(None)
-    )
-    assert outcome.status == 1
-    (line,) = outcome.lines
-    assert line.startswith(EXTENDS)
-
-
-def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
-    excepted = load(entry("oxlint.config.ts", "drift:extends"))
-    clean = Outcome(FrozenList(), 0)
-    assert (
-        oxlint_validate(OxlintInspection(extends_standard=False), excepted)
-        == clean
-    )
-    assert (
-        oxlint_validate(OxlintInspection(extends_standard=True), load(None))
-        == clean
-    )
-
-
-def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
-    None
-):
-    bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
-    inspection = OxlintInspection(extends_standard=True, standard=(bad,))
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
-    ):
-        _ = oxlint_validate(inspection, load(None))
