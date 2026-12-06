@@ -14,7 +14,7 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.schema import InvalidInputError, valid
+from checks.base.schema import InvalidInputError, Malformed, valid
 from checks.base.values import required
 from checks.plan import verification
 from checks.plan.arguments import (
@@ -32,7 +32,9 @@ from checks.plan.parts import (
     matrix_entry,
 )
 from checks.plan.parts import load as load_parts
+from checks.plan.results import RunResult, UnitResult
 from checks.plan.suites import SUITES
+from checks.plan.summary import Entry, summary
 from checks.plan.tools import due
 from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
@@ -258,6 +260,11 @@ def parser() -> ArgumentParser:
         help=f"TIER: run the gate of each part that {SUITES} declares",
     )
     _ = every.add_argument("tier", choices=("commit", "step", "release"))
+    summarised = commands.add_parser(
+        "summary",
+        help="[FILE]: summarise a gate run's JSON Lines, from stdin by default",
+    )
+    _ = summarised.add_argument("source", nargs="?", default="-")
     stale = commands.add_parser(
         "stale-caches",
         help="FAMILY: delete this ref's GitHub caches of a key family",
@@ -304,6 +311,23 @@ def stale_caches(family: str) -> int:
     output = sys.stderr if done.status else sys.stdout
     _ = output.write("".join(f"{line}\n" for line in done.lines))
     return done.status
+
+
+def entry(line: str) -> Entry | None:
+    decoded = (decode_json(line, schema) for schema in (UnitResult, RunResult))
+    return next((e for e in decoded if not isinstance(e, Malformed)), None)
+
+
+def summarise(source: str) -> int:
+    text = (
+        sys.stdin.read()
+        if source == "-"
+        else Path(source).read_text(encoding="utf-8")
+    )
+    outcome = summary(FrozenList(entry(line) for line in text.splitlines()))
+    output = sys.stderr if outcome.status else sys.stdout
+    _ = output.write("".join(f"{line}\n" for line in outcome.lines))
+    return outcome.status
 
 
 def read_parts() -> Parts | None:
@@ -361,6 +385,7 @@ class Commanded:
     commit: str = ""
     require_passes: str = ""
     output: str = ""
+    source: str = ""
 
 
 def checkout() -> tuple[str, str]:
@@ -403,6 +428,18 @@ def verify_tier(asked: Commanded) -> int:
     return verified(asked, output)
 
 
+def reported(commanded: Commanded) -> int:
+    match commanded.command:
+        case "parts":
+            return parts(commanded.output)
+        case "gate-all":
+            return gate_all(commanded.tier)
+        case "summary":
+            return summarise(commanded.source)
+        case _:
+            return verify_plan(commanded.status)
+
+
 def dispatched(commanded: Commanded) -> int:
     match commanded.command:
         case "push-passes":
@@ -411,12 +448,8 @@ def dispatched(commanded: Commanded) -> int:
             return verify_tier(commanded)
         case "stale-caches":
             return stale_caches(commanded.family)
-        case "parts":
-            return parts(commanded.output)
-        case "gate-all":
-            return gate_all(commanded.tier)
         case _:
-            return verify_plan(commanded.status)
+            return reported(commanded)
 
 
 def forwarded(commanded: Commanded, unknown: Sequence[str]) -> int | None:
