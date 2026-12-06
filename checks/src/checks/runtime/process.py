@@ -13,6 +13,16 @@ lazy from checks.plan.declaration import Command
 type ProcessResult = subprocess.CompletedProcess[str]
 
 
+class TimedOutError(Exception):
+    command: str
+    seconds: float
+
+    def __init__(self, command: str, seconds: float) -> None:
+        super().__init__(f"{command} timed out after {seconds:g}s")
+        self.command = command
+        self.seconds = seconds
+
+
 def inherited() -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(os.environ)
 
@@ -22,16 +32,22 @@ def run(
     cwd: str | None = None,
     stdin: str | None = None,
     env: Mapping[str, str] | None = None,
+    timeout: float | None = None,
 ) -> ProcessResult:
-    return subprocess.run(
-        arguments,
-        input=stdin,
-        capture_output=True,
-        text=True,
-        cwd=cwd,
-        env=env,
-        check=False,
-    )
+    try:
+        return subprocess.run(
+            arguments,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        program, *_ = arguments
+        raise TimedOutError(program, error.timeout) from error
 
 
 def output(
