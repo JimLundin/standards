@@ -10,7 +10,7 @@ lazy from checks.rules.repository import rust_shell
 lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
-from standards_python.rules import purity, slop
+from standards_python.rules import dependencies, purity, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import tool_config as python_tool_config
 from standards_python.rules import tool_output as python_output
@@ -84,11 +84,27 @@ def purity_run(
 def dependency_roots(
     text: str | None, members: Mapping[str, str]
 ) -> FrozenList[str]:
-    return purity.dependency_roots(pyproject(text), members)
+    return dependencies.dependency_roots(pyproject(text), members)
 
 
 def workspace_sourced(text: str | None) -> bool:
-    return purity.workspace_sourced(pyproject(text))
+    return dependencies.workspace_sourced(pyproject(text))
+
+
+def path_sources(text: str | None) -> FrozenList[tuple[str, str]]:
+    return dependencies.path_sources(pyproject(text))
+
+
+def workspace_names(text: str | None) -> FrozenList[str]:
+    return dependencies.workspace_names(pyproject(text))
+
+
+def use_of(text: str | None, name: str) -> dependencies.Use | None:
+    return dependencies.use_of(pyproject(text), name)
+
+
+def entry_points(text: str | None) -> FrozenList[tuple[str, str]]:
+    return dependencies.entry_points(pyproject(text))
 
 
 def core_modules(text: str | None) -> FrozenList[str]:

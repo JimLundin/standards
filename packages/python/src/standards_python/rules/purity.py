@@ -6,7 +6,7 @@ from checks.base.values import within
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.schema import Malformed
 
-from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
+from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import (
     Finding,
     Source,
@@ -112,7 +112,6 @@ EFFECT_TYPES = FrozenOrderedSet((
 ))
 PORT_BASES = FrozenOrderedSet(("ABC", "Protocol"))
 LAYER = re.compile(r"[\w.]+")
-DISTRIBUTION = re.compile(r"[-_.]+")
 AWAIT_IN_THE_SHELL = "make it a plain `def` and await in the shell"
 SHELL_EFFECT = "call it in the shell and pass its result into the core"
 ONLY_DATA = (
@@ -130,43 +129,6 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
         for container in contract.containers
         for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
-
-
-def distribution(name: str) -> str:
-    return DISTRIBUTION.sub("-", name).lower()
-
-
-def dependency_roots(
-    pyproject: Pyproject | Malformed | None, members: Mapping[str, str]
-) -> FrozenList[str]:
-    named = FrozenOrderedDict(
-        (distribution(name), path) for name, path in members.items()
-    )
-    return FrozenList(
-        root
-        for name, declared in load_pyproject(pyproject).tool.uv.sources.items()
-        for entry in (
-            (declared,) if isinstance(declared, UvSource) else declared
-        )
-        for root in source_root(entry, named.get(distribution(name)))
-    )
-
-
-def workspace_sourced(pyproject: Pyproject | Malformed | None) -> bool:
-    return any(
-        entry.workspace
-        for declared in load_pyproject(pyproject).tool.uv.sources.values()
-        for entry in (
-            (declared,) if isinstance(declared, UvSource) else declared
-        )
-    )
-
-
-def source_root(entry: UvSource, member: str | None) -> Iterator[str]:
-    if entry.path:
-        yield entry.path
-    elif entry.workspace and member is not None:
-        yield member
 
 
 def in_shell(path: str, cores: Sequence[str]) -> bool:

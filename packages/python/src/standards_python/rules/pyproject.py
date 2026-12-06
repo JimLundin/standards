@@ -90,10 +90,19 @@ class PythonTools(BaseModel, frozen=True):
 
 class Project(BaseModel, frozen=True):
     name: str = ""
+    dependencies: Sequence[str] = ()
+    entry_points: Mapping[str, Mapping[str, str]] = Field(
+        default=FrozenOrderedDict[str, Mapping[str, str]](),
+        alias="entry-points",
+    )
 
 
 class Pyproject(BaseModel, frozen=True):
     project: Project = Field(default_factory=Project)
+    dependency_groups: Mapping[str, Sequence[str | Mapping[str, str]]] = Field(
+        default=FrozenOrderedDict[str, Sequence[str | Mapping[str, str]]](),
+        alias="dependency-groups",
+    )
     tool: PythonTools = Field(default_factory=PythonTools)
 
 

@@ -7,9 +7,8 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from standards_python.rules.purity import distribution
 from standards_python.rules.python_source import source
-from tests.texts import core_modules, dependency_roots, workspace_sourced
+from tests.texts import core_modules
 from tests.texts import purity_run as run
 
 ONLY_DATA = (
@@ -404,37 +403,3 @@ def test_a_dependency_s_declared_core_is_trusted() -> None:
     assert outcome.lines[:-1] == (
         f"src/app/core/m.py:2:1: PUR001 {imports('lib.shell')}",
     )
-
-
-SOURCED = """
-[tool.uv.sources]
-near = { path = "../near" }
-Member_One = { workspace = true }
-absent = { workspace = true }
-split = [{ path = "../split-a" }, { path = "../split-b" }]
-remote = { git = "https://example.com/remote" }
-"""
-
-
-def test_dependency_roots_follow_path_and_workspace_sources() -> None:
-    members = FrozenOrderedDict({"member-one": "/ws/one", "other": "/ws/x"})
-    assert dependency_roots(SOURCED, members) == (
-        "../near",
-        "/ws/one",
-        "../split-a",
-        "../split-b",
-    )
-    assert dependency_roots(None, members) == ()
-
-
-def test_workspace_sourced() -> None:
-    assert workspace_sourced(SOURCED)
-    assert not workspace_sourced('[tool.uv.sources]\nx = { path = "x" }\n')
-    assert not workspace_sourced(None)
-    assert workspace_sourced(
-        '[tool.uv.sources]\nx = [{ path = "x" }, { workspace = true }]\n'
-    )
-
-
-def test_distribution_names_are_normalized() -> None:
-    assert distribution("Member_One.two--Three") == "member-one-two-three"

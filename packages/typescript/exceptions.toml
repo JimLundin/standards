@@ -49,28 +49,10 @@ names = [
 reason = "external-caller: the typed decoder reads these fields by their wire names from the Oxlint overrides the test validates"
 
 [[exception]]
-path = "src/standards_typescript/gates/typescript.py"
-rule = "unused"
-names = ["LANGUAGE", "TypeScriptShell.toolchain", "TypeScriptShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"
-
-[[exception]]
 path = "src/standards_typescript/rules/tool_lock.py"
 rule = "unused"
 names = ["LockedPackage.dependencies"]
 reason = "external-caller: the typed decoder reads dependencies by its key from the locked tools package"
-
-[[exception]]
-path = "src/standards_typescript/rules/knip.py"
-rule = "unused"
-names = ["KnipHint.identifier"]
-reason = "external-caller: the typed decoder reads identifier by its key from knip's JSON hints"
-
-[[exception]]
-path = "src/standards_typescript/rules/tool_output.py"
-rule = "unused"
-names = ["OxlintSpan.column"]
-reason = "external-caller: the typed decoder reads column by its key from oxlint's JSON spans"
 
 [[exception]]
 path = "pyproject.toml"

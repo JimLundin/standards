@@ -20,12 +20,6 @@ names = [
 reason = "external-caller: the typed decoder reads these fields by their TOML keys from Cargo, cargo-mutants and nextest config"
 
 [[exception]]
-path = "src/standards_rust/rules/rustdoc.py"
-rule = "unused"
-names = ["TraitReference.args"]
-reason = "external-caller: the typed decoder reads args by its wire name from rustdoc's JSON"
-
-[[exception]]
 path = "src/standards_rust/rules/cargo.py"
 rule = "slop:dataclass-count-explosion"
 reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
@@ -40,9 +34,3 @@ path = "src/standards_rust/rules/cargo.py"
 rule = "unused"
 names = ["closure"]
 reason = "external-caller: project tools outside this package import closure as their query of the resolved Cargo graph"
-
-[[exception]]
-path = "src/standards_rust/gates/rust.py"
-rule = "unused"
-names = ["LANGUAGE", "RustShell.generated", "RustShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"

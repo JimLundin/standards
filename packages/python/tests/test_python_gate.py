@@ -548,6 +548,64 @@ def test_unused_reports_what_vulture_found_on_its_side(root: Path) -> None:
     assert ran(given, "unused-tests") == Verdict("passed")
 
 
+def unused_name(message: str) -> str:
+    _, name, _ = message.split("'", 2)
+    return name
+
+
+def test_unused_counts_the_uses_of_the_packages_around_the_project(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sourced = '[tool.uv.sources]\napp = {{ path = "../app" }}\n{}'
+    write(
+        root,
+        {
+            "app/pyproject.toml": (
+                '[project]\nname = "app"\n'
+                '[project.entry-points.plugins]\nmain = "app.entry:LOADED"\n'
+            ),
+            "app/src/app/__init__.py": "",
+            "app/src/app/api.py": (
+                "def served() -> None: ...\n"
+                "def tested() -> None: ...\n"
+                "def only_tested() -> None: ...\n"
+            ),
+            "app/src/app/entry.py": "LOADED = 1\n",
+            "app/tests/test_api.py": (
+                "class Double:\n    def called(self) -> None: ...\n\n\n"
+                "def test_double() -> None:\n    assert Double()\n"
+            ),
+            "app/src/app/runner.py": "def run(x: object) -> None:\n    x.called()\n",
+            "user/pyproject.toml": sourced.format(
+                '[project]\nname = "user"\ndependencies = ["app>=1"]\n'
+            ),
+            "user/src/user/run.py": "from app.api import served\nserved()\n",
+            "user/tests/test_run.py": (
+                "from app.api import only_tested\nonly_tested()\n"
+            ),
+            "helper/pyproject.toml": sourced.format(
+                '[dependency-groups]\ndev = ["app", {include-group = "x"}]\n'
+            ),
+            "helper/tests/test_h.py": "from app.api import tested\ntested()\n",
+        },
+    )
+    project = root / "app"
+    monkeypatch.chdir(project)
+    given = Context(
+        str(project),
+        str(STANDARDS),
+        PINS,
+        worktree(str(project)),
+        str(root.parent / "logs"),
+    )
+    verdict = ran(given, "unused")
+    assert [unused_name(found.message) for found in verdict.findings] == [
+        "only_tested",
+        "run",
+    ]
+    assert ran(given, "unused-tests") == Verdict("passed")
+
+
 def uv_calls(project: Path) -> FrozenList[str]:
     return FrozenList(
         (project.parent / "uv-calls").read_text(encoding="utf-8").splitlines()

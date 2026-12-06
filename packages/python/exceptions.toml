@@ -6,7 +6,11 @@ reason = "pure-package: pydantic declares the frozen schemas that validate in-me
 [[exception]]
 path = "src/standards_python/rules/pyproject.py"
 rule = "unused"
-names = ["Basedpyright.typeCheckingMode", "Basedpyright.exclude", "Basedpyright.ignore"]
+names = [
+    "Basedpyright.typeCheckingMode",
+    "Basedpyright.exclude",
+    "Basedpyright.ignore",
+]
 reason = "external-caller: the typed decoder reads these Basedpyright settings by their TOML keys, for the drift check and the config written for Basedpyright"
 
 [[exception]]
@@ -18,11 +22,5 @@ reason = "external-caller: the typed decoder reads ruleId by its wire name from 
 [[exception]]
 path = "src/standards_python/rules/tool_output.py"
 rule = "unused"
-names = ["Location.row", "Diagnostic.severity"]
+names = ["Diagnostic.severity"]
 reason = "external-caller: the typed decoder reads these fields by their wire names from the JSON ruff and basedpyright print"
-
-[[exception]]
-path = "src/standards_python/gates/python.py"
-rule = "unused"
-names = ["LANGUAGE", "PythonShell.toolchain", "PythonShell.packages", "PythonShell.generated", "PythonShell.unready"]
-reason = "external-caller: the command line loads this language package by its standards.languages entry point in pyproject.toml, and the core's runner calls these methods of its Language protocol"

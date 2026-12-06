@@ -1,6 +1,7 @@
 import glob
 import hashlib
-from collections.abc import Callable, Mapping, Sequence
+import posixpath
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from checks.base.git_index import project_entries
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.sides import language_of, side_of
-from checks.base.values import Finding, Outcome, Verdict, required
+from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.shared import (
     NO_UVX,
     SCC,
@@ -53,6 +54,7 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.process import appended, captured, printed, removed, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context
@@ -62,6 +64,15 @@ lazy from checks.runtime.schemas import Kinds
 from standards_python.rules import immutability, purity, pyproject, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
+from standards_python.rules.dependencies import (
+    dependency_roots,
+    distribution,
+    entry_points,
+    path_sources,
+    use_of,
+    workspace_names,
+    workspace_sourced,
+)
 from standards_python.rules.drift import PYTHON, python_drift, python_wanted
 from standards_python.rules.mutmut import (
     MutmutJudgement,
@@ -79,6 +90,7 @@ from standards_python.rules.python_commands import (
     import_linter,
     release_arguments,
 )
+from standards_python.rules.python_source import source
 from standards_python.rules.slop import AST_GREP_RECORD, AstGrepRecord
 from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
@@ -97,6 +109,7 @@ from standards_python.rules.tool_output import (
     ruff_findings,
     type_findings,
 )
+lazy from standards_python.rules.dependencies import Use
 
 KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(AST_GREP_RECORD, AstGrepRecord),
@@ -596,11 +609,11 @@ def dependencies(root: str) -> FrozenList[Path]:
     own = pyproject_at(root)
     members = (
         workspace_members(root)
-        if purity.workspace_sourced(own)
+        if workspace_sourced(own)
         else FrozenOrderedDict[str, str]()
     )
     return FrozenList(
-        Path(root, found) for found in purity.dependency_roots(own, members)
+        Path(root, found) for found in dependency_roots(own, members)
     )
 
 
@@ -716,13 +729,168 @@ def scanned(
     )
 
 
-def vultured(side: Side, paths: Sequence[str], cwd: str) -> Outcome:
-    found = unused.findings(side, paths)
+def folder_of(taken: Snapshot) -> str:
+    return taken.prefix.rstrip("/") or "."
+
+
+def inside(folder: str, path: str) -> str | None:
+    if folder == ".":
+        return path
+    prefix = f"{folder}/"
+    return path.removeprefix(prefix) if path.startswith(prefix) else None
+
+
+def python_entries(
+    taken: Snapshot, folder: str, side: Side
+) -> FrozenList[Entry]:
+    return FrozenList(
+        entry
+        for entry in taken.worktree
+        if (inner := inside(folder, entry.path)) is not None
+        and language_of(inner) == "python"
+        and side_of(inner) == side
+    )
+
+
+def dependency_folders(context: Context, taken: Snapshot) -> FrozenList[str]:
+    root = Path(taken.root).resolve()
+    return FrozenList(
+        found.relative_to(root).as_posix() or "."
+        for dependency in dependencies(context.project)
+        if (found := dependency.resolve()).is_relative_to(root)
+    )
+
+
+def manifest_folder(path: str) -> str:
+    return posixpath.dirname(path) or "."
+
+
+def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
+    found = FrozenList(
+        manifest_folder(entry.path)
+        for entry in taken.worktree
+        if posixpath.basename(entry.path) == PYPROJECT
+    )
+    return FrozenList(other for other in found if other != folder)
+
+
+def reaches(
+    declared: Pyproject | None, dependent: str, folder: str, name: str
+) -> bool:
+    wanted = distribution(name)
+    return wanted in workspace_names(declared) or any(
+        found == wanted
+        and posixpath.normpath(posixpath.join(dependent, path)) == folder
+        for found, path in path_sources(declared)
+    )
+
+
+def dependent_use(
+    taken: Snapshot, dependent: str, folder: str, name: str
+) -> Use | None:
+    declared = pyproject_at(Path(taken.root, dependent).as_posix())
+    if isinstance(declared, Malformed):
+        return None
+    return (
+        use_of(declared, name)
+        if reaches(declared, dependent, folder, name)
+        else None
+    )
+
+
+def dependents(
+    taken: Snapshot, folder: str, name: str
+) -> Iterator[tuple[str, Use]]:
+    for dependent in manifest_folders(taken, folder):
+        if use := dependent_use(taken, dependent, folder, name):
+            yield dependent, use
+
+
+def called_side(use: Use) -> Side:
+    return "sources" if use == "runtime" else "tests"
+
+
+def own_callers(taken: Snapshot, side: Side) -> FrozenList[Entry]:
+    if side != "tests":
+        return FrozenList()
+    return python_entries(taken, folder_of(taken), "sources")
+
+
+def caller_entries(context: Context, side: Side) -> FrozenList[Entry]:
+    taken = context.snapshot
+    if taken is None:
+        return FrozenList()
+    folder = folder_of(taken)
+    name = load_pyproject(pyproject_at(context.project)).project.name
+    return FrozenList((
+        *own_callers(taken, side),
+        *(
+            entry
+            for found in dependency_folders(context, taken)
+            for entry in python_entries(taken, found, "sources")
+        ),
+        *(
+            entry
+            for found, use in dependents(taken, folder, name)
+            for entry in python_entries(taken, found, called_side(use))
+        ),
+    ))
+
+
+def callers(context: Context, side: Side) -> FrozenList[str]:
+    taken = context.snapshot
+    if taken is None:
+        return FrozenList()
+    return FrozenList(
+        posixpath.relpath(entry.path, folder_of(taken))
+        for entry in caller_entries(context, side)
+    )
+
+
+def loaded(root: str, paths: Sequence[str]) -> FrozenList[tuple[str, str]]:
+    declared = entry_points(pyproject_at(root))
+    return FrozenList(
+        (posix(path), attribute)
+        for path in paths
+        for module, attribute in declared
+        if source(posix(path)).module == module
+    )
+
+
+def unused_inputs(side: Side) -> Callable[[Context], str | None]:
+    def inputs(context: Context) -> str | None:
+        try:
+            found = caller_entries(context, side)
+        except InvalidInputError:
+            return None
+        manifests = FrozenList(
+            entry
+            for entry in (context.snapshot.worktree if context.snapshot else ())
+            if posixpath.basename(entry.path) == PYPROJECT
+        )
+        return digest((
+            fingerprint(indexed(project_entries(context.snapshot))),
+            fingerprint(indexed(found)),
+            fingerprint(indexed(manifests)),
+        ))
+
+    return inputs
+
+
+def vultured(side: Side, paths: Sequence[str], context: Context) -> Outcome:
+    cwd = context.project
+    reached = callers(context, side)
+    entered = loaded(cwd, paths)
+    found = unused.findings(side, paths, reached, entered)
     if found is None:
         return Outcome(status=1)
     excepted = exceptions_at(cwd)
     paired = pairs_tests(side, excepted.entries, paths)
-    other = unused.findings("tests", paths) if paired else None
+    other = (
+        unused.findings("tests", paths, callers(context, "tests"), entered)
+        if paired
+        else None
+    )
     report = "".join(f"{line}\n" for line in found)
     swept = Swept(side, FrozenList(paths), report, other)
     sources = texts(cwd, vulture_paths(paths, excepted))
@@ -737,7 +905,7 @@ def swept(
     _: Sequence[str],
 ) -> Verdict:
     try:
-        outcome = vultured(side, files, context.project)
+        outcome = vultured(side, files, context)
     except InvalidInputError as error:
         return undecoded(context, check, error)
     return told(context, check, outcome)
@@ -751,6 +919,7 @@ def unused_unit(check: str, side: Side, files: Sequence[str]) -> Unit:
         partial(swept, check, side, files),
         tools=FrozenList(("VULTURE",)),
         side=side,
+        inputs=unused_inputs(side),
     )
 
 

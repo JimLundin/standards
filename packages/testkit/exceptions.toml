@@ -1,4 +1,0 @@
-[[exception]]
-path = "src/standards_testkit/*.py"
-rule = "unused"
-reason = "external-caller: the tests of checks and of standards-python import these helpers; the testkit has no callers of its own"
