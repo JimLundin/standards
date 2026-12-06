@@ -348,8 +348,10 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     write(
         root,
         {
-            "README.md": "[a](other.md#title) [b](other.md#nope) [c](gone.md)\n",
-            "other.md": "# Title\n",
+            "README.md": (
+                "[a](docs/other.md#title) [b](docs/other.md#nope) [c](gone.md)\n"
+            ),
+            "docs/other.md": "# Title\n",
         },
     )
     given = context(root)
@@ -363,7 +365,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     assert tool(given, unit) == NOTHING_ADDED
     assert ran(unit, given) == Verdict("failed")
     assert log(given, "doc-links").splitlines() == [
-        "README.md: other.md#nope; fix: use an existing heading anchor",
+        "README.md: docs/other.md#nope; fix: use an existing heading anchor",
         "README.md: gone.md; fix: link to an existing project path",
         "Found 2 issues",
     ]
@@ -394,6 +396,82 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
     write(root, {"README.md": "changed\n"})
     assert tool(context(root / "part"), unit) != key
     assert tool(context(root / "part"), docs("glossary", given)) != key
+
+
+def test_doc_links_reports_markdown_outside_the_declared_places(
+    root: Path,
+) -> None:
+    write(
+        root,
+        {
+            "README.md": "Root.\n",
+            "NOTES.md": "Left behind.\n",
+            "docs/guide.md": "Guide.\n",
+            "part/README.md": "Part.\n",
+            "part/SUMMARY.md": "Left behind.\n",
+            "other/README.md": "Not a part.\n",
+            "checks.toml": '[[part]]\nlanguage = "python"\npath = "part"\n',
+        },
+    )
+    given = context(root)
+    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    fix = "fix: move it into `docs/` or an allowed root file, or delete it"
+    assert log(given, "doc-links").splitlines() == [
+        f"NOTES.md: Markdown outside `docs/` and the root files; {fix}",
+        f"other/README.md: Markdown outside `docs/` and the root files; {fix}",
+        f"part/SUMMARY.md: Markdown outside `docs/` and the root files; {fix}",
+        "Found 3 issues",
+    ]
+
+
+def test_doc_links_reads_the_places_from_the_docs_table(root: Path) -> None:
+    write(
+        root,
+        {
+            "README.md": "Root.\n",
+            "NOTES.md": "Kept.\n",
+            "GLOSSARY.md": "Not listed.\n",
+            "guide/intro.md": "Intro.\n",
+            "docs/old.md": "No longer the folder.\n",
+            "checks.toml": '[docs]\nfolder = "guide"\nfiles = ["NOTES.md"]\n',
+        },
+    )
+    given = context(root)
+    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    fix = "fix: move it into `guide/` or an allowed root file, or delete it"
+    assert log(given, "doc-links").splitlines() == [
+        f"GLOSSARY.md: Markdown outside `guide/` and the root files; {fix}",
+        f"docs/old.md: Markdown outside `guide/` and the root files; {fix}",
+        "Found 2 issues",
+    ]
+
+
+def test_doc_links_reports_a_malformed_docs_table(root: Path) -> None:
+    write(
+        root,
+        {
+            "README.md": "Root.\n",
+            "checks.toml": '[docs]\nfolder = "../up"\nfiles = "README.md"\nextra = 1\n',
+        },
+    )
+    given = context(root)
+    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    assert log(given, "doc-links").splitlines() == [
+        (
+            "checks.toml: [docs] has unknown keys: extra; fix: remove them,"
+            " keeping `folder` and `files`"
+        ),
+        (
+            "checks.toml: [docs] `folder` is not a relative folder; fix: name"
+            ' one folder from the root, such as `folder = "docs"`'
+        ),
+        (
+            "checks.toml: [docs] `files` must be a list of relative paths;"
+            " fix: list Markdown files from the root, such as"
+            ' `files = ["README.md"]`'
+        ),
+        "Found 3 issues",
+    ]
 
 
 def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:

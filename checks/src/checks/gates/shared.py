@@ -37,7 +37,7 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.docs import doc_links, glossary
+from checks.rules.docs import doc_links, glossary, placement
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import (
     part_coverage,
@@ -354,10 +354,26 @@ def links_key(context: Context) -> str | None:
     return f"{taken.prefix}:{sha256(records(taken.worktree))}"
 
 
+def misplaced(root: str, scope: Scope) -> FrozenList[str]:
+    declared = read(root, SUITES)
+    placed = placement.load(
+        optional(decode_toml, declared, placement.DocsDocument)
+    )
+    parts = load_parts(
+        optional(decode_toml, declared, PartDocument), FrozenList(LANGUAGES)
+    )
+    return placed.problems or placement.misplaced(
+        scope, placed.placement, FrozenList(part.path for part in parts.entries)
+    )
+
+
 def linked(root: str, scope: Scope) -> Outcome:
     sources = texts(root, scope.sources)
-    return doc_links.run(
-        scope, sources | texts(root, doc_links.targets(scope, sources))
+    return summarized(
+        misplaced(root, scope)
+        + doc_links.findings(
+            scope, sources | texts(root, doc_links.targets(scope, sources))
+        )
     )
 
 

@@ -285,6 +285,10 @@ def span_findings(
 
 
 def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
+    return summarized(findings(scope, texts))
+
+
+def findings(scope: Scope, texts: Mapping[str, str]) -> FrozenList[str]:
     links = scope.links(texts)
     paths = scope.files | FrozenOrderedSet(
         str(parent)
@@ -295,15 +299,12 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
         (target, anchors(text(texts, target)))
         for target in targets(scope, texts)
     )
-    return summarized(
-        FrozenList(
-            issue
-            for source, link in links
-            if (
-                issue := finding(
-                    source.removeprefix(scope.prefix), link, paths, headings
-                )
+    return FrozenList(
+        issue
+        for source, link in links
+        if (
+            issue := finding(
+                source.removeprefix(scope.prefix), link, paths, headings
             )
         )
-        + span_findings(scope, texts, paths)
-    )
+    ) + span_findings(scope, texts, paths)
