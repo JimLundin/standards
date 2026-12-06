@@ -18,7 +18,7 @@ Code is written for the next person to read it, not for the one writing it. When
 A function can be understood from its own text and the types it names. Its size, its nesting and the number of its arguments are limited so that it stays that way.
 
 - Python: `STR002`, cognitive complexity, beside ruff's `C901` and `PLR0913`.
-- Rust: clippy's `too_many_arguments`, `too_many_lines` and `cognitive_complexity`, at clippy's defaults.
+- Rust: clippy's `too_many_arguments`, `too_many_lines` and `cognitive_complexity`, at clippy's defaults. #326 adopted subset's limits of depth 3, 40 lines and 4 parameters, which #328 sets.
 - TypeScript: oxlint's `max-params`, `max-depth` and `max-lines-per-function`.
 
 ## 3. One form per job
@@ -96,14 +96,14 @@ Each cell is the language's rules for the principle. A rule of the other modules
 | Principle | Python | Rust | TypeScript |
 |---|---|---|---|
 | 1. Reader first | `comment`, `PT009` | `comment`, `manual_assert_eq`, `assert-comparison` | `comment`, `vitest/prefer-equality-matcher` |
-| 2. Fits in your head | `STR002`, `C901`, `PLR0913`, `PLR0915` | clippy at its defaults; subset's depth 3, 40 lines and 4 parameters are open (#326) | `max-params`, `max-depth`, `max-lines-per-function` |
-| 3. One form per job | ruff `ALL`, `IMM006` | rustfmt, clippy `style` and `pedantic`; subset's list of allowed syntax is open (#326, #327) | oxfmt, `standards/no-plain-class` |
-| 4. Nothing decoded | `banned-api`, `FBT`, `record-format`; `python/states-are-variants` and the rest of housestyle's rules against dynamism are adopted and wait for #324 | `disallowed_types`, `disallowed_methods`, `fn_params_excessive_bools`; subset's ban on `bool` in our own types is open (#326) | `standards/no-untyped-json` |
-| 5. A name means one thing | `PLW2901`, ruff's `A` rules, `glossary` | `shadow_reuse`, `shadow_same`, `glossary`; subset's ban on all shadowing is open (#326) | `glossary`; no binding rule yet (#330) |
-| 6. One purpose per item | import-linter layers, `STR001` | `layer`, `shell` | `layer`, `shell` |
-| 7. Effects only in the shell | `PUR001`–`PUR003`, `banned-api`, `shell` | `#![no_std]`, `api`, `box`, `print_stdout`, `shell` | `no-restricted-globals`, `purity:<module>`, `api`, `shell` |
-| 8. Data is immutable and ordered | `IMM001`–`IMM007` | `disallowed_types`; subset's ban on `mut` bindings is open (#326) | `standards/readonly-members`, `standards/readonly-types`, `standards/no-module-state` |
-| 9. Failure is a value | none yet; `python/core-no-raise` and `python/handle-results` are adopted and wait for #323 and #324 | `unwrap_used`, `expect_used`, `panic` | `standards/no-throw`, `standards/no-try` |
+| 2. Fits in your head | `STR002`, `C901`, `PLR0913`, `PLR0915` | clippy at its defaults; `excessive_nesting` at 3, `too_many_arguments` at 4 and `rust/fn-lines` are adopted and wait for #328 | `max-params`, `max-depth`, `max-lines-per-function` |
+| 3. One form per job | ruff `ALL`, `IMM006` | rustfmt, clippy `style` and `pedantic`; `rust/construct`, the default deny over subset's syntax, and subset's rules on guards, patterns and closures are adopted and wait for #327 and #328 | oxfmt, `standards/no-plain-class` |
+| 4. Nothing decoded | `banned-api`, `FBT`, `record-format`; `python/states-are-variants` and the rest of housestyle's rules against dynamism are adopted and wait for #324 | `disallowed_types`, `disallowed_methods`, `fn_params_excessive_bools`; `rust/bool-position`, `rust/tuple-ours`, `wildcard_enum_match_arm` and subset's serde rules are adopted and wait for #328 | `standards/no-untyped-json` |
+| 5. A name means one thing | `PLW2901`, ruff's `A` rules, `glossary` | `shadow_reuse`, `shadow_same`, `glossary`; `shadow_unrelated` and `rust/predicate-name` are adopted and wait for #328 | `glossary`; no binding rule yet (#330) |
+| 6. One purpose per item | import-linter layers, `STR001` | `layer`, `shell`; `rust/vis-crate`, `unreachable_pub` and `rust/name-words` are adopted and wait for #328 | `layer`, `shell` |
+| 7. Effects only in the shell | `PUR001`–`PUR003`, `banned-api`, `shell` | `#![no_std]`, `api`, `box`, `print_stdout`, `shell`; `rust/env`, `rust/stream-effects` and subset's actor-loop rules are adopted and wait for #328 | `no-restricted-globals`, `purity:<module>`, `api`, `shell` |
+| 8. Data is immutable and ordered | `IMM001`–`IMM007` | `disallowed_types`; `rust/let-mut`, `rust/assign-field`, `rust/state-clone` and the tokio and parking_lot locks are adopted and wait for #328 | `standards/readonly-members`, `standards/readonly-types`, `standards/no-module-state` |
+| 9. Failure is a value | none yet; `python/core-no-raise` and `python/handle-results` are adopted and wait for #323 and #324 | `unwrap_used`, `expect_used`, `panic`; `unused_result_ok`, `rust/drop-discard` and the `split_at` methods are adopted and wait for #328 | `standards/no-throw`, `standards/no-try` |
 | 10. Rules are mechanical | `exceptions` | `exceptions`, `allow_attributes` | `exceptions` |
 
-#321 settled Python's rules: its outcome table names the principle that each adopted housestyle rule serves, and #324 adds each one to these cells as it ports the rule. #330 closes TypeScript's gaps once #326 has settled Rust's.
+#321 and #326 settled Python's and Rust's rules: their outcome tables name the principle that each adopted housestyle or subset rule serves, and #324 and #328 add each one to these cells as they port the rule. #330 closes TypeScript's gaps.
