@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.schema import JsonValue, Malformed, valid
-from checks.base.stale import stale_issues
+from checks.base.stale import stale_finding, stale_issues
 from checks.base.values import Finding, Outcome, matches, posix, summarized
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
@@ -252,5 +252,5 @@ def mutation_run(
                 *(f"{issue.path}: {issue.message}" for issue in issues),
             ))
         ),
-        findings=reported,
+        findings=FrozenList((*reported, *map(stale_finding, issues))),
     )

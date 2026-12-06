@@ -321,3 +321,16 @@ def test_only_a_finished_analysis_has_findings() -> None:
     assert analysis_findings(Verdict("failed")) is None
     assert analysis_findings(Verdict("passed")) == ()
     assert analysis_findings(Verdict("failed", findings=found)) == found
+
+
+def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:
+    survivor = Finding("cargo-mutants:missed", "x", "crates/proto/src/lib.rs")
+    assert attributed("mutation", "1", evidence(findings=(survivor,))) == (
+        "client",
+        "home",
+        "app",
+    )
+    outside = Finding("cargo-mutants:missed", "x", "../elsewhere.rs")
+    assert not attributed("mutation", "1", evidence(findings=(outside,)))
+    assert not attributed("mutation", "1", evidence(findings=(survivor, STALE)))
+    assert not attributed("mutation", "1", evidence())

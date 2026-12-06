@@ -1197,7 +1197,10 @@ def mutation_outcome(
 
 @stopping
 def mutants_run(
-    context: Context, options: Sequence[str], excluded: Sequence[str]
+    context: Context,
+    options: Sequence[str],
+    excluded: Sequence[str],
+    selected: Sequence[str],
 ) -> Verdict:
     log = log_of(context, "mutation")
     output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
@@ -1238,22 +1241,25 @@ def mutants_run(
         FAILED,
     )
     ensured(FAILED, condition=(report / "mutants.json").is_file())
-    return ruled(
+    checked = ruled(
         context,
         "mutation",
         partial(mutation_outcome, context, report, eligible, excluded),
     )
+    return outcome_of(context, "mutation", checked, selected, completed=True)
 
 
 @stopping
-def mutated(context: Context, _: Sequence[str]) -> Verdict:
+def mutated(context: Context, selected: Sequence[str]) -> Verdict:
     installed(context, MUTANTS, TESTER)
     excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
     except InvalidInputError as error:
         return undecoded(context, "mutation", error)
-    return mutants_run(context, mutants_flags(options, excluded), excluded)
+    return mutants_run(
+        context, mutants_flags(options, excluded, selected), excluded, selected
+    )
 
 
 @stopping
@@ -1274,7 +1280,7 @@ def releases(context: Context) -> FrozenList[Unit]:
         Unit(
             "mutation",
             "release",
-            "project",
+            "packages",
             mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
         ),

@@ -22,6 +22,7 @@ from standards_rust.gates.rust import (
     LANGUAGE,
     NO_CARGO,
     declared,
+    described,
     lints,
 )
 from standards_rust.rules.rust_layers import UNLISTED
@@ -306,7 +307,9 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         "shell-share": "project",
         "test": "packages",
         "test-release": "packages",
-        **dict.fromkeys(ORDER[14:], "project"),
+        "doctest": "project",
+        "mutation": "packages",
+        **dict.fromkeys(ORDER[16:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
@@ -1521,3 +1524,19 @@ def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
     assert exceptions.status == ("passed" if guarded else "failed")
     if guarded:
         assert ran(given, "lint", ("fixture",)) == Verdict("passed")
+
+
+def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = context(release)
+    _ = shell_files(given).write_text("[]", encoding="utf-8")
+    _ = described(given)
+    monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
+    monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
+    monkeypatch.setenv("MUTANTS_STATUS", "2")
+    verdict = ran(given, "mutation", ("core", "app"))
+    assert (verdict.status, verdict.passed) == ("failed", ("core",))
+    options, _ = mutants_call(release)
+    assert " --package core --package app " in f"{options} "
+    assert unit(given, "mutation").scope == "packages"
