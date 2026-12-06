@@ -3,6 +3,8 @@ import re
 from checks.base.catalog import Family, Rule, catalog
 from checks.base.exceptions import FLAKY, SHELL
 
+from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
+
 API = "api"
 BOX = "box"
 
@@ -17,6 +19,10 @@ RUST_RULES = catalog(
         ),
         Rule(FLAKY, "A test passes on its first run."),
         Rule(BOX, "A core library holds no `Box`, `Rc` or `Arc`."),
+        Rule(
+            ASSERT_COMPARISON,
+            "An inequality assertion is `assert_ne!`, which shows both values.",
+        ),
         Family(
             "attribute",
             "An `#[expect]` of a rustc or clippy lint carries an exception.",
