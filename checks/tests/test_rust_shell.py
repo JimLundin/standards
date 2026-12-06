@@ -19,11 +19,14 @@ from standards_testkit.helpers import decode_json, entry, load
 from standards_typescript.rules.shell import TYPESCRIPT_MEASURE
 
 from checks.base.schema import InvalidInputError
+from checks.base.values import Finding as Reported
 from checks.rules.repository.rust_shell import (
     Failure,
     Function,
     Role,
     functions,
+    manifest_run,
+    manifest_share_run,
 )
 from tests.texts import (
     exclusions,
@@ -632,3 +635,42 @@ def test_shell_findings_name_their_rule() -> None:
     ))
     shared_found = share_run(measured_of(METADATA, over), load(None)).findings
     assert tuple(finding.rule for finding in shared_found) == ("shell-share",)
+
+
+def at(path: str, decisions: int, *, in_shell: bool = True) -> Function:
+    return Function(path, 1, "f", decisions, in_shell, Role.SHELL_FUNCTION)
+
+
+def test_a_manifest_run_names_its_findings_and_stale_file_exceptions() -> None:
+    excepted = load(
+        entry("src/live.rs", "shell")
+        + entry("src/gone.rs", "shell")
+        + entry("src/other.rs", "api")
+        + entry("Cargo.toml", "shell")
+    )
+    items = (at("src/live.rs", 3), at("src/hot.rs", 3), at("src/gone.rs", 1))
+    hot, stale = manifest_run(items, excepted, "Cargo.toml").findings
+    assert hot == Reported(
+        "shell",
+        f"the shell function `f` makes 3 decisions (limit 2){MOVE}",
+        "src/hot.rs",
+        1,
+    )
+    assert stale == Reported(
+        "stale-exception",
+        "(src/gone.rs, shell) matches no finding; fix: remove the entry",
+        "exceptions.toml",
+    )
+
+
+def test_a_manifest_share_run_reports_only_its_manifest_exception_stale() -> (
+    None
+):
+    excepted = load(
+        entry("src/gone.rs", "shell") + entry("Cargo.toml", "shell")
+    )
+    items = (at("src/gone.rs", 1), at("src/lib.rs", 30, in_shell=False))
+    result = manifest_share_run(items, excepted, "Cargo.toml")
+    assert tuple(found.message for found in result.findings) == (
+        "(Cargo.toml, shell) matches no finding; fix: remove the entry",
+    )

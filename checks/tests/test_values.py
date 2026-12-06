@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import (
     Outcome,
@@ -11,6 +11,7 @@ from checks.base.values import (
     matches,
     normalized,
     posix,
+    reach,
     relative,
     required,
     stamped_status,
@@ -126,3 +127,10 @@ def test_a_required_key_gives_its_value_even_when_the_value_is_none() -> None:
     with pytest.raises(KeyError) as missing:
         _ = required({"a": 1}, "b")
     assert missing.value.args == ("b",)
+
+
+def test_reach_follows_edges_and_stops_at_names_without_any() -> None:
+    edges = {"a": ("b",), "b": ("c", "a")}
+    reached = reach(FrozenOrderedSet(("a",)), edges)
+    assert reached == FrozenOrderedSet(("a", "b", "c"))
+    assert reach(FrozenOrderedSet(("z",)), edges) == FrozenOrderedSet(("z",))

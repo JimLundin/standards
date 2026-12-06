@@ -412,3 +412,4 @@ def test_a_structure_finding_is_keyed_by_its_scope() -> None:
     assert python_finding_key("STR001", "C.f") == StructureKey("STR001", "C.f")
     assert python_finding_key("slop", "rule") == SlopKey("rule")
     assert python_finding_key("E501", "") == "E501"
+    assert python_finding_key("PUR001", "f") == "PUR001:f"
