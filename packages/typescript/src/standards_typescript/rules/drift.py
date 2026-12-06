@@ -24,6 +24,7 @@ from checks.rules.repository.drift import (
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 from standards_typescript.rules.knip import config_of, config_wanted, refusals
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
@@ -410,6 +411,7 @@ TYPESCRIPT = Configuration(
         STRYKER_STANDARD,
         f"{CONFIG}/vitest.config.ts",
     )),
+    TYPESCRIPT_RULES,
 )
 
 

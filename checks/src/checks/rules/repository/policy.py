@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.catalog import validate
 from checks.base.comments import is_source
 from checks.base.exceptions import (
     COMMENT,
@@ -16,7 +17,6 @@ from checks.base.exceptions import (
     slop_definitions,
     slop_rule_files,
     slop_wanted,
-    validate,
 )
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, stale_issues
@@ -231,7 +231,13 @@ def run(
         if issue.rule
     )
     issues = (
-        *validate(language, exceptions, policy.files, attributes, slop),
+        *validate(
+            policy.configuration.rules,
+            exceptions,
+            policy.files,
+            attributes,
+            slop,
+        ),
         *stale_drift(exceptions, found),
         *suppressions(language, parsed, exceptions),
         *(

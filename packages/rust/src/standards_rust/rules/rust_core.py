@@ -3,11 +3,11 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
-from checks.base.exceptions import BOX, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_issues
 from checks.base.values import Outcome, normalized, text
 from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
@@ -20,6 +20,7 @@ from standards_rust.rules.cargo import (
     library_of,
     relative,
 )
+from standards_rust.rules.catalog import BOX
 from standards_rust.rules.clippy import KEEP_PLAIN, POINTERS
 from standards_rust.rules.rust_api import Finding
 

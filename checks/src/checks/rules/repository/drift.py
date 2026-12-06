@@ -9,6 +9,7 @@ from checks.base.schema import Malformed, Records, Schema, decoded
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
+    from checks.base.catalog import Catalog
     from checks.base.sides import Language
 
 
@@ -26,6 +27,7 @@ class Configuration:
     language: Language
     project: FrozenList[str]
     standards: FrozenList[str]
+    rules: Catalog
 
 
 def recorded[T](

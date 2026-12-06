@@ -1,11 +1,15 @@
 import pytest
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_python.rules.catalog import PYTHON_RULES
+from standards_rust.rules.catalog import RUST_RULES
 from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
 )
 from standards_testkit.helpers import entry, load
+from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 
+from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
     ExceptionDocument,
     ExceptionEntry,
@@ -14,14 +18,20 @@ from checks.base.exceptions import (
     PythonExceptionKey,
     SlopKey,
     StructureKey,
-    kind,
     python_finding_key,
     read_python_key,
-    validate,
 )
 from checks.base.exceptions import parse_entry as parse_fields
 from checks.base.schema import TomlValue, valid
+from checks.base.values import required
 from checks.runtime.decoder import validate as validate_payload
+
+CATALOGS = FrozenOrderedDict({
+    "python": PYTHON_RULES,
+    "rust": RUST_RULES,
+    "typescript": TYPESCRIPT_RULES,
+    "go": catalog("go", ()),
+})
 
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
@@ -229,7 +239,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         + entry("src/lib.rs", "clippy::a")
     )
     issues = validate(
-        "rust",
+        RUST_RULES,
         exceptions,
         ("src/lib.rs",),
         FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
@@ -319,7 +329,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert kind(language, rule) == expected
+    assert required(CATALOGS, language).kind(rule) == expected
 
 
 def test_python_rules_validate_against_their_definitions() -> None:
@@ -332,7 +342,7 @@ def test_python_rules_validate_against_their_definitions() -> None:
     )
     exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
     defined = (SlopKey("for-range-len"),)
-    issues = validate("python", exceptions, ("src/a.py",), (), defined)
+    issues = validate(PYTHON_RULES, exceptions, ("src/a.py",), (), defined)
     assert issues == (
         Issue(
             "exceptions.toml (src/a.py, slop:no-such-rule)",
@@ -388,7 +398,7 @@ def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
 
 def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
     exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
-    issues = validate("python", exceptions, ("src/a.py", "src/b.ts"), ())
+    issues = validate(PYTHON_RULES, exceptions, ("src/a.py", "src/b.ts"), ())
     assert issues == (
         Issue(
             "exceptions.toml (src/*, unused)",
@@ -413,3 +423,26 @@ def test_a_structure_finding_is_keyed_by_its_scope() -> None:
     assert python_finding_key("slop", "rule") == SlopKey("rule")
     assert python_finding_key("E501", "") == "E501"
     assert python_finding_key("PUR001", "f") == "PUR001:f"
+
+
+def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
+    rules = catalog(
+        "rust",
+        (Rule("api", "A public API takes only data.", exceptable=False),),
+    )
+    exceptions = load(entry("src/a.rs", "api") + entry("src/a.rs", "mode"))
+    issues = validate(rules, exceptions, ("src/a.rs",), ())
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/a.rs, api)",
+            (
+                "names a rule no exception can cover; fix: change the code to"
+                " pass the rule, and remove the entry"
+            ),
+        ),
+    )
+
+
+def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
+    assert TYPESCRIPT_RULES.exceptable("lint/eslint/no-bitwise")
+    assert not TYPESCRIPT_RULES.exceptable("no-such-rule")

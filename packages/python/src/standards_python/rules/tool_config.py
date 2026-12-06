@@ -3,13 +3,14 @@ from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Sequence
 
-from checks.base.exceptions import ExceptionEntry, Exceptions, kind
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
+from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import concluded, stale_found
 
@@ -25,7 +26,7 @@ def ruff_config(entries: Sequence[ExceptionEntry]) -> str:
         (glob, TEST_IGNORES) for glob in tests_of("python")
     )
     for entry in entries:
-        if kind("python", entry.rule) == "ruff":
+        if PYTHON_RULES.kind(entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
             rules |= {entry.path: FrozenList((*known, entry.rule))}
     pairs = ", ".join(
@@ -67,7 +68,7 @@ def ruff_stale(
     selectors = FrozenOrderedSet(
         entry.rule
         for entry in exceptions.entries
-        if kind("python", entry.rule) == "ruff"
+        if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
         ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
