@@ -1,16 +1,46 @@
 import json
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList
-from standards_rust.gates.rust import read_metadata
-from standards_rust.rules.attribution import Evidence, analysis_findings, passed
-
 from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
-from tests.test_units import METADATA, ROOT
+from ordered.types import FrozenList
+
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from tests.texts import cargo_known
 
+ROOT = "/work"
+
+
+def member(
+    name: str, *dependencies: str, source: str = ""
+) -> Mapping[str, object]:
+    return {
+        "name": name,
+        "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
+        "targets": [{"src_path": f"{ROOT}/{source}", "kind": ["bin"]}]
+        if source
+        else [],
+        "dependencies": [
+            {"name": "serde", "path": None},
+            *(
+                {"name": dependency, "path": f"{ROOT}/crates/{dependency}"}
+                for dependency in dependencies
+            ),
+        ],
+    }
+
+
+METADATA = json.dumps({
+    "workspace_root": ROOT,
+    "packages": [
+        member("proto"),
+        member("client", "proto"),
+        member("home"),
+        member("app", "client", source="web/rust-target.inc"),
+    ],
+})
 SELECTED = ("proto", "client", "home", "app")
 STALE = Finding(
     "stale-exception", "(x, box) matches no finding", "exceptions.toml"

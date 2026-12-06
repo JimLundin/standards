@@ -6,11 +6,7 @@ from standards_python.gates import python as python_gate
 from standards_rust.gates import rust as rust_gate
 from standards_rust.rules import clippy, rust_config
 from standards_rust.rules import shell as cargo_shell
-from standards_rust.rules.cargo import (
-    CargoMetadata,
-    MetadataPayload,
-    cargo_wanted,
-)
+from standards_rust.rules.cargo import MetadataPayload
 from standards_rust.rules.clippy import ClippyPayload
 from standards_rust.rules.rust_config import CargoConfig
 from standards_typescript.gates import typescript as typescript_gate
@@ -31,7 +27,6 @@ lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_typescript.rules.tool_config import OxlintSetup
 
 from checks.base.package_json import PackageManifest
-from checks.base.schema import valid
 from checks.base.values import required
 from checks.gates.shared import standard_run, standard_wanted
 from checks.rules.repository import rust_shell, workflows
@@ -72,10 +67,6 @@ def layer_maps(
     return FrozenOrderedDict(
         (path, decode_json(text, list[Mapped])) for path, text in texts.items()
     )
-
-
-def cargo_known(text: str) -> Records:
-    return staged(partial(cargo_wanted, text))
 
 
 def measures_known(text: str) -> Records:
@@ -138,21 +129,6 @@ def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
     return cargo_shell.Measured(
         metadata(metadata_text), measures, decisions_known(measures)
     )
-
-
-def shell_measured(
-    line: str, roots: Mapping[str, bool], root: str
-) -> rust_shell.Function | rust_shell.Failure:
-    return cargo_shell.measured(
-        valid(decode_json(line, cargo_shell.DecisionRecord)), roots, root
-    )
-
-
-def shell_records(
-    lines: Sequence[str], found: CargoMetadata
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
-    text = "\n".join(lines)
-    return cargo_shell.records(text, found, decisions_known(text))
 
 
 def typescript_records(
