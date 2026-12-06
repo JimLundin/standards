@@ -50,9 +50,7 @@ def relative(path: object) -> bool:
     return (
         isinstance(path, str)
         and bool(path)
-        and path != "."
         and not path.startswith("/")
-        and "\\" not in path
         and normalized(path) == path
         and ".." not in path.split("/")
     )

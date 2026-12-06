@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from functools import reduce
-from itertools import accumulate, pairwise
+from itertools import pairwise
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from unicodedata import category
@@ -213,12 +213,13 @@ def line_breaks(token: Token) -> int:
 
 
 def inline_spans(inline: Token) -> Iterator[Span]:
-    start, _ = inline.map or (0, 0)
+    first = next(iter(inline.map or (0,))) + 1
     children = inline.children or ()
-    lines = accumulate(map(line_breaks, children), initial=start + 1)
     return (
-        Span(line, token.content, path)
-        for line, token in zip(lines, children, strict=False)
+        Span(
+            first + sum(map(line_breaks, children[:index])), token.content, path
+        )
+        for index, token in enumerate(children)
         if token.type == "code_inline" and (path := span_path(token.content))
     )
 

@@ -13,10 +13,7 @@ const atModuleLevel = (context: Context, node: ESTree.Node): boolean => {
   return type === "module" || type === "global";
 };
 
-interface PossiblyNamed {
-  readonly type: string;
-  readonly name?: unknown;
-}
+type PossiblyNamed = Pick<ESTree.Node, "type"> & { readonly name?: unknown };
 
 const hasName = ({ name }: PossiblyNamed, names: ReadonlySet<unknown>): boolean => names.has(name);
 
