@@ -1,5 +1,6 @@
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -1062,3 +1063,45 @@ def test_a_failed_ast_grep_reports_no_stale_exception(
     given = context(tools)
     assert ran(given, "slop") == Verdict("failed")
     assert "matches no finding" not in log(given, "slop")
+
+
+def test_mutation_maps_each_test_to_the_modules_it_reaches(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(
+        root,
+        {
+            "kit/pyproject.toml": '[project]\nname = "kit"\n',
+            "kit/src/kit/__init__.py": "from app import shell\n",
+            "app/pyproject.toml": (
+                '[project]\nname = "app"\ndependencies = ["kit"]\n'
+                '[tool.uv.sources]\nkit = { path = "../kit" }\n'
+            ),
+            "app/src/app/__init__.py": "",
+            "app/src/app/core.py": "X = 1\n",
+            "app/src/app/shell.py": "Y = 2\n",
+            "app/tests/test_core.py": "from app.core import X\n",
+            "app/tests/test_kit.py": "import kit\n",
+            "app/tests/test_cli.py": "import subprocess\n",
+        },
+    )
+    project = root / "app"
+    monkeypatch.chdir(project)
+    given = context(project)
+    reach = unit(given, "mutation").reached
+    assert reach is not None
+    assert reach(given) == {
+        "tests/test_core.py": ("src/app/__init__.py", "src/app/core.py"),
+        "tests/test_kit.py": ("src/app/__init__.py", "src/app/shell.py"),
+    }
+    assert reach(replace(given, snapshot=None)) is None
+
+
+def test_mutation_reach_is_unknown_when_a_file_is_not_utf8(root: Path) -> None:
+    write(root, {"src/app/core.py": "X = 1\n"})
+    (root / "tests").mkdir()
+    _ = (root / "tests" / "test_core.py").write_bytes(b"\xff\n")
+    given = context(root)
+    reach = unit(given, "mutation").reached
+    assert reach is not None
+    assert reach(given) is None

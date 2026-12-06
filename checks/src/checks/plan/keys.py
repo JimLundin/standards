@@ -124,10 +124,17 @@ def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
     )
 
 
+def reached_of(context: Context, unit: Unit) -> Mapping[str, FrozenList[str]]:
+    found = unit.reached(context) if unit.reached is not None else None
+    return found if found is not None else FrozenOrderedDict()
+
+
 def module_keys(
-    facts: Facts, unit: Unit, tool: str, found: Listed
+    facts: Facts, context: Context, unit: Unit, tool: str, found: Listed
 ) -> FrozenList[Keyed]:
-    inputs = units.module_inputs(found.files, unit.packages)
+    inputs = units.module_inputs(
+        found.files, unit.packages, reached_of(context, unit)
+    )
     return FrozenList(
         (
             (unit.check, name),
@@ -167,7 +174,7 @@ def keys_of(
         case "packages":
             return package_keys(facts, unit, tool)
         case "modules":
-            return module_keys(facts, unit, tool, found)
+            return module_keys(facts, context, unit, tool, found)
         case "project":
             return project_keys(facts, context, unit, found, tool)
 

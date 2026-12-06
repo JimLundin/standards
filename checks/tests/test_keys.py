@@ -442,7 +442,9 @@ def test_module_units_key_each_module_with_their_tools() -> None:
     found = labelled(
         keys(facts(), context(PYTHON_FILES), (mutation,), NO_SUITES)
     )
-    inputs = units.module_inputs(files(PYTHON_FILES), ("pkg/core.py",))
+    inputs = units.module_inputs(
+        files(PYTHON_FILES), ("pkg/core.py",), FrozenOrderedDict()
+    )
     assert found == {
         "mutation pkg/core.py": units.key(
             units.Context(

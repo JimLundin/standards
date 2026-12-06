@@ -98,6 +98,7 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 from standards_python.rules.python_source import source
+from standards_python.rules.reach import Located, Module, located, reached
 from standards_python.rules.slop import AST_GREP_RECORD, AstGrepRecord
 from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
@@ -575,6 +576,39 @@ def mutated(
     return mutation_verdict(context, judged, modules)
 
 
+def own_modules(context: Context, paths: Sequence[str]) -> Iterator[Module]:
+    for path, text in texts(context.project, paths).items():
+        yield Module(path, source(path), text)
+
+
+def dependency_modules(context: Context, taken: Snapshot) -> FrozenList[Module]:
+    return located(
+        taken.root,
+        FrozenList(
+            Located(folder, entry.path, read(taken.root, entry.path))
+            for folder in dependency_folders(context, taken)
+            for entry in python_entries(taken, folder, "sources")
+        ),
+    )
+
+
+def reach_inputs(
+    context: Context,
+) -> FrozenOrderedDict[str, FrozenList[str]] | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    found = sides_of(context)
+    try:
+        modules = FrozenList((
+            *own_modules(context, found.files),
+            *dependency_modules(context, taken),
+        ))
+    except InvalidInputError:
+        return None
+    return reached(modules, found.sources, found.tests)
+
+
 def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     if not sources:
         return FrozenList()
@@ -585,6 +619,7 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
             "modules",
             partial(mutated, sources) if locked(context) else NO_LOCK,
             packages=FrozenList(sources),
+            reached=reach_inputs,
         ),
     ))
 
