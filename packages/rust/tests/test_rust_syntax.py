@@ -4,7 +4,7 @@ from ordered.types import FrozenList
 from standards_testkit.helpers import entry
 
 from standards_rust.rules.drift import RUST
-from standards_rust.rules.rust_syntax import type_issues
+from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 
@@ -90,3 +90,68 @@ def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
 def test_only_rust_files_are_checked() -> None:
     source = rust_source("use serde_json::Value;\n")
     assert not tuple(type_issues({"src/lib.txt": source}, BANS))
+
+
+def test_an_assert_over_an_inequality_fails_naming_assert_ne() -> None:
+    source = rust_source(
+        """\
+fn f() {
+    assert!(total != 3);
+    debug_assert!(f(a, b) != limit, "over {}", limit);
+    std::assert!(&left != &right);
+    proptest! { fn g(x: u8) { assert!(x != 0); } }
+}
+"""
+    )
+    issues = tuple(assertion_issues({"src/lib.rs": source}))
+    assert tuple((issue.path, issue.rule) for issue in issues) == (
+        ("src/lib.rs:2", "assert-comparison"),
+        ("src/lib.rs:3", "assert-comparison"),
+        ("src/lib.rs:4", "assert-comparison"),
+        ("src/lib.rs:5", "assert-comparison"),
+    )
+    first, second, *_ = issues
+    assert first.message == (
+        "[assert-comparison] `assert!(a != b)` reports only that it failed;"
+        " use `assert_ne!(a, b)`, which shows both values"
+    )
+    assert "`debug_assert_ne!(a, b)`" in second.message
+
+
+def test_an_assert_that_shows_its_values_or_tests_more_passes() -> None:
+    source = rust_source(
+        """\
+fn f() {
+    assert_ne!(total, 3);
+    assert!(ready);
+    assert!(left != right && ready);
+    assert!(left != right || ready);
+    assert!(items.iter().all(|item| item != 0));
+    assert!(!(left != right));
+    assert!(ready, "left != right");
+    other!(left != right);
+    let _ = left != right;
+}
+"""
+    )
+    assert not tuple(assertion_issues({"src/lib.rs": source}))
+
+
+def test_assertions_are_checked_only_in_rust_files() -> None:
+    source = rust_source("fn f() { assert!(left != right); }")
+    assert not tuple(assertion_issues({"README.md": source}))
+
+
+def test_the_policy_reports_an_assert_over_an_inequality() -> None:
+    result = run(
+        Policy(RUST, "/std", FrozenList(("src/lib.rs",))),
+        {
+            "src/lib.rs": "fn f() { assert!(left != right); }",
+            "/std/packages/rust/config/clippy.toml": "",
+        },
+    )
+    assert result.status == 1
+    diagnostic, summary = result.lines
+    assert diagnostic.startswith("src/lib.rs:1:")
+    assert "[assert-comparison]" in diagnostic
+    assert summary == "Found 1 issues"

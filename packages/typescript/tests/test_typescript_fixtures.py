@@ -1001,6 +1001,53 @@ def test_boolean_assertions_require_strict_matchers(
         )
 
 
+DOUBLED = """export const doubled = (value: number): number => value * 2;
+"""
+EQUALITY_ASSERTIONS = """import { describe, expect, it } from "@effect/vitest";
+import { doubled } from "./doubled.ts";
+
+describe(doubled, () => {
+  it("doubles two", () => {
+    expect.hasAssertions();
+    expect(doubled(2)).toBe(4);
+  });
+
+  it("changes two", () => {
+    expect.hasAssertions();
+    expect(doubled(2)).not.toBe(2);
+  });
+});
+"""
+
+
+@pytest.mark.parametrize("shown", [True, False], ids=["shown", "hidden"])
+def test_assertions_show_the_values_they_compare(
+    fixtures: Fixtures, *, shown: bool
+) -> None:
+    source = (
+        EQUALITY_ASSERTIONS
+        if shown
+        else EQUALITY_ASSERTIONS.replace(
+            "expect(doubled(2)).toBe(4)", "expect(doubled(2) === 4).toBe(true)"
+        ).replace(
+            "expect(doubled(2)).not.toBe(2)",
+            "expect(doubled(2) !== 2).toBe(true)",
+        )
+    )
+    run = fixtures.check(
+        "commit",
+        unit="lint",
+        files={
+            "packages/core/src/doubled.ts": DOUBLED,
+            "packages/core/src/doubled.test.ts": source,
+        },
+    )
+    lint = required(run.units, "lint")
+    assert lint.outcome == ("ok" if shown else "FAIL"), lint.findings
+    if not shown:
+        assert lint.findings.count("vitest(prefer-equality-matcher)") == 2
+
+
 TAGGED = """interface Tagged {
   readonly _tag: string;
 }

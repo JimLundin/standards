@@ -11,6 +11,7 @@ Code is written for the next person to read it, not for the one writing it. When
 - Python: `comment`. A comment is prose the reader must trust unchecked, so the code is renamed, typed or restructured instead.
 - Rust: `comment`, the same rule. A `// SAFETY:` comment and a licence header stay.
 - TypeScript: `comment`, the same rule.
+- A failed assertion shows the values it compared, so whoever reads the failure sees both sides. Python: ruff's `PT009` rejects `self.assertTrue(a == b)`, and pytest rewrites `assert a == b` to show both sides. Rust: clippy's `manual_assert_eq` rejects `assert!(a == b)`, and `assert-comparison` rejects `assert!(a != b)` in favour of `assert_ne!`. TypeScript: `vitest/prefer-equality-matcher` rejects `expect(a === b).toBe(true)`.
 
 ## 2. Fits in your head
 
@@ -94,7 +95,7 @@ Each cell is the language's rules for the principle. A rule of the other modules
 
 | Principle | Python | Rust | TypeScript |
 |---|---|---|---|
-| 1. Reader first | `comment` | `comment` | `comment` |
+| 1. Reader first | `comment`, `PT009` | `comment`, `manual_assert_eq`, `assert-comparison` | `comment`, `vitest/prefer-equality-matcher` |
 | 2. Fits in your head | `STR002`, `C901`, `PLR0913`, `PLR0915` | clippy at its defaults; subset's depth 3, 40 lines and 4 parameters are open (#326) | `max-params`, `max-depth`, `max-lines-per-function` |
 | 3. One form per job | ruff `ALL`, `IMM006` | rustfmt, clippy `style` and `pedantic`; subset's list of allowed syntax is open (#326, #327) | oxfmt, `standards/no-plain-class` |
 | 4. Nothing decoded | `banned-api`, `FBT`, `record-format`; `python/states-are-variants` and the rest of housestyle's rules against dynamism are adopted and wait for #324 | `disallowed_types`, `disallowed_methods`, `fn_params_excessive_bools`; subset's ban on `bool` in our own types is open (#326) | `standards/no-untyped-json` |

@@ -22,7 +22,7 @@ from standards_rust.rules.rust_config import (
     nextest_retries,
     proptest_cases,
 )
-from standards_rust.rules.rust_syntax import type_issues
+from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -246,6 +246,7 @@ def rust_sources(
     standard = snapshot.standards.get(CLIPPY_STANDARD, "")
     bans = clippy_config(decoded(snapshot.records, CLIPPY, standard))
     yield from type_issues(parsed, bans.disallowed_types)
+    yield from assertion_issues(parsed)
 
 
 RUST = Configuration(
