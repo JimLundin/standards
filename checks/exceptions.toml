@@ -1,9 +1,4 @@
 [[exception]]
-path = "src/checks/cli.py"
-rule = "banned-api"
-reason = "shell-effect: the shell reads argv, stdin, files and the environment and writes stdout and files for the core"
-
-[[exception]]
 path = "src/checks/runtime/decoder.py"
 rule = "banned-api"
 reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
@@ -17,11 +12,6 @@ reason = "pure-package: pydantic's type adapter validates in-memory data against
 path = "src/checks/runtime/process.py"
 rule = "mutation"
 reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
-
-[[exception]]
-path = "src/checks/runtime/process.py"
-rule = "banned-api"
-reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/runtime/process.py"

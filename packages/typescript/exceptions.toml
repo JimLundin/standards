@@ -1,9 +1,4 @@
 [[exception]]
-path = "src/standards_typescript/gates/tsgolint.py"
-rule = "banned-api"
-reason = "shell-effect: checks-tsgolint is a program of its own that reads its argv, stdin and environment and writes stderr for the TypeScript gate's lint"
-
-[[exception]]
 path = "src/standards_typescript/rules/tsgolint.py"
 rule = "unused"
 names = [
@@ -38,8 +33,3 @@ reason = "external-caller: the typed decoder reads dependencies by its key from 
 path = "pyproject.toml"
 rule = "shell"
 reason = "shell-effect: the package's shell is the TypeScript gate, which runs the tools and hands their output to the rules; it moved from checks unchanged in #315 (b), where the core's rules held the share, and shrinking it is work of its own"
-
-[[exception]]
-path = "tests/test_typescript_fixtures.py"
-rule = "banned-api"
-reason = "shell-effect: the test copies the fixture workspaces and their installed node_modules on disk before it runs the real gate over them"
