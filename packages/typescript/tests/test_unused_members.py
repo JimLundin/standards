@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.values import required
+from checks.base.values import Finding, required
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, excepted
@@ -93,6 +93,17 @@ def test_each_kind_is_reported_when_only_tests_or_nothing_uses_it() -> None:
         "Found 6 issues",
     ))
     assert outcome.status == 1
+    first, *_ = outcome.findings
+    assert first == Finding(
+        "unused-members:Runner.check",
+        (
+            "`Runner.check` is a public class member, but only tests use"
+            f" it; {FIX}, an `unused-members:Runner.check` exception with"
+            " its reason"
+        ),
+        SOURCE,
+        2,
+    )
     assert_findings_name_the_fix(outcome)
 
 
