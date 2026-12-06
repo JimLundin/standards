@@ -11,11 +11,13 @@ const node = (kind: Syntax["kind"], children: ReadonlyArray<Syntax>): Syntax =>
   });
 
 describe(members, () => {
-  it("lists nothing for a variable or an export specifier with no children", () => {
+  it("lists nothing for unnamed members, variables, export specifiers or other statements", () => {
     expect.assertions(1);
     const list = node("other", [node("variable", [])]);
     const statement = node("other", [node("export-keyword", []), list]);
     const exports = node("other", [node("export-specifier", [])]);
-    expect(members(node("other", [statement, exports]))).toStrictEqual([]);
+    const named = node("class", [node("identifier", []), node("member", [])]);
+    const file = node("other", [statement, exports, named, node("function", [])]);
+    expect(members(file)).toStrictEqual([]);
   });
 });

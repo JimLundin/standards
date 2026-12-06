@@ -134,6 +134,8 @@ export const table: Readonly<Record<string, unknown>> = {
   },
 };
 export const { picked } = { picked: 1 };
+const { hidden } = { hidden: 1 };
+export const kept = hidden;
 export const Made = class {
   built(): number {
     return 1;
