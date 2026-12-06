@@ -329,7 +329,7 @@ def core_rule(
     )
     return {
         "paths": [*core_paths(allowed), *local_paths(relative, CORE)],
-        "patterns": [import_pattern(group, CORE)],
+        "patterns": [{**import_pattern(group, CORE), "allowTypeImports": True}],
     }
 
 

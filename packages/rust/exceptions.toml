@@ -1,9 +1,4 @@
 [[exception]]
-path = "src/standards_rust/rules/clippy.py"
-rule = "PUR001:tomli_w"
-reason = "pure-package: tomli_w serializes in-memory Clippy settings to a TOML string and does no I/O"
-
-[[exception]]
 path = "src/standards_rust/rules/rust_config.py"
 rule = "unused"
 names = [

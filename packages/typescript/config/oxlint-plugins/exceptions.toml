@@ -15,16 +15,6 @@ reason = "external-caller: ../oxlint.config.ts, outside this package, loads the 
 
 [[exception]]
 path = "index.ts"
-rule = "purity:@oxlint/plugins"
-reason = "pure-package: @oxlint/plugins is imported for its Plugin type alone, and a type import computes nothing"
-
-[[exception]]
-path = "rules/*.ts"
-rule = "purity:@oxlint/plugins"
-reason = "pure-package: @oxlint/plugins is imported for its rule, AST and context types alone, and a type import computes nothing"
-
-[[exception]]
-path = "index.ts"
 rule = "api"
 reason = "third-party-shape: Oxlint's plugin API takes a plugin as an object of rules, each of visitor functions"
 

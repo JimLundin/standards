@@ -4,11 +4,6 @@ rule = "banned-api"
 reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
 
 [[exception]]
-path = "src/checks/base/schema.py"
-rule = "PUR001:pydantic"
-reason = "pure-package: pydantic's type adapter validates in-memory data against a declared schema and does no I/O"
-
-[[exception]]
 path = "src/checks/runtime/process.py"
 rule = "mutation"
 reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
@@ -24,49 +19,9 @@ rule = "subprocess-without-shell-equals-true"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter"
-reason = "pure-package: tree-sitter parses in-memory source text into a syntax tree, which tells a Rust or TypeScript comment from a string, and does no I/O"
-
-[[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter_rust"
-reason = "pure-package: tree_sitter_rust supplies the Rust grammar that tree-sitter parses in-memory text with, and does no I/O"
-
-[[exception]]
-path = "src/checks/base/comments.py"
-rule = "PUR001:tree_sitter_typescript"
-reason = "pure-package: tree_sitter_typescript supplies the TypeScript and TSX grammars that tree-sitter parses in-memory text with, and does no I/O"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it"
-reason = "pure-package: markdown-it parses in-memory Markdown text into tokens and does no I/O"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it.parser_inline"
-reason = "pure-package: markdown_it.parser_inline is imported for the type of an inline rule callback alone"
-
-[[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "PUR001:markdown_it.rules_inline"
-reason = "pure-package: markdown_it.rules_inline parses spans of in-memory Markdown and tracks source line breaks, and does no I/O"
-
-[[exception]]
 path = "src/checks/rules/docs/doc_links.py"
 rule = "boolean-type-hint-positional-argument"
 reason = "third-party-shape: markdown-it calls an inline rule callback with its lookahead flag as a positional bool"
-
-[[exception]]
-path = "src/checks/rules/docs/glossary.py"
-rule = "PUR001:markdown_it.token"
-reason = "pure-package: markdown_it.token is imported for the type of in-memory parser output alone"
-
-[[exception]]
-path = "src/checks/rules/docs/glossary.py"
-rule = "PUR001:xml.parsers"
-reason = "pure-package: Expat parses the supplied SVG string into element and text events, and reads no path and resolves no external entity"
 
 [[exception]]
 path = "src/checks/rules/docs/glossary.py"

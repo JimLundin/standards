@@ -127,6 +127,9 @@ class ImportPath(TypedDict, total=False):
     message: str
 
 
+TYPE_IMPORTS = '"allowTypeImports": true'
+
+
 class ImportPattern(TypedDict):
     group: Sequence[str]
     caseSensitive: bool
@@ -487,6 +490,16 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
     }
     assert restriction(root) == expected
     assert restriction(pure) == expected
+
+
+def test_only_the_core_s_pattern_lets_type_imports_through() -> None:
+    config = configured(NESTED, *NESTED_FILES).writes.get(OXLINT_IMPORTS, "")
+    lines = FrozenList(
+        line for line in config.splitlines() if '"patterns"' in line
+    )
+    allowing = FrozenList(line for line in lines if TYPE_IMPORTS in line)
+    assert len(lines) == len(NESTED_FILES)
+    assert len(allowing) == len(NESTED_FILES) - 2
 
 
 def test_the_core_imports_its_own_packages_subpath_imports() -> None:

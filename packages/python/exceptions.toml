@@ -1,10 +1,5 @@
 [[exception]]
 path = "src/standards_python/rules/pyproject.py"
-rule = "PUR001:pydantic"
-reason = "pure-package: pydantic declares the frozen schemas that validate in-memory pyproject records and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/pyproject.py"
 rule = "unused"
 names = [
     "Basedpyright.typeCheckingMode",
