@@ -13,6 +13,7 @@ from checks.base.exceptions import (
     RECORD_FORMAT,
     Exceptions,
     Issue,
+    SlopKey,
     load,
     slop_definitions,
     slop_rule_files,
@@ -97,20 +98,24 @@ def snapshot_of(
     return Snapshot(policy.files, project, shared, resolved, records)
 
 
+def slop_files(
+    policy: Policy, exceptions: Exceptions
+) -> FrozenOrderedDict[SlopKey, str]:
+    rules = policy.configuration.slop
+    if not rules:
+        return FrozenOrderedDict()
+    return slop_rule_files(f"{policy.standards}/{rules}", exceptions)
+
+
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
     shared = (
         f"{policy.standards}/{path}" for path in policy.configuration.standards
-    )
-    definitions = (
-        slop_rule_files(policy.standards, exceptions).values()
-        if policy.language == "python"
-        else ()
     )
     return FrozenList((
         *project_paths(policy.configuration, policy.files),
         *shared,
         *policy.resolved.values(),
-        *definitions,
+        *slop_files(policy, exceptions).values(),
     ))
 
 
@@ -182,9 +187,7 @@ def wanted(
     exceptions = load(
         recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
     )
-    return asked + slop_wanted(
-        slop_rule_files(policy.standards, exceptions), texts
-    )
+    return asked + slop_wanted(slop_files(policy, exceptions), texts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,9 +211,7 @@ def run(
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
-    slop = slop_definitions(
-        slop_rule_files(policy.standards, exceptions), texts, records
-    )
+    slop = slop_definitions(slop_files(policy, exceptions), texts, records)
     source_issues = FrozenList((
         *comment_issues(language, parsed),
         *debug_tag_issues(parsed),

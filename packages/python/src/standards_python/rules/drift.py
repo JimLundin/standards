@@ -176,7 +176,11 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
     )
 
 
-PYTHON_STANDARD = "python/pyproject.toml"
+CONFIG = "packages/python/config"
+PYTHON_STANDARD = f"{CONFIG}/pyproject.toml"
+CONFTEST_STANDARD = f"{CONFIG}/conftest.py"
+SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
+SLOP_RULES = f"{CONFIG}/slop/rules"
 
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
@@ -263,7 +267,7 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         next(iter(conftests), "tests/conftest.py"),
         "hypothesis",
         "max_examples",
-        hypothesis_profiles(snapshot.standards.get("python/conftest.py")),
+        hypothesis_profiles(snapshot.standards.get(CONFTEST_STANDARD)),
         profiles,
     )
 
@@ -282,6 +286,7 @@ def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
 PYTHON = Configuration(
     "python",
     FrozenList(("pyproject.toml",)),
-    FrozenList((PYTHON_STANDARD, "python/conftest.py")),
+    FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
     PYTHON_RULES,
+    SLOP_RULES,
 )
