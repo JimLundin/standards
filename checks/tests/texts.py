@@ -3,7 +3,6 @@ lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_python.gates import python as python_gate
-from standards_python.rules.mutmut import MutmutMetadata, MutmutRun
 from standards_rust.gates import rust as rust_gate
 from standards_rust.rules import clippy, rust_config
 from standards_rust.rules import shell as cargo_shell
@@ -187,16 +186,6 @@ def mutation_exclusions(
 ) -> FrozenList[str]:
     return tool_config.mutation_exclusions(
         exceptions, layer_maps(texts), audit=audit
-    )
-
-
-def mutmut_run(log: str, texts: Mapping[str, str]) -> MutmutRun:
-    return MutmutRun(
-        log,
-        FrozenOrderedDict(
-            (path, decode_json(text, MutmutMetadata))
-            for path, text in texts.items()
-        ),
     )
 
 
