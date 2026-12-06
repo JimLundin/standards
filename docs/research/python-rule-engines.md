@@ -101,7 +101,7 @@ These ran outside the gate. They aren't production code.
 <summary>ast-grep rule files (5)</summary>
 
 
-`happy-path-is-flat.yml`:
+Rule file for happy-path-is-flat:
 
 ```yaml
 id: happy-path-is-flat
@@ -134,7 +134,7 @@ rule:
               - kind: break_statement
 ```
 
-`else-is-a-guard.yml`:
+Rule file for else-is-a-guard:
 
 ```yaml
 id: else-is-a-guard
@@ -172,7 +172,7 @@ rule:
                   - kind: break_statement
 ```
 
-`readability-budget.yml`:
+Rule file for readability-budget:
 
 ```yaml
 id: readability-budget
@@ -200,7 +200,7 @@ rule:
             - has: { kind: if_clause, has: { kind: boolean_operator } }
 ```
 
-`accept-abstract.yml`:
+Rule file for accept-abstract:
 
 ```yaml
 id: accept-abstract
@@ -238,7 +238,7 @@ rule:
     matches: atom
 ```
 
-`return-concrete.yml`:
+Rule file for return-concrete:
 
 ```yaml
 id: return-concrete
