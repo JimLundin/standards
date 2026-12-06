@@ -63,7 +63,7 @@ A key holds the pin of each check tool, not the version installed, so verifying 
 
 Each config file can be copied to its usual place in a project, and the gate uses a project's own copy when it has one. The drift check holds a project's copy to be no weaker than the standard's.
 
-- **Python**: `python/pyproject.toml` holds the tool settings and an import-linter template whose last layer is the core. `python/ordered` is a package of collections whose iteration order is part of their type; projects copy it or depend on it. Its code is in `ordered.types` and `ordered` itself exports nothing, so every import names the module: `from ordered.types import FrozenList`.
+- **Python**: `python/pyproject.toml` holds the tool settings and an import-linter template whose last layer is the core. `python/ordered` is a package of collections whose iteration order is part of their type; projects copy it or depend on it. Its code is in `ordered.types` and `ordered` itself exports nothing, so every import names the module: `from ordered.types import FrozenList`. `python/examples/tally` is a small complete project written to the standard, with a pure core, a thin shell and their tests; it is a declared part, so every Python rule runs over it and any finding is a false positive.
 - **Rust**: the Rust package ships them in `packages/rust/config/`: `Cargo.fragment.toml` (lints), `clippy.toml`, `rustfmt.toml`, `mutants.toml`, `rust-toolchain.toml` and `cargo-config.toml` (as `.cargo/config.toml`). A package is core unless its `Cargo.toml` declares `layer = "shell"` under `[package.metadata.standards]`.
 - **TypeScript**: the TypeScript package ships them in `packages/typescript/config/`. Merge its `package.fragment.json` into `package.json`. A project's `oxlint.config.ts` imports the standard's as `#standards/oxlint` and extends it; `.oxfmtrc.json`, `tsconfig.base.json` and `vitest.config.ts` are the other defaults. A workspace package declares its layer in `package.json` as `"standards": { "layer": "core" }`, `"shell"` or `"ui"`, and is core when it declares none; a shell library adds `"library": true`. A project's knip config declares only entry files.
 - **Every language**: `exceptions.toml`, a `GLOSSARY.md` for the terms of the project's docs, and `checks.toml` for the project's own suites.
@@ -117,6 +117,7 @@ The repository is no one language's project. Its parts are declared once, as `[[
 ```bash
 checks gate python commit checks
 checks gate python commit python/ordered
+checks gate python commit python/examples/tally
 checks gate python commit packages/python
 checks gate python commit packages/testkit
 checks gate python commit packages/rust

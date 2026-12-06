@@ -1,0 +1,4 @@
+[[exception]]
+path = "src/tally/shell.py"
+rule = "banned-api"
+reason = "shell-effect: the shell reads stdin and writes stdout, and the core decides what to write"
