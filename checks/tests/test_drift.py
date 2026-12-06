@@ -6,7 +6,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_rust.rules.drift import rust_drift, rust_wanted
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_typescript.rules.drift import (
     printed,
@@ -18,14 +17,12 @@ from standards_typescript.rules.drift import (
 from checks.base.exceptions import Issue
 from checks.base.schema import InvalidInputError, Records, Wanted
 from checks.rules.repository.drift import Snapshot
-from tests.texts import proptest_cases, staged
+from tests.texts import staged
 
 
 def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
     held = replace(bare, records=records)
-    return FrozenList(
-        each for want in (rust_wanted, typescript_wanted) for each in want(held)
-    )
+    return FrozenList(typescript_wanted(held))
 
 
 def snapshot(
@@ -63,174 +60,6 @@ def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
     found = FrozenList(starmap(Issue, entries))
     assert_each_names_the_fix(found)
     return found
-
-
-STANDARD_CARGO = """
-[lints.rust]
-unsafe_code = "deny"
-warnings = "forbid"
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-"""
-STANDARD_CLIPPY = """
-disallowed-types = [{ path = "core::cell::Cell", reason = "x" }, { path = "a::B" }]
-disallowed-methods = [{ path = "a::f" }]
-"""
-RUST_STANDARDS = FrozenOrderedDict({
-    "packages/rust/config/Cargo.fragment.toml": STANDARD_CARGO,
-    "packages/rust/config/clippy.toml": STANDARD_CLIPPY,
-})
-
-
-def test_rust_project_matching_the_standard_has_no_drift() -> None:
-    project = {
-        "Cargo.toml": STANDARD_CARGO,
-        "clippy.toml": STANDARD_CLIPPY,
-        ".cargo/config.toml": '[env]\nPROPTEST_CASES = "16"\n',
-    }
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
-
-
-def test_rust_project_without_config_has_no_drift() -> None:
-    assert tuple(rust_drift(snapshot({}, RUST_STANDARDS))) == ()
-
-
-def test_rust_project_that_weakens_every_check() -> None:
-    project = {
-        "Cargo.toml": """
-[workspace.lints.rust]
-unsafe_code = "warn"
-warnings = "deny"
-unused = "allow"
-missing_docs = "deny"
-[workspace.lints.clippy]
-all = "deny"
-pedantic = { level = "warn" }
-""",
-        ".clippy.toml": 'disallowed-types = [{ path = "a::B" }]\n',
-        ".cargo/mutants.toml": 'exclude_globs = ["x"]\nexclude_re = ["y"]\nexamine_globs = ["z"]\nexamine_re = ["w"]\n',
-        ".cargo/config.toml": '[env]\nPROPTEST_CASES = { value = "15" }\n',
-    }
-    found = tuple(rust_drift(snapshot(project, RUST_STANDARDS)))
-    assert found == issues(
-        (
-            "Cargo.toml",
-            "lints.rust.unsafe_code",
-            "lints.rust.unsafe_code is weaker than `deny`; fix: set it to `deny`",
-        ),
-        (
-            "Cargo.toml",
-            "lints.rust.warnings",
-            "lints.rust.warnings is weaker than `forbid`; fix: set it to `forbid`",
-        ),
-        (
-            "Cargo.toml",
-            "lints.rust.unused",
-            "lints.rust.unused relaxes a lint; fix: remove it",
-        ),
-        (
-            "Cargo.toml",
-            "lints.clippy.pedantic",
-            "lints.clippy.pedantic relaxes a lint; fix: remove it",
-        ),
-        (
-            "clippy.toml",
-            "disallowed-types:core::cell::Cell",
-            "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
-        ),
-        (
-            "clippy.toml",
-            "disallowed-methods:a::f",
-            "disallowed-methods lacks `a::f`; fix: add `a::f` to disallowed-methods",
-        ),
-        (
-            ".cargo/mutants.toml",
-            "mutants.exclude_globs",
-            "mutants.exclude_globs hides code from checks; fix: remove mutants.exclude_globs",
-        ),
-        (
-            ".cargo/mutants.toml",
-            "mutants.exclude_re",
-            "mutants.exclude_re hides code from checks; fix: remove mutants.exclude_re",
-        ),
-        (
-            ".cargo/mutants.toml",
-            "mutants.examine_globs",
-            "mutants.examine_globs hides code from checks; fix: remove mutants.examine_globs",
-        ),
-        (
-            ".cargo/mutants.toml",
-            "mutants.examine_re",
-            "mutants.examine_re hides code from checks; fix: remove mutants.examine_re",
-        ),
-        (
-            ".cargo/config.toml",
-            "env.PROPTEST_CASES",
-            "PROPTEST_CASES is below 16; fix: set it to at least 16",
-        ),
-    )
-
-
-@pytest.mark.parametrize(
-    "config",
-    [
-        "[profile.default]\nretries = 2\n",
-        '[[profile.ci.overrides]]\nfilter = "test(a)"\nretries = 1\n',
-    ],
-)
-def test_rust_nextest_retries_are_drift(config: str) -> None:
-    found = tuple(
-        rust_drift(snapshot({".config/nextest.toml": config}, RUST_STANDARDS))
-    )
-    assert found == (
-        Issue(
-            ".config/nextest.toml",
-            (
-                "retries hide failing tests; fix: remove them and make each test"
-                " deterministic, or, if one can't be, a `flaky` exception naming"
-                " it with its reason"
-            ),
-            "drift:nextest.retries",
-        ),
-    )
-    assert_each_names_the_fix(found)
-
-
-def test_rust_nextest_config_without_retries_has_no_drift() -> None:
-    config = (
-        '[profile.default]\nslow-timeout = "60s"\n'
-        '[[profile.default.overrides]]\nfilter = "test(a)"\nthreads-required = 2\n'
-    )
-    project = {".config/nextest.toml": config}
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
-
-
-def test_rust_prefers_package_lints_and_clippy_toml() -> None:
-    project = {
-        "Cargo.toml": '[lints.rust]\nunsafe_code = "deny"\nwarnings = "forbid"\n[lints.clippy]\nall = "forbid"\n[workspace.lints.rust]\nunsafe_code = "allow"\n',
-        "clippy.toml": STANDARD_CLIPPY,
-        ".clippy.toml": "",
-    }
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
-
-
-@pytest.mark.parametrize(
-    ("config", "expected"),
-    [
-        ('[env]\nPROPTEST_CASES = "8"\n', 8),
-        ("[env]\nPROPTEST_CASES = 8\n", 8),
-        ('[env]\nPROPTEST_CASES = { value = "9" }\n', 9),
-        ("", None),
-    ],
-)
-def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(config) == expected
-
-
-@pytest.mark.parametrize("value", ['"many"', "-1", "true"])
-def test_invalid_proptest_cases(value: str) -> None:
-    with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
-        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
@@ -744,41 +573,6 @@ def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
     assert vitest_runs(text) == expected
 
 
-def test_rust_lint_missing_from_the_project() -> None:
-    standards = RUST_STANDARDS | {
-        "packages/rust/config/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\n'
-    }
-    project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
-    assert tuple(rust_drift(snapshot(project, standards))) == issues(
-        (
-            "Cargo.toml",
-            "lints.rust.unsafe_code",
-            "lints.rust.unsafe_code is weaker than `warn`; fix: set it to `warn`",
-        ),
-        (
-            "Cargo.toml",
-            "lints.rust.wild",
-            "lints.rust.wild relaxes a lint; fix: remove it",
-        ),
-    )
-
-
-def test_rust_clippy_toml_is_checked() -> None:
-    project = {"clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n'}
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == issues(
-        (
-            "clippy.toml",
-            "disallowed-types:core::cell::Cell",
-            "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
-        ),
-        (
-            "clippy.toml",
-            "disallowed-types:a::B",
-            "disallowed-types lacks `a::B`; fix: add `a::B` to disallowed-types",
-        ),
-    )
-
-
 def test_typescript_knip_json_is_checked() -> None:
     project = {
         "knip.json": json.dumps({"ignore": ["gen/**"]}),
@@ -789,46 +583,6 @@ def test_typescript_knip_json_is_checked() -> None:
         "knip.json",
         "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
-
-
-DOC_LINTS_ALLOWED = """
-[lints.clippy]
-pedantic = { level = "deny", priority = -1 }
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
-"""
-DOC_LINT_STANDARDS = RUST_STANDARDS | {
-    "packages/rust/config/Cargo.fragment.toml": DOC_LINTS_ALLOWED
-}
-
-
-@pytest.mark.parametrize(
-    "setting",
-    [
-        "",
-        'missing_errors_doc = "deny"',
-        'missing_errors_doc = { level = "warn" }',
-        'missing_errors_doc = { level = "allow", priority = -2 }',
-    ],
-)
-def test_rust_lint_the_standard_allows_is_drift_when_stricter(
-    setting: str,
-) -> None:
-    project = {
-        "Cargo.toml": DOC_LINTS_ALLOWED.replace(
-            'missing_errors_doc = "allow"', setting
-        )
-    }
-    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == issues((
-        "Cargo.toml",
-        "lints.clippy.missing_errors_doc",
-        "lints.clippy.missing_errors_doc is stricter than the standard's `allow`; fix: set it to `allow`, at a priority no lower than any stricter entry",
-    ))
-
-
-def test_rust_project_allowing_the_doc_lints_has_no_drift() -> None:
-    project = {"Cargo.toml": DOC_LINTS_ALLOWED}
-    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == ()
 
 
 @pytest.mark.parametrize(
@@ -863,59 +617,6 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
                 )
             )
         )
-
-
-@pytest.mark.parametrize(
-    ("lints", "drifted"),
-    [
-        (
-            (
-                'pedantic = { level = "deny", priority = 1 }\n'
-                'missing_errors_doc = "allow"\nmissing_panics_doc = "allow"\n'
-            ),
-            (
-                "lints.clippy.missing_errors_doc",
-                "lints.clippy.missing_panics_doc",
-            ),
-        ),
-        (
-            (
-                'pedantic = { level = "deny", priority = -1 }\n'
-                'missing_errors_doc = "allow"\n'
-                'missing_panics_doc = { level = "allow", priority = 1 }\n'
-            ),
-            (),
-        ),
-    ],
-)
-def test_an_allowed_lint_is_overridden_only_by_a_stricter_later_entry(
-    lints: str, drifted: Sequence[str]
-) -> None:
-    project = {"Cargo.toml": f"[lints.clippy]\n{lints}"}
-    found = rust_drift(snapshot(project, DOC_LINT_STANDARDS))
-    assert tuple(issue.rule.removeprefix("drift:") for issue in found) == (
-        drifted
-    )
-
-
-def test_a_rust_project_without_the_standard_s_files_has_no_drift() -> None:
-    project = {
-        "Cargo.toml": '[lints.rust]\nunsafe_code = "deny"\n',
-        "clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n',
-    }
-    assert tuple(rust_drift(snapshot(project, {}))) == ()
-
-
-def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
-    standards = RUST_STANDARDS | {
-        "packages/rust/config/clippy.toml": 'disallowed-macros = [{ path = "std::dbg" }]\n'
-    }
-    project = {"clippy.toml": ""}
-    assert tuple(rust_drift(snapshot(project, standards))) == issues((
-        "clippy.toml",
-        "disallowed-macros:std::dbg",
-        "disallowed-macros lacks `std::dbg`; fix: add `std::dbg` to disallowed-macros",
-    ))
 
 
 def test_a_pnpm_workspace_is_refused() -> None:

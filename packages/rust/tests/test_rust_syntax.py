@@ -1,13 +1,10 @@
-import ast
-
+from checks.base.comments import rust_source
+from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
-from standards_rust.rules.drift import RUST
-from standards_rust.rules.rust_syntax import type_issues
 from standards_testkit.helpers import entry
 
-from checks.base.comments import named_children, rust_source
-from checks.rules.repository.policy import Policy
-from checks.rules.repository.use_paths import rust_imports
+from standards_rust.rules.drift import RUST
+from standards_rust.rules.rust_syntax import type_issues
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 
@@ -81,31 +78,6 @@ fn f() {
             (3, "ciborium::Value"),
             (4, "rmpv::Value"),
         )
-    )
-
-
-def test_imports_name_what_each_use_binds() -> None:
-    syntax = rust_source(
-        """\
-use a::b::*;
-use a::{*};
-use a::{self as e, f::g as h};
-use a::b;
-use ::{c, d::i};
-"""
-    ).syntax
-    assert syntax is not None
-    assert not isinstance(syntax, ast.Module)
-    assert FrozenList(
-        FrozenList(rust_imports(node))
-        for node in named_children(syntax)
-        if node.type == "use_declaration"
-    ) == (
-        (("*", "a::b"),),
-        (("*", "a"),),
-        (("e", "a"), ("h", "a::f::g")),
-        (("b", "a::b"),),
-        (("c", "c"), ("i", "d::i")),
     )
 
 
