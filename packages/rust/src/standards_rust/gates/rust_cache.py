@@ -7,12 +7,11 @@ lazy from collections.abc import Sequence
 
 from checks.base.schema import valid
 from checks.runtime.decoder import decode_json
-from checks.runtime.git import git
+from checks.runtime.git import changed_since, git, listed, resolved, root_of
 from checks.runtime.keying import Subcommand, Write
 from checks.runtime.process import run
 from checks.runtime.told import Told
 from ordered.types import FrozenList
-lazy from checks.runtime.process import ProcessResult
 
 from standards_rust.rules.target_cache import (
     BUILT_FROM,
@@ -29,7 +28,6 @@ from standards_rust.rules.target_cache import (
     ensured,
     full_build,
     no_compiler,
-    nul_separated,
     recorded,
     reused,
     settled_paths,
@@ -55,14 +53,8 @@ def built_from(folder: Path) -> str | None:
     return found.read_text(encoding="utf-8") if found.is_file() else None
 
 
-def output_of(done: ProcessResult, reason: str) -> str:
-    ensured(reason, condition=done.returncode == 0)
-    return done.stdout
-
-
 def has_commit(directory: str, commit: str) -> bool:
-    found = git(directory, "cat-file", "-e", f"{commit}^{{commit}}")
-    return found.returncode == 0
+    return resolved(directory, commit) is not None
 
 
 def fetched(directory: str, commit: str) -> bool:
@@ -79,18 +71,13 @@ def planned(directory: str, target: str) -> Reuse:
     folder = Path(directory, target)
     ensured(f"no restored {target}", condition=folder.is_dir())
     commit = stamped_commit(target, built_from(folder))
-    shown = git(directory, "rev-parse", "--show-toplevel")
-    root = output_of(shown, absent(target, commit)).strip()
-    ensured(absent(target, commit), condition=known(root, commit))
-    diff = git(root, "diff", "--name-only", "-z", "--no-renames", commit)
-    changed = nul_separated(
-        output_of(diff, f"git diff against {commit} failed")
-    )
+    root = root_of(directory)
+    ensured(absent(target, commit), condition=root is not None)
+    found = root or directory
+    ensured(absent(target, commit), condition=known(found, commit))
+    changed = changed_since(found, commit)
     unchanged_config(commit, changed)
-    listed = output_of(git(root, "ls-files", "-z"), "git ls-files failed")
-    return Reuse(
-        root, commit, changed, settled_paths(nul_separated(listed), changed)
-    )
+    return Reuse(found, commit, changed, settled_paths(listed(found), changed))
 
 
 def existing(root: str, paths: Sequence[str]) -> FrozenList[Path]:
@@ -126,10 +113,9 @@ def restore(directory: str, target: str) -> Told:
 
 def record(directory: str, target: str) -> Told:
     folder = Path(directory, target)
-    head = git(directory, "rev-parse", "HEAD")
-    if not folder.is_dir() or head.returncode != 0:
+    commit = resolved(directory, "HEAD")
+    if not folder.is_dir() or commit is None:
         return Told(FrozenList((unrecorded(target),)), 1)
-    commit = head.stdout.strip()
     _ = (folder / BUILT_FROM).write_text(f"{commit}\n", encoding="utf-8")
     return Told(FrozenList((recorded(target, commit),)))
 

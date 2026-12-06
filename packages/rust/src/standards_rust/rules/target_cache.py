@@ -42,10 +42,6 @@ def build_config(path: str) -> bool:
     return located.name in CONFIG_FILES or CONFIG_FOLDER in located.parent.parts
 
 
-def nul_separated(text: str) -> FrozenList[str]:
-    return FrozenList(name for name in text.split("\0") if name)
-
-
 def stamped_commit(target: str, stamp: str | None) -> str:
     found = COMMIT.fullmatch(stamp.strip()) if stamp is not None else None
     if found is None:

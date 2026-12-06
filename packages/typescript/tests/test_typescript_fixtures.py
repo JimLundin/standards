@@ -2,7 +2,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from checks.base.schema import JsonValue
 from checks.base.values import Finding, required
 from checks.gates.shared import CHANGED
 from checks.runtime.git import git as run_git
+from checks.runtime.process import run as started
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import (
     STANDARDS,
@@ -196,6 +196,11 @@ def git(directory: Path, *arguments: str) -> str:
     return done.stdout
 
 
+def npm(project: Path, *arguments: str) -> None:
+    done = started("npm", *arguments, cwd=str(project))
+    assert done.returncode == 0, done.stderr
+
+
 @pytest.fixture(scope="session")
 def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
     root = tmp_path_factory.mktemp("typescript")
@@ -211,11 +216,7 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
     _ = git(project, "remote", "add", "origin", "../origin.git")
     _ = git(project, "add", "-A")
     _ = git(project, "commit", "-q", "-m", "baseline")
-    _ = subprocess.run(
-        ("npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"),
-        cwd=project,
-        check=True,
-    )
+    npm(project, "ci", "--no-audit", "--no-fund", "--loglevel=error")
     return Fixtures(root, template)
 
 
@@ -2914,20 +2915,16 @@ def install_witness_fixture(project: Path) -> None:
     write_project_file(
         dependency / "index.d.ts", "declare const ambient: string;\n"
     )
-    _ = subprocess.run(
-        (
-            "npm",
-            "install",
-            "--no-audit",
-            "--no-fund",
-            "--ignore-scripts",
-            "--no-save",
-            "--no-package-lock",
-            "--install-links",
-            str(dependency),
-        ),
-        cwd=project,
-        check=True,
+    npm(
+        project,
+        "install",
+        "--no-audit",
+        "--no-fund",
+        "--ignore-scripts",
+        "--no-save",
+        "--no-package-lock",
+        "--install-links",
+        str(dependency),
     )
 
 

@@ -39,7 +39,7 @@ from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.runtime import notes, process
 from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json, decode_toml, optional
-from checks.runtime.git import git, repository
+from checks.runtime.git import changes, repository, resolved
 from checks.runtime.keying import Package, Run, Subcommand
 from checks.runtime.pins import (
     RUNTIME,
@@ -49,7 +49,6 @@ from checks.runtime.pins import (
     standards,
     unpinned,
 )
-from checks.runtime.revision import commit
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
 from checks.runtime.stream import answer
@@ -124,12 +123,12 @@ def based(parser: ArgumentParser, arguments: Arguments) -> Arguments:
     base = arguments.duplication_base
     if base is None:
         return arguments
-    resolved = commit(arguments.project, base)
-    if resolved is None:
+    found = resolved(arguments.project, base)
+    if found is None:
         parser.error(
             f"--duplication-base cannot resolve {base} to a git commit"
         )
-    return replace(arguments, duplication_base=resolved)
+    return replace(arguments, duplication_base=found)
 
 
 def gate_arguments(argv: Sequence[str]) -> Arguments:
@@ -365,9 +364,7 @@ class Commanded:
 
 
 def checkout() -> tuple[str, str]:
-    head = git(".", "rev-parse", "HEAD").stdout.strip()
-    status = git(".", "status", "--porcelain", "--untracked-files=all")
-    return head, status.stdout
+    return resolved(".", "HEAD") or "", "\n".join(changes("."))
 
 
 def planned(asked: Commanded) -> tuple[int, str]:

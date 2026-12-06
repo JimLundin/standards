@@ -34,56 +34,6 @@ rule = "subprocess-without-shell-equals-true"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
-path = "src/checks/runtime/markup.py"
-rule = "suspicious-xml-etree-import"
-reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
-
-[[exception]]
-path = "src/checks/runtime/markup.py"
-rule = "suspicious-xml-element-tree-usage"
-reason = "shell-effect: parses the JUnit report the gate's own pytest or nextest run wrote into its log folder, not untrusted input; the bundled Expat refuses external entities and entity expansion past its amplification limit, as test_markup shows"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "banned-api"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "suspicious-subprocess-import"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_notes.py"
-rule = "start-process-with-partial-path"
-reason = "shell-effect: the test can only run the real git in fixture repositories, by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "banned-api"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "suspicious-subprocess-import"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "subprocess-without-shell-equals-true"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
-path = "tests/test_snapshot.py"
-rule = "start-process-with-partial-path"
-reason = "shell-effect: the test can only compare the snapshot with the real git command line, run in fixture repositories by name from PATH with fixed arguments"
-
-[[exception]]
 path = "src/checks/base/comments.py"
 rule = "PUR001:tree_sitter"
 reason = "pure-package: tree-sitter parses in-memory source text into a syntax tree, which tells a Rust or TypeScript comment from a string, and does no I/O"

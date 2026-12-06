@@ -24,7 +24,7 @@ from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool
 from checks.runtime import pins as runtime_pins
-from checks.runtime.git import git
+from checks.runtime.git import git, resolved
 from checks.runtime.keying import Subcommand
 from checks.runtime.pins import (
     RUNTIME,
@@ -36,7 +36,6 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import run
-from checks.runtime.revision import commit
 from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -276,7 +275,7 @@ def test_the_gate_hands_its_units_the_commit_of_the_duplication_base(
     declare(monkeypatch, Unit("duplication", "commit", "project", based))
     assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 1
     failed, _ = capsys.readouterr().out.splitlines()
-    head = commit(str(project), "HEAD")
+    head = resolved(str(project), "HEAD")
     assert head is not None
     assert decode_json(failed, UnitResult).reason == head
     assert gate(("rust", "--no-cache")) == 1
@@ -432,13 +431,13 @@ def test_the_first_installed_tool_off_its_pin_is_reported() -> None:
 def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
     directory = str(tmp_path)
     _ = git(directory, "init", "-q")
-    assert commit(directory, "HEAD") is None
+    assert resolved(directory, "HEAD") is None
     _ = git(directory, "commit", "-q", "--allow-empty", "-m", "first")
     head = git(directory, "rev-parse", "HEAD").stdout.strip()
-    assert commit(directory, "HEAD") == head
-    assert commit(directory, head[:12]) == head
-    assert commit(directory, "HEAD^{tree}") is None
-    assert commit(directory, "--all") is None
+    assert resolved(directory, "HEAD") == head
+    assert resolved(directory, head[:12]) == head
+    assert resolved(directory, "HEAD^{tree}") is None
+    assert resolved(directory, "--all") is None
 
 
 def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
