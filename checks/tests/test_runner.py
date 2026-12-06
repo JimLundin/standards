@@ -16,6 +16,7 @@ from standards_testkit.helpers import decode_json, entry
 from standards_typescript.gates.typescript import candidate_inputs
 
 from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
 from checks.base.values import Finding, Verdict, required
 from checks.gates.shared import mode
 from checks.plan.declaration import Command, Sources, Unit
@@ -685,6 +686,30 @@ def test_a_project_whose_standards_are_out_of_git_is_not_keyed(
     (result,) = told(work, 0).units
     assert result.key is None
     assert not recorded(work)
+
+
+def key_of(work: Path, language: Language) -> str | None:
+    gate = FakeGate(FrozenList((unit("lint"),)), language=language)
+    (result,) = gated(work, gate).units
+    return result.key
+
+
+def test_a_key_holds_the_core_and_its_own_package_only(work: Path) -> None:
+    for folder in ("checks", *(f"packages/{name}" for name in LANGUAGES)):
+        write(work / f"home/{folder}/src/part.py", "PART = 1\n")
+    python, rust = key_of(work, "python"), key_of(work, "rust")
+    assert python is not None
+    assert rust is not None
+    write(work / "home/packages/typescript/config/lint.toml", "edited = 1\n")
+    write(work / "home/README.md", "edited\n")
+    assert (key_of(work, "python"), key_of(work, "rust")) == (python, rust)
+    write(work / "home/packages/rust/src/part.py", "PART = 2\n")
+    assert key_of(work, "python") == python
+    edited = key_of(work, "rust")
+    assert edited != rust
+    write(work / "home/checks/src/part.py", "PART = 2\n")
+    assert key_of(work, "python") != python
+    assert key_of(work, "rust") != edited
 
 
 def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
