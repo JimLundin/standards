@@ -484,6 +484,26 @@ def test_the_python_rules_run_in_process_and_report_findings(
     assert ran(given, "structure") == Verdict("passed")
 
 
+def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
+    contract = (
+        '[[tool.importlinter.contracts]]\ntype = "layers"\n'
+        'containers = ["{}"]\nlayers = ["shell", "core"]\n'
+    )
+    write(root.parent / "lib", {"pyproject.toml": contract.format("lib")})
+    write(
+        root,
+        {
+            "pyproject.toml": contract.format("app")
+            + '[tool.uv.sources]\nlib = { path = "../lib" }\n',
+            "src/app/core.py": "from lib.core import x\nimport lib.shell\n",
+        },
+    )
+    verdict = ran(context(root), "purity")
+    assert [(found.rule, found.line) for found in verdict.findings] == [
+        ("PUR001:lib.shell", 2)
+    ]
+
+
 def test_slop_with_no_python_files_passes_without_ast_grep(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

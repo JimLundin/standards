@@ -2,13 +2,3 @@
 path = "src/standards_testkit/*.py"
 rule = "unused"
 reason = "external-caller: the tests of checks and of standards-python import these helpers; the testkit has no callers of its own"
-
-[[exception]]
-path = "src/standards_testkit/fixes.py"
-rule = "PUR001:checks.base.exceptions"
-reason = "pure-package: checks.base.exceptions is the core's base layer of exception records, which the core's own purity check holds pure; the fix assertions read only an issue's message"
-
-[[exception]]
-path = "src/standards_testkit/fixes.py"
-rule = "PUR001:checks.base.values"
-reason = "pure-package: checks.base.values is the core's base layer of outcome values, which the core's own purity check holds pure; the fix assertions read only an outcome's lines"

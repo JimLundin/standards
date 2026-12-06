@@ -1,49 +1,4 @@
 [[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.exceptions"
-reason = "pure-package: checks.base.exceptions is the core's exception records and their matching, which read no file, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.git_index"
-reason = "pure-package: checks.base.git_index is the core's git index records, which it decodes from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.markup"
-reason = "pure-package: checks.base.markup is the core's XML element records, built from text it is given, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.schema"
-reason = "pure-package: checks.base.schema is the core's schemas and decoded values, which validate in-memory data, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.sides"
-reason = "pure-package: checks.base.sides is the core's source and test sides of a path, computed from the path, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.stale"
-reason = "pure-package: checks.base.stale is the core's stale-exception findings, computed from in-memory findings, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.base.values"
-reason = "pure-package: checks.base.values is the core's finding and outcome values, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.rules.repository.drift"
-reason = "pure-package: checks.rules.repository.drift is the core's drift tables and snapshot records, which import only the core's base layer, and does no I/O"
-
-[[exception]]
-path = "src/standards_python/rules/*.py"
-rule = "PUR001:checks.rules.repository.rust_shell"
-reason = "pure-package: checks.rules.repository.rust_shell is the core's shell-measure records and findings, which import only the core's base layer, and does no I/O"
-
-[[exception]]
 path = "src/standards_python/rules/pyproject.py"
 rule = "PUR001:pydantic"
 reason = "pure-package: pydantic declares the frozen schemas that validate in-memory pyproject records and does no I/O"

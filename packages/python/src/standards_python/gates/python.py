@@ -28,7 +28,9 @@ from checks.gates.shared import (
     volume,
     workflow,
 )
+from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Unit
+from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -71,7 +73,7 @@ from standards_python.rules.mutmut import (
     mutant_patterns,
     mutmut_outcome,
 )
-from standards_python.rules.pyproject import Pyproject
+from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_commands import (
     conftests,
     import_linter,
@@ -577,9 +579,60 @@ def immutable(root: str, files: Sequence[str]) -> Outcome:
     return immutability.run(texts(root, files), exceptions_at(root))
 
 
+def workspace_members(project: str) -> FrozenOrderedDict[str, str]:
+    try:
+        found = run("uv", "workspace", "list", "--paths", cwd=project)
+    except OSError:
+        return FrozenOrderedDict()
+    listed = found.stdout.splitlines() if found.returncode == 0 else ()
+    return FrozenOrderedDict(
+        (load_pyproject(pyproject_at(path)).project.name, path)
+        for path in listed
+        if path
+    )
+
+
+def dependencies(root: str) -> FrozenList[Path]:
+    own = pyproject_at(root)
+    members = (
+        workspace_members(root)
+        if purity.workspace_sourced(own)
+        else FrozenOrderedDict[str, str]()
+    )
+    return FrozenList(
+        Path(root, found) for found in purity.dependency_roots(own, members)
+    )
+
+
+def trusted_cores(root: str) -> FrozenList[str]:
+    return FrozenList(
+        module
+        for dependency in dependencies(root)
+        for module in purity.core_modules(pyproject_at(dependency.as_posix()))
+    )
+
+
+def purity_inputs(context: Context) -> str | None:
+    try:
+        found = dependencies(context.project)
+    except InvalidInputError:
+        return None
+    return digest((
+        fingerprint(indexed(project_entries(context.snapshot))),
+        *(
+            hashlib.sha256(pyproject.read_bytes()).hexdigest()
+            for dependency in found
+            if (pyproject := dependency / PYPROJECT).is_file()
+        ),
+    ))
+
+
 def pure(root: str, files: Sequence[str]) -> Outcome:
     return purity.run(
-        pyproject_at(root), texts(root, files), exceptions_at(root)
+        pyproject_at(root),
+        texts(root, files),
+        exceptions_at(root),
+        trusted_cores(root),
     )
 
 
@@ -764,7 +817,7 @@ def units(context: Context) -> FrozenList[Unit]:
         types(context, found.files),
         *tests(context),
         rule("immutability", found.files),
-        rule("purity", found.files),
+        replace(rule("purity", found.files), inputs=purity_inputs),
         rule("shell", found.sources, "sources"),
         rule("shell-share", found.sources, "sources"),
         Unit(

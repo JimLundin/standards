@@ -73,9 +73,22 @@ def python_share_run(
 
 
 def purity_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
+    text: str | None,
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
+    trusted: Sequence[str] = (),
 ) -> Outcome:
-    return purity.run(pyproject(text), sources, exceptions)
+    return purity.run(pyproject(text), sources, exceptions, trusted)
+
+
+def dependency_roots(
+    text: str | None, members: Mapping[str, str]
+) -> FrozenList[str]:
+    return purity.dependency_roots(pyproject(text), members)
+
+
+def workspace_sourced(text: str | None) -> bool:
+    return purity.workspace_sourced(pyproject(text))
 
 
 def core_modules(text: str | None) -> FrozenList[str]:

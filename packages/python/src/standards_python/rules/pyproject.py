@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import TypedDict
 
 from checks.base.schema import Malformed, Schema, TomlValue, valid
+from ordered.types import FrozenOrderedDict
 from pydantic import BaseModel, Field
 
 
@@ -66,6 +67,17 @@ class ImportLinter(BaseModel, frozen=True):
     contracts: Sequence[ImportContract] = ()
 
 
+class UvSource(BaseModel, frozen=True):
+    path: str = ""
+    workspace: bool = False
+
+
+class Uv(BaseModel, frozen=True):
+    sources: Mapping[str, UvSource | Sequence[UvSource]] = FrozenOrderedDict[
+        str, UvSource | Sequence[UvSource]
+    ]()
+
+
 class PythonTools(BaseModel, frozen=True):
     ruff: Ruff = Field(default_factory=Ruff)
     basedpyright: Basedpyright | None = None
@@ -73,9 +85,15 @@ class PythonTools(BaseModel, frozen=True):
     mutmut: Mutmut = Field(default_factory=Mutmut)
     importlinter: ImportLinter = Field(default_factory=ImportLinter)
     vulture: Mapping[str, TomlValue] | None = None
+    uv: Uv = Field(default_factory=Uv)
+
+
+class Project(BaseModel, frozen=True):
+    name: str = ""
 
 
 class Pyproject(BaseModel, frozen=True):
+    project: Project = Field(default_factory=Project)
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
