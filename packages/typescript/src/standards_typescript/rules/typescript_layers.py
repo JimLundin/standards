@@ -6,12 +6,14 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, TypedDict
 
 from checks.base.comments import node_text, typescript_syntax
-from checks.base.exceptions import TYPESCRIPT_PURITY, Exceptions
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
+
+from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

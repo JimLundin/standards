@@ -4,12 +4,7 @@ from typing import Literal, TypedDict
 from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.exceptions import (
-    MUTATION,
-    ExceptionEntry,
-    Exceptions,
-    oxlint_rule,
-)
+from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -23,6 +18,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_entry, typescript_layers
+from standards_typescript.rules.catalog import oxlint_rule
 from standards_typescript.rules.typescript_layers import Mapped
 from standards_typescript.rules.typescript_measure import (
     entries,
