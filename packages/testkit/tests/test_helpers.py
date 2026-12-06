@@ -1,6 +1,14 @@
 import pytest
+from checks.base.exceptions import Issue
+from checks.base.values import Outcome
+from ordered.types import FrozenList
 
-from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.fixes import (
+    assert_each_names_the_fix,
+    assert_findings_name_the_fix,
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
 
 RESHAPE = (
     "fix: name, type or restructure the code so it needs none,"
@@ -45,3 +53,51 @@ def test_a_message_naming_only_the_rule_or_its_escape_fails(
 ) -> None:
     with pytest.raises(AssertionError):
         assert_names_the_fix(message)
+
+
+def test_the_fix_starts_at_the_first_separator() -> None:
+    assert_names_the_fix(
+        "flaky test; fix: make it deterministic or; fix: an exception"
+    )
+
+
+def test_a_message_without_the_fix_fails_with_the_message() -> None:
+    message = "suppression `# noqa`"
+    with pytest.raises(AssertionError) as raised:
+        assert_names_the_fix(message)
+    assert raised.value.args == (message,)
+
+
+def test_each_issue_must_name_the_fix() -> None:
+    assert_each_names_the_fix((Issue("a.py", "comment; fix: remove it"),))
+    with pytest.raises(AssertionError):
+        assert_each_names_the_fix((Issue("a.py", "comment"),))
+
+
+def test_each_line_must_name_the_fix() -> None:
+    assert_lines_name_the_fix(("comment; fix: remove it",))
+    with pytest.raises(AssertionError):
+        assert_lines_name_the_fix(("comment",))
+
+
+def test_a_passing_outcome_has_no_findings_to_check() -> None:
+    assert_findings_name_the_fix(
+        Outcome(FrozenList(("skipped clippy", "All checks passed")))
+    )
+
+
+def test_a_failing_outcome_checks_each_line_but_its_summary() -> None:
+    assert_findings_name_the_fix(
+        Outcome(FrozenList(("comment; fix: remove it", "1 finding")), 1)
+    )
+    with pytest.raises(AssertionError):
+        assert_findings_name_the_fix(
+            Outcome(
+                FrozenList((
+                    "comment; fix: remove it",
+                    "comment",
+                    "2 findings",
+                )),
+                1,
+            )
+        )
