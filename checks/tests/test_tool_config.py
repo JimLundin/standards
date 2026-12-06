@@ -932,3 +932,25 @@ def test_a_vulture_line_parses_into_a_finding(
 def test_pytest_runs_no_variable() -> None:
     finding = Finding("", "tests/test_a.py", "variable", "test_x")
     assert run_by_pytest(finding) is False
+
+
+def test_filter_vulture_reports_each_kept_finding_as_unused() -> None:
+    report = "app/core.py:5: unused function 'f' (60% confidence)\n"
+    message = "unused function 'f' (60% confidence)"
+    assert swept({}, report, "sources").findings == (
+        Reported("unused", message, "app/core.py", 5),
+    )
+
+
+def test_a_finding_on_the_other_side_keeps_a_broad_exception_live() -> None:
+    texts = {
+        "exceptions.toml": entry("**/*.py", "unused"),
+        "tests/test_a.py": "def helper():\n    pass\n",
+    }
+    paths = FrozenList(("src/a.py", "tests/test_a.py"))
+    found = "tests/test_a.py:1: unused function 'helper' (60% confidence)"
+    ran = Swept("sources", paths, "", FrozenList((found,)))
+    assert filter_vulture(ran, texts, excepted(texts)).lines == ()
+    alone = Swept("sources", paths, "", FrozenList())
+    first, *_ = filter_vulture(alone, texts, excepted(texts)).lines
+    assert "exceptions.toml (**/*.py, unused)" in first

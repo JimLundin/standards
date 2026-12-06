@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.git_index import Entry, Snapshot, project, records
+from checks.base.git_index import (
+    Entry,
+    Snapshot,
+    project,
+    project_entries,
+    records,
+)
 from checks.runtime.git import scripts, snapshot, tracks_modes
 from checks.runtime.process import inherited
 
@@ -467,3 +473,14 @@ def test_a_folder_with_no_files_has_the_empty_tree(root: Path) -> None:
     assert taken.prefix == "empty/"
     assert project(taken) == ()
     assert taken.tree == empty
+
+
+def test_project_entries_are_the_project_s_worktree_entries_or_none() -> None:
+    inside = Entry("app/a.py", "100644", "blob")
+    outside = Entry("lib/b.py", "100644", "blob")
+    worktree = FrozenList((inside, outside))
+    taken = Snapshot(
+        "/work", "app/", "tree", FrozenList(), worktree, FrozenList()
+    )
+    assert project_entries(taken) == (Entry("a.py", "100644", "blob"),)
+    assert project_entries(None) == ()
