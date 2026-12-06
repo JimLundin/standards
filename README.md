@@ -20,7 +20,7 @@ A unit's key hashes its language, check and scope, the toolchain and the check's
 
 ## Adopting
 
-Copy configs from `packages/python/config/`, `packages/rust/config/` or `packages/typescript/config/`; a project's copy overrides the standard's but may not be weaker. Add `exceptions.toml`, `GLOSSARY.md`, and a `checks.toml` for the project's own suites. `python/examples/tally` is a small project written to the standard.
+Copy configs from `packages/python/src/standards_python/config/`, `packages/rust/config/` or `packages/typescript/config/`; a project's copy overrides the standard's but may not be weaker. Add `exceptions.toml`, `GLOSSARY.md`, and a `checks.toml` for the project's own suites. `python/examples/tally` is a small project written to the standard.
 
 Packages are core unless declared otherwise: in Rust `layer = "shell"` under `[package.metadata.standards]`, in TypeScript `"standards": { "layer": "shell" }` or `"ui"`, in Python by the import-linter layers contract.
 

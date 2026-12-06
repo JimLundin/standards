@@ -176,7 +176,7 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
     )
 
 
-CONFIG = "packages/python/config"
+CONFIG = "config"
 PYTHON_STANDARD = f"{CONFIG}/pyproject.toml"
 CONFTEST_STANDARD = f"{CONFIG}/conftest.py"
 SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"

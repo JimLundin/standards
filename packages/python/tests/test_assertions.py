@@ -3,12 +3,11 @@ lazy from pathlib import Path
 
 from checks.runtime.process import run
 from ordered.types import FrozenList
-from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.helpers import decode_json
 
-from standards_python.rules.drift import PYTHON_STANDARD
+from standards_python.gates.python import STANDARD as CONFIG
 from standards_python.rules.tool_output import RuffFinding
 
-CONFIG = STANDARDS / PYTHON_STANDARD
 UNITTEST = """\
 import unittest
 
@@ -35,7 +34,7 @@ def ruff_codes(folder: Path, text: str) -> FrozenList[str | None]:
         "check",
         "--no-cache",
         "--config",
-        str(CONFIG),
+        CONFIG,
         "--output-format",
         "json",
         str(path),
