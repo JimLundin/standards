@@ -5,9 +5,10 @@ from checks.runtime.process import run
 from ordered.types import FrozenList
 from standards_testkit.helpers import STANDARDS, decode_json
 
+from standards_python.rules.drift import PYTHON_STANDARD
 from standards_python.rules.tool_output import RuffFinding
 
-CONFIG = STANDARDS / "python/pyproject.toml"
+CONFIG = STANDARDS / PYTHON_STANDARD
 UNITTEST = """\
 import unittest
 

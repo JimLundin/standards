@@ -10,11 +10,14 @@ from checks.plan.keys import GENERATED, Facts, keys
 from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.git import worktree
+from checks.runtime.git import subtree, worktree
 lazy from checks.plan.declaration import Gate, Planning, Shell, Unit
 lazy from checks.plan.selection import Selection
 
 type Write = Callable[[str], object]
+
+CORE = "checks"
+PACKAGES = "packages"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,14 @@ def read(folder: str, name: str) -> str | None:
     return path.read_bytes().decode().replace("\r\n", "\n")
 
 
+def standards_of(run: Run) -> str | None:
+    found = worktree(run.home)
+    if found is None:
+        return None
+    owner = f"{PACKAGES}/{run.package.language}"
+    return " ".join(subtree(found, folder) for folder in (CORE, owner))
+
+
 def context_of(run: Run) -> Context:
     return Context(
         run.project,
@@ -96,13 +107,13 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     generated = run.package.runtime.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
-    standards = worktree(run.home)
+    standards = standards_of(run)
     if standards is None:
         return Keyed(project, unkeyed, FrozenList())
     facts = Facts(
         language=language,
         tier=run.selection.tier,
-        standards=standards.tree,
+        standards=standards,
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,

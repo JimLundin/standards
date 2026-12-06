@@ -11,6 +11,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 
 from standards_python.rules.drift import (
+    CONFTEST_STANDARD,
+    PYTHON_STANDARD,
     hypothesis_profiles,
     python_drift,
     python_wanted,
@@ -92,8 +94,8 @@ settings.register_profile("full", max_examples=1000)
 
 
 PYTHON_STANDARDS = FrozenOrderedDict({
-    "python/pyproject.toml": STANDARD_PYPROJECT,
-    "python/conftest.py": STANDARD_CONFTEST,
+    PYTHON_STANDARD: STANDARD_PYPROJECT,
+    CONFTEST_STANDARD: STANDARD_CONFTEST,
 })
 
 
@@ -342,7 +344,7 @@ def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
 
 
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
-    standards = {"python/pyproject.toml": "", "python/conftest.py": ""}
+    standards = {PYTHON_STANDARD: "", CONFTEST_STANDARD: ""}
     assert (
         tuple(python_drift(snapshot({"pyproject.toml": ""}, standards))) == ()
     )
@@ -391,14 +393,16 @@ def test_hypothesis_profiles() -> None:
 def test_ruff_settings_either_side_leaves_out_are_empty(
     project: str, expected: Sequence[tuple[str, str, str]]
 ) -> None:
-    standards = {"python/pyproject.toml": "[tool.ruff]\nline-length = 88\n"}
+    standards = {PYTHON_STANDARD: "[tool.ruff]\nline-length = 88\n"}
     found = python_drift(snapshot({"pyproject.toml": project}, standards))
     assert tuple(found) == issues(*expected)
 
 
 def test_a_malformed_python_standard_is_named() -> None:
-    standards = {"python/pyproject.toml": "[tool.ruff]\npreview = 1\n"}
-    with pytest.raises(InvalidInputError, match=r"python/pyproject\.toml"):
+    standards = {PYTHON_STANDARD: "[tool.ruff]\npreview = 1\n"}
+    with pytest.raises(
+        InvalidInputError, match=r"packages/python/config/pyproject\.toml"
+    ):
         _ = tuple(python_drift(snapshot({"pyproject.toml": ""}, standards)))
 
 
@@ -416,7 +420,7 @@ def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:
 
 
 def test_ruff_lists_one_side_leaves_out_are_empty() -> None:
-    standards = {"python/pyproject.toml": '[tool.ruff.lint]\nselect = ["E"]\n'}
+    standards = {PYTHON_STANDARD: '[tool.ruff.lint]\nselect = ["E"]\n'}
     project = {"pyproject.toml": '[tool.ruff.lint]\nignore = ["D"]\n'}
     assert tuple(python_drift(snapshot(project, standards))) == issues(
         (

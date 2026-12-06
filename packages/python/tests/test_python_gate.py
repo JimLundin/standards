@@ -24,6 +24,7 @@ from standards_python.gates.python import (
     locked,
     units,
 )
+from standards_python.rules.drift import PYTHON_STANDARD
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 UVX = """\
@@ -302,7 +303,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     given = context(tools)
     assert ran(given, "format") == Verdict("passed")
     (call,) = calls(tools)
-    standard = (STANDARDS / "python/pyproject.toml").as_posix()
+    standard = (STANDARDS / PYTHON_STANDARD).as_posix()
     ruff = f"-q ruff@{required(PINS, 'RUFF')}"
     excepted = "lint.extend-per-file-ignores"
     assert call.startswith(

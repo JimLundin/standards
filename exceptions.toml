@@ -1,4 +1,0 @@
-[[exception]]
-path = "python/conftest.py"
-rule = "parts"
-reason = "shipped-file: the pytest configuration copied into each Python project, whose gate checks it there; #313 (c) moves it into the Python package"
