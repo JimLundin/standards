@@ -1,6 +1,7 @@
+import re
 from dataclasses import dataclass
 from functools import reduce
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from unicodedata import category
@@ -13,7 +14,7 @@ from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from markdown_it.parser_inline import RuleFuncInlineType
     from markdown_it.rules_inline import StateInline
@@ -27,6 +28,13 @@ class Link:
     destination: str
     target: str
     anchor: str
+
+
+@dataclass(frozen=True, slots=True)
+class Span:
+    line: int
+    content: str
+    path: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +178,75 @@ def anchors(source: str) -> FrozenOrderedSet[str]:
     )
 
 
+PATH_EXTENSIONS = (
+    ".py",
+    ".rs",
+    ".ts",
+    ".tsx",
+    ".toml",
+    ".json",
+    ".yml",
+    ".yaml",
+    ".md",
+    ".sh",
+    ".env",
+    ".lock",
+)
+NOT_A_PATH = re.compile(r"\s|[*?\[\]{}<>]|://|^[-/~]")
+SPAN_FIX = "fix: name a path that exists, or drop the code span"
+LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
+
+
+def span_path(content: str) -> str | None:
+    if not content or NOT_A_PATH.search(content):
+        return None
+    path = LINE_SUFFIX.sub("", content).rstrip("/")
+    if "/" in path or path.endswith(PATH_EXTENSIONS):
+        return path
+    return None
+
+
+def line_breaks(token: Token) -> int:
+    if token.type in {"softbreak", "hardbreak"}:
+        return 1
+    return len(token.content) if token.type == SOURCE_BREAK else 0
+
+
+def inline_spans(inline: Token) -> Iterator[Span]:
+    start, _ = inline.map or (0, 0)
+    children = inline.children or ()
+    lines = accumulate(map(line_breaks, children), initial=start + 1)
+    return (
+        Span(line, token.content, path)
+        for line, token in zip(lines, children, strict=False)
+        if token.type == "code_inline" and (path := span_path(token.content))
+    )
+
+
+def path_spans(tokens: Sequence[Token]) -> FrozenList[Span]:
+    return FrozenList(
+        span
+        for token in tokens
+        if token.type == "inline"
+        for span in inline_spans(token)
+    )
+
+
+def span_resolves(
+    source: str,
+    path: str,
+    paths: FrozenOrderedSet[str],
+    names: FrozenOrderedSet[str],
+) -> bool:
+    if "/" not in path:
+        return path in names
+    document = PurePosixPath(source)
+    return any(
+        normalized(str(base / path)) in paths
+        for base in (document.parent, *document.parent.parents)
+    )
+
+
 def heading_target(link: Link, files: FrozenOrderedSet[str]) -> bool:
     return (
         bool(link.anchor) and link.target in files and is_markdown(link.target)
@@ -195,6 +272,18 @@ def finding(
     return ""
 
 
+def span_findings(
+    scope: Scope, texts: Mapping[str, str], paths: FrozenOrderedSet[str]
+) -> FrozenList[str]:
+    names = FrozenOrderedSet(PurePosixPath(file).name for file in scope.files)
+    return FrozenList(
+        f"{source.removeprefix(scope.prefix)}:{span.line}: `{span.content}`; {SPAN_FIX}"
+        for source in scope.sources
+        for span in path_spans(parse(text(texts, source)))
+        if not span_resolves(source, span.path, paths, names)
+    )
+
+
 def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
     links = scope.links(texts)
     paths = scope.files | FrozenOrderedSet(
@@ -216,4 +305,5 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
                 )
             )
         )
+        + span_findings(scope, texts, paths)
     )
