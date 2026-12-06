@@ -75,7 +75,7 @@ jobs:
         run: uv python install "$PYTHON"
 
       - if: contains(matrix.toolchains, 'rust')
-        working-directory: rust
+        working-directory: packages/rust/config
         run: rustup toolchain install
 
       - if: contains(matrix.toolchains, 'rust')
