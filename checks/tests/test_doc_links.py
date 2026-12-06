@@ -1,12 +1,14 @@
 lazy from collections.abc import Mapping
 
 import pytest
+from markdown_it.token import Token
 from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
     SPAN_FIX,
+    inline_spans,
     parse,
     run,
     scope_of,
@@ -220,3 +222,57 @@ def test_globs_flags_urls_placeholders_and_rule_ids_are_not_paths(
 def test_a_code_span_in_a_fenced_block_is_not_read() -> None:
     texts = {"index": INDEX, "README.md": "```md\n`docs/gone.md`\n```\n"}
     assert checked(texts).status == 0
+
+
+@pytest.mark.parametrize(
+    "span", ["docs/gone", "gone.md", "docs/X", "docs/gone/"]
+)
+def test_a_missing_folder_path_or_bare_file_name_fails(span: str) -> None:
+    texts = {"index": INDEX, "README.md": f"`{span}`"}
+    assert checked(texts).lines == (
+        f"README.md:1: `{span}`; {SPAN_FIX}",
+        "Found 1 issues",
+    )
+
+
+def test_a_bare_word_with_a_trailing_slash_is_not_a_path() -> None:
+    texts = {"index": INDEX, "README.md": "`gone/`"}
+    assert checked(texts).status == 0
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "one\n\ntwo  \n",
+        "one\n\ntwo\\\n",
+        "one\n\ntwo\n",
+        "one\n\n[a](docs/guide.md\n'title') ",
+        "one\n\n`docs/image.png`\n",
+    ],
+)
+def test_a_code_span_is_reported_on_the_line_it_sits_on(before: str) -> None:
+    texts = {
+        "index": INDEX,
+        "README.md": f"{before}`docs/gone.md`\n",
+        "docs/guide.md": GUIDE,
+    }
+    assert checked(texts).lines == (
+        f"README.md:4: `docs/gone.md`; {SPAN_FIX}",
+        "Found 1 issues",
+    )
+
+
+def test_a_part_gate_reports_a_code_span_under_its_own_path() -> None:
+    texts = {"index": INDEX, "docs/guide.md": "`gone.md`"}
+    assert checked(texts, "docs/").lines == (
+        f"guide.md:1: `gone.md`; {SPAN_FIX}",
+        "Found 1 issues",
+    )
+
+
+def test_an_inline_token_without_a_source_map_starts_on_the_first_line() -> (
+    None
+):
+    span = Token("code_inline", "code", 0, content="docs/gone.md")
+    inline = Token("inline", "", 0, children=[span])
+    assert [found.line for found in inline_spans(inline)] == [1]

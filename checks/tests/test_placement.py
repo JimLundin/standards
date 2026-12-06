@@ -68,6 +68,8 @@ def test_a_table_replaces_the_folder_and_the_files() -> None:
 
 
 def test_malformed_toml_and_a_docs_value_that_is_no_table_fail() -> None:
+    assert load(Malformed("Invalid TOML")).placement == Placement()
+    assert load(DocsDocument(docs=None)).placement == Placement()
     assert load(Malformed("Invalid TOML at line 1, column 2")).problems == (
         (
             "checks.toml: Invalid TOML at line 1, column 2; fix: correct the TOML there"
@@ -86,3 +88,15 @@ def test_only_plain_relative_paths_count() -> None:
     assert relative("docs/guide")
     for path in ("", ".", "/docs", "../docs", "a/../b", "a\\b", "a//b", 3):
         assert not relative(path), path
+
+
+def test_unknown_keys_fail_together_and_leave_the_defaults() -> None:
+    placed = load(DocsDocument(docs=DocsFields(folder="guide", why=1, how=2)))
+
+    assert placed.placement == Placement()
+    assert placed.problems == (
+        (
+            "checks.toml: [docs] has unknown keys: how, why; fix: remove"
+            " them, keeping `folder` and `files`"
+        ),
+    )
