@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-lazy from collections.abc import Container, Sequence
+lazy from collections.abc import Callable, Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -18,7 +18,6 @@ from checks.base.exceptions import (
     Exceptions,
     Issue,
     SlopKey,
-    python_rule_is_known,
 )
 from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
@@ -56,6 +55,11 @@ class Family:
 
 
 type Entry = Rule | Family
+type Known = Callable[[str, Container[SlopKey]], bool]
+
+
+def known_to_entries(_rule: str, _slop: Container[SlopKey]) -> bool:
+    return True
 
 
 CORE: FrozenList[Entry] = FrozenList((
@@ -78,6 +82,7 @@ CORE: FrozenList[Entry] = FrozenList((
 class Catalog:
     language: str
     entries: FrozenList[Entry]
+    known: Known = known_to_entries
 
     def entry(self, rule: str) -> Entry | None:
         return next(
@@ -93,14 +98,16 @@ class Catalog:
         return found is not None and found.exceptable
 
 
-def catalog(language: str, entries: Sequence[Entry]) -> Catalog:
-    return Catalog(language, CORE + FrozenList(entries))
+def catalog(
+    language: str, entries: Sequence[Entry], known: Known = known_to_entries
+) -> Catalog:
+    return Catalog(language, CORE + FrozenList(entries), known)
 
 
 def supported_kind(
     catalog: Catalog, rule: str, slop: Container[SlopKey]
 ) -> str:
-    if catalog.language == "python" and not python_rule_is_known(rule, slop):
+    if not catalog.known(rule, slop):
         return ""
     return catalog.kind(rule)
 
