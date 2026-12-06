@@ -17,6 +17,7 @@ from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
 from standards_python.gates.python import (
+    HOME,
     LANGUAGE,
     NO_FORK,
     NO_LOCK,
@@ -303,7 +304,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     given = context(tools)
     assert ran(given, "format") == Verdict("passed")
     (call,) = calls(tools)
-    standard = (STANDARDS / PYTHON_STANDARD).as_posix()
+    standard = f"{HOME}/{PYTHON_STANDARD}"
     ruff = f"-q ruff@{required(PINS, 'RUFF')}"
     excepted = "lint.extend-per-file-ignores"
     assert call.startswith(

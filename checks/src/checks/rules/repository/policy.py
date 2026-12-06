@@ -77,6 +77,10 @@ class Policy:
         return self.configuration.language
 
 
+def shared_path(policy: Policy, path: str) -> str:
+    return f"{policy.configuration.home or policy.standards}/{path}"
+
+
 def snapshot_of(
     policy: Policy, texts: Mapping[str, str], records: Records
 ) -> Snapshot:
@@ -88,7 +92,7 @@ def snapshot_of(
     shared = FrozenOrderedDict(
         (path, text)
         for path in policy.configuration.standards
-        if (text := texts.get(f"{policy.standards}/{path}")) is not None
+        if (text := texts.get(shared_path(policy, path))) is not None
     )
     resolved = FrozenOrderedDict(
         (config, text)
@@ -104,12 +108,12 @@ def slop_files(
     rules = policy.configuration.slop
     if not rules:
         return FrozenOrderedDict()
-    return slop_rule_files(f"{policy.standards}/{rules}", exceptions)
+    return slop_rule_files(shared_path(policy, rules), exceptions)
 
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
     shared = (
-        f"{policy.standards}/{path}" for path in policy.configuration.standards
+        shared_path(policy, path) for path in policy.configuration.standards
     )
     return FrozenList((
         *project_paths(policy.configuration, policy.files),

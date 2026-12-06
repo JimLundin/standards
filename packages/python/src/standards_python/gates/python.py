@@ -4,6 +4,7 @@ import posixpath
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from importlib.resources import files
 from pathlib import Path
 
 from checks.base.git_index import project_entries
@@ -121,7 +122,10 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(AST_GREP_RECORD, AstGrepRecord),
     schemas.declared(pyproject.PYPROJECT, Pyproject),
 ))
-STANDARD_POLICY = Standard(PYTHON, python_drift, python_wanted)
+HOME = Path(str(files("standards_python"))).as_posix()
+STANDARD_POLICY = Standard(
+    replace(PYTHON, home=HOME), python_drift, python_wanted
+)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -206,8 +210,7 @@ def workspace_lock(context: Context) -> str:
     return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
-def standard(context: Context) -> str:
-    return Path(context.standards, PYTHON_STANDARD).as_posix()
+STANDARD = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
@@ -222,7 +225,7 @@ def config_line(context: Context, *, excepted: bool = True) -> str:
 def ruff_base(context: Context) -> FrozenList[str]:
     if configured(context, "[tool.ruff"):
         return FrozenList()
-    return FrozenList(("--config", standard(context)))
+    return FrozenList(("--config", STANDARD))
 
 
 def executed(context: Context, check: str, argv: Sequence[str]) -> int:
@@ -336,7 +339,7 @@ def types_config(context: Context) -> str | None:
     if configured(context, "[tool.basedpyright]"):
         return PYPROJECT
     root = Path(context.project).as_posix()
-    path = standard(context)
+    path = STANDARD
     try:
         config = basedpyright_config(
             path,
@@ -712,7 +715,7 @@ def scanned(
             "ast-grep",
             "scan",
             "--config",
-            Path(context.standards, SLOP_CONFIG).as_posix(),
+            Path(HOME, SLOP_CONFIG).as_posix(),
             "--json=stream",
             "--include-metadata",
             "--",

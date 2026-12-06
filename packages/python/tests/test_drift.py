@@ -400,9 +400,7 @@ def test_ruff_settings_either_side_leaves_out_are_empty(
 
 def test_a_malformed_python_standard_is_named() -> None:
     standards = {PYTHON_STANDARD: "[tool.ruff]\npreview = 1\n"}
-    with pytest.raises(
-        InvalidInputError, match=r"packages/python/config/pyproject\.toml"
-    ):
+    with pytest.raises(InvalidInputError, match=r"config/pyproject\.toml"):
         _ = tuple(python_drift(snapshot({"pyproject.toml": ""}, standards)))
 
 

@@ -29,6 +29,7 @@ class Configuration:
     standards: FrozenList[str]
     rules: Catalog
     slop: str = ""
+    home: str = ""
 
 
 def recorded[T](

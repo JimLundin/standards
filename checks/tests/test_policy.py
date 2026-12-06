@@ -3,7 +3,8 @@ lazy from collections.abc import Mapping
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.rules.drift import PYTHON
+from standards_python.gates.python import HOME as PY
+from standards_python.gates.python import STANDARD_POLICY
 from standards_rust.rules.drift import RUST
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
@@ -23,6 +24,7 @@ from tests.helpers import CONFIGURATIONS
 from tests.texts import policy_run as run
 
 STD = "C:/standards"
+PYTHON = STANDARD_POLICY.configuration
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
     " `rule` and `reason`"
@@ -45,8 +47,8 @@ def test_paths_list_project_then_standard_files() -> None:
             "pyproject.toml",
             "src/a.py",
             "tests/conftest.py",
-            f"{STD}/packages/python/config/pyproject.toml",
-            f"{STD}/packages/python/config/conftest.py",
+            f"{PY}/config/pyproject.toml",
+            f"{PY}/config/conftest.py",
         ))
     )
 
@@ -98,7 +100,7 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
         + "[[exception]]\npath = 'x'\n",
         "pyproject.toml": "",
         "src/a.py": "x = 1  # noqa\n",
-        f"{STD}/packages/python/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a", "--b"]\n',
+        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a", "--b"]\n',
     }
     outcome = run(
         Policy(PYTHON, STD, FrozenList(("src/a.py", "pyproject.toml"))), texts
@@ -277,8 +279,8 @@ def test_paths_name_the_definitions_of_excepted_slop_rules() -> None:
     policy = Policy(PYTHON, STD, FrozenList(("src/a.py",)))
     found = paths(policy, load(required(texts, "exceptions.toml")))
     assert found[-2:] == (
-        f"{STD}/packages/python/config/slop/rules/for-range-len.yml",
-        f"{STD}/packages/python/config/slop/rules/no-such-rule.yml",
+        f"{PY}/config/slop/rules/for-range-len.yml",
+        f"{PY}/config/slop/rules/no-such-rule.yml",
     )
 
 
@@ -301,7 +303,7 @@ def test_policy_validates_slop_and_structure_rules_against_their_definitions(
         + entry("src/a.py", "STR002:Class.method")
         + entry("src/a.py", "STR009"),
         "src/a.py": "x = 1\n",
-        f"{STD}/packages/python/config/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
+        f"{PY}/config/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
@@ -318,7 +320,7 @@ def test_policy_validates_slop_and_structure_paths() -> None:
         + entry("gone.py", "slop:for-range-len")
         + entry("gone.py", "STR002"),
         "src/a.py": "x = 1\n",
-        f"{STD}/packages/python/config/slop/rules/for-range-len.yml": "id: for-range-len\n",
+        f"{PY}/config/slop/rules/for-range-len.yml": "id: for-range-len\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
@@ -627,7 +629,7 @@ def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
             "pyproject.toml", "drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": "",
-        f"{STD}/packages/python/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("pyproject.toml",))), texts)
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
@@ -639,7 +641,7 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
             "pyproject.toml", "drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
-        f"{STD}/packages/python/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("pyproject.toml",))), texts)
     assert lines(outcome) == (
@@ -665,7 +667,7 @@ def test_policy_rejects_a_slop_definition_without_the_excepted_id(
     texts = {
         "exceptions.toml": entry("src/a.py", "slop:for-range-len"),
         "src/a.py": "x = 1\n",
-        f"{STD}/packages/python/config/slop/rules/for-range-len.yml": definition,
+        f"{PY}/config/slop/rules/for-range-len.yml": definition,
     }
     assert lines(
         run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)

@@ -1,6 +1,6 @@
 [[suite]]
 name = "python-slop-rules"
-command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "config/slop/sgconfig.yml", "--skip-snapshot-tests"]
+command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "src/standards_python/config/slop/sgconfig.yml", "--skip-snapshot-tests"]
 tools = ["AST_GREP"]
 [[suite.when]]
 tier = "commit"
