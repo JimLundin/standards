@@ -9,4 +9,4 @@ Principle 10 of `PRINCIPLES.md` says a rule is a check a tool runs. The rules on
 | `pure-package` | Whether a package does no I/O when the core uses it. | The reason says what the package computes, and the entry names one package. |
 | `python/states-are-variants` (#321, ported in #324) | Whether a nullable attribute it reports has a real default, or stands for a variant that should be its own type. | The check reports only nullable attributes of a record, and an entry names one attribute. |
 
-Subset's `docs/compromises.md` adds entries here as #326 adopts them.
+#326 gave every subset rule it adopted an engine, so none of them is listed here.
