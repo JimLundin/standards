@@ -1,0 +1,8 @@
+from standards_testkit.cases import own, uncovered
+
+from standards_typescript.rules.catalog import TYPESCRIPT_RULES
+from tests.cases import CASES
+
+
+def test_every_rule_has_a_failing_and_a_passing_case() -> None:
+    assert uncovered(TYPESCRIPT_RULES, own(TYPESCRIPT_RULES), CASES) == ()

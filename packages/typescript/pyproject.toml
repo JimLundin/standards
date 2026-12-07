@@ -65,6 +65,7 @@ addopts = [
     "-m",
     "not slow",
     "--ignore=tests/test_typescript_fixtures.py",
+    "--ignore=tests/test_rule_cases.py",
 ]
 markers = ["slow: runs only in the full profile"]
 
