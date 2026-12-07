@@ -1,10 +1,12 @@
 import json
 
 import pytest
+from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 
 from checks.base.schema import InvalidInputError
+from checks.base.values import Finding, Outcome
 from checks.rules.repository.workflows import actionlint_failed
 from tests.texts import workflows_run as run
 
@@ -29,7 +31,42 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
         ),
         "Found 1 issues",
     )
+    assert outcome.findings == (
+        Finding(
+            "workflows/expression",
+            'context "runner" is not allowed here',
+            ".github/workflows/ci.yml",
+            7,
+        ),
+    )
     assert_findings_name_the_fix(outcome)
+
+
+def test_an_excepted_finding_is_not_reported() -> None:
+    excepting = entry(".github/workflows/ci.yml", "workflows/expression")
+    outcome = run(f"{FINDING}\n", load(excepting))
+    assert outcome == Outcome(FrozenList(("All checks passed",)))
+
+
+ACTION = "action.yml"
+SCRIPTED = """\
+runs:
+  using: composite
+  steps:
+    - shell: python
+      run: print(1)
+"""
+
+
+def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
+    outcome = run("", load(None), {ACTION: SCRIPTED})
+    (line, _) = outcome.lines
+    assert line.startswith(f"{ACTION}: ")
+    assert outcome.findings == (
+        Finding("workflows/run", line.removeprefix(f"{ACTION}: "), ACTION),
+    )
+    excepted = run("", load(entry(ACTION, "workflows/run")), {ACTION: SCRIPTED})
+    assert excepted == Outcome(FrozenList(("All checks passed",)))
 
 
 SHELLCHECK = json.dumps({

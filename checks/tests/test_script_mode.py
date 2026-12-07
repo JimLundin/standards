@@ -6,6 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry, load
 
 from checks.base.git_index import File
+from checks.base.values import Finding, Outcome
 from checks.rules.repository.script_mode import Modes, checked, mode_version
 
 
@@ -59,4 +60,35 @@ def test_a_mode_exception_for_an_executable_script_is_stale() -> None:
     assert found.lines == (
         "exceptions.toml (run, mode): matches no finding; fix: remove the entry",
         "Found 1 issues",
+    )
+
+
+def test_a_script_without_its_bit_and_a_shell_script_are_findings() -> None:
+    modes = Modes(
+        FrozenList((File("run", "100644 0"), File("build.sh", "100644 1"))),
+        FrozenOrderedSet(("run",)),
+        FrozenList((File("run", "100755 0"),)),
+        FrozenOrderedSet(("run",)),
+        FrozenOrderedDict({"run": "#!/usr/bin/python3"}),
+    )
+    found = checked(modes, load(None))
+    unset = (
+        "starts with `#!/` but is not executable; fix: run"
+        " `git update-index --chmod=+x -- run` from the repository root"
+    )
+    shell = (
+        "is a shell script; fix: rewrite it in Python, or, if it can't apply,"
+        " a `shell-script` exception with its reason"
+    )
+    assert found == Outcome(
+        FrozenList((f"run: {unset}", f"build.sh: {shell}", "Found 2 issues")),
+        1,
+        findings=FrozenList((
+            Finding("mode", unset, "run"),
+            Finding("shell-script", shell, "build.sh"),
+        )),
+    )
+    excepted = load(entry("run", "mode") + entry("build.sh", "shell-script"))
+    assert checked(modes, excepted) == Outcome(
+        FrozenList(("All checks passed",))
     )

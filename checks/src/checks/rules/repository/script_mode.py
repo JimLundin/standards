@@ -7,10 +7,11 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import MODE, SHELL_SCRIPT
-from checks.base.stale import Finding, stale_issues
-from checks.base.values import Outcome, summarized
-lazy from checks.base.exceptions import Exceptions
+from checks.base.stale import Finding, reported, stale_issues
+from checks.base.values import Finding as Reported
+lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import File
+lazy from checks.base.values import Outcome
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +43,7 @@ def violations(
     )
 
 
-def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
+def advice(path: str, *, in_index: bool, in_worktree: bool) -> str:
     commands = (
         ("chmod +x", in_worktree),
         ("git update-index --chmod=+x", in_index),
@@ -52,7 +53,7 @@ def finding(path: str, *, in_index: bool, in_worktree: bool) -> str:
         for command, needed in commands
         if needed
     )
-    return f"{path}: starts with `#!/` but is not executable; fix: run {fix} from the repository root"
+    return f"starts with `#!/` but is not executable; fix: run {fix} from the repository root"
 
 
 def runs_in_shell(shebang: str) -> bool:
@@ -79,21 +80,19 @@ def shell_scripts(
     )
 
 
-def shell_finding(path: str) -> str:
-    return (
-        f"{path}: is a shell script; fix: rewrite it in Python, or, if it"
-        f" can't apply, a `{SHELL_SCRIPT}` exception with its reason"
-    )
+SHELL_ADVICE = (
+    "is a shell script; fix: rewrite it in Python, or, if it can't apply, a"
+    f" `{SHELL_SCRIPT}` exception with its reason"
+)
 
 
 def stale(
     exceptions: Exceptions, rule: str, paths: FrozenOrderedSet[str]
-) -> FrozenList[str]:
-    issues = stale_issues(
+) -> FrozenList[Issue]:
+    return stale_issues(
         FrozenList(entry for entry in exceptions.entries if entry.rule == rule),
         FrozenList(Finding(path, rule) for path in paths),
     )
-    return FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
 
 
 def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
@@ -101,17 +100,27 @@ def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
     staged = violations(modes.index, modes.scripts)
     unstaged = violations(modes.worktree, modes.worktree_scripts) & tracked
     shells = shell_scripts(modes.index, modes.shebangs)
-    return summarized(
-        FrozenList(
-            finding(path, in_index=path in staged, in_worktree=path in unstaged)
-            for path in staged | unstaged
-            if not exceptions.covers(MODE, path)
-        )
-        + stale(exceptions, MODE, staged | unstaged)
-        + FrozenList(
-            shell_finding(path)
-            for path in shells
-            if not exceptions.covers(SHELL_SCRIPT, path)
-        )
-        + stale(exceptions, SHELL_SCRIPT, shells)
+    return reported(
+        FrozenList((
+            *(
+                Reported(
+                    MODE,
+                    advice(
+                        path,
+                        in_index=path in staged,
+                        in_worktree=path in unstaged,
+                    ),
+                    path,
+                )
+                for path in staged | unstaged
+                if not exceptions.covers(MODE, path)
+            ),
+            *(
+                Reported(SHELL_SCRIPT, SHELL_ADVICE, path)
+                for path in shells
+                if not exceptions.covers(SHELL_SCRIPT, path)
+            ),
+        )),
+        stale(exceptions, MODE, staged | unstaged)
+        + stale(exceptions, SHELL_SCRIPT, shells),
     )

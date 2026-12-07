@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -21,6 +21,7 @@ from checks.base.exceptions import (
 )
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, stale_issues
+from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.comment_rule import comment_issues
 from checks.rules.repository.drift import Configuration, Snapshot
@@ -178,6 +179,13 @@ def source_path(issue: Issue) -> str:
     return path
 
 
+def found_in(issue: Issue) -> Reported:
+    path, _, line = issue.path.rpartition(":")
+    if not line.isdecimal():
+        return Reported(issue.rule, issue.message, issue.path)
+    return Reported(issue.rule, issue.message, path, int(line))
+
+
 def wanted(
     policy: Policy,
     texts: Mapping[str, str],
@@ -264,6 +272,9 @@ def run(
         *drifted,
         *ignored(policy),
     )
-    return summarized(
-        FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
+    return replace(
+        summarized(
+            FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
+        ),
+        findings=FrozenList(found_in(issue) for issue in issues if issue.rule),
     )
