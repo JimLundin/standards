@@ -34,6 +34,7 @@ class Case:
     unit: str
     files: Mapping[str, str] = NO_FILES
     findings: FrozenList[Found] = field(default_factory=FrozenList)
+    tier: str = "commit"
 
     @property
     def name(self) -> str:
@@ -98,7 +99,7 @@ def lay(example: Path, case: Case, project: Path) -> None:
 
 def ran(case: Case, example: Path, project: Path, gate: Gate) -> Ran:
     lay(example, case, project)
-    done = gate(project, "commit", f"--checks={case.unit}")
+    done = gate(project, case.tier, f"--checks={case.unit}")
     return Ran(
         done.outcome(case.unit),
         FrozenList(

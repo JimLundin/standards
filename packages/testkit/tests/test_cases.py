@@ -168,6 +168,22 @@ def test_running_a_case_gates_its_unit_at_commit_and_keeps_its_findings(
     )
 
 
+def test_a_case_gates_its_unit_at_the_tier_it_names(
+    example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = repository(tmp_path / "laid", monkeypatch)
+    calls = tmp_path / CALLS
+
+    def gate(_folder: Path, tier: str, _flag: str) -> Gated:
+        write(tmp_path, {CALLS: tier})
+        return Gated(0, FrozenList((result("shell", "passed"),)), "")
+
+    found = ran(Case("shell", "shell", tier="release"), example, project, gate)
+
+    assert calls.read_text() == "release"
+    assert found == Ran(FrozenList(("passed",)))
+
+
 def test_a_unit_that_did_not_run_has_no_status(
     example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
