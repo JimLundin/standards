@@ -140,7 +140,9 @@ def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
     (line, _) = lines(outcome)
     assert line.startswith("src/a:b.py:2: comment; ")
     assert outcome.findings == (
-        Finding("comment", line.removeprefix("src/a:b.py:2: "), "src/a:b.py", 2),
+        Finding(
+            "comment", line.removeprefix("src/a:b.py:2: "), "src/a:b.py", 2
+        ),
     )
 
 
