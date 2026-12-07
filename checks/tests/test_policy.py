@@ -13,7 +13,7 @@ from standards_testkit.fixes import (
 from standards_testkit.helpers import entry, lines, load
 from standards_typescript.rules.drift import TYPESCRIPT
 
-from checks.base.values import Outcome, required
+from checks.base.values import Finding, Outcome, required
 from checks.rules.repository.policy import (
     INLINE_TESTS,
     WRAPPED_TESTS,
@@ -121,6 +121,27 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
         "Found 4 issues",
     )
     assert outcome.status == 1
+    assert outcome.findings == (
+        Finding(
+            "drift:tool.pytest.addopts:--a",
+            (
+                "tool.pytest.addopts lacks `--a`; fix: add `--a` to"
+                " tool.pytest.addopts, or, if it can't apply, a"
+                " `drift:tool.pytest.addopts:--a` exception with its reason"
+            ),
+            "pyproject.toml",
+        ),
+    )
+
+
+def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
+    texts = {"pyproject.toml": "", "src/a.py": "x = 1\ny = 2  # note\n"}
+    outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
+    (line, _) = lines(outcome)
+    assert line.startswith("src/a.py:2: comment; ")
+    assert outcome.findings == (
+        Finding("comment", line.removeprefix("src/a.py:2: "), "src/a.py", 2),
+    )
 
 
 def test_policy_validates_rust_exceptions() -> None:

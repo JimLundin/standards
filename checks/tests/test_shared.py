@@ -177,9 +177,10 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
         },
     )
     given = context(root)
-    assert ran(
-        exceptions(python_gate.STANDARD_POLICY, KINDS), given
-    ) == Verdict("failed")
+    assert (
+        ran(exceptions(python_gate.STANDARD_POLICY, KINDS), given).status
+        == "failed"
+    )
     found = log(given, "exceptions")
     assert "app.py:1: " in found
     assert "exceptions.toml (gone.py, comment)" in found
@@ -277,7 +278,7 @@ def test_workflows_reports_what_actionlint_found(
     monkeypatch.setenv("ERRORS", UNQUOTED)
     monkeypatch.setenv("LINT_STATUS", "1")
     given = context(uvx)
-    assert ran(workflow(given), given) == Verdict("failed")
+    assert ran(workflow(given), given).status == "failed"
     *_, finding, summary = log(given, "workflows").splitlines()
     assert finding.startswith(f"{WORKFLOW}:6:9: ")
     assert "[workflows/shellcheck/SC2086]" in finding
@@ -514,7 +515,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     unit = mode(given)
     assert (unit.check, unit.tier, unit.scope) == ("mode", "commit", "project")
     assert (unit.tools, unit.paths) == ((), ("exceptions.toml",))
-    assert ran(unit, given) == Verdict("failed")
+    assert ran(unit, given).status == "failed"
     finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert "`chmod +x -- run.py` and" in finding
@@ -540,7 +541,7 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     (root / "run.py").chmod(0o755)
     given = context(root / "part")
     unit = mode(given)
-    assert ran(unit, given) == Verdict("failed")
+    assert ran(unit, given).status == "failed"
     finding, _ = log(given, "mode").splitlines()
     assert "chmod +x" not in finding
     assert "`git update-index --chmod=+x -- run.py`" in finding
@@ -552,7 +553,7 @@ def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
     tracked(root)
     write(root, {"run.py": SCRIPT, "untracked.py": SCRIPT})
     given = context(root)
-    assert ran(mode(given), given) == Verdict("failed")
+    assert ran(mode(given), given).status == "failed"
     finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert "fix: run `chmod +x -- run.py` from" in finding
@@ -569,7 +570,7 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     write(root, {"later.py": SCRIPT})
     given = context(root)
     unit = mode(given)
-    assert ran(unit, given) == Verdict("failed")
+    assert ran(unit, given).status == "failed"
     tracking = tool(given, unit)
     pygit2.Repository(str(root)).config.set_multivar(
         "core.filemode", "^", "false"
@@ -596,7 +597,7 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     assert key.endswith(f":{blob}")
     assert key != bare
     write(root, {"exceptions.toml": "[[exception]]\n"})
-    assert ran(unit, context(root / "part")) == Verdict("failed")
+    assert ran(unit, context(root / "part")).status == "failed"
     *_, finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert summary == "Found 1 issues"
@@ -720,7 +721,7 @@ def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(
         (root / "tools" / name).chmod(0o755)
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given) == Verdict("failed")
+    assert ran(mode(given), given).status == "failed"
     *findings, summary = log(given, "mode").splitlines()
     fix = (
         "is a shell script; fix: rewrite it in Python, or, if it can't apply,"
@@ -739,7 +740,7 @@ def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
     (root / "tools/build.sh").unlink()
     tracked(root)
     stale = context(root)
-    assert ran(mode(stale), stale) == Verdict("failed")
+    assert ran(mode(stale), stale).status == "failed"
     assert "matches no finding" in log(stale, "mode")
 
 
@@ -764,7 +765,7 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     (uvx / WORKFLOW).unlink()
     write(uvx, {ACTION: SCRIPTED})
     given = context(uvx)
-    assert ran(workflow(given), given) == Verdict("failed")
+    assert ran(workflow(given), given).status == "failed"
     first, second, summary = log(given, "workflows").splitlines()
     assert first.startswith(f"{ACTION}: step 1 uses `for`, `;` [workflows/run]")
     assert second.startswith(f"{ACTION}: step 2 uses `shell: python`")
@@ -807,7 +808,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     unit = parts(given)
     assert (unit.check, unit.tier, unit.scope) == ("parts", "commit", "project")
     assert unit.paths == ("exceptions.toml", "checks.toml")
-    assert ran(unit, given) == Verdict("failed")
+    assert ran(unit, given).status == "failed"
     web, run, summary = log(given, "parts").splitlines()
     assert web.startswith("crates/web/index.ts: is typescript source that no")
     assert run.startswith("tools/run.py: is python source that no")
@@ -827,7 +828,7 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     write(root, {"exceptions.toml": excepted + entry("app/main.py", "parts")})
     (root.parent / "stale").mkdir()
     stale = context(root, root.parent / "stale")
-    assert ran(parts(stale), stale) == Verdict("failed")
+    assert ran(parts(stale), stale).status == "failed"
     finding, _ = log(stale, "parts").splitlines()
     assert finding.startswith(
         "exceptions.toml (app/main.py, parts): matches no"

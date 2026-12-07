@@ -2,6 +2,7 @@ lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import Case, Found
+from standards_testkit.helpers import STANDARDS
 
 CORE = "src/tally/core.py"
 SHELL = "src/tally/shell.py"
@@ -108,6 +109,73 @@ UNUSED_IMPORT = """\
 import sys
 
 """
+COMMENTED = """\
+# counts words
+
+"""
+DELIMITED_READ = """\
+from pathlib import Path
+
+"""
+SPLIT_READ = """
+
+
+def fields(path: Path) -> FrozenList[str]:
+    return FrozenList(path.read_text().split(","))
+"""
+LINES_READ = """
+
+
+def fields(path: Path) -> FrozenList[str]:
+    return FrozenList(path.read_text().splitlines())
+"""
+SCRIPT = "run.py"
+SHEBANG = """\
+#!/usr/bin/env python3
+"""
+SHELL_FILE = "build.sh"
+ECHO = """\
+echo built
+"""
+PARTS = "checks.toml"
+TESTS = ("tests/conftest.py", "tests/test_core.py")
+SOURCES_PART = """\
+[[part]]
+language = "python"
+path = "src"
+"""
+PROJECT_PART = """\
+[[part]]
+language = "python"
+path = "."
+"""
+WORKFLOW = ".github/workflows/ci.yml"
+TWO_COMMANDS = """\
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo a; echo b
+"""
+ONE_COMMAND = """\
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: uv run --locked python -m pytest
+"""
+PYPROJECT = "pyproject.toml"
+PROFILE = "--hypothesis-profile=fast"
+ADDOPTS = f"drift:tool.pytest.addopts:{PROFILE}"
+
+
+def without_profile() -> str:
+    text = (STANDARDS / "python/examples/tally" / PYPROJECT).read_text()
+    return text.replace(f'"{PROFILE}", ', "")
 
 
 def case(
@@ -153,4 +221,52 @@ CASES = FrozenList((
     case("unused", "unused", {CORE: HEAD + UNCALLED, SHELL: CALLED}),
     case("F401", "lint", {CORE: UNUSED_IMPORT + HEAD}, Found("F401", CORE, 1)),
     case("F401", "lint", {}),
+    case(
+        "comment",
+        "exceptions",
+        {CORE: COMMENTED + HEAD},
+        Found("comment", CORE, 1),
+    ),
+    case("comment", "exceptions", {}),
+    case(
+        "record-format",
+        "exceptions",
+        {CORE: DELIMITED_READ + HEAD + SPLIT_READ},
+        Found("record-format", CORE, 23),
+    ),
+    case(
+        "record-format",
+        "exceptions",
+        {CORE: DELIMITED_READ + HEAD + LINES_READ},
+    ),
+    case("mode", "mode", {SCRIPT: SHEBANG}, Found("mode", SCRIPT)),
+    case("mode", "mode", {}),
+    case(
+        "shell-script",
+        "mode",
+        {SHELL_FILE: ECHO},
+        Found("shell-script", SHELL_FILE),
+    ),
+    case("shell-script", "mode", {}),
+    case(
+        "parts",
+        "parts",
+        {PARTS: SOURCES_PART},
+        *(Found("parts", path) for path in TESTS),
+    ),
+    case("parts", "parts", {PARTS: PROJECT_PART}),
+    case(
+        "workflows/run",
+        "workflows",
+        {WORKFLOW: TWO_COMMANDS},
+        Found("workflows/run", WORKFLOW),
+    ),
+    case("workflows/run", "workflows", {WORKFLOW: ONE_COMMAND}),
+    case(
+        ADDOPTS,
+        "exceptions",
+        {PYPROJECT: without_profile()},
+        Found(ADDOPTS, PYPROJECT),
+    ),
+    case(ADDOPTS, "exceptions", {}),
 ))

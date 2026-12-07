@@ -1,15 +1,16 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
 
 from checks.base.schema import Records, Schema, Wanted, accepted, decoded
-from checks.base.stale import Finding, stale_issues
+from checks.base.stale import Finding, issue_line, stale_issues
+from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
 from checks.rules.repository import run_steps
 from checks.rules.repository.run_steps import STEP_FILE
-lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.exceptions import Exceptions, Issue
 
 SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
 
@@ -69,41 +70,22 @@ def step_findings(
     )
 
 
-def uncovered(
-    lines: Sequence[str],
-    files: Mapping[str, str],
+def stale(
     exceptions: Exceptions,
-    records: Records,
-) -> FrozenList[str]:
-    errors = FrozenList(
-        accepted(records, ACTIONLINT_ERROR, line) for line in lines
-    )
-    steps = step_findings(files, records)
-    raw = FrozenList((
-        *(Finding(error.filepath, rule_of(error)) for error in errors),
-        *(Finding(path, run_steps.RULE) for path, _ in steps),
-    ))
-    stale = stale_issues(
+    errors: Sequence[ActionlintError],
+    steps: Sequence[tuple[str, str]],
+) -> FrozenList[Issue]:
+    return stale_issues(
         FrozenList(
             entry
             for entry in exceptions.entries
             if entry.rule.startswith("workflows/")
         ),
-        raw,
+        FrozenList((
+            *(Finding(error.filepath, rule_of(error)) for error in errors),
+            *(Finding(path, run_steps.RULE) for path, _ in steps),
+        )),
     )
-    return FrozenList((
-        *(
-            reported(error)
-            for error in errors
-            if not exceptions.covers(rule_of(error), error.filepath)
-        ),
-        *(
-            found
-            for path, found in steps
-            if not exceptions.covers(run_steps.RULE, path)
-        ),
-        *(f"{issue.path}: {issue.message}" for issue in stale),
-    ))
 
 
 def run(
@@ -112,6 +94,38 @@ def run(
     exceptions: Exceptions,
     records: Records,
 ) -> Outcome:
-    return summarized(
-        uncovered(reported_lines(errors), files, exceptions, records)
+    parsed = FrozenList(
+        accepted(records, ACTIONLINT_ERROR, line)
+        for line in reported_lines(errors)
+    )
+    steps = step_findings(files, records)
+    kept = FrozenList(
+        error
+        for error in parsed
+        if not exceptions.covers(rule_of(error), error.filepath)
+    )
+    unexcepted = FrozenList(
+        (path, found)
+        for path, found in steps
+        if not exceptions.covers(run_steps.RULE, path)
+    )
+    lines = FrozenList((
+        *map(reported, kept),
+        *(found for _, found in unexcepted),
+        *map(issue_line, stale(exceptions, parsed, steps)),
+    ))
+    return replace(
+        summarized(lines),
+        findings=FrozenList((
+            *(
+                Reported(
+                    rule_of(error), error.message, error.filepath, error.line
+                )
+                for error in kept
+            ),
+            *(
+                Reported(run_steps.RULE, found.removeprefix(f"{path}: "), path)
+                for path, found in unexcepted
+            ),
+        )),
     )

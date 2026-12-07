@@ -7,7 +7,8 @@ from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import PARTS
 from checks.base.sides import language_of
-from checks.base.values import summarized
+from checks.base.stale import reported
+from checks.base.values import Finding
 from checks.rules.repository.script_mode import stale
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
@@ -41,9 +42,9 @@ def uncovered(
     )
 
 
-def finding(path: str) -> str:
+def advice(path: str) -> str:
     return (
-        f"{path}: is {language_of(path)} source that no `[[part]]` in"
+        f"is {language_of(path)} source that no `[[part]]` in"
         " checks.toml gates; fix: declare a part of that language whose"
         " `path` holds it, or move it into one"
     )
@@ -53,11 +54,11 @@ def checked(
     paths: Sequence[str], parts: Sequence[Gated], exceptions: Exceptions
 ) -> Outcome:
     found = uncovered(paths, parts)
-    return summarized(
+    return reported(
         FrozenList(
-            finding(path)
+            Finding(PARTS, advice(path), path)
             for path in found
             if not exceptions.covers(PARTS, path)
-        )
-        + stale(exceptions, PARTS, found)
+        ),
+        stale(exceptions, PARTS, found),
     )
