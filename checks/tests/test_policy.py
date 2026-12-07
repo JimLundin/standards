@@ -135,12 +135,12 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
 
 
 def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
-    texts = {"pyproject.toml": "", "src/a.py": "x = 1\ny = 2  # note\n"}
-    outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
+    texts = {"pyproject.toml": "", "src/a:b.py": "x = 1\ny = 2  # note\n"}
+    outcome = run(Policy(PYTHON, STD, FrozenList(("src/a:b.py",))), texts)
     (line, _) = lines(outcome)
-    assert line.startswith("src/a.py:2: comment; ")
+    assert line.startswith("src/a:b.py:2: comment; ")
     assert outcome.findings == (
-        Finding("comment", line.removeprefix("src/a.py:2: "), "src/a.py", 2),
+        Finding("comment", line.removeprefix("src/a:b.py:2: "), "src/a:b.py", 2),
     )
 
 
