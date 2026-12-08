@@ -21,6 +21,7 @@ jobs:
     with:
       release: false
       push-passes: false
+      mutation: true
 
   main:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

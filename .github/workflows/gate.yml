@@ -11,6 +11,10 @@ on:
         description: Push the recorded passes to origin's refs/notes/checks at the end of the job
         type: boolean
         required: true
+      mutation:
+        description: After step, run the release tier's mutation units that lack a recorded pass
+        type: boolean
+        default: false
       commit:
         description: Commit to check out and gate, when it is not the commit that triggered the run
         type: string
@@ -165,6 +169,11 @@ jobs:
         run: >-
           uv run --frozen -q --project checks python -I -m checks
           gate "$LANGUAGE" step "--checks=$CHECKS" "--suites=$SUITES" "$PART"
+
+      - if: ${{ inputs.mutation && !inputs.release && !matrix.checks }}
+        run: >-
+          uv run --frozen -q --project checks python -I -m checks
+          gate "$LANGUAGE" release --checks=mutation --suites= "$PART"
 
       - id: release
         if: ${{ inputs.release && !matrix.checks }}

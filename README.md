@@ -49,6 +49,6 @@ checks gate typescript commit packages/typescript/config/measure
 checks gate python commit --checks=workflows,doc-links,glossary,mode,parts .
 ```
 
-To land a change, push it to `queue/<name>`; the queue merges it onto `main` only if every part passes.
+To land a change, push it to `queue/<name>`; the queue merges it onto `main` only if every part passes. Pull requests and the queue run `commit`, `step` and the `release` tier's `mutation` units, so only the modules and packages a change touches are mutated, and a surviving mutant fails before `main`. `main` runs the whole `release` tier.
 
 Every rule in a package's catalog has a failing and a passing case, and the package's tests fail when one is missing. The Python cases are in `packages/python/tests/cases.py`. The `python-rule-cases` suite lays each case over `python/examples/tally`, runs the unit that enforces the rule, and compares the findings. The Python cases also cover the rules every package shares (`comment`, `record-format`, `mode`, `shell-script`, `parts`, the workflow rules and drift), so those units report each finding with its rule, path and line. `mutation` has no case yet. The TypeScript cases are in `packages/typescript/tests/cases.py`, and the `typescript-rule-cases` suite lays them over `packages/typescript/config/fixtures/compliant`. A case names the tier its unit runs at, which is `commit` unless it says otherwise.

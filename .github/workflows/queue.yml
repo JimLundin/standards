@@ -48,6 +48,7 @@ jobs:
     with:
       release: false
       push-passes: true
+      mutation: true
       commit: ${{ needs.merge.outputs.commit }}
 
   land:
