@@ -1,5 +1,6 @@
 import re
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
@@ -24,7 +25,7 @@ from checks.base.imports import Module, Source, source
 from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, keys
+from checks.plan.keys import Keys, callables, keys, module_of
 from checks.runtime import keying
 
 PYTHON_FILES = FrozenOrderedDict({
@@ -470,3 +471,56 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     assert changed_keys(
         coded({}, launching), coded({APART: "edited"}, launching)
     ) == ("rule .", "suite cases", "suite own")
+
+
+def stepped(_: Context, _names: FrozenList[str]) -> Verdict:
+    return Verdict("passed")
+
+
+def probed(_: Context) -> bool:
+    return True
+
+
+def packaged(_: Context) -> Mapping[str, str] | None:
+    return None
+
+
+def reaching(_: Context) -> Mapping[str, FrozenList[str]] | None:
+    return None
+
+
+def test_a_callable_s_module_is_the_module_of_the_function_it_wraps() -> None:
+    assert module_of(ruled) == __name__
+    assert module_of(partial(ruled)) == __name__
+    assert module_of(partial(partial(ruled))) == __name__
+    assert module_of(Verdict) == "checks.base.values"
+
+
+def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
+    sources = Sources("host", probed, partial(probed), partial(ruled))
+    full = Unit(
+        "rule",
+        "commit",
+        "project",
+        stepped,
+        version=partial(ruled),
+        inputs=ruled,
+        reached=reaching,
+        package_inputs=packaged,
+        sources=sources,
+    )
+    assert list(callables(full)) == [
+        stepped,
+        full.version,
+        ruled,
+        reaching,
+        packaged,
+        probed,
+        sources.proven,
+        sources.inputs,
+    ]
+    assert list(callables(Unit("rule", "commit", "project", TRUE))) == []
+    verdict = Unit(
+        "rule", "commit", "project", Verdict("skipped"), inputs=ruled
+    )
+    assert list(callables(verdict)) == [ruled]

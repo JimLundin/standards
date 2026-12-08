@@ -389,3 +389,10 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
     assert inputs("x") == inputs("y")
     assert inputs("x") != inputs("x", manifest="n")
+
+
+def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
+    assert units.in_src("checks", "checks/src/checks/cli.py")
+    assert not units.in_src("checks", "checks/src/checks/data.toml")
+    assert not units.in_src("checks", "checks/tool.py")
+    assert not units.in_src("checks", "other/src/checks/cli.py")
