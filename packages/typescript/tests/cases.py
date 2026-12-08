@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found
+from standards_testkit.catalogued import Case, Found
 
 INDEX = "packages/core/src/index.ts"
 CASING = "packages/core/src/casing.ts"

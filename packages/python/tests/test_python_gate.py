@@ -10,9 +10,10 @@ from checks.cli import languages, package_of
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context
 from checks.plan.selection import credited
-from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit import gates, verdicts
+from standards_testkit.gates import PINS, calls, context, log
 from standards_testkit.helpers import STANDARDS, decode_json, entry
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -28,7 +29,6 @@ from standards_python.gates.python import (
 )
 from standards_python.rules.drift import PYTHON_STANDARD
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 UVX = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
@@ -112,18 +112,12 @@ STATIC = (
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(work)
-    return work
+    return gates.entered(tmp_path, monkeypatch)
 
 
 @pytest.fixture
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = root.parent / "bin"
-    write(folder, {"uvx": UVX, "uv": UV})
-    (folder / "uvx").chmod(0o755)
-    (folder / "uv").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    _ = gates.stubbed(root, monkeypatch, {"uvx": UVX, "uv": UV})
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
     monkeypatch.setenv("UV_CALLS", str(root.parent / "uv-calls"))
     for name in (
@@ -138,34 +132,13 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def context(project: Path) -> Context:
-    return Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(project.parent / "logs"),
-    )
-
-
 def unit(given: Context, check: str) -> Unit:
     return next(found for found in units(given) if found.check == check)
 
 
 def ran(given: Context, check: str) -> Verdict:
-    match unit(given, check).run:
-        case Command() as command:
-            raise AssertionError(command)
-        case Verdict() as verdict:
-            return verdict
-        case step:
-            return step(given, unit(given, check).packages)
-
-
-def calls(project: Path) -> FrozenList[str]:
-    return FrozenList(
-        (project.parent / "calls").read_text(encoding="utf-8").splitlines()
-    )
+    found = unit(given, check)
+    return verdicts.ran(found, given, found.packages)
 
 
 def test_the_python_gate_is_declared() -> None:
@@ -348,10 +321,6 @@ def test_lint_reports_the_findings_of_ruff(
     assert " check --config lint.extend-per-file-ignores" in call
     assert call.endswith(" --output-format=json .")
     assert "a.py:3: E501 Line too long" in log(given, "lint")
-
-
-def log(given: Context, check: str) -> str:
-    return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
 
 
 def test_lint_reports_an_exception_no_ruff_finding_needs(
