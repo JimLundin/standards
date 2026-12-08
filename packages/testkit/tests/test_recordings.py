@@ -8,9 +8,9 @@ from checks import cli
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_testkit.catalogued import Case
+from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.helpers import STANDARDS
-from standards_testkit.recorded import Output, Recorded, Recording, encoded
+from standards_testkit.recorded import Output, Recording, encoded
 from standards_testkit.recordings import (
     Gate,
     Launcher,

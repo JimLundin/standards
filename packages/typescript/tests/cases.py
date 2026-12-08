@@ -250,9 +250,7 @@ CASES = FrozenList((
         "schema-any",
         Found("slop:schema-any", BANNER, 3),
     ),
-    case(
-        "slop:schema-any", "slop", {BANNER: TYPED_BANNER}, "typed-banner"
-    ),
+    case("slop:schema-any", "slop", {BANNER: TYPED_BANNER}, "typed-banner"),
     case(
         "slop:throw",
         "slop",
@@ -276,9 +274,7 @@ CASES = FrozenList((
         "module-binding",
         Found("slop:module-binding", STATE, 1),
     ),
-    case(
-        "slop:module-binding", "slop", {STATE: CONSTANT}, "constant"
-    ),
+    case("slop:module-binding", "slop", {STATE: CONSTANT}, "constant"),
     case(
         "slop:module-collection",
         "slop",

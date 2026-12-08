@@ -27,15 +27,14 @@ ordered = { path = "../../python/ordered", editable = true }
 root_package = "standards_testkit"
 
 [[tool.importlinter.contracts]]
-name = "the recordings build on the scaffolding, the scaffolding on the helpers and worktrees, those on the fix assertions, and those on the recorded outputs"
+name = "the recordings build on the scaffolding, the scaffolding on the helpers and worktrees, and those on the fix assertions and the recorded outputs"
 type = "layers"
 containers = ["standards_testkit"]
 layers = [
     "recordings",
     "cases | declarations | gates | planned | runner | snapshots",
     "helpers | worktrees",
-    "catalogued : contexts : drift : fakes : fixes : keyed : unit_keys : verdicts",
-    "recorded",
+    "catalogued : contexts : drift : fakes : fixes : keyed : recorded : unit_keys : verdicts",
 ]
 exhaustive = true
 

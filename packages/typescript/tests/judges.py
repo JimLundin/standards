@@ -13,16 +13,20 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from standards_testkit.catalogued import Case
-lazy from standards_testkit.recorded import Recorded
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Records
+lazy from standards_testkit.catalogued import Case, Recorded
 
 from standards_typescript.gates import typescript as gate
 from standards_typescript.rules import (
     knip,
     tool_output,
+    typescript_api,
     typescript_measure,
     typescript_stale,
+    unused_members,
 )
+from standards_typescript.rules import shell as typescript_shell
 from standards_typescript.rules.drift import oxlint_validate
 from standards_typescript.rules.typescript_config import OxlintInspection
 from standards_typescript.rules.typescript_entry import run as entry_run
@@ -37,7 +41,14 @@ from tests.cases import SCANS
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
+type Measure = Callable[[str, Exceptions, Records], Outcome]
 
+MEASURES = FrozenOrderedDict[str, Measure]({
+    "api": typescript_api.run,
+    "shell": typescript_shell.typescript_run,
+    "shell-share": typescript_shell.typescript_share_run,
+    "unused-members": unused_members.run,
+})
 INSPECTION = "oxlint.inspection.json"
 RESOLVED = FrozenOrderedDict({
     gate.OXLINT: "oxlint.project.json",
@@ -61,7 +72,12 @@ def text(case: Case, name: str) -> str:
 
 def measures(case: Case, project: Project) -> Outcome:
     records = output(case, gate.MEASURE).output
-    return gate.measure_judged(case.unit, records, excepted(project))
+    judge = required(MEASURES, case.unit)
+    return judge(
+        records,
+        excepted(project),
+        gate.known(typescript_measure.wanted(records)),
+    )
 
 
 def entered(case: Case, project: Project) -> Outcome:

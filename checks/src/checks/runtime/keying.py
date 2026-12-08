@@ -1,20 +1,27 @@
 from dataclasses import dataclass
 from pathlib import Path
+lazy from collections.abc import Iterator, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
+from checks.base.git_index import project_entries
+from checks.base.imports import Module, importable, source
+from checks.base.sides import side_of
+from checks.plan import units
 from checks.plan.declaration import Context
-from checks.plan.keys import GENERATED, Facts, keys
+from checks.plan.keys import GENERATED, Facts, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.git import subtree, worktree
+from checks.runtime.git import worktree
+lazy from checks.base.git_index import Entry, File
 lazy from checks.plan.declaration import Unit
-lazy from checks.runtime.package import Run
+lazy from checks.runtime.package import Package, Run
 
 CORE = "checks"
 PACKAGES = "packages"
+RUNNER = "checks.runtime.runner"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,12 +44,77 @@ def read(folder: str, name: str) -> str | None:
     return path.read_bytes().decode().replace("\r\n", "\n")
 
 
-def standards_of(run: Run) -> str | None:
+@dataclass(frozen=True, slots=True)
+class Standards:
+    files: str
+    code: units.Code
+
+
+def text_of(root: str, path: str) -> str | None:
+    try:
+        return read(root, path)
+    except UnicodeDecodeError:
+        return None
+
+
+def standard_modules(
+    home: str, found: Sequence[tuple[File, str]]
+) -> FrozenOrderedDict[Module, str]:
+    return FrozenOrderedDict(
+        (Module(file.path, source(inner), text), file.blob)
+        for file, inner in found
+        if (text := text_of(home, file.path)) is not None
+    )
+
+
+def project_modules(
+    folder: str, entries: Sequence[Entry]
+) -> FrozenList[Module]:
+    return FrozenList(
+        Module(entry.path, source(entry.path), text)
+        for entry in entries
+        if importable(entry.path)
+        and (text := text_of(folder, entry.path)) is not None
+    )
+
+
+def project_tests(entries: Sequence[Entry]) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        entry.path for entry in entries if side_of(entry.path) == "tests"
+    )
+
+
+def gate_modules(package: Package) -> Iterator[str]:
+    for found in (
+        package.tools,
+        package.units,
+        package.toolchain,
+        package.packages,
+        package.generated,
+        package.unready,
+    ):
+        yield from modules_of(found)
+
+
+def standards_of(run: Run, context: Context) -> Standards | None:
     found = worktree(run.home)
     if found is None:
         return None
-    owner = f"{PACKAGES}/{run.package.language}"
-    return " ".join(subtree(found, folder) for folder in (CORE, owner))
+    owned = units.owned(
+        (CORE, f"{PACKAGES}/{run.package.language}"),
+        filed(project_entries(found)),
+    )
+    inside = project_entries(context.snapshot)
+    always = FrozenList((RUNNER, *gate_modules(run.package)))
+    return Standards(
+        units.fingerprint(owned.files),
+        units.code(
+            standard_modules(run.home, owned.modules),
+            project_modules(run.project, inside),
+            project_tests(inside),
+            always,
+        ),
+    )
 
 
 def context_of(run: Run) -> Context:
@@ -74,19 +146,20 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     generated = run.package.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
-    standards = standards_of(run)
+    standards = standards_of(run, context)
     if standards is None:
         return Keyed(project, unkeyed, FrozenList())
     facts = Facts(
         language=language,
         tier=run.selection.tier,
-        standards=standards,
+        standards=standards.files,
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,
         exceptions=optional(
             decode_toml, read(run.project, EXCEPTIONS), ExceptionDocument
         ),
+        code=standards.code,
     )
     found = keys(
         facts, context, chosen_units(run.selection, declared.units), suites

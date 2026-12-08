@@ -11,7 +11,6 @@ from standards_testkit.cases import laid
 from standards_testkit.recordings import Launcher, Recorder, gated, record
 lazy from standards_testkit.catalogued import Case
 
-from standards_python.gates import python as gate
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS
 
 COMMAND = "(cd packages/python && uv run --frozen -q python -m tests.record)"

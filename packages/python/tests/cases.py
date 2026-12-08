@@ -257,12 +257,7 @@ CASES = FrozenList((
         Found("slop:clock-read", CORE, 6),
         record="clock-read",
     ),
-    case(
-        "slop:clock-read",
-        "slop",
-        {SHELL: CLOCK},
-        record="clock-read-shell",
-    ),
+    case("slop:clock-read", "slop", {SHELL: CLOCK}, record="clock-read-shell"),
     case(
         "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)
     ),

@@ -268,16 +268,6 @@ def worktree(directory: str) -> Snapshot | None:
         return None
 
 
-def subtree(found: Snapshot, folder: str) -> str:
-    if found.tree == EMPTY_TREE:
-        return EMPTY_TREE
-    repo = pygit2.Repository(found.root)
-    try:
-        return str(repo.revparse_single(f"{found.tree}:{folder}").id)
-    except KeyError:
-        return EMPTY_TREE
-
-
 def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (path, first.decode(errors="replace"))

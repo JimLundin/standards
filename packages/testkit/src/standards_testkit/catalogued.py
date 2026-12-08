@@ -6,8 +6,6 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 
-from standards_testkit.recorded import Recorded
-
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 
 
@@ -22,6 +20,12 @@ class Found:
 class Ran:
     statuses: FrozenList[str]
     findings: FrozenList[Found] = field(default_factory=FrozenList)
+
+
+@dataclass(frozen=True, slots=True)
+class Recorded:
+    output: str
+    status: int = 0
 
 
 NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()

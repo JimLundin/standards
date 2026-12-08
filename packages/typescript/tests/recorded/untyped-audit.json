@@ -10,15 +10,15 @@
     },
     "oxlint-audit-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 1,\n              \"threads_count\": 16,\n              \"start_time\": 0.053883453\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 1,\n              \"threads_count\": 16,\n              \"start_time\": 0.05071437\n            }\n            "
     },
     "oxlint-audit.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of `\\\"|\\\"`.\",\"code\": \"eslint(no-bitwise)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-bitwise.html\",\"help\": \"bitwise operators are not allowed, maybe you mistyped `&&` or `||`?\",\"filename\": \"src/flags.mjs\",\"labels\": [{\"span\": {\"offset\": 38,\"length\": 12,\"line\": 1,\"column\": 39}}]}],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 653,\n              \"threads_count\": 16,\n              \"start_time\": 0.131331268\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of `\\\"|\\\"`.\",\"code\": \"eslint(no-bitwise)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-bitwise.html\",\"help\": \"bitwise operators are not allowed, maybe you mistyped `&&` or `||`?\",\"filename\": \"src/flags.mjs\",\"labels\": [{\"span\": {\"offset\": 38,\"length\": 12,\"line\": 1,\"column\": 39}}]}],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 648,\n              \"threads_count\": 16,\n              \"start_time\": 0.14522588\n            }\n            "
     },
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 1,\n              \"threads_count\": 16,\n              \"start_time\": 0.053701275\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 1,\n              \"threads_count\": 16,\n              \"start_time\": 0.051693544\n            }\n            "
     },
     "oxlint-rules.json": {
       "status": 0,
@@ -26,7 +26,7 @@
     },
     "oxlint.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 653,\n              \"threads_count\": 16,\n              \"start_time\": 0.133101963\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 1,\n              \"number_of_rules\": 648,\n              \"threads_count\": 16,\n              \"start_time\": 0.127998737\n            }\n            "
     }
   },
   "tools": {

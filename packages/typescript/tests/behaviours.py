@@ -182,11 +182,8 @@ MASKED = """export const masked = (left: number, right: number): number => left 
 """
 
 
-
 TIMED = """export const now = (): number => Date.now();
 """
-
-
 
 
 PLAIN_CLASS = """export class Greeter {}
@@ -420,8 +417,6 @@ PROMISED = """export const promised = (value: string): Promise<string> =>
 CHAINED = """export const chained = (load: () => Promise<string>): Promise<string> =>
 	load().then((loaded) => loaded.trim());
 """
-
-
 
 
 PARSED = """export const parsed = (text: string): boolean =>

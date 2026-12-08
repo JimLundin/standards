@@ -4,6 +4,7 @@ from itertools import starmap
 from typing import TYPE_CHECKING
 
 from checks.base.exceptions import STR001, STR002
+from checks.base.imports import Source, resolve, source
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -11,12 +12,9 @@ from standards_python.rules.data_index import imported_module
 from standards_python.rules.python_source import (
     Finding,
     Rule,
-    Source,
     completed,
     dotted,
     parameters,
-    resolve,
-    source,
 )
 
 if TYPE_CHECKING:

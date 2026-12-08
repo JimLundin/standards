@@ -14,19 +14,19 @@ from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recorded import (
     LOGS,
     PROJECT,
-    Recorded,
     Recording,
     edited,
     encoded,
     named,
-    outputs_of,
     portable,
     recording_of,
     stale_pins,
+    untouched,
 )
 from standards_testkit.worktrees import tracked, write
 lazy from standards_testkit.catalogued import Case
@@ -37,7 +37,6 @@ EDITS = (
     | pygit2.enums.FileStatus.WT_DELETED
     | pygit2.enums.FileStatus.WT_TYPECHANGE
 )
-NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()
 
 type Statuses = dict[str, int]
 type Gate = Callable[[Path, str, str], str]
@@ -78,6 +77,13 @@ def run_logs(output: str) -> str:
         if line.endswith('"record":"run"}')
     )
     return logs
+
+
+def outputs_of(recording: Recording) -> FrozenOrderedDict[str, Recorded]:
+    return FrozenOrderedDict(
+        (name, Recorded(output.text, output.status))
+        for name, output in recording.outputs.items()
+    )
 
 
 def loaded(path: Path) -> Recording:
@@ -129,10 +135,7 @@ def gated(language: str) -> Gate:
 
 
 def unchanged(project: Path) -> None:
-    changed = edited(pygit2.Repository(str(project)).status(), EDITS)
-    if changed:
-        message = f"the gate changed the files {', '.join(changed)}"
-        raise RuntimeError(message)
+    untouched(edited(pygit2.Repository(str(project)).status(), EDITS))
 
 
 def logged(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, str]:

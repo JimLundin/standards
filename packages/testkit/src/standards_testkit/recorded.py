@@ -10,12 +10,6 @@ PROJECT = "/project"
 LOGS = "/logs"
 
 
-@dataclass(frozen=True, slots=True)
-class Recorded:
-    output: str
-    status: int = 0
-
-
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Output:
@@ -39,13 +33,6 @@ def encoded(recording: Recording) -> str:
         },
     }
     return f"{json.dumps(fields, indent=2, sort_keys=True)}\n"
-
-
-def outputs_of(recording: Recording) -> FrozenOrderedDict[str, Recorded]:
-    return FrozenOrderedDict(
-        (name, Recorded(output.text, output.status))
-        for name, output in recording.outputs.items()
-    )
 
 
 def stale_pins(
@@ -112,3 +99,9 @@ def edited(statuses: Mapping[str, int], kinds: int) -> FrozenList[str]:
     return FrozenList(
         path for path, status in statuses.items() if status & kinds
     )
+
+
+def untouched(changed: Sequence[str]) -> None:
+    if changed:
+        message = f"the gate changed the files {', '.join(changed)}"
+        raise RuntimeError(message)
