@@ -10,9 +10,17 @@ from pathlib import Path
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import InvalidInputError, JsonValue, Malformed
+from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
+from checks.gates.judging import (
+    exceptions_at,
+    read,
+    ruled,
+    texts,
+    told,
+    undecoded,
+)
 from checks.gates.shared import (
     NO_UVX,
     SCC,
@@ -20,16 +28,10 @@ from checks.gates.shared import (
     Standard,
     ast_grep_report,
     duplication,
-    exceptions_at,
     into,
     policed,
-    read,
     repository_units,
-    ruled,
     stopping,
-    texts,
-    told,
-    undecoded,
     volume,
 )
 from checks.gates.shared import files as indexed
@@ -45,7 +47,7 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, optional, validate
+from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package
 from checks.runtime.process import appended, printed, removed, run
@@ -59,19 +61,26 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.schemas import Kinds
 
 from standards_python.gates import unused
+from standards_python.gates.sourced import (
+    PYPROJECT,
+    SourceJudge,
+    checked,
+    manifested,
+    pyproject_at,
+    sourced,
+)
+from standards_python.gates.workspace import dependencies, pure, purity_inputs
 from standards_python.rules import immutability, purity, pyproject, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
     called_side,
-    dependency_roots,
     dependent_use,
     entry_points,
     folder_of,
     manifest_folders,
     own_callers,
     python_entries,
-    workspace_sourced,
 )
 from standards_python.rules.drift import (
     PYTHON,
@@ -137,7 +146,6 @@ def known(wanted: Sequence[Wanted]) -> Records:
 
 
 LOCK = "uv.lock"
-PYPROJECT = "pyproject.toml"
 CONTRACTS = ".importlinter"
 NO_LOCK = Verdict("skipped", "no uv.lock")
 NO_UV = Verdict("skipped", "uv not installed", "install uv")
@@ -618,106 +626,15 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     ))
 
 
-def pyproject_at(root: str) -> Pyproject | Malformed | None:
-    return optional(decode_toml, read(root, PYPROJECT), Pyproject)
-
-
-def structured(root: str, files: Sequence[str]) -> Outcome:
-    return structure_rule.run(texts(root, files), exceptions_at(root))
-
-
-def immutable(root: str, files: Sequence[str]) -> Outcome:
-    return immutability.run(texts(root, files), exceptions_at(root))
-
-
-def workspace_members(project: str) -> FrozenOrderedDict[str, str]:
-    try:
-        found = run("uv", "workspace", "list", "--paths", cwd=project)
-    except OSError:
-        return FrozenOrderedDict()
-    listed = found.stdout.splitlines() if found.returncode == 0 else ()
-    return FrozenOrderedDict(
-        (load_pyproject(pyproject_at(path)).project.name, path)
-        for path in listed
-        if path
-    )
-
-
-def dependencies(root: str) -> FrozenList[Path]:
-    own = pyproject_at(root)
-    members = (
-        workspace_members(root)
-        if workspace_sourced(own)
-        else FrozenOrderedDict[str, str]()
-    )
-    return FrozenList(
-        Path(root, found) for found in dependency_roots(own, members)
-    )
-
-
-def trusted_cores(root: str) -> FrozenList[str]:
-    return FrozenList(
-        module
-        for dependency in dependencies(root)
-        for module in purity.core_modules(pyproject_at(dependency.as_posix()))
-    )
-
-
-def purity_inputs(context: Context) -> str | None:
-    try:
-        found = dependencies(context.project)
-    except InvalidInputError:
-        return None
-    return digest((
-        fingerprint(indexed(project_entries(context.snapshot))),
-        *(
-            hashlib.sha256(pyproject.read_bytes()).hexdigest()
-            for dependency in found
-            if (pyproject := dependency / PYPROJECT).is_file()
-        ),
-    ))
-
-
-def pure(root: str, files: Sequence[str]) -> Outcome:
-    return purity.run(
-        pyproject_at(root),
-        texts(root, files),
-        exceptions_at(root),
-        trusted_cores(root),
-    )
-
-
-def shell_limit(root: str, files: Sequence[str]) -> Outcome:
-    return python_shell.run(
-        pyproject_at(root), texts(root, files), exceptions_at(root)
-    )
-
-
-def shell_share(root: str, files: Sequence[str]) -> Outcome:
-    return python_shell.share_run(
-        pyproject_at(root), texts(root, files), exceptions_at(root)
-    )
-
-
-type SourceJudge = Callable[[str, Sequence[str]], Outcome]
-
-RULES = FrozenOrderedDict[str, Rule[SourceJudge]]({
-    "immutability": Rule(immutable),
+RULES: FrozenOrderedDict[str, Rule[SourceJudge]] = FrozenOrderedDict({
+    "immutability": Rule(partial(sourced, immutability.run)),
     "purity": Rule(pure, inputs=purity_inputs),
-    "shell": Rule(shell_limit, side="sources"),
-    "shell-share": Rule(shell_share, side="sources"),
-    "structure": Rule(structured),
+    "shell": Rule(partial(manifested, python_shell.run), side="sources"),
+    "shell-share": Rule(
+        partial(manifested, python_shell.share_run), side="sources"
+    ),
+    "structure": Rule(partial(sourced, structure_rule.run)),
 })
-
-
-def checked(
-    check: str,
-    judge: SourceJudge,
-    files: Sequence[str],
-    context: Context,
-    _: Sequence[str],
-) -> Verdict:
-    return ruled(context, check, partial(judge, context.project, files))
 
 
 def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
