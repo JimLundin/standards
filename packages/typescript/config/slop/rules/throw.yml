@@ -1,0 +1,7 @@
+id: throw
+language: typescript
+severity: error
+message: "`throw` hides the failure from the function's type"
+note: fail with a `Data.TaggedError` through `Effect.fail`, so the error is in the Effect's type
+rule:
+  kind: throw_statement

@@ -1,0 +1,33 @@
+id: module-collection
+valid:
+  - "export const count = (limit: number): number => {\n\tconst seen = new Set<number>();\n\treturn seen.size + limit;\n};"
+  - "const limit = 3;"
+  - 'const names = ["Ada"] as const;'
+  - "const counts = { ada: 1 } as const satisfies Record<string, number>;"
+  - 'const seen: ReadonlySet<string> = new Set(["Ada"]);'
+  - "const cache: ReadonlyMap<string, number> = new Map();"
+  - 'const list: readonly string[] = ["Ada"];'
+  - "declare const external: Map<string, number>;\nfor (const entry of external) {\n  void entry;\n}"
+  - 'export const names: ReadonlyArray<string> = ["Ada"];'
+  - "export const counts: Readonly<{ ada: number }> = { ada: 1 };"
+  - "class Map {}\nexport const local = new Map();"
+  - "namespace Custom { export class Set {} }\nexport const qualified = new Custom.Set();"
+  - "export const date = new Date();"
+invalid:
+  - "const cache = new Map<string, number>();"
+  - "const seen = new Set<string>();"
+  - 'const names = ["Ada"];'
+  - "const counts = { ada: 1 };"
+  - "const cache = new WeakMap();"
+  - "const seen = new WeakSet();"
+  - "const letters = new Array<string>();"
+  - "namespace Custom { export class Set {} }\nexport const seen = new Set<string>();"
+  - 'export const regular: string[] = ["Ada"];'
+  - "export const map: Map<string, number> = new Map();"
+  - "namespace Custom { export type ReadonlyArray<T> = T[]; }\nexport const qualified: Custom.ReadonlyArray<string> = [\"Ada\"];"
+  - "export const keys: keyof Record<string, number> = { ada: 1 } as unknown as string;"
+  - 'export const checked = ["Ada"] satisfies string[];'
+  - 'export const cast = ["Ada"] as string[];'
+  - "export const hidden = { ada: 1 } as unknown;"
+  - "namespace Custom { export type Value = readonly unknown[]; }\nexport const qualified = [] as Custom.Value;"
+  - "export const record = { ada: 1 } as Record<string, number>;"

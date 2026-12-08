@@ -133,11 +133,13 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
 
 def test_oxlint_config_turns_a_standards_plugin_rule_off() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.ts", "lint/standards/no-module-state")
+        "exceptions.toml": entry("src/a.ts", "lint/standards/no-plain-class")
     }
     outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     (config,) = outcome.writes.values()
-    override = '{ files: ["src/a.ts"], rules: { "standards/no-module-state": "off" } },'
+    override = (
+        '{ files: ["src/a.ts"], rules: { "standards/no-plain-class": "off" } },'
+    )
     assert override in config
 
 

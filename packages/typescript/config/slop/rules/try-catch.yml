@@ -1,0 +1,7 @@
+id: try-catch
+language: typescript
+severity: error
+message: "`try` handles errors the types don't show"
+note: handle typed errors with `Effect.catchTag`, `Effect.ensuring` or `Effect.acquireRelease`, and wrap code that throws in `Effect.try`
+rule:
+  kind: try_statement

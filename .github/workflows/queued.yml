@@ -1,0 +1,16 @@
+name: Queued
+
+on:
+  push:
+    branches: ["queue/**"]
+
+permissions: {}
+
+jobs:
+  queued:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - run: echo "Queued $BRANCH; the Queue workflow on main lands it." >> "$GITHUB_STEP_SUMMARY"

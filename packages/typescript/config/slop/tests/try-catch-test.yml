@@ -1,0 +1,6 @@
+id: try-catch
+valid:
+  - 'export const guarded = (run: Effect.Effect<number, Failed>) => Effect.catchTag(run, "Failed", () => Effect.succeed(0));'
+invalid:
+  - "export const guarded = (run: () => number): number => {\n\ttry {\n\t\treturn run();\n\t} catch {\n\t\treturn 0;\n\t}\n};"
+  - "export const cleaned = (run: () => number, done: () => void): number => {\n\ttry {\n\t\treturn run();\n\t} finally {\n\t\tdone();\n\t}\n};"
