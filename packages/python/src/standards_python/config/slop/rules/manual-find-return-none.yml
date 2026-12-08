@@ -1,6 +1,6 @@
 id: manual-find-return-none
 language: python
-severity: warning
+severity: error
 message: "`for x in it: if c: return r; return None` - use `next((r for x in it if c), None)`"
 metadata:
   category: slop

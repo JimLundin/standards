@@ -1,0 +1,8 @@
+id: clock-read
+valid:
+  - "def due(now: datetime) -> bool:\n    return now > DEADLINE"
+  - "start = datetime.fromisoformat(text)"
+invalid:
+  - "def due() -> bool:\n    return datetime.now() > DEADLINE"
+  - "today = date.today()"
+  - "stamp = datetime.datetime.now(UTC)"

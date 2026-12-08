@@ -5,6 +5,7 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
+from standards_testkit.keyed import NO_SUITES, TRUE
 
 from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Finding, Verdict
@@ -27,12 +28,10 @@ from checks.plan.selection import (
 from checks.plan.suites import Suite, Suites, Trigger
 
 MEMBERS = FrozenList(("proto", "client", "app"))
-TRUE = Command(FrozenList(("true",)))
 COMMIT = Selection("commit")
 VERIFY = Selection("commit", "verify")
 VERIFY_PLAN = Selection("commit", "verify-plan")
 AFFECTED = Selection("commit", "affected")
-NO_SUITES = Suites(FrozenList(), FrozenList())
 CONTEXT = Context("/project", "/standards", FrozenOrderedDict(), None, "/logs")
 HERE = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
 

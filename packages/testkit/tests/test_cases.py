@@ -8,15 +8,14 @@ from checks.plan.results import UnitResult
 from checks.runtime.git import listed
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_testkit.cases import (
+from standards_testkit.cases import lay, ran
+from standards_testkit.catalogued import (
     Case,
     Found,
     Ran,
     gaps,
-    lay,
     misnamed,
     own,
-    ran,
     uncovered,
 )
 from standards_testkit.helpers import Gated

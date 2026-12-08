@@ -25,6 +25,7 @@ from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     SCC,
+    Scan,
     Standard,
     accepted,
     applied,
@@ -42,6 +43,7 @@ from checks.gates.shared import (
     parts,
     read,
     ruled,
+    slop_scan,
     stamp,
     stopping,
     texts,
@@ -133,6 +135,7 @@ from standards_typescript.rules.tool_lock import (
 )
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 from standards_typescript.rules.tsgolint import merged
+from standards_typescript.rules.tsx import tsx_twin
 from standards_typescript.rules.typescript_config import (
     OXLINT_INSPECTION,
     OXLINT_SETTINGS,
@@ -195,6 +198,8 @@ REGULAR = FrozenOrderedSet(("100644", "100755"))
 COMPILER = "tsconfig.json"
 OXLINT = "oxlint.config.ts"
 OXFMT_CONFIG = ".oxfmtrc.json"
+SLOP = f"{CONFIG}/slop"
+SGCONFIG = "sgconfig.yml"
 NO_NODE = Verdict("skipped", "node not installed", "install Node")
 NO_NPM = Verdict(
     "skipped", "npm not installed", "install Node, which brings npm"
@@ -848,6 +853,30 @@ def script_paths(context: Context) -> FrozenList[str]:
         for path in project_paths(context)
         if any(fnmatchcase(path, glob) for glob in SCRIPTS)
     )
+
+
+def tsx_config(context: Context) -> str:
+    source = Path(context.standards, SLOP)
+    folder = Path(context.logs, "slop-tsx")
+    rules = folder / "rules"
+    rules.mkdir(parents=True, exist_ok=True)
+    for rule in sorted((source / "rules").glob("*.yml")):
+        twin = tsx_twin(rule.read_bytes().decode())
+        _ = (rules / rule.name).write_bytes(twin.encode())
+    config = folder / SGCONFIG
+    _ = config.write_bytes((source / SGCONFIG).read_bytes())
+    return config.as_posix()
+
+
+def slop_scans(context: Context) -> FrozenList[Scan]:
+    scripts = script_paths(context)
+    return FrozenList((
+        Scan(Path(context.standards, SLOP, SGCONFIG).as_posix(), scripts),
+        Scan(
+            tsx_config(context),
+            FrozenList(path for path in scripts if path.endswith(".tsx")),
+        ),
+    ))
 
 
 def layered(
@@ -1827,6 +1856,7 @@ def units_of(context: Context) -> FrozenList[Unit]:
         parts(context),
         format_unit(context),
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
+        slop_scan(slop_scans),
         *types(context),
         *unused_units(context),
         *measure_units(context),

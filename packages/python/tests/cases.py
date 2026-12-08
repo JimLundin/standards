@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found
+from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS
 
 CORE = "src/tally/core.py"
@@ -88,6 +88,13 @@ def numbered(text: str) -> FrozenList[str]:
     return FrozenList(
         f"{index} {word}" for index, word in enumerate(words(text))
     )
+"""
+CLOCK = """
+from datetime import datetime
+
+
+def stamped() -> str:
+    return datetime.now().isoformat()
 """
 UNCALLED = """
 
@@ -219,6 +226,13 @@ CASES = FrozenList((
         Found("slop:for-range-len", CORE, 23),
     ),
     case("slop:for-range-len", "slop", {CORE: HEAD + ENUMERATED}),
+    case(
+        "slop:clock-read",
+        "slop",
+        {CORE: CLOCK},
+        Found("slop:clock-read", CORE, 6),
+    ),
+    case("slop:clock-read", "slop", {SHELL: CLOCK}),
     case(
         "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)
     ),

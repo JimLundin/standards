@@ -1,6 +1,6 @@
 id: repeated-validation-calls
 language: python
-severity: warning
+severity: error
 message: "Repeated `validate_*()` calls - loop over a list of validators"
 metadata:
   category: slop

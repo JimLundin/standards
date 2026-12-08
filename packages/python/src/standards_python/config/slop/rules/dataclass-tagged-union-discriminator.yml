@@ -1,6 +1,6 @@
 id: dataclass-tagged-union-discriminator
 language: python
-severity: warning
+severity: error
 message: "@dataclass with `kind: str` + multiple Optional fields - model as distinct types or a Literal discriminator"
 metadata:
   category: slop

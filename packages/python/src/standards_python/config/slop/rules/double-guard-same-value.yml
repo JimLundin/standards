@@ -1,6 +1,6 @@
 id: double-guard-same-value
 language: python
-severity: warning
+severity: error
 message: "`if not isinstance(x, T): raise` + `if not x: raise` - collapse to one guard (`or` the conditions or narrow via schema)"
 metadata:
   category: slop

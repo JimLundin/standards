@@ -9,7 +9,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import ran
 from standards_testkit.helpers import STANDARDS, gated
 from standards_testkit.worktrees import repository
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 lazy from standards_testkit.helpers import Gated
 
 from tests.cases import CASES

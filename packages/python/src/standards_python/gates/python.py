@@ -7,6 +7,7 @@ from functools import partial
 from importlib.resources import files
 from pathlib import Path
 
+from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
@@ -15,7 +16,9 @@ from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.shared import (
     NO_UVX,
     SCC,
+    Scan,
     Standard,
+    ast_grep_report,
     docs,
     duplication,
     exceptions,
@@ -32,6 +35,7 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.gates.shared import files as indexed
+from checks.gates.shared import slop as slop_unit
 from checks.plan.declaration import Command, Unit
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
@@ -74,6 +78,7 @@ from standards_python.rules.drift import (
     PYTHON,
     PYTHON_STANDARD,
     SLOP_CONFIG,
+    SLOP_CORE_CONFIG,
     python_drift,
     python_wanted,
 )
@@ -94,7 +99,6 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 from standards_python.rules.reach import Located, located, reached
-from standards_python.rules.slop import AST_GREP_RECORD, AstGrepRecord
 from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
     RuffRun,
@@ -121,7 +125,6 @@ from standards_python.rules.vulture import (
 lazy from standards_python.rules.dependencies import Use
 
 KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(AST_GREP_RECORD, AstGrepRecord),
     schemas.declared(pyproject.PYPROJECT, Pyproject),
 ))
 HOME = Path(str(files("standards_python"))).as_posix()
@@ -729,37 +732,21 @@ def rule(check: str, files: Sequence[str], side: Side | None = None) -> Unit:
     )
 
 
+def slop_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
+    return FrozenList((
+        Scan(Path(HOME, SLOP_CONFIG).as_posix(), FrozenList(files)),
+        Scan(
+            Path(HOME, SLOP_CORE_CONFIG).as_posix(),
+            purity.core_paths(pyproject_at(context.project), files),
+        ),
+    ))
+
+
 @stopping
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    if not files:
-        return ruled(
-            context,
-            "slop",
-            lambda: slop.run("", (), exceptions_at(context.project), known(())),
-        )
-    status = into(
-        context,
-        "slop",
-        "ast-grep-findings.jsonl",
-        (
-            "uvx",
-            "-q",
-            "--from",
-            f"ast-grep-cli=={required(context.pins, 'AST_GREP')}",
-            "ast-grep",
-            "scan",
-            "--config",
-            Path(HOME, SLOP_CONFIG).as_posix(),
-            "--json=stream",
-            "--include-metadata",
-            "--",
-            *files,
-        ),
-    )
-    succeeded(started(status, NO_UVX), FAILED)
-    report = logged_text(context, "ast-grep-findings.jsonl")
+    report = ast_grep_report(context, slop_scans(files, context))
     return ruled(
         context,
         "slop",
@@ -767,7 +754,7 @@ def scanned(
             report,
             files,
             exceptions_at(context.project),
-            known(slop.wanted(report)),
+            known(ast_grep.wanted(report)),
         ),
     )
 
@@ -1032,13 +1019,7 @@ def units(context: Context) -> FrozenList[Unit]:
         replace(rule("purity", found.files), inputs=purity_inputs),
         rule("shell", found.sources, "sources"),
         rule("shell-share", found.sources, "sources"),
-        Unit(
-            "slop",
-            "commit",
-            "project",
-            partial(scanned, found.files),
-            tools=FrozenList(("AST_GREP",)),
-        ),
+        slop_unit(partial(scanned, found.files)),
         rule("structure", found.files),
         *unused_units(found),
         *imports(context),

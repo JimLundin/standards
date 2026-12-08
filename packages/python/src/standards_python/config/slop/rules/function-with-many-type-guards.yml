@@ -1,6 +1,6 @@
 id: function-with-many-type-guards
 language: python
-severity: warning
+severity: error
 message: "Function has 3+ `if not isinstance / if x is None: raise` guard clauses before doing work; validate at the boundary and trust the type downstream."
 metadata:
   category: slop

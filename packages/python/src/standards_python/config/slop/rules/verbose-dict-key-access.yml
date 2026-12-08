@@ -1,6 +1,6 @@
 id: verbose-dict-key-access
 language: python
-severity: warning
+severity: error
 message: "`if k in d: v = d[k]` - use `v = d.get(k)` (or `d.get(k, default)`)"
 metadata:
   category: slop

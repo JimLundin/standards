@@ -1,6 +1,6 @@
 id: defensive-fstring-raise-heavy
 language: python
-severity: warning
+severity: error
 message: "Function body has 3+ `raise ...(f'...{var}...')` statements; dense per-field validation belongs at the boundary, not in a helper."
 metadata:
   category: slop

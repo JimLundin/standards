@@ -55,7 +55,7 @@ type Keys = FrozenOrderedDict[tuple[str, str], str]
 type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
 PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
-UNPUSHED = "passes not pushed to origin"
+UNSTORED = "passes not stored"
 UNFETCHED = (
     "could not fetch recorded passes; fix: give this checkout access to"
     " origin's refs/notes/checks"
@@ -394,10 +394,14 @@ def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
     )
 
 
-def finished(session: Session, state: State) -> int:
+def stored(session: Session, state: State) -> Failure | None:
     repo = session.repo
-    failed = notes.push(repo) if state.written and repo else None
-    complained(session.host, failed, f"{UNPUSHED}: ")
+    folder = session.host.environment.get(notes.BUNDLES)
+    return notes.kept(repo, folder) if state.written and repo else None
+
+
+def finished(session: Session, state: State) -> int:
+    complained(session.host, stored(session, state), f"{UNSTORED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,

@@ -1,0 +1,75 @@
+import pytest
+from checks.base.git_index import Entry, File, Snapshot
+from checks.plan.declaration import Command, Context, Unit
+from ordered.types import FrozenList
+
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import (
+    ROOT,
+    Given,
+    changed_keys,
+    files_of,
+    snapshot,
+)
+
+BLOB = "a1" + "0" * 38
+TRUE = Command(FrozenList(("true",)))
+LINT = Unit("lint", "commit", "project", TRUE, tools=FrozenList(("NODE",)))
+
+
+def test_a_snapshot_tracks_every_file_and_links_claude_md() -> None:
+    tracked = FrozenList((
+        Entry("app.py", "100644", BLOB),
+        Entry("CLAUDE.md", "120000", BLOB),
+    ))
+    assert snapshot({"app.py": "a1", "CLAUDE.md": "a1"}) == Snapshot(
+        ROOT, "", "tree", tracked, tracked, FrozenList()
+    )
+
+
+def test_the_files_of_a_snapshot_carry_mode_and_blob() -> None:
+    assert files_of({"app.py": "a1"}) == (File("app.py", f"100644 {BLOB}"),)
+
+
+def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
+    plain = labelled({"app.py": "a1"}, (LINT,), Given(suites=""))
+    assert tuple(plain) == ("lint .",)
+    differing = (
+        Given("python", suites=""),
+        Given(standards="other", suites=""),
+        Given(toolchain="other", suites=""),
+        Given(generated="g", suites=""),
+        Given(pins="NODE=1\n", suites=""),
+    )
+    for given in differing:
+        assert labelled({"app.py": "a1"}, (LINT,), given) != plain
+    assert labelled({"app.py": "a2"}, (LINT,), Given(suites="")) != plain
+
+
+def test_exceptions_reach_the_keys_of_the_units_they_cover() -> None:
+    unused = Unit("unused", "commit", "project", TRUE, side="sources")
+    files = {"app.py": "a1", "tests/test_a.py": "a2"}
+    mixed = '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
+    assert labelled(files, (unused,), Given("python", suites="")) != labelled(
+        files, (unused,), Given("python", exceptions=mixed, suites="")
+    )
+
+
+def test_labelled_suites_join_the_units() -> None:
+    found = labelled({"tools/scrub.py": "a1"}, (LINT,), Given(pins="NODE=1\n"))
+    assert "lint ." in found
+    assert "suite scrub" in found
+
+
+def test_labelling_fails_on_key_errors() -> None:
+    def untaken(_: Context) -> None:
+        return None
+
+    broken = Unit("lint", "commit", "project", TRUE, inputs=untaken)
+    with pytest.raises(AssertionError):
+        _ = labelled({}, (broken,), Given(suites=""))
+
+
+def test_changed_keys_are_the_units_whose_key_moved() -> None:
+    before = {"a": "1", "b": "2", "c": "3"}
+    assert changed_keys(before, {"a": "1", "b": "9"}) == ("b", "c")

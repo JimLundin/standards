@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found
+from standards_testkit.catalogued import Case, Found
 
 INDEX = "packages/core/src/index.ts"
 CASING = "packages/core/src/casing.ts"
@@ -10,6 +10,7 @@ PROMISED = "packages/core/src/promised.ts"
 MASKED = "packages/core/src/masked.ts"
 REACTED = "packages/core/src/reacted.ts"
 ROUTE = "packages/shell/src/route.ts"
+BANNER = "packages/core/src/banner.tsx"
 HEAD = """\
 import { Schema } from "effect";
 
@@ -91,6 +92,21 @@ const greet = (greeting: Greeting): string =>
 export { Greeting, GreetingJson, greet };
 """
 
+UNTYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.Any;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+TYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.String;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+
 
 def case(
     rule: str,
@@ -123,6 +139,13 @@ CASES = FrozenList((
         Found("eslint(no-restricted-imports)", REACTED, 1),
     ),
     case("purity:react", "lint", {REACTED: EFFECT_IMPORT}),
+    case(
+        "slop:schema-any",
+        "slop",
+        {BANNER: UNTYPED_BANNER},
+        Found("slop:schema-any", BANNER, 3),
+    ),
+    case("slop:schema-any", "slop", {BANNER: TYPED_BANNER}),
     case("unused", "unused", {CASING: LOWER}, Found("knip/files", CASING)),
     case(
         "unused",

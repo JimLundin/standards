@@ -31,6 +31,7 @@ def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
         ("typescript", "purity:lodash", "purity"),
         ("typescript", "purity:@effect/platform-node/NodeRuntime", "purity"),
         ("typescript", "purity:", ""),
+        ("typescript", "slop:schema-any", "slop"),
         ("typescript", "workflows/shellcheck", "workflows"),
     ],
 )

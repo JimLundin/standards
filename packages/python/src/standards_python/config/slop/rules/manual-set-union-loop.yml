@@ -1,6 +1,6 @@
 id: manual-set-union-loop
 language: python
-severity: warning
+severity: error
 message: "`s = set(); for r in it: s.update(r.X())` - build the set in one expression, `FrozenOrderedSet(x for r in it for x in r.X())`"
 metadata:
   category: slop
