@@ -41,7 +41,7 @@ from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
 from checks.runtime.process import logged, present
-from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, run
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -608,11 +608,24 @@ def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
     found = gated(work, (unit("lint"),))
     assert found.status == 0
     assert found.stderr.startswith("git fetch failed: ")
-    assert f"\n{UNPUSHED}: git push failed: " in found.stderr
+    assert f"\n{UNSTORED}: git push failed: " in found.stderr
     assert len(recorded(work)) == 1
     quiet = gated(work, (unit("lint"),))
     assert quiet.stderr.startswith("git fetch failed: ")
-    assert UNPUSHED not in quiet.stderr
+    assert UNSTORED not in quiet.stderr
+
+
+def test_a_gate_given_a_bundle_folder_bundles_its_passes_and_pushes_none(
+    work: Path,
+) -> None:
+    repo = repository(str(work / "project"))
+    assert repo is not None
+    _ = repo.remotes.create("origin", str(work / "missing.git"))
+    folder = work / "bundles"
+    found = gated(work, (unit("lint"),), STANDARDS_PASSES_BUNDLES=str(folder))
+    assert found.status == 0
+    assert UNSTORED not in found.stderr
+    assert len(list(folder.glob("*.bundle"))) == 1
 
 
 def test_a_logged_command_writes_both_streams_to_its_log(

@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from pathlib import Path
 lazy from collections.abc import Iterable
 
 from ordered.types import FrozenList
@@ -10,6 +11,8 @@ lazy from checks.runtime.git import Repository
 REF = "refs/notes/checks"
 FETCHED = "refs/notes/origin/checks"
 REFSPEC = f"+{REF}:{FETCHED}"
+BUNDLED = "refs/notes/bundled/checks"
+BUNDLES = "STANDARDS_PASSES_BUNDLES"
 UNION = "cat_sort_uniq"
 PUSH_ATTEMPTS = 3
 REF_ABSENT = 2
@@ -96,3 +99,54 @@ def push_recorded(repo: Repository | None) -> Failure | None:
     if repo is None or lookup(repo) == FrozenList():
         return None
     return push(repo)
+
+
+def since(repo: Repository) -> FrozenList[str]:
+    return FrozenList((f"^{FETCHED}",) if FETCHED in repo.references else ())
+
+
+def unshared(repo: Repository) -> str:
+    newest = ("rev-list", "--max-count=1", REF, *since(repo))
+    return git(top(repo), *newest).stdout.strip()
+
+
+def bundle(repo: Repository, folder: str) -> Failure | None:
+    tip = unshared(repo)
+    if not tip:
+        return None
+    path = Path(folder).resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    target = str(path / f"{tip}.bundle")
+    create = ("bundle", "create", "-q", target, REF, *since(repo))
+    return attempt(repo, "bundle", *create)
+
+
+def kept(repo: Repository, folder: str | None) -> Failure | None:
+    return bundle(repo, folder) if folder else push(repo)
+
+
+def merged(repo: Repository, path: Path) -> Failure | None:
+    fetched = ("fetch", "-q", str(path.resolve()), f"+{REF}:{BUNDLED}")
+    merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, BUNDLED)
+    return attempt(repo, "fetch", *fetched) or attempt(
+        repo, "notes merge", *merge
+    )
+
+
+def bundles_in(folder: str) -> FrozenList[Path]:
+    found = sorted(Path(folder).glob("*.bundle")) if folder else ()
+    return FrozenList(found)
+
+
+def unbundle(repo: Repository, folder: str) -> Failure | None:
+    failures = (merged(repo, path) for path in bundles_in(folder))
+    return next((failed for failed in failures if failed is not None), None)
+
+
+def gathered(repo: Repository, folder: str) -> Failure | None:
+    fetched = fetch(repo, absent_ok=True)
+    return fetched or unbundle(repo, folder) or push_recorded(repo)
+
+
+def shared(repo: Repository | None, folder: str) -> Failure | None:
+    return gathered(repo, folder) if repo is not None else None
