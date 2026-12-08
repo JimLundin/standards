@@ -886,49 +886,8 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule(
         assert path in findings, path
 
 
-STATEFUL = """let count = 0;
-
-export const bump = (): number => {
-	count += 1;
-	return count;
-};
-"""
 TIMED = """export const now = (): number => Date.now();
 """
-COUNTED = """export class Counter {
-	count = 0;
-}
-"""
-LISTED = """export const first = (names: string[]): string | undefined => names[0];
-"""
-
-
-def test_a_break_of_each_standards_rule_fails_lint_naming_the_rule(
-    fixtures: Fixtures,
-) -> None:
-    breaks = FrozenList((
-        (
-            "packages/core/src/stateful.ts",
-            "standards(no-module-state)",
-            STATEFUL,
-        ),
-        (
-            "packages/core/src/counted.ts",
-            "standards(readonly-members)",
-            COUNTED,
-        ),
-        ("packages/core/src/listed.ts", "standards(readonly-types)", LISTED),
-        ("packages/core/src/timed.ts", "eslint(no-restricted-globals)", TIMED),
-    ))
-    run = fixtures.check(
-        "commit", unit="lint", files={path: text for path, _, text in breaks}
-    )
-    lint = required(run.units, "lint")
-    findings = lint.findings
-    assert lint.outcome == "FAIL"
-    for path, rule, _ in breaks:
-        assert findings.count(rule) == 1, rule
-        assert path in findings, path
 
 
 PLAIN_CLASS = """export class Greeter {}
@@ -1747,18 +1706,6 @@ PROMISED = """export const promised = (value: string): Promise<string> =>
 CHAINED = """export const chained = (load: () => Promise<string>): Promise<string> =>
 	load().then((loaded) => loaded.trim());
 """
-THROWN = """export const thrown = (reason: string): never => {
-	throw new Error(reason);
-};
-"""
-TRIED = """export const tried = (run: () => string, fallback: string): string => {
-	try {
-		return run();
-	} catch {
-		return fallback;
-	}
-};
-"""
 PARSED = """export const parsed = (text: string): boolean =>
 	typeof JSON.parse(text) === "string";
 """
@@ -1770,8 +1717,6 @@ BANS = FrozenOrderedDict({
     "awaited": ("oxc(no-async-await)", AWAITED),
     "promised": ("promise(avoid-new)", PROMISED),
     "chained": ("eslint(no-restricted-properties)", CHAINED),
-    "thrown": ("standards(no-throw)", THROWN),
-    "tried": ("standards(no-try)", TRIED),
     "parsed": ("standards(no-untyped-json)", PARSED),
     "dated": ("eslint(no-restricted-globals)", TIMED),
     "rolled": (

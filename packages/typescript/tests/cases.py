@@ -109,6 +109,72 @@ export const Title = Schema.String;
 export const Banner = () => <h1>Hello</h1>;
 """
 
+STATE = "packages/core/src/state.ts"
+THROWN = """\
+export const thrown = (reason: string): never => {
+\tthrow new Error(reason);
+};
+"""
+FAILED = """\
+import { Data, Effect } from "effect";
+
+export class Failed extends Data.TaggedError("Failed")<{
+\treadonly reason: string;
+}> {}
+
+export const failed = (reason: string): Effect.Effect<never, Failed> =>
+\tEffect.fail(new Failed({ reason }));
+"""
+TRIED = """\
+export const tried = (run: () => string, fallback: string): string => {
+\ttry {
+\t\treturn run();
+\t} catch {
+\t\treturn fallback;
+\t}
+};
+"""
+CAUGHT = """\
+import { Effect } from "effect";
+
+export const caught = (run: () => string): Effect.Effect<string> =>
+\tEffect.try({ catch: () => "failed", try: run }).pipe(
+\t\tEffect.catch(() => Effect.succeed("fallback")),
+\t);
+"""
+COUNTER = """\
+let count = 0;
+
+export const bump = (): number => count + 1;
+"""
+CONSTANT = """\
+const count = 0;
+
+export const bump = (): number => count + 1;
+"""
+NAMES = """\
+export const names = ["Ada"];
+"""
+CONSTANT_NAMES = """\
+export const names = ["Ada"] as const;
+"""
+LISTED = """\
+export const first = (names: string[]): string | undefined => names[0];
+"""
+READONLY_LISTED = """\
+export const first = (names: readonly string[]): string | undefined => names[0];
+"""
+COUNTED = """\
+export interface Counted {
+\tcount: number;
+}
+"""
+READONLY_COUNTED = """\
+export interface Counted {
+\treadonly count: number;
+}
+"""
+
 
 RECORDED = Path(__file__).parent / "recorded"
 
@@ -205,6 +271,71 @@ CASES = FrozenList((
     ),
     case(
         "slop:schema-any", "slop", {BANNER: TYPED_BANNER}, {"ast-grep": NOTHING}
+    ),
+    case(
+        "slop:throw",
+        "slop",
+        {STATE: THROWN},
+        scanned("throw"),
+        Found("slop:throw", STATE, 2),
+    ),
+    case("slop:throw", "slop", {STATE: FAILED}, {"ast-grep": NOTHING}),
+    case(
+        "slop:try-catch",
+        "slop",
+        {STATE: TRIED},
+        scanned("try-catch"),
+        Found("slop:try-catch", STATE, 2),
+    ),
+    case("slop:try-catch", "slop", {STATE: CAUGHT}, {"ast-grep": NOTHING}),
+    case(
+        "slop:module-binding",
+        "slop",
+        {STATE: COUNTER},
+        scanned("module-binding"),
+        Found("slop:module-binding", STATE, 1),
+    ),
+    case(
+        "slop:module-binding", "slop", {STATE: CONSTANT}, {"ast-grep": NOTHING}
+    ),
+    case(
+        "slop:module-collection",
+        "slop",
+        {STATE: NAMES},
+        scanned("module-collection"),
+        Found("slop:module-collection", STATE, 1),
+    ),
+    case(
+        "slop:module-collection",
+        "slop",
+        {STATE: CONSTANT_NAMES},
+        {"ast-grep": NOTHING},
+    ),
+    case(
+        "slop:readonly-types",
+        "slop",
+        {STATE: LISTED},
+        scanned("readonly-types"),
+        Found("slop:readonly-types", STATE, 1),
+    ),
+    case(
+        "slop:readonly-types",
+        "slop",
+        {STATE: READONLY_LISTED},
+        {"ast-grep": NOTHING},
+    ),
+    case(
+        "slop:readonly-members",
+        "slop",
+        {STATE: COUNTED},
+        scanned("readonly-members"),
+        Found("slop:readonly-members", STATE, 2),
+    ),
+    case(
+        "slop:readonly-members",
+        "slop",
+        {STATE: READONLY_COUNTED},
+        {"ast-grep": NOTHING},
     ),
     case(
         "unused",
