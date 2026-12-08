@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
@@ -36,6 +37,7 @@ from standards_typescript.gates.typescript import (
     tools_folder,
     units_of,
 )
+from standards_typescript.rules.typescript_mutation import Incremental
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 NODE = """\
@@ -329,6 +331,51 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     assert kept is not None
     assert changed is not None
     assert kept != changed
+
+
+def mutation_keys(given: Context) -> Mapping[str, str] | None:
+    keyed = unit(given, "mutation").package_inputs
+    assert keyed is not None
+    return keyed(given)
+
+
+def changed(
+    before: Mapping[str, str] | None, after: Mapping[str, str] | None
+) -> FrozenList[str]:
+    assert before is not None
+    assert after is not None
+    return FrozenList(
+        scope for scope, key in before.items() if after.get(scope) != key
+    )
+
+
+def test_mutation_keys_a_package_with_the_workspace_packages_it_uses(
+    root: Path,
+) -> None:
+    write(
+        root,
+        {
+            **WORKSPACE,
+            "packages/b/package.json": json.dumps({
+                "name": "b",
+                "dependencies": {"a": "*"},
+            }),
+            "packages/b/src/z.ts": "export const z = 1;\n",
+        },
+    )
+    mutation = mutation_keys(context(root))
+    formats = LANGUAGE.runtime.packages(context(root))
+    assert FrozenList(mutation or ()) == (".", "packages/a", "packages/b")
+    write(root, {"packages/a/src/x.ts": "export const x = 2;\n"})
+    edited = mutation_keys(context(root))
+    assert changed(mutation, edited) == ("packages/a", "packages/b")
+    assert changed(formats, LANGUAGE.runtime.packages(context(root))) == (
+        "packages/a",
+    )
+    write(root, {"packages/b/src/z.ts": "export const z = 2;\n"})
+    assert changed(edited, mutation_keys(context(root))) == ("packages/b",)
+    outside = replace(context(root), snapshot=None)
+    assert mutation_keys(outside) == {}
 
 
 def test_format_checks_the_selected_packages_with_the_standard_config(
@@ -1581,3 +1628,46 @@ def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
     assert ran(context(npx), "mutation", FrozenList()) == Verdict("failed")
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
     assert "stryker audited" in log
+
+
+def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert unit(context(npx), "mutation").scope == "project"
+    kept = stryker_report({"packages/a/src/old.ts": []})
+    write(
+        npx,
+        {
+            **WORKSPACE,
+            "packages/b/package.json": json.dumps({"name": "b"}),
+            "packages/b/src/z.ts": "export const z = 1;\n",
+            "reports/stryker-incremental-packages-a.json": kept,
+        },
+    )
+    assert unit(context(npx), "mutation").scope == "packages"
+    monkeypatch.setenv(
+        "STRYKER_REPORT",
+        stryker_report({
+            "packages/a/src/x.ts": [mutant("Killed", 1)],
+            "src/y.ts": [mutant("Survived", 1)],
+        }),
+    )
+    monkeypatch.setenv("STRYKER_STATUS", "1")
+    selected = FrozenList((".", "packages/a"))
+    verdict = ran(context(npx), "mutation", selected)
+    assert (verdict.status, verdict.passed) == ("failed", ("packages/a",))
+    config = generated_config(npx, "stryker.config.mjs")
+    assert '...["!packages/b/src/z.ts"]]' in config
+    cache = npx / "node_modules/.cache/standards/stryker-incremental.json"
+    merged = decode_json(cache.read_text(encoding="utf-8"), Incremental)
+    assert merged.files == decode_json(kept, Incremental).files
+    for name, path in (
+        ("stryker-incremental-packages-a.json", "packages/a/src/x.ts"),
+        ("stryker-incremental.json", "src/y.ts"),
+    ):
+        written = (npx / "reports" / name).read_text(encoding="utf-8")
+        assert FrozenList(decode_json(written, Incremental).files) == (path,)
+    write(npx, {"exceptions.toml": entry("packages/a/src/x.ts", "mutation")})
+    monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
+    verdict = ran(context(npx), "mutation", selected)
+    assert (verdict.status, verdict.passed) == ("failed", ())

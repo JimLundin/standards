@@ -25,6 +25,7 @@ from standards_typescript.rules.typescript_measure import (
     records,
     wanted,
 )
+from standards_typescript.rules.typescript_mutation import INCREMENTAL
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
 
@@ -241,6 +242,7 @@ def stryker_report(report: str) -> str:
     return ", " + ", ".join((
         f'reporters: [...new Set([...({reporters}), "json"])]',
         f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
+        f"incrementalFile: {json.dumps(INCREMENTAL)}",
     ))
 
 
@@ -255,20 +257,24 @@ def stryker_audit(report: str) -> str:
 
 
 def stryker_wrapper(
-    path: str,
+    setup: StrykerSetup,
     excluded: Sequence[str],
-    vitest_config: str,
-    cwd: str,
     report: tuple[Literal["audit", "report"], str],
 ) -> Outcome:
-    json_config = path.endswith(".json")
-    config = json.dumps(file_url(absolute(path, cwd)))
+    json_config = setup.config.endswith(".json")
+    config = json.dumps(file_url(absolute(setup.config, setup.cwd)))
     import_attributes = ' with { type: "json" }' if json_config else ""
-    vitest_path = json.dumps(vitest_config)
-    vitest_options = f"{{ ...config.vitest, configFile: {vitest_path} }}"
+    configured = (
+        (f"configFile: {json.dumps(setup.vitest)}",)
+        if json_config and setup.vitest
+        else ()
+    )
+    partial = ("related: false",) if setup.skipped else ()
+    options = (*configured, *partial)
+    vitest_options = f"{{ ...config.vitest, {', '.join(options)} }}"
     vitest = (
         f', ...(config?.testRunner === "vitest" ? {{ vitest: {vitest_options} }} : {{}})'
-        if json_config and vitest_config
+        if options
         else ""
     )
     kind, report_path = report
@@ -301,6 +307,7 @@ class StrykerSetup:
     layer_maps: LayerMaps = field(
         default_factory=FrozenOrderedDict[str, "Sequence[Mapped] | Malformed"]
     )
+    skipped: Sequence[str] = ()
 
 
 def stryker_config(
@@ -313,5 +320,5 @@ def stryker_config(
         exceptions, setup.layer_maps, audit=kind == "audit"
     )
     return stryker_wrapper(
-        setup.config, excluded, setup.vitest, setup.cwd, report
+        setup, (*excluded, *(f"!{path}" for path in setup.skipped)), report
     )

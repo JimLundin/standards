@@ -182,10 +182,24 @@ def tally(verdict: Verdict) -> str:
 
 
 def checked(run: Gated) -> Checked:
+    verdicts = FrozenList(
+        (result.unit, verdict_of(result)) for result in run.units
+    )
     return Checked(
         run.status,
         FrozenOrderedDict(
-            (result.unit, verdict_of(result)) for result in run.units
+            (
+                unit,
+                next(
+                    (
+                        failed
+                        for name, failed in verdicts
+                        if name == unit and failed.outcome == "FAIL"
+                    ),
+                    verdict,
+                ),
+            )
+            for unit, verdict in verdicts
         ),
     )
 
@@ -1495,6 +1509,37 @@ def test_release_runs_the_tests_in_full_with_coverage_and_mutation(
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "ok", mutation.findings
     assert "vitest test runner" in mutation.findings
+
+
+def mutated(project: Path, fixtures: Fixtures) -> FrozenOrderedDict[str, str]:
+    run = fixtures.gate("release", project, "--checks=mutation")
+    return FrozenOrderedDict(
+        (result.scope, result.status)
+        for result in run.units
+        if result.unit == "mutation"
+    )
+
+
+def test_release_mutates_only_the_edited_package_and_its_dependents(
+    fixtures: Fixtures,
+) -> None:
+    ui = "packages/ui/package.json"
+    core = '"@fixture/core": "*",'
+    manifest = (FIXTURES / COMPLIANT / ui).read_text()
+    assert core in manifest
+    used = manifest.replace(core, f'{core} "@fixture/shell": "*",')
+    project = fixtures.project(COMPLIANT, {ui: used})
+    packages = ("packages/core", "packages/shell", "packages/ui")
+    assert mutated(project, fixtures) == dict.fromkeys(packages, "passed")
+    edited = project / "packages/shell/src/greeting.ts"
+    _ = edited.write_text(edited.read_text() + "\n", newline="\n")
+    _ = git(project, "commit", "-q", "-am", "edit the shell")
+    assert mutated(project, fixtures) == {
+        "packages/core": "recorded",
+        "packages/shell": "passed",
+        "packages/ui": "passed",
+    }
+    assert (project / "reports/stryker-incremental-packages-ui.json").is_file()
 
 
 @pytest.mark.parametrize(
