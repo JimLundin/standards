@@ -4,140 +4,68 @@ on:
   workflow_run:
     workflows: [Queued]
     types: [completed]
-  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: land
+  group: land-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
-  pick:
+  land:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      contents: read
-      actions: read
-    outputs:
-      branch: ${{ steps.next.outputs.branch }}
-      name: ${{ steps.next.outputs.name }}
+      contents: write
+      actions: write
     env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
-
-      - run: git ls-remote --heads origin "refs/heads/queue/*" > "$RUNNER_TEMP/heads"
-
-      - run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/queued.yml/runs?event=push&per_page=100" > "$RUNNER_TEMP/runs.json"
-
-      - id: next
-        run: jq -n -r --rawfile heads "$RUNNER_TEMP/heads" --slurpfile runs "$RUNNER_TEMP/runs.json" -f .github/queue/next.jq >> "$GITHUB_OUTPUT"
-
-  merge:
-    needs: pick
-    if: needs.pick.outputs.branch != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    outputs:
-      commit: ${{ steps.merged.outputs.commit }}
-    env:
-      BRANCH: ${{ needs.pick.outputs.branch }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: main
           fetch-depth: 0
-
-      - run: git config user.name "github-actions[bot]"
-
-      - run: git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - run: git fetch origin "$BRANCH"
 
-      - run: git merge --no-ff --no-edit "origin/$BRANCH"
+      - id: current
+        run: >-
+          git merge-base --is-ancestor origin/main "origin/$BRANCH"
+          && echo current=true >> "$GITHUB_OUTPUT"
+          || echo current=false >> "$GITHUB_OUTPUT"
 
-      - run: git push origin "HEAD:refs/heads/$BRANCH"
+      - if: steps.current.outputs.current == 'false'
+        run: gh workflow run queued.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
-      - id: merged
-        run: git log -1 --format=commit=%H >> "$GITHUB_OUTPUT"
+      - if: steps.current.outputs.current == 'true'
+        run: git push origin "origin/$BRANCH:refs/heads/main"
 
-  gate:
-    needs: merge
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/gate.yml
-    with:
-      release: false
-      push-passes: true
-      mutation: true
-      commit: ${{ needs.merge.outputs.commit }}
+      - if: steps.current.outputs.current == 'true'
+        run: git push origin --delete "$BRANCH"
 
-  land:
-    needs: [pick, merge, gate]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: write
-    env:
-      BRANCH: ${{ needs.pick.outputs.branch }}
-      COMMIT: ${{ needs.merge.outputs.commit }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ needs.merge.outputs.commit }}
-          fetch-depth: 0
+      - if: steps.current.outputs.current == 'true'
+        run: gh workflow run standards.yml --repo "$GITHUB_REPOSITORY" --ref main
 
-      - run: git push origin "$COMMIT:refs/heads/main"
-
-      - run: git push origin "--force-with-lease=refs/heads/$BRANCH:$COMMIT" --delete "$BRANCH"
-
-      - run: gh workflow run standards.yml --ref main
-
-      - run: echo "Landed $BRANCH on main as $COMMIT." >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.current.outputs.current == 'true'
+        run: echo "Landed $BRANCH on main as $(git rev-parse "origin/$BRANCH")." >> "$GITHUB_STEP_SUMMARY"
 
   report:
-    needs: [pick, merge, gate, land]
-    if: failure() && needs.pick.outputs.branch != ''
+    if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
-      actions: read
       pull-requests: write
     env:
-      BRANCH: ${{ needs.pick.outputs.branch }}
-      NAME: ${{ needs.pick.outputs.name }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: ${{ github.run_id }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
     steps:
-      - run: echo "Landing $BRANCH failed, so the queue deleted it and main is unchanged. Failed jobs:" >> "$GITHUB_STEP_SUMMARY"
-
-      - run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name)"' >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Gating $BRANCH failed, so the queue deleted it and main is unchanged. See $RUN_URL." >> "$GITHUB_STEP_SUMMARY"
 
       - continue-on-error: true
-        run: gh pr comment "$NAME" --repo "$GITHUB_REPOSITORY" --body "The queue failed to land $BRANCH and deleted it; main is unchanged. See $RUN_URL."
+        run: gh pr comment "${BRANCH#queue/}" --repo "$GITHUB_REPOSITORY" --body "The queue failed to land $BRANCH and deleted it; main is unchanged. See $RUN_URL."
 
       - run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
-
-  next:
-    needs: [pick, land, report]
-    if: >-
-      !cancelled() && needs.pick.outputs.branch != ''
-      && (needs.land.result == 'success' || needs.report.result == 'success')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - run: gh workflow run queue.yml --repo "$GITHUB_REPOSITORY" --ref main

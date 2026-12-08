@@ -3,14 +3,53 @@ name: Queued
 on:
   push:
     branches: ["queue/**"]
+  workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: queued-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  queued:
+  merge:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.merged.outputs.commit }}
     env:
       BRANCH: ${{ github.ref_name }}
     steps:
-      - run: echo "Queued $BRANCH; the Queue workflow on main lands it." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - run: git config user.name "github-actions[bot]"
+
+      - run: git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - run: >-
+          git merge-base --is-ancestor origin/main HEAD
+          || git merge --no-ff --no-edit origin/main
+          || { echo "::error::$BRANCH conflicts with main; merge main into it and push again"; exit 1; }
+
+      - run: >-
+          git push origin "HEAD:refs/heads/$BRANCH"
+          || { echo "::error::merging main rewrote a workflow file; merge main into $BRANCH and push again"; exit 1; }
+
+      - id: merged
+        run: git log -1 --format=commit=%H >> "$GITHUB_OUTPUT"
+
+  gate:
+    needs: merge
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/gate.yml
+    with:
+      release: false
+      push-passes: true
+      mutation: true
+      commit: ${{ needs.merge.outputs.commit }}
