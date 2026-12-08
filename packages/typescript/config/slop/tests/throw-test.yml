@@ -1,0 +1,6 @@
+id: throw
+valid:
+  - "export const fail = (): Effect.Effect<never, Failed> => Effect.fail(new Failed());"
+invalid:
+  - "export const fail = (): never => {\n\tthrow new Error(\"no\");\n};"
+  - "export const rethrow = (reason: unknown): never => {\n\tthrow reason;\n};"
