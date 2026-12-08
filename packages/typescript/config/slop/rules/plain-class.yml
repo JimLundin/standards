@@ -1,0 +1,105 @@
+id: plain-class
+language: typescript
+severity: error
+message: a plain class hides its data and behaviour from Effect's types
+note: "extend `Schema.Class`, `Schema.TaggedClass`, `Schema.TaggedError`, a `Data` class or a `Context.Service` from effect, or use a plain value"
+utils:
+  quoted:
+    kind: string
+    regex: '^[''"]effect[''"]$'
+  named:
+    kind: import_specifier
+    any:
+      - kind: import_specifier
+        has: { field: alias, pattern: $BASE }
+      - kind: import_specifier
+        not: { has: { field: alias, kind: identifier } }
+        has: { field: name, pattern: $BASE }
+  schema:
+    kind: member_expression
+    all:
+      - has: { field: property, regex: "^(Class|TaggedClass|TaggedError)$" }
+      - inside:
+          kind: program
+          stopBy: end
+          has:
+            any:
+              - kind: import_statement
+                all:
+                  - has: { field: source, matches: quoted }
+                  - has:
+                      {
+                        stopBy: end,
+                        matches: named,
+                        has: { field: name, regex: '^[''"]?Schema[''"]?$' },
+                      }
+              - kind: import_statement
+                all:
+                  - has: { field: source, regex: '^[''"]effect/Schema[''"]$' }
+                  - has: { stopBy: end, kind: namespace_import, has: { pattern: $BASE } }
+  data:
+    kind: member_expression
+    all:
+      - has: { field: property, regex: "^(Class|Error|TaggedClass|TaggedError)$" }
+      - inside:
+          kind: program
+          stopBy: end
+          has:
+            any:
+              - kind: import_statement
+                all:
+                  - has: { field: source, matches: quoted }
+                  - has:
+                      {
+                        stopBy: end,
+                        matches: named,
+                        has: { field: name, regex: '^[''"]?Data[''"]?$' },
+                      }
+              - kind: import_statement
+                all:
+                  - has: { field: source, regex: '^[''"]effect/Data[''"]$' }
+                  - has: { stopBy: end, kind: namespace_import, has: { pattern: $BASE } }
+  context:
+    kind: member_expression
+    all:
+      - has: { field: property, regex: "^Service$" }
+      - inside:
+          kind: program
+          stopBy: end
+          has:
+            any:
+              - kind: import_statement
+                all:
+                  - has: { field: source, matches: quoted }
+                  - has:
+                      {
+                        stopBy: end,
+                        matches: named,
+                        has: { field: name, regex: '^[''"]?Context[''"]?$' },
+                      }
+              - kind: import_statement
+                all:
+                  - has: { field: source, regex: '^[''"]effect/Context[''"]$' }
+                  - has: { stopBy: end, kind: namespace_import, has: { pattern: $BASE } }
+  effect-base:
+    any:
+      - kind: call_expression
+        has: { field: function, matches: effect-base }
+      - kind: member_expression
+        all:
+          - has: { field: object, kind: identifier, pattern: $BASE }
+          - any:
+              - matches: schema
+              - matches: data
+              - matches: context
+rule:
+  any:
+    - kind: class_declaration
+    - kind: abstract_class_declaration
+    - kind: class
+  not:
+    has:
+      kind: class_heritage
+      has:
+        kind: extends_clause
+        has: { field: value, matches: effect-base }

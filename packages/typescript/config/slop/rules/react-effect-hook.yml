@@ -1,0 +1,42 @@
+id: react-effect-hook
+language: typescript
+severity: error
+message: a React effect hook runs side effects outside Effect's types
+note: run the effect in an atom of `effect/reactivity`
+utils:
+  react-module:
+    kind: import_statement
+    has: { field: source, kind: string, regex: '^[''"]react[''"]$' }
+    not: { has: { regex: "^type$" } }
+  binds-react:
+    any:
+      - kind: import_clause
+        has: { kind: identifier, pattern: $REACT }
+      - kind: namespace_import
+        has: { kind: identifier, pattern: $REACT }
+      - kind: import_specifier
+        not: { has: { regex: "^type$" } }
+        all:
+          - has: { field: name, regex: '^[''"]?default[''"]?$' }
+          - has: { field: alias, pattern: $REACT }
+  shadowed:
+    any:
+      - kind: required_parameter
+      - kind: optional_parameter
+    has: { field: pattern, pattern: $REACT }
+rule:
+  any:
+    - kind: member_expression
+      has: { field: property, regex: "^(useEffect|useLayoutEffect)$" }
+    - kind: subscript_expression
+      has: { field: index, regex: '^[''"](useEffect|useLayoutEffect)[''"]$' }
+  all:
+    - has: { field: object, kind: identifier, pattern: $REACT }
+    - inside:
+        kind: program
+        stopBy: end
+        has: { matches: react-module, has: { stopBy: end, matches: binds-react } }
+    - not:
+        inside:
+          stopBy: end
+          has: { field: parameters, has: { matches: shadowed } }

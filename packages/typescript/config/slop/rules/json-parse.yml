@@ -1,0 +1,37 @@
+id: json-parse
+language: typescript
+severity: error
+message: "`JSON.parse` returns `any`, so nothing checks the payload's shape"
+note: decode JSON text with `Schema.fromJsonString` and a declared payload schema
+utils:
+  json:
+    any:
+      - kind: identifier
+        regex: "^JSON$"
+      - kind: member_expression
+        all:
+          - has: { field: object, kind: identifier, regex: "^(globalThis|window|self|global)$" }
+          - has: { field: property, regex: "^JSON$" }
+      - kind: parenthesized_expression
+        has: { matches: json }
+      - kind: non_null_expression
+        has: { matches: json }
+  from-json:
+    kind: object_pattern
+    inside: { kind: variable_declarator, has: { field: value, matches: json } }
+rule:
+  any:
+    - kind: member_expression
+      all:
+        - has: { field: property, regex: "^parse$" }
+        - has: { field: object, matches: json }
+    - kind: subscript_expression
+      all:
+        - has: { field: index, regex: '^[''"]parse[''"]$' }
+        - has: { field: object, matches: json }
+    - kind: shorthand_property_identifier_pattern
+      regex: "^parse$"
+      inside: { matches: from-json }
+    - kind: pair_pattern
+      has: { field: key, regex: '^[''"]?parse[''"]?$' }
+      inside: { matches: from-json }

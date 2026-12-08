@@ -152,9 +152,7 @@ def oxlint_config(
     mounts = typescript_entry.mounts(
         entries(records(text(texts, setup.mounts), read.measured))
     )
-    overrides = typescript_layers.ui_hooks(placed.placements) + "".join(
-        oxlint_override(entry) for entry in exceptions.entries
-    )
+    overrides = "".join(oxlint_override(entry) for entry in exceptions.entries)
     source = (
         f"{imports}\n"
         "export default {\n"

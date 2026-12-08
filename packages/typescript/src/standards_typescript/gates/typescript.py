@@ -70,7 +70,6 @@ from checks.runtime.package import Package
 from checks.runtime.process import (
     appended,
     captured,
-    copied,
     inherited,
     located,
     removed,
@@ -185,7 +184,7 @@ MANIFEST = PACKAGE
 LOCK = "package-lock.json"
 STANDARD = CONFIG
 GENERATED = "STANDARDS_TYPESCRIPT_GENERATED"
-OWN_PARTS = ("fixtures/", "oxlint-plugins/", "measure/")
+OWN_PARTS = ("fixtures/", "measure/")
 LOCKS = FrozenOrderedSet((
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -617,16 +616,12 @@ def oxlint_folder(context: Context, tools: Path) -> Path:
     run = Path(tempfile.mkdtemp(prefix="run.", dir=tools))
     source = standard_folder(context)
     _ = (run / MANIFEST).write_bytes(b'{"type": "module"}\n')
-    plugins = run / "oxlint-plugins"
-    plugins.mkdir()
     for name in (
         OXLINT,
         "oxlint-inspection.config.mjs",
         "oxlint-settings.config.mjs",
-        f"{plugins.name}/index.ts",
     ):
         _ = (run / name).write_bytes((source / name).read_bytes())
-    copied(str(source / plugins.name / "rules"), str(plugins / "rules"))
     return run
 
 

@@ -1,6 +1,5 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
-import standards from "./oxlint-plugins/index.ts";
 
 const ambient = "ambient input and side effects: pass values in from the boundary";
 const boundary = "side effect: keep I/O at the boundary";
@@ -28,7 +27,6 @@ const off = {
     "The automatic JSX runtime imports what JSX compiles to, so React needn't be in scope.",
   "require-await":
     "Typescript/require-await, which knows a returned promise, checks async functions in its place.",
-  "standards/no-react-effect-hook": "The UI layer enables it in its packages.",
   "typescript/non-nullable-type-assertion-style": "Contradicts typescript/no-non-null-assertion.",
   "typescript/promise-function-async":
     "It requires async where oxc/no-async-await forbids it, including in Effect.tryPromise adapters.",
@@ -121,12 +119,6 @@ export default defineConfig({
     suspicious: "error",
   },
   extends: [cloudflare],
-  jsPlugins: [
-    {
-      name: "standards",
-      specifier: import.meta.resolve("./oxlint-plugins/index.ts"),
-    },
-  ],
   options: { respectEslintDisableDirectives: false, typeAware: true },
   overrides: scoped.map(({ files, off: scopedOff, on }) => ({
     files: [...files],
@@ -147,9 +139,6 @@ export default defineConfig({
     "jsx-a11y",
   ],
   rules: {
-    ...Object.fromEntries(
-      Object.keys(standards.rules).map((rule) => [`standards/${rule}`, "error" as const]),
-    ),
     ...Object.fromEntries(
       Object.keys(off)
         .filter((rule) => !isScoped(rule))

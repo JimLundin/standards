@@ -565,10 +565,7 @@ def test_the_standards_own_check_leaves_out_their_parts() -> None:
     own = context(STANDARDS / "packages/typescript/config")
     paths = project_paths(own)
     assert "tsconfig.base.json" in paths
-    assert not any(
-        path.startswith(("fixtures/", "measure/", "oxlint-plugins/"))
-        for path in paths
-    )
+    assert not any(path.startswith(("fixtures/", "measure/")) for path in paths)
     assert unit(own, "format").scope == "project"
 
 

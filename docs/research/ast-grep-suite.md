@@ -48,7 +48,7 @@ Eight rules in that shape, written for this doc and run outside the gate. Their 
 
 How these were measured:
 
-- **Versions.** ast-grep 0.42.1 from `tools.env` through `uvx`, standards at `a88e346`, Oxlint 1.95.0 with the standards' JS plugin loaded from `packages/typescript/config/oxlint-plugins/index.ts`.
+- **Versions.** ast-grep 0.42.1 from `tools.env` through `uvx`, standards at `a88e346`, Oxlint 1.95.0 with the standards' JS plugin, since removed.
 - **Oracle.** Today's analyzer on the same files. For Rust, `assertion_issues` over `checks.base.comments.parse`. For Python, `mutable_globals` and `is_unfrozen_dataclass` over `ast.parse`. For TypeScript, `oxlint -f json` with only the three plugin rules on. Findings compare on file and line.
 - **Real code.** sm-decomp: 1,233 Rust files and 133 Python files. Conductor, without its dot folders such as .audit: 235 Rust files, 73 TypeScript files and 10 Python files. The standards themselves: 297 Python files and 65 TypeScript files. `target`, `node_modules` and dot folders are skipped. The Python corpus is 440 files and the TypeScript corpus 138.
 - **Cases.** Each rule's own `ast-grep test` file. For TypeScript, also the 12 multi-line snippets in the plugin's `no-module-state`, `no-throw` and `no-try` tests, run through both engines.
@@ -122,12 +122,10 @@ Tentative, for the owner. "ast-grep" means the check becomes suite rules and its
 | Oxlint `no-throw`, `no-try` | ast-grep | prototyped |
 | Oxlint `no-module-state` | ast-grep | prototyped as two rules |
 | Oxlint `readonly-types`, `readonly-members` | ast-grep | a missing `readonly` in a known position, with a `fix` |
-| Oxlint `no-plain-class`, `no-react-effect-hook` | ast-grep, later | they resolve one imported name, which the shared metavariable holds |
-| Oxlint `no-untyped-json` | stays | follows values through destructuring, reassignment, `await` and aliases across scopes |
+| Oxlint `no-plain-class`, `no-react-effect-hook` | ast-grep, done | `plain-class` and `react-effect-hook` resolve the imported name through a shared metavariable |
+| Oxlint `no-untyped-json` | ast-grep, done | `json-parse`, `response-json` and `untyped-parser` hold its common forms; the rest, such as values followed through reassignment, `require` and aliases, was dropped |
 | TypeScript `measure` | stays | reads types through the compiler |
 | The 32 housestyle rules #322 gave to stdlib `ast` | mostly stays | most compare statements or need symbol lookup; `dataclass-flags`, `immutable-literals` and `immutable-constructors` extend IMM001 and IMM003 and fit ast-grep; the rest are checked one by one in #324 |
-
-If `no-untyped-json` stays, the Oxlint plugin package stays with its Vitest and Stryker set-up for one rule. The other choice is to write its common forms in ast-grep, such as `JSON.parse`, `.json()` on a `fetch` result and parser imports, and drop the rest.
 
 ### Adopted rules not yet built
 
@@ -156,9 +154,9 @@ Each step lands on its own and deletes the analyzer code it replaces, with that 
 4. **Python IMM001 to IMM004.** Deletes those functions from `immutability.py`.
 5. **Python PUR002**, in the core-only config.
 6. **New rules go straight into the suite:** housestyle's 29 (#324) and subset's positional rules (#328, #330), so no rule is written twice.
-7. **Later, each after a probe:** record formats, untyped adapters, comments and suppressions, `no-plain-class`, `no-react-effect-hook`, and the call on `no-untyped-json`.
+7. **Later, each after a probe:** record formats, untyped adapters, comments and suppressions.
 
-What stays after step 7: the decision counters, STR001 and STR002, IMM005 to IMM007, PUR001 and PUR003, `no-untyped-json` unless dropped, and the type-aware tools.
+What stays after step 7: the decision counters, STR001 and STR002, IMM005 to IMM007, PUR001 and PUR003, and the type-aware tools.
 
 ## Prototype sources
 

@@ -1,0 +1,20 @@
+id: untyped-parser
+valid:
+  - "import * as yaml from \"yaml\";\nexport const render = yaml.stringify;\nexport const parseDocument = yaml.parseDocument;"
+  - "import * as jsYaml from \"js-yaml\";\nexport const dump = jsYaml.dump;"
+  - "import * as v8 from \"node:v8\";\nexport const serialize = v8.serialize;"
+  - "import { stringify } from \"json5\";\nexport { stringify };"
+  - "import { parse } from \"effect/Schema\";\nexport { parse };"
+  - "export const local = (yaml: { parse(): string }) => yaml.parse();"
+  - "import type { parse } from \"json5\";\nexport type { parse };"
+  - "import { type load } from \"js-yaml\";\nexport type { load };"
+  - "import type * as yaml from \"yaml\";\nyaml.parse(\"{}\");"
+invalid:
+  - "import { load as decode } from \"js-yaml\";\nexport { decode };"
+  - "import { parse as readCsv } from \"csv-parse/sync\";\nexport { readCsv };"
+  - "import { parseStream } from \"@fast-csv/parse\";\nexport { parseStream };"
+  - "import { deserialize } from \"v8\";\nexport { deserialize };"
+  - "import * as yaml from \"yaml\";\nexport const { parse } = yaml;\nyaml.parse(\"a: 1\");"
+  - "import JSON5 from \"json5\";\nexport const json5Parse = JSON5.parse;"
+  - "import * as v8 from \"node:v8\";\nexport const deserialize = v8[\"deserialize\"];"
+  - "import Papa from \"papaparse\";\nexport const papaParse = Papa.parse;"
