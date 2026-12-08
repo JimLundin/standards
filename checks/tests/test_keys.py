@@ -25,7 +25,7 @@ from checks.base.imports import Module, Source, source
 from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, callables, keys, module_of
+from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 
 PYTHON_FILES = FrozenOrderedDict({
@@ -489,11 +489,22 @@ def reaching(_: Context) -> Mapping[str, FrozenList[str]] | None:
     return None
 
 
-def test_a_callable_s_module_is_the_module_of_the_function_it_wraps() -> None:
-    assert module_of(ruled) == __name__
-    assert module_of(partial(ruled)) == __name__
-    assert module_of(partial(partial(ruled))) == __name__
-    assert module_of(Verdict) == "checks.base.values"
+def test_a_callable_s_modules_are_those_of_the_function_it_wraps() -> None:
+    assert list(modules_of(ruled)) == [__name__]
+    assert list(modules_of(partial(ruled))) == [__name__]
+    assert list(modules_of(partial(partial(ruled)))) == [__name__]
+    assert list(modules_of(Verdict)) == ["checks.base.values"]
+
+
+def adapted(*given: object, **named: object) -> object:
+    return (given, named)
+
+
+def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
+    judge = partial(adapted, "check", Verdict, FrozenList(("a",)))
+    assert list(modules_of(judge)) == [__name__, "checks.base.values"]
+    given = partial(adapted, judge=partial(re.escape, "x"))
+    assert list(modules_of(given)) == [__name__, "re"]
 
 
 def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:

@@ -10,10 +10,8 @@ from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import Given, files_of
 
-from standards_typescript.gates.typescript import (
-    source_candidate,
-    workspace_format,
-)
+from standards_typescript.rules.source_candidate import source_candidate
+from standards_typescript.rules.typescript_format import workspace_format
 
 TSCONFIG = (
     '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'

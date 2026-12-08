@@ -10,7 +10,7 @@ from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
 from checks.base.git_index import File, parse_record
 from checks.plan import units
-from checks.plan.declaration import Unit
+from checks.plan.declaration import Rule, Unit
 from checks.plan.suites import Trigger
 from checks.plan.units import Context, digest, key
 lazy from checks.base.sides import Side
@@ -396,3 +396,7 @@ def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
     assert not units.in_src("checks", "checks/src/checks/data.toml")
     assert not units.in_src("checks", "checks/tool.py")
     assert not units.in_src("checks", "other/src/checks/cli.py")
+
+
+def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
+    assert Rule("judge") == Rule("judge", "commit", "project", None, None)

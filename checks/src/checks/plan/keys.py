@@ -87,12 +87,15 @@ def inputs_of(context: Context, unit: Unit, found: Listed) -> str | None:
     return units.project_inputs(found.files, side_of(unit, found), found.shared)
 
 
-def module_of(found: object) -> str:
-    return (
-        module_of(found.func)
-        if isinstance(found, partial)
-        else found.__module__
-    )
+def modules_of(found: object) -> Iterator[str]:
+    if not isinstance(found, partial):
+        yield found.__module__
+        return
+    yield from modules_of(found.func)
+    given = FrozenList[object]((*found.args, *found.keywords.values()))
+    for argument in given:
+        if callable(argument):
+            yield from modules_of(argument)
 
 
 def callables(unit: Unit) -> Iterator[object]:
@@ -131,7 +134,9 @@ def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
         FrozenOrderedDict({unit.check: tool} if tool else {}),
-        FrozenList(map(module_of, callables(unit))),
+        FrozenList(
+            module for found in callables(unit) for module in modules_of(found)
+        ),
     )
 
 

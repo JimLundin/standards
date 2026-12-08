@@ -259,6 +259,7 @@ def test_fixture_projects_share_a_baseline_and_isolate_changes(
 
 COMMIT_UNITS = FrozenList((
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -266,7 +267,6 @@ COMMIT_UNITS = FrozenList((
     "parts",
     "format",
     "lint",
-    "slop",
     "types",
     "unused",
     "api",

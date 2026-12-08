@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
-lazy from collections.abc import Sequence
+lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -10,14 +10,14 @@ from checks.base.imports import Module, importable, source
 from checks.base.sides import side_of
 from checks.plan import units
 from checks.plan.declaration import Context
-from checks.plan.keys import GENERATED, Facts, filed, keys
+from checks.plan.keys import GENERATED, Facts, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
 lazy from checks.base.git_index import Entry, File
 lazy from checks.plan.declaration import Unit
-lazy from checks.runtime.package import Run
+lazy from checks.runtime.package import Package, Run
 
 CORE = "checks"
 PACKAGES = "packages"
@@ -84,6 +84,18 @@ def project_tests(entries: Sequence[Entry]) -> FrozenOrderedSet[str]:
     )
 
 
+def gate_modules(package: Package) -> Iterator[str]:
+    for found in (
+        package.tools,
+        package.units,
+        package.toolchain,
+        package.packages,
+        package.generated,
+        package.unready,
+    ):
+        yield from modules_of(found)
+
+
 def standards_of(run: Run, context: Context) -> Standards | None:
     found = worktree(run.home)
     if found is None:
@@ -93,11 +105,7 @@ def standards_of(run: Run, context: Context) -> Standards | None:
         filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
-    always = (
-        RUNNER,
-        type(run.package.gate).__module__,
-        type(run.package.runtime).__module__,
-    )
+    always = FrozenList((RUNNER, *gate_modules(run.package)))
     return Standards(
         units.fingerprint(owned.files),
         units.code(
@@ -121,14 +129,12 @@ def context_of(run: Run) -> Context:
 
 
 def declared(run: Run, context: Context) -> Declared:
-    return Declared(
-        run.package.runtime.toolchain(context), run.package.gate.units(context)
-    )
+    return Declared(run.package.toolchain(context), run.package.units(context))
 
 
 def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
-    packages = run.package.runtime.packages(context)
+    packages = run.package.packages(context)
     suites = load(
         optional(decode_toml, read(run.project, SUITES), SuiteDocument),
         language,
@@ -137,7 +143,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     )
     project = Project(language, FrozenList(packages), suites, context)
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
-    generated = run.package.runtime.generated(context)
+    generated = run.package.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
     standards = standards_of(run, context)

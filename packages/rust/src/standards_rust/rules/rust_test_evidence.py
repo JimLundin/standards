@@ -1,5 +1,6 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from itertools import starmap
 from pathlib import PurePosixPath
 from typing import Literal, TypedDict
 lazy from collections.abc import Sequence
@@ -7,10 +8,23 @@ lazy from collections.abc import Sequence
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
-from checks.base.values import Finding, Outcome, matches, posix, summarized
+from checks.base.values import (
+    Finding,
+    Outcome,
+    matches,
+    posix,
+    required,
+    summarized,
+)
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
 
+FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
+TEST_OUTCOMES = FrozenOrderedDict({
+    "failure": "nextest:failure",
+    "error": "nextest:error",
+    **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
+})
 UNFINISHED = FrozenOrderedSet(("failure", "error", "skipped"))
 RETRIES = FrozenOrderedSet((
     "flakyFailure",
@@ -71,6 +85,40 @@ def junit_cases(report: XmlElement) -> FrozenList[tuple[str, XmlElement]]:
         if suite.tag == "testsuite"
         for case in suite.children
         if case.tag == "testcase"
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class NextestRun:
+    findings: FrozenList[Finding] = field(default_factory=FrozenList)
+    flaky: bool = False
+
+
+def first_outcome(case: XmlElement) -> XmlElement | None:
+    return next(
+        (child for child in case.children if child.tag in TEST_OUTCOMES), None
+    )
+
+
+def case_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
+    message = outcome.attributes.get(
+        "message", outcome.attributes.get("type", "")
+    )
+    return Finding(
+        required(TEST_OUTCOMES, outcome.tag),
+        f"{binary} {case.attribute('name')}: {message}",
+    )
+
+
+def nextest_run(report: XmlElement) -> NextestRun:
+    outcomes = FrozenList(
+        (binary, case, outcome)
+        for binary, case in junit_cases(report)
+        if (outcome := first_outcome(case))
+    )
+    return NextestRun(
+        FrozenList(starmap(case_finding, outcomes)),
+        flaky=any(outcome.tag in FLAKY_RUNS for _, _, outcome in outcomes),
     )
 
 
