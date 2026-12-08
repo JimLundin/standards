@@ -1,0 +1,18 @@
+id: readonly-types
+valid:
+  - "export type Names = readonly string[];"
+  - "export type Counts = ReadonlyArray<number>;"
+  - "export type Index = ReadonlyMap<string, number>;"
+  - "export type Seen = ReadonlySet<string>;"
+  - "export type Grid = readonly (readonly number[])[];"
+  - "declare namespace Model { export type Set<T> = { readonly value: T }; }"
+  - "export type Value = Model.Set<number>;"
+invalid:
+  - "export type Names = string[];"
+  - "export type Counts = Array<number>;"
+  - "export type Index = Map<string, number>;"
+  - "export type Seen = Set<string>;"
+  - "export type Grid = readonly number[][];"
+  - "export type NameKey = keyof string[];"
+  - "export type Parents = WeakMap<object, object>;"
+  - "export type Visited = WeakSet<object>;"

@@ -1,0 +1,13 @@
+id: module-binding
+valid:
+  - "export const sum = (): number => count + total;"
+  - "export const count = (limit: number): number => {\n\tlet total = 0;\n\twhile (total < limit) total += 1;\n\treturn total;\n};"
+  - "const limit = 3;"
+  - "declare let ambient: number;"
+  - "declare const external: Map<string, number>;\nfor (const entry of external) {\n  void entry;\n}"
+  - "namespace Custom { export let count = 0; }"
+invalid:
+  - "let count = 0;"
+  - "var total = 0;"
+  - "let exposed = 0;"
+  - "export let count = 0;"
