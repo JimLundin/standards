@@ -56,8 +56,8 @@ class Document:
 class Field:
     number: int
     wire: int
-    value: int
-    data: bytes
+    value: int = 0
+    data: bytes = b""
 
 
 class MalformedIndexError(InvalidInputError):
@@ -90,11 +90,11 @@ def field_at(data: bytes, start: int) -> tuple[Field, int]:
     number, wire = key >> 3, key & 7
     if wire == VARINT:
         value, at = varint(data, at)
-        return Field(number, wire, value, b""), at
+        return Field(number, wire, value), at
     size, at = sized(data, at, wire)
     if at + size > len(data):
         raise MalformedIndexError(FIELD_END)
-    return Field(number, wire, 0, data[at : at + size]), at + size
+    return Field(number, wire, data=data[at : at + size]), at + size
 
 
 def fields(data: bytes) -> Iterator[Field]:
@@ -112,10 +112,10 @@ def packed(data: bytes) -> Iterator[int]:
 
 
 def positions(found: Field) -> Iterator[int]:
-    if found.wire == LENGTH:
-        yield from packed(found.data)
-    else:
+    if found.wire == VARINT:
         yield found.value
+    else:
+        yield from packed(found.data)
 
 
 def occurrence(data: bytes) -> Occurrence:
@@ -174,7 +174,7 @@ def descriptor(match: re.Match[str]) -> Descriptor:
     parameter = match.group("parameter")
     if parameter is not None:
         return Descriptor(parameter.strip("`"), "[")
-    name = (match.group("name") or "").strip("`")
+    name = match.group("name").strip("`")
     return Descriptor(
         name, "()" if match.group("method") else match.group("suffix")
     )
@@ -221,17 +221,14 @@ class Symbol:
 
 
 def symbol(text: str) -> Symbol | None:
-    words = text.split(" ", SYMBOL_WORDS - 1)
-    match words:
-        case ["local", *_]:
-            return None
-        case [_, _, package, _, path]:
-            return Symbol(package, descriptors(path))
-        case _:
-            return None
+    words = text.split(maxsplit=SYMBOL_WORDS - 1)
+    if len(words) < SYMBOL_WORDS:
+        return None
+    *_, package, _, path = words
+    return Symbol(package, descriptors(path))
 
 
 def base(name: str) -> str:
-    plain, *_ = name.split("<", 1)
-    *_, last = plain.rsplit("::", 1)
+    plain, *_ = name.split("<")
+    *_, last = plain.split("::")
     return last.strip()

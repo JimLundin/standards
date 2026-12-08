@@ -49,11 +49,11 @@ def test_index_reads_each_document_and_its_occurrences() -> None:
     data = (
         sized(1, b"metadata")
         + sized(2, document("a/src/lib.rs", occurrence(3, 7, "s", 1)))
-        + sized(2, document("b/src/lib.rs", occurrence(300, 2, "t", 2)))
+        + sized(2, document("b/src/lib.rs", occurrence(30, 2, "t", 2)))
     )
     assert index(data) == (
         Document("a/src/lib.rs", FrozenList((Occurrence(3, 7, "s", 1),))),
-        Document("b/src/lib.rs", FrozenList((Occurrence(300, 2, "t", 2),))),
+        Document("b/src/lib.rs", FrozenList((Occurrence(30, 2, "t", 2),))),
     )
     first, second = (found.occurrences for found in index(data))
     assert [(found.defines, found.imports) for found in (*first, *second)] == [
@@ -62,13 +62,33 @@ def test_index_reads_each_document_and_its_occurrences() -> None:
     ]
 
 
-def test_index_reads_unpacked_ranges_and_skips_fixed_width_fields() -> None:
-    unpacked = number(1, 5) + number(1, 9) + sized(2, b"s")
-    fixed = tagged(9, 1) + bytes(8) + tagged(9, 5) + bytes(4)
-    data = sized(2, document("x.rs", unpacked + fixed)) + fixed
-    assert index(data) == (
-        Document("x.rs", FrozenList((Occurrence(5, 9, "s", 0),))),
-    )
+FIXED = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            sized(
+                2,
+                document(
+                    "x.rs",
+                    number(1, 500) + number(1, 9) + sized(2, b"s") + FIXED,
+                ),
+            )
+            + FIXED,
+            Document("x.rs", FrozenList((Occurrence(500, 9, "s", 0),))),
+        ),
+        (
+            sized(1, b"metadata") + sized(2, sized(2, b"")),
+            Document("", FrozenList((Occurrence(0, 0, "", 0),))),
+        ),
+    ],
+)
+def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
+    data: bytes, expected: Document
+) -> None:
+    assert index(data) == (expected,)
 
 
 @pytest.mark.parametrize(
@@ -85,13 +105,18 @@ def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
 
 
 def test_symbol_reads_the_package_and_descriptors() -> None:
-    found = symbol("rust-analyzer cargo types 0.1.0 lib/Point#x.")
+    found = symbol("rust-analyzer cargo types 0.1.0 lib/`a b`/XmlNode#get().")
     assert found is not None
-    assert (found.package, found.name, found.owner) == ("types", "x", "Point")
+    assert (found.package, found.name, found.owner) == (
+        "types",
+        "get",
+        "XmlNode",
+    )
     assert found.path == (
         Descriptor("lib", "/"),
-        Descriptor("Point", "#"),
-        Descriptor("x", "."),
+        Descriptor("a b", "/"),
+        Descriptor("XmlNode", "#"),
+        Descriptor("get", "()"),
     )
     assert found.implementation is None
 
@@ -100,9 +125,9 @@ def test_symbol_reads_the_package_and_descriptors() -> None:
     ("text", "name", "implementation"),
     [
         (
-            "lib/impl#[Dog][Speak]speak().",
+            "lib/impl#[XmlNode][Speak]speak().",
             "speak",
-            Implementation("Dog", "Speak"),
+            Implementation("XmlNode", "Speak"),
         ),
         ("lib/impl#[G1]get(+1).", "get", Implementation("G1", "")),
         (
