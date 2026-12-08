@@ -1,3 +1,4 @@
+import hashlib
 import re
 from dataclasses import dataclass
 from functools import reduce
@@ -10,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 from markdown_it import MarkdownIt, rules_inline
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.git_index import listing
+from checks.base.git_index import listing, records
 from checks.base.values import normalized, summarized, text
 
 if TYPE_CHECKING:
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from markdown_it.rules_inline import StateInline
     from markdown_it.token import Token
 
+    from checks.base.git_index import Snapshot
     from checks.base.values import Outcome
 
 
@@ -309,3 +311,12 @@ def findings(scope: Scope, texts: Mapping[str, str]) -> FrozenList[str]:
             )
         )
     ) + span_findings(scope, texts, paths)
+
+
+def links_version(taken: Snapshot | None) -> str | None:
+    if taken is None:
+        return None
+    if not taken.prefix:
+        return ""
+    digest = hashlib.sha256(records(taken.worktree)).hexdigest()
+    return f"{taken.prefix}:{digest}"

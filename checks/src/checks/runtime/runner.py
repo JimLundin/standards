@@ -34,7 +34,7 @@ from checks.plan.selection import (
 )
 from checks.plan.suites import argv
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
-from checks.plan.verdicts import explained
+from checks.plan.verdicts import explained, verdict_of
 from checks.plan.verification import exit_code as plan_exit_code
 from checks.plan.verification import projected
 from checks.runtime import durations, notes
@@ -148,7 +148,7 @@ def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
     log = log_of(context, name)
     started = host.clock()
     status = host.execute(command, log)
-    verdict = Verdict("passed" if status == 0 else "failed")
+    verdict = verdict_of(status)
     return Ran(explained(verdict, logged(log)), log, host.clock() - started)
 
 

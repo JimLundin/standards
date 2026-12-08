@@ -1,9 +1,8 @@
 import ast
 lazy from collections.abc import Iterator, Mapping
 
-from ordered.types import FrozenOrderedDict, FrozenOrderedSet
-
 from checks.base.exceptions import RECORD_FORMAT, Issue
+from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
 ADVICE = (

@@ -8,7 +8,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Container, Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, FLAKY, Exceptions, named
-from checks.base.git_index import File, project
+from checks.base.git_index import File, listed, project
 from checks.base.schema import InvalidInputError, Records, valid
 from checks.base.values import Finding, Outcome, Verdict, required
 from checks.gates.shared import (
@@ -23,7 +23,6 @@ from checks.gates.shared import (
     exceptions,
     exceptions_at,
     files,
-    listed,
     logged_text,
     mode,
     moved,
@@ -58,7 +57,7 @@ from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
-from checks.runtime.package import Package
+from checks.runtime.package import Package, Readers
 from checks.runtime.process import (
     appended,
     captured,
@@ -134,6 +133,7 @@ from standards_rust.rules.drift import (
     rust_wanted,
 )
 from standards_rust.rules.inputs import Reads, suite_files
+from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
@@ -171,6 +171,7 @@ from standards_rust.rules.rustdoc import (
     RustdocPayload,
 )
 from standards_rust.rules.shell import DECISION_RECORD, DecisionRecord
+from standards_rust.rules.sources import parse
 from standards_rust.rules.tool_output import (
     clippy_findings,
     compiler_messages,
@@ -201,7 +202,9 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
 ))
-STANDARD_POLICY = Standard(RUST, rust_drift, rust_wanted, rust_sources)
+STANDARD_POLICY = Standard(
+    RUST, rust_drift, rust_wanted, Readers(parse, rust_sources, suppressions)
+)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:

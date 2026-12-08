@@ -403,7 +403,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
 
 
 TYPESCRIPT = Configuration(
-    "typescript",
+    FrozenList((".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs")),
     TYPESCRIPT_FILES,
     FrozenList((
         f"{CONFIG}/oxlint.config.ts",

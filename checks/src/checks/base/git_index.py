@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from fnmatch import fnmatchcase
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
@@ -83,3 +84,13 @@ def project(taken: Snapshot) -> FrozenList[Entry]:
 
 def project_entries(taken: Snapshot | None) -> FrozenList[Entry]:
     return project(taken) if taken else FrozenList()
+
+
+def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
+    if taken is None:
+        return FrozenList()
+    return FrozenList(
+        entry.path
+        for entry in project(taken)
+        if any(fnmatchcase(entry.path, glob) for glob in globs)
+    )

@@ -2,6 +2,7 @@ from functools import partial
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from checks.base.package_json import PackageManifest
+from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -9,6 +10,7 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository import shell
+lazy from checks.rules.repository.policy import Policy
 
 from standards_typescript.gates import typescript as typescript_gate
 from standards_typescript.rules import knip as knip_rule
@@ -192,3 +194,9 @@ def stale_knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
         FrozenList(decode_json(report, KnipReport) for report in reports),
         exceptions,
     )
+
+
+def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
+    standard = typescript_gate.STANDARD_POLICY
+    held = staged(partial(standard_wanted, asked, standard, texts))
+    return standard_run(asked, standard, texts, held)

@@ -48,6 +48,6 @@ runs:
         EXPECTED_COMMIT: ${{ inputs.commit }}
         REQUIRE_PASSES: ${{ inputs.require-passes }}
       run: >-
-        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks"
+        uv run --frozen -q --all-packages --project "$GITHUB_ACTION_PATH/../../../checks"
         python -I -m checks verify-tier "$CHECK_LANGUAGE" "$CHECK_TIER" "$CHECK_PROJECT"
         --commit "$EXPECTED_COMMIT" --require-passes "$REQUIRE_PASSES"

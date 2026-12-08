@@ -7,13 +7,12 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.worktrees import repository, tracked, write
 
-from checks.base.git_index import project_ignored
+from checks.base.git_index import listed, project_ignored
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
     docs,
     duplication,
-    listed,
     mode,
     parts,
     stopping,

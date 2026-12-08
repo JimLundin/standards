@@ -46,13 +46,16 @@ def ensured(failure: Verdict, *, condition: bool) -> None:
         raise StoppedError(failure)
 
 
+def verdict_of(status: int, findings: Sequence[Finding] = ()) -> Verdict:
+    return Verdict(
+        "passed" if status == 0 else "failed", findings=FrozenList(findings)
+    )
+
+
 def exited(
     status: int, missing: Verdict, findings: Sequence[Finding] = ()
 ) -> Verdict:
-    return Verdict(
-        "passed" if started(status, missing) == 0 else "failed",
-        findings=FrozenList(findings),
-    )
+    return verdict_of(started(status, missing), findings)
 
 
 def explained(verdict: Verdict, log: str) -> Verdict:

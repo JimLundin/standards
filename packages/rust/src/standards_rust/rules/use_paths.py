@@ -1,11 +1,11 @@
 from typing import TYPE_CHECKING
 
-from checks.base.comments import node_text
+from standards_rust.rules.sources import node_text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from checks.base.comments import SyntaxNode
+    from standards_rust.rules.sources import SyntaxNode
 
 
 def path_of(node: SyntaxNode) -> str:

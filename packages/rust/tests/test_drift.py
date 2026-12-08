@@ -3,7 +3,6 @@ from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.comments import rust_source
 from checks.base.exceptions import Issue
 from checks.rules.repository.drift import Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -11,6 +10,7 @@ from standards_testkit.fixes import assert_each_names_the_fix
 lazy from checks.base.schema import Records, Wanted
 
 from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
+from standards_rust.rules.sources import rust_source
 from tests.texts import proptest_cases, staged
 
 

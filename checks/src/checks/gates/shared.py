@@ -1,20 +1,18 @@
 import hashlib
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from functools import partial, wraps
 from pathlib import Path
 lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base import comments
 from checks.base.exceptions import (
     EXCEPTIONS,
     ExceptionDocument,
     Exceptions,
     load,
 )
-from checks.base.git_index import File, project, project_ignored, records
+from checks.base.git_index import File, listed, project, records
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES
 from checks.base.values import (
@@ -25,10 +23,10 @@ from checks.base.values import (
     summarized,
 )
 from checks.plan.declaration import Command, Unit
-from checks.plan.parts import PartDocument
+from checks.plan.parts import PartDocument, coverage
 from checks.plan.parts import load as load_parts
 from checks.plan.suites import SUITES
-from checks.plan.tools import Tool
+from checks.plan.tools import Tool, jscpd_version
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -36,6 +34,7 @@ from checks.plan.verdicts import (
     settled,
     started,
     succeeded,
+    verdict_of,
 )
 from checks.rules.docs import doc_links, glossary, placement
 from checks.rules.docs.doc_links import scope_of
@@ -45,8 +44,6 @@ from checks.rules.repository import (
     script_mode,
     workflows,
 )
-from checks.rules.repository.part_coverage import Gated
-from checks.rules.repository.policy import Policy
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import (
@@ -67,6 +64,8 @@ lazy from checks.plan.declaration import Context
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.drift import Snapshot as Configured
+lazy from checks.rules.repository.policy import Policy
+lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
 type Judge = Callable[[], Outcome]
@@ -99,16 +98,6 @@ MEASURED = Verdict("failed", CHANGED, RERUN)
 UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
-def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
-    if taken is None:
-        return FrozenList()
-    return FrozenList(
-        entry.path
-        for entry in project(taken)
-        if any(fnmatchcase(entry.path, glob) for glob in globs)
-    )
-
-
 def read(root: str, path: str) -> str | None:
     found = Path(root, path)
     if not found.is_file():
@@ -137,9 +126,7 @@ def exceptions_at(root: str) -> Exceptions:
 def told(context: Context, check: str, outcome: Outcome) -> Verdict:
     with Path(log_of(context, check)).open("ab") as log:
         _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
-    return Verdict(
-        "passed" if outcome.status == 0 else "failed", findings=outcome.findings
-    )
+    return verdict_of(outcome.status, outcome.findings)
 
 
 def undecoded(
@@ -187,19 +174,21 @@ def ruled(context: Context, check: str, judge: Judge) -> Verdict:
     return told(context, check, found)
 
 
-def no_source_issues(
-    _snapshot: Configured, _sources: Mapping[str, Source]
-) -> Iterator[Issue]:
-    yield from ()
-
-
 @dataclass(frozen=True, slots=True)
 class Standard:
     configuration: Configuration
     drift: Callable[[Configured], Iterator[Issue]]
     wanted: Callable[[Configured], FrozenList[Wanted]]
-    sourced: Callable[[Configured, Mapping[str, Source]], Iterator[Issue]] = (
-        no_source_issues
+    readers: Readers
+
+
+def sources_of(
+    standard: Standard, texts: Mapping[str, str]
+) -> FrozenOrderedDict[str, Source]:
+    return FrozenOrderedDict(
+        (file, standard.readers.parse(file, text))
+        for file, text in texts.items()
+        if policy.is_source(standard.configuration, file)
     )
 
 
@@ -215,9 +204,15 @@ def standard_run(
 ) -> Outcome:
     snapshot = policy.snapshot_of(asked, found, held)
     drifted = FrozenList(standard.drift(snapshot))
-    parsed = comments.sources(asked.language, snapshot.project)
-    sourced = FrozenList(standard.sourced(snapshot, parsed))
-    judged = policy.Judged(drifted, parsed, sourced)
+    readers = standard.readers
+    parsed = sources_of(standard, snapshot.project)
+    exceptions = policy.exceptions_of(found, held)
+    judged = policy.Judged(
+        drifted,
+        parsed,
+        FrozenList(readers.findings(snapshot, parsed)),
+        FrozenList(readers.suppressions(parsed, exceptions)),
+    )
     return policy.run(asked, found, held, judged)
 
 
@@ -236,13 +231,12 @@ def checked_policy(
     paths: Sequence[str],
     resolved: FrozenOrderedDict[str, str] | None = None,
 ) -> Verdict:
-    taken = context.snapshot
-    asked = Policy(
+    asked = policy.asked(
         standard.configuration,
         Path(context.standards).as_posix(),
-        FrozenList(paths),
-        resolved or FrozenOrderedDict(),
-        project_ignored(taken) if taken else FrozenList(),
+        paths,
+        resolved,
+        context.snapshot,
     )
     return ruled(
         context,
@@ -346,12 +340,7 @@ def sha256(data: bytes) -> str:
 
 
 def links_key(context: Context) -> str | None:
-    taken = context.snapshot
-    if taken is None:
-        return None
-    if not taken.prefix:
-        return ""
-    return f"{taken.prefix}:{sha256(records(taken.worktree))}"
+    return doc_links.links_version(context.snapshot)
 
 
 def misplaced(root: str, scope: Scope) -> FrozenList[str]:
@@ -362,8 +351,8 @@ def misplaced(root: str, scope: Scope) -> FrozenList[str]:
     parts = load_parts(
         optional(decode_toml, declared, PartDocument), FrozenList(LANGUAGES)
     )
-    return placed.problems or placement.misplaced(
-        scope, placed.placement, FrozenList(part.path for part in parts.entries)
+    return placement.misplacements(
+        placed, scope, FrozenList(part.path for part in parts.entries)
     )
 
 
@@ -481,18 +470,8 @@ def gated(context: Context, taken: Snapshot) -> Outcome:
         optional(decode_toml, read(context.project, SUITES), PartDocument),
         FrozenList(LANGUAGES),
     )
-    if loaded.problems:
-        return summarized(loaded.problems)
-    if not loaded.entries:
-        return summarized(FrozenList(), "No parts declared")
-    return part_coverage.checked(
-        project_paths(taken),
-        FrozenList(
-            Gated(part.language, part.path)
-            for part in loaded.entries
-            if not part.checks
-        ),
-        exceptions_at(context.project),
+    return coverage(
+        loaded, project_paths(taken), exceptions_at(context.project)
     )
 
 
@@ -519,9 +498,7 @@ def parts(context: Context) -> Unit:
 
 
 def duplication_version(context: Context) -> str:
-    pin = required(context.pins, "JSCPD")
-    base = context.duplication_base
-    return f"{pin} {base}" if base else pin
+    return jscpd_version(context.pins, context.duplication_base)
 
 
 def duplication(context: Context, formats: str) -> Unit:

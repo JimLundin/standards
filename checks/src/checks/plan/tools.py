@@ -53,3 +53,8 @@ def cache_parts(
     return FrozenList(
         (xdg, "standards") if xdg else (home, ".cache", "standards")
     )
+
+
+def jscpd_version(pins: Mapping[str, str], base: str | None) -> str:
+    pin = required(pins, "JSCPD")
+    return f"{pin} {base}" if base else pin
