@@ -2,6 +2,7 @@ name: Standards
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -13,19 +14,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pull-request:
+  queued:
     if: github.event_name == 'pull_request'
+    name: gate / verdict
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "The merge queue gates this pull request once, merged onto main." >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    if: github.event_name == 'merge_group'
     permissions:
       contents: write
       actions: write
     uses: ./.github/workflows/gate.yml
     with:
       release: false
-      push-passes: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+      push-passes: true
       mutation: true
 
   main:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: write
