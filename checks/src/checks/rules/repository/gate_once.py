@@ -76,29 +76,33 @@ def flattened(every: Events) -> Kinds:
 
 
 def allowed(job: Job, every: Events) -> Events:
-    condition = job.get("if", True)
+    condition = job.get("if")
+    if condition is False:
+        return FrozenOrderedDict()
     found = FrozenList(
         (match.group("sign"), match.group("event"))
-        for match in CONDITION.finditer(
-            condition if isinstance(condition, str) else ""
-        )
+        for match in CONDITION.finditer(str(condition))
     )
     wanted = FrozenOrderedSet(event for sign, event in found if sign == "==")
     excluded = FrozenOrderedSet(event for sign, event in found if sign == "!=")
     return FrozenOrderedDict(
         (event, kinds)
         for event, kinds in every.items()
-        if condition is not False
-        and (event in wanted or not wanted)
-        and event not in excluded
+        if (event in wanted or not wanted) and event not in excluded
     )
 
 
 def gates(job: Job) -> bool:
-    uses, _, _ = job.get("uses", "").partition("@")
-    return uses.endswith(GATE) or any(
-        COMMAND.search(step.get("run", "")) for step in job.get("steps", ())
-    )
+    match job:
+        case {"uses": uses}:
+            path, _, _ = uses.partition("@")
+            return path.endswith(GATE)
+        case _:
+            return any(
+                COMMAND.search(run)
+                for step in job.get("steps", ())
+                if (run := step.get("run"))
+            )
 
 
 def gated(
@@ -133,7 +137,8 @@ def placeholders(path: str, file: StepFile) -> FrozenList[str]:
         for name, job in jobs.items()
         if MERGE_GROUP in every
         and not gates(job)
-        and (title := job.get("name", "")).startswith(checks)
+        and (title := job.get("name"))
+        and title.startswith(checks)
         and MERGE_GROUP not in allowed(job, every)
     )
 
