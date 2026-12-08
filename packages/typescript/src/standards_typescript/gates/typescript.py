@@ -211,7 +211,7 @@ REGULAR = FrozenOrderedSet(("100644", "100755"))
 COMPILER = "tsconfig.json"
 OXLINT = "oxlint.config.ts"
 OXFMT_CONFIG = ".oxfmtrc.json"
-SLOP = f"{CONFIG}/slop"
+RULES_FOLDER = f"{CONFIG}/rules"
 SGCONFIG = "sgconfig.yml"
 NO_NODE = Verdict("skipped", "node not installed", "install Node")
 NO_NPM = Verdict(
@@ -810,8 +810,8 @@ def script_paths(context: Context) -> FrozenList[str]:
 
 
 def tsx_config(context: Context) -> str:
-    source = Path(context.standards, SLOP)
-    folder = Path(context.logs, "slop-tsx")
+    source = Path(context.standards, RULES_FOLDER)
+    folder = Path(context.logs, "rules-tsx")
     rules = folder / "rules"
     rules.mkdir(parents=True, exist_ok=True)
     for rule in sorted((source / "rules").glob("*.yml")):
@@ -822,10 +822,10 @@ def tsx_config(context: Context) -> str:
     return config.as_posix()
 
 
-def slop_scans(context: Context) -> FrozenList[Scan]:
+def rule_scans(context: Context) -> FrozenList[Scan]:
     scripts = script_paths(context)
     return FrozenList((
-        Scan(Path(context.standards, SLOP, SGCONFIG).as_posix(), scripts),
+        Scan(Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(), scripts),
         Scan(
             tsx_config(context),
             FrozenList(path for path in scripts if path.endswith(".tsx")),
@@ -1843,7 +1843,7 @@ def generated_inputs(context: Context) -> str | None:
 def units(context: Context) -> FrozenList[Unit]:
     candidate = sources(context)
     return FrozenList((
-        *repository_units(context, excepted, partial(scanned, slop_scans)),
+        *repository_units(context, excepted, partial(scanned, rule_scans)),
         format_unit(context),
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
         *types(context),

@@ -15,12 +15,12 @@ from checks.base.exceptions import (
     PARTS,
     RECORD_FORMAT,
     SHELL_SCRIPT,
-    SLOP,
+    RULES,
     YAML_CONFIG,
     ExceptionEntry,
     Exceptions,
     Issue,
-    SlopKey,
+    RuleKey,
 )
 from checks.base.mutation import MUTATION_SCORE
 from checks.base.package_json import MANIFEST
@@ -58,18 +58,18 @@ class Family:
         return self.pattern.fullmatch(rule) is not None
 
 
-SLOP_RULES = Family(
-    SLOP,
+RULE_FAMILY = Family(
+    RULES,
     "Code avoids the shapes the ast-grep rules ban.",
-    re.compile(rf"{SLOP}:[\w-]+"),
+    re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"),
 )
 
 
 type Entry = Rule | Family
-type Known = Callable[[str, Container[SlopKey]], bool]
+type Known = Callable[[str, Container[RuleKey]], bool]
 
 
-def known_to_entries(_rule: str, _slop: Container[SlopKey]) -> bool:
+def known_to_entries(_rule: str, _defined: Container[RuleKey]) -> bool:
     return True
 
 
@@ -125,16 +125,16 @@ def catalog(
 
 
 def supported_kind(
-    catalog: Catalog, rule: str, slop: Container[SlopKey]
+    catalog: Catalog, rule: str, defined: Container[RuleKey]
 ) -> str:
-    if not catalog.known(rule, slop):
+    if not catalog.known(rule, defined):
         return ""
     return catalog.kind(rule)
 
 
-def rule_problem(catalog: Catalog, rule: str, slop: Container[SlopKey]) -> str:
+def rule_problem(catalog: Catalog, rule: str, defined: Container[RuleKey]) -> str:
     language = catalog.language
-    if not supported_kind(catalog, rule, slop):
+    if not supported_kind(catalog, rule, defined):
         return (
             f"unknown rule for {language}; fix: name a rule the {language}"
             " checks print, or remove the entry"
@@ -152,9 +152,9 @@ def invalidity(
     entry: ExceptionEntry,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
-    slop: Container[SlopKey],
+    defined: Container[RuleKey],
 ) -> str:
-    if problem := rule_problem(catalog, entry.rule, slop):
+    if problem := rule_problem(catalog, entry.rule, defined):
         return problem
     rule_kind = catalog.kind(entry.rule)
     matched = FrozenList(file for file in files if matches(file, entry.path))
@@ -209,10 +209,10 @@ def validate(
     exceptions: Exceptions,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
-    slop: Container[SlopKey] = (),
+    defined: Container[RuleKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
         Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
         for entry in exceptions.entries
-        if (message := invalidity(catalog, entry, files, attributes, slop))
+        if (message := invalidity(catalog, entry, files, attributes, defined))
     )

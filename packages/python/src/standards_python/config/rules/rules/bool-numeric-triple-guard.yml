@@ -1,0 +1,9 @@
+id: bool-numeric-triple-guard
+language: python
+severity: error
+message: isinstance bool guard combined with numeric isinstance - wrap in helper rather than inlining
+metadata:
+  category: banned
+rule:
+  kind: boolean_operator
+  regex: "isinstance\\([^,]+,\\s*bool\\).*isinstance"

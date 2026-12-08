@@ -1,0 +1,8 @@
+id: manual-float-dot-check
+language: python
+severity: error
+message: "`if '.' in s: float(s)` - brittle; use `try: float(s) except ValueError:`"
+metadata:
+  category: banned
+rule:
+  pattern: "if '.' in $VAL:\n    $OUT = float($VAL)\n"

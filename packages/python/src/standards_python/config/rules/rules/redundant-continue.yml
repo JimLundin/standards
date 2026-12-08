@@ -1,0 +1,13 @@
+id: redundant-continue
+language: python
+severity: error
+message: "`continue` at end of loop body - delete it, the loop iterates anyway"
+metadata:
+  category: banned
+rule:
+  kind: block
+  regex: continue\s*$
+  inside:
+    any:
+    - kind: for_statement
+    - kind: while_statement

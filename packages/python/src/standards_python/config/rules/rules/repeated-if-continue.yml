@@ -1,0 +1,22 @@
+id: repeated-if-continue
+language: python
+severity: error
+message: "Multiple `if: continue` guards - combine with `or` or filter via comprehension"
+metadata:
+  category: banned
+rule:
+  kind: for_statement
+  has:
+    kind: block
+    has:
+      kind: if_statement
+      has:
+        kind: block
+        has:
+          kind: continue_statement
+      follows:
+        kind: if_statement
+        has:
+          kind: block
+          has:
+            kind: continue_statement

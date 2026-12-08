@@ -1,0 +1,13 @@
+id: unnecessary-list-call
+language: python
+severity: error
+message: "`for x in list(iterable)` - drop `list()`, `for` iterates directly"
+metadata:
+  category: banned
+rule:
+  kind: for_statement
+  has:
+    kind: call
+    has:
+      kind: identifier
+      regex: ^list$

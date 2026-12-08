@@ -13,9 +13,9 @@ from checks.base.exceptions import (
     Exceptions,
     Issue,
     PythonExceptionKey,
-    SlopKey,
+    RuleKey,
     StructureKey,
-    defines_slop_rule,
+    defines_rule,
     python_finding_key,
     read_python_key,
 )
@@ -48,7 +48,7 @@ def exceptions_for(excepted: str) -> Exceptions:
         ("shell", "shell", "src/main.rs"),
         ("STR002", "STR002:Class.method", "src/a.py"),
         ("STR002:Class.method", "STR002:Class.method", "src/a.py"),
-        ("slop:for-range-len", "slop:for-range-len", "src/a.py"),
+        ("for-range-len", "for-range-len", "src/a.py"),
     ],
 )
 def test_an_exception_covers_its_rule_in_matching_paths(
@@ -236,7 +236,7 @@ def test_kind(language: str, rule: str, expected: str) -> None:
         ("STR001:A.method", StructureKey("STR001", "A.method")),
         ("STR002", StructureKey("STR002")),
         ("STR002:A.method", StructureKey("STR002", "A.method")),
-        ("slop:for-range-len", SlopKey("for-range-len")),
+        ("for-range-len", RuleKey("for-range-len")),
     ],
 )
 def test_python_exception_keys_round_trip(
@@ -250,7 +250,7 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
     loaded = load(
         entry("src/qualified.py", "STR001:C.method")
         + entry("src/file_wide.py", "STR002")
-        + entry("src/matcher.py", "slop:for-range-len")
+        + entry("src/matcher.py", "for-range-len")
     )
     assert loaded.covers(StructureKey("STR001", "C.method"), "src/qualified.py")
     assert not loaded.covers(
@@ -262,8 +262,8 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
     assert loaded.covers(StructureKey("STR002", "f"), "src/file_wide.py")
     assert loaded.covers(StructureKey("STR002", "f.inner"), "src/file_wide.py")
     assert not loaded.covers(StructureKey("STR002", "f"), "src/other.py")
-    assert loaded.covers(SlopKey("for-range-len"), "src/matcher.py")
-    assert not loaded.covers(SlopKey("other-rule"), "src/matcher.py")
+    assert loaded.covers(RuleKey("for-range-len"), "src/matcher.py")
+    assert not loaded.covers(RuleKey("other-rule"), "src/matcher.py")
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
@@ -278,7 +278,7 @@ def test_every_malformed_entry_is_a_problem() -> None:
 
 def test_a_structure_finding_is_keyed_by_its_scope() -> None:
     assert python_finding_key("STR001", "C.f") == StructureKey("STR001", "C.f")
-    assert python_finding_key("slop", "rule") == SlopKey("rule")
+    assert python_finding_key("rules", "rule") == RuleKey("rule")
     assert python_finding_key("E501", "") == "E501"
     assert python_finding_key("PUR001", "f") == "PUR001:f"
 
@@ -360,9 +360,9 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
     )
 
 
-def test_a_slop_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_slop_rule({"id": "tidy"}, SlopKey("tidy"))
-    assert not defines_slop_rule({"id": "other"}, SlopKey("tidy"))
+def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
+    assert defines_rule({"id": "tidy"}, RuleKey("tidy"))
+    assert not defines_rule({"id": "other"}, RuleKey("tidy"))
 
 
 def test_names_over_one_python_file_are_valid() -> None:

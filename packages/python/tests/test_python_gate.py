@@ -86,7 +86,7 @@ FAILED = Verdict(
 )
 STATIC = (
     "exceptions",
-    "slop",
+    "rules",
     "workflows",
     "doc-links",
     "glossary",
@@ -175,7 +175,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "format": ("RUFF",),
         "lint": ("RUFF",),
         "types": ("BASEDPYRIGHT",),
-        "slop": ("AST_GREP",),
+        "rules": ("AST_GREP",),
         "unused": ("VULTURE",),
         "unused-tests": ("VULTURE",),
         "imports": ("IMPORT_LINTER",),
@@ -483,14 +483,14 @@ def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
     ]
 
 
-def test_slop_with_no_python_files_passes_without_ast_grep(
+def test_rules_with_no_python_files_passes_without_ast_grep(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(context(tools), "slop") == Verdict("passed")
+    assert ran(context(tools), "rules") == Verdict("passed")
 
 
-def test_slop_reports_what_ast_grep_matched(
+def test_rules_reports_what_ast_grep_matched(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(tools, {"a.py": "x = 1\n"})
@@ -502,15 +502,15 @@ def test_slop_reports_what_ast_grep_matched(
         "metadata": {},
     }
     monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
-    verdict = ran(context(tools), "slop")
+    verdict = ran(context(tools), "rules")
     assert verdict.findings == (
-        Finding("slop:for-range-len", "use enumerate", "a.py", 1),
+        Finding("for-range-len", "use enumerate", "a.py", 1),
     )
     (call,) = calls(tools)
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
-def test_slop_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
+def test_banned_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
     write(
         tools,
         {
@@ -522,10 +522,10 @@ def test_slop_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
             "src/app/shell.py": "",
         },
     )
-    assert ran(context(tools), "slop") == Verdict("passed")
+    assert ran(context(tools), "rules") == Verdict("passed")
     everything, core = calls(tools)
     assert everything.endswith("-- src/app/core.py src/app/shell.py")
-    config = Path(HOME, "config/slop-core/sgconfig.yml").as_posix()
+    config = Path(HOME, "config/rules-core/sgconfig.yml").as_posix()
     assert f"--config {config} " in core
     assert core.endswith("-- src/app/core.py")
 
@@ -1095,11 +1095,11 @@ def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
 def test_a_failed_ast_grep_reports_no_stale_exception(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "slop:x")})
+    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "x")})
     monkeypatch.setenv("STATUS", "2")
     given = context(tools)
-    assert ran(given, "slop") == Verdict("failed")
-    assert "matches no finding" not in log(given, "slop")
+    assert ran(given, "rules") == Verdict("failed")
+    assert "matches no finding" not in log(given, "rules")
 
 
 def test_mutation_maps_each_test_to_the_modules_it_reaches(

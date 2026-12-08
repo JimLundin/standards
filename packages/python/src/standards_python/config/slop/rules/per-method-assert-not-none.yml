@@ -1,9 +1,0 @@
-id: per-method-assert-not-none
-language: python
-severity: error
-message: assert self.X is not None at method entry - enforce in __init__ once
-metadata:
-  category: slop
-rule:
-  kind: assert_statement
-  pattern: "assert self.$F is not None"

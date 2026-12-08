@@ -86,7 +86,7 @@ esac
 """
 ORDER = (
     "exceptions",
-    "slop",
+    "rules",
     "workflows",
     "doc-links",
     "glossary",
@@ -240,7 +240,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
             "TYPESCRIPT",
             "EFFECT_TSGO",
         ),
-        "slop": ("AST_GREP",),
+        "rules": ("AST_GREP",),
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
         "unused": ("KNIP",),
         "unused-tests": ("KNIP",),
@@ -1639,15 +1639,15 @@ exit 0
 """
 
 
-def test_slop_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
+def test_rule_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
     write(tools.parent / "bin", {"uvx": UVX})
     (tools.parent / "bin/uvx").chmod(0o755)
     write(tools, {"src/a.ts": "", "src/view.tsx": ""})
     given = context(tools)
-    assert ran(given, "slop", FrozenList()) == Verdict("passed")
+    assert ran(given, "rules", FrozenList()) == Verdict("passed")
     scripts, tsx = calls(tools)
-    standard = STANDARDS / "packages/typescript/config/slop"
-    twins = Path(given.logs, "slop-tsx")
+    standard = STANDARDS / "packages/typescript/config/rules"
+    twins = Path(given.logs, "rules-tsx")
     assert f"--config {(standard / 'sgconfig.yml').as_posix()} " in scripts
     assert scripts.endswith("-- src/a.ts src/view.tsx")
     assert f"--config {(twins / 'sgconfig.yml').as_posix()} " in tsx

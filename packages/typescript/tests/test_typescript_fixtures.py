@@ -303,7 +303,7 @@ FAST_RUNS = FrozenOrderedDict({
 
 COMMIT_UNITS = FrozenList((
     "exceptions",
-    "slop",
+    "rules",
     "workflows",
     "doc-links",
     "glossary",

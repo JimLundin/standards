@@ -7,7 +7,7 @@ lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base import ast_grep
-from checks.base.exceptions import EXCEPTIONS, SLOP
+from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project, records
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES, language_of
@@ -566,7 +566,7 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
         ),
         context.project,
         str(output),
-        log_of(context, SLOP),
+        log_of(context, RULES),
     )
     ensured(FAILED, condition=started(status, NO_UVX) <= 1)
     return logged_text(output.as_posix())
@@ -585,11 +585,17 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
     found = scans(context)
     report = ast_grep_report(context, found)
     judged = ast_grep.Scanned(
-        report, FrozenList(path for scan in found for path in scan.files)
+        report,
+        FrozenList(path for scan in found for path in scan.files),
+        FrozenOrderedSet(
+            rule.stem
+            for scan in found
+            for rule in Path(scan.config).parent.glob("rules/*.yml")
+        ),
     )
     return ruled(
         context,
-        SLOP,
+        RULES,
         lambda: ast_grep.run(
             judged,
             exceptions_at(context.project),
@@ -635,7 +641,7 @@ def repository_units(
     })
     return FrozenList((
         Unit("exceptions", "commit", "project", policy),
-        Unit(SLOP, "commit", "project", scan, tools=FrozenList(("AST_GREP",))),
+        Unit(RULES, "commit", "project", scan, tools=FrozenList(("AST_GREP",))),
         workflow(context),
         *(
             Unit(

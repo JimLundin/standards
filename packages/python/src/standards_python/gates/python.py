@@ -72,7 +72,7 @@ from standards_python.gates.sourced import (
     sourced,
 )
 from standards_python.gates.workspace import dependencies, pure, purity_inputs
-from standards_python.rules import immutability, policy, purity, pyproject, slop
+from standards_python.rules import immutability, policy, purity, pyproject, banned
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
@@ -87,8 +87,8 @@ from standards_python.rules.dependencies import (
 from standards_python.rules.drift import (
     PYTHON,
     PYTHON_STANDARD,
-    SLOP_CONFIG,
-    SLOP_CORE_CONFIG,
+    RULES_CONFIG,
+    RULES_CORE_CONFIG,
     python_drift,
     python_wanted,
 )
@@ -668,11 +668,11 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
     )
 
 
-def slop_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
+def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        Scan(Path(HOME, SLOP_CONFIG).as_posix(), FrozenList(files)),
+        Scan(Path(HOME, RULES_CONFIG).as_posix(), FrozenList(files)),
         Scan(
-            Path(HOME, SLOP_CORE_CONFIG).as_posix(),
+            Path(HOME, RULES_CORE_CONFIG).as_posix(),
             purity.core_paths(pyproject_at(context.project), files),
         ),
     ))
@@ -682,11 +682,11 @@ def slop_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    report = ast_grep_report(context, slop_scans(files, context))
+    report = ast_grep_report(context, rule_scans(files, context))
     return ruled(
         context,
-        "slop",
-        lambda: slop.run(
+        "rules",
+        lambda: banned.run(
             report,
             files,
             exceptions_at(context.project),

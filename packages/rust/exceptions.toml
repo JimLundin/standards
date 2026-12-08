@@ -1,9 +1,9 @@
 [[exception]]
 path = "src/standards_rust/rules/cargo.py"
-rule = "slop:dataclass-count-explosion"
+rule = "dataclass-count-explosion"
 reason = "third-party-shape: Cargo's metadata and diagnostic messages are JSON wire formats with distinct records, and each dataclass declares the fields of one"
 
 [[exception]]
 path = "src/standards_rust/rules/rustdoc.py"
-rule = "slop:dataclass-count-explosion"
+rule = "dataclass-count-explosion"
 reason = "third-party-shape: rustdoc's JSON format has separate records for item kinds, trait bounds, functions and implementations, and each dataclass declares the fields of one"

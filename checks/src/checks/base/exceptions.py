@@ -34,10 +34,23 @@ UNUSED = "unused"
 STR001 = "STR001"
 STR002 = "STR002"
 STRUCTURE_CODES = FrozenOrderedSet((STR001, STR002))
-SLOP = "slop"
+RULES = "rules"
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
-SLOP_KEY = re.compile(rf"{SLOP}:([\w-]+)")
+NAMED = FrozenOrderedSet((
+    SHELL,
+    FLAKY,
+    MUTATION,
+    COMMENT,
+    RECORD_FORMAT,
+    MODE,
+    SHELL_SCRIPT,
+    YAML_CONFIG,
+    PARTS,
+    MARKDOWN,
+    UNUSED,
+))
+RULE_KEY = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 
 
 def qualified_key(code: str, qualifier: str) -> str:
@@ -62,17 +75,17 @@ class StructureKey:
 
 
 @dataclass(frozen=True, slots=True)
-class SlopKey:
+class RuleKey:
     rule_id: str
 
     def written(self) -> str:
-        return qualified_key(SLOP, self.rule_id)
+        return self.rule_id
 
     def display(self) -> str:
         return self.rule_id
 
 
-type PythonExceptionKey = StructureKey | SlopKey
+type PythonExceptionKey = StructureKey | RuleKey
 type ExceptionKey = str | PythonExceptionKey
 
 
@@ -84,15 +97,15 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
         ):
             return None
         return StructureKey(code, qualifier)
-    if match := SLOP_KEY.fullmatch(rule):
-        return SlopKey(match.group(1))
+    if RULE_KEY.fullmatch(rule) and rule not in NAMED:
+        return RuleKey(rule)
     return None
 
 
 def python_finding_key(code: str, scope: str) -> ExceptionKey:
     match code:
-        case _ if code == SLOP:
-            return SlopKey(scope)
+        case _ if code == RULES:
+            return RuleKey(scope)
         case _ if code in STRUCTURE_CODES:
             return StructureKey(code, scope)
         case _:
@@ -286,39 +299,39 @@ def mixed_unused(
     )
 
 
-def slop_rule_file(rules: str, key: SlopKey) -> str:
+def rule_file(rules: str, key: RuleKey) -> str:
     return f"{rules}/{key.rule_id}.yml"
 
 
-def slop_rule_files(
+def rule_files(
     rules: str, exceptions: Exceptions
-) -> FrozenOrderedDict[SlopKey, str]:
+) -> FrozenOrderedDict[RuleKey, str]:
     return FrozenOrderedDict(
-        (key, slop_rule_file(rules, key))
+        (key, rule_file(rules, key))
         for entry in exceptions.entries
-        if isinstance(key := read_python_key(entry.rule), SlopKey)
+        if isinstance(key := read_python_key(entry.rule), RuleKey)
     )
 
 
-class SlopDefinition(TypedDict):
+class RuleDefinition(TypedDict):
     id: str
 
 
-SLOP_DEFINITION: Schema[SlopDefinition] = Schema("SlopDefinition", "yaml")
+RULE_DEFINITION: Schema[RuleDefinition] = Schema("RuleDefinition", "yaml")
 
 
-def slop_wanted(
-    files: Mapping[SlopKey, str], texts: Mapping[str, str]
+def rule_wanted(
+    files: Mapping[RuleKey, str], texts: Mapping[str, str]
 ) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(SLOP_DEFINITION, source)
+        Wanted(RULE_DEFINITION, source)
         for path in files.values()
         if (source := texts.get(path)) is not None
     )
 
 
-def defines_slop_rule(
-    definition: SlopDefinition | Malformed, key: SlopKey
+def defines_rule(
+    definition: RuleDefinition | Malformed, key: RuleKey
 ) -> bool:
     return (
         not isinstance(definition, Malformed)
@@ -326,12 +339,12 @@ def defines_slop_rule(
     )
 
 
-def slop_definitions(
-    files: Mapping[SlopKey, str], texts: Mapping[str, str], records: Records
-) -> FrozenOrderedSet[SlopKey]:
+def rule_definitions(
+    files: Mapping[RuleKey, str], texts: Mapping[str, str], records: Records
+) -> FrozenOrderedSet[RuleKey]:
     return FrozenOrderedSet(
         key
         for key, path in files.items()
         if (source := texts.get(path)) is not None
-        and defines_slop_rule(decoded(records, SLOP_DEFINITION, source), key)
+        and defines_rule(decoded(records, RULE_DEFINITION, source), key)
     )

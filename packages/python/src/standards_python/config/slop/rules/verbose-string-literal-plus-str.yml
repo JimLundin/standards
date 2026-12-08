@@ -1,9 +1,0 @@
-id: verbose-string-literal-plus-str
-language: python
-severity: error
-message: "`'...' + str(x)` - use `f'...{x}'`"
-metadata:
-  category: slop
-rule:
-  kind: binary_operator
-  regex: ^['"].*['"]\s*\+\s*str\(

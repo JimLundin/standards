@@ -1,0 +1,14 @@
+id: predicate-isinstance-wrapper
+language: python
+severity: error
+message: "`def is_X(v) -> bool: return isinstance(v, T)` - inline the isinstance check; the wrapper adds no value"
+metadata:
+  category: banned
+rule:
+  any:
+  - pattern: |
+      def $NAME($ARG) -> bool:
+          return isinstance($ARG, $T)
+  - pattern: |
+      def $NAME($ARG: $_) -> bool:
+          return isinstance($ARG, $T)

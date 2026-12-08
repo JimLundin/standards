@@ -53,7 +53,7 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", "T201")
         + entry("a.py", "IMM001")
         + entry("a.py", "unused")
-        + entry("a.py", "slop:for-range-len")
+        + entry("a.py", "for-range-len")
         + entry("a.py", "STR001")
     }
     ignores = ruff_ignores(texts)

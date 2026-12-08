@@ -78,7 +78,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     declared = repository_units(context(tmp_path), unpoliced, unscanned)
     assert tuple(unit.check for unit in declared) == (
         "exceptions",
-        "slop",
+        "rules",
         "workflows",
         "doc-links",
         "glossary",
@@ -89,7 +89,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     first, scan, *_ = declared
     assert first == Unit("exceptions", "commit", "project", unpoliced)
     assert scan == Unit(
-        "slop", "commit", "project", unscanned, tools=FrozenList(("AST_GREP",))
+        "rules", "commit", "project", unscanned, tools=FrozenList(("AST_GREP",))
     )
     assert all(unit.tier == "commit" for unit in declared)
     assert all(unit.scope == "project" for unit in declared)

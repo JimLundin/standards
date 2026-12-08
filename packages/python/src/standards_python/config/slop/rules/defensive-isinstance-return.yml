@@ -1,9 +1,0 @@
-id: defensive-isinstance-return
-language: python
-severity: error
-message: "`if not isinstance(x, T): return err` - use type hints or a schema validator"
-metadata:
-  category: slop
-rule:
-  kind: if_statement
-  pattern: "if not isinstance($VAR, $TYPE):\n    return $ERR\n"

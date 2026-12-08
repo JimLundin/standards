@@ -179,9 +179,9 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
 CONFIG = "config"
 PYTHON_STANDARD = f"{CONFIG}/pyproject.toml"
 CONFTEST_STANDARD = f"{CONFIG}/conftest.py"
-SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
-SLOP_RULES = f"{CONFIG}/slop/rules"
-SLOP_CORE_CONFIG = f"{CONFIG}/slop-core/sgconfig.yml"
+RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
+RULES_FOLDER = f"{CONFIG}/rules/rules"
+RULES_CORE_CONFIG = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
@@ -289,5 +289,5 @@ PYTHON = Configuration(
     FrozenList(("pyproject.toml",)),
     FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
     PYTHON_RULES,
-    SLOP_RULES,
+    RULES_FOLDER,
 )

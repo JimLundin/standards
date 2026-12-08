@@ -1,8 +1,0 @@
-id: verbose-string-concat-str
-language: python
-severity: error
-message: "`str(x) + str(y)` - use `f'{x}{y}'`"
-metadata:
-  category: slop
-rule:
-  pattern: str($X) + str($Y)

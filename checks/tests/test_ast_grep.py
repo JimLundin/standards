@@ -97,29 +97,29 @@ def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
 
 
 def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
-    excepted = entry("src/*.rs", f"slop:{RULE}") + entry("src/a.rs", "shell")
+    excepted = entry("src/*.rs", f"{RULE}") + entry("src/a.rs", "shell")
     assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
     (stale,) = judged(
         files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
     )
-    assert f"slop:{RULE}" in stale.message
+    assert f"{RULE}" in stale.message
 
 
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
     assert judged(record()) == (
-        Finding(f"slop:{RULE}", MESSAGE, "src/a.rs", 3),
+        Finding(f"{RULE}", MESSAGE, "src/a.rs", 3),
     )
 
 
 def test_an_exception_covers_a_match_by_its_rule_id() -> None:
-    excepted = entry("src/*.rs", f"slop:{RULE}")
+    excepted = entry("src/*.rs", f"{RULE}")
     assert not judged(
         record(), files=FrozenList(("src/a.rs",)), exceptions=excepted
     )
 
 
 def test_an_exception_without_a_match_is_stale() -> None:
-    excepted = entry("src/*.rs", f"slop:{RULE}")
+    excepted = entry("src/*.rs", f"{RULE}")
     (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
     assert stale.path == "exceptions.toml"
 

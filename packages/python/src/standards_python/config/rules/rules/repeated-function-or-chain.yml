@@ -1,0 +1,9 @@
+id: repeated-function-or-chain
+language: python
+severity: error
+message: "`f(a) or f(b) or f(c) or f(d)` - use `any(f(x) for x in (a,b,c,d))`"
+metadata:
+  category: banned
+rule:
+  kind: boolean_operator
+  pattern: $F($$$A) or $F($$$B) or $F($$$C) or $F($$$D)

@@ -1,6 +1,6 @@
 [[suite]]
-name = "typescript-slop-rules"
-command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "config/slop/sgconfig.yml", "--skip-snapshot-tests"]
+name = "typescript-rules"
+command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "config/rules/sgconfig.yml", "--skip-snapshot-tests"]
 tools = ["AST_GREP"]
 [[suite.when]]
 tier = "commit"

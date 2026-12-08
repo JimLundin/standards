@@ -1,0 +1,16 @@
+id: manual-find-return-none
+language: python
+severity: error
+message: "`for x in it: if c: return r; return None` - use `next((r for x in it if c), None)`"
+metadata:
+  category: banned
+rule:
+  kind: for_statement
+  pattern: |
+    for $ITEM in $ITER:
+        if $COND:
+            return $RET
+  precedes:
+    kind: return_statement
+    pattern: return None
+    stopBy: neighbor

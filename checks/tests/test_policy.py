@@ -11,7 +11,7 @@ from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
     Issue,
-    SlopKey,
+    RuleKey,
     read_python_key,
 )
 from checks.base.git_index import Snapshot as Taken
@@ -95,9 +95,9 @@ def suppressions(
     yield from marker_issues(TOOLS, suppressed(parsed))
 
 
-def defined(rule: str, slop: Container[SlopKey]) -> bool:
+def defined(rule: str, defined: Container[RuleKey]) -> bool:
     key = read_python_key(rule)
-    return not isinstance(key, SlopKey) or key in slop
+    return not isinstance(key, RuleKey) or key in defined
 
 
 def drifted(snapshot: Snapshot) -> Iterator[Issue]:
@@ -112,7 +112,7 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
 RULES = catalog(
     "fake",
     (
-        Family("slop", "No slop.", re.compile(r"slop:.+")),
+        Family("rules", "No banned shapes.", re.compile(r"defined:.+")),
         Family("attribute", "No lint fires.", re.compile(r"lint::.+")),
     ),
     defined,
@@ -122,7 +122,7 @@ FAKE = Configuration(
     FrozenList(("tool.cfg",)),
     FrozenList(("tool.cfg",)),
     RULES,
-    "slop",
+    "rules",
 )
 STANDARD = Standard(
     FAKE, drifted, nothing_wanted, Readers(parse, findings, suppressions)
@@ -154,7 +154,7 @@ def test_a_source_is_a_file_with_a_reader_s_extension() -> None:
     assert not is_source(FAKE, "a.go")
 
 
-def test_paths_list_the_project_then_the_shared_resolved_and_slop_files() -> (
+def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() -> (
     None
 ):
     policy = Policy(
@@ -163,17 +163,17 @@ def test_paths_list_the_project_then_the_shared_resolved_and_slop_files() -> (
         FrozenList(("b.src", "README.md", "tool.cfg")),
         FrozenOrderedDict({"lint": "/logs/lint.json"}),
     )
-    excepted = load(entry("b.src", "slop:tidy"))
+    excepted = load(entry("b.src", "tidy"))
     assert paths(policy, excepted) == (
         "exceptions.toml",
         "tool.cfg",
         "b.src",
         f"{STD}/tool.cfg",
         "/logs/lint.json",
-        f"{STD}/slop/tidy.yml",
+        f"{STD}/rules/tidy.yml",
     )
     at_home = replace(
-        policy, configuration=replace(FAKE, home="/home", slop="")
+        policy, configuration=replace(FAKE, home="/home", rules="")
     )
     assert paths(at_home, excepted)[3:] == ("/home/tool.cfg", "/logs/lint.json")
 
@@ -275,14 +275,14 @@ def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
     )
 
 
-def test_a_slop_exception_needs_its_definition() -> None:
-    texts = {"exceptions.toml": entry("a.src", "slop:tidy"), "a.src": "x\n"}
+def test_a_rule_exception_needs_its_definition() -> None:
+    texts = {"exceptions.toml": entry("a.src", "tidy"), "a.src": "x\n"}
     unknown = (
-        "exceptions.toml (a.src, slop:tidy): unknown rule for fake; fix: name a"
+        "exceptions.toml (a.src, defined:tidy): unknown rule for fake; fix: name a"
         " rule the fake checks print, or remove the entry"
     )
     assert checked(texts) == (unknown, "Found 1 issues")
-    defined_texts = {**texts, f"{STD}/slop/tidy.yml": "id: tidy\n"}
+    defined_texts = {**texts, f"{STD}/rules/tidy.yml": "id: tidy\n"}
     assert run(
         Policy(FAKE, STD, FrozenList(("a.src",))), defined_texts
     ).lines == ("All checks passed",)

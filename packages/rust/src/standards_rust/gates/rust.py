@@ -242,7 +242,7 @@ MACHETE = "cargo-machete"
 TESTER = f"cargo-{NEXTEST}"
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 PASSED = Verdict("passed")
-SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
+RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
@@ -1252,10 +1252,10 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     )
 
 
-def slop_scans(context: Context) -> FrozenList[Scan]:
+def rule_scans(context: Context) -> FrozenList[Scan]:
     return FrozenList((
         Scan(
-            Path(context.standards, SLOP_CONFIG).as_posix(),
+            Path(context.standards, RULES_CONFIG).as_posix(),
             written_in(context, "rust"),
         ),
     ))
@@ -1283,7 +1283,7 @@ def units(context: Context) -> FrozenList[Unit]:
         *repository_units(
             context,
             partial(policed, STANDARD_POLICY, KINDS),
-            partial(scanned, slop_scans),
+            partial(scanned, rule_scans),
         ),
         Unit(
             "format",

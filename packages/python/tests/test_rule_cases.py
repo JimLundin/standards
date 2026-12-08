@@ -22,7 +22,7 @@ lazy from standards_testkit.catalogued import Case
 from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT, Manifest
-from standards_python.rules import immutability, purity, shell, slop, structure
+from standards_python.rules import immutability, purity, shell, banned, structure
 from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,
@@ -86,7 +86,7 @@ def scanned(case: Case, project: Project) -> Outcome:
         for name in SCANS
         if (found := case.recorded.get(name)) is not None
     )
-    return slop.run(
+    return banned.run(
         report,
         files(project),
         excepted(project),
@@ -171,7 +171,7 @@ JUDGES = FrozenOrderedDict[str, Judge]({
     "parts": covered,
     "purity": pure,
     "shell": shelled,
-    "slop": scanned,
+    "rules": scanned,
     "structure": structured,
     "unused": swept,
     "workflows": actionlinted,

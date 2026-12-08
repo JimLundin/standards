@@ -90,7 +90,7 @@ printf '%s\\n' "$*" >>"$SCCACHE_CALLS"
 NO_STD = "#![no_std]\n"
 ORDER = (
     "exceptions",
-    "slop",
+    "rules",
     "workflows",
     "doc-links",
     "glossary",
@@ -247,7 +247,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         **dict.fromkeys(ORDER[:9], "project"),
         **dict.fromkeys(ORDER[9:13], "packages"),
         "shell-share": "project",
-        "slop": "project",
+        "rules": "project",
         "test": "packages",
         "test-release": "packages",
         "doctest": "project",
@@ -265,7 +265,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     for check in ORDER[12:14]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
-    assert unit(given, "slop").tools == ("AST_GREP",)
+    assert unit(given, "rules").tools == ("AST_GREP",)
     assert all(found.tier == "release" for found in declared[16:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
@@ -1576,7 +1576,7 @@ def probing(tools: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
     monkeypatch.setenv("PROBE_STATUS", status)
 
 
-def test_slop_reports_each_match_with_its_rules_note(
+def test_rules_reports_each_match_with_its_rules_note(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     probing(tools, monkeypatch, "1")
@@ -1588,24 +1588,24 @@ def test_slop_reports_each_match_with_its_rules_note(
         "note": "drop the `pub`",
     }
     monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
-    verdict = ran(context(tools), "slop")
+    verdict = ran(context(tools), "rules")
     assert verdict.findings == (
         Finding(
-            "slop:pub-field-private-struct",
+            "pub-field-private-struct",
             "reaches no further; fix: drop the `pub`",
             "core/src/lib.rs",
             1,
         ),
     )
     (call,) = recorded(tools, "calls")
-    config = STANDARDS / "packages/rust/config/slop/sgconfig.yml"
+    config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
     assert f"--config {config.as_posix()} " in call
     assert call.endswith("-- app/src/main.rs core/src/lib.rs")
 
 
-def test_slop_fails_when_ast_grep_errs(
+def test_rules_fails_when_ast_grep_errs(
     tools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     probing(tools, monkeypatch, "6")
     monkeypatch.setenv("PROBED", "")
-    assert ran(context(tools), "slop") == Verdict("failed")
+    assert ran(context(tools), "rules") == Verdict("failed")

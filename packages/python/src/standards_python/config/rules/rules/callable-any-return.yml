@@ -1,0 +1,14 @@
+id: callable-any-return
+language: python
+severity: error
+message: "`Callable[..., Any]` - specify the return type; `...` already erases the parameter signature"
+metadata:
+  category: banned
+rule:
+  any:
+  - pattern:
+      context: "x: Callable[..., Any]"
+      selector: type
+  - pattern:
+      context: "x: Callable[$P, Any]"
+      selector: type

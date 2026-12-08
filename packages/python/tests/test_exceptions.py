@@ -1,6 +1,6 @@
 import pytest
 from checks.base.catalog import validate
-from checks.base.exceptions import Issue, SlopKey
+from checks.base.exceptions import Issue, RuleKey
 from checks.base.values import required
 from ordered.types import FrozenOrderedDict
 from standards_testkit.helpers import entry, load
@@ -12,18 +12,18 @@ CATALOGS = FrozenOrderedDict({"python": PYTHON_RULES})
 
 def test_python_rules_validate_against_their_definitions() -> None:
     rules = (
-        "slop:for-range-len",
-        "slop:no-such-rule",
+        "for-range-len",
+        "no-such-rule",
         "STR001",
         "STR002:Class.method",
         "STR009",
     )
     exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
-    defined = (SlopKey("for-range-len"),)
+    defined = (RuleKey("for-range-len"),)
     issues = validate(PYTHON_RULES, exceptions, ("src/a.py",), (), defined)
     assert issues == (
         Issue(
-            "exceptions.toml (src/a.py, slop:no-such-rule)",
+            "exceptions.toml (src/a.py, defined:no-such-rule)",
             "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
         Issue(
@@ -69,15 +69,15 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
         ("python", "PUR001:attrs.x", "purity"),
         ("python", "PUR001:", "ruff"),
         ("python", "unused", "unused"),
-        ("python", "slop:for-range-len", "slop"),
+        ("python", "for-range-len", "rules"),
         ("python", "STR001", "structure"),
         ("python", "STR002", "structure"),
         ("python", "STR002:Class.method", "structure"),
         ("python", "STR002:", ""),
         ("python", "STR01", ""),
-        ("python", "slop:", ""),
-        ("python", "slop:bogus.rule", ""),
-        ("python", "slop", ""),
+        ("python", "", ""),
+        ("python", "bogus.rule", ""),
+        ("python", "rules", ""),
         ("python", "STR002:C..method", ""),
         ("python", "simplify-boolean-expression", "ruff"),
         ("python", "E501", "ruff"),

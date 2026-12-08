@@ -13,5 +13,5 @@ def test_a_catalog_knows_every_rule_its_entries_accept_by_default() -> None:
 
 
 def test_a_package_can_refuse_a_rule_its_entries_accept() -> None:
-    rules = catalog("go", (), lambda rule, _slop: rule != MODE)
+    rules = catalog("go", (), lambda rule, _defined: rule != MODE)
     assert not supported_kind(rules, MODE, ())

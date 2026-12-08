@@ -1,0 +1,17 @@
+id: isinstance-return-ladder
+language: python
+severity: error
+message: "`isinstance` ladder returning literals - use class patterns in `match` or polymorphism"
+metadata:
+  category: banned
+rule:
+  any:
+  - pattern: "if isinstance($X, $T1):\n  return $V1\nelif isinstance($X, $T2):\n  return\
+      \ $V2\n"
+  - kind: if_statement
+    all:
+    - pattern: "if isinstance($X, $T1):\n  return $V1\n"
+    - precedes:
+        stopBy: neighbor
+        kind: if_statement
+        pattern: "if isinstance($X, $T2):\n  return $V2\n"

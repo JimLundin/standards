@@ -1,0 +1,140 @@
+import json
+lazy from collections.abc import Mapping
+
+from checks.base.exceptions import RULES
+from standards_testkit.helpers import entry, load
+lazy from checks.base.values import Outcome
+
+from tests.texts import banned_run as run
+
+SENTINEL = "sentinel-fallback-function"
+GUARD = "isinstance-guard-raise"
+MESSAGE = "swallows every error and returns a sentinel"
+
+
+def fields(
+    path: str,
+    line: int,
+    rule: str = SENTINEL,
+    metadata: Mapping[str, object] | None = None,
+    severity: str = "warning",
+) -> dict[str, object]:
+    return {
+        "file": path,
+        "range": {"start": {"line": line, "column": 4}},
+        "ruleId": rule,
+        "severity": severity,
+        "message": MESSAGE,
+        "metadata": metadata if metadata is not None else {"min_file_count": 2},
+    }
+
+
+def finding(
+    path: str,
+    line: int,
+    rule: str = SENTINEL,
+    metadata: Mapping[str, object] | None = None,
+    severity: str = "warning",
+) -> str:
+    return json.dumps(fields(path, line, rule, metadata, severity))
+
+
+def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
+    return run("".join(f"{f}\n" for f in findings), (), load(exceptions))
+
+
+def test_a_rule_below_its_file_count_passes() -> None:
+    outcome = scanned(finding("src/a.py", 2))
+    assert outcome.lines == ("All checks passed",)
+    assert outcome.status == 0
+
+
+def test_a_rule_at_its_file_count_reports_each_finding() -> None:
+    outcome = scanned(finding("src/a.py", 2), finding("src/a.py", 9))
+    assert outcome.lines == (
+        f"src/a.py:3:5: {SENTINEL} {MESSAGE}",
+        f"src/a.py:10:5: {SENTINEL} {MESSAGE}",
+        "Found 2 issues",
+    )
+    assert outcome.status == 1
+
+
+def test_the_file_count_is_per_file_and_per_rule() -> None:
+    outcome = scanned(
+        finding("src/a.py", 2),
+        finding("src/b.py", 2),
+        finding("src/b.py", 5, "except-return-static-sentinel"),
+    )
+    assert outcome.lines == ("All checks passed",)
+
+
+def test_a_rule_gates_whatever_its_severity() -> None:
+    outcome = scanned(
+        finding("src/a.py", 2, GUARD, severity="info"),
+        finding("src/a.py", 9, GUARD, severity="info"),
+    )
+    assert outcome.lines == (
+        f"src/a.py:3:5: {GUARD} {MESSAGE}",
+        f"src/a.py:10:5: {GUARD} {MESSAGE}",
+        "Found 2 issues",
+    )
+    assert outcome.status == 1
+
+
+def test_a_rule_without_a_file_count_reports_its_first_finding() -> None:
+    outcome = scanned(finding("src/a.py", 0, "for-range-len", {}))
+    assert outcome.lines == (
+        f"src/a.py:1:5: for-range-len {MESSAGE}",
+        "Found 1 issues",
+    )
+
+
+def test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding() -> (
+    None
+):
+    outcome = scanned(
+        finding("src/a.py", 0, "for-range-len", {"category": "banned"})
+    )
+    assert outcome.lines == (
+        f"src/a.py:1:5: for-range-len {MESSAGE}",
+        "Found 1 issues",
+    )
+
+
+def test_an_exception_drops_the_findings_of_its_rule_in_its_paths() -> None:
+    outcome = scanned(
+        finding("src/a.py", 2),
+        finding("src/a.py", 9),
+        exceptions=entry("src/*.py", f"{SENTINEL}"),
+    )
+    assert outcome.lines == ("All checks passed",)
+
+
+def test_an_exception_of_another_rule_drops_nothing() -> None:
+    outcome = scanned(
+        finding("src/a.py", 2),
+        finding("src/a.py", 9),
+        exceptions=entry("src/*.py", "for-range-len"),
+    )
+    *_, summary = outcome.lines
+    assert summary == "Found 2 issues"
+
+
+def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
+    path = "src/a.py"
+    rule = f"{SENTINEL}"
+    exceptions = load(entry("src/*.py", rule) + entry(path, rule))
+    one = f"{finding(path, 2)}\n"
+    live = run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
+    assert live.status == 0
+    stale = run(one, (path,), exceptions)
+    assert stale.status == 1
+    assert tuple(
+        label
+        for label, _, _ in (line.partition(": ") for line in stale.lines[:-1])
+    ) == (
+        f"exceptions.toml (src/*.py, {rule})",
+        f"exceptions.toml ({path}, {rule})",
+    )
+    assert tuple(found.rule for found in stale.findings) == (RULES, RULES)
+    assert run("", ("other.py",), exceptions).status == 0

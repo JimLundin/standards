@@ -1,0 +1,16 @@
+id: join-list-comprehension
+language: python
+severity: error
+message: "`''.join([x for ...])` - drop brackets for a generator expression"
+metadata:
+  category: banned
+rule:
+  kind: call
+  all:
+  - has:
+      kind: attribute
+      regex: \.join$
+  - has:
+      kind: argument_list
+      has:
+        kind: list_comprehension

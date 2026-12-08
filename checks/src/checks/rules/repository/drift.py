@@ -27,7 +27,7 @@ class Configuration:
     project: FrozenList[str]
     standards: FrozenList[str]
     rules: Catalog
-    slop: str = ""
+    rules: str = ""
     home: str = ""
 
 

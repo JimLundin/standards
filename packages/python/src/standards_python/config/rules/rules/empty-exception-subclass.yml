@@ -1,0 +1,22 @@
+id: empty-exception-subclass
+language: python
+severity: error
+message: "Empty Error/Exception/Warning subclass - use one base error and pass context in the message"
+metadata:
+  category: banned
+rule:
+  kind: class_definition
+  all:
+  - has:
+      kind: argument_list
+      regex: "(Error|Exception|Warning)"
+  - not:
+      has:
+        kind: function_definition
+        stopBy: end
+  - not:
+      has:
+        kind: decorated_definition
+        stopBy: end
+        has:
+          kind: function_definition
