@@ -45,7 +45,6 @@ LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
 PROVEN_PLAN = (
     '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
 )
-REFUSAL = "runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a machine the owner allows"
 MEASURE = (
     "npm ci --prefix /s/packages/typescript/config/measure"
     " && npm install -g /s/packages/typescript/config/measure"
@@ -75,7 +74,6 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UV_PYTHON", "unset")
     monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("STANDARDS_LOCAL_TIERS", raising=False)
     register(monkeypatch)
     return tmp_path
 
@@ -122,8 +120,6 @@ def rejected(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
             ("python", "--duplication-base=HEAD"),
             "--duplication-base cannot resolve HEAD to a git commit",
         ),
-        (("python", "step"), f"step {REFUSAL}"),
-        (("python", "release", "--no-cache"), f"release {REFUSAL}"),
         (("python", "commit", "step"), "more than one tier: commit step"),
         (("python", "a", "b"), "more than one project: a b"),
         (("python", "absent"), "absent is no project folder"),
@@ -162,13 +158,13 @@ def test_a_revision_that_resolves_is_accepted(
     ("argv", "environment"),
     [
         (("step",), {"CI": "true"}),
-        (("release",), {"STANDARDS_LOCAL_TIERS": "1"}),
+        (("release",), {}),
         (("step", "--verify"), {}),
         (("--verify-plan", "release"), {}),
         (("release", "--affected"), {}),
     ],
 )
-def test_step_and_release_run_in_ci_with_the_switch_or_dry(
+def test_step_and_release_run_anywhere_and_dry(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -183,7 +179,6 @@ def test_step_and_release_run_in_ci_with_the_switch_or_dry(
     status = gate(("rust", *argv))
     captured = capsys.readouterr()
     assert status == 0, captured
-    assert REFUSAL not in captured.err
     if "--verify-plan" in argv:
         assert captured.out == PROVEN_PLAN
     elif "--affected" not in argv:

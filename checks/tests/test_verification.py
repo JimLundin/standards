@@ -8,9 +8,9 @@ from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.verification import (
     MissingPass,
     VerificationPlan,
+    checked,
     exit_code,
     exit_status,
-    github,
     projected,
     verify,
 )
@@ -137,15 +137,11 @@ def test_an_exit_status_names_the_plan_status() -> None:
     assert str(invalid.value) == "Invalid verification exit status 3"
 
 
-def test_github_outputs_join_the_units_to_run() -> None:
+def test_a_checked_plan_agrees_with_the_exit_status() -> None:
     plan = VerificationPlan(
-        "missing",
-        (MissingPass(".", "lint", "-"), MissingPass("s", "scrub", "-")),
-        ("lint",),
-        ("scrub", "lint"),
+        "missing", (MissingPass(".", "lint", "-"),), ("lint",), ()
     )
-    assert github("1", plan).lines == (
-        "missing=true",
-        "checks=lint",
-        "suites=scrub,lint",
-    )
+    assert checked("1", plan) == plan
+    disagrees = "^Verification plan disagrees with the process exit status$"
+    with pytest.raises(InvalidInputError, match=disagrees):
+        _ = checked("0", plan)

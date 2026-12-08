@@ -46,13 +46,6 @@ def resolved(directory: str, revision: str) -> str | None:
     return str(found.id)
 
 
-def changes(directory: str) -> FrozenList[str]:
-    repo = repository(directory)
-    if repo is None:
-        return FrozenList()
-    return FrozenList(repo.status(untracked_files="all"))
-
-
 def root_of(directory: str) -> str | None:
     repo = repository(directory)
     if repo is None or repo.is_bare:

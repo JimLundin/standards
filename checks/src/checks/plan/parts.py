@@ -24,6 +24,11 @@ UNPROVEN = (
     "checks gate-all: a unit has no recorded pass; fix: gate this tree so it"
     " records them, and land on main through the merge queue"
 )
+REPROVE = (
+    "checks gate-all: the merge queue runs no check; fix: run `checks"
+    " gate-all queue` locally on this branch, push the passes with `checks"
+    " push-passes`, and re-queue"
+)
 PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
 
 
@@ -169,15 +174,29 @@ def proof(part: Part, run: str) -> FrozenList[FrozenList[str]]:
                 *mutated(part, "--verify"),
             )
         case "main":
-            steps = (
-                ("step", "--verify"),
-                *mutated(part, "--verify"),
-                ("release",),
-                ("release", "--verify"),
-            )
+            steps = (("release",), ("release", "--verify"))
         case _:
             steps = ((run,),)
     return FrozenList(gate_command(part, *step) for step in steps)
+
+
+def verifying(part: Part, run: str) -> FrozenList[FrozenList[str]]:
+    return FrozenList(
+        FrozenList(
+            "--verify-plan" if word == "--verify" else word for word in command
+        )
+        for command in proof(part, run)
+        if "--verify" in command
+    )
+
+
+def unverified(unproven: Sequence[str]) -> Outcome:
+    if not unproven:
+        return Outcome()
+    named = (
+        f"checks gate-all: no recorded pass for {unit}" for unit in unproven
+    )
+    return Outcome(FrozenList((*named, REPROVE)), 1)
 
 
 def gate_outcome(parts: Sequence[Part], statuses: Sequence[int]) -> Outcome:

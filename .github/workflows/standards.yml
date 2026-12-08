@@ -15,13 +15,31 @@ concurrency:
 jobs:
   gate:
     if: github.event_name == 'merge_group'
+    name: gate / verdict
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/gate.yml
-    with:
-      release: false
-      push-passes: true
+      contents: read
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
+
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
+
+      - run: uv run --frozen -q --all-packages --project checks python -I -m checks gate-all queue --verify
 
   main:
     if: github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
@@ -29,6 +47,3 @@ jobs:
       contents: write
       actions: write
     uses: ./.github/workflows/gate.yml
-    with:
-      release: true
-      push-passes: true

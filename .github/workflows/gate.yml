@@ -1,20 +1,6 @@
 name: Gate
 
-on:
-  workflow_call:
-    inputs:
-      release:
-        description: Verify the merge queue's passes and run the rest of the release tier, instead of step and mutation
-        type: boolean
-        required: true
-      push-passes:
-        description: Push the recorded passes to origin's refs/notes/checks after every part
-        type: boolean
-        required: true
-      commit:
-        description: Commit to check out and gate, when it is not the commit that triggered the run
-        type: string
-        default: ""
+on: workflow_call
 
 jobs:
   parts:
@@ -27,7 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - id: pins
@@ -60,11 +45,9 @@ jobs:
     env:
       GIT_TERMINAL_PROMPT: "0"
       TOOLCHAINS: ${{ matrix.toolchains }}
-      PROOF: ${{ inputs.release && 'main' || 'queue' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - run: echo "STANDARDS_PASSES_BUNDLES=$RUNNER_TEMP/passes" >> "$GITHUB_ENV"
@@ -104,8 +87,7 @@ jobs:
         working-directory: packages/rust/measure
         run: cargo install --locked --path .
 
-      - if: contains(matrix.toolchains, 'node') || inputs.release
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: ${{ steps.pins.outputs.NODE }}
           package-manager-cache: false
@@ -115,14 +97,12 @@ jobs:
           npm ci --prefix packages/typescript/config/measure
           npm install -g ./packages/typescript/config/measure
 
-      - if: inputs.release
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: stable
           cache: false
 
-      - if: inputs.release
-        env:
+      - env:
           SCC: ${{ steps.pins.outputs.SCC }}
           GOBIN: ${{ runner.temp }}/go-bin
         run: |
@@ -131,7 +111,7 @@ jobs:
 
       - run: >-
           uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate-all "$PROOF" "--toolchains=$TOOLCHAINS"
+          gate-all main "--toolchains=$TOOLCHAINS"
 
       - if: contains(matrix.paths, 'packages/rust/measure')
         uses: ./.github/actions/rust-target-cache
@@ -147,24 +127,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-  verdict:
-    needs: [parts, part, passes]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      PARTS: ${{ needs.parts.result }}
-      PART: ${{ needs.part.result }}
-      PASSES: ${{ needs.passes.result }}
-    steps:
-      - if: env.PARTS != 'success' || env.PART != 'success' || (env.PASSES != 'success' && env.PASSES != 'skipped')
-        run: |
-          echo "::error::parts ${PARTS}, part ${PART}, passes ${PASSES}"
-          exit 1
-
   passes:
     needs: part
-    if: ${{ !cancelled() && inputs.push-passes }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -174,7 +139,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - id: pins

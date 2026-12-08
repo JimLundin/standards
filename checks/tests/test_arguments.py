@@ -3,14 +3,12 @@ lazy from collections.abc import Mapping
 
 import pytest
 from ordered.types import FrozenList
-from standards_testkit.fixes import assert_names_the_fix
 
 from checks.plan.arguments import (
     Arguments,
     Flags,
     arguments_of,
     in_ci,
-    refusal,
     refused,
     rejection,
     selection_of,
@@ -190,44 +188,6 @@ def test_ci_is_a_set_ci_variable_other_than_false(
     environment: Mapping[str, str], *, expected: bool
 ) -> None:
     assert in_ci(environment) is expected
-
-
-@pytest.mark.parametrize("tier", ["step", "release"])
-def test_step_and_release_refuse_to_run_outside_ci(tier: Tier) -> None:
-    environment = {"CI": "false", "STANDARDS_LOCAL_TIERS": "0"}
-    message = refusal(arguments_of(worded(tier)), environment) or ""
-    assert message == (
-        f"{tier} runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1 on a"
-        " machine the owner allows"
-    )
-    assert_names_the_fix(message)
-
-
-@pytest.mark.parametrize(
-    ("given", "environment"),
-    [
-        (worded("commit"), {}),
-        (PLAIN, {}),
-        (worded("step"), {"CI": "true"}),
-        (worded("release"), {"STANDARDS_LOCAL_TIERS": "1"}),
-        (replace(worded("step"), verify=True), {}),
-        (replace(worded("release"), verify_plan=True), {}),
-        (replace(worded("release"), affected=True), {}),
-    ],
-)
-def test_commit_ci_the_local_switch_and_dry_runs_are_allowed(
-    given: Flags, environment: Mapping[str, str]
-) -> None:
-    assert refusal(arguments_of(given), environment) is None
-
-
-def test_a_run_is_refused_outside_ci_before_a_missing_project() -> None:
-    step = arguments_of(worded("step", "gone"))
-    outside = {"CI": "false"}
-    refusing = refusal(step, outside)
-    assert refused(step, outside, folder=False) == refusing
-    assert refused(step, outside, folder=True) == refusing
-    assert refused(step, {"CI": "true"}, folder=True) is None
 
 
 @pytest.mark.parametrize("budget", ["0", "-5", "ten", "", "07"])

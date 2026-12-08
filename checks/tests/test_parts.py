@@ -12,6 +12,7 @@ from standards_testkit.helpers import STANDARDS, load_suites
 
 from checks.cli import main
 from checks.plan.parts import (
+    REPROVE,
     UNPROVEN,
     Part,
     PartDocument,
@@ -21,9 +22,13 @@ from checks.plan.parts import (
     load,
     matrix,
     proof,
+    unverified,
+    verifying,
 )
 from checks.runtime.decoder import decode_toml, optional
+from checks.runtime.process import run as spawned
 from tests.test_gate import register
+lazy from checks.runtime.process import ProcessResult
 
 LANGUAGES = ("python", "rust", "typescript")
 DECLARED = """
@@ -148,21 +153,40 @@ def test_the_queue_proves_step_and_mutation_and_verifies_them() -> None:
     assert proof(root, "queue") == ((*only, "."), (*only, "--verify", "."))
 
 
-def test_main_needs_the_queue_s_passes_and_runs_the_rest_of_release() -> None:
+def test_main_runs_the_rest_of_release_and_verifies_it() -> None:
     whole, _ = parts(DECLARED).entries
     assert proof(whole, "main") == (
-        ("python", "step", "--verify", "checks"),
+        ("python", "release", "checks"),
+        ("python", "release", "--verify", "checks"),
+    )
+
+
+def test_the_queue_verifies_the_plans_of_step_and_mutation() -> None:
+    whole, root = parts(DECLARED).entries
+    assert verifying(whole, "queue") == (
+        ("python", "step", "--verify-plan", "checks"),
         (
             "python",
             "release",
             "--checks=mutation",
             "--suites=",
-            "--verify",
+            "--verify-plan",
             "checks",
         ),
-        ("python", "release", "checks"),
-        ("python", "release", "--verify", "checks"),
     )
+    only = ("python", "step", "--checks=workflows,doc-links")
+    assert verifying(root, "queue") == ((*only, "--verify-plan", "."),)
+
+
+def test_an_unverified_unit_is_named_with_the_local_proof_to_run() -> None:
+    assert unverified(()).status == 0
+    found = unverified(("checks: mutation in checks",))
+    assert found.status == 1
+    assert found.lines == (
+        "checks gate-all: no recorded pass for checks: mutation in checks",
+        REPROVE,
+    )
+    assert_lines_name_the_fix(found.lines[-1:])
 
 
 def readme_line(part: Part, tier: str) -> str:
@@ -292,8 +316,64 @@ def test_gate_all_stops_a_part_at_its_first_failure_and_names_unproven(
     monkeypatch.setattr("checks.runtime.process.streamed", streamed)
     given = ("gate-all", "main", "--toolchains=node,rust")
     status, _, err = invoke(monkeypatch, capsysbinary, *given)
-    assert (status, ran) == (1, [("python", "step", "--verify", "checks")])
+    verified = ("python", "release", "--verify", "checks")
+    assert (status, ran) == (1, [("python", "release", "checks"), verified])
     assert err.splitlines() == [UNPROVEN, "checks gate-all: failed: checks"]
+
+
+PROVEN = '{"status":"proven","missing":[],"checks":[],"suites":[]}'
+MISSING = (
+    '{"status":"missing","missing":[{"scope":"checks","unit":"mutation",'
+    '"key":"-"}],"checks":["mutation"],"suites":[]}'
+)
+
+
+def printing(plan: str, status: int) -> ProcessResult:
+    script = f"import sys; print({plan!r}); sys.exit({status})"
+    return spawned(sys.executable, "-c", script)
+
+
+def test_gate_all_verify_runs_nothing_and_names_each_unit_without_a_pass(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    _ = (tmp_path / "checks.toml").write_text(DECLARED, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    asked: list[FrozenList[str]] = []
+
+    def run(*arguments: str) -> ProcessResult:
+        asked.append(FrozenList(arguments[5:]))
+        missing = "--checks=mutation" in arguments
+        return printing(MISSING if missing else PROVEN, int(missing))
+
+    monkeypatch.setattr("checks.runtime.process.run", run)
+    given = ("gate-all", "queue", "--verify")
+    status, out, err = invoke(monkeypatch, capsysbinary, *given)
+    assert (status, out) == (1, "")
+    assert len(asked) == 3
+    assert err.splitlines() == [
+        "checks gate-all: no recorded pass for checks: mutation in checks",
+        REPROVE,
+    ]
+
+
+def test_gate_all_verify_fails_a_plan_that_disagrees_with_its_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    _ = (tmp_path / "checks.toml").write_text(DECLARED, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    def run(*_: str) -> ProcessResult:
+        return printing(PROVEN, 2)
+
+    monkeypatch.setattr("checks.runtime.process.run", run)
+    given = ("gate-all", "queue", "--verify")
+    status, _, err = invoke(monkeypatch, capsysbinary, *given)
+    assert status == 1
+    assert "Verification plan disagrees" in err
 
 
 FOLDER = (

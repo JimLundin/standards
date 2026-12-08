@@ -90,22 +90,19 @@ def test_the_gate_runs_in_process_and_gives_its_logs(
     seen: list[FrozenList[str]] = []
 
     def gate(argv: Sequence[str]) -> int:
-        local = os.environ.get("STANDARDS_LOCAL_TIERS", "")
-        seen.append(FrozenList((*argv, local)))
+        seen.append(FrozenList(argv))
         os.chdir(tmp_path)
         _ = sys.stdout.write(f"{RUN}\n")
         return 0
 
     monkeypatch.setattr(cli, "gate", gate)
-    monkeypatch.delenv("STANDARDS_LOCAL_TIERS", raising=False)
     here = Path.cwd()
 
     assert gated("python")(tmp_path, "step", "lint") == "/l"
     assert seen == [
-        ("python", "step", "--checks=lint", "--no-cache", str(tmp_path), "1")
+        ("python", "step", "--checks=lint", "--no-cache", str(tmp_path))
     ]
     assert Path.cwd() == here
-    assert "STANDARDS_LOCAL_TIERS" not in os.environ
 
 
 def tool(argv: FrozenList[str], output: str) -> int:

@@ -1,4 +1,3 @@
-import os
 from contextlib import ExitStack, chdir, redirect_stdout
 from dataclasses import dataclass, field
 from io import StringIO
@@ -122,12 +121,7 @@ def gated(language: str) -> Gate:
     def gate(project: Path, tier: str, unit: str) -> str:
         printed = StringIO()
         flags = (f"--checks={unit}", "--no-cache", str(project))
-        local = {"STANDARDS_LOCAL_TIERS": "1"}
-        with (
-            redirect_stdout(printed),
-            chdir(Path.cwd()),
-            mock.patch.dict(os.environ, local),
-        ):
+        with redirect_stdout(printed), chdir(Path.cwd()):
             _ = cli.gate((language, tier, *flags))
         return run_logs(printed.getvalue())
 

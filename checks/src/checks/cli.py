@@ -1,11 +1,9 @@
-import io
 import json
 import os
 import sys
 import tempfile
 import time
 from argparse import REMAINDER, ArgumentParser
-from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -32,6 +30,8 @@ from checks.plan.parts import (
     proof,
     stopped,
     toolchain_set,
+    unverified,
+    verifying,
 )
 from checks.plan.parts import load as load_parts
 from checks.plan.results import RunResult, UnitResult
@@ -42,7 +42,7 @@ from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.runtime import notes, process
 from checks.runtime.decoder import decode_json, decode_toml, optional
-from checks.runtime.git import changes, repository, resolved
+from checks.runtime.git import repository, resolved
 from checks.runtime.package import Package, Run, Subcommand
 from checks.runtime.pins import (
     RUNTIME,
@@ -217,17 +217,6 @@ def parser() -> ArgumentParser:
         add_help=False,
     )
     _ = gate_command.add_argument("given", nargs=REMAINDER)
-    plan = commands.add_parser(
-        "verify-plan",
-        help="github STATUS: write the plan on stdin as GitHub step outputs",
-    )
-    formats = plan.add_subparsers(dest="format", required=True)
-    github = formats.add_parser(
-        "github", help="write the plan as GitHub step outputs"
-    )
-    _ = github.add_argument(
-        "status", help="the exit status of the gate that printed the plan"
-    )
     pushing = commands.add_parser(
         "push-passes",
         help=f"push the recorded passes to origin, as {PUSH_AS} if set",
@@ -237,17 +226,6 @@ def parser() -> ArgumentParser:
         nargs="?",
         default="",
         help="folder of pass bundles that gates wrote, merged in first",
-    )
-    tier = commands.add_parser(
-        "verify-tier",
-        help="write the units of a tier without a pass to $GITHUB_OUTPUT",
-    )
-    _ = tier.add_argument("language", choices=languages())
-    _ = tier.add_argument("tier", choices=("commit", "step", "release"))
-    _ = tier.add_argument("project", nargs="?", default=".")
-    _ = tier.add_argument("--commit", required=True)
-    _ = tier.add_argument(
-        "--require-passes", choices=("true", "false"), default="false"
     )
     listed = commands.add_parser(
         "parts",
@@ -267,11 +245,16 @@ def parser() -> ArgumentParser:
     _ = every.add_argument(
         "tier",
         choices=("commit", "step", "release", "queue", "main"),
-        help="a tier, or the merge queue's or main's proof in CI",
+        help="a tier, the merge queue's proof, run locally, or main's in CI",
+    )
+    _ = every.add_argument(
+        "--verify",
+        action="store_true",
+        help="run nothing; fail naming each unit of the proof without a pass",
     )
     _ = every.add_argument(
         "--toolchains",
-        help="gate only the parts that need exactly these, such as rust,node",
+        help="gate only the parts that need exactly these, such as node",
     )
     summarised = commands.add_parser(
         "summary",
@@ -289,20 +272,6 @@ def parser() -> ArgumentParser:
         )
         _ = found.add_argument("given", nargs=REMAINDER)
     return parser
-
-
-def verify_plan(status: str) -> int:
-    try:
-        outcome = verification.github(
-            status, decode_json(sys.stdin.read(), VerificationPlan)
-        )
-    except InvalidInputError as error:
-        _ = sys.stdout.write(f"verify-plan: {error}\n")
-        return 1
-    _ = sys.stdout.buffer.write(
-        "".join(f"{line}\n" for line in outcome.lines).encode()
-    )
-    return outcome.status
 
 
 def push_passes(bundles: str) -> int:
@@ -401,81 +370,67 @@ def gate_all(run: str, toolchains: str | None) -> int:
     return outcome.status
 
 
+def unproven_by(part: Part, command: Sequence[str]) -> FrozenList[str]:
+    done = process.run(sys.executable, "-I", "-m", "checks", "gate", *command)
+    _ = sys.stderr.write(done.stderr)
+    try:
+        plan = verification.checked(
+            str(done.returncode), decode_json(done.stdout, VerificationPlan)
+        )
+    except InvalidInputError as error:
+        return FrozenList((f"{part.path}: {' '.join(command)}: {error}",))
+    if plan.status == "error":
+        return FrozenList((f"{part.path}: {' '.join(command)} failed",))
+    return FrozenList(
+        f"{part.path}: {missing.unit} in {missing.scope}"
+        for missing in plan.missing
+    )
+
+
+def verify_all(run: str) -> int:
+    loaded = read_parts()
+    if loaded is None:
+        return 2
+    unproven = FrozenList(
+        unit
+        for part in loaded.entries
+        for command in verifying(part, run)
+        for unit in unproven_by(part, command)
+    )
+    outcome = unverified(unproven)
+    _ = sys.stderr.write("".join(f"{line}\n" for line in outcome.lines))
+    return outcome.status
+
+
 @dataclass(frozen=True, slots=True)
 class Commanded:
     command: str
     given: Sequence[str] = ()
-    status: str = ""
     family: str = ""
-    language: str = ""
     tier: str = ""
-    project: str = ""
-    commit: str = ""
-    require_passes: str = ""
+    verify: bool = False
     output: str = ""
     source: str = ""
     bundles: str = ""
     toolchains: str | None = None
 
 
-def checkout() -> tuple[str, str]:
-    return resolved(".", "HEAD") or "", "\n".join(changes("."))
-
-
-def planned(asked: Commanded) -> tuple[int, str]:
-    printed = io.StringIO()
-    with redirect_stdout(printed):
-        status = gate((
-            asked.language,
-            asked.tier,
-            "--verify-plan",
-            asked.project,
-        ))
-    return status, printed.getvalue()
-
-
-def verified(asked: Commanded, output: Path) -> int:
-    status, plan = planned(asked)
-    try:
-        outcome = verification.github(
-            str(status), decode_json(plan, VerificationPlan)
-        )
-    except InvalidInputError as error:
-        _ = sys.stderr.write(verification.invalid(error))
-        return 2
-    done = verification.ended(status, required=asked.require_passes == "true")
-    if done is None:
-        with output.open("a", encoding="utf-8") as written:
-            _ = written.write(verification.outputs(outcome))
-    return done or 0
-
-
-def verify_tier(asked: Commanded) -> int:
-    output = Path(required(os.environ, "GITHUB_OUTPUT")).resolve()
-    if message := verification.unclean(asked.commit, *checkout()):
-        _ = sys.stderr.write(message)
-        return 2
-    return verified(asked, output)
-
-
 def reported(commanded: Commanded) -> int:
     match commanded.command:
         case "parts":
             return parts(commanded.output)
+        case "gate-all" if commanded.verify:
+            return verify_all(commanded.tier)
         case "gate-all":
             return gate_all(commanded.tier, commanded.toolchains)
-        case "summary":
-            return summarise(commanded.source)
         case _:
-            return verify_plan(commanded.status)
+            return summarise(commanded.source)
 
 
 def dispatched(commanded: Commanded) -> int:
     match commanded.command:
         case "push-passes":
             return push_passes(commanded.bundles)
-        case "verify-tier":
-            return verify_tier(commanded)
         case "stale-caches":
             return stale_caches(commanded.family)
         case _:
