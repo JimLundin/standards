@@ -116,4 +116,4 @@ def test_at_pins_every_tool_reports_the_pinned_versions(
     at_pins(monkeypatch)
     versions = read_pins(STANDARDS).versions.values()
     probed = Tool("ANY", FrozenList(("anything", "--version")), "")
-    assert installed(probed) == " ".join(versions)
+    assert installed(probed.version) == " ".join(versions)

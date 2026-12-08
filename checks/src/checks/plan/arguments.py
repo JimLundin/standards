@@ -125,27 +125,12 @@ def strict(tier: Tier, environment: Mapping[str, str]) -> bool:
     return in_ci(environment) or at_least(tier, "step")
 
 
-def refusal(arguments: Arguments, environment: Mapping[str, str]) -> str | None:
-    allowed = (
-        arguments.tier == "commit"
-        or arguments.mode != "run"
-        or in_ci(environment)
-        or environment.get("STANDARDS_LOCAL_TIERS") == "1"
-    )
-    if allowed:
-        return None
-    return (
-        f"{arguments.tier} runs only in CI; fix: set STANDARDS_LOCAL_TIERS=1"
-        " on a machine the owner allows"
-    )
-
-
 def refused(
     arguments: Arguments, environment: Mapping[str, str], *, folder: bool
 ) -> str | None:
     missing = None if folder else f"{arguments.project} is no project folder"
     budget = ceiling_of(environment.get(CEILING_VARIABLE)).error
-    return refusal(arguments, environment) or missing or budget
+    return missing or budget
 
 
 def selection_of(

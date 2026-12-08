@@ -53,14 +53,7 @@ from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import (
-    appended,
-    captured,
-    inherited,
-    present,
-    printed,
-    run,
-)
+from checks.runtime.process import appended, captured, inherited, present, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.markup import XmlElement
@@ -70,6 +63,7 @@ lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
 lazy from checks.runtime.schemas import Kinds
 
+from standards_rust.gates.manifests import described
 from standards_rust.gates.rust_cache import COMMANDS
 from standards_rust.rules import (
     cargo_commands,
@@ -93,7 +87,6 @@ from standards_rust.rules.cargo import (
     Artifact,
     CargoRecord,
     CompilerMessage,
-    MetadataPayload,
     cargo_wanted,
     package_roots,
     unpublished_libraries,
@@ -211,10 +204,16 @@ def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
 
 
 MANIFEST = "Cargo.toml"
-METADATA = "metadata.json"
 CORE_TARGET = "wasm32v1-none"
 UNINSTALLED = "may not be installed"
 TOOLCHAINS = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
+RUST_PIN = "RUST"
+COMPONENTS = "clippy,rustfmt,rust-analyzer"
+RUST_TOOLCHAIN = Tool(
+    RUST_PIN,
+    FrozenList(("rustup", "which", "--toolchain", "{}", "rust-analyzer")),
+    f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
+)
 CLIPPY_CONFIGS = FrozenList(("clippy.toml", ".clippy.toml"))
 RUSTFMT_CONFIGS = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
 BANS = FrozenList((
@@ -246,10 +245,6 @@ PASSED = Verdict("passed")
 SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
 
 
-def read_metadata(source: str | None) -> CargoMetadata:
-    return cargo_metadata(optional(decode_json, source, MetadataPayload))
-
-
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
     return Tool(
         pin,
@@ -259,8 +254,10 @@ def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
     )
 
 
-def tools(standards: str) -> FrozenList[Tool]:
+def tools(standards: str, project: str) -> FrozenList[Tool]:
+    owned = any(Path(project, name).exists() for name in TOOLCHAINS)
     return FrozenList((
+        *(() if owned else (RUST_TOOLCHAIN,)),
         cargo("NEXTEST", "nextest"),
         Tool(
             "SCCACHE",
@@ -285,7 +282,9 @@ def existing(context: Context, names: Sequence[str]) -> str | None:
 
 
 def uninstalled(context: Context, program: str) -> Verdict:
-    fix = install_fix(program, tools(context.standards), context.pins)
+    fix = install_fix(
+        program, tools(context.standards, context.project), context.pins
+    )
     return Verdict("skipped", f"{program} not installed", fix)
 
 
@@ -304,16 +303,13 @@ def installed(context: Context, *programs: str) -> None:
 def cargo_of(context: Context) -> FrozenList[str]:
     if existing(context, TOOLCHAINS):
         return FrozenList(("cargo",))
-    return FrozenList(("cargo", "+nightly"))
+    return FrozenList(("cargo", f"+{required(context.pins, RUST_PIN)}"))
 
 
 def toolchain(context: Context) -> str:
-    cargo = cargo_of(context)
-    rustc = FrozenList(word.replace("cargo", "rustc") for word in cargo)
-    return "\n".join((
-        printed((*cargo, "-V"), context.project),
-        printed((*rustc, "-V"), context.project),
-    ))
+    if existing(context, TOOLCHAINS):
+        return ""
+    return f"{RUST_PIN}={required(context.pins, RUST_PIN)}"
 
 
 def environment(**extra: str) -> FrozenOrderedDict[str, str]:
@@ -324,32 +320,13 @@ def environment(**extra: str) -> FrozenOrderedDict[str, str]:
     return current | {"RUSTC_WRAPPER": "sccache"} | extra
 
 
-def metadata_path(context: Context) -> str:
-    return Path(context.logs, METADATA).as_posix()
-
-
 def metadata_of(context: Context) -> CargoMetadata:
-    return read_metadata(logged_text(metadata_path(context)) or None)
-
-
-def described(context: Context) -> str | None:
-    status = captured(
-        (*cargo_of(context), "metadata", "--no-deps", "--format-version", "1"),
-        context.project,
-        metadata_path(context),
-        str(Path(context.logs, "metadata.log")),
-    )
-    if status:
-        return None
-    return Path(metadata_path(context)).read_bytes().decode()
+    return cargo_metadata(described(context.project))
 
 
 @stopping
 def layers(context: Context) -> Layers:
-    installed(context)
-    return rust_layers.layered(
-        optional(decode_json, described(context), MetadataPayload)
-    )
+    return rust_layers.layered(described(context.project))
 
 
 def project_files(context: Context) -> ProjectFiles | None:
@@ -357,7 +334,7 @@ def project_files(context: Context) -> ProjectFiles | None:
     if taken is None:
         return None
     try:
-        metadata = read_metadata(described(context))
+        metadata = metadata_of(context)
         excepted = exceptions_at(context.project)
         packages = workspace(metadata)
         loaded = load(
@@ -626,7 +603,7 @@ def core_outcome(
     context: Context, messages: Path, tracked: Sequence[str], *, completed: bool
 ) -> Outcome:
     root = context.project
-    metadata = read_metadata(read(root, metadata_path(context)))
+    metadata = metadata_of(context)
     diagnostics = read(root, messages.as_posix())
     ran = rust_core.CoreRun(
         metadata, diagnostics, completed, cargo_known(diagnostics)
@@ -639,7 +616,7 @@ def api_of(
     context: Context, built: Sequence[str], *, completed: bool
 ) -> Outcome:
     root = context.project
-    metadata = read_metadata(read(root, metadata_path(context)))
+    metadata = metadata_of(context)
     documents = rust_api.documents(metadata, built)
     found = texts(root, documents)
     sources = FrozenList(found.get(document) for document in documents)
@@ -735,11 +712,7 @@ def shell_measured(context: Context) -> rust_shell.Measured:
     root = context.project
     measures = read(root, Path(context.logs, DECISIONS).as_posix())
     return rust_shell.Measured(
-        optional(
-            decode_json, read(root, metadata_path(context)), MetadataPayload
-        ),
-        measures,
-        known(rust_shell.wanted(measures)),
+        described(root), measures, known(rust_shell.wanted(measures))
     )
 
 
@@ -1243,7 +1216,7 @@ def public_of(
 @stopping
 def unused_public_items(context: Context, _: Sequence[str]) -> Verdict:
     installed(context)
-    metadata = read_metadata(described(context))
+    metadata = metadata_of(context)
     libraries = unpublished_libraries(metadata)
     statuses = public_documents(context, libraries)
     log = log_of(context, UNUSED_PUBLIC)

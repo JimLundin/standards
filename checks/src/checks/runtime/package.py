@@ -30,7 +30,7 @@ class Subcommand:
 @dataclass(frozen=True, slots=True)
 class Package:
     language: str
-    tools: Callable[[str], FrozenList[Tool]]
+    tools: Callable[[str, str], FrozenList[Tool]]
     units: Callable[[Context], FrozenList[Unit]]
     toolchain: Callable[[Context], str]
     packages: Callable[[Context], FrozenOrderedDict[str, str]] = lambda _: (

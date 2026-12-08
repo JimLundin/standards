@@ -4,8 +4,8 @@ lazy from pathlib import Path
 from checks.runtime.git import git
 from checks.runtime.process import run
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.cargo import workspace
+from tests.texts import read_metadata
 
 
 def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:

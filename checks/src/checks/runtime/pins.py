@@ -6,7 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
-from checks.plan.tools import Tool, mismatch
+from checks.plan.tools import Tool, mismatch, probe
 from checks.plan.units import pins_of
 from checks.runtime.process import run
 
@@ -48,9 +48,9 @@ def read_pins(home: Path) -> Pins:
     return decode_pins((home / PINS).read_text(encoding="utf-8"))
 
 
-def installed(tool: Tool) -> str | None:
+def installed(argv: Sequence[str]) -> str | None:
     try:
-        probed = run(*tool.version)
+        probed = run(*argv)
     except OSError:
         return None
     if probed.returncode != 0:
@@ -64,8 +64,14 @@ def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
         (
             message
             for tool in tools
-            if (found := installed(tool)) is not None
-            and (message := mismatch(tool, pins.versions, found, source))
+            if (
+                message := mismatch(
+                    tool,
+                    pins.versions,
+                    installed(probe(tool, pins.versions)),
+                    source,
+                )
+            )
             is not None
         ),
         None,

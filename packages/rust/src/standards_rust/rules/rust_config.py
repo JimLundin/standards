@@ -1,9 +1,9 @@
 import json
+from collections.abc import Mapping, Sequence
 from typing import Literal, NotRequired, TypedDict
-lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import Malformed, Schema, TomlValue, valid
+from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
 from ordered.types import FrozenList
 lazy from checks.base.exceptions import Exceptions
 
@@ -24,13 +24,88 @@ class CargoLints(TypedDict, total=False, extra_items=TomlValue):
     workspace: bool
 
 
+class DependencySpec(TypedDict, total=False, extra_items=TomlValue):
+    path: str
+    workspace: bool
+
+
+type CargoDependencies = Mapping[str, str | DependencySpec]
+
+
+class CargoInherited(TypedDict):
+    workspace: bool
+
+
+class CargoStandards(TypedDict, total=False, extra_items=TomlValue):
+    layer: JsonValue
+
+
+class CargoMetadataTable(TypedDict, total=False, extra_items=TomlValue):
+    standards: CargoStandards
+
+
+class CargoPackageTable(TypedDict, total=False, extra_items=TomlValue):
+    name: str
+    publish: bool | Sequence[str] | CargoInherited
+    build: bool | str
+    autolib: bool
+    autobins: bool
+    autoexamples: bool
+    autotests: bool
+    autobenches: bool
+    metadata: CargoMetadataTable
+
+
+CargoTarget = TypedDict(
+    "CargoTarget",
+    {"name": str, "path": str, "crate-type": Sequence[str], "proc-macro": bool},
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+CargoPlatform = TypedDict(
+    "CargoPlatform",
+    {
+        "dependencies": CargoDependencies,
+        "dev-dependencies": CargoDependencies,
+        "build-dependencies": CargoDependencies,
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+class CargoSharedPackage(TypedDict, total=False, extra_items=TomlValue):
+    publish: bool | Sequence[str]
+
+
 class CargoWorkspace(TypedDict, total=False, extra_items=TomlValue):
     lints: CargoLints
+    members: Sequence[str]
+    dependencies: CargoDependencies
+    package: CargoSharedPackage
 
 
-class CargoManifest(TypedDict, total=False, extra_items=TomlValue):
-    lints: CargoLints
-    workspace: CargoWorkspace
+CargoManifest = TypedDict(
+    "CargoManifest",
+    {
+        "lints": CargoLints,
+        "workspace": CargoWorkspace,
+        "package": CargoPackageTable,
+        "lib": CargoTarget,
+        "bin": Sequence[CargoTarget],
+        "example": Sequence[CargoTarget],
+        "test": Sequence[CargoTarget],
+        "bench": Sequence[CargoTarget],
+        "dependencies": CargoDependencies,
+        "dev-dependencies": CargoDependencies,
+        "build-dependencies": CargoDependencies,
+        "target": Mapping[str, CargoPlatform],
+    },
+    total=False,
+    extra_items=TomlValue,
+)
 
 
 class CargoEnvValue(TypedDict):

@@ -11,7 +11,6 @@ from checks.base.schema import (
     closed_record,
     valid,
 )
-from checks.base.values import Outcome
 from checks.plan.suites import NAME
 from checks.plan.units import SHA1_OBJECT_NAME_LENGTH
 lazy from checks.plan.results import Kind, UnitResult
@@ -115,32 +114,5 @@ def exit_status(value: str) -> Status:
             raise InvalidInputError(message)
 
 
-def github(code: str, sent: VerificationPlan | Malformed) -> Outcome:
-    plan = verify(exit_status(code), valid(sent))
-    return Outcome(
-        FrozenList((
-            f"missing={'true' if plan.status == 'missing' else 'false'}",
-            f"checks={','.join(plan.checks)}",
-            f"suites={','.join(plan.suites)}",
-        ))
-    )
-
-
-def unclean(expected: str, actual: str, changes: str) -> str | None:
-    if actual == expected and not changes:
-        return None
-    return f"::error::Expected a clean checkout of {expected}, found {actual}\n"
-
-
-def invalid(error: InvalidInputError) -> str:
-    return f"::error::Invalid verification plan: verify-plan: {error}\n"
-
-
-def ended(status: int, *, required: bool) -> int | None:
-    if status == 1 and not required:
-        return None
-    return status or None
-
-
-def outputs(outcome: Outcome) -> str:
-    return "".join(f"{line}\n" for line in outcome.lines)
+def checked(code: str, sent: VerificationPlan | Malformed) -> VerificationPlan:
+    return verify(exit_status(code), valid(sent))

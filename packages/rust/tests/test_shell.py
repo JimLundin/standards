@@ -15,7 +15,6 @@ from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import decode_json, entry, load
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.cargo import IncompleteMetadataError
 from standards_rust.rules.shell import (
     CARGO,
@@ -27,7 +26,7 @@ from standards_rust.rules.shell import (
     targets,
     wanted,
 )
-from tests.texts import measured_of
+from tests.texts import measured_of, read_metadata
 from tests.texts import shell_measured as measured
 from tests.texts import shell_records as records
 

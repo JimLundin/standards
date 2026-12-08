@@ -7,6 +7,7 @@ from ordered.types import FrozenList
 from checks.base.values import required
 from checks.plan.results import at_least
 lazy from checks.plan.results import Tier
+lazy from checks.plan.selection import Mode
 
 PLACEHOLDER = "{}"
 
@@ -19,6 +20,10 @@ class Tool:
     tier: Tier = "commit"
 
 
+def probed(mode: Mode, tools: Sequence[Tool]) -> FrozenList[Tool]:
+    return FrozenList(tools) if mode == "run" else FrozenList()
+
+
 def due(tools: Sequence[Tool], tier: Tier) -> FrozenList[Tool]:
     return FrozenList(tool for tool in tools if at_least(tier, tool.tier))
 
@@ -28,15 +33,21 @@ def at_pin(found: str, pin: str) -> bool:
     return re.search(pattern, f" {found} ") is not None
 
 
+def probe(tool: Tool, pins: Mapping[str, str]) -> FrozenList[str]:
+    pin = required(pins, tool.pin)
+    return FrozenList(word.replace(PLACEHOLDER, pin) for word in tool.version)
+
+
 def mismatch(
-    tool: Tool, pins: Mapping[str, str], found: str, source: str
+    tool: Tool, pins: Mapping[str, str], found: str | None, source: str
 ) -> str | None:
     pin = required(pins, tool.pin)
-    if at_pin(found, pin):
+    if found is not None and at_pin(found, pin):
         return None
     install = tool.install.replace(PLACEHOLDER, pin)
+    seen = found if found is not None else "nothing"
     return (
-        f"{found} is not {tool.pin}={pin} from {source}; install it with:"
+        f"{seen} is not {tool.pin}={pin} from {source}; install it with:"
         f" {install}"
     )
 
