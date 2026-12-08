@@ -73,8 +73,9 @@ def recording_of(
     return Recording(
         FrozenOrderedDict(
             (pin, versions.get(pin, ""))
-            for name in texts
-            for pin in outputs.get(name, ())
+            for name, pins in outputs.items()
+            if name in texts
+            for pin in pins
         ),
         FrozenOrderedDict(
             (name, Output(statuses.get(name, 0), text))
