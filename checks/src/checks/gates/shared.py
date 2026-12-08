@@ -62,7 +62,7 @@ from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
 lazy from checks.base.comments import Source
-lazy from checks.base.exceptions import Issue
+lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
@@ -162,12 +162,18 @@ def standard_run(
     return policy.run(asked, found, held, judged)
 
 
+def policy_judged(
+    asked: Policy, standard: Standard, kinds: Kinds, found: Mapping[str, str]
+) -> Outcome:
+    held = staged(kinds, partial(standard_wanted, asked, standard, found))
+    return standard_run(asked, standard, found, held)
+
+
 def policy_outcome(
     root: str, asked: Policy, standard: Standard, kinds: Kinds
 ) -> Outcome:
     found = texts(root, policy.paths(asked, exceptions_at(root)))
-    held = staged(kinds, partial(standard_wanted, asked, standard, found))
-    return standard_run(asked, standard, found, held)
+    return policy_judged(asked, standard, kinds, found)
 
 
 def checked_policy(
@@ -381,13 +387,20 @@ def parts_key(context: Context) -> str | None:
     )
 
 
-def gated(context: Context, taken: Snapshot) -> Outcome:
+def declared_coverage(
+    paths: Sequence[str], declared: str | None, excepted: Exceptions
+) -> Outcome:
     loaded = load_parts(
-        optional(decode_toml, read(context.project, SUITES), PartDocument),
-        FrozenList(LANGUAGES),
+        optional(decode_toml, declared, PartDocument), FrozenList(LANGUAGES)
     )
-    return coverage(
-        loaded, project_paths(taken), exceptions_at(context.project)
+    return coverage(loaded, paths, excepted)
+
+
+def gated(context: Context, taken: Snapshot) -> Outcome:
+    return declared_coverage(
+        project_paths(taken),
+        read(context.project, SUITES),
+        exceptions_at(context.project),
     )
 
 

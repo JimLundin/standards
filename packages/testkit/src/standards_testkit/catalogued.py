@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.catalog import CORE
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
+lazy from checks.base.values import Outcome
 
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 
@@ -22,12 +23,23 @@ class Ran:
 
 
 @dataclass(frozen=True, slots=True)
+class Recorded:
+    output: str
+    status: int = 0
+
+
+NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()
+
+
+@dataclass(frozen=True, slots=True)
 class Case:
     rule: str
     unit: str
     files: Mapping[str, str] = NO_FILES
     findings: FrozenList[Found] = field(default_factory=FrozenList)
-    tier: str = "commit"
+    recorded: Mapping[str, Recorded] = NO_RECORDS
+    record: str = ""
+    removed: FrozenList[str] = field(default_factory=FrozenList)
 
     @property
     def name(self) -> str:
@@ -76,3 +88,20 @@ def gaps(
     catalog: Catalog, entries: Sequence[Entry], cases: Sequence[Case]
 ) -> FrozenList[str]:
     return uncovered(catalog, entries, cases) + misnamed(cases)
+
+
+def within(folder: str, paths: Sequence[str]) -> FrozenList[str]:
+    prefix = "" if folder == "." else f"{folder}/"
+    return FrozenList(
+        path.removeprefix(prefix) for path in paths if path.startswith(prefix)
+    )
+
+
+def reported(outcome: Outcome) -> Ran:
+    return Ran(
+        FrozenList(("failed" if outcome.status else "passed",)),
+        FrozenList(
+            Found(finding.rule, finding.path, finding.line)
+            for finding in outcome.findings
+        ),
+    )

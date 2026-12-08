@@ -63,6 +63,7 @@ lazy from checks.runtime.schemas import Kinds
 from standards_python.gates import unused
 from standards_python.gates.sourced import (
     PYPROJECT,
+    Manifest,
     SourceJudge,
     checked,
     manifested,
@@ -124,12 +125,7 @@ from standards_python.rules.tool_output import (
     ruff_findings,
     type_findings,
 )
-from standards_python.rules.vulture import (
-    Swept,
-    pairs_tests,
-    swept_outcome,
-    vulture_paths,
-)
+from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
 KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
@@ -732,12 +728,14 @@ def callers(context: Context, side: Side) -> FrozenList[str]:
     )
 
 
-def loaded(root: str, paths: Sequence[str]) -> FrozenList[tuple[str, str]]:
-    declared = entry_points(pyproject_at(root))
+def loaded(
+    declared: Manifest, paths: Sequence[str]
+) -> FrozenList[tuple[str, str]]:
+    found = entry_points(declared)
     return FrozenList(
         (posix(path), attribute)
         for path in paths
-        for module, attribute in declared
+        for module, attribute in found
         if source(posix(path)).module == module
     )
 
@@ -764,22 +762,15 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
 
 def vultured(side: Side, paths: Sequence[str], context: Context) -> Outcome:
     cwd = context.project
-    reached = callers(context, side)
-    entered = loaded(cwd, paths)
-    found = unused.findings(side, paths, reached, entered)
-    if found is None:
-        return Outcome(status=1)
     excepted = exceptions_at(cwd)
     paired = pairs_tests(side, excepted.entries, paths)
-    other = (
-        unused.findings("tests", paths, callers(context, "tests"), entered)
-        if paired
-        else None
+    reach = unused.Reach(
+        callers(context, side),
+        callers(context, "tests") if paired else None,
+        loaded(pyproject_at(cwd), paths),
     )
-    report = "".join(f"{line}\n" for line in found)
-    swept = Swept(side, FrozenList(paths), report, other)
-    sources = texts(cwd, vulture_paths(paths, excepted))
-    return swept_outcome(swept, sources, excepted, paired=paired)
+    found = texts(cwd, (*paths, *reach.callers, *(reach.tests or ())))
+    return unused.swept(side, paths, reach, found, excepted)
 
 
 def swept(

@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "knip-tests.hints.json": {
+      "status": 1,
+      "text": "[]\n"
+    },
+    "knip-tests.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"packages/core/test/named.ts\",\"binaries\":[],\"catalog\":[],\"catalogReferences\":[],\"dependencies\":[],\"devDependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[],\"files\":[{\"name\":\"packages/core/test/named.ts\"}],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"subpaths\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

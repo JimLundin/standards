@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "oxfmt.txt": {
+      "status": 1,
+      "text": "packages/core/src/tabbed.ts\n"
+    }
+  },
+  "tools": {
+    "OXFMT": "0.80.0"
+  }
+}

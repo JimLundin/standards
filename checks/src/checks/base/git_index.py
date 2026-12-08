@@ -86,14 +86,16 @@ def project_entries(taken: Snapshot | None) -> FrozenList[Entry]:
     return project(taken) if taken else FrozenList()
 
 
+def matching(paths: Sequence[str], globs: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        path for path in paths if any(fnmatchcase(path, glob) for glob in globs)
+    )
+
+
 def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
     if taken is None:
         return FrozenList()
-    return FrozenList(
-        entry.path
-        for entry in project(taken)
-        if any(fnmatchcase(entry.path, glob) for glob in globs)
-    )
+    return matching(FrozenList(entry.path for entry in project(taken)), globs)
 
 
 def excluded(reference: str, references: Container[str]) -> FrozenList[str]:
