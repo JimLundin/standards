@@ -192,6 +192,18 @@ def test_code_and_images_hide_their_text_but_still_end_a_word(
     )
 
 
+@pytest.mark.parametrize(
+    "markdown", ["<https://example.com/factory>", "<factory@example.com>"]
+)
+def test_an_autolink_shows_only_its_destination_and_is_skipped(
+    markdown: str,
+) -> None:
+    assert flagged(f"{markdown}\nA factory.") == (
+        'doc.md:2: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
 def test_only_an_avoided_word_inside_a_preferred_term_is_allowed() -> None:
     assert flagged("A factory reset and a factory.") == (
         'doc.md:1: "factory"; fix: use "Core"',
