@@ -99,8 +99,8 @@ STATIC = (
     "purity",
     "shell",
     "shell-share",
-    "slop",
     "structure",
+    "slop",
     "unused",
     "unused-tests",
     "imports",
@@ -172,7 +172,7 @@ def test_the_python_gate_is_declared() -> None:
     assert "python" in languages()
     assert package_of("python") is LANGUAGE
     assert LANGUAGE.language == "python"
-    assert LANGUAGE.runtime.unready("home", PINS) is None
+    assert LANGUAGE.unready("home", PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
@@ -261,11 +261,11 @@ def test_a_project_with_only_tests_declares_only_unused_tests(
 
 def test_the_toolchain_names_uv_and_the_project_python(root: Path) -> None:
     write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
-    chain = LANGUAGE.runtime.toolchain(context(root))
+    chain = LANGUAGE.toolchain(context(root))
     assert chain.startswith("uv ")
     assert chain.endswith(f" Python {required(PINS, 'PYTHON')}")
-    assert not LANGUAGE.runtime.packages(context(root))
-    generated = LANGUAGE.runtime.generated(context(root))
+    assert not LANGUAGE.packages(context(root))
+    generated = LANGUAGE.generated(context(root))
     assert generated is not None
     assert not generated
 
@@ -282,10 +282,10 @@ def test_a_workspace_member_is_locked_by_the_workspace_lock(root: Path) -> None:
     )
     given = context(root / "a")
     assert locked(given)
-    first = LANGUAGE.runtime.generated(given)
+    first = LANGUAGE.generated(given)
     assert first
     write(root, {"uv.lock": "version = 2\n"})
-    assert LANGUAGE.runtime.generated(given) not in {first, None}
+    assert LANGUAGE.generated(given) not in {first, None}
 
 
 def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
@@ -293,7 +293,7 @@ def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
     assert not locked(context(root))
     write(root, {"uv.lock": "version = 1\n"})
     assert locked(context(root))
-    generated = LANGUAGE.runtime.generated(context(root))
+    generated = LANGUAGE.generated(context(root))
     assert generated is not None
     assert not generated
 

@@ -14,10 +14,8 @@ lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
 
-from standards_typescript.gates.typescript import (
-    source_candidate,
-    workspace_format,
-)
+from standards_typescript.rules.source_candidate import source_candidate
+from standards_typescript.rules.typescript_format import workspace_format
 from tests.texts import manifests
 
 ROOT = "/work"

@@ -147,7 +147,7 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
 
 
 def gate_tools(found: Package, tier: Tier, home: Path) -> FrozenList[Tool]:
-    declared = found.plan.tools(home.as_posix())
+    declared = found.tools(home.as_posix())
     return due(FrozenList((*RUNTIME, *declared)), tier)
 
 
@@ -189,7 +189,7 @@ def gate(argv: Sequence[str]) -> int:
     os.chdir(arguments.project)
     message = unpinned(
         gate_tools(found, arguments.tier, home), pins, home
-    ) or found.runtime.unready(home.as_posix(), pins.versions)
+    ) or found.unready(home.as_posix(), pins.versions)
     if message:
         return untried(arguments, message)
     started = Run(

@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -9,26 +8,6 @@ lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
 
 type Write = Callable[[str], object]
-
-
-class Planning(Protocol):
-    def tools(self, standards: str, /) -> FrozenList[Tool]: ...
-
-
-class Shell(Protocol):
-    def toolchain(self, context: Context, /) -> str: ...
-
-    def packages(self, context: Context, /) -> FrozenOrderedDict[str, str]: ...
-
-    def generated(self, context: Context, /) -> str | None: ...
-
-    def unready(
-        self, standards: str, pins: Mapping[str, str], /
-    ) -> str | None: ...
-
-
-class Gate(Protocol):
-    def units(self, context: Context, /) -> FrozenList[Unit]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,9 +20,16 @@ class Subcommand:
 @dataclass(frozen=True, slots=True)
 class Package:
     language: str
-    plan: Planning
-    runtime: Shell
-    gate: Gate
+    tools: Callable[[str], FrozenList[Tool]]
+    units: Callable[[Context], FrozenList[Unit]]
+    toolchain: Callable[[Context], str]
+    packages: Callable[[Context], FrozenOrderedDict[str, str]] = lambda _: (
+        FrozenOrderedDict[str, str]()
+    )
+    generated: Callable[[Context], str | None] = lambda _: ""
+    unready: Callable[[str, Mapping[str, str]], str | None] = (
+        lambda _standards, _pins: None
+    )
     suite_packages: bool = False
     commands: FrozenList[Subcommand] = field(default_factory=FrozenList)
 

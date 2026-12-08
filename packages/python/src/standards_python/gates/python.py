@@ -18,24 +18,22 @@ from checks.gates.shared import (
     Scan,
     Standard,
     ast_grep_report,
-    docs,
     duplication,
-    exceptions,
     exceptions_at,
-    mode,
-    parts,
+    into,
+    policed,
     read,
+    repository_units,
     ruled,
     stopping,
     texts,
     told,
     undecoded,
     volume,
-    workflow,
 )
 from checks.gates.shared import files as indexed
 from checks.gates.shared import slop as slop_unit
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
     FAILED,
@@ -50,7 +48,7 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package
-from checks.runtime.process import appended, captured, printed, removed, run
+from checks.runtime.process import appended, printed, removed, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Entry, Snapshot
@@ -65,12 +63,14 @@ from standards_python.rules import immutability, purity, pyproject, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
+    called_side,
     dependency_roots,
-    distribution,
+    dependent_use,
     entry_points,
-    path_sources,
-    use_of,
-    workspace_names,
+    folder_of,
+    manifest_folders,
+    own_callers,
+    python_entries,
     workspace_sourced,
 )
 from standards_python.rules.drift import (
@@ -257,15 +257,6 @@ def formatted(context: Context, _: Sequence[str]) -> Verdict:
         ),
     )
     return exited(status, NO_UVX)
-
-
-def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
-    return captured(
-        argv,
-        context.project,
-        str(Path(context.logs, name)),
-        log_of(context, check),
-    )
 
 
 def logged_text(context: Context, name: str) -> str:
@@ -709,26 +700,36 @@ def shell_share(root: str, files: Sequence[str]) -> Outcome:
     )
 
 
-RULES = FrozenOrderedDict[str, Callable[[str, Sequence[str]], Outcome]]({
-    "immutability": immutable,
-    "purity": pure,
-    "shell": shell_limit,
-    "shell-share": shell_share,
-    "structure": structured,
+type SourceJudge = Callable[[str, Sequence[str]], Outcome]
+
+RULES = FrozenOrderedDict[str, Rule[SourceJudge]]({
+    "immutability": Rule(immutable),
+    "purity": Rule(pure, inputs=purity_inputs),
+    "shell": Rule(shell_limit, side="sources"),
+    "shell-share": Rule(shell_share, side="sources"),
+    "structure": Rule(structured),
 })
 
 
 def checked(
-    check: str, files: Sequence[str], context: Context, _: Sequence[str]
+    check: str,
+    judge: SourceJudge,
+    files: Sequence[str],
+    context: Context,
+    _: Sequence[str],
 ) -> Verdict:
-    return ruled(
-        context, check, partial(required(RULES, check), context.project, files)
-    )
+    return ruled(context, check, partial(judge, context.project, files))
 
 
-def rule(check: str, files: Sequence[str], side: Side | None = None) -> Unit:
+def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
+    files = found.sources if row.side == "sources" else found.files
     return Unit(
-        check, "commit", "project", partial(checked, check, files), side=side
+        check,
+        row.tier,
+        row.scope,
+        partial(checked, check, row.judge, files),
+        side=row.side,
+        inputs=row.inputs,
     )
 
 
@@ -759,29 +760,6 @@ def scanned(
     )
 
 
-def folder_of(taken: Snapshot) -> str:
-    return taken.prefix.rstrip("/") or "."
-
-
-def inside(folder: str, path: str) -> str | None:
-    if folder == ".":
-        return path
-    prefix = f"{folder}/"
-    return path.removeprefix(prefix) if path.startswith(prefix) else None
-
-
-def python_entries(
-    taken: Snapshot, folder: str, side: Side
-) -> FrozenList[Entry]:
-    return FrozenList(
-        entry
-        for entry in taken.worktree
-        if (inner := inside(folder, entry.path)) is not None
-        and language_of(inner) == "python"
-        and side_of(inner) == side
-    )
-
-
 def dependency_folders(context: Context, taken: Snapshot) -> FrozenList[str]:
     root = Path(taken.root).resolve()
     return FrozenList(
@@ -791,59 +769,13 @@ def dependency_folders(context: Context, taken: Snapshot) -> FrozenList[str]:
     )
 
 
-def manifest_folder(path: str) -> str:
-    return posixpath.dirname(path) or "."
-
-
-def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
-    found = FrozenList(
-        manifest_folder(entry.path)
-        for entry in taken.worktree
-        if posixpath.basename(entry.path) == PYPROJECT
-    )
-    return FrozenList(other for other in found if other != folder)
-
-
-def reaches(
-    declared: Pyproject | None, dependent: str, folder: str, name: str
-) -> bool:
-    wanted = distribution(name)
-    return wanted in workspace_names(declared) or any(
-        found == wanted
-        and posixpath.normpath(posixpath.join(dependent, path)) == folder
-        for found, path in path_sources(declared)
-    )
-
-
-def dependent_use(
-    taken: Snapshot, dependent: str, folder: str, name: str
-) -> Use | None:
-    declared = pyproject_at(Path(taken.root, dependent).as_posix())
-    if isinstance(declared, Malformed):
-        return None
-    return (
-        use_of(declared, name)
-        if reaches(declared, dependent, folder, name)
-        else None
-    )
-
-
 def dependents(
     taken: Snapshot, folder: str, name: str
 ) -> Iterator[tuple[str, Use]]:
     for dependent in manifest_folders(taken, folder):
-        if use := dependent_use(taken, dependent, folder, name):
+        declared = pyproject_at(Path(taken.root, dependent).as_posix())
+        if use := dependent_use(declared, dependent, folder, name):
             yield dependent, use
-
-
-def called_side(use: Use) -> Side:
-    return "sources" if use == "runtime" else "tests"
-
-
-def own_callers(taken: Snapshot, side: Side) -> FrozenList[Entry]:
-    if side != "tests":
-        return FrozenList()
-    return python_entries(taken, folder_of(taken), "sources")
 
 
 def caller_entries(context: Context, side: Side) -> FrozenList[Entry]:
@@ -990,15 +922,18 @@ def tools(_: str) -> FrozenList[Tool]:
     return FrozenList((SCC,))
 
 
+def toolchain(context: Context) -> str:
+    python = ("uv", "run", "--frozen" if locked(context) else "--no-project")
+    return " ".join((
+        printed(("uv", "--version"), context.project),
+        printed((*python, "-q", "python", "-V"), context.project),
+    ))
+
+
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        exceptions(STANDARD_POLICY, KINDS),
-        workflow(context),
-        docs("doc-links", context),
-        docs("glossary", context),
-        mode(context),
-        parts(context),
+        *repository_units(context, partial(policed, STANDARD_POLICY, KINDS)),
         Unit(
             "format",
             "commit",
@@ -1015,12 +950,8 @@ def units(context: Context) -> FrozenList[Unit]:
         ),
         types(context, found.files),
         *tests(context),
-        rule("immutability", found.files),
-        replace(rule("purity", found.files), inputs=purity_inputs),
-        rule("shell", found.sources, "sources"),
-        rule("shell-share", found.sources, "sources"),
+        *(rule_unit(check, row, found) for check, row in RULES.items()),
         slop_unit(partial(scanned, found.files)),
-        rule("structure", found.files),
         *unused_units(found),
         *imports(context),
         *mutation(context, found.sources),
@@ -1029,45 +960,4 @@ def units(context: Context) -> FrozenList[Unit]:
     ))
 
 
-@dataclass(frozen=True, slots=True)
-class PythonPlanning:
-    @staticmethod
-    def tools(standards: str, /) -> FrozenList[Tool]:
-        return tools(standards)
-
-
-@dataclass(frozen=True, slots=True)
-class PythonShell:
-    @staticmethod
-    def toolchain(context: Context, /) -> str:
-        python = (
-            "uv",
-            "run",
-            "--frozen" if locked(context) else "--no-project",
-        )
-        return " ".join((
-            printed(("uv", "--version"), context.project),
-            printed((*python, "-q", "python", "-V"), context.project),
-        ))
-
-    @staticmethod
-    def packages(_: Context, /) -> FrozenOrderedDict[str, str]:
-        return FrozenOrderedDict()
-
-    @staticmethod
-    def generated(context: Context, /) -> str | None:
-        return workspace_lock(context)
-
-    @staticmethod
-    def unready(_: str, _pins: Mapping[str, str], /) -> None:
-        return None
-
-
-@dataclass(frozen=True, slots=True)
-class PythonGate:
-    @staticmethod
-    def units(context: Context, /) -> FrozenList[Unit]:
-        return units(context)
-
-
-LANGUAGE = Package("python", PythonPlanning(), PythonShell(), PythonGate())
+LANGUAGE = Package("python", tools, units, toolchain, generated=workspace_lock)

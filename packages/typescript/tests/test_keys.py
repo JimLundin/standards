@@ -9,7 +9,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import exception_document, tsconfig
 lazy from checks.base.sides import Language
 
-from standards_typescript.gates.typescript import (
+from standards_typescript.rules.source_candidate import (
     source_candidate,
     source_candidate_inputs,
 )

@@ -1,7 +1,9 @@
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed
-from ordered.types import FrozenOrderedSet
+from checks.base.sides import language_of, side_of
+from checks.plan import units
+from ordered.types import FrozenList, FrozenOrderedSet
 lazy from checks.base.git_index import File
 
 REGULAR = FrozenOrderedSet(("100644", "100755"))
@@ -55,3 +57,23 @@ def standalone(
             for file in listing
         )
     )
+
+
+def source_candidate_inputs(files: Sequence[File]) -> str:
+    return units.digest(
+        FrozenList(
+            file.mode + " " + file.path
+            if language_of(file.path) == "typescript"
+            and side_of(file.path) == "tests"
+            else file.blob + " " + file.path
+            for file in files
+        )
+    )
+
+
+def source_candidate(
+    listing: Sequence[File], config: Mapping[str, JsonValue] | Malformed | None
+) -> str | None:
+    if not standalone(listing, config):
+        return None
+    return source_candidate_inputs(listing)

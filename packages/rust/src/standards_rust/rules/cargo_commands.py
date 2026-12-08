@@ -1,7 +1,10 @@
 import re
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
+from checks.base.values import required
+from checks.plan.tools import PLACEHOLDER
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.plan.tools import Tool
 
 PROPTEST = "PROPTEST_CASES"
 LIBRARY = "lib.rs"
@@ -82,3 +85,26 @@ def library_file(name: str, *, sourced: bool) -> bool:
 
 def sources_below(name: str, *, sourced: bool) -> bool:
     return sourced or name == SOURCES
+
+
+def program_of(tool: Tool) -> str:
+    first, *rest = tool.version
+    return "-".join((first, *rest[:1])) if first == "cargo" else first
+
+
+def install_fix(
+    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
+) -> str:
+    found = next(
+        (
+            tool
+            for tool in tools
+            if program_of(tool) == program and tool.pin in pins
+        ),
+        None,
+    )
+    if found is None:
+        return f"install {program}"
+    return (
+        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
+    )

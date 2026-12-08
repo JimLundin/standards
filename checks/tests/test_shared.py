@@ -11,11 +11,9 @@ from checks.base.git_index import project_ignored
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
-    docs,
     duplication,
     listed,
-    mode,
-    parts,
+    repository_units,
     stopping,
     unchanged,
     volume,
@@ -57,6 +55,36 @@ NOTHING_ADDED = ""
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repository(tmp_path, monkeypatch)
+
+
+def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
+    return Verdict("passed")
+
+
+def repository_unit(check: str, given: Context) -> Unit:
+    return next(
+        unit
+        for unit in repository_units(given, unpoliced)
+        if unit.check == check
+    )
+
+
+def test_the_core_lists_the_repository_units_after_the_policy(
+    tmp_path: Path,
+) -> None:
+    declared = repository_units(context(tmp_path), unpoliced)
+    assert tuple(unit.check for unit in declared) == (
+        "exceptions",
+        "workflows",
+        "doc-links",
+        "glossary",
+        "mode",
+        "parts",
+    )
+    first, *_ = declared
+    assert first == Unit("exceptions", "commit", "project", unpoliced)
+    assert all(unit.tier == "commit" for unit in declared)
+    assert all(unit.scope == "project" for unit in declared)
 
 
 def context(project: Path, logs: Path | None = None) -> Context:
@@ -269,7 +297,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
         },
     )
     given = context(root)
-    unit = docs("doc-links", given)
+    unit = repository_unit("doc-links", given)
     assert (unit.check, unit.tier, unit.scope) == (
         "doc-links",
         "commit",
@@ -296,7 +324,7 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
         },
     )
     given = context(root / "part")
-    unit = docs("doc-links", given)
+    unit = repository_unit("doc-links", given)
     assert ran(unit, given) == Verdict("failed")
     assert log(given, "doc-links").splitlines() == [
         "README.md: gone.md; fix: link to an existing project path",
@@ -309,7 +337,9 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
     assert len(listing) == len("0" * 64)
     write(root, {"README.md": "changed\n"})
     assert tool(context(root / "part"), unit) != key
-    assert tool(context(root / "part"), docs("glossary", given)) != key
+    assert (
+        tool(context(root / "part"), repository_unit("glossary", given)) != key
+    )
 
 
 def test_doc_links_reports_markdown_outside_the_declared_places(
@@ -328,7 +358,7 @@ def test_doc_links_reports_markdown_outside_the_declared_places(
         },
     )
     given = context(root)
-    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
     fix = "fix: move it into `docs/` or an allowed root file, or delete it"
     assert log(given, "doc-links").splitlines() == [
         f"NOTES.md: Markdown outside `docs/` and the root files; {fix}",
@@ -351,7 +381,7 @@ def test_doc_links_reads_the_places_from_the_docs_table(root: Path) -> None:
         },
     )
     given = context(root)
-    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
     fix = "fix: move it into `guide/` or an allowed root file, or delete it"
     assert log(given, "doc-links").splitlines() == [
         f"GLOSSARY.md: Markdown outside `guide/` and the root files; {fix}",
@@ -369,7 +399,7 @@ def test_doc_links_reports_a_malformed_docs_table(root: Path) -> None:
         },
     )
     given = context(root)
-    assert ran(docs("doc-links", given), given) == Verdict("failed")
+    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
     assert log(given, "doc-links").splitlines() == [
         (
             "checks.toml: [docs] has unknown keys: extra; fix: remove them,"
@@ -391,7 +421,7 @@ def test_doc_links_reports_a_malformed_docs_table(root: Path) -> None:
 def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
     write(root, {"GLOSSARY.md": GLOSSARY, "README.md": "Run the pipeline.\n"})
     given = context(root)
-    unit = docs("glossary", given)
+    unit = repository_unit("glossary", given)
     assert unit.check == "glossary"
     assert tool(given, unit) == NOTHING_ADDED
     assert ran(unit, given) == Verdict("failed")
@@ -399,7 +429,7 @@ def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
         'README.md:1: "pipeline"; fix: use "Gate"',
         "Found 1 issues",
     ]
-    assert ran(docs("doc-links", given), given) == Verdict("passed")
+    assert ran(repository_unit("doc-links", given), given) == Verdict("passed")
     assert log(given, "doc-links") == PASSED
 
 
@@ -410,14 +440,17 @@ def test_the_document_and_mode_units_need_a_git_worktree(
     given = replace(context(tmp_path / "work"), snapshot=None)
     skipped = Verdict("skipped", "no Git worktree")
     for unit in (
-        docs("doc-links", given),
-        docs("glossary", given),
-        mode(given),
+        repository_unit("doc-links", given),
+        repository_unit("glossary", given),
+        repository_unit("mode", given),
     ):
         assert unit.run == skipped
         assert tool(given, unit) is None
     within = context(tmp_path / "work")
-    for unit in (docs("doc-links", within), mode(within)):
+    for unit in (
+        repository_unit("doc-links", within),
+        repository_unit("mode", within),
+    ):
         assert ran(unit, given) == skipped
 
 
@@ -425,7 +458,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     write(root, {"run.py": SCRIPT, "notes.txt": "#! not a script\n"})
     tracked(root)
     given = context(root)
-    unit = mode(given)
+    unit = repository_unit("mode", given)
     assert (unit.check, unit.tier, unit.scope) == ("mode", "commit", "project")
     assert (unit.tools, unit.paths) == ((), ("exceptions.toml",))
     assert ran(unit, given).status == "failed"
@@ -443,7 +476,7 @@ def test_mode_passes_rust_inner_attributes_and_executable_scripts(
     (root / "run.py").chmod(0o755)
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given) == Verdict("passed")
+    assert ran(repository_unit("mode", given), given) == Verdict("passed")
     assert log(given, "mode") == PASSED
 
 
@@ -453,7 +486,7 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     before = context(root / "part")
     (root / "run.py").chmod(0o755)
     given = context(root / "part")
-    unit = mode(given)
+    unit = repository_unit("mode", given)
     assert ran(unit, given).status == "failed"
     finding, _ = log(given, "mode").splitlines()
     assert "chmod +x" not in finding
@@ -466,7 +499,7 @@ def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
     tracked(root)
     write(root, {"run.py": SCRIPT, "untracked.py": SCRIPT})
     given = context(root)
-    assert ran(mode(given), given).status == "failed"
+    assert ran(repository_unit("mode", given), given).status == "failed"
     finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert "fix: run `chmod +x -- run.py` from" in finding
@@ -482,7 +515,7 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     (root / "run.py").chmod(0o644)
     write(root, {"later.py": SCRIPT})
     given = context(root)
-    unit = mode(given)
+    unit = repository_unit("mode", given)
     assert ran(unit, given).status == "failed"
     tracking = tool(given, unit)
     pygit2.Repository(str(root)).config.set_multivar(
@@ -499,7 +532,7 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     write(root, {"run.py": SCRIPT, "part/app.py": ""})
     tracked(root)
     given = context(root / "part")
-    unit = mode(given)
+    unit = repository_unit("mode", given)
     bare = tool(given, unit)
     write(root, {"exceptions.toml": entry("run.py", "mode")})
     excepted = context(root / "part")
@@ -520,7 +553,7 @@ def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
     write(root, {"run.py": SCRIPT, "part/app.py": ""})
     _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
     given = context(root / "part")
-    assert ran(mode(given), given) == Verdict("failed")
+    assert ran(repository_unit("mode", given), given) == Verdict("failed")
     (line,) = log(given, "mode").splitlines()
     assert line.startswith("mode: exceptions.toml is not UTF-8: ")
 
@@ -634,7 +667,7 @@ def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(
         (root / "tools" / name).chmod(0o755)
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given).status == "failed"
+    assert ran(repository_unit("mode", given), given).status == "failed"
     *findings, summary = log(given, "mode").splitlines()
     fix = (
         "is a shell script; fix: rewrite it in Python, or, if it can't apply,"
@@ -649,11 +682,11 @@ def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
     write(root, {"exceptions.toml": entry("tools/build.sh", "shell-script")})
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given) == Verdict("passed")
+    assert ran(repository_unit("mode", given), given) == Verdict("passed")
     (root / "tools/build.sh").unlink()
     tracked(root)
     stale = context(root)
-    assert ran(mode(stale), stale).status == "failed"
+    assert ran(repository_unit("mode", stale), stale).status == "failed"
     assert "matches no finding" in log(stale, "mode")
 
 
@@ -671,7 +704,7 @@ def test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml(
     write(root, {**allowed, **found})
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given).status == "failed"
+    assert ran(repository_unit("mode", given), given).status == "failed"
     *findings, summary = log(given, "mode").splitlines()
     fix = (
         "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML,"
@@ -686,11 +719,11 @@ def test_mode_passes_yaml_the_repository_excepts(root: Path) -> None:
     write(root, {"exceptions.toml": entry("compose.yaml", "yaml-config")})
     tracked(root)
     given = context(root)
-    assert ran(mode(given), given) == Verdict("passed")
+    assert ran(repository_unit("mode", given), given) == Verdict("passed")
     (root / "compose.yaml").unlink()
     tracked(root)
     stale = context(root)
-    assert ran(mode(stale), stale).status == "failed"
+    assert ran(repository_unit("mode", stale), stale).status == "failed"
     assert "matches no finding" in log(stale, "mode")
 
 
@@ -755,7 +788,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     write(root, {**SOURCES, "checks.toml": PARTS})
     tracked(root)
     given = context(root)
-    unit = parts(given)
+    unit = repository_unit("parts", given)
     assert (unit.check, unit.tier, unit.scope) == ("parts", "commit", "project")
     assert unit.paths == ("exceptions.toml", "checks.toml")
     assert ran(unit, given).status == "failed"
@@ -773,12 +806,12 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     write(root, {**SOURCES, "checks.toml": PARTS, "exceptions.toml": excepted})
     tracked(root)
     given = context(root)
-    assert ran(parts(given), given) == Verdict("passed")
+    assert ran(repository_unit("parts", given), given) == Verdict("passed")
     assert log(given, "parts") == PASSED
     write(root, {"exceptions.toml": excepted + entry("app/main.py", "parts")})
     (root.parent / "stale").mkdir()
     stale = context(root, root.parent / "stale")
-    assert ran(parts(stale), stale).status == "failed"
+    assert ran(repository_unit("parts", stale), stale).status == "failed"
     finding, _ = log(stale, "parts").splitlines()
     assert finding.startswith(
         "exceptions.toml (app/main.py, parts): matches no"
@@ -789,7 +822,7 @@ def test_parts_passes_a_project_that_declares_no_parts(root: Path) -> None:
     write(root, SOURCES)
     tracked(root)
     given = context(root)
-    assert ran(parts(given), given) == Verdict("passed")
+    assert ran(repository_unit("parts", given), given) == Verdict("passed")
     assert log(given, "parts") == "No parts declared\n"
 
 
@@ -797,14 +830,14 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     write(root, {"checks.toml": '[[part]]\nlanguage = "cobol"\npath = "."\n'})
     tracked(root)
     given = context(root)
-    assert ran(parts(given), given) == Verdict("failed")
+    assert ran(repository_unit("parts", given), given) == Verdict("failed")
     problem, _ = log(given, "parts").splitlines()
     assert "has no known language" in problem
     write(root, {"checks.toml": PARTS})
     _ = (root / "exceptions.toml").write_bytes(b"\xff")
     (root.parent / "broken").mkdir()
     broken = context(root, root.parent / "broken")
-    assert ran(parts(broken), broken) == Verdict("failed")
+    assert ran(repository_unit("parts", broken), broken) == Verdict("failed")
     assert log(broken, "parts").startswith("parts: ")
 
 
@@ -812,13 +845,15 @@ def test_parts_keys_the_tracked_paths(root: Path) -> None:
     write(root, {**SOURCES, "checks.toml": PARTS})
     tracked(root)
     before = context(root)
-    unit = parts(before)
+    unit = repository_unit("parts", before)
     write(root, {"tools/more.py": ""})
     tracked(root)
     after = context(root)
     assert tool(after, unit) != tool(before, unit)
     assert tool(context(root), unit) == tool(after, unit)
     bare = replace(after, snapshot=None)
-    assert parts(bare).run == Verdict("skipped", "no Git worktree")
+    assert repository_unit("parts", bare).run == Verdict(
+        "skipped", "no Git worktree"
+    )
     assert tool(bare, unit) is None
     assert ran(unit, bare) == Verdict("skipped", "no Git worktree")

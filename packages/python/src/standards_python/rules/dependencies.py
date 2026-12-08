@@ -1,6 +1,10 @@
 import re
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
+from checks.base.schema import Malformed
+from checks.base.sides import language_of, side_of
+from checks.base.values import normalized
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
@@ -8,9 +12,12 @@ from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from checks.base.schema import Malformed
+    from checks.base.git_index import Entry, Snapshot
+    from checks.base.sides import Side
 
 type Use = Literal["runtime", "dev"]
+
+MANIFEST = "pyproject.toml"
 
 DISTRIBUTION = re.compile(r"[-_.]+")
 REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -105,3 +112,68 @@ def entry_points(
         for module, attribute in (attribute_of(target),)
         if attribute
     )
+
+
+def folder_of(taken: Snapshot) -> str:
+    return taken.prefix.rstrip("/") or "."
+
+
+def inside(folder: str, path: str) -> str | None:
+    if folder == ".":
+        return path
+    prefix = f"{folder}/"
+    return path.removeprefix(prefix) if path.startswith(prefix) else None
+
+
+def python_entries(
+    taken: Snapshot, folder: str, side: Side
+) -> FrozenList[Entry]:
+    return FrozenList(
+        entry
+        for entry in taken.worktree
+        if (inner := inside(folder, entry.path)) is not None
+        and language_of(inner) == "python"
+        and side_of(inner) == side
+    )
+
+
+def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
+    found = FrozenList(
+        str(PurePosixPath(entry.path).parent)
+        for entry in taken.worktree
+        if PurePosixPath(entry.path).name == MANIFEST
+    )
+    return FrozenList(other for other in found if other != folder)
+
+
+def reaches(
+    declared: Pyproject | None, dependent: str, folder: str, name: str
+) -> bool:
+    wanted = distribution(name)
+    return wanted in workspace_names(declared) or any(
+        found == wanted and normalized(f"{dependent}/{path}") == folder
+        for found, path in path_sources(declared)
+    )
+
+
+def dependent_use(
+    declared: Pyproject | Malformed | None,
+    dependent: str,
+    folder: str,
+    name: str,
+) -> Use | None:
+    if isinstance(declared, Malformed):
+        return None
+    if not reaches(declared, dependent, folder, name):
+        return None
+    return use_of(declared, name)
+
+
+def called_side(use: Use) -> Side:
+    return "sources" if use == "runtime" else "tests"
+
+
+def own_callers(taken: Snapshot, side: Side) -> FrozenList[Entry]:
+    if side != "tests":
+        return FrozenList()
+    return python_entries(taken, folder_of(taken), "sources")

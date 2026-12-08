@@ -35,7 +35,7 @@ from standards_typescript.gates.typescript import (
     generated_key,
     project_paths,
     tools_folder,
-    units_of,
+    units,
 )
 from standards_typescript.rules.typescript_mutation import Incremental
 
@@ -225,7 +225,7 @@ def context(project: Path) -> Context:
 
 
 def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units_of(given) if found.check == check)
+    return next(found for found in units(given) if found.check == check)
 
 
 def ran(given: Context, check: str, selected: FrozenList[str]) -> Verdict:
@@ -255,7 +255,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     write(
         root, {"tsconfig.json": "{}\n", "package.json": "{}\n", "src/a.ts": ""}
     )
-    declared = units_of(context(root))
+    declared = units(context(root))
     assert tuple(found.check for found in declared) == ORDER
     tools = {found.check: found.tools for found in declared if found.tools}
     assert tools == {
@@ -301,7 +301,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     }
     (root / "tsconfig.json").unlink()
     (root / "package.json").unlink()
-    names = FrozenList(found.check for found in units_of(context(root)))
+    names = FrozenList(found.check for found in units(context(root)))
     for check in ("types", "unused", "unused-tests", "test", "test-release"):
         assert check not in names
     assert "mutation" in names
@@ -311,8 +311,8 @@ def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
     pinned = f"v{required(PINS, 'NODE')}"
-    assert LANGUAGE.runtime.toolchain(context(tools)) == pinned
-    generated = LANGUAGE.runtime.generated(context(tools))
+    assert LANGUAGE.toolchain(context(tools)) == pinned
+    generated = LANGUAGE.generated(context(tools))
     assert generated is not None
     assert not generated
 
@@ -321,11 +321,11 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     root: Path,
 ) -> None:
     write(root, WORKSPACE)
-    scoped = LANGUAGE.runtime.packages(context(root))
+    scoped = LANGUAGE.packages(context(root))
     assert FrozenList(scoped) == (".", "packages/a")
     assert unit(context(root), "format").scope == "packages"
     write(root, {".oxfmtrc.json": "{}\n"})
-    assert not LANGUAGE.runtime.packages(context(root))
+    assert not LANGUAGE.packages(context(root))
     assert unit(context(root), "format").scope == "project"
     kept = format_inputs(context(root))
     write(root, {".oxfmtrc.json": '{"semi": false}\n'})
@@ -366,14 +366,12 @@ def test_mutation_keys_a_package_with_the_workspace_packages_it_uses(
         },
     )
     mutation = mutation_keys(context(root))
-    formats = LANGUAGE.runtime.packages(context(root))
+    formats = LANGUAGE.packages(context(root))
     assert FrozenList(mutation or ()) == (".", "packages/a", "packages/b")
     write(root, {"packages/a/src/x.ts": "export const x = 2;\n"})
     edited = mutation_keys(context(root))
     assert changed(mutation, edited) == ("packages/a", "packages/b")
-    assert changed(formats, LANGUAGE.runtime.packages(context(root))) == (
-        "packages/a",
-    )
+    assert changed(formats, LANGUAGE.packages(context(root))) == ("packages/a",)
     write(root, {"packages/b/src/z.ts": "export const z = 2;\n"})
     assert changed(edited, mutation_keys(context(root))) == ("packages/b",)
     outside = replace(context(root), snapshot=None)

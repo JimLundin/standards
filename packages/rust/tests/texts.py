@@ -134,6 +134,10 @@ def cargo_records(
     return FrozenList(cargo.cargo_records(text, cargo_known(text)))
 
 
+def nextest_run(report: str) -> rust_test_evidence.NextestRun:
+    return rust_test_evidence.nextest_run(decode_xml(report))
+
+
 def flaky_run(
     report: str, listings: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:

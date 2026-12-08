@@ -43,6 +43,15 @@ class Sources:
 
 
 @dataclass(frozen=True, slots=True)
+class Rule[Judge]:
+    judge: Judge
+    tier: Tier = "commit"
+    scope: Scope = "project"
+    side: Side | None = None
+    inputs: Fingerprint | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Unit:
     check: str
     tier: Tier

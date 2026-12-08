@@ -21,9 +21,9 @@ from standards_rust.gates.rust import (
     CORE_TARGET,
     LANGUAGE,
     NO_CARGO,
-    declared,
     described,
     lints,
+    units,
 )
 from standards_rust.rules.rust_layers import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
@@ -223,7 +223,7 @@ def context(project: Path) -> Context:
 
 
 def unit(given: Context, check: str) -> Unit:
-    return next(found for found in declared(given) if found.check == check)
+    return next(found for found in units(given) if found.check == check)
 
 
 def stepped(given: Context, check: str) -> Step:
@@ -293,16 +293,16 @@ def test_the_rust_gate_is_declared() -> None:
     assert "rust" in languages()
     assert package_of("rust") is LANGUAGE
     assert LANGUAGE.language == "rust"
-    assert LANGUAGE.runtime.unready("home", PINS) is None
+    assert LANGUAGE.unready("home", PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(
     tools: Path,
 ) -> None:
     given = context(tools)
-    units = declared(given)
-    assert tuple(found.check for found in units) == ORDER
-    scopes = {found.check: found.scope for found in units}
+    declared = units(given)
+    assert tuple(found.check for found in declared) == ORDER
+    scopes = {found.check: found.scope for found in declared}
     assert scopes == {
         **dict.fromkeys(ORDER[:7], "project"),
         **dict.fromkeys(ORDER[7:11], "packages"),
@@ -318,13 +318,15 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in units[:13])
-    assert not any(found.tools for found in units if found.check in ORDER[6:10])
+    assert all(found.tier == "commit" for found in declared[:13])
+    assert not any(
+        found.tools for found in declared if found.check in ORDER[6:10]
+    )
     for check in ORDER[10:12]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
     assert unit(given, "slop").tools == ("AST_GREP",)
-    assert all(found.tier == "release" for found in units[15:])
+    assert all(found.tier == "release" for found in declared[15:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -361,14 +363,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
     tools: Path,
 ) -> None:
     given = context(tools)
-    assert LANGUAGE.runtime.toolchain(given) == (
+    assert LANGUAGE.toolchain(given) == (
         "cargo 1.99.0-nightly\nrustc 1.99.0-nightly"
     )
     assert recorded(tools, "calls") == ("+nightly -V", "rustc +nightly -V")
     write(tools, {"rust-toolchain.toml": ""})
-    _ = LANGUAGE.runtime.toolchain(given)
+    _ = LANGUAGE.toolchain(given)
     assert recorded(tools, "calls")[2:] == ("-V", "rustc -V")
-    generated = LANGUAGE.runtime.generated(given)
+    generated = LANGUAGE.generated(given)
     assert generated is not None
     assert not generated
 
@@ -376,14 +378,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
 def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
     tools: Path,
 ) -> None:
-    before = LANGUAGE.runtime.packages(context(tools))
+    before = LANGUAGE.packages(context(tools))
     assert tuple(before) == ("core", "app")
     write(tools, {"app/src/main.rs": "fn main() { }\n"})
-    app = LANGUAGE.runtime.packages(context(tools))
+    app = LANGUAGE.packages(context(tools))
     assert required(app, "core") == required(before, "core")
     assert required(app, "app") != required(before, "app")
     write(tools, {"core/src/lib.rs": "#![no_std]\n\n"})
-    core = LANGUAGE.runtime.packages(context(tools))
+    core = LANGUAGE.packages(context(tools))
     assert required(core, "core") != required(app, "core")
     assert required(core, "app") != required(app, "app")
 
@@ -397,15 +399,15 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     assert inputs(given)
     monkeypatch.setenv("METADATA", "not json")
     monkeypatch.setenv("METADATA_STATUS", "0")
-    assert not LANGUAGE.runtime.packages(given)
+    assert not LANGUAGE.packages(given)
     assert inputs(given) is None
     monkeypatch.setenv("METADATA_STATUS", "101")
-    assert not LANGUAGE.runtime.packages(given)
+    assert not LANGUAGE.packages(given)
     assert inputs(given)
     outside = Context(
         str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
     )
-    assert not LANGUAGE.runtime.packages(outside)
+    assert not LANGUAGE.packages(outside)
 
 
 def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
@@ -955,7 +957,7 @@ WOBBLY = "core tests::wobbly"
 
 
 def checks_of(given: Context) -> FrozenList[str]:
-    return FrozenList(found.check for found in declared(given))
+    return FrozenList(found.check for found in units(given))
 
 
 def last_call(project: Path) -> str:

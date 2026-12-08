@@ -9,8 +9,9 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import load as load_exceptions
 from standards_testkit.helpers import load_suites as load
 
-from standards_rust.gates.rust import read_metadata, workspace_files
+from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import workspace_files
 from tests.test_attribution import METADATA
 from tests.test_units import FILES, PINS, SUITES, files_of
 

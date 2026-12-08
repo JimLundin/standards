@@ -15,7 +15,7 @@ from standards_testkit.helpers import decode_json, entry
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
 from checks.base.values import Verdict, required
-from checks.gates.shared import mode
+from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
@@ -170,7 +170,15 @@ def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def packaged(gate: FakeGate) -> Package:
-    return Package(gate.language, gate, gate, gate)
+    return Package(
+        gate.language,
+        gate.tools,
+        gate.units,
+        gate.toolchain,
+        gate.packages,
+        gate.generated,
+        gate.unready,
+    )
 
 
 def started(
@@ -1184,11 +1192,25 @@ def linted(_: Context, selected: FrozenList[str]) -> Verdict:
     return Verdict("passed" if selected else "failed")
 
 
+def mode(context: Context) -> Unit:
+    return next(
+        unit
+        for unit in repository_units(context, linted)
+        if unit.check == "mode"
+    )
+
+
 def fixture_run(work: Path, selection: Selection) -> int:
     language = FixtureLanguage(
         FrozenOrderedDict({"lib": FrozenList(), "app": FrozenList(("lib",))})
     )
-    found = Package("fixture", language, language, language)
+    found = Package(
+        "fixture",
+        language.tools,
+        language.units,
+        language.toolchain,
+        language.packages,
+    )
     return run(
         Run(
             package=found,

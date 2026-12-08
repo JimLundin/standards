@@ -7,7 +7,7 @@ lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 
 from standards_rust.gates import rust
-from standards_rust.gates.rust import install_fix, program_of
+from standards_rust.rules.cargo_commands import install_fix, program_of
 
 PINS = Pins(
     python="3.15.2",

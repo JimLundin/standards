@@ -154,7 +154,15 @@ def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def packaged(gate: FakeGate) -> Package:
-    return Package(gate.language, gate, gate, gate)
+    return Package(
+        gate.language,
+        gate.tools,
+        gate.units,
+        gate.toolchain,
+        gate.packages,
+        gate.generated,
+        gate.unready,
+    )
 
 
 def started(

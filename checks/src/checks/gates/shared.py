@@ -65,7 +65,7 @@ lazy from checks.base.exceptions import Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Step
+lazy from checks.plan.declaration import Context, Fingerprint, Step
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.drift import Snapshot as Configured
@@ -260,11 +260,6 @@ def policed(
     return checked_policy(context, standard, kinds, paths)
 
 
-def exceptions(standard: Standard, kinds: Kinds) -> Unit:
-    run = partial(policed, standard, kinds)
-    return Unit("exceptions", "commit", "project", run)
-
-
 def fetch(context: Context, name: str) -> None:
     pin = required(context.pins, required(FETCHED, name))
     status = captured(
@@ -383,32 +378,18 @@ def defined(root: str, scope: Scope) -> Outcome:
     return glossary.run(scope, texts(root, glossary.documents(scope)))
 
 
-DOCS: FrozenOrderedDict[str, Callable[[str, Scope], Outcome]] = (
-    FrozenOrderedDict({"doc-links": linked, "glossary": defined})
-)
-
-
-def documented(check: str, context: Context, _: Sequence[str]) -> Verdict:
+def documented(
+    check: str,
+    judge: Callable[[str, Scope], Outcome],
+    context: Context,
+    _: Sequence[str],
+) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
     index = records(taken.worktree).decode(errors="surrogateescape")
     scope = scope_of(index, taken.prefix)
-    return ruled(
-        context, check, partial(required(DOCS, check), taken.root, scope)
-    )
-
-
-def docs(check: str, context: Context) -> Unit:
-    return Unit(
-        check,
-        "commit",
-        "project",
-        partial(documented, check)
-        if context.snapshot is not None
-        else NO_WORKTREE,
-        version=links_key,
-    )
+    return ruled(context, check, partial(judge, taken.root, scope))
 
 
 def tracked(taken: Snapshot) -> FrozenList[Entry]:
@@ -454,17 +435,6 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     return told(context, "mode", script_mode.checked(modes, excepted))
 
 
-def mode(context: Context) -> Unit:
-    return Unit(
-        "mode",
-        "commit",
-        "project",
-        executable if context.snapshot is not None else NO_WORKTREE,
-        version=mode_key,
-        paths=FrozenList((EXCEPTIONS,)),
-    )
-
-
 def project_paths(taken: Snapshot) -> FrozenList[str]:
     return FrozenList(entry.path for entry in project(taken))
 
@@ -507,17 +477,6 @@ def covered(context: Context, _: Sequence[str]) -> Verdict:
     except InvalidInputError as error:
         return undecoded(context, "parts", error)
     return told(context, "parts", outcome)
-
-
-def parts(context: Context) -> Unit:
-    return Unit(
-        "parts",
-        "commit",
-        "project",
-        covered if context.snapshot is not None else NO_WORKTREE,
-        version=parts_key,
-        paths=FrozenList((EXCEPTIONS, SUITES)),
-    )
 
 
 def duplication_version(context: Context) -> str:
@@ -630,10 +589,6 @@ def named(since: Trees) -> FrozenList[str]:
     return FrozenList((str(since.project), str(since.standards)))
 
 
-def stamp(status: int, since: Trees) -> str:
-    return "".join(f"{line}\n" for line in (str(status), *named(since)))
-
-
 def cached(stamped: Path, since: Trees | None) -> int | None:
     return (
         stamped_status(logged_text(str(stamped)), named(since))
@@ -719,3 +674,52 @@ def slop(run: Step) -> Unit:
 
 def slop_scan(scans: Scans) -> Unit:
     return slop(partial(scanned, scans))
+
+
+def remeasured(
+    context: Context,
+    records: Path,
+    since: Trees | None,
+    measure: Callable[[], Sequence[str]],
+) -> int:
+    stamped = Path(f"{records}.status")
+    if (kept := cached(stamped, since)) is not None:
+        return kept
+    status = captured(
+        measure(), context.project, str(records), f"{records}.stderr"
+    )
+    if since is not None:
+        lines = (str(status), *named(since))
+        _ = stamped.write_bytes("".join(f"{line}\n" for line in lines).encode())
+    return status
+
+
+def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
+    output = str(Path(context.logs, name))
+    return captured(argv, context.project, output, log_of(context, check))
+
+
+def repository_units(context: Context, policy: Step) -> FrozenList[Unit]:
+    worktree_checks = FrozenOrderedDict[
+        str, tuple[Step, Fingerprint, tuple[str, ...]]
+    ]({
+        "doc-links": (partial(documented, "doc-links", linked), links_key, ()),
+        "glossary": (partial(documented, "glossary", defined), links_key, ()),
+        "mode": (executable, mode_key, (EXCEPTIONS,)),
+        "parts": (covered, parts_key, (EXCEPTIONS, SUITES)),
+    })
+    return FrozenList((
+        Unit("exceptions", "commit", "project", policy),
+        workflow(context),
+        *(
+            Unit(
+                check,
+                "commit",
+                "project",
+                step if context.snapshot is not None else NO_WORKTREE,
+                version=version,
+                paths=FrozenList(paths),
+            )
+            for check, (step, version, paths) in worktree_checks.items()
+        ),
+    ))

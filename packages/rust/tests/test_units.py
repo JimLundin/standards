@@ -21,13 +21,13 @@ lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
 
-from standards_rust.gates.rust import (
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
-    read_metadata,
     workspace_files,
 )
-from standards_rust.rules.cargo import workspace
 from tests.test_attribution import METADATA, ROOT
 
 FILES = FrozenOrderedDict({
