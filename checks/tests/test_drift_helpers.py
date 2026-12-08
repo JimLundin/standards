@@ -1,5 +1,16 @@
-from checks.base.exceptions import Issue
-from checks.rules.repository.drift import extra, intensity, present
+from ordered.types import FrozenList, FrozenOrderedDict
+
+from checks.base.exceptions import EXCEPTION_DOCUMENT, Issue
+from checks.base.schema import Wanted
+from checks.rules.repository.drift import (
+    Snapshot,
+    extra,
+    intensity,
+    missing,
+    present,
+    recorded,
+    refusal,
+)
 
 FIX = ", or, if it can't apply, a `drift:{}` exception with its reason"
 
@@ -46,3 +57,28 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
             "set its max_examples to at least 100",
         ),
     )
+
+
+def test_missing_names_each_item_the_project_lacks() -> None:
+    assert tuple(missing("p.toml", "select", ("A", "B"), ("B",))) == (
+        drifted("p.toml", "select:A", "select lacks `A`", "add `A` to select"),
+    )
+
+
+def test_a_refusal_names_its_fix_and_no_rule() -> None:
+    assert refusal("p.toml", "bad", "fix it") == Issue(
+        "p.toml", "bad; fix: fix it"
+    )
+
+
+def test_recorded_reads_the_record_of_a_present_source() -> None:
+    record = object()
+    snapshot = Snapshot(
+        FrozenList(),
+        FrozenOrderedDict(),
+        FrozenOrderedDict(),
+        FrozenOrderedDict(),
+        FrozenOrderedDict({Wanted(EXCEPTION_DOCUMENT, "text"): record}),
+    )
+    assert recorded(snapshot, EXCEPTION_DOCUMENT, "text") is record
+    assert recorded(snapshot, EXCEPTION_DOCUMENT, None) is None

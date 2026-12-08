@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.catalog import validate
-from checks.base.comments import is_source
 from checks.base.exceptions import (
     COMMENT,
     EXCEPTION_DOCUMENT,
@@ -19,46 +18,35 @@ from checks.base.exceptions import (
     slop_rule_files,
     slop_wanted,
 )
+from checks.base.git_index import project_ignored
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required, summarized
-from checks.rules.repository.comment_rule import comment_issues
 from checks.rules.repository.drift import Configuration, Snapshot
-from checks.rules.repository.record_formats import record_format_issues
-from checks.rules.repository.suppressions import suppressions, used_attributes
-from checks.rules.repository.untyped_adapters import issues as untyped_adapters
+from checks.rules.repository.suppressions import used_attributes
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.base.comments import Source
-    from checks.base.sides import Language
+    from checks.base.git_index import Snapshot as Taken
 
 DEBUG_TAG = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
-INLINE_TESTS = (
-    "inline test module; fix: move its tests to `tests/` to test the public"
-    " API, or to a file of their own, such as `tests.rs`, declared with"
-    " `#[cfg(test)] mod tests;`"
-)
-INTEGRATION_TESTS = "**/tests/**"
-WRAPPED_TESTS = (
-    "test-only module in a file under `tests/`, which cargo builds only for"
-    " tests; fix: replace the wrapper with `#![cfg(test)]` at the top of the"
-    " file when its helpers need clippy's test allowances, or drop it and"
-    " keep the tests"
-)
+
+
+def is_source(configuration: Configuration, file: str) -> bool:
+    return file.endswith(tuple(configuration.extensions))
 
 
 def project_paths(
     configuration: Configuration, files: Sequence[str]
 ) -> FrozenList[str]:
-    language = configuration.language
     return FrozenList(
         dict.fromkeys((
             EXCEPTIONS,
             *configuration.project,
-            *(file for file in files if is_source(language, file)),
+            *(file for file in files if is_source(configuration, file)),
         ))
     )
 
@@ -73,9 +61,21 @@ class Policy:
     )
     ignored: FrozenList[str] = field(default_factory=FrozenList)
 
-    @property
-    def language(self) -> Language:
-        return self.configuration.language
+
+def asked(
+    configuration: Configuration,
+    standards: str,
+    files: Sequence[str],
+    resolved: FrozenOrderedDict[str, str] | None,
+    taken: Taken | None,
+) -> Policy:
+    return Policy(
+        configuration,
+        standards,
+        FrozenList(files),
+        resolved or FrozenOrderedDict(),
+        project_ignored(taken) if taken else FrozenList(),
+    )
 
 
 def shared_path(policy: Policy, path: str) -> str:
@@ -163,17 +163,6 @@ def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     )
 
 
-def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
-    yield from (
-        Issue(
-            f"{file}:{line}",
-            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
-        )
-        for file, source in sources.items()
-        for line in source.test_modules
-    )
-
-
 def source_path(issue: Issue) -> str:
     path, _, _ = issue.path.rpartition(":")
     return path
@@ -186,6 +175,10 @@ def found_in(issue: Issue) -> Reported:
     return Reported(issue.rule, issue.message, path, int(line))
 
 
+def exceptions_of(texts: Mapping[str, str], records: Records) -> Exceptions:
+    return load(recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS)))
+
+
 def wanted(
     policy: Policy,
     texts: Mapping[str, str],
@@ -196,9 +189,7 @@ def wanted(
     asked = document + FrozenList(configured)
     if not all(item in records for item in document):
         return asked
-    exceptions = load(
-        recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
-    )
+    exceptions = exceptions_of(texts, records)
     return asked + slop_wanted(slop_files(policy, exceptions), texts)
 
 
@@ -207,36 +198,27 @@ class Judged:
     drifted: FrozenList[Issue]
     parsed: FrozenOrderedDict[str, Source]
     sourced: FrozenList[Issue]
+    suppressed: FrozenList[Issue]
 
 
 def run(
     policy: Policy, texts: Mapping[str, str], records: Records, judged: Judged
 ) -> Outcome:
-    language = policy.language
-    found, parsed = judged.drifted, judged.parsed
-    exceptions = load(
-        recorded(records, EXCEPTION_DOCUMENT, texts.get(EXCEPTIONS))
-    )
-    attributes = used_attributes(parsed)
+    found, sources = judged.drifted, judged.parsed
+    exceptions = exceptions_of(texts, records)
+    attributes = used_attributes(sources)
     drifted = FrozenList(
         issue
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
     slop = slop_definitions(slop_files(policy, exceptions), texts, records)
-    source_issues = FrozenList((
-        *comment_issues(language, parsed),
-        *debug_tag_issues(parsed),
-        *record_format_issues(parsed),
-        *judged.sourced,
-        *test_module_issues(parsed),
-        *untyped_adapters(parsed),
-    ))
+    source_issues = FrozenList((*judged.sourced, *debug_tag_issues(sources)))
     unchecked = FrozenList(
         path
         for path in policy.files
-        if is_source(language, path)
-        and (path not in parsed or not required(parsed, path).complete)
+        if is_source(policy.configuration, path)
+        and (path not in sources or not required(sources, path).complete)
     )
     raw = FrozenList(
         Finding(source_path(issue), issue.rule)
@@ -252,7 +234,7 @@ def run(
             slop,
         ),
         *stale_drift(exceptions, found),
-        *suppressions(language, parsed, exceptions),
+        *judged.suppressed,
         *(
             issue
             for issue in source_issues
@@ -264,7 +246,7 @@ def run(
                 entry
                 for entry in exceptions.entries
                 if entry.rule in {COMMENT, RECORD_FORMAT}
-                and any(matches(path, entry.path) for path in parsed)
+                and any(matches(path, entry.path) for path in sources)
             ),
             raw,
             unchecked,

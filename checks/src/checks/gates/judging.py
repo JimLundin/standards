@@ -6,6 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, Verdict
+from checks.plan.verdicts import verdict_of
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.runner import log_of
 lazy from checks.base.exceptions import Exceptions
@@ -42,9 +43,7 @@ def exceptions_at(root: str) -> Exceptions:
 def told(context: Context, check: str, outcome: Outcome) -> Verdict:
     with Path(log_of(context, check)).open("ab") as log:
         _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
-    return Verdict(
-        "passed" if outcome.status == 0 else "failed", findings=outcome.findings
-    )
+    return verdict_of(outcome.status, outcome.findings)
 
 
 def undecoded(

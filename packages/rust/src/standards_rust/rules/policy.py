@@ -1,0 +1,260 @@
+import re
+from typing import TYPE_CHECKING
+
+from checks.base.exceptions import Exceptions, Issue
+from checks.base.values import matches, required
+from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
+from checks.rules.repository.record_formats import (
+    DELIMITERS,
+    JOINS,
+    SPLITS,
+    TRIMS,
+    record_format_issues,
+)
+from checks.rules.repository.suppressions import attribute_lints
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from tree_sitter import Node
+
+from standards_rust.rules.sources import (
+    UNSAFE,
+    inline_test_modules,
+    named_children,
+    node_text,
+    rust_trees,
+)
+from standards_rust.rules.use_paths import rust_imports
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
+    from checks.base.comments import Attribute, Comment, Source
+
+    from standards_rust.rules.sources import SyntaxNode
+
+SAFETY = re.compile(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING = re.compile(r"\b(allow|expect|skip)\b")
+FORBIDDEN_ATTRIBUTES = FrozenOrderedSet((
+    "allow",
+    "mutants::skip",
+    "rustfmt::skip",
+))
+LINT_FIX = (
+    "silences a lint; fix: change the code so the lint passes, or, if it"
+    " can't apply, `#[expect]` it with an exception for the lint and its"
+    " reason"
+)
+ATTRIBUTE_FIXES = FrozenOrderedDict({
+    "mutants::skip": (
+        "hides code from cargo-mutants; fix: test the code so its mutants"
+        " die, or, if they can't, a `mutation` exception with its reason"
+    ),
+    "rustfmt::skip": (
+        "hides code from rustfmt; fix: drop it and let rustfmt format the code"
+    ),
+})
+INLINE_TESTS = (
+    "inline test module; fix: move its tests to `tests/` to test the public"
+    " API, or to a file of their own, such as `tests.rs`, declared with"
+    " `#[cfg(test)] mod tests;`"
+)
+INTEGRATION_TESTS = "**/tests/**"
+WRAPPED_TESTS = (
+    "test-only module in a file under `tests/`, which cargo builds only for"
+    " tests; fix: replace the wrapper with `#![cfg(test)]` at the top of the"
+    " file when its helpers need clippy's test allowances, or drop it and"
+    " keep the tests"
+)
+WRITES = FrozenOrderedSet(("std::fs::write",))
+READS = FrozenOrderedSet(("std::fs::read_to_string",))
+WRAPPERS = FrozenOrderedSet((
+    "await_expression",
+    "parenthesized_expression",
+    "reference_expression",
+    "try_expression",
+))
+
+
+def unwrapped(node: SyntaxNode) -> SyntaxNode:
+    while node.type in WRAPPERS:
+        node = next(reversed(node.named_children))
+    return node
+
+
+def function(node: SyntaxNode) -> SyntaxNode | None:
+    callee = node.child_by_field_name("function")
+    if callee is not None and callee.type == "generic_function":
+        return callee.child_by_field_name("function")
+    return callee
+
+
+def method(node: SyntaxNode) -> tuple[str | None, SyntaxNode | None]:
+    callee = function(node)
+    if callee is not None:
+        member = callee.child_by_field_name("field")
+        if member is not None:
+            return node_text(member), callee.child_by_field_name("value")
+    return None, None
+
+
+def arguments(node: SyntaxNode) -> FrozenList[SyntaxNode]:
+    return FrozenList(
+        argument
+        for found in node.children_by_field_name("arguments")
+        for argument in found.named_children
+    )
+
+
+def delimiter(node: SyntaxNode) -> bool:
+    return (
+        node.type in {"string_literal", "char_literal"}
+        and node_text(node)[1:-1] in DELIMITERS
+    )
+
+
+def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
+    name, _ = method(node)
+    position = int(name == "splitn")
+    return name in names and any(
+        delimiter(arg) for arg in arguments(node)[position : position + 1]
+    )
+
+
+def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+    node = unwrapped(node)
+    name, receiver = method(node)
+    while name in TRIMS and receiver is not None:
+        node = unwrapped(receiver)
+        name, receiver = method(node)
+    callee = function(node)
+    return callee is not None and bound_path(callee, bindings) in READS
+
+
+def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+    callee = function(node)
+    if callee is None:
+        return False
+    if bound_path(callee, bindings) in WRITES:
+        return any(
+            separated(unwrapped(arg), JOINS) for arg in arguments(node)[1:2]
+        )
+    _, receiver = method(node)
+    return (
+        receiver is not None
+        and separated(node, SPLITS)
+        and reads_file(receiver, bindings)
+    )
+
+
+def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
+    text = node_text(callee)
+    if text.startswith("std::fs::"):
+        return text
+    separator = "::" if callee.type == "scoped_identifier" else "."
+    base, between, suffix = text.partition(separator)
+    if base not in bindings:
+        return None
+    return f"{required(bindings, base)}{between}{suffix}"
+
+
+def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
+    if node.type == "use_declaration":
+        yield from (
+            (name, path)
+            for name, path in rust_imports(node)
+            if path in {"std::fs", *READS, *WRITES}
+        )
+
+
+def record_lines(source: Source) -> Iterator[int]:
+    syntax = source.syntax
+    if isinstance(syntax, Node):
+        bindings = FrozenOrderedDict(
+            binding
+            for child in syntax.named_children
+            for binding in import_bindings(child)
+        )
+        yield from (
+            node.start_point.row + 1
+            for node in named_children(syntax)
+            if matches_tree(node, bindings)
+        )
+
+
+def is_safety(block: FrozenList[Comment]) -> bool:
+    first = next(iter(block))
+    last = next(reversed(block))
+    return bool(SAFETY.match(first.text)) and last.precedes == UNSAFE
+
+
+def kept(source: Source) -> FrozenList[Comment]:
+    return FrozenList(
+        comment
+        for block in blocks(source.comments)
+        if is_safety(block)
+        for comment in block
+    )
+
+
+def failure(comment: Comment) -> str:
+    return reshaped(comment, "doc comment")
+
+
+def attribute_issue(
+    file: str, attribute: Attribute, exceptions: Exceptions
+) -> Iterator[Issue]:
+    where, name = f"{file}:{attribute.line}", attribute.name
+    arguments = attribute.arguments
+    if name == "expect":
+        yield from (
+            Issue(
+                where,
+                (
+                    f"`#[expect({lint})]` silences `{lint}`; fix: change the code"
+                    f" so `{lint}` passes and drop it, or, if the lint can't"
+                    f" apply, a `{lint}` exception with its reason"
+                ),
+            )
+            for lint in attribute_lints(arguments)
+            if not exceptions.covers(lint, file)
+        )
+    elif name in FORBIDDEN_ATTRIBUTES or (
+        name == "cfg_attr" and SUPPRESSING.search(arguments)
+    ):
+        fix = ATTRIBUTE_FIXES.get(name, LINT_FIX)
+        yield Issue(where, f"`#[{name}{arguments}]` {fix}")
+
+
+def suppressions(
+    sources: Mapping[str, Source], exceptions: Exceptions
+) -> Iterator[Issue]:
+    yield from (
+        issue
+        for file, source in sources.items()
+        for attribute in source.attributes
+        for issue in attribute_issue(file, attribute, exceptions)
+    )
+
+
+def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{line}",
+            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+        )
+        for file, syntax in rust_trees(sources)
+        for line in inline_test_modules(syntax)
+    )
+
+
+def source_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
+    for file, source in sources.items():
+        failures = FrozenOrderedDict(
+            (comment, failure(comment)) for comment in source.comments
+        )
+        yield from file_issues(file, source, kept(source), failures)
+    yield from record_format_issues(
+        FrozenOrderedDict(
+            (file, FrozenList(record_lines(source)))
+            for file, source in sources.items()
+        )
+    )
