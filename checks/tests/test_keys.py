@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
@@ -11,7 +12,7 @@ from checks import cli
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.base.values import Verdict
 from checks.plan import units
-from checks.plan.declaration import Command, Context, Unit
+from checks.plan.declaration import Command, Context, Sources, Unit
 from checks.plan.keys import Facts, Keys, keys
 from checks.plan.suites import Suites
 from checks.runtime import keying
@@ -377,4 +378,117 @@ def test_module_units_key_each_module_with_their_tools() -> None:
             "pkg/core.py",
             inputs.get("pkg/core.py", ""),
         )
+    }
+
+
+def sourced(inputs: str | None) -> Unit:
+    return Unit(
+        "api",
+        "commit",
+        "project",
+        TRUE,
+        tools=FrozenList(("NODE",)),
+        sources=Sources(
+            "linux sensitive",
+            bool,
+            bool,
+            lambda given: (
+                f"{inputs} {given.project}" if inputs is not None else None
+            ),
+        ),
+    )
+
+
+def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
+    found = labelled(
+        keys(
+            facts(generated="generated"),
+            context(PYTHON_FILES),
+            (sourced("candidate inputs"), unit("lint")),
+            NO_SUITES,
+        )
+    )
+    whole = units.fingerprint(files(PYTHON_FILES))
+    assert found == {
+        "api .": derived("python", "api", whole, "26.13.1", "generated"),
+        "api @sources": units.key(
+            units.Context(
+                "python",
+                "tree",
+                "uv 0.13.8",
+                FrozenOrderedDict({"api": "26.13.1"}),
+                "generated",
+            ),
+            "api",
+            units.SOURCE_CANDIDATE,
+            units.digest(("linux sensitive", "candidate inputs /work")),
+        ),
+        "lint .": derived("python", "lint", whole, "", "generated"),
+    }
+
+
+def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
+    None
+):
+    found = keys(facts(), context(PYTHON_FILES), (sourced(None),), NO_SUITES)
+    assert tuple(labelled(found)) == ("api .",)
+
+
+PACKAGES = FrozenOrderedDict({
+    "proto": "proto inputs",
+    "client": "client inputs",
+    "app": "app inputs",
+})
+PACKAGE_SUITES = """
+[[suite]]
+name = "wasm"
+command = ["tools/wasm.sh"]
+tools = ["NODE"]
+owns = ["web/**"]
+[[suite.when]]
+tier = "commit"
+packages = ["client"]
+
+[[suite]]
+name = "browser"
+command = ["tools/e2e.sh"]
+[[suite.when]]
+tier = "release"
+"""
+
+
+def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
+    loaded = load(PACKAGE_SUITES, "rust", FrozenList(PACKAGES), ("NODE",))
+    declared = (
+        Unit("lint", "commit", "packages", TRUE, tools=FrozenList(("NODE",))),
+        Unit(
+            "core", "commit", "packages", TRUE, packages=FrozenList(("proto",))
+        ),
+    )
+    given = replace(facts("rust"), packages=PACKAGES)
+    found = labelled(keys(given, context(PYTHON_FILES), declared, loaded))
+    plain = units.Context("rust", "tree", "uv 0.13.8")
+    linted = units.Context(
+        "rust", "tree", "uv 0.13.8", FrozenOrderedDict({"lint": "26.13.1"})
+    )
+    listed = files(PYTHON_FILES)
+    wasm, _ = loaded.entries
+    (trigger,) = wasm.triggers
+    assert found == {
+        **{
+            f"lint {name}": units.key(linted, "lint", name, inputs)
+            for name, inputs in PACKAGES.items()
+        },
+        "core proto": units.key(plain, "core", "proto", "proto inputs"),
+        "suite wasm": units.key(
+            plain,
+            "suite tools/wasm.sh",
+            "wasm",
+            units.digest((
+                units.suite_inputs(
+                    (trigger,), ("web/**",), listed, PACKAGES, ("NODE=26.13.1",)
+                ),
+                units.read_by_globs(listed, ()),
+            )),
+        ),
     }

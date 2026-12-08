@@ -146,3 +146,13 @@ def test_shell_files_hold_only_shell_functions() -> None:
         at("src/c.rs", 1, in_shell=False),
     )
     assert shell_files(items) == ("src/a.rs",)
+
+
+def test_a_passing_run_names_the_shell_share() -> None:
+    items = spread(1, 3)
+    assert manifest_run(items, load(None), "Cargo.toml").lines == (
+        "shell makes 2 of 8 decisions",
+    )
+    assert manifest_share_run(items, load(None), "Cargo.toml").lines == (
+        "shell makes 2 of 8 decisions",
+    )

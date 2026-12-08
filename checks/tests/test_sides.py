@@ -1,4 +1,4 @@
-from checks.base.sides import side_of
+from checks.base.sides import collected, side_of
 
 
 def test_files_under_tests_named_test_or_conftest_are_tests() -> None:
@@ -43,3 +43,10 @@ def test_rust_tests_rs_files_and_files_under_tests_are_tests() -> None:
 def test_a_file_that_is_not_python_has_no_side() -> None:
     for path in ("tests/data.json", "pyproject.toml", "src/a.spec.css"):
         assert side_of(path) is None, path
+
+
+def test_pytest_collects_only_modules_named_test() -> None:
+    assert collected("tests/test_a.py")
+    assert collected("pkg/test_core.py")
+    assert not collected("tests/helpers.py")
+    assert not collected("src/a.py")

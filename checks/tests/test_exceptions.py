@@ -298,3 +298,41 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
             ),
         ),
     )
+
+
+UNUSED_RULES = catalog("fake", (Rule("unused", "Every item is used."),))
+
+
+def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
+    exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
+    issues = validate(UNUSED_RULES, exceptions, ("src/a.py", "src/b.ts"), ())
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/*, unused)",
+            (
+                "names items, which only Python's unused checks and knip's"
+                " package.json checks read, and its path covers `src/b.ts`;"
+                " fix: narrow the path to Python files or one package.json, or"
+                " remove `names`"
+            ),
+        ),
+    )
+
+
+def test_an_entry_without_names_may_cover_several_manifests() -> None:
+    exceptions = load(entry("*/package.json", "unused"))
+    files = ("a/package.json", "b/package.json")
+    assert not validate(UNUSED_RULES, exceptions, files, ())
+
+
+def test_names_over_one_python_file_are_valid() -> None:
+    exceptions = load(entry("src/a.py", "unused") + 'names = ["f"]\n')
+    assert not validate(UNUSED_RULES, exceptions, ("src/a.py",), ())
+
+
+def test_paths_lists_the_paths_of_the_entries_for_a_rule() -> None:
+    exceptions = load(
+        entry("a_*", "flaky") + entry("src/b.rs", "api") + entry("c", "flaky")
+    )
+    assert exceptions.paths("flaky") == ("a_*", "c")
+    assert exceptions.paths("mode") == ()

@@ -9,6 +9,7 @@ from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.plan import units
 from checks.plan.declaration import Command, Unit
 from checks.plan.keys import Facts, keys
+from checks.plan.suites import Trigger
 from checks.plan.units import Context, digest, key, pins_of
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan import declaration
@@ -433,3 +434,74 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
     assert units.package_inputs(files, owners, edges, ()) != (
         units.package_inputs((library,), owners, edges, ())
     )
+
+
+SUITE_FILES = FrozenList((
+    File("tools/check.py", "100644 a"),
+    File("web/app.ts", "100644 b"),
+    File("src/lib.rs", "100644 c"),
+))
+SUITE_PACKAGES = FrozenOrderedDict({"app": "app inputs", "core": "core inputs"})
+SCOPED = (
+    Trigger("commit", paths=FrozenList(("tools/*.py",))),
+    Trigger("commit", packages=FrozenList(("app",))),
+)
+
+
+def suite_read(
+    files: Sequence[File] = SUITE_FILES,
+    packages: Mapping[str, str] = SUITE_PACKAGES,
+    triggers: Sequence[Trigger] = SCOPED,
+) -> str:
+    return units.suite_inputs(
+        triggers, ("web/**",), files, packages, ("NODE=26.13.1",)
+    )
+
+
+def changed_file(path: str) -> FrozenList[File]:
+    return FrozenList(
+        File(file.path, "100644 e") if file.path == path else file
+        for file in SUITE_FILES
+    )
+
+
+def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
+    always = (Trigger("commit"),)
+    assert suite_read(triggers=always) == digest((
+        units.fingerprint(SUITE_FILES),
+        "NODE=26.13.1",
+    ))
+    assert suite_read(changed_file("src/lib.rs"), triggers=always) != (
+        suite_read(triggers=always)
+    )
+
+
+def test_a_suite_reads_its_owned_and_trigger_paths_and_named_packages() -> None:
+    assert suite_read() == digest((
+        units.read_by_globs(SUITE_FILES, ("web/**", "tools/*.py")),
+        "app inputs",
+        "NODE=26.13.1",
+    ))
+    assert suite_read(changed_file("src/lib.rs")) == suite_read()
+    assert suite_read(changed_file("web/app.ts")) != suite_read()
+    assert suite_read(changed_file("tools/check.py")) != suite_read()
+    other_core = {**SUITE_PACKAGES, "core": "changed"}
+    assert suite_read(packages=other_core) == suite_read()
+    other_app = {**SUITE_PACKAGES, "app": "changed"}
+    assert suite_read(packages=other_app) != suite_read()
+
+
+def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
+    edges = FrozenOrderedDict({"a": FrozenList[str]()})
+    owners = FrozenOrderedDict({"a/lib.rs": "a"})
+
+    def inputs(blob: str, manifest: str = "m") -> FrozenOrderedDict[str, str]:
+        files = (
+            File("Cargo.toml", f"100644 {manifest}"),
+            File("web/app.ts", f"100644 {blob}"),
+            File("a/lib.rs", "100644 l"),
+        )
+        return units.package_inputs(files, owners, edges, ("web/app.ts",))
+
+    assert inputs("x") == inputs("y")
+    assert inputs("x") != inputs("x", manifest="n")

@@ -143,13 +143,18 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
 
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
     line = start
-    in_autolink = False
-    for token in inline.children or ():
+    children = inline.children or []
+    hidden = FrozenOrderedSet(
+        index + 1
+        for index, token in enumerate(children)
+        if token.type == "link_open" and token.markup == AUTOLINK
+    )
+    for index, token in enumerate(children):
         match token.type:
-            case "link_open" | "link_close" if token.markup == AUTOLINK:
-                in_autolink = token.type == "link_open"
+            case "text" if index in hidden:
+                yield line, "\x00"
             case "text":
-                yield line, "\x00" if in_autolink else token.content
+                yield line, token.content
             case "softbreak" | "hardbreak":
                 yield line, "\n"
                 line += 1

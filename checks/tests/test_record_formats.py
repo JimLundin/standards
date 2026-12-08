@@ -1,8 +1,12 @@
 import pytest
 from ordered.types import FrozenList
+from standards_python.rules.drift import PYTHON
+from standards_testkit.helpers import entry
 
 from checks.base.comments import parse
+from checks.rules.repository.policy import Policy
 from checks.rules.repository.record_formats import lines
+from tests.texts import policy_run as run
 
 
 @pytest.mark.parametrize(
@@ -186,3 +190,29 @@ def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
 ) -> None:
     found = FrozenList(lines(parse(file, text)))
     assert found == (FrozenList((text.count("\n"),)) if flagged else ())
+
+
+def test_policy_honors_path_scoped_format_exception() -> None:
+    source = "path.write_text(','.join(columns))\n"
+    outcome = run(
+        Policy(
+            PYTHON, "/standards", FrozenList(("external.py", "internal.py"))
+        ),
+        {
+            "exceptions.toml": entry(
+                "external.py",
+                "record-format",
+                "vendor requires delimited input",
+            ),
+            "external.py": source,
+            "internal.py": source,
+        },
+    )
+    assert outcome.status == 1
+    assert outcome.lines == (
+        (
+            "internal.py:1: [record-format] handwritten delimited file record;"
+            " fix: use a codec with a declared record type"
+        ),
+        "Found 1 issues",
+    )

@@ -1,11 +1,12 @@
 lazy from collections.abc import Mapping
 
 import pytest
+from markdown_it.token import Token
 lazy from ordered.types import FrozenList
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
-from checks.rules.docs.glossary import documents, run
+from checks.rules.docs.glossary import documents, markdown_parts, run
 lazy from checks.base.values import Outcome
 
 GLOSSARY = (
@@ -286,3 +287,26 @@ def test_svg_labels_are_whole_text_elements(
     svg: str, found: FrozenList[str]
 ) -> None:
     assert checked(COMMAND, inputs(svg=svg)).lines == found
+
+
+def test_only_the_text_an_autolink_opens_is_hidden() -> None:
+    def link(markup: str, text: str) -> FrozenList[Token]:
+        return FrozenList((
+            Token("link_open", "a", 1, markup=markup),
+            Token("text", "", 0, content=text),
+            Token("link_close", "a", -1, markup=markup),
+        ))
+
+    children = [
+        Token("text", "", 0, content="see "),
+        *link("autolink", "https://example.com"),
+        Token("text", "", 0, content=" or "),
+        *link("", "factory"),
+    ]
+    inline = Token("inline", "", 0, children=children)
+    assert tuple(markdown_parts(inline, 3)) == (
+        (3, "see "),
+        (3, "\x00"),
+        (3, " or "),
+        (3, "factory"),
+    )

@@ -93,7 +93,10 @@ dev = [
     { name = "mutmut", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "standards-python" },
+    { name = "standards-rust" },
     { name = "standards-testkit" },
+    { name = "standards-typescript" },
     { name = "types-pyyaml" },
     { name = "vulture" },
 ]
@@ -121,7 +124,10 @@ dev = [
     { name = "mutmut", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "standards-python", editable = "packages/python" },
+    { name = "standards-rust", editable = "packages/rust" },
     { name = "standards-testkit", editable = "packages/testkit" },
+    { name = "standards-typescript", editable = "packages/typescript" },
     { name = "types-pyyaml" },
     { name = "vulture" },
 ]

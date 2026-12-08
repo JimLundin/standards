@@ -13,6 +13,7 @@ from checks.plan.suites import (
     argv,
     line,
     nameable,
+    owned_by_suites,
 )
 
 PACKAGES = ("proto", "client", "app")
@@ -293,3 +294,38 @@ def test_a_command_is_keyed_as_the_line_a_shell_would_read() -> None:
 def test_packages_are_nameable_only_where_suites_name_them() -> None:
     assert nameable(("proto", "app"), named=True) == ("proto", "app")
     assert nameable(("proto", "app"), named=False) is None
+
+
+OWNING = """
+[[suite]]
+name = "browser"
+command = ["tools/e2e.sh"]
+owns = ["web/**", "crates/app/web/**"]
+[[suite.when]]
+tier = "step"
+
+[[suite]]
+name = "scrub"
+command = ["tools/scrub.py"]
+owns = ["fixtures/**"]
+[[suite.when]]
+tier = "commit"
+"""
+
+
+def test_the_suites_own_the_globs_each_declares() -> None:
+    loaded = load(OWNING, "python", None)
+    browser, scrub = loaded.entries
+    assert browser.owns == ("web/**", "crates/app/web/**")
+    assert scrub.owns == ("fixtures/**",)
+    assert owned_by_suites(loaded) == (
+        "web/**",
+        "crates/app/web/**",
+        "fixtures/**",
+    )
+
+
+def test_suites_with_problems_own_nothing() -> None:
+    loaded = load_suites(f"{OWNING}[other]\n", "python", None, ())
+    assert loaded.problems
+    assert owned_by_suites(loaded) == ()

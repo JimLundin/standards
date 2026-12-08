@@ -8,6 +8,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.values import (
     Outcome,
     absolute,
+    listing,
     matches,
     normalized,
     posix,
@@ -134,3 +135,7 @@ def test_reach_follows_edges_and_stops_at_names_without_any() -> None:
     reached = reach(FrozenOrderedSet(("a",)), edges)
     assert reached == FrozenOrderedSet(("a", "b", "c"))
     assert reach(FrozenOrderedSet(("z",)), edges) == FrozenOrderedSet(("z",))
+
+
+def test_a_listing_keeps_the_lines_that_hold_text() -> None:
+    assert listing(("a", "", "b")) == Outcome(FrozenList(("a", "b")))

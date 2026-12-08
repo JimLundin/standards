@@ -1007,7 +1007,7 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
         Verdict(
             "skipped",
             f"{TSGOLINT} not installed",
-            f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
+            f"reinstall checks with uv sync --project {context.standards}/checks",
         ),
     )
     scope = compiler_scope(oxlint)
