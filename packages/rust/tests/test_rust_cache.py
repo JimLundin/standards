@@ -2,9 +2,9 @@ import sys
 lazy from pathlib import Path
 
 import pytest
+from checks.base.values import Outcome
 from checks.cli import commanded_by
 from checks.runtime.git import git as run_git
-from checks.runtime.told import Told
 from ordered.types import FrozenList
 
 from standards_rust.gates import rust_cache as mtimes
@@ -67,7 +67,7 @@ def head(project: Path) -> str:
     return git(project, "rev-parse", "HEAD").strip()
 
 
-def restored(project: Path) -> Told:
+def restored(project: Path) -> Outcome:
     return mtimes.restore(str(project), "target")
 
 
@@ -133,7 +133,7 @@ def test_a_changed_build_config_falls_back_to_a_full_build(
     write(project, path, "changed\n")
     _ = commit(project, "second")
     outcome = restored(project)
-    assert outcome == Told(
+    assert outcome == Outcome(
         FrozenList((f"mtimes: full build: {path} changed since {first}",))
     )
     assert mtime(project, "core/src/lib.rs") > target_cache.SETTLED
@@ -180,7 +180,7 @@ def test_record_writes_the_head_commit(project: Path) -> None:
     (project / "target").mkdir()
     outcome = mtimes.record(str(project), "target")
     stamp = project / "target" / target_cache.BUILT_FROM
-    assert outcome == Told(
+    assert outcome == Outcome(
         FrozenList((f"mtimes: target built from {head(project)}",))
     )
     assert stamp.read_text(encoding="utf-8") == f"{head(project)}\n"
@@ -269,7 +269,7 @@ def test_the_key_hashes_the_toolchain_files_and_the_lock(crate: Path) -> None:
     write(crate, "rust-toolchain.toml", "[toolchain]\n")
     write(crate, "rust-toolchain", "nightly\n")
     write(crate, "Cargo.lock", "lock\n")
-    assert mtimes.keyed(str(crate), "p-Linux") == Told(
+    assert mtimes.keyed(str(crate), "p-Linux") == Outcome(
         FrozenList((
             "family=p-Linux-8722c08bb3ba0dde-",
             "key=p-Linux-8722c08bb3ba0dde-d8c9f2728aa278eb",

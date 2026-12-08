@@ -6,11 +6,11 @@ from pathlib import Path
 lazy from collections.abc import Sequence
 
 from checks.base.schema import valid
+from checks.base.values import Outcome
 from checks.runtime.decoder import decode_json
 from checks.runtime.git import changed_since, git, listed, resolved, root_of
-from checks.runtime.keying import Subcommand, Write
+from checks.runtime.package import Subcommand, Write
 from checks.runtime.process import run
-from checks.runtime.told import Told
 from ordered.types import FrozenList
 
 from standards_rust.rules.target_cache import (
@@ -102,22 +102,22 @@ def redated(reuse: Reuse) -> None:
         raise FullBuildError(message) from error
 
 
-def restore(directory: str, target: str) -> Told:
+def restore(directory: str, target: str) -> Outcome:
     try:
         reuse = planned(directory, target)
         redated(reuse)
     except FullBuildError as stop:
-        return Told(full_build(stop.reason))
-    return Told(reused(target, reuse.commit, reuse.changed))
+        return Outcome(full_build(stop.reason))
+    return Outcome(reused(target, reuse.commit, reuse.changed))
 
 
-def record(directory: str, target: str) -> Told:
+def record(directory: str, target: str) -> Outcome:
     folder = Path(directory, target)
     commit = resolved(directory, "HEAD")
     if not folder.is_dir() or commit is None:
-        return Told(FrozenList((unrecorded(target),)), 1)
+        return Outcome(FrozenList((unrecorded(target),)), 1)
     _ = (folder / BUILT_FROM).write_text(f"{commit}\n", encoding="utf-8")
-    return Told(FrozenList((recorded(target, commit),)))
+    return Outcome(FrozenList((recorded(target, commit),)))
 
 
 def contents(directory: str, name: str) -> bytes:
@@ -133,14 +133,14 @@ def compiler(directory: str) -> str:
     return compiler_version(done.returncode, done.stdout, done.stderr)
 
 
-def keyed(directory: str, prefix: str) -> Told:
+def keyed(directory: str, prefix: str) -> Outcome:
     try:
         version = compiler(directory)
     except NoCompilerError as stop:
-        return Told(FrozenList((no_compiler(stop.reason),)), 1)
+        return Outcome(FrozenList((no_compiler(stop.reason),)), 1)
     files = FrozenList(contents(directory, name) for name in TOOLCHAIN_FILES)
     lock = digest(contents(directory, LOCK))
-    return Told(cache_keys(prefix, toolchain_digest(version, files), lock))
+    return Outcome(cache_keys(prefix, toolchain_digest(version, files), lock))
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +154,7 @@ class Keying:
     prefix: str
 
 
-def told(write: Write, done: Told) -> int:
+def told(write: Write, done: Outcome) -> int:
     _ = write("".join(f"{line}\n" for line in done.lines))
     return done.status
 

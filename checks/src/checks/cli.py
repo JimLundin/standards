@@ -39,10 +39,9 @@ from checks.plan.tools import due
 from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.runtime import notes, process
-from checks.runtime.caches import delete_stale
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import changes, repository, resolved
-from checks.runtime.keying import Package, Run, Subcommand
+from checks.runtime.package import Package, Run, Subcommand
 from checks.runtime.pins import (
     RUNTIME,
     interpreter,
@@ -53,6 +52,7 @@ from checks.runtime.pins import (
 )
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
+from checks.runtime.stale_caches import delete_stale
 from checks.runtime.stream import answer
 lazy from checks.plan.arguments import Arguments
 lazy from checks.plan.parts import Part, Parts

@@ -1,6 +1,6 @@
 lazy from collections.abc import Mapping, Sequence
 
-from checks.rules.repository.rust_shell import (
+from checks.rules.repository.shell import (
     Failure,
     Function,
     Role,

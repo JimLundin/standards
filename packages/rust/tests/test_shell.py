@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.schema import InvalidInputError
-from checks.rules.repository.rust_shell import Failure, Function, Role
+from checks.rules.repository.shell import Failure, Function, Role
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import decode_json, entry, load

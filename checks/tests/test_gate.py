@@ -25,7 +25,7 @@ from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git, resolved
-from checks.runtime.keying import Subcommand
+from checks.runtime.package import Subcommand
 from checks.runtime.pins import (
     RUNTIME,
     decode_pins,
@@ -40,7 +40,7 @@ from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
-lazy from checks.runtime.keying import Write
+lazy from checks.runtime.package import Write
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 

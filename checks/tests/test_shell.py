@@ -8,7 +8,7 @@ from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import decode_json, entry, load
 
 from checks.base.values import Finding as Reported
-from checks.rules.repository.rust_shell import (
+from checks.rules.repository.shell import (
     Failure,
     Function,
     Role,

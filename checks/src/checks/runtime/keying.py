@@ -1,6 +1,5 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -11,41 +10,11 @@ from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import subtree, worktree
-lazy from checks.plan.declaration import Gate, Planning, Shell, Unit
-lazy from checks.plan.selection import Selection
-
-type Write = Callable[[str], object]
+lazy from checks.plan.declaration import Unit
+lazy from checks.runtime.package import Run
 
 CORE = "checks"
 PACKAGES = "packages"
-
-
-@dataclass(frozen=True, slots=True)
-class Subcommand:
-    name: str
-    summary: str
-    run: Callable[[Sequence[str], Write, Write], int]
-
-
-@dataclass(frozen=True, slots=True)
-class Package:
-    language: str
-    plan: Planning
-    runtime: Shell
-    gate: Gate
-    suite_packages: bool = False
-    commands: FrozenList[Subcommand] = field(default_factory=FrozenList)
-
-
-@dataclass(frozen=True, slots=True)
-class Run:
-    package: Package
-    selection: Selection
-    project: str
-    home: str
-    pins: FrozenOrderedDict[str, str]
-    logs: str
-    duplication_base: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

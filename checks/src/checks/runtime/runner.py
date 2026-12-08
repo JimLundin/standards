@@ -47,8 +47,9 @@ lazy from checks.plan.results import Kind, Status
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
-lazy from checks.runtime.keying import Declared, Keyed, Run
+lazy from checks.runtime.keying import Declared, Keyed
 lazy from checks.runtime.notes import Failure
+lazy from checks.runtime.package import Run
 
 type Keys = FrozenOrderedDict[tuple[str, str], str]
 type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]

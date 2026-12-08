@@ -53,13 +53,13 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.repository.rust_shell import exclusions
+from checks.rules.repository.shell import exclusions
 from checks.rules.repository.tool_config import nextest_config
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
-from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
+from checks.runtime.package import Package
 from checks.runtime.process import (
     appended,
     captured,

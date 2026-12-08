@@ -10,7 +10,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Outcome
-lazy from checks.rules.repository import rust_shell
+lazy from checks.rules.repository import shell
 lazy from checks.rules.repository.policy import Policy
 
 from standards_rust.gates import rust as rust_gate
@@ -80,7 +80,7 @@ def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
 
 def shell_measured(
     line: str, roots: Mapping[str, bool], root: str
-) -> rust_shell.Function | rust_shell.Failure:
+) -> shell.Function | shell.Failure:
     return cargo_shell.measured(
         valid(decode_json(line, cargo_shell.DecisionRecord)), roots, root
     )
@@ -88,7 +88,7 @@ def shell_measured(
 
 def shell_records(
     lines: Sequence[str], found: CargoMetadata
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
+) -> FrozenList[shell.Function | shell.Failure]:
     text = "\n".join(lines)
     return cargo_shell.records(text, found, decisions_known(text))
 

@@ -6,7 +6,7 @@ from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
-lazy from checks.rules.repository import rust_shell
+lazy from checks.rules.repository import shell
 lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
@@ -56,7 +56,7 @@ def slop_run(
 
 def python_records(
     text: str | None, sources: Mapping[str, str]
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
+) -> FrozenList[shell.Function | shell.Failure]:
     return python_shell.records(pyproject(text), sources)
 
 

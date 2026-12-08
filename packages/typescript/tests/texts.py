@@ -8,7 +8,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Finding, Outcome
-lazy from checks.rules.repository import rust_shell
+lazy from checks.rules.repository import shell
 
 from standards_typescript.gates import typescript as typescript_gate
 from standards_typescript.rules import knip as knip_rule
@@ -128,9 +128,7 @@ def records(text: str) -> FrozenList[Record]:
     return typescript_measure.records(text, measures_known(text))
 
 
-def typescript_records(
-    text: str,
-) -> FrozenList[rust_shell.Function | rust_shell.Failure]:
+def typescript_records(text: str) -> FrozenList[shell.Function | shell.Failure]:
     return typescript_shell.typescript_records(text, measures_known(text))
 
 

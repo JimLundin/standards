@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal
 lazy from collections.abc import Callable, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -8,7 +8,6 @@ lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
 lazy from checks.plan.results import Tier
-lazy from checks.plan.tools import Tool
 
 type Scope = Literal["project", "packages", "modules"]
 type Fingerprint = Callable[[Context], str | None]
@@ -59,23 +58,3 @@ class Unit:
     sources: Sources | None = None
     reached: Reach | None = None
     package_inputs: PackageInputs | None = None
-
-
-class Planning(Protocol):
-    def tools(self, standards: str, /) -> FrozenList[Tool]: ...
-
-
-class Shell(Protocol):
-    def toolchain(self, context: Context, /) -> str: ...
-
-    def packages(self, context: Context, /) -> FrozenOrderedDict[str, str]: ...
-
-    def generated(self, context: Context, /) -> str | None: ...
-
-    def unready(
-        self, standards: str, pins: Mapping[str, str], /
-    ) -> str | None: ...
-
-
-class Gate(Protocol):
-    def units(self, context: Context, /) -> FrozenList[Unit]: ...
