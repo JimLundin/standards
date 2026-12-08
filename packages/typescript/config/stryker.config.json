@@ -4,7 +4,6 @@
   "coverageAnalysis": "perTest",
   "mutate": ["**/src/**/*.ts", "!**/src/**/*.test.ts"],
   "tsconfigFile": "",
-  "incremental": true,
   "thresholds": {
     "high": 100,
     "low": 100,

@@ -4,7 +4,6 @@
   "coverageAnalysis": "perTest",
   "mutate": ["rules/**/*.ts"],
   "tsconfigFile": "",
-  "incremental": true,
   "inPlace": true,
   "disableTypeChecks": false,
   "thresholds": {

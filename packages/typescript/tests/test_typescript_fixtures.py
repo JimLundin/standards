@@ -1480,26 +1480,19 @@ def mutated(project: Path, fixtures: Fixtures) -> FrozenOrderedDict[str, str]:
     )
 
 
-def test_release_mutates_only_the_edited_package_and_its_dependents(
-    fixtures: Fixtures,
-) -> None:
-    ui = "packages/ui/package.json"
-    core = '"@fixture/core": "*",'
-    manifest = (FIXTURES / COMPLIANT / ui).read_text()
-    assert core in manifest
-    used = manifest.replace(core, f'{core} "@fixture/shell": "*",')
-    project = fixtures.project(COMPLIANT, {ui: used})
-    packages = ("packages/core", "packages/shell", "packages/ui")
-    assert mutated(project, fixtures) == dict.fromkeys(packages, "passed")
-    edited = project / "packages/shell/src/greeting.ts"
+def test_release_mutates_only_the_edited_script(fixtures: Fixtures) -> None:
+    project = fixtures.project(COMPLIANT, {})
+    first = mutated(project, fixtures)
+    assert first
+    assert all(status == "passed" for status in first.values())
+    path = "packages/shell/src/greeting.ts"
+    edited = project / path
     _ = edited.write_text(edited.read_text() + "\n", newline="\n")
     _ = git(project, "commit", "-q", "-am", "edit the shell")
     assert mutated(project, fixtures) == {
-        "packages/core": "recorded",
-        "packages/shell": "passed",
-        "packages/ui": "passed",
+        **dict.fromkeys(first, "recorded"),
+        path: "passed",
     }
-    assert (project / "reports/stryker-incremental-packages-ui.json").is_file()
 
 
 @pytest.mark.parametrize(

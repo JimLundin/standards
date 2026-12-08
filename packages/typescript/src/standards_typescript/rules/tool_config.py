@@ -25,7 +25,6 @@ from standards_typescript.rules.typescript_measure import (
     records,
     wanted,
 )
-from standards_typescript.rules.typescript_mutation import INCREMENTAL
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
 
@@ -242,7 +241,6 @@ def stryker_report(report: str) -> str:
     return ", " + ", ".join((
         f'reporters: [...new Set([...({reporters}), "json"])]',
         f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
-        f"incrementalFile: {json.dumps(INCREMENTAL)}",
     ))
 
 
@@ -252,7 +250,6 @@ def stryker_audit(report: str) -> str:
         'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
         "thresholds: { ...config?.thresholds, break: null }",
         f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
-        "incremental: false",
     ))
 
 

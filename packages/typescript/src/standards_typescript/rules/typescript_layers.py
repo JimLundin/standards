@@ -5,7 +5,7 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, TypedDict
 
-from checks.base.comments import node_text, typescript_syntax
+from checks.base.comments import SyntaxNode, node_text, typescript_syntax
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
@@ -450,16 +450,22 @@ def local_paths(
     return FrozenList({"name": name, "message": message} for name in names)
 
 
-def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
-    if source is None or "./" not in source:
-        return FrozenList()
-    syntax = typescript_syntax(file, source)
+def specifiers(syntax: SyntaxNode) -> FrozenList[str]:
     return FrozenList(
-        name
+        node_text(specifier)[1:-1]
         for node in syntax.named_children
         if node.type in {"import_statement", "export_statement"}
         and (specifier := node.child_by_field_name("source")) is not None
-        and (name := node_text(specifier)[1:-1]).startswith(("./", "../"))
+    )
+
+
+def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
+    if source is None or "./" not in source:
+        return FrozenList()
+    return FrozenList(
+        name
+        for name in specifiers(typescript_syntax(file, source))
+        if name.startswith(("./", "../"))
     )
 
 

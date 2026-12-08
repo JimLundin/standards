@@ -171,9 +171,7 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
             " related: false } } : {}),"
             " reporters: [...new Set([...(config?.reporters ??"
             ' schema.properties.reporters.default), "json"])],'
-            ' jsonReporter: { fileName: "logs/stryker.json" },'
-            ' incrementalFile: "node_modules/.cache/standards/'
-            'stryker-incremental.json" }\n'
+            ' jsonReporter: { fileName: "logs/stryker.json" } }\n'
             "  : config;\n"
         )
     }
@@ -208,8 +206,7 @@ def test_stryker_audit_keeps_excepted_files_and_drops_the_break_threshold() -> (
             " appendPlugins: [...(config?.appendPlugins ?? []),"
             ' "./node_modules/.cache/standards/stryker-scope.config.mjs"],'
             " thresholds: { ...config?.thresholds, break: null },"
-            ' jsonReporter: { fileName: "logs/audit.json" },'
-            " incremental: false }\n"
+            ' jsonReporter: { fileName: "logs/audit.json" } }\n'
             "  : config;\n"
         )
     }
