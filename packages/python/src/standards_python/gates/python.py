@@ -32,7 +32,6 @@ from checks.gates.shared import (
     volume,
 )
 from checks.gates.shared import files as indexed
-from checks.gates.shared import slop as slop_unit
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
@@ -933,7 +932,11 @@ def toolchain(context: Context) -> str:
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        *repository_units(context, partial(policed, STANDARD_POLICY, KINDS)),
+        *repository_units(
+            context,
+            partial(policed, STANDARD_POLICY, KINDS),
+            partial(scanned, found.files),
+        ),
         Unit(
             "format",
             "commit",
@@ -951,7 +954,6 @@ def units(context: Context) -> FrozenList[Unit]:
         types(context, found.files),
         *tests(context),
         *(rule_unit(check, row, found) for check, row in RULES.items()),
-        slop_unit(partial(scanned, found.files)),
         *unused_units(found),
         *imports(context),
         *mutation(context, found.sources),

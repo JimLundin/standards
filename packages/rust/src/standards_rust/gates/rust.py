@@ -28,8 +28,8 @@ from checks.gates.shared import (
     remeasured,
     repository_units,
     ruled,
+    scanned,
     sha256,
-    slop_scan,
     stopping,
     texts,
     unchanged,
@@ -1308,7 +1308,11 @@ def rule_unit(check: str, row: Rule[MeasuredJudge]) -> Unit:
 
 def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
-        *repository_units(context, partial(policed, STANDARD_POLICY, KINDS)),
+        *repository_units(
+            context,
+            partial(policed, STANDARD_POLICY, KINDS),
+            partial(scanned, slop_scans),
+        ),
         Unit(
             "format",
             "commit",
@@ -1319,7 +1323,6 @@ def units(context: Context) -> FrozenList[Unit]:
         Unit("lint", "commit", "packages", linted),
         *libraries_units(layers(context)),
         *starmap(rule_unit, RULES.items()),
-        slop_scan(slop_scans),
         *tests(context),
         *releases(context),
     ))

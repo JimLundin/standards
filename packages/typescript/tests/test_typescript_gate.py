@@ -87,6 +87,7 @@ esac
 """
 ORDER = (
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -94,7 +95,6 @@ ORDER = (
     "parts",
     "format",
     "lint",
-    "slop",
     "types",
     "unused",
     "unused-tests",

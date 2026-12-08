@@ -98,6 +98,7 @@ printf '%s\\n' "$*" >>"$SCCACHE_CALLS"
 NO_STD = "#![no_std]\n"
 ORDER = (
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -109,7 +110,6 @@ ORDER = (
     "api",
     "shell",
     "shell-share",
-    "slop",
     "test",
     "test-release",
     "doctest",
@@ -278,8 +278,8 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert tuple(found.check for found in declared) == ORDER
     scopes = {found.check: found.scope for found in declared}
     assert scopes == {
-        **dict.fromkeys(ORDER[:7], "project"),
-        **dict.fromkeys(ORDER[7:11], "packages"),
+        **dict.fromkeys(ORDER[:8], "project"),
+        **dict.fromkeys(ORDER[8:12], "packages"),
         "shell-share": "project",
         "slop": "project",
         "test": "packages",
@@ -294,9 +294,9 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert unit(given, "shell").packages == ()
     assert all(found.tier == "commit" for found in declared[:13])
     assert not any(
-        found.tools for found in declared if found.check in ORDER[6:10]
+        found.tools for found in declared if found.check in ORDER[7:11]
     )
-    for check in ORDER[10:12]:
+    for check in ORDER[11:13]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
     assert unit(given, "slop").tools == ("AST_GREP",)

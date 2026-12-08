@@ -64,25 +64,33 @@ def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
 def repository_unit(check: str, given: Context) -> Unit:
     return next(
         unit
-        for unit in repository_units(given, unpoliced)
+        for unit in repository_units(given, unpoliced, unscanned)
         if unit.check == check
     )
+
+
+def unscanned(_: Context, _selected: FrozenList[str]) -> Verdict:
+    return Verdict("passed")
 
 
 def test_the_core_lists_the_repository_units_after_the_policy(
     tmp_path: Path,
 ) -> None:
-    declared = repository_units(context(tmp_path), unpoliced)
+    declared = repository_units(context(tmp_path), unpoliced, unscanned)
     assert tuple(unit.check for unit in declared) == (
         "exceptions",
+        "slop",
         "workflows",
         "doc-links",
         "glossary",
         "mode",
         "parts",
     )
-    first, *_ = declared
+    first, scan, *_ = declared
     assert first == Unit("exceptions", "commit", "project", unpoliced)
+    assert scan == Unit(
+        "slop", "commit", "project", unscanned, tools=FrozenList(("AST_GREP",))
+    )
     assert all(unit.tier == "commit" for unit in declared)
     assert all(unit.scope == "project" for unit in declared)
 

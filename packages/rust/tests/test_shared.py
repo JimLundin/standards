@@ -4,7 +4,7 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.values import Verdict
-from checks.gates.shared import policed, repository_units
+from checks.gates.shared import policed, repository_units, scanned
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import context, log
 from standards_testkit.verdicts import ran
@@ -30,7 +30,9 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def exceptions(given: Context) -> Unit:
     policy = partial(policed, rust_gate.STANDARD_POLICY, KINDS)
-    first, *_ = repository_units(given, policy)
+    first, *_ = repository_units(
+        given, policy, partial(scanned, rust_gate.slop_scans)
+    )
     return first
 
 

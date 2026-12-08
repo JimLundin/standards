@@ -43,7 +43,7 @@ from checks.gates.shared import (
     remeasured,
     repository_units,
     ruled,
-    slop_scan,
+    scanned,
     stopping,
     texts,
     told,
@@ -1792,10 +1792,9 @@ def generated_inputs(context: Context) -> str | None:
 def units(context: Context) -> FrozenList[Unit]:
     candidate = sources(context)
     return FrozenList((
-        *repository_units(context, excepted),
+        *repository_units(context, excepted, partial(scanned, slop_scans)),
         format_unit(context),
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
-        slop_scan(slop_scans),
         *types(context),
         *unused_units(context),
         *(rule_unit(check, row, candidate) for check, row in RULES.items()),

@@ -668,14 +668,6 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
     )
 
 
-def slop(run: Step) -> Unit:
-    return Unit(SLOP, "commit", "project", run, tools=FrozenList(("AST_GREP",)))
-
-
-def slop_scan(scans: Scans) -> Unit:
-    return slop(partial(scanned, scans))
-
-
 def remeasured(
     context: Context,
     records: Path,
@@ -699,7 +691,9 @@ def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
     return captured(argv, context.project, output, log_of(context, check))
 
 
-def repository_units(context: Context, policy: Step) -> FrozenList[Unit]:
+def repository_units(
+    context: Context, policy: Step, scan: Step
+) -> FrozenList[Unit]:
     worktree_checks = FrozenOrderedDict[
         str, tuple[Step, Fingerprint, tuple[str, ...]]
     ]({
@@ -710,6 +704,7 @@ def repository_units(context: Context, policy: Step) -> FrozenList[Unit]:
     })
     return FrozenList((
         Unit("exceptions", "commit", "project", policy),
+        Unit(SLOP, "commit", "project", scan, tools=FrozenList(("AST_GREP",))),
         workflow(context),
         *(
             Unit(

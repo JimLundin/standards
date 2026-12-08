@@ -85,6 +85,7 @@ FAILED = Verdict(
 )
 STATIC = (
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -100,7 +101,6 @@ STATIC = (
     "shell",
     "shell-share",
     "structure",
-    "slop",
     "unused",
     "unused-tests",
     "imports",

@@ -29,7 +29,9 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def exceptions(given: Context) -> Unit:
     policy = partial(policed, python_gate.STANDARD_POLICY, KINDS)
-    first, *_ = repository_units(given, policy)
+    first, *_ = repository_units(
+        given, policy, partial(python_gate.scanned, ())
+    )
     return first
 
 
