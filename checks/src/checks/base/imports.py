@@ -1,0 +1,144 @@
+import ast
+from dataclasses import dataclass
+from functools import cache
+from pathlib import PurePosixPath
+lazy from collections.abc import Iterator, Mapping, Sequence
+
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from checks.base.sides import language_of
+from checks.base.values import posix
+
+DYNAMIC = FrozenOrderedSet(("importlib", "runpy", "subprocess"))
+DUNDER_IMPORT = "__import__"
+MODULE_FLAG = "-m"
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    module: str
+    package: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Module:
+    path: str
+    origin: Source
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Parsed:
+    names: FrozenList[str]
+    dynamic: bool
+
+
+def importable(path: str) -> bool:
+    return language_of(path) == "python"
+
+
+def source(path: str) -> Source:
+    file = PurePosixPath(posix(path)).with_suffix("")
+    package = file.name == "__init__"
+    parts = (file.parent if package else file).parts
+    match parts:
+        case ("src", *inside):
+            module = ".".join(inside)
+        case _:
+            module = ".".join(parts)
+    return Source(module, package=package)
+
+
+def resolve(node: ast.ImportFrom, origin: Source) -> str:
+    if node.level == 0:
+        return str(node.module)
+    enclosing, _, _ = origin.module.rpartition(".")
+    base = origin.module if origin.package else enclosing
+    for _ in range(node.level - 1):
+        base, _, _ = base.rpartition(".")
+    return ".".join(part for part in (base, node.module) if part)
+
+
+def imported(
+    tree: ast.Module, origin: Source
+) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (
+                (node, alias.name, FrozenList()) for alias in node.names
+            )
+        elif isinstance(node, ast.ImportFrom):
+            module = resolve(node, origin)
+            members = FrozenList(
+                f"{module}.{alias.name}" for alias in node.names
+            )
+            yield node, module, members
+
+
+def enclosing(name: str) -> Iterator[str]:
+    parts = name.split(".")
+    yield from (".".join(parts[:end]) for end in range(len(parts), 0, -1))
+
+
+def named(tree: ast.Module, origin: Source) -> Iterator[str]:
+    for _, module, members in imported(tree, origin):
+        yield from enclosing(module)
+        yield from members
+
+
+def launches(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == DUNDER_IMPORT) or (
+        isinstance(node, ast.Constant) and node.value == MODULE_FLAG
+    )
+
+
+def dynamic(tree: ast.Module, origin: Source) -> bool:
+    return any(
+        top in DYNAMIC
+        for _, module, _ in imported(tree, origin)
+        for top, _, _ in (module.partition("."),)
+    ) or any(launches(node) for node in ast.walk(tree))
+
+
+@cache
+def parsed(module: Module) -> Parsed | None:
+    try:
+        tree = ast.parse(module.text)
+    except SyntaxError:
+        return None
+    return Parsed(
+        FrozenList(FrozenOrderedSet(named(tree, module.origin))),
+        dynamic(tree, module.origin),
+    )
+
+
+def paths_of(modules: Sequence[Module]) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (module.origin.module, module.path) for module in reversed(modules)
+    )
+
+
+def edges_of(
+    modules: Sequence[Module], found: Mapping[str, Parsed | None]
+) -> FrozenOrderedDict[str, FrozenList[str]]:
+    paths = paths_of(modules)
+    return FrozenOrderedDict(
+        (
+            path,
+            FrozenList(
+                target
+                for name in parsing.names
+                if (target := paths.get(name)) is not None
+            ),
+        )
+        for path, parsing in found.items()
+        if parsing is not None
+    )
+
+
+def parsings(
+    modules: Sequence[Module],
+) -> FrozenOrderedDict[str, Parsed | None]:
+    return FrozenOrderedDict(
+        (module.path, parsed(module)) for module in modules
+    )

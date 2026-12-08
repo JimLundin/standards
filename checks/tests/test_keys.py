@@ -1,9 +1,10 @@
 import re
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import (
@@ -20,10 +21,11 @@ from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 
 from checks import cli
+from checks.base.imports import Module, Source, source
 from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, keys
+from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 
 PYTHON_FILES = FrozenOrderedDict({
@@ -415,3 +417,121 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             )),
         ),
     }
+
+
+SHARED = "checks/src/checks/base/shared.py"
+APART = "checks/src/checks/base/apart.py"
+RULE = "packages/python/src/standards_python/rules/rule.py"
+RUNNER = "checks/src/checks/runtime/runner.py"
+TEST = "tests/test_core.py"
+IMPORTS_SHARED = "from checks.base import shared\n"
+OWN_SUITE = load(READING_SUITES, "python", None)
+
+
+def ruled(_: Context) -> str | None:
+    return "inputs"
+
+
+def coded(
+    blobs: Mapping[str, str], test: str = IMPORTS_SHARED
+) -> FrozenOrderedDict[str, str]:
+    standards = FrozenOrderedDict({
+        Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
+        Module(RULE, Source(ruled.__module__), IMPORTS_SHARED): "u",
+        Module(SHARED, source("src/checks/base/shared.py"), ""): "s",
+        Module(APART, source("src/checks/base/apart.py"), ""): "a",
+    })
+    code = units.code(
+        FrozenOrderedDict(
+            (module, blobs.get(module.path, blob))
+            for module, blob in standards.items()
+        ),
+        FrozenList((Module(TEST, source(TEST), test),)),
+        FrozenOrderedSet((TEST,)),
+        ("checks.runtime.runner",),
+    )
+    rule = Unit("rule", "commit", "project", TRUE, inputs=ruled)
+    found = keys(
+        replace(facts(), code=code), context(PYTHON_FILES), (rule,), OWN_SUITE
+    )
+    return labelled(found)
+
+
+def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
+    before = coded({})
+    everything = ("rule .", "suite cases", "suite own")
+    assert coded({APART: "edited"}) == before
+    assert changed_keys(before, coded({SHARED: "edited"})) == everything
+    assert changed_keys(before, coded({RULE: "edited"})) == ("rule .",)
+    assert changed_keys(before, coded({RUNNER: "edited"})) == everything
+
+
+def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
+    launching = "import subprocess\n"
+    assert changed_keys(
+        coded({}, launching), coded({APART: "edited"}, launching)
+    ) == ("rule .", "suite cases", "suite own")
+
+
+def stepped(_: Context, _names: FrozenList[str]) -> Verdict:
+    return Verdict("passed")
+
+
+def probed(_: Context) -> bool:
+    return True
+
+
+def packaged(_: Context) -> Mapping[str, str] | None:
+    return None
+
+
+def reaching(_: Context) -> Mapping[str, FrozenList[str]] | None:
+    return None
+
+
+def test_a_callable_s_modules_are_those_of_the_function_it_wraps() -> None:
+    assert list(modules_of(ruled)) == [__name__]
+    assert list(modules_of(partial(ruled))) == [__name__]
+    assert list(modules_of(partial(partial(ruled)))) == [__name__]
+    assert list(modules_of(Verdict)) == ["checks.base.values"]
+
+
+def adapted(*given: object, **named: object) -> object:
+    return (given, named)
+
+
+def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
+    judge = partial(adapted, "check", Verdict, FrozenList(("a",)))
+    assert list(modules_of(judge)) == [__name__, "checks.base.values"]
+    given = partial(adapted, judge=partial(re.escape, "x"))
+    assert list(modules_of(given)) == [__name__, "re"]
+
+
+def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
+    sources = Sources("host", probed, partial(probed), partial(ruled))
+    full = Unit(
+        "rule",
+        "commit",
+        "project",
+        stepped,
+        version=partial(ruled),
+        inputs=ruled,
+        reached=reaching,
+        package_inputs=packaged,
+        sources=sources,
+    )
+    assert list(callables(full)) == [
+        stepped,
+        full.version,
+        ruled,
+        reaching,
+        packaged,
+        probed,
+        sources.proven,
+        sources.inputs,
+    ]
+    assert list(callables(Unit("rule", "commit", "project", TRUE))) == []
+    verdict = Unit(
+        "rule", "commit", "project", Verdict("skipped"), inputs=ruled
+    )
+    assert list(callables(verdict)) == [ruled]

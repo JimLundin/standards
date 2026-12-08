@@ -9,6 +9,7 @@ from pathlib import Path
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
+from checks.base.imports import Module, source
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
@@ -96,8 +97,7 @@ from standards_python.rules.python_commands import (
     import_linter,
     release_arguments,
 )
-from standards_python.rules.python_source import source
-from standards_python.rules.reach import Located, Module, located, reached
+from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
     RuffRun,

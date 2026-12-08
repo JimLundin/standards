@@ -1,7 +1,6 @@
 import ast
 from dataclasses import dataclass, replace
 from itertools import starmap
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from checks.base.exceptions import (
@@ -14,7 +13,7 @@ from checks.base.exceptions import (
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, matches, posix, summarized
+from checks.base.values import Outcome, matches, summarized
 from ordered.types import FrozenList
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -41,12 +40,6 @@ class Finding:
 
     def key(self) -> ExceptionKey:
         return python_finding_key(self.code, self.scope)
-
-
-@dataclass(frozen=True, slots=True)
-class Source:
-    module: str
-    package: bool = False
 
 
 def code_of(finding: Finding) -> str:
@@ -173,25 +166,3 @@ def name_of(node: ast.AST) -> str | None:
             return name
         case _:
             return name_of(node.func) if isinstance(node, ast.Call) else None
-
-
-def source(path: str) -> Source:
-    file = PurePosixPath(posix(path)).with_suffix("")
-    package = file.name == "__init__"
-    parts = (file.parent if package else file).parts
-    match parts:
-        case ("src", *inside):
-            module = ".".join(inside)
-        case _:
-            module = ".".join(parts)
-    return Source(module, package=package)
-
-
-def resolve(node: ast.ImportFrom, origin: Source) -> str:
-    if node.level == 0:
-        return str(node.module)
-    enclosing, _, _ = origin.module.rpartition(".")
-    base = origin.module if origin.package else enclosing
-    for _ in range(node.level - 1):
-        base, _, _ = base.rpartition(".")
-    return ".".join(part for part in (base, node.module) if part)
