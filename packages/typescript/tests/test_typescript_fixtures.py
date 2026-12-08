@@ -404,8 +404,9 @@ def test_the_compliant_tree_passes_release_with_full_tests_and_mutation(
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
-    run = fixtures.run("release", project)
-    assert_workflows_only_skipped(run)
+    run = fixtures.run("release", project, "--checks=test-release,mutation")
+    assert run.status == 0, run.failing()
+    assert FrozenList(run.units) == ("test-release", "mutation")
     test = required(run.units, "test-release")
     assert "checks 1000 cases when slow" in test.findings
     assert "skipped" not in tally(test)
