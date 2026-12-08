@@ -8,7 +8,7 @@ on:
         type: boolean
         required: true
       push-passes:
-        description: Push the recorded passes to origin's refs/notes/checks at the end of the job
+        description: Push the recorded passes to origin's refs/notes/checks after every part
         type: boolean
         required: true
       mutation:
@@ -24,6 +24,8 @@ jobs:
   parts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
     steps:
@@ -52,6 +54,9 @@ jobs:
     name: ${{ matrix.language }} ${{ matrix.path }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +70,8 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+
+      - run: echo "STANDARDS_PASSES_BUNDLES=$RUNNER_TEMP/passes" >> "$GITHUB_ENV"
 
       - id: pins
         run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
@@ -209,10 +216,50 @@ jobs:
           mode: save
           directory: packages/rust/measure
 
-      - if: ${{ !cancelled() && inputs.push-passes }}
-        env:
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: passes-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/passes
+          if-no-files-found: ignore
+          retention-days: 1
+
+  passes:
+    needs: part
+    if: ${{ !cancelled() && inputs.push-passes }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
+
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: passes-*
+          path: ${{ runner.temp }}/passes
+          merge-multiple: true
+
+      - env:
           STANDARDS_PUSH_TOKEN: ${{ github.token }}
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: core.hooksPath
           GIT_CONFIG_VALUE_0: /dev/null
-        run: uv run --frozen -q --project checks python -I -m checks push-passes
+        run: uv run --frozen -q --project checks python -I -m checks push-passes "$RUNNER_TEMP/passes"
