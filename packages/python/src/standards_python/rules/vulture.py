@@ -12,7 +12,7 @@ from checks.base.exceptions import (
 )
 from checks.base.sides import collected, side_of
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_issues
+from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches, posix, required, text
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -245,7 +245,7 @@ def filter_vulture(
         and not entry.names
         and any(matches(path, entry.path) for path in checked)
     )
-    stale_broad = stale_issues(
+    stale_broad = stale_exceptions(
         broad,
         FrozenList(
             ExceptionFinding(finding.file, UNUSED) for finding in complete
@@ -253,7 +253,7 @@ def filter_vulture(
         unchecked,
     )
     unmatched = FrozenList((
-        *(f"{issue.path}: {issue.message}" for issue in stale_broad),
+        *map(issue_line, stale_broad),
         *(
             line
             for entry in named(entries)

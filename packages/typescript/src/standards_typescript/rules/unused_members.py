@@ -4,7 +4,7 @@ lazy from collections.abc import Iterator, Sequence
 
 from checks.base.sides import side_of
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import reported, stale_issues
+from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -106,13 +106,12 @@ def findings(items: Sequence[Record]) -> FrozenList[Finding]:
 
 def run(text: str, exceptions: Exceptions, known: Records) -> Outcome:
     found = findings(records(text, known))
-    entries = FrozenList(
-        entry
-        for entry in exceptions.entries
-        if entry.rule.startswith(f"{UNUSED_MEMBERS}:")
-    )
-    stale = stale_issues(
-        entries,
+    stale = stale_exceptions(
+        FrozenList(
+            entry
+            for entry in exceptions.entries
+            if entry.rule.startswith(f"{UNUSED_MEMBERS}:")
+        ),
         FrozenList(
             ExceptionFinding(finding.path, finding.rule) for finding in found
         ),

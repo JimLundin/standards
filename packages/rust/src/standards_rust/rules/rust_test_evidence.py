@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.schema import JsonValue, Malformed, valid
-from checks.base.stale import stale_finding, stale_issues
+from checks.base.stale import issue_line, stale_exceptions, stale_finding
 from checks.base.values import Finding, Outcome, matches, posix, summarized
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
@@ -99,17 +99,14 @@ def flaky_run(
         for glob, listing in listings.items()
         if no_retry_needed(valid(listing), finished, retried)
     )
-    issues = stale_issues(
+    issues = stale_exceptions(
         FrozenList(
             entry
             for entry in exceptions.entries
             if entry.rule == FLAKY and entry.path in stale
-        ),
-        (),
+        )
     )
-    return summarized(
-        FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
-    )
+    return summarized(FrozenList(map(issue_line, issues)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,15 +221,14 @@ def mutation_run(
         *(posix(item.file) for item in omitted),
         *(posix(item.file) for item, _ in missed),
     )
-    issues = stale_issues(
+    issues = stale_exceptions(
         FrozenList(
             entry
             for entry in entries
             if not any(
                 mutation_path_matches(file, entry.path) for file in uncertain
             )
-        ),
-        (),
+        )
     )
     reported = FrozenList(
         mutant_finding(item, rule)
@@ -249,7 +245,7 @@ def mutation_run(
                     f"{found.path}: {found.message}; fix: add a test that catches the mutant, or a `mutation` exception with its reason"
                     for found in reported
                 ),
-                *(f"{issue.path}: {issue.message}" for issue in issues),
+                *map(issue_line, issues),
             ))
         ),
         findings=FrozenList((*reported, *map(stale_finding, issues))),

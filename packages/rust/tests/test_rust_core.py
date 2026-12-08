@@ -240,3 +240,13 @@ def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
     assert core(texts).status == 0
     texts |= {"d.jsonl": diagnostic("use of a disallowed type `alloc::rc::Rc`")}
     assert core(texts, completed=True).status == 0
+
+
+def test_a_completed_core_check_leaves_other_rules_exceptions_alone() -> None:
+    texts = {
+        "m.json": METADATA,
+        "d.jsonl": "",
+        CORE_ROOT: CLEAN,
+        "exceptions.toml": entry("core/**/*.rs", "api"),
+    }
+    assert core(texts, completed=True).status == 0

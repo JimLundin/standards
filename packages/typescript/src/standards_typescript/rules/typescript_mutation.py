@@ -10,7 +10,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.schema import JsonValue, Malformed, camel_record, valid
-from checks.base.stale import Finding, stale_issues
+from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, normalized, required
 from checks.plan import units
@@ -89,9 +89,8 @@ def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
             for mutant in info.mutants
         )
     )
-    return result(
-        stale_issues(audited_entries(MUTATION, exceptions), found, unchecked)
-    )
+    entries = audited_entries(MUTATION, exceptions)
+    return result(stale_exceptions(entries, found, unchecked))
 
 
 INCREMENTAL = "node_modules/.cache/standards/stryker-incremental.json"

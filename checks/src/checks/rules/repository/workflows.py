@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList
 
 from checks.base.schema import Records, Schema, Wanted, accepted, decoded
-from checks.base.stale import Finding, issue_line, stale_issues
+from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
 from checks.rules.repository import run_steps
@@ -75,7 +75,7 @@ def stale(
     errors: Sequence[ActionlintError],
     steps: Sequence[tuple[str, str]],
 ) -> FrozenList[Issue]:
-    return stale_issues(
+    return stale_exceptions(
         FrozenList(
             entry
             for entry in exceptions.entries

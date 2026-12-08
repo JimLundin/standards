@@ -2,7 +2,6 @@ import json
 from dataclasses import dataclass, field, replace
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.exceptions import SHELL, Exceptions, Issue
 from checks.base.schema import (
     InvalidInputError,
     Malformed,
@@ -11,22 +10,22 @@ from checks.base.schema import (
     Wanted,
     accepted,
 )
-from checks.base.stale import Finding, reported, stale_issues
-from checks.base.values import Outcome, matches
+from checks.base.stale import reported
 from checks.rules.repository.shell import (
     Failure,
     Function,
     Role,
-    complex_functions,
-    excessive_share,
     failures,
     findings,
     functions,
+    manifest_stale,
     passing,
     share_findings,
     shell_files,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.values import Outcome
 
 from standards_rust.rules.cargo import (
     CargoMetadata,
@@ -177,17 +176,7 @@ def rust_stale(
 ) -> FrozenList[Issue]:
     if failures(items) or not measured.read():
         return FrozenList()
-    entries = FrozenList(
-        entry
-        for entry in exceptions.entries
-        if entry.rule == SHELL and matches(CARGO, entry.path) == share
-    )
-    found = FrozenList(
-        Finding(item.path, SHELL) for item in complex_functions(items)
-    )
-    if excessive_share(functions(items)):
-        found += (Finding(CARGO, SHELL),)
-    return stale_issues(entries, found)
+    return manifest_stale(items, exceptions, CARGO, share=share)
 
 
 def run(measured: Measured, exceptions: Exceptions, files: str) -> Outcome:

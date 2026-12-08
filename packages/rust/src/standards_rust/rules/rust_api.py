@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import reported, stale_issues
+from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -135,14 +135,13 @@ def run(
         finding for crate in crates for finding in crate_findings(crate)
     )
     stale = (
-        stale_issues(
-            FrozenList(
-                entry for entry in exceptions.entries if entry.rule == API
-            ),
+        stale_exceptions(
+            exceptions.entries,
             FrozenList(
                 ExceptionFinding(finding.path, finding.rule)
                 for finding in findings
             ),
+            rule=API,
         )
         if completed
         and crates

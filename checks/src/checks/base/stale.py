@@ -37,15 +37,18 @@ def unmatched(entry: ExceptionEntry, found: Sequence[Finding]) -> Iterator[str]:
         yield "matches no finding; fix: remove the entry"
 
 
-def stale_issues(
+def stale_exceptions(
     entries: Sequence[ExceptionEntry],
-    found: Sequence[Finding],
+    found: Sequence[Finding] = (),
     unchecked: Sequence[str] = (),
+    *,
+    rule: str | None = None,
 ) -> FrozenList[Issue]:
     return FrozenList(
         Issue(f"{EXCEPTIONS} ({written(entry)})", message, entry=written(entry))
         for entry in entries
-        if not any(matches(path, entry.path) for path in unchecked)
+        if rule in {None, entry.rule}
+        and not any(matches(path, entry.path) for path in unchecked)
         for message in unmatched(entry, found)
     )
 

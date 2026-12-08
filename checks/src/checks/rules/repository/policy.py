@@ -20,7 +20,7 @@ from checks.base.exceptions import (
 )
 from checks.base.git_index import project_ignored
 from checks.base.schema import Records, Wanted, recorded, sought
-from checks.base.stale import Finding, stale_issues
+from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
@@ -241,7 +241,7 @@ def run(
             if not issue.rule
             or not exceptions.covers(issue.rule, source_path(issue))
         ),
-        *stale_issues(
+        *stale_exceptions(
             FrozenList(
                 entry
                 for entry in exceptions.entries
@@ -255,8 +255,6 @@ def run(
         *ignored(policy),
     )
     return replace(
-        summarized(
-            FrozenList(f"{issue.path}: {issue.message}" for issue in issues)
-        ),
+        summarized(FrozenList(map(issue_line, issues))),
         findings=FrozenList(found_in(issue) for issue in issues if issue.rule),
     )

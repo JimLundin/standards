@@ -141,3 +141,9 @@ def test_an_unread_core_file_is_an_api_finding() -> None:
     records = unread("packages/core/src/gone.ts", "core")
     found = run({RECORDS: records}).findings
     assert tuple(finding.rule for finding in found) == ("api",)
+
+
+def test_an_api_run_leaves_other_rules_exceptions_alone() -> None:
+    path = "packages/core/src/a.ts"
+    texts = {RECORDS: counted(path), "exceptions.toml": entry(path, "mode")}
+    assert run(texts).lines == ("All checks passed",)
