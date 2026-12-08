@@ -20,10 +20,7 @@ from standards_python.rules import tool_output as python_output
 from standards_python.rules.pyproject import Pyproject
 
 KINDS = python_gate.KINDS
-
-
-def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
+known = python_gate.known
 
 
 def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:

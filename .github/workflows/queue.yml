@@ -66,6 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.merge.outputs.commit }}
+          fetch-depth: 0
 
       - run: git push origin "$COMMIT:refs/heads/main"
 

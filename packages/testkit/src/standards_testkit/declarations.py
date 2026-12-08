@@ -1,0 +1,22 @@
+import pkgutil
+from importlib import import_module
+lazy from collections.abc import Mapping
+lazy from types import ModuleType
+
+from checks.base.schema import Schema
+from ordered.types import FrozenList, FrozenOrderedSet
+
+
+def members(module: str) -> FrozenList[object]:
+    found: Mapping[str, object] = vars(import_module(module))
+    return FrozenList(found.values())
+
+
+def declared_schemas(*packages: ModuleType) -> FrozenOrderedSet[Schema[object]]:
+    return FrozenOrderedSet(
+        value
+        for package in packages
+        for module in pkgutil.iter_modules(package.__path__)
+        for value in members(f"{package.__name__}.{module.name}")
+        if isinstance(value, Schema)
+    )
