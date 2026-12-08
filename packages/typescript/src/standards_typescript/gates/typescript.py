@@ -1585,6 +1585,7 @@ class Stryker:
     config: str
     vitest: str
     layers: str
+    skipped: FrozenList[str]
 
     def configured(self, report: tuple[Literal["audit", "report"], str]) -> str:
         root = self.context.project
@@ -1597,6 +1598,7 @@ class Stryker:
                     self.vitest,
                     root,
                     layer_maps_at(root, (self.layers,)),
+                    self.skipped,
                 ),
                 report,
                 exceptions_at(root),
@@ -1661,6 +1663,7 @@ class Stryker:
                     ),
                     root,
                     FrozenList(layer_maps_at(root, (self.layers,)).values()),
+                    self.skipped,
                 ),
                 exceptions_at(root),
             ),
@@ -1682,49 +1685,100 @@ def project_stryker(context: Context) -> str:
     )
 
 
-def mutation_run(context: Context, layers: Path) -> Verdict:
+def mutation_run(
+    context: Context,
+    layers: Path,
+    owners: Mapping[str, str],
+    selected: Sequence[str],
+) -> Verdict:
     try:
         stryker = Stryker(
             context,
             project_stryker(context),
             standard_vitest(context),
             layers.as_posix(),
+            typescript_mutation.skipped(owners, selected),
         )
     except OSError as error:
         return Verdict("failed", str(error))
+    kept = texts(
+        context.project, map(typescript_mutation.incremental_file, selected)
+    )
+    _ = accepted(
+        context,
+        "mutation",
+        lambda: typescript_mutation.merged(
+            FrozenList(
+                decode_json(text, typescript_mutation.Incremental)
+                for text in kept.values()
+            )
+        ),
+    )
     report = Path(context.logs, "stryker.json")
     status = completed(
         stryker.ran(log_of(context, "mutation"), ("report", report)), report
     )
+    text = report.read_text(encoding="utf-8")
     try:
-        found = reports.stryker(
-            decode_json(report.read_text(encoding="utf-8"), StrykerReport),
-            root(context),
-        )
+        found = reports.stryker(decode_json(text, StrykerReport), root(context))
     except InvalidInputError as error:
         return undecoded(context, "mutation", error)
-    return combined(
+    split = applied(
         context,
         "mutation",
-        (Outcome(status=status, findings=found), stryker.audited()),
+        lambda: typescript_mutation.split(
+            decode_json(text, typescript_mutation.Incremental), owners, selected
+        ),
+    )
+    audit = stryker.audited()
+    verdict = combined(
+        context,
+        "mutation",
+        (Outcome(status=status, findings=found), split, audit),
+    )
+    if isinstance(audit, Verdict):
+        return verdict
+    return replace(
+        verdict,
+        passed=typescript_mutation.credited(verdict.findings, owners, selected),
     )
 
 
 @stopping
-def mutated(context: Context, _: Sequence[str]) -> Verdict:
+def mutated(
+    owners: Mapping[str, str], context: Context, selected: Sequence[str]
+) -> Verdict:
     if not Path(context.project, STRYKER_CORE).exists():
         return NO_STRYKER
     layers = layer_map(context, "mutation", script_paths(context))
-    return mutation_run(context, layers)
+    return mutation_run(context, layers, owners, selected)
+
+
+def mutation_inputs(context: Context) -> FrozenOrderedDict[str, str]:
+    taken = context.snapshot
+    scoped = formatting(context)
+    if taken is None or not scoped.scopes:
+        return FrozenOrderedDict()
+    listing = files(project(taken))
+    return typescript_mutation.package_inputs(
+        listing,
+        scoped.owners,
+        manifests(context, listing),
+        FrozenList(scoped.scopes),
+    )
 
 
 def mutation_unit(context: Context) -> Unit:
+    scoped = formatting(context)
     return Unit(
         "mutation",
         "release",
-        "project",
-        mutated if Path(context.project, MANIFEST).is_file() else NO_MANIFEST,
+        "packages" if scoped.scopes else "project",
+        partial(mutated, scoped.owners)
+        if Path(context.project, MANIFEST).is_file()
+        else NO_MANIFEST,
         tools=STRYKER_TOOLS,
+        package_inputs=mutation_inputs,
     )
 
 

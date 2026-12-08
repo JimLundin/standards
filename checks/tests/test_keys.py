@@ -352,6 +352,14 @@ def untaken(_: Context) -> str | None:
     return None
 
 
+def scoped(given: Context) -> Mapping[str, str] | None:
+    return FrozenOrderedDict({"core": f"inputs of {given.project}"})
+
+
+def unscoped(_: Context) -> Mapping[str, str] | None:
+    return None
+
+
 def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     versioned = Unit(
         "duplication",
@@ -376,10 +384,40 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     assert found.get("duplication .") != other.get("duplication .")
 
 
+def test_a_packages_unit_with_its_own_inputs_keys_the_packages_they_name() -> (
+    None
+):
+    mutation = Unit(
+        "mutation",
+        "commit",
+        "packages",
+        TRUE,
+        tools=FrozenList(("RUFF",)),
+        package_inputs=scoped,
+    )
+    found = labelled(
+        keys(facts(), context(PYTHON_FILES), (mutation,), NO_SUITES)
+    )
+    assert found == {
+        "mutation core": units.key(
+            units.Context(
+                "python",
+                "tree",
+                "uv 0.13.8",
+                FrozenOrderedDict({"mutation": "0.17.6"}),
+            ),
+            "mutation",
+            "core",
+            "inputs of /work",
+        )
+    }
+
+
 def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
     for broken in (
         Unit("mode", "commit", "project", TRUE, version=untaken),
         Unit("format", "commit", "project", TRUE, inputs=untaken),
+        Unit("mutation", "commit", "packages", TRUE, package_inputs=unscoped),
     ):
         found = keys(
             facts(), context(PYTHON_FILES), (unit("lint"), broken), NO_SUITES

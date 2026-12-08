@@ -147,7 +147,11 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         "stryker.json": json.dumps({"testRunner": "vitest"}),
     }
     setup = StrykerSetup(
-        "stryker.json", "v.ts", "/w", layer_maps({"layers.json": "[]"})
+        "stryker.json",
+        "v.ts",
+        "/w",
+        layer_maps({"layers.json": "[]"}),
+        ("packages/b/x.ts",),
     )
     outcome = stryker_config(
         setup, ("report", "logs/stryker.json"), excepted(texts)
@@ -158,12 +162,16 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         written: (
             'import config from "file:///w/stryker.json" with { type: "json" };\n'
             f"{STRYKER_PREAMBLE}"
-            '  ? { ...config, mutate: [...mutate, ...["!src/skip.ts"]],'
+            "  ? { ...config, mutate:"
+            ' [...mutate, ...["!src/skip.ts", "!packages/b/x.ts"]],'
             ' ...(config?.testRunner === "vitest"'
-            ' ? { vitest: { ...config.vitest, configFile: "v.ts" } } : {}),'
+            ' ? { vitest: { ...config.vitest, configFile: "v.ts",'
+            " related: false } } : {}),"
             " reporters: [...new Set([...(config?.reporters ??"
             ' schema.properties.reporters.default), "json"])],'
-            ' jsonReporter: { fileName: "logs/stryker.json" } }\n'
+            ' jsonReporter: { fileName: "logs/stryker.json" },'
+            ' incrementalFile: "node_modules/.cache/standards/'
+            'stryker-incremental.json" }\n'
             "  : config;\n"
         )
     }

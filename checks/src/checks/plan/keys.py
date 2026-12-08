@@ -111,7 +111,9 @@ def source_keys(
     ))
 
 
-def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
+def packaged(
+    facts: Facts, unit: Unit, tool: str, found: Mapping[str, str]
+) -> FrozenList[Keyed]:
     return FrozenList(
         (
             (unit.check, name),
@@ -119,9 +121,18 @@ def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
                 tool_keying(facts, unit.check, tool), unit.check, name, inputs
             ),
         )
-        for name, inputs in facts.packages.items()
+        for name, inputs in found.items()
         if not unit.packages or name in unit.packages
     )
+
+
+def package_keys(
+    facts: Facts, context: Context, unit: Unit, tool: str
+) -> FrozenList[Keyed] | None:
+    if unit.package_inputs is None:
+        return packaged(facts, unit, tool, facts.packages)
+    found = unit.package_inputs(context)
+    return packaged(facts, unit, tool, found) if found is not None else None
 
 
 def reached_of(context: Context, unit: Unit) -> Mapping[str, FrozenList[str]]:
@@ -172,7 +183,7 @@ def keys_of(
         return None
     match unit.scope:
         case "packages":
-            return package_keys(facts, unit, tool)
+            return package_keys(facts, context, unit, tool)
         case "modules":
             return module_keys(facts, context, unit, tool, found)
         case "project":
