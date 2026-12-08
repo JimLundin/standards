@@ -5,7 +5,7 @@ lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.schema import JsonValue, Malformed, valid
-from checks.base.stale import Finding, reported, stale_issues
+from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -130,13 +130,13 @@ def lint(
     diagnostics, unchecked = lint_report(audit.main, files)
     found = FrozenList(lint_findings(diagnostics, entries))
     if audit.imports is None:
-        return result(stale_issues(entries, found, unchecked))
+        return result(stale_exceptions(entries, found, unchecked))
     imported, unchecked_imports = lint_report(audit.imports, files)
     standard = FrozenList(entry for entry in entries if not layer_entry(entry))
     layer_entries = FrozenList(entry for entry in entries if layer_entry(entry))
     return result(
-        stale_issues(standard, found, unchecked)
-        + stale_issues(
+        stale_exceptions(standard, found, unchecked)
+        + stale_exceptions(
             layer_entries,
             found + FrozenList(lint_findings(imported, layer_entries)),
             unchecked + unchecked_imports,
@@ -195,4 +195,4 @@ def knip(
             if key != "owners" and isinstance(value, list)
         )
     )
-    return result(stale_issues(audited_entries(UNUSED, exceptions), found))
+    return result(stale_exceptions(audited_entries(UNUSED, exceptions), found))

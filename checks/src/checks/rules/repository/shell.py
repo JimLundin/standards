@@ -6,7 +6,7 @@ from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import SHELL, Exceptions, Issue
 from checks.base.schema import Malformed
-from checks.base.stale import Finding, reported, stale_issues
+from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 
@@ -160,8 +160,6 @@ def manifest_stale(
         for entry in exceptions.entries
         if entry.rule == SHELL and entry.covers(SHELL, manifest) == share
     )
-    if not entries:
-        return FrozenList()
     found = FrozenList(
         Finding(item.path, SHELL) for item in complex_functions(items)
     )
@@ -170,7 +168,7 @@ def manifest_stale(
         unchecked += (manifest,)
     if excessive_share(functions(items)):
         found += (Finding(manifest, SHELL),)
-    return stale_issues(entries, found, unchecked)
+    return stale_exceptions(entries, found, unchecked)
 
 
 def manifest_share_run(

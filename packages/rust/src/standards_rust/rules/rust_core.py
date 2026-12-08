@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 lazy from collections.abc import Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import reported, stale_issues
+from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
@@ -198,12 +198,7 @@ def run(
         if finding.rule == BOX
     )
     stale = (
-        stale_issues(
-            FrozenList(
-                entry for entry in exceptions.entries if entry.rule == BOX
-            ),
-            pointers,
-        )
+        stale_exceptions(exceptions.entries, pointers, rule=BOX)
         if ran.completed and ran.diagnostics is not None
         else FrozenList()
     )
