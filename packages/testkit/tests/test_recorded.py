@@ -17,21 +17,20 @@ def test_a_recording_is_encoded_as_sorted_indented_json() -> None:
         FrozenOrderedDict({"ruff.json": Output(1, "{}")}),
     )
 
-    assert encoded(recording) == "\n".join((
-        "{",
-        '  "outputs": {',
-        '    "ruff.json": {',
-        '      "status": 1,',
-        '      "text": "{}"',
-        "    }",
-        "  },",
-        '  "tools": {',
-        '    "OXLINT": "1",',
-        '    "RUFF": "2"',
-        "  }",
-        "}",
-        "",
-    ))
+    assert encoded(recording) == (
+        "{\n"
+        '  "outputs": {\n'
+        '    "ruff.json": {\n'
+        '      "status": 1,\n'
+        '      "text": "{}"\n'
+        "    }\n"
+        "  },\n"
+        '  "tools": {\n'
+        '    "OXLINT": "1",\n'
+        '    "RUFF": "2"\n'
+        "  }\n"
+        "}\n"
+    )
 
 
 def test_a_word_is_named_by_the_file_after_its_option() -> None:
@@ -64,5 +63,7 @@ def test_a_recording_pins_only_logged_outputs_and_defaults_the_rest() -> None:
 def test_changed_files_are_listed_in_the_failure() -> None:
     untouched(())
 
-    with pytest.raises(RuntimeError, match=r"^the gate changed the files a, b$"):
+    with pytest.raises(
+        RuntimeError, match=r"^the gate changed the files a, b$"
+    ):
         untouched(("a", "b"))
