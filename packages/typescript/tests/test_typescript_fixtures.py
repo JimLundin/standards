@@ -413,7 +413,7 @@ def test_the_compliant_tree_passes_release_with_full_tests_and_mutation(
     assert "Coverage report from v8" in test.findings
     mutation = required(run.units, "mutation")
     assert "vitest test runner" in mutation.findings
-    assert "break threshold 100" in mutation.findings
+    assert "counted mutants killed) passes" in mutation.findings
 
 
 BROKEN = FrozenOrderedDict({
@@ -531,7 +531,7 @@ def test_an_uncovered_file_and_a_stale_exception_fail_release_mutation(
     assert run.status == 1
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "FAIL", mutation.findings
-    assert "breaking threshold 100" in mutation.findings
+    assert f"{uncovered}: kill score 0% (0 of" in mutation.findings
     assert (
         f"exceptions.toml ({unmutated}, mutation): matches no finding"
         in mutation.findings

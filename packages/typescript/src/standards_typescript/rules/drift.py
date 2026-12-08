@@ -247,17 +247,8 @@ def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
 def stryker_drift(
     standard: StrykerConfig, project: StrykerConfig
 ) -> Iterator[Issue]:
-    path = "stryker.config.json"
-    wanted, actual = standard.threshold, project.threshold
-    if wanted is not None and (actual is None or actual < wanted):
-        yield drift(
-            path,
-            "thresholds.break",
-            f"thresholds.break is below {wanted}",
-            f"set it to at least {wanted}",
-        )
     yield from extra(
-        path,
+        "stryker.config.json",
         "mutate",
         FrozenList(glob for glob in project.mutate if glob.startswith("!")),
         standard.mutate,

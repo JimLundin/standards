@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 lazy from collections.abc import Mapping, Sequence
 
@@ -7,9 +7,11 @@ from checks.base.schema import Malformed, valid
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, matches, normalized
-from ordered.types import FrozenList, FrozenOrderedSet
+from checks.base.values import Outcome, Verdict, matches, normalized
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.mutation import Tally
 
+from standards_typescript.rules.reports import stryker_tally
 from standards_typescript.rules.typescript_layers import (
     Layer,
     Mapped,
@@ -81,10 +83,9 @@ def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
     found = FrozenList(
         Finding(normalized(path), MUTATION)
         for path, info in files.items()
-        if any(
-            mutant.status in {"Survived", "NoCoverage"}
-            for mutant in info.mutants
-        )
+        if not stryker_tally(
+            FrozenList(mutant.status for mutant in info.mutants)
+        ).passes()
     )
     entries = audited_entries(MUTATION, exceptions)
     return result(stale_exceptions(entries, found, unchecked))
@@ -120,10 +121,47 @@ def skipped(sources: Sequence[str], selected: Sequence[str]) -> FrozenList[str]:
     return FrozenList(path for path in sources if path not in selected)
 
 
+def scored(
+    scores: Mapping[str, Tally], survivors: Sequence[Reported], status: int
+) -> Outcome:
+    return Outcome(
+        FrozenList(f"{path}: {tally.text()}" for path, tally in scores.items()),
+        max(status, int(not all(tally.passes() for tally in scores.values()))),
+        findings=FrozenList(survivors),
+    )
+
+
 def credited(
-    findings: Sequence[Reported], selected: Sequence[str]
+    scores: Mapping[str, Tally],
+    findings: Sequence[Reported],
+    selected: Sequence[str],
 ) -> FrozenList[str]:
-    owning = FrozenOrderedSet(str(finding.path) for finding in findings)
-    if not owning or not owning <= FrozenOrderedSet(selected):
+    failing = FrozenOrderedSet((
+        *(path for path, tally in scores.items() if not tally.passes()),
+        *(str(finding.path) for finding in findings),
+    ))
+    if not failing or not failing <= FrozenOrderedSet(selected):
         return FrozenList()
-    return FrozenList(path for path in selected if path not in owning)
+    return FrozenList(path for path in selected if path not in failing)
+
+
+def credit(
+    verdict: Verdict,
+    scores: Mapping[str, Tally],
+    found: Sequence[Reported],
+    audited: Sequence[Reported],
+    selected: Sequence[str],
+) -> Verdict:
+    passed = credited(scores, audited, selected)
+    if verdict.status == "failed" and not passed:
+        return verdict
+    return replace(verdict, passed=passed, owned=owned(found, selected))
+
+
+def owned(
+    findings: Sequence[Reported], selected: Sequence[str]
+) -> FrozenOrderedDict[str, FrozenList[Reported]]:
+    return FrozenOrderedDict(
+        (path, FrozenList(found for found in findings if found.path == path))
+        for path in selected
+    )

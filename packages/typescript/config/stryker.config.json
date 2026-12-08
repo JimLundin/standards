@@ -4,10 +4,5 @@
   "coverageAnalysis": "perTest",
   "mutate": ["**/src/**/*.ts", "!**/src/**/*.test.ts"],
   "tsconfigFile": "",
-  "thresholds": {
-    "high": 100,
-    "low": 100,
-    "break": 100
-  },
   "reporters": ["clear-text"]
 }

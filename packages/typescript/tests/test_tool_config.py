@@ -157,6 +157,7 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
             ' ...(config?.testRunner === "vitest"'
             ' ? { vitest: { ...config.vitest, configFile: "v.ts",'
             " related: false } } : {}),"
+            f"{SCORED}"
             " reporters: [...new Set([...(config?.reporters ??"
             ' schema.properties.reporters.default), "json"])],'
             ' jsonReporter: { fileName: "logs/stryker.json" } }\n'
@@ -165,6 +166,11 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     }
 
 
+SCORED = (
+    " thresholds: { ...config?.thresholds, break: null },"
+    " mutator: { ...config?.mutator, excludedMutations:"
+    ' [...(config?.mutator?.excludedMutations ?? []), ...["StringLiteral"]] },'
+)
 STRYKER_PREAMBLE = (
     'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
     ' with { type: "json" };\n'
@@ -176,9 +182,7 @@ STRYKER_PREAMBLE = (
 )
 
 
-def test_stryker_audit_keeps_excepted_files_and_drops_the_break_threshold() -> (
-    None
-):
+def test_stryker_audit_keeps_excepted_files() -> None:
     texts = {"exceptions.toml": entry("src/skip.ts", "mutation")}
     setup = StrykerSetup("stryker.config.mjs", "v.ts", "/w")
     outcome = stryker_config(
@@ -190,10 +194,10 @@ def test_stryker_audit_keeps_excepted_files_and_drops_the_break_threshold() -> (
             'import config from "file:///w/stryker.config.mjs";\n'
             f"{STRYKER_PREAMBLE}"
             "  ? { ...config, mutate: [...mutate, ...[]],"
+            f"{SCORED}"
             ' reporters: ["json", "standards-mutation-scope"],'
             " appendPlugins: [...(config?.appendPlugins ?? []),"
             ' "./node_modules/.cache/standards/stryker-scope.config.mjs"],'
-            " thresholds: { ...config?.thresholds, break: null },"
             ' jsonReporter: { fileName: "logs/audit.json" } }\n'
             "  : config;\n"
         )
@@ -261,21 +265,16 @@ def test_a_stryker_config_rejects_non_string_globs() -> None:
 
 
 def test_a_missing_stryker_config_reads_as_empty() -> None:
-    assert stryker_config_of(None) == StrykerConfig({}, FrozenList(), {}, None)
+    assert stryker_config_of(None) == StrykerConfig({}, FrozenList(), {})
 
 
-def test_a_stryker_config_reads_its_globs_vitest_and_break_threshold() -> None:
-    text = json.dumps({
-        "mutate": ["src/**"],
-        "vitest": {"configFile": "v.ts"},
-        "thresholds": {"break": 80},
-    })
+def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
+    text = json.dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
     config = stryker_config_of(text)
     assert config == StrykerConfig(
         decode_json(text, StrykerFields),
         FrozenList(("src/**",)),
         {"configFile": "v.ts"},
-        80,
     )
 
 

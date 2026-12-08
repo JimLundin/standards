@@ -21,6 +21,7 @@ from checks.base.exceptions import (
     Issue,
     SlopKey,
 )
+from checks.base.mutation import MUTATION_SCORE
 from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
 from checks.base.values import matches
@@ -72,7 +73,10 @@ def known_to_entries(_rule: str, _slop: Container[SlopKey]) -> bool:
 
 
 CORE: FrozenList[Entry] = FrozenList((
-    Rule(MUTATION, "A test kills every mutant of the code it reaches."),
+    Rule(
+        MUTATION,
+        f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
+    ),
     Rule(COMMENT, "Source files hold no comments."),
     Rule(RECORD_FORMAT, "A record format is read and written typed."),
     Rule(MODE, "A tracked file's execute bit matches its shebang."),

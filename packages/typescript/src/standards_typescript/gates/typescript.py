@@ -1672,19 +1672,22 @@ def mutation_run(
     status = completed(
         stryker.ran(log_of(context, "mutation"), ("report", report)), report
     )
-    text = report.read_text(encoding="utf-8")
+    decoded = decode_json(report.read_text(encoding="utf-8"), StrykerReport)
     try:
-        found = reports.stryker(decode_json(text, StrykerReport), root(context))
+        found = reports.stryker(decoded, root(context))
+        scores = reports.stryker_scores(decoded, root(context))
     except InvalidInputError as error:
         return undecoded(context, "mutation", error)
     audit = stryker.audited()
     verdict = combined(
-        context, "mutation", (Outcome(status=status, findings=found), audit)
+        context,
+        "mutation",
+        (typescript_mutation.scored(scores, found, status), audit),
     )
     if isinstance(audit, Verdict):
         return verdict
-    return replace(
-        verdict, passed=typescript_mutation.credited(verdict.findings, selected)
+    return typescript_mutation.credit(
+        verdict, scores, found, audit.findings, selected
     )
 
 

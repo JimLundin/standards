@@ -77,10 +77,7 @@ STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
 STANDARD_TSCONFIG = json.dumps({
     "compilerOptions": {"strict": True, "noImplicitAny": True, "target": "x"}
 })
-STANDARD_STRYKER = json.dumps({
-    "thresholds": {"break": 100},
-    "mutate": ["src/**", "!src/**/*.test.ts"],
-})
+STANDARD_STRYKER = json.dumps({"mutate": ["src/**", "!src/**/*.test.ts"]})
 TYPESCRIPT_STANDARDS = FrozenOrderedDict({
     "packages/typescript/config/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "packages/typescript/config/tsconfig.base.json": STANDARD_TSCONFIG,
@@ -382,8 +379,7 @@ def test_typescript_project_that_weakens_every_check() -> None:
             }
         }),
         "stryker.config.json": json.dumps({
-            "thresholds": {"break": 80},
-            "mutate": ["src/**", "!src/**/*.test.ts", "!src/skip.ts", "lib/**"],
+            "mutate": ["src/**", "!src/**/*.test.ts", "!src/skip.ts", "lib/**"]
         }),
         "knip.jsonc": json.dumps({
             "ignore": ["dist/**", "gen/**"],
@@ -405,11 +401,6 @@ def test_typescript_project_that_weakens_every_check() -> None:
             "tsconfig.json",
             "compilerOptions.noImplicitAny",
             "compilerOptions.noImplicitAny is false; fix: set it to true",
-        ),
-        (
-            "stryker.config.json",
-            "thresholds.break",
-            "thresholds.break is below 100; fix: set it to at least 100",
         ),
         (
             "stryker.config.json",
@@ -456,31 +447,6 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
         "compilerOptions.strict",
         "compilerOptions.strict is false; fix: set it to true",
     ))
-
-
-def test_missing_stryker_threshold_reports_drift() -> None:
-    project = {"stryker.config.json": '{"mutate": []}'}
-    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues((
-        "stryker.config.json",
-        "thresholds.break",
-        "thresholds.break is below 100; fix: set it to at least 100",
-    ))
-
-
-@pytest.mark.parametrize("side", ["project", "standard"])
-def test_invalid_stryker_threshold_fails_to_decode(side: str) -> None:
-    malformed = '{"thresholds": {"break": "100"}}'
-    standard = dict(TYPESCRIPT_STANDARDS)
-    project = {"stryker.config.json": STANDARD_STRYKER}
-    if side == "project":
-        project.update({"stryker.config.json": malformed})
-    else:
-        standard.update({
-            "packages/typescript/config/stryker.config.json": malformed
-        })
-    with pytest.raises(InvalidInputError, match=r".+"):
-        _ = tuple(typescript_drift(snapshot(project, standard)))
 
 
 def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:

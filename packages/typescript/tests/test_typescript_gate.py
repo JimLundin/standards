@@ -1467,27 +1467,34 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
             "src/b.ts": [mutant("Killed", 1)],
         }),
     )
-    monkeypatch.setenv("STRYKER_STATUS", "1")
     verdict = ran(context(npx), "mutation", FrozenList())
-    assert verdict == Verdict(
+    survivors = FrozenList((
+        Finding(
+            "stryker/Survived",
+            "EqualityOperator mutant survived: b !== 1",
+            "src/a.ts",
+            1,
+        ),
+        Finding(
+            "stryker/NoCoverage",
+            "EqualityOperator mutant ran under no test",
+            "src/a.ts",
+            2,
+        ),
+    ))
+    assert verdict == Verdict("failed", findings=survivors)
+    selected = FrozenList(("src/a.ts", "src/b.ts"))
+    assert ran(context(npx), "mutation", selected) == Verdict(
         "failed",
-        findings=FrozenList((
-            Finding(
-                "stryker/Survived",
-                "EqualityOperator mutant survived: b !== 1",
-                "src/a.ts",
-                1,
-            ),
-            Finding(
-                "stryker/NoCoverage",
-                "EqualityOperator mutant ran under no test",
-                "src/a.ts",
-                2,
-            ),
-        )),
+        findings=survivors,
+        passed=FrozenList(("src/b.ts",)),
+        owned=FrozenOrderedDict({
+            "src/a.ts": survivors,
+            "src/b.ts": FrozenList(),
+        }),
     )
     report = (npx.parent / "logs/stryker.json").as_posix()
-    (call,) = npx_calls(npx)
+    call, _ = npx_calls(npx)
     assert call == (
         "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
     )
@@ -1500,10 +1507,27 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         config
     )
     assert f'jsonReporter: {{ fileName: "{report}" }}' in config
+    assert '"StringLiteral"' in config
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
     assert "stryker printed" in log
+    assert (
+        "src/a.ts: kill score 50% (2 of 4 counted mutants killed) is below 80%"
+        in log
+    )
+    survived = mutant("Survived", 5)
+    killed = [mutant("Killed", line) for line in range(1, 5)]
+    monkeypatch.setenv(
+        "STRYKER_REPORT", stryker_report({"src/a.ts": [*killed, survived]})
+    )
+    survivor = Finding(
+        "stryker/Survived", "EqualityOperator mutant survived", "src/a.ts", 5
+    )
+    assert ran(context(npx), "mutation", FrozenList(("src/a.ts",))) == Verdict(
+        "passed",
+        findings=FrozenList((survivor,)),
+        owned=FrozenOrderedDict({"src/a.ts": FrozenList((survivor,))}),
+    )
     monkeypatch.setenv("STRYKER_REPORT", stryker_report({"src/a.ts": []}))
-    monkeypatch.setenv("STRYKER_STATUS", "0")
     assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
 
 

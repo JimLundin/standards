@@ -2,12 +2,12 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
+from checks.base.mutation import Tally
 from checks.base.schema import InvalidInputError, JsonValue
-from checks.base.values import Finding, required
+from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
 lazy from checks.base.package_json import Manifests
-lazy from checks.base.values import Outcome
 
 from standards_typescript.rules import (
     typescript_layers,
@@ -155,17 +155,21 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
     assert stale_knip(reports, load("")).status == 0
 
 
-def test_surviving_mutants_keep_a_mutation_exception_live() -> None:
+def test_a_file_below_the_score_keeps_a_mutation_exception_live() -> None:
     texts = {
         EXCEPTIONS: entry(GLOB, "mutation"),
         MAIN_FILES: json.dumps([PATH]),
     }
-    for status in ("Survived", "NoCoverage", "Killed"):
-        report = json.dumps({
-            "files": {PATH: {"mutants": [{"status": status}]}}
-        })
-        outcome = mutated({**texts, MAIN: report})
-        assert outcome.status == (1 if status == "Killed" else 0)
+    for statuses, status in (
+        (("Survived",), 0),
+        (("NoCoverage",), 0),
+        (("Killed", "Killed", "Killed", "Survived"), 0),
+        (("Killed",), 1),
+        (("Killed", "Timeout", "Killed", "Killed", "Survived"), 1),
+    ):
+        mutants = [{"status": found} for found in statuses]
+        report = json.dumps({"files": {PATH: {"mutants": mutants}}})
+        assert mutated({**texts, MAIN: report}).status == status
 
 
 def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate_scope() -> (
@@ -431,21 +435,33 @@ def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
 
 @pytest.mark.parametrize(
     ("paths", "passed"),
-    [
-        (("src/x.ts",), ("src/y.ts",)),
-        (("src/x.ts", EXCEPTIONS), ()),
-        (("src/x.ts", None), ()),
-        ((), ()),
-    ],
+    [((), ("src/y.ts",)), ((EXCEPTIONS,), ()), ((None,), ())],
 )
-def test_a_selected_script_passes_mutation_when_it_owns_no_finding(
+def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
     paths: FrozenList[str | None], passed: FrozenList[str]
 ) -> None:
-    findings = FrozenList(
-        Finding("stryker/Survived", "x", path) for path in paths
-    )
+    scores = {"src/x.ts": Tally(killed=3, survived=1), "src/y.ts": Tally(4, 1)}
+    findings = FrozenList(Finding("stale", "x", path) for path in paths)
     selected = ("src/x.ts", "src/y.ts")
-    assert typescript_mutation.credited(findings, selected) == passed
+    assert typescript_mutation.credited(scores, findings, selected) == passed
+    assert typescript_mutation.credited({}, (), selected) == ()
+
+
+def test_a_script_scores_its_counted_mutants() -> None:
+    survivor = Finding("stryker/Survived", "x", "src/x.ts", 1)
+    scores = {"src/x.ts": Tally(killed=4, survived=1)}
+    outcome = typescript_mutation.scored(scores, (survivor,), 0)
+    assert outcome == Outcome(
+        FrozenList((
+            "src/x.ts: kill score 80% (4 of 5 counted mutants killed) passes",
+        )),
+        findings=FrozenList((survivor,)),
+    )
+    assert typescript_mutation.scored({"src/x.ts": Tally(3, 1)}, (), 0).status
+    assert typescript_mutation.owned((survivor,), ("src/x.ts", "src/y.ts")) == {
+        "src/x.ts": (survivor,),
+        "src/y.ts": (),
+    }
 
 
 MANIFESTS: Manifests = FrozenOrderedDict({
