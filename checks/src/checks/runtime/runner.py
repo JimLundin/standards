@@ -7,9 +7,16 @@ lazy from collections.abc import Callable, Iterator, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import Verdict
-from checks.plan.budget import CEILING, budget_of, over_budget, plan_lines, took
-from checks.plan.declaration import Command
+from checks.plan.budget import (
+    CEILING,
+    budget_of,
+    lasted_after,
+    over_budget,
+    plan_lines,
+)
+from checks.plan.declaration import Command, program_path
 from checks.plan.results import (
+    PASSING,
     RunResult,
     UnitResult,
     at_least,
@@ -26,14 +33,16 @@ from checks.plan.selection import (
     chosen_units,
     credited,
     declared_status,
+    handed,
     plan,
     planned_check,
     planned_suite,
     recordable,
+    run_scopes,
     selection_errors,
 )
 from checks.plan.suites import argv
-from checks.plan.units import PROJECT, SOURCE_CANDIDATE
+from checks.plan.units import SOURCE_CANDIDATE
 from checks.plan.verdicts import explained, verdict_of
 from checks.plan.verification import exit_code as plan_exit_code
 from checks.plan.verification import projected
@@ -54,8 +63,7 @@ lazy from checks.runtime.package import Run
 type Keys = FrozenOrderedDict[tuple[str, str], str]
 type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
-PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
-UNPUSHED = "passes not pushed to origin"
+UNSTORED = "passes not stored"
 UNFETCHED = (
     "could not fetch recorded passes; fix: give this checkout access to"
     " origin's refs/notes/checks"
@@ -131,12 +139,8 @@ def logged(log: str) -> str:
 
 def missing_of(host: Host, command: Command) -> str | None:
     program, *_ = command.argv
-    located = (
-        program
-        if Path(program).name == program
-        else str(Path(command.cwd, program))
-    )
-    return None if host.present(located, command.env) else program
+    found = host.present(program_path(command), command.env)
+    return None if found else program
 
 
 def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
@@ -211,9 +215,10 @@ def budgeted(
 
 
 def timed(session: Session, state: State, reached: Reached, ran: Ran) -> State:
-    if ran.seconds is None or ran.verdict.status not in PASSING:
+    seconds, status = ran.seconds, ran.verdict.status
+    lasted = lasted_after(state.lasted, reached.name, seconds, status)
+    if lasted is None:
         return state
-    lasted = took(state.lasted, reached.name, ran.seconds)
     durations.remember(session.durations, lasted)
     return replace(state, lasted=lasted)
 
@@ -304,12 +309,6 @@ def passes(session: Session, state: State) -> Passes:
     return Passes(state.keyed.keys, session.recorded)
 
 
-def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
-    return FrozenList(
-        scoped for scoped in scopes if scoped.action == "run"
-    ) or FrozenList((Scoped(PROJECT, None, "run"),))
-
-
 def checked(session: Session, state: State, unit: Unit) -> State:
     project = state.keyed.project
     planned = planned_check(
@@ -318,7 +317,7 @@ def checked(session: Session, state: State, unit: Unit) -> State:
     told = reported(session, state, planned.results)
     if planned.selected is None:
         return told
-    selected = FrozenList() if unit.scope == "project" else planned.selected
+    selected = handed(unit, planned.selected)
     ran = budgeted(
         session,
         told,
@@ -394,10 +393,14 @@ def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
     )
 
 
-def finished(session: Session, state: State) -> int:
+def stored(session: Session, state: State) -> Failure | None:
     repo = session.repo
-    failed = notes.push(repo) if state.written and repo else None
-    complained(session.host, failed, f"{UNPUSHED}: ")
+    folder = session.host.environment.get(notes.BUNDLES)
+    return notes.kept(repo, folder) if state.written and repo else None
+
+
+def finished(session: Session, state: State) -> int:
+    complained(session.host, stored(session, state), f"{UNSTORED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,

@@ -1,0 +1,13 @@
+id: readonly-members
+valid:
+  - "export class Counter {\n\treadonly count = 0;\n\tstatic readonly start = 0;\n\tread(): number { return this.count; }\n}"
+  - "export interface Point { readonly x: number; read(): number }"
+  - "export type Pair = { readonly left: string };"
+  - "export abstract class Shape { abstract readonly size: number; }"
+invalid:
+  - "export class Counter {\n\tcount = 0;\n}"
+  - "export class Counter {\n\t#hidden = 1;\n}"
+  - "export interface Point { x: number }"
+  - "export type Pair = { left: string };"
+  - "export abstract class Shape {\n\tabstract size: number;\n}"
+  - "export interface Flags { readonly: boolean }"

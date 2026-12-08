@@ -399,3 +399,13 @@ def affected(project: Project, planned: Plan) -> FrozenList[str]:
             if scoped.action == "run"
         ),
     ))
+
+
+def handed(unit: Unit, selected: FrozenList[str]) -> FrozenList[str]:
+    return FrozenList() if unit.scope == "project" else selected
+
+
+def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
+    return FrozenList(
+        scoped for scoped in scopes if scoped.action == "run"
+    ) or FrozenList((Scoped(PROJECT, None, "run"),))

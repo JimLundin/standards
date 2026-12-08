@@ -16,6 +16,8 @@ Tiers are cumulative: `commit` (static checks), `step` (adds tests) and `release
 
 A pass is recorded as a git note keyed by everything the check reads, so an unchanged unit is not run again. `--verify-plan` reports what still needs to run, and `--verify` fails a commit without a pass for every unit.
 
+In CI, a gate run with `STANDARDS_PASSES_BUNDLES` set writes the passes it records to a bundle in that folder instead of pushing them. Each part's job uploads its bundles, and the gate workflow's `passes` job merges them and pushes them to origin with `checks push-passes FOLDER`. That job is the only one whose token can write, and it runs no check or test. Pull requests from this repository push their passes too: a pass holds for any tree with the same key, so `main` and the queue skip a unit a pull request proved only when the unit reads the same files.
+
 `checks summary [FILE]` reads a gate's JSON Lines from a file or stdin and prints the units counted by status, each failing unit with its reason and fix, the findings per rule and per scope, and the ten slowest units.
 
 A unit's key hashes its language, check and scope, the toolchain and the check's tool versions, the project files the unit reads, and two trees of this repository: the core (`checks`) and the package that owns the unit (`packages/<language>`, with its `config`). An edit anywhere else in the standards, such as another language's package, leaves the key unchanged. A suite that reads files outside its project names them in `reads`, as globs from the repository root, and its key holds those files too: `python-rule-cases` reads `python/examples/tally` and `packages/testkit`.

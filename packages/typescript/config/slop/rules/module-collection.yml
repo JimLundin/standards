@@ -1,0 +1,84 @@
+id: module-collection
+language: typescript
+severity: error
+message: a module-level collection is mutable, so every importer can change it
+note: "add `as const` or a readonly type such as `ReadonlyMap`, or build it inside a function"
+utils:
+  in-scope:
+    inside:
+      stopBy: end
+      any:
+        - kind: function_declaration
+        - kind: generator_function_declaration
+        - kind: function_expression
+        - kind: generator_function
+        - kind: arrow_function
+        - kind: method_definition
+        - kind: class_static_block
+        - kind: internal_module
+        - kind: module
+        - kind: ambient_declaration
+  module-level:
+    any:
+      - kind: program
+      - kind: export_statement
+        inside: { kind: program }
+  declares-ctor:
+    any:
+      - kind: class_declaration
+        inside: { matches: module-level }
+        has: { field: name, pattern: $CTOR }
+      - kind: function_declaration
+        inside: { matches: module-level }
+        has: { field: name, pattern: $CTOR }
+      - kind: variable_declarator
+        inside: { kind: lexical_declaration, inside: { matches: module-level } }
+        has: { field: name, pattern: $CTOR }
+      - kind: import_specifier
+        has: { field: alias, pattern: $CTOR }
+      - kind: import_specifier
+        not: { has: { field: alias, kind: identifier } }
+        has: { field: name, pattern: $CTOR }
+      - kind: import_clause
+        has: { kind: identifier, pattern: $CTOR }
+      - kind: namespace_import
+        has: { kind: identifier, pattern: $CTOR }
+  mutable:
+    any:
+      - kind: array
+      - kind: object
+      - kind: new_expression
+        all:
+          - has:
+              field: constructor
+              kind: identifier
+              regex: "^(Array|Map|Set|WeakMap|WeakSet)$"
+              pattern: $CTOR
+          - not:
+              inside:
+                kind: program
+                stopBy: end
+                has: { stopBy: end, matches: declares-ctor }
+      - kind: as_expression
+        not: { has: { regex: "^const$" } }
+        has: { nthChild: 1, matches: mutable }
+      - kind: satisfies_expression
+        has: { nthChild: 1, matches: mutable }
+  readonly-type:
+    has:
+      field: type
+      has:
+        any:
+          - kind: readonly_type
+          - kind: generic_type
+            has: { field: name, regex: "^(Readonly|ReadonlyArray|ReadonlyMap|ReadonlySet)$" }
+          - kind: type_identifier
+            regex: "^(Readonly|ReadonlyArray|ReadonlyMap|ReadonlySet)$"
+rule:
+  kind: variable_declarator
+  inside: { kind: lexical_declaration, has: { field: kind, regex: "^const$" } }
+  has: { field: value, matches: mutable }
+  not:
+    any:
+      - matches: readonly-type
+      - matches: in-scope

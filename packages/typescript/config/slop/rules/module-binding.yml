@@ -1,0 +1,26 @@
+id: module-binding
+language: typescript
+severity: error
+message: a module-level `let` or `var` is state every importer shares
+note: use `const`, or keep the binding inside a function
+utils:
+  in-scope:
+    inside:
+      stopBy: end
+      any:
+        - kind: function_declaration
+        - kind: generator_function_declaration
+        - kind: function_expression
+        - kind: generator_function
+        - kind: arrow_function
+        - kind: method_definition
+        - kind: class_static_block
+        - kind: internal_module
+        - kind: module
+        - kind: ambient_declaration
+rule:
+  any:
+    - kind: variable_declaration
+    - kind: lexical_declaration
+      has: { field: kind, regex: "^let$" }
+  not: { matches: in-scope }

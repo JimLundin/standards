@@ -10,7 +10,7 @@ reason = "third-party-shape: typescript's API hands over its compiler session an
 
 [[exception]]
 path = "src/syntax.ts"
-rule = "lint/standards/readonly-types"
+rule = "slop:readonly-types"
 reason = "third-party-shape: typescript's API gives a node's children only through forEachChild, which calls its callback once for each child, so the callback collects them into a mutable array"
 
 [[exception]]

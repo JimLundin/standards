@@ -507,3 +507,62 @@ def test_the_token_is_one_more_git_config_entry_for_the_server() -> None:
         "GIT_CONFIG_KEY_2": "http.https://ghe.test/.extraheader",
         "GIT_CONFIG_VALUE_2": header,
     }
+
+
+def test_a_bundle_holds_only_the_passes_origin_lacks(origin: Path) -> None:
+    gate, store = clone(origin, "gate"), clone(origin, "store")
+    _ = notes.record(store, ((FIRST, "python lint ."),))
+    assert notes.push(store) is None
+    assert notes.fetch(gate) is None
+    folder = origin.parent / "bundles"
+    assert notes.bundle(gate, str(folder)) is None
+    assert not folder.exists()
+    _ = notes.record(gate, ((SECOND, "python format ."),))
+    assert notes.bundle(gate, str(folder)) is None
+    assert len(list(folder.glob("*.bundle"))) == 1
+    assert notes.fetch(store) is None
+    assert notes.unbundle(store, str(folder)) is None
+    assert notes.lookup(store) == (FIRST, SECOND)
+
+
+def test_a_gate_without_a_pass_or_origin_bundles_everything_it_holds(
+    origin: Path,
+) -> None:
+    gate, store = local(origin, "gate"), clone(origin, "store")
+    folder = origin.parent / "bundles"
+    assert notes.bundle(gate, str(folder)) is None
+    assert not folder.exists()
+    _ = notes.record(gate, ((FIRST, "python lint ."),))
+    assert notes.bundle(gate, str(folder)) is None
+    assert notes.unbundle(store, str(folder)) is None
+    assert notes.lookup(store) == (FIRST,)
+
+
+def test_push_passes_merges_the_bundles_and_pushes_them(
+    origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = clone(origin, "first"), clone(origin, "second")
+    _ = notes.record(first, ((FIRST, "python lint ."),))
+    assert notes.push(first) is None
+    assert notes.fetch(first) is None
+    folder = origin.parent / "bundles"
+    _ = notes.record(first, ((SECOND, "python format ."),))
+    assert notes.bundle(first, str(folder)) is None
+    _ = notes.record(second, ((THIRD, "rust lint ."),))
+    assert notes.bundle(second, str(folder)) is None
+    monkeypatch.chdir(clone(origin, "store").workdir)
+    assert commanded_by(("push-passes", str(folder))) == 0
+    assert notes.lookup(opened(origin)) == (FIRST, SECOND, THIRD)
+
+
+def test_push_passes_names_a_bundle_it_cannot_read(
+    origin: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = origin.parent / "bundles"
+    folder.mkdir()
+    _ = (folder / "broken.bundle").write_text("not a bundle\n")
+    monkeypatch.chdir(clone(origin, "store").workdir)
+    assert commanded_by(("push-passes", str(folder))) == 1
+    assert capsys.readouterr().err.startswith("push-passes: git fetch failed: ")
