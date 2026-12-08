@@ -63,6 +63,48 @@ def test_a_match_without_a_note_keeps_its_message() -> None:
     assert match.message == MESSAGE
 
 
+def test_a_match_reads_its_place_rule_and_file_count() -> None:
+    found = parsed(
+        record(file="src\\a.rs", metadata={"min_file_count": 2}),
+        without("metadata"),
+    )
+    assert found == (
+        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 2),
+        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 0),
+    )
+
+
+def at(path: str, line: int, column: int, rule: str = RULE) -> ast_grep.Match:
+    return ast_grep.Match(path, line, column, rule, MESSAGE, 2)
+
+
+def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
+    found = (
+        at("b.rs", 9, 0),
+        at("a.rs", 5, 2),
+        at("b.rs", 1, 0),
+        at("a.rs", 5, 1),
+        at("c.rs", 1, 0),
+        at("d.rs", 1, 0),
+        at("d.rs", 2, 0, "other"),
+    )
+    assert ast_grep.at_threshold(found) == (
+        at("a.rs", 5, 1),
+        at("a.rs", 5, 2),
+        at("b.rs", 1, 0),
+        at("b.rs", 9, 0),
+    )
+
+
+def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
+    excepted = entry("src/*.rs", f"slop:{RULE}") + entry("src/a.rs", "shell")
+    assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
+    (stale,) = judged(
+        files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
+    )
+    assert f"slop:{RULE}" in stale.message
+
+
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
     assert judged(record()) == (
         Finding(f"slop:{RULE}", MESSAGE, "src/a.rs", 3),
