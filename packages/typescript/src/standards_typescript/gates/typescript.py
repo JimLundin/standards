@@ -2,7 +2,7 @@ import os
 import platform
 import sys
 import tempfile
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
@@ -32,29 +32,27 @@ from checks.gates.shared import (
     began,
     cached,
     checked_policy,
-    docs,
     drifted,
     duplication,
     exceptions_at,
     files,
-    mode,
+    into,
     moved,
-    parts,
     read,
+    remeasured,
+    repository_units,
     ruled,
-    slop_scan,
-    stamp,
+    scanned,
     stopping,
     texts,
     told,
     unchanged,
     undecoded,
     volume,
-    workflow,
 )
-from checks.plan import units
-from checks.plan.declaration import Sources, Unit
+from checks.plan.declaration import Rule, Sources, Unit
 from checks.plan.tools import Tool
+from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -80,9 +78,7 @@ from checks.runtime.process import (
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
-lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import Wanted
-lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
 lazy from checks.runtime.schemas import Kinds
@@ -116,7 +112,7 @@ from standards_typescript.rules.drift import (
 from standards_typescript.rules.knip import KNIP_FIELDS, KnipFields, KnipHint
 from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerReport, VitestReport
-from standards_typescript.rules.source_candidate import standalone
+from standards_typescript.rules.source_candidate import source_candidate
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
     OxlintRead,
@@ -143,6 +139,10 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
     TsConfig,
+)
+from standards_typescript.rules.typescript_format import (
+    Formatting,
+    workspace_format,
 )
 from standards_typescript.rules.typescript_layers import Mapped
 from standards_typescript.rules.typescript_measure import (
@@ -244,17 +244,6 @@ WITNESS = "tests.outside-program"
 WORKSPACE_CONFIGS = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
 PRUNED = FrozenOrderedSet((".git", "node_modules"))
 MEASURE_TOOLS = FrozenList(("TS_MEASURE",))
-MEASURES: FrozenOrderedDict[
-    str, Callable[[str, Exceptions, Records], Outcome]
-] = FrozenOrderedDict({
-    "api": typescript_api.run,
-    "shell": typescript_shell.typescript_run,
-    "shell-share": typescript_shell.typescript_share_run,
-})
-RELEASE_MEASURES: FrozenOrderedDict[
-    str, Callable[[str, Exceptions, Records], Outcome]
-] = FrozenOrderedDict({UNUSED_MEMBERS: unused_members.run})
-ENTRY = "entry"
 STRYKER_CONFIGS = FrozenList(
     f"{prefix}.{kind}.{extension}"
     for prefix in ("stryker", ".stryker")
@@ -444,65 +433,6 @@ def config_key(context: Context) -> str | None:
     return sha256(listing.encode()).hexdigest()
 
 
-@dataclass(frozen=True, slots=True)
-class Formatting:
-    scopes: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
-    )
-    owners: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
-    )
-
-
-def workspace_format(files: Sequence[File], manifests: Manifests) -> Formatting:
-    scopes = typescript_format.scopes(files, manifests)
-    if not scopes:
-        return Formatting()
-    scripts = FrozenList(
-        file
-        for file in files
-        if typescript_format.independently_formatted(file.path)
-    )
-    owners = FrozenOrderedDict(
-        (file.path, typescript_format.owner(file.path, scopes))
-        for file in scripts
-    )
-    common = units.fingerprint(
-        FrozenList(file for file in files if file.path not in owners)
-    )
-    fingerprints = FrozenOrderedDict(
-        (
-            scope,
-            units.digest((
-                "workspace format",
-                common,
-                units.fingerprint(
-                    FrozenList(
-                        file
-                        for file in scripts
-                        if owners.get(file.path) == scope
-                    )
-                ),
-            )),
-        )
-        for scope in (units.PROJECT, *scopes)
-        if scope != units.PROJECT or units.PROJECT in owners.values()
-    )
-    return Formatting(fingerprints, owners)
-
-
-def source_candidate_inputs(files: Sequence[File]) -> str:
-    return units.digest(
-        FrozenList(
-            file.mode + " " + file.path
-            if language_of(file.path) == "typescript"
-            and side_of(file.path) == "tests"
-            else file.blob + " " + file.path
-            for file in files
-        )
-    )
-
-
 def candidate_inputs(context: Context) -> str | None:
     taken = context.snapshot
     if taken is None:
@@ -516,20 +446,12 @@ def candidate_inputs(context: Context) -> str | None:
     return source_candidate(files(project(taken)), config)
 
 
-def source_candidate(
-    listing: Sequence[File], config: Mapping[str, JsonValue] | Malformed | None
-) -> str | None:
-    if not standalone(listing, config):
-        return None
-    return source_candidate_inputs(listing)
-
-
 def format_inputs(context: Context) -> str | None:
     key = config_key(context)
     if key is None:
         return None
-    whole = units.fingerprint(files(project_entries(context.snapshot)))
-    return units.digest((key, whole)) if key else whole
+    whole = fingerprint(files(project_entries(context.snapshot)))
+    return digest((key, whole)) if key else whole
 
 
 def manifests_at(
@@ -574,15 +496,6 @@ def prepared_tools(context: Context, check: str) -> Path | Verdict:
         return installed_tools(context.standards, log_of(context, check))
     except OSError as error:
         return Verdict("failed", str(error))
-
-
-def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
-    output = Path(context.logs, name)
-    log = log_of(context, check)
-    status = captured(argv, context.project, str(output), log)
-    with Path(log).open("ab") as written:
-        _ = written.write(output.read_bytes())
-    return status
 
 
 def logged_lines(context: Context, name: str) -> FrozenList[str]:
@@ -635,6 +548,7 @@ def formatted(
             *paths,
         ),
     )
+    shown(context, "format", Path(context.logs, "oxfmt.txt"))
     return exited(
         status,
         NO_NODE,
@@ -683,6 +597,7 @@ def typed(context: Context, _: Sequence[str]) -> Verdict:
     status = into(
         context, "types", "effect-tsgo.txt", effect_tsgo(context, tools)
     )
+    shown(context, "types", Path(context.logs, "effect-tsgo.txt"))
     return exited(
         status,
         NO_NODE,
@@ -973,22 +888,14 @@ def sources(context: Context) -> Sources | None:
     return Sources(host, source_workspace, proven, candidate_inputs)
 
 
-def remeasured(context: Context, layers: Path, since: Trees | None) -> int:
-    records = Path(context.logs, MEASURE)
-    stamped = Path(context.logs, MEASURED_STATUS)
-    kept = cached(stamped, since)
-    if kept is not None:
-        return kept
+def measure_argv(context: Context, layers: Path) -> FrozenList[str]:
     Path(context.logs, SIDES, WITNESS).unlink(missing_ok=True)
-    status = captured(
-        ("typescript-measure", ".", layers.as_posix(), *proof(context)),
-        context.project,
-        str(records),
-        f"{records}.stderr",
-    )
-    if since is not None:
-        _ = stamped.write_bytes(stamp(status, since).encode())
-    return status
+    return FrozenList((
+        "typescript-measure",
+        ".",
+        layers.as_posix(),
+        *proof(context),
+    ))
 
 
 def measured(context: Context, check: str, scripts: Sequence[str]) -> Path:
@@ -996,7 +903,9 @@ def measured(context: Context, check: str, scripts: Sequence[str]) -> Path:
     unchanged(context, check, drift=drifted(context, since))
     layers = layer_map(context, check, scripts)
     records = Path(context.logs, MEASURE)
-    status = remeasured(context, layers, since)
+    status = remeasured(
+        context, records, since, partial(measure_argv, context, layers)
+    )
     shown(context, check, Path(f"{records}.stderr"))
     missing = Verdict(
         "skipped",
@@ -1491,47 +1400,68 @@ def manifest_paths(context: Context) -> FrozenList[str]:
     )
 
 
-def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
-    root = context.project
-    measures = read_or_empty(root, records.as_posix())
-    lines = known(typescript_measure.wanted(measures))
-    if check == ENTRY:
-        return typescript_entry.run(
-            measures, manifests_at(root, manifest_paths(context)), lines
-        )
-    judge = required(MEASURES | RELEASE_MEASURES, check)
-    return judge(measures, exceptions_at(root), lines)
+type MeasureJudge = Callable[[Context, str, Records], Outcome]
+
+
+def against_exceptions(
+    judge: Callable[[str, Exceptions, Records], Outcome],
+    context: Context,
+    measures: str,
+    lines: Records,
+) -> Outcome:
+    return judge(measures, exceptions_at(context.project), lines)
+
+
+def entry_points(context: Context, measures: str, lines: Records) -> Outcome:
+    found = manifests_at(context.project, manifest_paths(context))
+    return typescript_entry.run(measures, found, lines)
+
+
+RULES = FrozenOrderedDict[str, Rule[MeasureJudge]]({
+    "api": Rule(partial(against_exceptions, typescript_api.run)),
+    "shell": Rule(partial(against_exceptions, typescript_shell.typescript_run)),
+    "shell-share": Rule(
+        partial(against_exceptions, typescript_shell.typescript_share_run)
+    ),
+    "entry": Rule(entry_points),
+    UNUSED_MEMBERS: Rule(
+        partial(against_exceptions, unused_members.run), tier="release"
+    ),
+})
+
+
+def measure_outcome(
+    context: Context, judge: MeasureJudge, records: Path
+) -> Outcome:
+    measures = read_or_empty(context.project, records.as_posix())
+    return judge(context, measures, known(typescript_measure.wanted(measures)))
 
 
 @stopping
-def judged(check: str, context: Context, _: Sequence[str]) -> Verdict:
+def judged(
+    check: str, judge: MeasureJudge, context: Context, _: Sequence[str]
+) -> Verdict:
     since = began(context)
     records = measured(context, check, script_paths(context))
     found = settled(
         applied(
-            context, check, partial(measure_outcome, context, check, records)
+            context, check, partial(measure_outcome, context, judge, records)
         )
     )
     unchanged(context, check, drift=moved(context, since))
     return combined(context, check, (found,))
 
 
-def measure_units(context: Context) -> FrozenList[Unit]:
-    candidate = sources(context)
-    tiers = FrozenOrderedDict[str, Tier]((
-        *((check, "commit") for check in (*MEASURES, ENTRY)),
-        *((check, "release") for check in RELEASE_MEASURES),
-    ))
-    return FrozenList(
-        Unit(
-            check,
-            tier,
-            "project",
-            partial(judged, check),
-            tools=MEASURE_TOOLS,
-            sources=candidate,
-        )
-        for check, tier in tiers.items()
+def rule_unit(
+    check: str, row: Rule[MeasureJudge], candidate: Sources | None
+) -> Unit:
+    return Unit(
+        check,
+        row.tier,
+        row.scope,
+        partial(judged, check, row.judge),
+        tools=MEASURE_TOOLS,
+        sources=candidate,
     )
 
 
@@ -1852,20 +1782,28 @@ def generated_key(root: str, given: str) -> str | None:
     return generated.listing_key(listing)
 
 
-def units_of(context: Context) -> FrozenList[Unit]:
+def toolchain(context: Context) -> str:
+    return f"v{required(context.pins, 'NODE')}"
+
+
+def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
+    return formatting(context).scopes
+
+
+def generated_inputs(context: Context) -> str | None:
+    given = inherited().get(GENERATED)
+    return generated_key(context.project, given) if given is not None else ""
+
+
+def units(context: Context) -> FrozenList[Unit]:
+    candidate = sources(context)
     return FrozenList((
-        Unit("exceptions", "commit", "project", excepted),
-        workflow(context),
-        docs("doc-links", context),
-        docs("glossary", context),
-        mode(context),
-        parts(context),
+        *repository_units(context, excepted, partial(scanned, slop_scans)),
         format_unit(context),
         Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
-        slop_scan(slop_scans),
         *types(context),
         *unused_units(context),
-        *measure_units(context),
+        *(rule_unit(check, row, candidate) for check, row in RULES.items()),
         *test_units(context),
         mutation_unit(context),
         duplication(context, "typescript,javascript,css"),
@@ -1873,42 +1811,12 @@ def units_of(context: Context) -> FrozenList[Unit]:
     ))
 
 
-@dataclass(frozen=True, slots=True)
-class TypeScriptPlanning:
-    @staticmethod
-    def tools(standards: str, /) -> FrozenList[Tool]:
-        return tools(standards)
-
-
-@dataclass(frozen=True, slots=True)
-class TypeScriptShell:
-    @staticmethod
-    def toolchain(context: Context, /) -> str:
-        return f"v{required(context.pins, 'NODE')}"
-
-    @staticmethod
-    def packages(context: Context, /) -> FrozenOrderedDict[str, str]:
-        return formatting(context).scopes
-
-    @staticmethod
-    def generated(context: Context, /) -> str | None:
-        given = inherited().get(GENERATED)
-        return (
-            generated_key(context.project, given) if given is not None else ""
-        )
-
-    @staticmethod
-    def unready(standards: str, pins: Mapping[str, str], /) -> str | None:
-        return unlocked(standards, pins)
-
-
-@dataclass(frozen=True, slots=True)
-class TypeScriptGate:
-    @staticmethod
-    def units(context: Context, /) -> FrozenList[Unit]:
-        return units_of(context)
-
-
 LANGUAGE = Package(
-    "typescript", TypeScriptPlanning(), TypeScriptShell(), TypeScriptGate()
+    "typescript",
+    tools,
+    units,
+    toolchain,
+    workspace_packages,
+    generated_inputs,
+    unlocked,
 )

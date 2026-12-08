@@ -16,7 +16,12 @@ from checks.plan.units import (
     project_inputs,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import exception_document, load, load_suites
+from standards_testkit.helpers import (
+    entry,
+    exception_document,
+    load,
+    load_suites,
+)
 from standards_testkit.keyed import TRUE
 from standards_testkit.unit_keys import (
     FILES,
@@ -30,13 +35,13 @@ lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
 
-from standards_rust.gates.rust import (
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
-    read_metadata,
     workspace_files,
 )
-from standards_rust.rules.cargo import workspace
 from tests.test_attribution import METADATA, ROOT
 
 PACKAGE_UNITS = FrozenList(
@@ -434,3 +439,21 @@ def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
     assert changed_keys(before, after) == ("browser",)
     assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
+
+
+def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
+    metadata = read_metadata(METADATA)
+    packages = workspace(metadata)
+    exceptions = load(
+        entry("crates/proto/src/lib.rs", "unused")
+        + 'names = ["f"]\n'
+        + entry("crates/home/src/lib.rs", "unused")
+    )
+    found = workspace_files(
+        files_of(FILES),
+        metadata,
+        packages,
+        load_suites(None, "rust", FrozenList(p.name for p in packages)),
+        exceptions,
+    )
+    assert found.shared == ("crates/proto/src/lib.rs",)
