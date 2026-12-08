@@ -12,7 +12,7 @@ from checks.base.exceptions import (
     python_finding_key,
 )
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_issues
+from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, posix, summarized
 from ordered.types import FrozenList
@@ -86,7 +86,7 @@ def stale_found(
     unchecked: Sequence[str] = (),
 ) -> FrozenList[Issue]:
     entries = stale_entries(family, paths, exceptions)
-    return stale_issues(entries, found, unchecked)
+    return stale_exceptions(entries, found, unchecked)
 
 
 def stale_entries(
@@ -100,22 +100,15 @@ def stale_entries(
     )
 
 
-def stale_line(issue: Issue) -> str:
-    return f"{issue.path}: {issue.message}"
-
-
 def stale_finding(family: str, issue: Issue) -> Reported:
-    return Reported(family, stale_line(issue), EXCEPTIONS)
+    return Reported(family, issue_line(issue), EXCEPTIONS)
 
 
 def concluded(
     family: str, found: Sequence[tuple[str, Finding]], stale: Sequence[Issue]
 ) -> Outcome:
     outcome = summarized(
-        FrozenList((
-            *starmap(describe, found),
-            *(stale_line(issue) for issue in stale),
-        ))
+        FrozenList((*starmap(describe, found), *map(issue_line, stale)))
     )
     return replace(
         outcome,

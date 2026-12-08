@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_issues
+from checks.base.stale import stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -144,7 +144,7 @@ def judge_mutmut(
             for entry in stale_entries(
                 MUTATION, FrozenList(metadata), exceptions
             )
-            for issue in stale_issues((entry,), evidence, unchecked)
+            for issue in stale_exceptions((entry,), evidence, unchecked)
         ),
     )
 

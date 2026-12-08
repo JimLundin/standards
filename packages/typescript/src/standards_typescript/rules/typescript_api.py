@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from checks.base.stale import Finding, reported, stale_issues
+from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from ordered.types import FrozenList
 lazy from checks.base.schema import Records
@@ -47,14 +47,15 @@ def judged(items: Sequence[Record]) -> FrozenList[Reached | Failure]:
 
 def run(measures: str, exceptions: Exceptions, known: Records) -> Outcome:
     items = judged(records(measures, known))
-    stale = stale_issues(
-        FrozenList(entry for entry in exceptions.entries if entry.rule == API),
+    stale = stale_exceptions(
+        exceptions.entries,
         FrozenList(
             Finding(item.path, API)
             for item in items
             if isinstance(item, Reached)
         ),
         FrozenList(item.path for item in items if isinstance(item, Failure)),
+        rule=API,
     )
     return reported(
         FrozenList(

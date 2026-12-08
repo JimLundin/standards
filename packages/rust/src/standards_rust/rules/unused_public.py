@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import reported, stale_issues
+from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, Verdict, required, text
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -385,14 +385,13 @@ def run(
     completed: bool,
 ) -> Outcome:
     found = findings(space, libraries)
-    entries = FrozenList(
-        entry
-        for entry in exceptions.entries
-        if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
-    )
     stale = (
-        stale_issues(
-            entries,
+        stale_exceptions(
+            FrozenList(
+                entry
+                for entry in exceptions.entries
+                if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
+            ),
             FrozenList(
                 ExceptionFinding(finding.path, finding.rule)
                 for finding in found

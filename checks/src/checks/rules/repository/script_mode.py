@@ -8,7 +8,7 @@ lazy from collections.abc import Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
-from checks.base.stale import Finding, reported, stale_issues
+from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import File
@@ -119,9 +119,10 @@ def yaml_files(files: Sequence[File]) -> FrozenOrderedSet[str]:
 def stale(
     exceptions: Exceptions, rule: str, paths: FrozenOrderedSet[str]
 ) -> FrozenList[Issue]:
-    return stale_issues(
-        FrozenList(entry for entry in exceptions.entries if entry.rule == rule),
+    return stale_exceptions(
+        exceptions.entries,
         FrozenList(Finding(path, rule) for path in paths),
+        rule=rule,
     )
 
 
