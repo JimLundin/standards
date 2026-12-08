@@ -18,6 +18,8 @@ from checks.base.schema import (
 )
 
 NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
+BOOL = "tag:yaml.org,2002:bool"
+CORE_BOOL = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
 
 
 @cache
@@ -78,10 +80,28 @@ def decode_toml[T](text: str, schema: type[T]) -> T | Malformed:
     return validate(contents, schema)
 
 
+@cache
+def _yaml_loader() -> type[yaml.SafeLoader]:
+    implicit = cast(
+        "dict[str, list[tuple[str, re.Pattern[str]]]]",
+        yaml.SafeLoader.yaml_implicit_resolvers,
+    )
+    resolvers = {
+        first: [
+            (tag, CORE_BOOL if tag == BOOL else pattern)
+            for tag, pattern in found
+        ]
+        for first, found in implicit.items()
+    }
+    return type(
+        "CoreLoader", (yaml.SafeLoader,), {"yaml_implicit_resolvers": resolvers}
+    )
+
+
 def decode_yaml[T](text: str, schema: type[T]) -> T | Malformed:
     try:
-        load = cast("Callable[[str], object]", yaml.safe_load)
-        contents = load(text)
+        load = cast("Callable[..., object]", yaml.load)
+        contents = load(text, Loader=_yaml_loader())
     except yaml.YAMLError:
         return Malformed("Invalid YAML")
     return validate(contents, schema)

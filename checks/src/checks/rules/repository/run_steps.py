@@ -1,9 +1,9 @@
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import PurePosixPath
 from typing import TypedDict
-lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -61,9 +61,17 @@ class Defaults(TypedDict, total=False):
     run: RunDefaults
 
 
-class Job(TypedDict, total=False):
-    steps: Sequence[Step]
-    defaults: Defaults
+Job = TypedDict(
+    "Job",
+    {
+        "steps": Sequence[Step],
+        "defaults": Defaults,
+        "name": str,
+        "uses": str,
+        "if": str | bool,
+    },
+    total=False,
+)
 
 
 class Runs(TypedDict, total=False):
@@ -71,7 +79,21 @@ class Runs(TypedDict, total=False):
     steps: Sequence[Step]
 
 
+class Trigger(TypedDict, total=False):
+    branches: str | Sequence[str]
+    workflows: str | Sequence[str]
+
+
+type Triggers = (
+    str
+    | Sequence[str]
+    | Mapping[str, Trigger | Sequence[Mapping[str, str]] | None]
+)
+
+
 class StepFile(TypedDict, total=False):
+    name: str
+    on: Triggers
     jobs: Mapping[str, Job]
     defaults: Defaults
     runs: Runs
