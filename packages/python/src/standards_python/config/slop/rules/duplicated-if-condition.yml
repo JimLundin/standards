@@ -1,6 +1,6 @@
 id: duplicated-if-condition
 language: python
-severity: warning
+severity: error
 message: "Same condition in `if` and `elif` - elif branch is unreachable, remove it"
 metadata:
   category: slop

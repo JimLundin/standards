@@ -1,6 +1,6 @@
 id: defensive-isinstance-raise-heavy
 language: python
-severity: warning
+severity: error
 message: "Function body runs 3+ `if not isinstance(...): raise` checks; these are boundary validations leaking into core logic."
 metadata:
   category: slop

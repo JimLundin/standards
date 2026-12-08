@@ -1,6 +1,6 @@
 import pytest
 from standards_testkit.cases import ran
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, laid
 from tests.judges import judged

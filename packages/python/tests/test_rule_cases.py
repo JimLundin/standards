@@ -2,6 +2,7 @@ from pathlib import PurePosixPath
 lazy from collections.abc import Callable, Mapping
 
 import pytest
+from checks.base import ast_grep
 from checks.base.git_index import File
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, required
@@ -17,7 +18,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.cases import laid, ran
 from standards_testkit.helpers import STANDARDS, excepted
 lazy from checks.base.schema import Malformed
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 
 from standards_python.gates import python as gate
 from standards_python.gates import unused
@@ -29,7 +30,7 @@ from standards_python.rules.tool_output import (
     ruff_findings,
 )
 from standards_python.rules.vulture import pairs_tests
-from tests.cases import CASES, EXAMPLE
+from tests.cases import CASES, EXAMPLE, SCANS
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
@@ -80,12 +81,16 @@ def structured(_: Case, project: Project) -> Outcome:
 
 
 def scanned(case: Case, project: Project) -> Outcome:
-    report = required(case.recorded, "ast-grep-findings.jsonl").output
+    report = "".join(
+        found.output
+        for name in SCANS
+        if (found := case.recorded.get(name)) is not None
+    )
     return slop.run(
         report,
         files(project),
         excepted(project),
-        gate.known(slop.wanted(report)),
+        gate.known(ast_grep.wanted(report)),
     )
 
 

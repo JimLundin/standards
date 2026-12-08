@@ -303,6 +303,7 @@ FAST_RUNS = FrozenOrderedDict({
 
 COMMIT_UNITS = FrozenList((
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -319,9 +320,9 @@ COMMIT_UNITS = FrozenList((
 ))
 
 STEP_UNITS = FrozenList((
-    *COMMIT_UNITS[:10],
+    *COMMIT_UNITS[:11],
     "unused-tests",
-    *COMMIT_UNITS[10:],
+    *COMMIT_UNITS[11:],
     "test",
 ))
 

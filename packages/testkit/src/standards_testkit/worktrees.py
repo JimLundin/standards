@@ -25,3 +25,7 @@ def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "logs").mkdir()
     _ = pygit2.init_repository(str(tmp_path / "work"))
     return tmp_path / "work"
+
+
+def held(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""

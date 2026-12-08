@@ -10,15 +10,16 @@ from checks.base.schema import JsonValue
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.shared import MEASURED
-from checks.plan.declaration import Command, Context
-from checks.plan.units import pins_of
+from checks.plan.declaration import Context
 from checks.rules.repository import shell
 from checks.runtime.git import worktree
 from checks.runtime.process import script
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.gates import PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Standard
 lazy from checks.plan.declaration import Unit
@@ -35,11 +36,10 @@ from standards_typescript.gates.typescript import (
     generated_key,
     project_paths,
     tools_folder,
-    units_of,
+    units,
 )
 from standards_typescript.rules.typescript_mutation import Incremental
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 NODE = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
@@ -87,6 +87,7 @@ esac
 """
 ORDER = (
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -189,17 +190,12 @@ OXLINT_CONFIG = (
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(work)
-    return work
+    return gates.entered(tmp_path, monkeypatch)
 
 
 @pytest.fixture
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = root.parent / "bin"
-    write(folder, {"node": NODE})
-    (folder / "node").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    _ = gates.stubbed(root, monkeypatch, {"node": NODE})
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
     monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
     for name in ("OXFMT", "TSGO", "PRINTED", "FILES", "KNIP_TEXT"):
@@ -213,35 +209,12 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def context(project: Path) -> Context:
-    return Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(project.parent / "logs"),
-    )
-
-
 def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units_of(given) if found.check == check)
+    return next(found for found in units(given) if found.check == check)
 
 
 def ran(given: Context, check: str, selected: FrozenList[str]) -> Verdict:
-    match unit(given, check).run:
-        case Command() as command:
-            raise AssertionError(command)
-        case Verdict() as verdict:
-            return verdict
-        case step:
-            return step(given, selected)
-
-
-def calls(project: Path) -> FrozenList[str]:
-    found = project.parent / "calls"
-    if not found.is_file():
-        return FrozenList()
-    return FrozenList(found.read_text(encoding="utf-8").splitlines())
+    return verdicts.ran(unit(given, check), given, selected)
 
 
 def test_the_typescript_gate_is_declared() -> None:
@@ -254,7 +227,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     write(
         root, {"tsconfig.json": "{}\n", "package.json": "{}\n", "src/a.ts": ""}
     )
-    declared = units_of(context(root))
+    declared = units(context(root))
     assert tuple(found.check for found in declared) == ORDER
     tools = {found.check: found.tools for found in declared if found.tools}
     assert tools == {
@@ -267,6 +240,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
             "TYPESCRIPT",
             "EFFECT_TSGO",
         ),
+        "slop": ("AST_GREP",),
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
         "unused": ("KNIP",),
         "unused-tests": ("KNIP",),
@@ -299,7 +273,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     }
     (root / "tsconfig.json").unlink()
     (root / "package.json").unlink()
-    names = FrozenList(found.check for found in units_of(context(root)))
+    names = FrozenList(found.check for found in units(context(root)))
     for check in ("types", "unused", "unused-tests", "test", "test-release"):
         assert check not in names
     assert "mutation" in names
@@ -309,8 +283,8 @@ def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
     pinned = f"v{required(PINS, 'NODE')}"
-    assert LANGUAGE.runtime.toolchain(context(tools)) == pinned
-    generated = LANGUAGE.runtime.generated(context(tools))
+    assert LANGUAGE.toolchain(context(tools)) == pinned
+    generated = LANGUAGE.generated(context(tools))
     assert generated is not None
     assert not generated
 
@@ -319,11 +293,11 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     root: Path,
 ) -> None:
     write(root, WORKSPACE)
-    scoped = LANGUAGE.runtime.packages(context(root))
+    scoped = LANGUAGE.packages(context(root))
     assert FrozenList(scoped) == (".", "packages/a")
     assert unit(context(root), "format").scope == "packages"
     write(root, {".oxfmtrc.json": "{}\n"})
-    assert not LANGUAGE.runtime.packages(context(root))
+    assert not LANGUAGE.packages(context(root))
     assert unit(context(root), "format").scope == "project"
     kept = format_inputs(context(root))
     write(root, {".oxfmtrc.json": '{"semi": false}\n'})
@@ -364,14 +338,12 @@ def test_mutation_keys_a_package_with_the_workspace_packages_it_uses(
         },
     )
     mutation = mutation_keys(context(root))
-    formats = LANGUAGE.runtime.packages(context(root))
+    formats = LANGUAGE.packages(context(root))
     assert FrozenList(mutation or ()) == (".", "packages/a", "packages/b")
     write(root, {"packages/a/src/x.ts": "export const x = 2;\n"})
     edited = mutation_keys(context(root))
     assert changed(mutation, edited) == ("packages/a", "packages/b")
-    assert changed(formats, LANGUAGE.runtime.packages(context(root))) == (
-        "packages/a",
-    )
+    assert changed(formats, LANGUAGE.packages(context(root))) == ("packages/a",)
     write(root, {"packages/b/src/z.ts": "export const z = 2;\n"})
     assert changed(edited, mutation_keys(context(root))) == ("packages/b",)
     outside = replace(context(root), snapshot=None)
@@ -1671,3 +1643,27 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
     monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
     verdict = ran(context(npx), "mutation", selected)
     assert (verdict.status, verdict.passed) == ("failed", ())
+
+
+UVX = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+exit 0
+"""
+
+
+def test_slop_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
+    write(tools.parent / "bin", {"uvx": UVX})
+    (tools.parent / "bin/uvx").chmod(0o755)
+    write(tools, {"src/a.ts": "", "src/view.tsx": ""})
+    given = context(tools)
+    assert ran(given, "slop", FrozenList()) == Verdict("passed")
+    scripts, tsx = calls(tools)
+    standard = STANDARDS / "packages/typescript/config/slop"
+    twins = Path(given.logs, "slop-tsx")
+    assert f"--config {(standard / 'sgconfig.yml').as_posix()} " in scripts
+    assert scripts.endswith("-- src/a.ts src/view.tsx")
+    assert f"--config {(twins / 'sgconfig.yml').as_posix()} " in tsx
+    assert tsx.endswith("-- src/view.tsx")
+    rule = (twins / "rules/schema-any.yml").read_text(encoding="utf-8")
+    assert "\nlanguage: tsx\n" in rule

@@ -3,9 +3,9 @@ from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.git_index import Entry, File, Snapshot
+from checks.base.git_index import File
 from checks.plan import suites
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.units import (
     Context,
@@ -16,100 +16,40 @@ from checks.plan.units import (
     project_inputs,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import exception_document, load, load_suites
+from standards_testkit.helpers import (
+    entry,
+    exception_document,
+    load,
+    load_suites,
+)
+from standards_testkit.keyed import TRUE
+from standards_testkit.unit_keys import (
+    FILES,
+    PINS,
+    SUITES,
+    changed_keys,
+    files_of,
+    snapshot,
+)
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
 
-from standards_rust.gates.rust import (
+from standards_rust.gates.rust import read_metadata
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
-    read_metadata,
     workspace_files,
 )
-from standards_rust.rules.cargo import workspace
 from tests.test_attribution import METADATA, ROOT
 
-FILES = FrozenOrderedDict({
-    "Cargo.toml": "a1",
-    "Cargo.lock": "a2",
-    "README.md": "a3",
-    "docs/design.md": "a4",
-    "tools/scrub.py": "a5",
-    "rust-toolchain.toml": "a6",
-    "crates/proto/Cargo.toml": "b1",
-    "crates/proto/src/lib.rs": "b2",
-    "crates/client/Cargo.toml": "c0",
-    "crates/client/src/lib.rs": "c1",
-    "crates/client/README.md": "c2",
-    "crates/client/tests/data.json": "c3",
-    "crates/home/Cargo.toml": "d0",
-    "crates/home/src/lib.rs": "d1",
-    "crates/home/src/flow/test-flow.toml": "d2",
-    "crates/app/Cargo.toml": "e0",
-    "crates/app/src/main.rs": "e1",
-    "crates/app/tests-e2e/scenarios/hosts.ts": "e2",
-    "tools/e2e.sh": "a7",
-    "web/package.json": "f1",
-    "web/tsconfig.json": "f2",
-    "web/src/app.ts": "f3",
-    "web/public/icon.png": "f4",
-    "fixtures/replay.json": "f5",
-    "crates/app/web/data.json": "f6",
-    "web/rust-target.inc": "f7",
-})
-PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
-SUITES = """
-[[suite]]
-name = "scrub"
-command = ["tools/scrub.py", "--check"]
-[[suite.when]]
-tier = "commit"
-paths = ["tools/scrub.py", "docs/**/*.txt"]
-
-[[suite]]
-name = "wasm"
-command = ["tools/wasm.sh"]
-[[suite.when]]
-tier = "commit"
-packages = ["client"]
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-tools = ["NODE"]
-owns = ["web/**", "crates/app/web/**"]
-[[suite.when]]
-tier = "step"
-packages = ["app"]
-paths = ["tools/e2e.sh", "fixtures/**"]
-[[suite.when]]
-tier = "release"
-"""
 PACKAGE_UNITS = FrozenList(
     f"{check} {name}"
     for check in ("lint", "test")
     for name in ("proto", "client", "home", "app")
 )
-TRUE = Command(FrozenList(("true",)))
 SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
-
-
-def snapshot(files: Mapping[str, str]) -> Snapshot:
-    entries = FrozenList(
-        Entry(
-            path, "120000" if path == "CLAUDE.md" else "100644", f"{blob:0<40}"
-        )
-        for path, blob in files.items()
-    )
-    return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
-
-
-def files_of(files: Mapping[str, str]) -> FrozenList[File]:
-    return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
-        for entry in snapshot(files).worktree
-    )
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
@@ -218,14 +158,6 @@ def keyed(
 def edited(*paths: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (path, "f" if path in paths else blob) for path, blob in FILES.items()
-    )
-
-
-def changed_keys(
-    before: Mapping[str, str], after: Mapping[str, str]
-) -> FrozenList[str]:
-    return FrozenList(
-        unit for unit in before if before.get(unit) != after.get(unit)
     )
 
 
@@ -507,3 +439,21 @@ def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
     assert changed_keys(before, after) == ("browser",)
     assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
+
+
+def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
+    metadata = read_metadata(METADATA)
+    packages = workspace(metadata)
+    exceptions = load(
+        entry("crates/proto/src/lib.rs", "unused")
+        + 'names = ["f"]\n'
+        + entry("crates/home/src/lib.rs", "unused")
+    )
+    found = workspace_files(
+        files_of(FILES),
+        metadata,
+        packages,
+        load_suites(None, "rust", FrozenList(p.name for p in packages)),
+        exceptions,
+    )
+    assert found.shared == ("crates/proto/src/lib.rs",)

@@ -1,6 +1,6 @@
 id: materialize-then-sort-return
 language: python
-severity: warning
+severity: error
 message: "`tmp = [...]; return sorted(tmp)` - use `return sorted(x for ... in ...)`"
 metadata:
   category: slop

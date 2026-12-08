@@ -1,6 +1,6 @@
 id: verbose-string-concat-str
 language: python
-severity: warning
+severity: error
 message: "`str(x) + str(y)` - use `f'{x}{y}'`"
 metadata:
   category: slop

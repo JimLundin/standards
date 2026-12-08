@@ -1,6 +1,6 @@
 id: empty-init
 language: python
-severity: warning
+severity: error
 message: "Empty `__init__` - delete it, Python provides a default constructor"
 metadata:
   category: slop

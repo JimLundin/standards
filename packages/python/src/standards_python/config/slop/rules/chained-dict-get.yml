@@ -1,6 +1,6 @@
 id: chained-dict-get
 language: python
-severity: warning
+severity: error
 message: "`.get().get()` chain - extract helper or use `operator.itemgetter` / try-except KeyError"
 metadata:
   category: slop

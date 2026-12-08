@@ -1,6 +1,6 @@
 id: sorted-list-comprehension-wrap
 language: python
-severity: warning
+severity: error
 message: "`sorted([x for ...])` - drop brackets for generator expression `sorted(x for ...)`"
 metadata:
   category: slop

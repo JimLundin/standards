@@ -1,6 +1,6 @@
 id: redundant-coerce-to-str
 language: python
-severity: warning
+severity: error
 message: "`str(x) if x is not None else ''` coerces a typed value; trust the annotation."
 metadata:
   category: slop

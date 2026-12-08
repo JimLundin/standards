@@ -1,6 +1,6 @@
 id: tuple-value-err-caller-unpack
 language: python
-severity: warning
+severity: error
 message: "`v, err = f(...); if err: return err` - raise typed exceptions instead of Go-style `(value, err)` tuples"
 metadata:
   category: slop

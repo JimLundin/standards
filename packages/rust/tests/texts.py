@@ -1,14 +1,13 @@
 from functools import partial
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import valid
 from checks.gates.shared import standard_run, standard_wanted
-from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records, Wanted
+lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository import shell
 lazy from checks.rules.repository.policy import Policy
@@ -44,14 +43,8 @@ lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.rust_layers import Layers
 
 KINDS = rust_gate.KINDS
-
-
-def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
-
-
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
+known = rust_gate.known
+staged = rust_gate.staged
 
 
 def metadata(text: str | None) -> MetadataPayload | Malformed | None:
@@ -132,6 +125,10 @@ def cargo_records(
 ) -> FrozenList[Artifact | CompilerMessage]:
     text = "\n".join(lines)
     return FrozenList(cargo.cargo_records(text, cargo_known(text)))
+
+
+def nextest_run(report: str) -> rust_test_evidence.NextestRun:
+    return rust_test_evidence.nextest_run(decode_xml(report))
 
 
 def flaky_run(

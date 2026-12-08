@@ -4,23 +4,24 @@ import tempfile
 from pathlib import Path
 lazy from collections.abc import Sequence
 
+from checks.gates import shared
 from checks.runtime.process import captured
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import laid
 from standards_testkit.recordings import Launcher, Recorder, gated, record
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 
 from standards_python.gates import python as gate
-from tests.cases import CASES, EXAMPLE, RECORDED
+from tests.cases import CASES, EXAMPLE, RECORDED, SCANS
 
 COMMAND = "(cd packages/python && uv run --frozen -q python -m tests.record)"
 OUTPUTS = FrozenOrderedDict({
     "ruff.json": FrozenList(("RUFF",)),
-    "ast-grep-findings.jsonl": FrozenList(("AST_GREP",)),
+    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
     "actionlint.jsonl": FrozenList(("ACTIONLINT", "SHELLCHECK")),
 })
 
-LAUNCHERS = FrozenList((Launcher(gate, "captured", captured),))
+LAUNCHERS = FrozenList((Launcher(shared, "captured", captured),))
 
 
 def example(case: Case) -> FrozenOrderedDict[str, str]:

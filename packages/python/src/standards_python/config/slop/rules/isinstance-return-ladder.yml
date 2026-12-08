@@ -1,6 +1,6 @@
 id: isinstance-return-ladder
 language: python
-severity: warning
+severity: error
 message: "`isinstance` ladder returning literals - use class patterns in `match` or polymorphism"
 metadata:
   category: slop

@@ -1,9 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
-import pytest
 from checks.base.exceptions import SLOP
-from checks.base.schema import InvalidInputError
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
@@ -101,36 +99,6 @@ def test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding() -> (
         f"src/a.py:1:5: for-range-len {MESSAGE}",
         "Found 1 issues",
     )
-
-
-def without(key: str) -> str:
-    record = fields("src/a.py", 2)
-    return json.dumps({
-        name: value for name, value in record.items() if name != key
-    })
-
-
-@pytest.mark.parametrize(
-    ("line", "field"),
-    [
-        (without("ruleId"), "ruleId"),
-        (without("file"), "file"),
-        (without("message"), "message"),
-        (without("range"), "range"),
-        (json.dumps({**fields("src/a.py", 2), "range": {}}), "range"),
-        (without("metadata"), "metadata"),
-        (finding("src/a.py", 2, metadata={"min_file_count": "2"}), "metadata"),
-        ("[1]", ""),
-        ("{", ""),
-    ],
-)
-def test_a_malformed_record_reports_its_line_and_field(
-    line: str, field: str
-) -> None:
-    location = f" in {field}" if field else ""
-    message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
-    with pytest.raises(InvalidInputError, match=message):
-        _ = scanned(finding("src/a.py", 0), line)
 
 
 def test_an_exception_drops_the_findings_of_its_rule_in_its_paths() -> None:

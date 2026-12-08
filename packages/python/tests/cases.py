@@ -2,7 +2,7 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found
+from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recordings import recorded
 
@@ -90,6 +90,13 @@ def numbered(text: str) -> FrozenList[str]:
     return FrozenList(
         f"{index} {word}" for index, word in enumerate(words(text))
     )
+"""
+CLOCK = """
+from datetime import datetime
+
+
+def stamped() -> str:
+    return datetime.now().isoformat()
 """
 UNCALLED = """
 
@@ -185,6 +192,7 @@ def without_profile() -> str:
 
 
 RECORDED = Path(__file__).parent / "recorded"
+SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
 EXAMPLE = STANDARDS / "python/examples/tally"
 
 
@@ -241,6 +249,19 @@ CASES = FrozenList((
         "slop",
         {CORE: HEAD + ENUMERATED},
         record="enumerated",
+    ),
+    case(
+        "slop:clock-read",
+        "slop",
+        {CORE: CLOCK},
+        Found("slop:clock-read", CORE, 6),
+        record="clock-read",
+    ),
+    case(
+        "slop:clock-read",
+        "slop",
+        {SHELL: CLOCK},
+        record="clock-read-shell",
     ),
     case(
         "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)

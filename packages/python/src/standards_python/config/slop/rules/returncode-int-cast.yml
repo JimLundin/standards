@@ -1,6 +1,6 @@
 id: returncode-int-cast
 language: python
-severity: warning
+severity: error
 message: int(proc.returncode) - returncode is already int
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: defensive-isinstance-return
 language: python
-severity: warning
+severity: error
 message: "`if not isinstance(x, T): return err` - use type hints or a schema validator"
 metadata:
   category: slop

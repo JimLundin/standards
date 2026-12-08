@@ -1,6 +1,6 @@
 id: dispatch-by-string-equality
 language: python
-severity: warning
+severity: error
 message: "Long `if op == \"X\":` / `elif op == \"Y\":` string-equality dispatch is open-coded command routing; use a `{name: handler}` table."
 metadata:
   category: slop

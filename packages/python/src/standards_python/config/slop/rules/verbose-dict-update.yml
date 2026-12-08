@@ -1,6 +1,6 @@
 id: verbose-dict-update
 language: python
-severity: warning
+severity: error
 message: "Single-statement `d[k] = v` loop - use `{k: v for ... in ...}` comprehension"
 metadata:
   category: slop

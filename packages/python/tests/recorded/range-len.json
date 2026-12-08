@@ -1,8 +1,12 @@
 {
   "outputs": {
-    "ast-grep-findings.jsonl": {
+    "ast-grep-0.jsonl": {
+      "status": 1,
+      "text": "{\"text\":\"for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"range\":{\"byteOffset\":{\"start\":555,\"end\":632},\"start\":{\"line\":22,\"column\":4},\"end\":{\"line\":23,\"column\":45}},\"file\":\"src/tally/core.py\",\"lines\":\"    for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"charCount\":{\"leading\":4,\"trailing\":0},\"language\":\"Python\",\"metaVariables\":{\"single\":{\"I\":{\"text\":\"index\",\"range\":{\"byteOffset\":{\"start\":559,\"end\":564},\"start\":{\"line\":22,\"column\":8},\"end\":{\"line\":22,\"column\":13}}},\"SEQ\":{\"text\":\"found\",\"range\":{\"byteOffset\":{\"start\":578,\"end\":583},\"start\":{\"line\":22,\"column\":27},\"end\":{\"line\":22,\"column\":32}}}},\"multi\":{},\"transformed\":{}},\"ruleId\":\"for-range-len\",\"severity\":\"error\",\"note\":null,\"message\":\"`for i in range(len(x))` - use `enumerate(x)` or iterate `x` directly\",\"labels\":[{\"text\":\"for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"range\":{\"byteOffset\":{\"start\":555,\"end\":632},\"start\":{\"line\":22,\"column\":4},\"end\":{\"line\":23,\"column\":45}},\"style\":\"primary\"}],\"metadata\":{\"category\":\"slop\"}}\n"
+    },
+    "ast-grep-1.jsonl": {
       "status": 0,
-      "text": "{\"text\":\"for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"range\":{\"byteOffset\":{\"start\":555,\"end\":632},\"start\":{\"line\":22,\"column\":4},\"end\":{\"line\":23,\"column\":45}},\"file\":\"src/tally/core.py\",\"lines\":\"    for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"charCount\":{\"leading\":4,\"trailing\":0},\"language\":\"Python\",\"metaVariables\":{\"single\":{\"I\":{\"text\":\"index\",\"range\":{\"byteOffset\":{\"start\":559,\"end\":564},\"start\":{\"line\":22,\"column\":8},\"end\":{\"line\":22,\"column\":13}}},\"SEQ\":{\"text\":\"found\",\"range\":{\"byteOffset\":{\"start\":578,\"end\":583},\"start\":{\"line\":22,\"column\":27},\"end\":{\"line\":22,\"column\":32}}}},\"multi\":{},\"transformed\":{}},\"ruleId\":\"for-range-len\",\"severity\":\"warning\",\"note\":null,\"message\":\"`for i in range(len(x))` - use `enumerate(x)` or iterate `x` directly\",\"labels\":[{\"text\":\"for index in range(len(found)):\\n        lines += (f\\\"{index} {found[index]}\\\",)\",\"range\":{\"byteOffset\":{\"start\":555,\"end\":632},\"start\":{\"line\":22,\"column\":4},\"end\":{\"line\":23,\"column\":45}},\"style\":\"primary\"}],\"metadata\":{\"category\":\"slop\"}}\n"
+      "text": ""
     }
   },
   "tools": {

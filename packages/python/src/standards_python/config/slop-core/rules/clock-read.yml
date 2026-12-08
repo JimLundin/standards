@@ -1,0 +1,10 @@
+id: clock-read
+language: python
+severity: error
+message: the core reads the clock, so the same inputs can give another result
+note: read the time in the shell and pass it into the core
+rule:
+  kind: call
+  has:
+    field: function
+    regex: "^((datetime[.])?(datetime|date)[.](now|utcnow|today))$"

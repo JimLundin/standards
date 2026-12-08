@@ -1,17 +1,44 @@
 name: Queue
 
 on:
-  push:
-    branches: ["queue/**"]
+  workflow_run:
+    workflows: [Queued]
+    types: [completed]
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: queue
+  group: land
   cancel-in-progress: false
 
 jobs:
+  pick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      branch: ${{ steps.next.outputs.branch }}
+      name: ${{ steps.next.outputs.name }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+
+      - run: git ls-remote --heads origin "refs/heads/queue/*" > "$RUNNER_TEMP/heads"
+
+      - run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/queued.yml/runs?event=push&per_page=100" > "$RUNNER_TEMP/runs.json"
+
+      - id: next
+        run: jq -n -r --rawfile heads "$RUNNER_TEMP/heads" --slurpfile runs "$RUNNER_TEMP/runs.json" -f .github/queue/next.jq >> "$GITHUB_OUTPUT"
+
   merge:
+    needs: pick
+    if: needs.pick.outputs.branch != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -19,7 +46,7 @@ jobs:
     outputs:
       commit: ${{ steps.merged.outputs.commit }}
     env:
-      BRANCH: ${{ github.ref_name }}
+      BRANCH: ${{ needs.pick.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -52,14 +79,14 @@ jobs:
       commit: ${{ needs.merge.outputs.commit }}
 
   land:
-    needs: [merge, gate]
+    needs: [pick, merge, gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       actions: write
     env:
-      BRANCH: ${{ github.ref_name }}
+      BRANCH: ${{ needs.pick.outputs.branch }}
       COMMIT: ${{ needs.merge.outputs.commit }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -70,24 +97,47 @@ jobs:
 
       - run: git push origin "$COMMIT:refs/heads/main"
 
-      - run: git push origin --delete "$BRANCH"
+      - run: git push origin "--force-with-lease=refs/heads/$BRANCH:$COMMIT" --delete "$BRANCH"
 
       - run: gh workflow run standards.yml --ref main
 
       - run: echo "Landed $BRANCH on main as $COMMIT." >> "$GITHUB_STEP_SUMMARY"
 
   report:
-    needs: [merge, gate, land]
-    if: failure()
+    needs: [pick, merge, gate, land]
+    if: failure() && needs.pick.outputs.branch != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: write
       actions: read
+      pull-requests: write
     env:
-      BRANCH: ${{ github.ref_name }}
+      BRANCH: ${{ needs.pick.outputs.branch }}
+      NAME: ${{ needs.pick.outputs.name }}
       GH_TOKEN: ${{ github.token }}
-      RUN: ${{ github.run_id }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - run: echo "Landing $BRANCH failed and main is unchanged. Failed jobs:" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Landing $BRANCH failed, so the queue deleted it and main is unchanged. Failed jobs:" >> "$GITHUB_STEP_SUMMARY"
 
-      - run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name)"' >> "$GITHUB_STEP_SUMMARY"
+      - run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name)"' >> "$GITHUB_STEP_SUMMARY"
+
+      - continue-on-error: true
+        run: gh pr comment "$NAME" --repo "$GITHUB_REPOSITORY" --body "The queue failed to land $BRANCH and deleted it; main is unchanged. See $RUN_URL."
+
+      - run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+
+  next:
+    needs: [pick, land, report]
+    if: >-
+      !cancelled() && needs.pick.outputs.branch != ''
+      && (needs.land.result == 'success' || needs.report.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh workflow run queue.yml --repo "$GITHUB_REPOSITORY" --ref main

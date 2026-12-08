@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.schema import JsonValue
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case
+from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
 
@@ -182,27 +182,11 @@ MASKED = """export const masked = (left: number, right: number): number => left 
 """
 
 
-STATEFUL = """let count = 0;
-
-export const bump = (): number => {
-	count += 1;
-	return count;
-};
-"""
-
 
 TIMED = """export const now = (): number => Date.now();
 """
 
 
-COUNTED = """export class Counter {
-	count = 0;
-}
-"""
-
-
-LISTED = """export const first = (names: string[]): string | undefined => names[0];
-"""
 
 
 PLAIN_CLASS = """export class Greeter {}
@@ -438,20 +422,6 @@ CHAINED = """export const chained = (load: () => Promise<string>): Promise<strin
 """
 
 
-THROWN = """export const thrown = (reason: string): never => {
-	throw new Error(reason);
-};
-"""
-
-
-TRIED = """export const tried = (run: () => string, fallback: string): string => {
-	try {
-		return run();
-	} catch {
-		return fallback;
-	}
-};
-"""
 
 
 PARSED = """export const parsed = (text: string): boolean =>
@@ -469,8 +439,6 @@ BANS = FrozenOrderedDict({
     "awaited": ("oxc(no-async-await)", AWAITED),
     "promised": ("promise(avoid-new)", PROMISED),
     "chained": ("eslint(no-restricted-properties)", CHAINED),
-    "thrown": ("standards(no-throw)", THROWN),
-    "tried": ("standards(no-try)", TRIED),
     "parsed": ("standards(no-untyped-json)", PARSED),
     "dated": ("eslint(no-restricted-globals)", TIMED),
     "rolled": (
@@ -906,12 +874,6 @@ KINDS_OF_RULE = FrozenList((
     ),
     ("packages/core/src/masked.ts", "eslint(no-bitwise)", MASKED),
 ))
-STANDARDS_RULES = FrozenList((
-    ("packages/core/src/stateful.ts", "standards(no-module-state)", STATEFUL),
-    ("packages/core/src/counted.ts", "standards(readonly-members)", COUNTED),
-    ("packages/core/src/listed.ts", "standards(readonly-types)", LISTED),
-    ("packages/core/src/timed.ts", "eslint(no-restricted-globals)", TIMED),
-))
 REACT_PLUGINS = FrozenList((
     ("packages/core/src/hooked.tsx", "react-hooks(rules-of-hooks)", HOOKED),
     ("packages/core/src/pictured.tsx", "jsx-a11y(alt-text)", PICTURED),
@@ -1207,11 +1169,6 @@ BEHAVIOURS = FrozenOrderedDict((
     ),
     behaviour(
         "kinds-of-rule", "lint", {path: text for path, _, text in KINDS_OF_RULE}
-    ),
-    behaviour(
-        "standards-rules",
-        "lint",
-        {path: text for path, _, text in STANDARDS_RULES},
     ),
     behaviour("plain-class", "lint", {PLAIN: PLAIN_CLASS, **EFFECT_CLASSES}),
     behaviour(

@@ -1,6 +1,6 @@
 id: defensive-if-return-same
 language: python
-severity: warning
+severity: error
 message: "`if x: return x` - use `return x or None` (or just `return x`)"
 metadata:
   category: slop

@@ -1,6 +1,10 @@
 {
   "outputs": {
-    "ast-grep-findings.jsonl": {
+    "ast-grep-0.jsonl": {
+      "status": 0,
+      "text": ""
+    },
+    "ast-grep-1.jsonl": {
       "status": 0,
       "text": ""
     }

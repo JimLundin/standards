@@ -1,6 +1,6 @@
 id: len-arity-raise
 language: python
-severity: warning
+severity: error
 message: "`if len(args) != N: raise …` open-codes arity checks; bind via parameters or `*args` unpacking so the error is structural."
 metadata:
   category: slop

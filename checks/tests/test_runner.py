@@ -1,40 +1,52 @@
 import os
 import sys
-from dataclasses import dataclass, field, replace
-from functools import partial
-from itertools import count
+from dataclasses import dataclass, replace
 from pathlib import Path
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import decode_json, entry
+from standards_testkit.runner import (
+    FakeGate,
+    appended,
+    batch,
+    calls,
+    checkout,
+    fake_runner,
+    gated,
+    gone,
+    host,
+    read,
+    recorded,
+    started,
+    told,
+    write,
+)
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
 from checks.base.values import Verdict, required
-from checks.gates.shared import mode
+from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
-from checks.plan.units import digest, package_inputs
+from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
 from checks.runtime.process import logged, present
-from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
-PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
-ABSENT = "no-such-program-of-checks"
-PASS = Command(FrozenList(("pass",)))
 FAIL = Command(FrozenList(("fail",)))
 EDIT = Command(FrozenList(("edit", "app.py")))
 SUITE = """\
@@ -47,195 +59,9 @@ tier = "commit"
 """
 
 
-@dataclass(frozen=True, slots=True)
-class FakeGate:
-    declared: FrozenList[Unit]
-    language: Language = "python"
-    folders: FrozenList[str] = field(default_factory=FrozenList)
-    inputs: str | None = ""
-    chain: str = "toolchain"
-    made: FrozenList[Callable[[Context], Unit]] = field(
-        default_factory=FrozenList
-    )
-
-    @staticmethod
-    def tools(_: str, /) -> FrozenList[Tool]:
-        return FrozenList()
-
-    @staticmethod
-    def unready(_: str, _pins: Mapping[str, str], /) -> None:
-        return None
-
-    def toolchain(self, context: Context) -> str:
-        return f"{self.chain} with {len(context.pins)} pins"
-
-    def packages(self, context: Context) -> FrozenOrderedDict[str, str]:
-        files = project(context.snapshot) if context.snapshot else ()
-        return FrozenOrderedDict(
-            (
-                name,
-                digest(
-                    FrozenList(
-                        f"{entry.blob} {entry.path}"
-                        for entry in files
-                        if entry.path.startswith(f"{name}/")
-                    )
-                ),
-            )
-            for name in self.folders
-        )
-
-    def generated(self, _: Context, /) -> str | None:
-        return self.inputs
-
-    def units(self, context: Context, /) -> FrozenList[Unit]:
-        return self.declared + FrozenList(make(context) for make in self.made)
-
-
-@dataclass(frozen=True, slots=True)
-class Told:
-    units: FrozenList[UnitResult]
-    run: RunResult
-    status: int
-    stderr: str
-
-    def of(self, name: str) -> FrozenList[UnitResult]:
-        return FrozenList(told for told in self.units if told.unit == name)
-
-    def statuses(self) -> FrozenList[tuple[str, str, str]]:
-        return FrozenList(
-            (told.unit, told.scope, told.status) for told in self.units
-        )
-
-
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _ = path.write_text(text, encoding="utf-8")
-
-
-def read(path: Path | str | None) -> str:
-    return Path(path or "").read_text(encoding="utf-8")
-
-
-def appended(path: Path, text: str) -> None:
-    with path.open("a", encoding="utf-8") as output:
-        _ = output.write(text)
-
-
-def fake_runner(command: Command, log: str) -> int:
-    program, *arguments = command.argv
-    first, *_ = command.env.get("PATH", "").split(os.pathsep)
-    extra = command.env.get("EXTRA", "")
-    write(Path(log), f"{' '.join(command.argv)}\n{first}\n{extra}\n")
-    appended(Path(log).parent / "calls", f"{program}\n")
-    for path in arguments if program == "edit" else ():
-        appended(Path(command.cwd, path), "# edited\n")
-    return 1 if program == "fail" else 0
-
-
-def installed(program: str, _: object) -> bool:
-    return program != ABSENT
-
-
-def host(tmp_path: Path, ceiling: int = 3600, **environment: str) -> Host:
-    ticks = count()
-    return Host(
-        environment=FrozenOrderedDict({"PATH": "/usr/bin", **environment}),
-        interpreter="/pinned/bin",
-        clock=lambda: float(next(ticks)),
-        present=installed,
-        execute=fake_runner,
-        write=partial(appended, tmp_path / "stdout"),
-        tell=partial(appended, tmp_path / "stderr"),
-        ceiling=ceiling,
-    )
-
-
 @pytest.fixture
 def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    empty = tmp_path / "gitconfig"
-    write(empty, "")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
-    for folder in ("home", "project"):
-        _ = pygit2.init_repository(str(tmp_path / folder))
-    write(tmp_path / "home/tools.env", "PYTHON=3.15.2\n")
-    write(tmp_path / "project/app.py", "VALUE = 1\n")
-    write(tmp_path / "project/a/lib.py", "A = 1\n")
-    write(tmp_path / "project/b/lib.py", "B = 1\n")
-    (tmp_path / "logs").mkdir()
-    return tmp_path
-
-
-def packaged(gate: FakeGate) -> Package:
-    return Package(gate.language, gate, gate, gate)
-
-
-def started(
-    work: Path, gate: FakeGate, selection: Selection | None = None
-) -> Run:
-    return Run(
-        package=packaged(gate),
-        selection=selection or Selection("commit"),
-        project=str(work / "project"),
-        home=str(work / "home"),
-        pins=PINS,
-        logs=str(work / "logs"),
-    )
-
-
-def gone(path: Path) -> str:
-    text = read(path) if path.exists() else ""
-    path.unlink(missing_ok=True)
-    return text
-
-
-def told(work: Path, status: int) -> Told:
-    *units, last = gone(work / "stdout").splitlines()
-    return Told(
-        FrozenList(decode_json(line, UnitResult) for line in units),
-        decode_json(last, RunResult),
-        status,
-        gone(work / "stderr"),
-    )
-
-
-def gated(
-    work: Path,
-    gate: FakeGate | Sequence[Unit],
-    selection: Selection | None = None,
-    ceiling: int = 3600,
-    **environment: str,
-) -> Told:
-    given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    ran = host(work, ceiling, **environment)
-    status = run(started(work, given, selection), ran)
-    return told(work, status)
-
-
-def calls(work: Path) -> FrozenList[str]:
-    return FrozenList(gone(work / "logs/calls").splitlines())
-
-
-def recorded(work: Path) -> FrozenOrderedDict[str, str]:
-    repo = repository(str(work / "project"))
-    assert repo is not None
-    return FrozenOrderedDict(
-        (key, repo.lookup_note(key, notes.REF).message.strip())
-        for key in notes.lookup(repo) or ()
-    )
-
-
-def unit(check: str, command: Command = PASS) -> Unit:
-    return Unit(check, "commit", "project", command)
-
-
-def batch(check: str, step: Callable[..., Verdict], *packages: str) -> Unit:
-    return Unit(
-        check, "commit", "packages", step, packages=FrozenList(packages)
-    )
+    return checkout(tmp_path, monkeypatch)
 
 
 def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
@@ -782,11 +608,24 @@ def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
     found = gated(work, (unit("lint"),))
     assert found.status == 0
     assert found.stderr.startswith("git fetch failed: ")
-    assert f"\n{UNPUSHED}: git push failed: " in found.stderr
+    assert f"\n{UNSTORED}: git push failed: " in found.stderr
     assert len(recorded(work)) == 1
     quiet = gated(work, (unit("lint"),))
     assert quiet.stderr.startswith("git fetch failed: ")
-    assert UNPUSHED not in quiet.stderr
+    assert UNSTORED not in quiet.stderr
+
+
+def test_a_gate_given_a_bundle_folder_bundles_its_passes_and_pushes_none(
+    work: Path,
+) -> None:
+    repo = repository(str(work / "project"))
+    assert repo is not None
+    _ = repo.remotes.create("origin", str(work / "missing.git"))
+    folder = work / "bundles"
+    found = gated(work, (unit("lint"),), STANDARDS_PASSES_BUNDLES=str(folder))
+    assert found.status == 0
+    assert UNSTORED not in found.stderr
+    assert len(list(folder.glob("*.bundle"))) == 1
 
 
 def test_a_logged_command_writes_both_streams_to_its_log(
@@ -1184,11 +1023,25 @@ def linted(_: Context, selected: FrozenList[str]) -> Verdict:
     return Verdict("passed" if selected else "failed")
 
 
+def mode(context: Context) -> Unit:
+    return next(
+        unit
+        for unit in repository_units(context, linted, linted)
+        if unit.check == "mode"
+    )
+
+
 def fixture_run(work: Path, selection: Selection) -> int:
     language = FixtureLanguage(
         FrozenOrderedDict({"lib": FrozenList(), "app": FrozenList(("lib",))})
     )
-    found = Package("fixture", language, language, language)
+    found = Package(
+        "fixture",
+        language.tools,
+        language.units,
+        language.toolchain,
+        language.packages,
+    )
     return run(
         Run(
             package=found,

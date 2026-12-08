@@ -29,7 +29,7 @@ from standards_testkit.recorded import (
     stale_pins,
 )
 from standards_testkit.worktrees import tracked, write
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 
 SUFFIX = ".json"
 EDITS = (

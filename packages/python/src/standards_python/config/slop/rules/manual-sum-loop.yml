@@ -1,6 +1,6 @@
 id: manual-sum-loop
 language: python
-severity: warning
+severity: error
 message: "`total = 0; for x in it: total += expr` - use `sum(expr for x in it)`"
 metadata:
   category: slop

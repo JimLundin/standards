@@ -1,48 +1,47 @@
 import json
 import os
 import tempfile
-from dataclasses import dataclass, field
 from functools import partial
 from itertools import starmap
 from pathlib import Path
-lazy from collections.abc import Callable, Container, Mapping, Sequence
+lazy from collections.abc import Callable, Sequence
 
-from checks.base.exceptions import EXCEPTIONS, FLAKY, Exceptions, named
-from checks.base.git_index import File, project
+from checks.base.exceptions import FLAKY, Exceptions
+from checks.base.git_index import project
 from checks.base.schema import InvalidInputError, Records, valid
-from checks.base.values import Finding, Outcome, Verdict, required
+from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     MEASURED,
     SCC,
+    Scan,
     Standard,
     began,
-    cached,
-    docs,
     drifted,
     duplication,
-    exceptions,
     exceptions_at,
     files,
     listed,
     logged_text,
-    mode,
     moved,
-    parts,
+    policed,
     read,
+    remeasured,
+    repository_units,
     ruled,
+    scanned,
     sha256,
-    stamp,
     stopping,
     texts,
     unchanged,
     undecoded,
     volume,
-    workflow,
+    written_in,
 )
-from checks.plan import units, verdicts
-from checks.plan.declaration import Command, Unit
-from checks.plan.suites import SUITES, SuiteDocument, load, owned_by_suites
-from checks.plan.tools import PLACEHOLDER, Tool
+from checks.plan import verdicts
+from checks.plan.declaration import Command, Rule, Unit
+from checks.plan.suites import SUITES, SuiteDocument, load
+from checks.plan.tools import Tool
+from checks.plan.units import project_inputs
 from checks.plan.verdicts import (
     FAILED,
     NOT_STARTED,
@@ -68,13 +67,12 @@ from checks.runtime.process import (
     run,
 )
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
 lazy from checks.plan.results import Tier
-lazy from checks.plan.suites import Suites
 lazy from checks.runtime.schemas import Kinds
 
 from standards_rust.gates.rust_cache import COMMANDS
@@ -102,7 +100,6 @@ from standards_rust.rules.cargo import (
     CompilerMessage,
     MetadataPayload,
     cargo_wanted,
-    owned,
     package_roots,
     unpublished_libraries,
     workspace,
@@ -112,6 +109,7 @@ from standards_rust.rules.cargo_commands import (
     MUTATED,
     NEXTEST,
     PROPTEST,
+    install_fix,
     library_file,
     mutants_flags,
     sources_below,
@@ -133,7 +131,7 @@ from standards_rust.rules.drift import (
     rust_sources,
     rust_wanted,
 )
-from standards_rust.rules.inputs import Reads, suite_files
+from standards_rust.rules.inputs import ProjectFiles, workspace_files
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
@@ -157,8 +155,10 @@ from standards_rust.rules.rust_test_evidence import (
     MutantsRun,
     MutationReport,
     NextestList,
+    NextestRun,
     flaky_run,
     mutation_run,
+    nextest_run,
 )
 from standards_rust.rules.rustdoc import (
     BOUND_PAYLOAD,
@@ -182,7 +182,6 @@ from standards_rust.rules.verdicts import (
     nextest_verdict,
 )
 lazy from standards_rust.rules.cargo import CargoMetadata
-lazy from standards_rust.rules.cargo import Package as CargoPackage
 lazy from standards_rust.rules.rust_layers import Layers
 
 KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
@@ -240,50 +239,16 @@ DECIDER = "rust-decisions"
 DECISIONS = "decisions.jsonl"
 SHELL_FILES = "shell-files.json"
 PENDING = "shell-files-pending.json"
-FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
-TEST_OUTCOMES = FrozenOrderedDict({
-    "failure": "nextest:failure",
-    "error": "nextest:error",
-    **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
-})
 MUTANTS = "cargo-mutants"
 MACHETE = "cargo-machete"
 TESTER = f"cargo-{NEXTEST}"
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 PASSED = Verdict("passed")
-
-
-@dataclass(frozen=True, slots=True)
-class TestRun:
-    findings: FrozenList[Finding] = field(default_factory=FrozenList)
-    flaky: bool = False
+SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
 
 
 def read_metadata(source: str | None) -> CargoMetadata:
     return cargo_metadata(optional(decode_json, source, MetadataPayload))
-
-
-def program_of(tool: Tool) -> str:
-    first, *rest = tool.version
-    return "-".join((first, *rest[:1])) if first == "cargo" else first
-
-
-def install_fix(
-    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
-) -> str:
-    found = next(
-        (
-            tool
-            for tool in tools
-            if program_of(tool) == program and tool.pin in pins
-        ),
-        None,
-    )
-    if found is None:
-        return f"install {program}"
-    return (
-        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
-    )
 
 
 def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
@@ -388,75 +353,6 @@ def layers(context: Context) -> Layers:
     )
 
 
-RUST_INPUTS = FrozenList((
-    "**/*.rs",
-    "**/Cargo.toml",
-    "**/Cargo.lock",
-    "**/rust-toolchain",
-    "**/rust-toolchain.toml",
-    "**/rustfmt.toml",
-    "**/.rustfmt.toml",
-    "**/clippy.toml",
-    "**/.clippy.toml",
-    "**/.cargo/**",
-    "**/.config/nextest.toml",
-    "**/.gitignore",
-    "**/.gitattributes",
-    EXCEPTIONS,
-    SUITES,
-))
-
-
-@dataclass(frozen=True, slots=True)
-class ProjectFiles:
-    rust_inputs: Sequence[File]
-    shared: Sequence[str]
-    packages: Mapping[str, str]
-
-
-def package_inputs(
-    files: Sequence[File],
-    packages: Sequence[CargoPackage],
-    suite_owned: Container[str],
-) -> FrozenOrderedDict[str, str]:
-    return units.package_inputs(
-        files,
-        FrozenOrderedDict(
-            (file.path, owned(file.path, packages)) for file in files
-        ),
-        FrozenOrderedDict(
-            (package.name, package.dependencies) for package in packages
-        ),
-        suite_owned,
-    )
-
-
-def workspace_files(
-    files: Sequence[File],
-    metadata: CargoMetadata,
-    packages: Sequence[CargoPackage],
-    loaded: Suites,
-    exceptions: Exceptions,
-) -> ProjectFiles:
-    shared = FrozenList(entry.path for entry in named(exceptions.entries))
-    exclusive = suite_files(
-        files,
-        metadata,
-        packages,
-        owned_by_suites(loaded),
-        Reads(RUST_INPUTS, units.READ_BY_NO_CHECK, shared),
-    )
-    return ProjectFiles(
-        FrozenList(
-            file
-            for file in files
-            if file.path not in exclusive or owned(file.path, packages)
-        ),
-        shared,
-        package_inputs(files, packages, exclusive),
-    )
-
-
 def project_files(context: Context) -> ProjectFiles | None:
     taken = context.snapshot
     if taken is None:
@@ -481,9 +377,7 @@ def project_files(context: Context) -> ProjectFiles | None:
 def suite_scoped_inputs(context: Context) -> str | None:
     found = project_files(context)
     return (
-        units.project_inputs(found.rust_inputs, None, found.shared)
-        if found
-        else None
+        project_inputs(found.rust_inputs, None, found.shared) if found else None
     )
 
 
@@ -824,27 +718,13 @@ def api_outcome(
     return batch_failed(context, "api", checked, selected, undocumented)
 
 
-def remeasured(context: Context, since: Trees | None) -> int:
-    records = Path(context.logs, DECISIONS)
-    stamped = Path(context.logs, f"{DECISIONS}.status")
-    kept = cached(stamped, since)
-    if kept is not None:
-        return kept
-    metadata = metadata_of(context)
-    status = captured(
-        (DECIDER, *rust_shell.targets(metadata)),
-        context.project,
-        str(records),
-        f"{records}.stderr",
-    )
-    if since is not None:
-        _ = stamped.write_bytes(stamp(status, since).encode())
-    return status
+def decider_argv(context: Context) -> FrozenList[str]:
+    return FrozenList((DECIDER, *rust_shell.targets(metadata_of(context))))
 
 
 def measure(context: Context, check: str, since: Trees | None) -> int:
     records = Path(context.logs, DECISIONS)
-    status = remeasured(context, since)
+    status = remeasured(context, records, since, partial(decider_argv, context))
     with Path(log_of(context, check)).open("ab") as log:
         _ = log.write(Path(f"{records}.stderr").read_bytes())
         if status:
@@ -880,15 +760,26 @@ def decided(
     return checked
 
 
+type MeasuredJudge = Callable[[rust_shell.Measured, Exceptions, str], Outcome]
+
+
+def shared_shell(
+    measured: rust_shell.Measured, exceptions: Exceptions, _: str
+) -> Outcome:
+    return rust_shell.share_run(measured, exceptions)
+
+
 @stopping
-def shell(context: Context, selected: Sequence[str]) -> Verdict:
+def judged(
+    check: str, judge: MeasuredJudge, context: Context, selected: Sequence[str]
+) -> Verdict:
     installed(context, DECIDER)
     pending = Path(context.logs, PENDING)
     pending.unlink(missing_ok=True)
     checked = decided(
         context,
-        "shell",
-        lambda: rust_shell.run(
+        check,
+        lambda: judge(
             shell_measured(context),
             exceptions_at(context.project),
             pending.as_posix(),
@@ -898,19 +789,7 @@ def shell(context: Context, selected: Sequence[str]) -> Verdict:
         return checked
     if pending.is_file():
         _ = pending.replace(Path(context.logs, SHELL_FILES))
-    return outcome_of(context, "shell", checked, selected, completed=True)
-
-
-@stopping
-def shell_share(context: Context, _: Sequence[str]) -> Verdict:
-    installed(context, DECIDER)
-    return decided(
-        context,
-        "shell-share",
-        lambda: rust_shell.share_run(
-            shell_measured(context), exceptions_at(context.project)
-        ),
-    )
+    return outcome_of(context, check, checked, selected, completed=True)
 
 
 def proptest_cases(
@@ -936,36 +815,6 @@ def nextest_settings(context: Context, junit: Path) -> Path:
         ).encode()
     )
     return config
-
-
-def first_outcome(case: XmlElement) -> XmlElement | None:
-    return next(
-        (child for child in case.children if child.tag in TEST_OUTCOMES), None
-    )
-
-
-def test_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
-    name = case.attribute("name")
-    message = outcome.attributes.get(
-        "message", outcome.attributes.get("type", "")
-    )
-    return Finding(
-        required(TEST_OUTCOMES, outcome.tag), f"{binary} {name}: {message}"
-    )
-
-
-def test_run(text: str) -> TestRun:
-    outcomes = FrozenList(
-        (suite.attribute("name"), case, outcome)
-        for suite in decode_xml(text).children
-        if suite.tag == "testsuite"
-        for case in suite.children
-        if case.tag == "testcase" and (outcome := first_outcome(case))
-    )
-    return TestRun(
-        FrozenList(starmap(test_finding, outcomes)),
-        flaky=any(outcome.tag in FLAKY_RUNS for _, _, outcome in outcomes),
-    )
 
 
 def listed_flaky(
@@ -1023,10 +872,14 @@ def flaked(
     )
 
 
-def junit_run(context: Context, check: str, junit: Path) -> TestRun | Verdict:
+def junit_run(
+    context: Context, check: str, junit: Path
+) -> NextestRun | Verdict:
     try:
         return (
-            test_run(logged_text(str(junit))) if junit.is_file() else TestRun()
+            nextest_run(decode_xml(logged_text(str(junit))))
+            if junit.is_file()
+            else NextestRun()
         )
     except InvalidInputError as error:
         return undecoded(context, check, error)
@@ -1036,7 +889,7 @@ def unpassed(
     context: Context,
     check: str,
     selected: Sequence[str],
-    run: TestRun,
+    run: NextestRun,
     status: int,
 ) -> None:
     if status:
@@ -1173,7 +1026,7 @@ def mutation_options(context: Context) -> FrozenList[str]:
 def shell_files(context: Context) -> Path:
     found = Path(context.logs, SHELL_FILES)
     if not found.is_file() and present(DECIDER, inherited()):
-        _ = shell(context, FrozenList())
+        _ = judged("shell", rust_shell.run, context, FrozenList())
     return found
 
 
@@ -1427,14 +1280,39 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     )
 
 
-def declared(context: Context) -> FrozenList[Unit]:
+def slop_scans(context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        exceptions(STANDARD_POLICY, KINDS),
-        workflow(context),
-        docs("doc-links", context),
-        docs("glossary", context),
-        mode(context),
-        parts(context),
+        Scan(
+            Path(context.standards, SLOP_CONFIG).as_posix(),
+            written_in(context, "rust"),
+        ),
+    ))
+
+
+RULES = FrozenOrderedDict[str, Rule[MeasuredJudge]]({
+    "shell": Rule(rust_shell.run, scope="packages"),
+    "shell-share": Rule(shared_shell, inputs=suite_scoped_inputs),
+})
+
+
+def rule_unit(check: str, row: Rule[MeasuredJudge]) -> Unit:
+    return Unit(
+        check,
+        row.tier,
+        row.scope,
+        partial(judged, check, row.judge),
+        tools=FrozenList(("RUST_DECISIONS",)),
+        inputs=row.inputs,
+    )
+
+
+def units(context: Context) -> FrozenList[Unit]:
+    return FrozenList((
+        *repository_units(
+            context,
+            partial(policed, STANDARD_POLICY, KINDS),
+            partial(scanned, slop_scans),
+        ),
         Unit(
             "format",
             "commit",
@@ -1444,67 +1322,25 @@ def declared(context: Context) -> FrozenList[Unit]:
         ),
         Unit("lint", "commit", "packages", linted),
         *libraries_units(layers(context)),
-        Unit(
-            "shell",
-            "commit",
-            "packages",
-            shell,
-            tools=FrozenList(("RUST_DECISIONS",)),
-        ),
-        Unit(
-            "shell-share",
-            "commit",
-            "project",
-            shell_share,
-            tools=FrozenList(("RUST_DECISIONS",)),
-            inputs=suite_scoped_inputs,
-        ),
+        *starmap(rule_unit, RULES.items()),
         *tests(context),
         *releases(context),
     ))
 
 
-@dataclass(frozen=True, slots=True)
-class RustPlanning:
-    @staticmethod
-    def tools(standards: str, /) -> FrozenList[Tool]:
-        return tools(standards)
-
-
-@dataclass(frozen=True, slots=True)
-class RustShell:
-    @staticmethod
-    def toolchain(context: Context, /) -> str:
-        return toolchain(context)
-
-    @staticmethod
-    def packages(context: Context, /) -> FrozenOrderedDict[str, str]:
-        found = project_files(context)
-        if found is None:
-            return FrozenOrderedDict()
-        return FrozenOrderedDict(found.packages)
-
-    @staticmethod
-    def generated(_: Context, /) -> str | None:
-        return ""
-
-    @staticmethod
-    def unready(_: str, _pins: Mapping[str, str], /) -> None:
-        return None
-
-
-@dataclass(frozen=True, slots=True)
-class RustGate:
-    @staticmethod
-    def units(context: Context, /) -> FrozenList[Unit]:
-        return declared(context)
+def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
+    found = project_files(context)
+    if found is None:
+        return FrozenOrderedDict()
+    return FrozenOrderedDict(found.packages)
 
 
 LANGUAGE = Package(
     "rust",
-    RustPlanning(),
-    RustShell(),
-    RustGate(),
+    tools,
+    units,
+    toolchain,
+    workspace_packages,
     suite_packages=True,
     commands=COMMANDS,
 )

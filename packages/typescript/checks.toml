@@ -1,4 +1,11 @@
 [[suite]]
+name = "typescript-slop-rules"
+command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "config/slop/sgconfig.yml", "--skip-snapshot-tests"]
+tools = ["AST_GREP"]
+[[suite.when]]
+tier = "commit"
+
+[[suite]]
 name = "typescript-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py", "tests/test_rule_behaviour.py"]
 reads = ["packages/testkit/**"]

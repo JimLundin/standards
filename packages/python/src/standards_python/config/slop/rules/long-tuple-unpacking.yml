@@ -1,6 +1,6 @@
 id: long-tuple-unpacking
 language: python
-severity: warning
+severity: error
 message: "Unpacking 5+ values from a tuple - use a `NamedTuple` or `@dataclass`"
 metadata:
   category: slop

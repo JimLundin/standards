@@ -1,6 +1,6 @@
 id: dict-get-empty-string-default
 language: python
-severity: warning
+severity: error
 message: "`x = d.get(k, ''); if x:` - conflates missing key with empty value; use `.get(k)` and `is not None`"
 metadata:
   category: slop

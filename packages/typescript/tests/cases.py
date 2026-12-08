@@ -2,7 +2,8 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found, example_files
+from standards_testkit.cases import example_files
+from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import recorded
@@ -14,6 +15,7 @@ PROMISED = "packages/core/src/promised.ts"
 MASKED = "packages/core/src/masked.ts"
 REACTED = "packages/core/src/reacted.ts"
 ROUTE = "packages/shell/src/route.ts"
+BANNER = "packages/core/src/banner.tsx"
 HEAD = """\
 import { Schema } from "effect";
 
@@ -95,8 +97,90 @@ const greet = (greeting: Greeting): string =>
 export { Greeting, GreetingJson, greet };
 """
 
+UNTYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.Any;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+TYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.String;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+
+STATE = "packages/core/src/state.ts"
+THROWN = """\
+export const thrown = (reason: string): never => {
+\tthrow new Error(reason);
+};
+"""
+FAILED = """\
+import { Data, Effect } from "effect";
+
+export class Failed extends Data.TaggedError("Failed")<{
+\treadonly reason: string;
+}> {}
+
+export const failed = (reason: string): Effect.Effect<never, Failed> =>
+\tEffect.fail(new Failed({ reason }));
+"""
+TRIED = """\
+export const tried = (run: () => string, fallback: string): string => {
+\ttry {
+\t\treturn run();
+\t} catch {
+\t\treturn fallback;
+\t}
+};
+"""
+CAUGHT = """\
+import { Effect } from "effect";
+
+export const caught = (run: () => string): Effect.Effect<string> =>
+\tEffect.try({ catch: () => "failed", try: run }).pipe(
+\t\tEffect.catch(() => Effect.succeed("fallback")),
+\t);
+"""
+COUNTER = """\
+let count = 0;
+
+export const bump = (): number => count + 1;
+"""
+CONSTANT = """\
+const count = 0;
+
+export const bump = (): number => count + 1;
+"""
+NAMES = """\
+export const names = ["Ada"];
+"""
+CONSTANT_NAMES = """\
+export const names = ["Ada"] as const;
+"""
+LISTED = """\
+export const first = (names: string[]): string | undefined => names[0];
+"""
+READONLY_LISTED = """\
+export const first = (names: readonly string[]): string | undefined => names[0];
+"""
+COUNTED = """\
+export interface Counted {
+\tcount: number;
+}
+"""
+READONLY_COUNTED = """\
+export interface Counted {
+\treadonly count: number;
+}
+"""
+
 
 RECORDED = Path(__file__).parent / "recorded"
+SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
 CONFIG = STANDARDS / "packages/typescript/config"
 EXAMPLE = CONFIG / "fixtures/compliant"
 BASELINE = example_files(EXAMPLE) | FrozenOrderedDict(
@@ -159,6 +243,81 @@ CASES = FrozenList((
         Found("eslint(no-restricted-imports)", REACTED, 1),
     ),
     case("purity:react", "lint", {REACTED: EFFECT_IMPORT}, "effect"),
+    case(
+        "slop:schema-any",
+        "slop",
+        {BANNER: UNTYPED_BANNER},
+        "schema-any",
+        Found("slop:schema-any", BANNER, 3),
+    ),
+    case(
+        "slop:schema-any", "slop", {BANNER: TYPED_BANNER}, "typed-banner"
+    ),
+    case(
+        "slop:throw",
+        "slop",
+        {STATE: THROWN},
+        "throw",
+        Found("slop:throw", STATE, 2),
+    ),
+    case("slop:throw", "slop", {STATE: FAILED}, "failed"),
+    case(
+        "slop:try-catch",
+        "slop",
+        {STATE: TRIED},
+        "try-catch",
+        Found("slop:try-catch", STATE, 2),
+    ),
+    case("slop:try-catch", "slop", {STATE: CAUGHT}, "caught"),
+    case(
+        "slop:module-binding",
+        "slop",
+        {STATE: COUNTER},
+        "module-binding",
+        Found("slop:module-binding", STATE, 1),
+    ),
+    case(
+        "slop:module-binding", "slop", {STATE: CONSTANT}, "constant"
+    ),
+    case(
+        "slop:module-collection",
+        "slop",
+        {STATE: NAMES},
+        "module-collection",
+        Found("slop:module-collection", STATE, 1),
+    ),
+    case(
+        "slop:module-collection",
+        "slop",
+        {STATE: CONSTANT_NAMES},
+        "constant-names",
+    ),
+    case(
+        "slop:readonly-types",
+        "slop",
+        {STATE: LISTED},
+        "readonly-types",
+        Found("slop:readonly-types", STATE, 1),
+    ),
+    case(
+        "slop:readonly-types",
+        "slop",
+        {STATE: READONLY_LISTED},
+        "readonly-listed",
+    ),
+    case(
+        "slop:readonly-members",
+        "slop",
+        {STATE: COUNTED},
+        "readonly-members",
+        Found("slop:readonly-members", STATE, 2),
+    ),
+    case(
+        "slop:readonly-members",
+        "slop",
+        {STATE: READONLY_COUNTED},
+        "readonly-counted",
+    ),
     case(
         "unused",
         "unused",

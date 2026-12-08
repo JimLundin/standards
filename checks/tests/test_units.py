@@ -1,136 +1,20 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import exception_document, load_suites
+from standards_testkit.helpers import load_suites
+from standards_testkit.keyed import TRUE
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
-from checks.base.git_index import Entry, File, Snapshot, parse_record
+from checks.base.git_index import File, parse_record
 from checks.plan import units
-from checks.plan.declaration import Command, Unit
-from checks.plan.keys import Facts, keys
+from checks.plan.declaration import Rule, Unit
 from checks.plan.suites import Trigger
-from checks.plan.units import Context, digest, key, pins_of
-lazy from checks.base.sides import Language, Side
+from checks.plan.units import Context, digest, key
+lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
-lazy from checks.plan.results import Tier
-
-ROOT = "/work"
-FILES = FrozenOrderedDict({
-    "Cargo.toml": "a1",
-    "Cargo.lock": "a2",
-    "README.md": "a3",
-    "docs/design.md": "a4",
-    "tools/scrub.py": "a5",
-    "rust-toolchain.toml": "a6",
-    "crates/proto/Cargo.toml": "b1",
-    "crates/proto/src/lib.rs": "b2",
-    "crates/client/Cargo.toml": "c0",
-    "crates/client/src/lib.rs": "c1",
-    "crates/client/README.md": "c2",
-    "crates/client/tests/data.json": "c3",
-    "crates/home/Cargo.toml": "d0",
-    "crates/home/src/lib.rs": "d1",
-    "crates/home/src/flow/test-flow.toml": "d2",
-    "crates/app/Cargo.toml": "e0",
-    "crates/app/src/main.rs": "e1",
-    "crates/app/tests-e2e/scenarios/hosts.ts": "e2",
-    "tools/e2e.sh": "a7",
-    "web/package.json": "f1",
-    "web/tsconfig.json": "f2",
-    "web/src/app.ts": "f3",
-    "web/public/icon.png": "f4",
-    "fixtures/replay.json": "f5",
-    "crates/app/web/data.json": "f6",
-    "web/rust-target.inc": "f7",
-})
-PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
-SUITES = """
-[[suite]]
-name = "scrub"
-command = ["tools/scrub.py", "--check"]
-[[suite.when]]
-tier = "commit"
-paths = ["tools/scrub.py", "docs/**/*.txt"]
-
-[[suite]]
-name = "wasm"
-command = ["tools/wasm.sh"]
-[[suite.when]]
-tier = "commit"
-packages = ["client"]
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-tools = ["NODE"]
-owns = ["web/**", "crates/app/web/**"]
-[[suite.when]]
-tier = "step"
-packages = ["app"]
-paths = ["tools/e2e.sh", "fixtures/**"]
-[[suite.when]]
-tier = "release"
-"""
-TRUE = Command(FrozenList(("true",)))
-
-
-def snapshot(files: Mapping[str, str]) -> Snapshot:
-    entries = FrozenList(
-        Entry(
-            path, "120000" if path == "CLAUDE.md" else "100644", f"{blob:0<40}"
-        )
-        for path, blob in files.items()
-    )
-    return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
-
-
-@dataclass(frozen=True, slots=True)
-class Given:
-    language: Language = "rust"
-    tier: Tier = "commit"
-    standards: str = "tree"
-    toolchain: str = "cargo 1.95.0-nightly"
-    generated: str = ""
-    exceptions: str | None = None
-    config: str = ""
-    pins: str = PINS
-    suites: str = SUITES
-
-
-def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
-) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
-    loaded = load_suites(
-        given.suites, given.language, FrozenList(), FrozenList(pins)
-    )
-    facts = Facts(
-        given.language,
-        given.tier,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(),
-        exception_document(given.exceptions),
-    )
-    context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
-    )
-    taken = keys(facts, context, declared, loaded)
-    assert not taken.errors
-    return FrozenOrderedDict(
-        (f"{check} {scope}", unit_key)
-        for (check, scope), unit_key in taken.keys.items()
-    )
-
-
-def changed_keys(
-    before: Mapping[str, str], after: Mapping[str, str]
-) -> FrozenList[str]:
-    return FrozenList(
-        unit for unit in before if before.get(unit) != after.get(unit)
-    )
 
 
 def test_suite_problems_are_reported() -> None:
@@ -505,3 +389,7 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
     assert inputs("x") == inputs("y")
     assert inputs("x") != inputs("x", manifest="n")
+
+
+def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
+    assert Rule("judge") == Rule("judge", "commit", "project", None, None)

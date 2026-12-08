@@ -1,6 +1,6 @@
 id: nested-guard-invert
 language: python
-severity: warning
+severity: error
 message: "Nested `if` early-exit guard with sibling code in outer `if` body - invert outer to early-exit (`if not outer: return/continue`) and flatten the nesting"
 metadata:
   category: slop

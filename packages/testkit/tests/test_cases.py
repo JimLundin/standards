@@ -7,16 +7,14 @@ from checks.base.catalog import CORE, Family, Rule, catalog
 from checks.base.values import Finding, Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_testkit.cases import (
+from standards_testkit.cases import example_files, laid, ran
+from standards_testkit.catalogued import (
     Case,
     Found,
     Ran,
-    example_files,
     gaps,
-    laid,
     misnamed,
     own,
-    ran,
     uncovered,
 )
 from standards_testkit.recorded import overlaid

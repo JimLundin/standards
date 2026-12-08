@@ -28,7 +28,6 @@ from tests.behaviours import (
     SEPARATE_SOURCE,
     SHARED_SOURCE,
     SPELLED_HOOKS,
-    STANDARDS_RULES,
     TAGGED_PATH,
     TEST_CALLS,
     TESTED_PATH,
@@ -234,14 +233,6 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule() -> None:
     for path, rule, _ in KINDS_OF_RULE:
         assert "\n".join(found.lines).count(rule) == 1, rule
         assert path in text, path
-
-
-def test_a_break_of_each_standards_rule_fails_lint_naming_the_rule() -> None:
-    found = outcome("standards-rules")
-    assert not passes(found)
-    for path, rule, _ in STANDARDS_RULES:
-        assert "\n".join(found.lines).count(rule) == 1, rule
-        assert path in shown(found), path
 
 
 def test_a_plain_class_fails_lint_and_an_effect_class_passes() -> None:

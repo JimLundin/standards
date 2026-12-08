@@ -1,6 +1,6 @@
 id: defensive-none-return-heavy
 language: python
-severity: warning
+severity: error
 message: "Function body has 3+ `if … is None: return None` / `if not …: return None` guards; plumbing `None` through helpers is defensive slop."
 metadata:
   category: slop

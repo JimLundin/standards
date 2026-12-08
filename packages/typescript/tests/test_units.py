@@ -1,124 +1,22 @@
 import json
-from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.git_index import Entry, File, Snapshot
 from checks.base.values import required
-from checks.plan.declaration import Command, Sources, Unit
-from checks.plan.keys import Facts, keys
-from checks.plan.units import pins_of
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import exception_document, load_suites, tsconfig
-lazy from checks.base.sides import Language
-lazy from checks.plan import declaration
-lazy from checks.plan.results import Tier
+from checks.plan.declaration import Sources, Unit
+from ordered.types import FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import manifests, tsconfig
+from standards_testkit.keyed import TRUE
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import Given, files_of
 
-from standards_typescript.gates.typescript import (
-    source_candidate,
-    workspace_format,
-)
-from tests.texts import manifests
-
-ROOT = "/work"
-
-
-PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
-
-
-SUITES = """
-[[suite]]
-name = "scrub"
-command = ["tools/scrub.py", "--check"]
-[[suite.when]]
-tier = "commit"
-paths = ["tools/scrub.py", "docs/**/*.txt"]
-
-[[suite]]
-name = "wasm"
-command = ["tools/wasm.sh"]
-[[suite.when]]
-tier = "commit"
-packages = ["client"]
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-tools = ["NODE"]
-owns = ["web/**", "crates/app/web/**"]
-[[suite.when]]
-tier = "step"
-packages = ["app"]
-paths = ["tools/e2e.sh", "fixtures/**"]
-[[suite.when]]
-tier = "release"
-"""
-
-
-TRUE = Command(FrozenList(("true",)))
-
+from standards_typescript.rules.source_candidate import source_candidate
+from standards_typescript.rules.typescript_format import workspace_format
 
 TSCONFIG = (
     '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
     '"module":"esnext","libReplacement":false}}'
 )
-
-
-def snapshot(files: Mapping[str, str]) -> Snapshot:
-    entries = FrozenList(
-        Entry(
-            path, "120000" if path == "CLAUDE.md" else "100644", f"{blob:0<40}"
-        )
-        for path, blob in files.items()
-    )
-    return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
-
-
-def files_of(files: Mapping[str, str]) -> FrozenList[File]:
-    return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
-        for entry in snapshot(files).worktree
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class Given:
-    language: Language = "rust"
-    tier: Tier = "commit"
-    standards: str = "tree"
-    toolchain: str = "cargo 1.95.0-nightly"
-    generated: str = ""
-    exceptions: str | None = None
-    config: str = ""
-    pins: str = PINS
-    suites: str = SUITES
-
-
-def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
-) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
-    loaded = load_suites(
-        given.suites, given.language, FrozenList(), FrozenList(pins)
-    )
-    facts = Facts(
-        given.language,
-        given.tier,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(),
-        exception_document(given.exceptions),
-    )
-    context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
-    )
-    taken = keys(facts, context, declared, loaded)
-    assert not taken.errors
-    return FrozenOrderedDict(
-        (f"{check} {scope}", unit_key)
-        for (check, scope), unit_key in taken.keys.items()
-    )
 
 
 def measurement_keys(

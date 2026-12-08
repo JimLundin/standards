@@ -3,10 +3,12 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.git_index import File
 from checks.base.schema import JsonValue, Malformed
+from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.source_candidate import (
     closed_resolution,
+    source_candidate_inputs,
     standalone,
     standalone_config,
 )
@@ -104,3 +106,10 @@ def test_a_listing_without_a_plain_root_compiler_config_does_not_stand_alone(
 ) -> None:
     assert standalone_config(CONFIG, listing)
     assert not standalone(listing, CONFIG)
+
+
+def test_inputs_key_tests_by_mode_and_other_files_by_blob() -> None:
+    files = (File("src/a.test.ts", "100644 aa"), File("src/b.ts", "100755 bb"))
+    assert source_candidate_inputs(files) == units.digest(
+        FrozenList(("100644 src/a.test.ts", "100755 bb src/b.ts"))
+    )

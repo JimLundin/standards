@@ -1,6 +1,6 @@
 id: dict-get-default-inside-keyerror-try
 language: python
-severity: warning
+severity: error
 message: "`d.get(k, default)` inside `try/except KeyError` - the default is unreachable; drop it or drop the except"
 metadata:
   category: slop

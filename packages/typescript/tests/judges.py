@@ -1,6 +1,7 @@
 from pathlib import PurePosixPath
 lazy from collections.abc import Callable, Mapping
 
+from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.package_json import PackageManifest
 from checks.base.schema import InvalidInputError
@@ -8,10 +9,11 @@ from checks.base.values import Outcome, required
 from checks.gates.shared import matching, policy_judged
 from checks.gates.shared import read as read_file
 from checks.rules.repository import policy
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 lazy from standards_testkit.recorded import Recorded
 
 from standards_typescript.gates import typescript as gate
@@ -31,6 +33,7 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
+from tests.cases import SCANS
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
@@ -132,6 +135,19 @@ def unused_tests(case: Case, project: Project) -> Outcome:
     ))
 
 
+def scanned(case: Case, project: Project) -> Outcome:
+    report = "".join(
+        found.output
+        for name in SCANS
+        if (found := case.recorded.get(name)) is not None
+    )
+    return ast_grep.run(
+        ast_grep.Scanned(report, scripts(project)),
+        excepted(project),
+        schemas.known(schemas.KINDS, ast_grep.wanted(report)),
+    )
+
+
 def formatted(case: Case, _: Project) -> Outcome:
     found = output(case, "oxfmt.txt")
     lines = FrozenList(found.output.splitlines())
@@ -205,6 +221,7 @@ JUDGES = FrozenOrderedDict[str, Judge]({
     "lint": linted,
     "shell": measures,
     "shell-share": measures,
+    "slop": scanned,
     "types": typed,
     "unused": unused,
     "unused-members": measures,

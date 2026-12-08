@@ -1,6 +1,6 @@
 id: manual-str-join
 language: python
-severity: warning
+severity: error
 message: "building a string with `+=` in a loop - build it in one expression, `''.join(...)` over a generator"
 metadata:
   category: slop

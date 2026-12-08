@@ -1,9 +1,14 @@
 from dataclasses import dataclass
-lazy from collections.abc import Container, Sequence
+lazy from collections.abc import Container, Mapping, Sequence
 
+from checks.base.exceptions import EXCEPTIONS, named
 from checks.base.values import any_match
-from ordered.types import FrozenOrderedSet
+from checks.plan import units
+from checks.plan.suites import SUITES, owned_by_suites
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
+lazy from checks.plan.suites import Suites
 
 from standards_rust.rules.cargo import owned, relative
 lazy from standards_rust.rules.cargo import CargoMetadata, Package
@@ -58,4 +63,73 @@ def suite_files(
         and file.path not in targets
         and not any_match(file.path, reads.inputs)
         and not any_match(file.path, reads.shared)
+    )
+
+
+RUST_INPUTS = FrozenList((
+    "**/*.rs",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/rust-toolchain",
+    "**/rust-toolchain.toml",
+    "**/rustfmt.toml",
+    "**/.rustfmt.toml",
+    "**/clippy.toml",
+    "**/.clippy.toml",
+    "**/.cargo/**",
+    "**/.config/nextest.toml",
+    "**/.gitignore",
+    "**/.gitattributes",
+    EXCEPTIONS,
+    SUITES,
+))
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectFiles:
+    rust_inputs: Sequence[File]
+    shared: Sequence[str]
+    packages: Mapping[str, str]
+
+
+def package_inputs(
+    files: Sequence[File],
+    packages: Sequence[Package],
+    suite_owned: Container[str],
+) -> FrozenOrderedDict[str, str]:
+    return units.package_inputs(
+        files,
+        FrozenOrderedDict(
+            (file.path, owned(file.path, packages)) for file in files
+        ),
+        FrozenOrderedDict(
+            (package.name, package.dependencies) for package in packages
+        ),
+        suite_owned,
+    )
+
+
+def workspace_files(
+    files: Sequence[File],
+    metadata: CargoMetadata,
+    packages: Sequence[Package],
+    loaded: Suites,
+    exceptions: Exceptions,
+) -> ProjectFiles:
+    shared = FrozenList(entry.path for entry in named(exceptions.entries))
+    exclusive = suite_files(
+        files,
+        metadata,
+        packages,
+        owned_by_suites(loaded),
+        Reads(RUST_INPUTS, units.READ_BY_NO_CHECK, shared),
+    )
+    return ProjectFiles(
+        FrozenList(
+            file
+            for file in files
+            if file.path not in exclusive or owned(file.path, packages)
+        ),
+        shared,
+        package_inputs(files, packages, exclusive),
     )

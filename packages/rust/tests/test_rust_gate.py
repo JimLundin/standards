@@ -8,12 +8,13 @@ import pytest
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context
-from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
 from ordered.types import FrozenList
+from standards_testkit import gates
+from standards_testkit.gates import PINS, context, log, recorded
 from standards_testkit.helpers import STANDARDS, entry
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import write
 lazy from checks.plan.declaration import Step, Unit
 
 from standards_rust.gates.rust import (
@@ -21,15 +22,13 @@ from standards_rust.gates.rust import (
     CORE_TARGET,
     LANGUAGE,
     NO_CARGO,
-    declared,
     described,
     lints,
+    units,
 )
 from standards_rust.rules.rust_layers import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
 from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
-
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 
 
 def uninstalled(program: str, install: str) -> Verdict:
@@ -99,6 +98,7 @@ printf '%s\\n' "$*" >>"$SCCACHE_CALLS"
 NO_STD = "#![no_std]\n"
 ORDER = (
     "exceptions",
+    "slop",
     "workflows",
     "doc-links",
     "glossary",
@@ -165,8 +165,7 @@ def metadata(root: Path, *, library: bool = True, layered: str = "app") -> str:
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(work)
+    work = gates.entered(tmp_path, monkeypatch)
     write(
         work,
         {
@@ -182,11 +181,8 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = root.parent / "bin"
-    write(folder, {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE})
-    for name in ("cargo", "rustc", "sccache"):
-        (folder / name).chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    stubs = {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE}
+    _ = gates.stubbed(root, monkeypatch, stubs)
     for name in (
         "CALLS",
         "ENVIRONMENTS",
@@ -211,18 +207,8 @@ def reinstalled_cargo(project: Path) -> None:
     stub.chmod(0o755)
 
 
-def context(project: Path) -> Context:
-    return Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(project.parent / "logs"),
-    )
-
-
 def unit(given: Context, check: str) -> Unit:
-    return next(found for found in declared(given) if found.check == check)
+    return next(found for found in units(given) if found.check == check)
 
 
 def stepped(given: Context, check: str) -> Step:
@@ -243,17 +229,6 @@ def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
             return verdict
         case _:
             return stepped(given, check)(given, FrozenList(selected))
-
-
-def recorded(project: Path, name: str) -> FrozenList[str]:
-    found = project.parent / name
-    if not found.is_file():
-        return FrozenList()
-    return FrozenList(found.read_text(encoding="utf-8").splitlines())
-
-
-def log(given: Context, check: str) -> str:
-    return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
 
 
 def message(
@@ -292,36 +267,40 @@ def test_the_rust_gate_is_declared() -> None:
     assert "rust" in languages()
     assert package_of("rust") is LANGUAGE
     assert LANGUAGE.language == "rust"
-    assert LANGUAGE.runtime.unready("home", PINS) is None
+    assert LANGUAGE.unready("home", PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(
     tools: Path,
 ) -> None:
     given = context(tools)
-    units = declared(given)
-    assert tuple(found.check for found in units) == ORDER
-    scopes = {found.check: found.scope for found in units}
+    declared = units(given)
+    assert tuple(found.check for found in declared) == ORDER
+    scopes = {found.check: found.scope for found in declared}
     assert scopes == {
-        **dict.fromkeys(ORDER[:7], "project"),
-        **dict.fromkeys(ORDER[7:11], "packages"),
+        **dict.fromkeys(ORDER[:8], "project"),
+        **dict.fromkeys(ORDER[8:12], "packages"),
         "shell-share": "project",
+        "slop": "project",
         "test": "packages",
         "test-release": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[16:], "project"),
+        **dict.fromkeys(ORDER[17:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in units[:12])
-    assert not any(found.tools for found in units if found.check in ORDER[6:10])
-    for check in ORDER[10:12]:
+    assert all(found.tier == "commit" for found in declared[:13])
+    assert not any(
+        found.tools for found in declared if found.check in ORDER[7:11]
+    )
+    for check in ORDER[11:13]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
-    assert all(found.tier == "release" for found in units[14:])
+    assert unit(given, "slop").tools == ("AST_GREP",)
+    assert all(found.tier == "release" for found in declared[15:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -358,14 +337,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
     tools: Path,
 ) -> None:
     given = context(tools)
-    assert LANGUAGE.runtime.toolchain(given) == (
+    assert LANGUAGE.toolchain(given) == (
         "cargo 1.99.0-nightly\nrustc 1.99.0-nightly"
     )
     assert recorded(tools, "calls") == ("+nightly -V", "rustc +nightly -V")
     write(tools, {"rust-toolchain.toml": ""})
-    _ = LANGUAGE.runtime.toolchain(given)
+    _ = LANGUAGE.toolchain(given)
     assert recorded(tools, "calls")[2:] == ("-V", "rustc -V")
-    generated = LANGUAGE.runtime.generated(given)
+    generated = LANGUAGE.generated(given)
     assert generated is not None
     assert not generated
 
@@ -373,14 +352,14 @@ def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
 def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
     tools: Path,
 ) -> None:
-    before = LANGUAGE.runtime.packages(context(tools))
+    before = LANGUAGE.packages(context(tools))
     assert tuple(before) == ("core", "app")
     write(tools, {"app/src/main.rs": "fn main() { }\n"})
-    app = LANGUAGE.runtime.packages(context(tools))
+    app = LANGUAGE.packages(context(tools))
     assert required(app, "core") == required(before, "core")
     assert required(app, "app") != required(before, "app")
     write(tools, {"core/src/lib.rs": "#![no_std]\n\n"})
-    core = LANGUAGE.runtime.packages(context(tools))
+    core = LANGUAGE.packages(context(tools))
     assert required(core, "core") != required(app, "core")
     assert required(core, "app") != required(app, "app")
 
@@ -394,15 +373,15 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     assert inputs(given)
     monkeypatch.setenv("METADATA", "not json")
     monkeypatch.setenv("METADATA_STATUS", "0")
-    assert not LANGUAGE.runtime.packages(given)
+    assert not LANGUAGE.packages(given)
     assert inputs(given) is None
     monkeypatch.setenv("METADATA_STATUS", "101")
-    assert not LANGUAGE.runtime.packages(given)
+    assert not LANGUAGE.packages(given)
     assert inputs(given)
     outside = Context(
         str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
     )
-    assert not LANGUAGE.runtime.packages(outside)
+    assert not LANGUAGE.packages(outside)
 
 
 def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
@@ -952,7 +931,7 @@ WOBBLY = "core tests::wobbly"
 
 
 def checks_of(given: Context) -> FrozenList[str]:
-    return FrozenList(found.check for found in declared(given))
+    return FrozenList(found.check for found in units(given))
 
 
 def last_call(project: Path) -> str:
@@ -1052,7 +1031,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[12:16] == (
+    assert checks_of(given)[13:17] == (
         "test",
         "test-release",
         "doctest",
@@ -1456,8 +1435,7 @@ fn unwrapping_helper_runs() {
 def crate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: Mapping[str, str]
 ) -> Context:
-    project = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(project)
+    project = gates.entered(tmp_path, monkeypatch)
     monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
     monkeypatch.setenv("CARGO_TERM_COLOR", "never")
     write(project, files)
@@ -1642,3 +1620,52 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     *_, last = verdict.findings
     assert "uses are unknown" in last.message
     assert unit(context(root), "unused-public").tier == "release"
+
+
+UVX = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+printf '%s' "$PROBED"
+exit "${PROBE_STATUS:-0}"
+"""
+
+
+def probing(tools: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
+    write(tools.parent / "bin", {"uvx": UVX})
+    (tools.parent / "bin/uvx").chmod(0o755)
+    monkeypatch.setenv("PROBE_STATUS", status)
+
+
+def test_slop_reports_each_match_with_its_rules_note(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probing(tools, monkeypatch, "1")
+    match = {
+        "file": "core/src/lib.rs",
+        "range": {"start": {"line": 0, "column": 0}},
+        "ruleId": "pub-field-private-struct",
+        "message": "reaches no further",
+        "note": "drop the `pub`",
+    }
+    monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
+    verdict = ran(context(tools), "slop")
+    assert verdict.findings == (
+        Finding(
+            "slop:pub-field-private-struct",
+            "reaches no further; fix: drop the `pub`",
+            "core/src/lib.rs",
+            1,
+        ),
+    )
+    (call,) = recorded(tools, "calls")
+    config = STANDARDS / "packages/rust/config/slop/sgconfig.yml"
+    assert f"--config {config.as_posix()} " in call
+    assert call.endswith("-- app/src/main.rs core/src/lib.rs")
+
+
+def test_slop_fails_when_ast_grep_errs(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probing(tools, monkeypatch, "6")
+    monkeypatch.setenv("PROBED", "")
+    assert ran(context(tools), "slop") == Verdict("failed")

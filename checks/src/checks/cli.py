@@ -147,7 +147,7 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
 
 
 def gate_tools(found: Package, tier: Tier, home: Path) -> FrozenList[Tool]:
-    declared = found.plan.tools(home.as_posix())
+    declared = found.tools(home.as_posix())
     return due(FrozenList((*RUNTIME, *declared)), tier)
 
 
@@ -189,7 +189,7 @@ def gate(argv: Sequence[str]) -> int:
     os.chdir(arguments.project)
     message = unpinned(
         gate_tools(found, arguments.tier, home), pins, home
-    ) or found.runtime.unready(home.as_posix(), pins.versions)
+    ) or found.unready(home.as_posix(), pins.versions)
     if message:
         return untried(arguments, message)
     started = Run(
@@ -229,9 +229,15 @@ def parser() -> ArgumentParser:
     _ = github.add_argument(
         "status", help="the exit status of the gate that printed the plan"
     )
-    _ = commands.add_parser(
+    pushing = commands.add_parser(
         "push-passes",
         help=f"push the recorded passes to origin, as {PUSH_AS} if set",
+    )
+    _ = pushing.add_argument(
+        "bundles",
+        nargs="?",
+        default="",
+        help="folder of pass bundles that gates wrote, merged in first",
     )
     tier = commands.add_parser(
         "verify-tier",
@@ -292,10 +298,10 @@ def verify_plan(status: str) -> int:
     return outcome.status
 
 
-def push_passes() -> int:
+def push_passes(bundles: str) -> int:
     if token := os.environ.get(PUSH_AS):
         os.environ.update(authorized(os.environ, token))
-    failed = notes.push_recorded(repository("."))
+    failed = notes.shared(repository("."), bundles)
     if failed is None:
         return 0
     _ = sys.stderr.write(not_pushed(failed.operation, failed.diagnostic))
@@ -386,6 +392,7 @@ class Commanded:
     require_passes: str = ""
     output: str = ""
     source: str = ""
+    bundles: str = ""
 
 
 def checkout() -> tuple[str, str]:
@@ -443,7 +450,7 @@ def reported(commanded: Commanded) -> int:
 def dispatched(commanded: Commanded) -> int:
     match commanded.command:
         case "push-passes":
-            return push_passes()
+            return push_passes(commanded.bundles)
         case "verify-tier":
             return verify_tier(commanded)
         case "stale-caches":

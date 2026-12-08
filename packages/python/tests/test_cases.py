@@ -1,4 +1,4 @@
-from standards_testkit.cases import gaps
+from standards_testkit.catalogued import gaps
 
 from standards_python.rules.catalog import PYTHON_RULES
 from tests.cases import CASES

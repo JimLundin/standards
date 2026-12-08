@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 lazy from collections.abc import Mapping, Sequence
 
@@ -10,7 +11,8 @@ from checks.base.package_json import (
 )
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import matches, required
-from ordered.types import FrozenList, FrozenOrderedSet
+from checks.plan import units
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -104,3 +106,47 @@ def selected_paths(
 
 def config_flags(configs: Sequence[str], standard: str) -> FrozenList[str]:
     return FrozenList(() if configs else (f"--config={standard}",))
+
+
+@dataclass(frozen=True, slots=True)
+class Formatting:
+    scopes: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+    owners: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+
+
+def workspace_format(files: Sequence[File], manifests: Manifests) -> Formatting:
+    found = scopes(files, manifests)
+    if not found:
+        return Formatting()
+    scripts = FrozenList(
+        file for file in files if independently_formatted(file.path)
+    )
+    owners = FrozenOrderedDict(
+        (file.path, owner(file.path, found)) for file in scripts
+    )
+    common = units.fingerprint(
+        FrozenList(file for file in files if file.path not in owners)
+    )
+    fingerprints = FrozenOrderedDict(
+        (
+            scope,
+            units.digest((
+                "workspace format",
+                common,
+                units.fingerprint(
+                    FrozenList(
+                        file
+                        for file in scripts
+                        if owners.get(file.path) == scope
+                    )
+                ),
+            )),
+        )
+        for scope in (units.PROJECT, *found)
+        if scope != units.PROJECT or units.PROJECT in owners.values()
+    )
+    return Formatting(fingerprints, owners)

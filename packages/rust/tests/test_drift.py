@@ -1,49 +1,17 @@
-from dataclasses import replace
-from functools import partial
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.comments import rust_source
 from checks.base.exceptions import Issue
-from checks.rules.repository.drift import Snapshot
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
+from standards_testkit.drift import issues
 from standards_testkit.fixes import assert_each_names_the_fix
-lazy from checks.base.schema import Records, Wanted
+from standards_testkit.snapshots import Snapshots
 
 from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
-from tests.texts import proptest_cases, staged
+from tests.texts import KINDS, proptest_cases
 
-
-def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
-    return FrozenList(rust_wanted(replace(bare, records=records)))
-
-
-def snapshot(
-    project: Mapping[str, str], standards: Mapping[str, str]
-) -> Snapshot:
-    bare = Snapshot(
-        FrozenList(project),
-        FrozenOrderedDict(project),
-        FrozenOrderedDict(standards),
-        FrozenOrderedDict(),
-    )
-    return replace(bare, records=staged(partial(wanted_of, bare)))
-
-
-def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
-    found = FrozenList(
-        Issue(
-            path,
-            (
-                f"{problem}, or, if it can't apply, a `drift:{key}` exception"
-                " with its reason"
-            ),
-            f"drift:{key}",
-        )
-        for path, key, problem in entries
-    )
-    assert_each_names_the_fix(found)
-    return found
+snapshot = Snapshots(KINDS, rust_wanted)
 
 
 STANDARD_CARGO = """

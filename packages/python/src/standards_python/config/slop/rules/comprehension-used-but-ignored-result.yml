@@ -1,6 +1,6 @@
 id: comprehension-used-but-ignored-result
 language: python
-severity: warning
+severity: error
 message: "Comprehension result discarded - use a `for` loop for side effects"
 metadata:
   category: slop

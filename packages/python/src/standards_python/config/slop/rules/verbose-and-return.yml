@@ -1,6 +1,6 @@
 id: verbose-and-return
 language: python
-severity: warning
+severity: error
 message: "`if not x: return False` - combine with later condition or `return x and ...`"
 metadata:
   category: slop

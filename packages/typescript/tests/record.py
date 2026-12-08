@@ -5,13 +5,14 @@ import tempfile
 from pathlib import Path
 lazy from collections.abc import Callable, Sequence
 
+from checks.gates import shared
 from checks.runtime.process import appended, captured, run
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.recordings import Launcher, Recorder, gated, record
 
 from standards_typescript.gates import typescript as gate
 from tests.behaviours import BEHAVIOURS
-from tests.cases import CASES, EXAMPLE, RECORDED, laid
+from tests.cases import CASES, EXAMPLE, RECORDED, SCANS, laid
 
 COMMAND = (
     "(cd packages/typescript && uv run --frozen -q python -m tests.record)"
@@ -46,10 +47,12 @@ OUTPUTS = FrozenOrderedDict({
     "oxfmt.txt": FrozenList(("OXFMT",)),
     "effect-tsgo.txt": FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
     "measure.jsonl": FrozenList(("TS_MEASURE",)),
+    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
 })
 LAUNCHERS = FrozenList((
     Launcher(gate, "captured", captured),
     Launcher(gate, "appended", appended),
+    Launcher(shared, "captured", captured),
 ))
 TIERS = FrozenOrderedDict({"unused-tests": "step", "unused-members": "release"})
 
