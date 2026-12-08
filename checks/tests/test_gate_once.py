@@ -76,6 +76,34 @@ PULL_REQUEST_VERDICT = f"""\
 on: pull_request
 jobs:
 {VERDICT}"""
+OTHER_JOBS = """\
+  lint:
+    uses: ./.github/workflows/lint.yml
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo build
+  empty:
+    runs-on: ubuntu-24.04
+  never:
+    if: false
+    uses: ./.github/workflows/gate.yml
+"""
+NAMED_GATE = """\
+on: [pull_request, merge_group]
+jobs:
+  gate:
+    name: Standards
+    if: github.event_name == 'merge_group'
+    uses: ./.github/workflows/gate.yml
+  verdict:
+    name: Standards / verdict
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo queued
+"""
 STEP_GATE = """\
 on: [pull_request, merge_group]
 jobs:
@@ -121,6 +149,7 @@ def test_a_gate_on_pull_request_and_in_the_queue_fails() -> None:
     "files",
     [
         {STANDARDS: MERGE_GROUP_GATE},
+        {STANDARDS: MERGE_GROUP_GATE + OTHER_JOBS},
         {STANDARDS: MERGE_GROUP_GATE, PULL_REQUEST: PULL_REQUEST_VERDICT},
         {STANDARDS: PULL_REQUEST_GATE},
         {".github/workflows/queued.yml": QUEUED, QUEUE: QUEUE_GATE},
@@ -141,7 +170,18 @@ def test_a_verdict_that_skips_the_merge_queue_fails() -> None:
     outcome = run("", load(None), {STANDARDS: SKIPPED_VERDICT})
     (finding,) = outcome.findings
     assert finding.rule == "workflows/skipped-check"
-    assert finding.message.startswith(
-        "job `verdict` reports `gate / verdict` but skips `merge_group`"
+    assert finding.message == (
+        "job `verdict` reports `gate / verdict` but skips `merge_group`, so"
+        " the merge queue counts the skipped check as passed"
+        " [workflows/skipped-check]; fix: put the pull request's placeholder"
+        " in a workflow that triggers only on `pull_request`, or, if it can't"
+        " apply, a `workflows/skipped-check` exception with its reason"
     )
     assert_findings_name_the_fix(outcome)
+
+
+def test_a_verdict_named_after_a_named_gate_job_fails() -> None:
+    (finding,) = run("", load(None), {STANDARDS: NAMED_GATE}).findings
+    assert finding.message.startswith(
+        "job `verdict` reports `Standards / verdict` but skips"
+    )
