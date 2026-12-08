@@ -11,7 +11,7 @@ from typing import Literal
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
-from checks.base.git_index import project, project_entries
+from checks.base.git_index import listed, project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.package_json import PACKAGE_MANIFEST, PackageManifest
 from checks.base.schema import (
@@ -23,32 +23,33 @@ from checks.base.schema import (
 )
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, Verdict, required
+from checks.gates.judging import (
+    applied,
+    exceptions_at,
+    read,
+    ruled,
+    texts,
+    told,
+    undecoded,
+)
 from checks.gates.shared import (
     SCC,
     Scan,
     Standard,
     accepted,
-    applied,
     began,
     cached,
     checked_policy,
     drifted,
     duplication,
-    exceptions_at,
     files,
     into,
-    listed,
     moved,
-    read,
     remeasured,
     repository_units,
-    ruled,
     scanned,
     stopping,
-    texts,
-    told,
     unchanged,
-    undecoded,
     volume,
 )
 from checks.plan.declaration import Rule, Sources, Unit
@@ -66,7 +67,7 @@ from checks.plan.verdicts import (
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_jsonc, optional
-from checks.runtime.package import Package
+from checks.runtime.package import Package, Readers
 from checks.runtime.process import (
     appended,
     captured,
@@ -88,6 +89,7 @@ from standards_typescript.rules import (
     generated,
     knip,
     node_commands,
+    policy,
     reports,
     tool_output,
     typescript_api,
@@ -111,6 +113,7 @@ from standards_typescript.rules.drift import (
     typescript_wanted,
 )
 from standards_typescript.rules.knip import KNIP_FIELDS, KnipFields, KnipHint
+from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerReport, VitestReport
 from standards_typescript.rules.source_candidate import source_candidate
 from standards_typescript.rules.tool_config import (
@@ -167,7 +170,12 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(STRYKER_FIELDS, StrykerFields),
     schemas.declared(TSCONFIG, TsConfig),
 ))
-STANDARD_POLICY = Standard(TYPESCRIPT, typescript_drift, typescript_wanted)
+STANDARD_POLICY = Standard(
+    TYPESCRIPT,
+    typescript_drift,
+    typescript_wanted,
+    Readers(parse, policy.findings, policy.suppressions),
+)
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
@@ -947,7 +955,7 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
         Verdict(
             "skipped",
             f"{TSGOLINT} not installed",
-            f"reinstall checks with uv sync --project {context.standards}/checks",
+            f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
         ),
     )
     scope = compiler_scope(oxlint)

@@ -2,13 +2,17 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.comments import SyntaxNode, named_children, typescript_syntax
 from checks.base.package_json import load_package_json
 from checks.base.values import normalized, reach, required
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import JsonValue
 
+from standards_typescript.rules.policy import (
+    SyntaxNode,
+    named_children,
+    typescript_syntax,
+)
 from standards_typescript.rules.typescript_layers import (
     folders,
     manifest,

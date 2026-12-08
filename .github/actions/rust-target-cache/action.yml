@@ -43,7 +43,7 @@ runs:
       env:
         PREFIX: ${{ inputs.prefix }}
       run: |
-        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks" \
+        uv run --frozen -q --all-packages --project "$GITHUB_ACTION_PATH/../../../checks" \
           python -I -m checks target-key "$PREFIX-$RUNNER_OS" >>"$GITHUB_OUTPUT"
 
     - id: restore
@@ -61,7 +61,7 @@ runs:
         TARGET: ${{ inputs.target }}
       run: |
         echo CARGO_INCREMENTAL=1 >>"$GITHUB_ENV"
-        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks" \
+        uv run --frozen -q --all-packages --project "$GITHUB_ACTION_PATH/../../../checks" \
           python -I -m checks mtimes restore "$TARGET"
 
     - if: >-
@@ -74,9 +74,9 @@ runs:
         FAMILY: ${{ steps.key.outputs.family }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
-        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks" \
+        uv run --frozen -q --all-packages --project "$GITHUB_ACTION_PATH/../../../checks" \
           python -I -m checks mtimes record "$TARGET"
-        uv run --frozen -q --project "$GITHUB_ACTION_PATH/../../../checks" \
+        uv run --frozen -q --all-packages --project "$GITHUB_ACTION_PATH/../../../checks" \
           python -I -m checks stale-caches "$FAMILY"
 
     - if: >-

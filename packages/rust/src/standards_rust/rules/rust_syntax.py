@@ -1,18 +1,19 @@
-import ast
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from checks.base.comments import named_children, node_text
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from checks.rules.repository.use_paths import path_of, rust_imports
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from standards_rust.rules.sources import named_children, node_text, rust_trees
+from standards_rust.rules.use_paths import path_of, rust_imports
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from checks.base.comments import Source, SyntaxNode
+    from checks.base.comments import Source
 
     from standards_rust.rules.clippy import ClippyBan
+    from standards_rust.rules.sources import SyntaxNode
 
 ASSERT_COMPARISON = "assert-comparison"
 ASSERTIONS = FrozenOrderedSet(("assert", "debug_assert"))
@@ -41,18 +42,6 @@ def explain_ban(ban: ClippyBan) -> str:
     reason = ban.options.get("reason")
     fix = reason if isinstance(reason, str) else "fix: choose an allowed type"
     return f"uses a disallowed type `{ban.path}`; {fix}"
-
-
-def rust_trees(
-    sources: Mapping[str, Source],
-) -> Iterator[tuple[str, SyntaxNode]]:
-    for file, source in sources.items():
-        if (
-            file.endswith(".rs")
-            and source.syntax is not None
-            and not isinstance(source.syntax, ast.Module)
-        ):
-            yield file, source.syntax
 
 
 def type_issues(

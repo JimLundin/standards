@@ -1,7 +1,6 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from checks.base.comments import rust_source
 from checks.base.exceptions import Issue
 from ordered.types import FrozenOrderedDict
 from standards_testkit.drift import issues
@@ -9,6 +8,7 @@ from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.snapshots import Snapshots
 
 from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
+from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
 snapshot = Snapshots(KINDS, rust_wanted)
