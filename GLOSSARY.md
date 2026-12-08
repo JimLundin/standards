@@ -9,7 +9,7 @@ The imperative layer of a project: binaries and packages that perform effects an
 _Avoid_: boundary, adapter, infrastructure
 
 **Decision**:
-A branch the code writes, such as an `if`, a loop or a multi-arm `match`. The thin-shell rules count them.
+A branch the code writes, such as an `if`, a loop or a multi-arm `match`.
 
 **UI**:
 The browser layer of a TypeScript project: React packages that render views and run their effects in atoms. Like the shell, it calls the core and the core never calls it.

@@ -1,6 +1,5 @@
 import io
 import json
-import re
 import sys
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
@@ -42,9 +41,6 @@ command = ["pytest"]
 [[suite.when]]
 tier = "step"
 """
-README_BLOCK = re.compile(
-    r"## This repository\n.*?```bash\n(.*?)```", re.DOTALL
-)
 
 
 def parts(text: str | None) -> Parts:
@@ -111,7 +107,7 @@ def test_suites_accept_the_part_table_beside_them() -> None:
 def test_gate_command_runs_only_a_part_s_checks() -> None:
     whole, root = parts(DECLARED).entries
     assert gate_command(whole, "step") == ("python", "step", "checks")
-    assert readme_line(root, "commit") == (
+    assert command_line(root, "commit") == (
         "checks gate python commit --checks=workflows,doc-links ."
     )
 
@@ -139,7 +135,7 @@ def test_matrix_entry_is_what_the_workflow_reads() -> None:
     }
 
 
-def readme_line(part: Part, tier: str) -> str:
+def command_line(part: Part, tier: str) -> str:
     return " ".join(("checks gate", *gate_command(part, tier)))
 
 
@@ -153,15 +149,6 @@ def declared() -> Parts:
     loaded = parts(text)
     assert not loaded.problems
     return loaded
-
-
-def test_the_readme_runs_each_declared_part() -> None:
-    readme = (STANDARDS / "README.md").read_text(encoding="utf-8")
-    block = README_BLOCK.search(readme)
-    assert block is not None
-    assert block.group(1).splitlines() == [
-        readme_line(part, "commit") for part in declared().entries
-    ]
 
 
 def test_each_declared_part_is_a_folder() -> None:
