@@ -20,7 +20,7 @@ from checks.cli import commanded_by, gate, main, package_of
 from checks.plan.arguments import Arguments
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
-from checks.plan.tools import Tool
+from checks.plan.tools import Tool, probe
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git, resolved
 from checks.runtime.package import Subcommand
@@ -341,6 +341,18 @@ def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
 
 
 @pytest.mark.usefixtures("project")
+def test_verifying_checks_no_installed_tool_against_its_pin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def probe(*_: str) -> ProcessResult:
+        return run(*printing("uv 0.0.1 (old)\n"))
+
+    monkeypatch.setattr(runtime_pins, "run", probe)
+    _ = gate(("python", "--verify-plan"))
+    assert "is not UV=" not in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("project")
 def test_the_probes_run_with_uv_python_at_the_pin(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -387,21 +399,19 @@ def test_the_standards_are_the_folder_holding_tools_env() -> None:
 
 
 def test_a_probe_gives_the_first_line_the_tool_prints() -> None:
-    tool = Tool("UV", printing("tool 1.2.3\nbuilt today\n"), "install")
-    silent = Tool("UV", printing(""), "install")
-    assert FrozenList((installed(tool), installed(silent))) == (
+    tool = printing("tool 1.2.3\nbuilt today\n")
+    assert FrozenList((installed(tool), installed(printing("")))) == (
         "tool 1.2.3",
         "",
     )
 
 
 def test_a_tool_that_cannot_start_or_fails_is_not_installed() -> None:
-    failing = Tool("UV", printing("error: no such command", 101), "install")
-    assert installed(Tool("UV", ABSENT, "install")) is None
-    assert installed(failing) is None
+    assert installed(ABSENT) is None
+    assert installed(printing("error: no such command", 101)) is None
 
 
-def test_the_first_installed_tool_off_its_pin_is_reported() -> None:
+def test_the_first_tool_missing_or_off_its_pin_is_reported() -> None:
     pins = decode_pins("PYTHON=3.15.2\nUV=0.13.8\nNODE=26.13.1\n")
     declared = FrozenList((
         Tool("UV", ABSENT, "install uv"),
@@ -410,10 +420,24 @@ def test_the_first_installed_tool_off_its_pin_is_reported() -> None:
         Tool("UV", printing("uv 0.1.0"), "install uv {}"),
     ))
     home = Path("standards")
-    assert unpinned(declared[:2], pins, home) is None
+    source = home / "tools.env"
+    assert unpinned(declared[1:2], pins, home) is None
     assert unpinned(declared, pins, home) == (
-        f"v22.0.0 is not NODE=26.13.1 from {home / 'tools.env'}; install it"
+        f"nothing is not UV=0.13.8 from {source}; install it with: install uv"
+    )
+    assert unpinned(declared[1:], pins, home) == (
+        f"v22.0.0 is not NODE=26.13.1 from {source}; install it"
         " with: install node 26.13.1"
+    )
+
+
+def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
+    pins = decode_pins("PYTHON=3.15.2\nRUST=nightly-2026-11-25\n")
+    tool = Tool("RUST", FrozenList(("rustup", "which", "{}")), "install")
+    assert probe(tool, pins.versions) == (
+        "rustup",
+        "which",
+        "nightly-2026-11-25",
     )
 
 

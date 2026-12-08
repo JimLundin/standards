@@ -7,10 +7,10 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.rust_api import documents
 from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
 from tests.texts import api_run as run
+from tests.texts import read_metadata
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

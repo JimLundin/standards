@@ -50,7 +50,7 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import appended, printed, removed, run
+from checks.runtime.process import appended, removed, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Entry, Snapshot
@@ -832,16 +832,14 @@ def imports(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def tools(_: str) -> FrozenList[Tool]:
+def tools(_standards: str, _project: str) -> FrozenList[Tool]:
     return FrozenList((SCC,))
 
 
 def toolchain(context: Context) -> str:
-    python = ("uv", "run", "--frozen" if locked(context) else "--no-project")
-    return " ".join((
-        printed(("uv", "--version"), context.project),
-        printed((*python, "-q", "python", "-V"), context.project),
-    ))
+    return " ".join(
+        f"{pin}={required(context.pins, pin)}" for pin in ("UV", "PYTHON")
+    )
 
 
 def units(context: Context) -> FrozenList[Unit]:

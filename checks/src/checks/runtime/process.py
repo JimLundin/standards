@@ -137,18 +137,3 @@ def captured(
         except OSError as error:
             _ = errors.write(f"{error}\n".encode())
             return NOT_STARTED
-
-
-def printed(argv: Sequence[str], cwd: str) -> str:
-    try:
-        done = subprocess.run(
-            argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            cwd=cwd,
-            text=True,
-            check=False,
-        )
-    except OSError as error:
-        return str(error)
-    return done.stdout.rstrip("\n")

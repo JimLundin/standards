@@ -51,6 +51,10 @@ def metadata(text: str | None) -> MetadataPayload | Malformed | None:
     return optional(decode_json, text, MetadataPayload)
 
 
+def read_metadata(text: str | None) -> CargoMetadata:
+    return cargo.metadata_of(metadata(text))
+
+
 def cargo_known(text: str) -> Records:
     return staged(partial(cargo_wanted, text))
 

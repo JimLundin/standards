@@ -11,8 +11,8 @@ LIBRARY_CHECKS = FrozenList(("core", "api"))
 NO_LIBRARIES = Verdict("passed", "no libraries")
 UNDESCRIBED = Verdict(
     "skipped",
-    "no libraries, as cargo metadata failed",
-    "make cargo metadata pass",
+    "no libraries, as the Cargo manifests could not be read",
+    "make each Cargo.toml parse",
 )
 
 

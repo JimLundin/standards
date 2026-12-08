@@ -8,9 +8,9 @@ from ordered.types import FrozenList
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.attribution import Evidence, passed
 from tests.test_attribution import METADATA
+from tests.texts import read_metadata
 
 SELECTED = ("proto", "client", "home", "app")
 

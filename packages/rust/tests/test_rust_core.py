@@ -6,7 +6,6 @@ from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, excepted
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
@@ -15,7 +14,7 @@ from standards_rust.rules.rust_core import (
     run,
     sources_of,
 )
-from tests.texts import core_run
+from tests.texts import core_run, read_metadata
 
 ROOT = "C:\\work"
 CORE_ROOT = "core/src/lib.rs"

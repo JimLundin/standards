@@ -13,7 +13,11 @@ lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
 from checks.base.git_index import listed, project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
-from checks.base.package_json import PACKAGE_MANIFEST, PackageManifest
+from checks.base.package_json import (
+    PACKAGE_MANIFEST,
+    PackageManifest,
+    load_package_json,
+)
 from checks.base.schema import (
     InvalidInputError,
     JsonValue,
@@ -281,12 +285,61 @@ def installed(pin: str, script: str, install: str, tier: Tier) -> Tool:
     return Tool(pin, FrozenList(("node", "-p", script)), install, tier)
 
 
+PROJECT_TOOLS = FrozenOrderedDict({
+    "vitest": FrozenList((
+        installed(
+            "VITEST",
+            f"{manifest('vitest')}.version",
+            "npm install -D vitest@{} @vitest/coverage-v8@{}",
+            "step",
+        ),
+    )),
+    "@effect/vitest": FrozenList((
+        installed("EFFECT", f"{manifest('effect')}.version", EFFECT, "step"),
+        installed(
+            "EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT, "step"
+        ),
+    )),
+    "@stryker-mutator/core": FrozenList((
+        installed(
+            "STRYKER",
+            f"{manifest('@stryker-mutator/core')}.version",
+            STRYKER,
+            "release",
+        ),
+    )),
+})
+
+
 def measure_install(standards: str) -> str:
     measure = f"{standards}/{CONFIG}/measure"
     return f"npm ci --prefix {measure} && npm install -g {measure}"
 
 
-def tools(standards: str) -> FrozenList[Tool]:
+def declared_packages(project: str) -> FrozenList[str]:
+    try:
+        found = load_package_json(
+            optional(decode_json, read(project, PACKAGE), PackageManifest)
+        )
+    except InvalidInputError:
+        return FrozenList()
+    return FrozenList((
+        *(found.get("dependencies") or {}),
+        *(found.get("devDependencies") or {}),
+    ))
+
+
+def project_tools(project: str) -> FrozenList[Tool]:
+    declared = declared_packages(project)
+    return FrozenList(
+        tool
+        for package, tools in PROJECT_TOOLS.items()
+        if package in declared
+        for tool in tools
+    )
+
+
+def tools(standards: str, project: str) -> FrozenList[Tool]:
     return FrozenList((
         Tool(
             "NODE",
@@ -298,27 +351,7 @@ def tools(standards: str) -> FrozenList[Tool]:
             FrozenList(("typescript-measure", "--version")),
             measure_install(standards),
         ),
-        installed(
-            "VITEST",
-            f"{manifest('vitest')}.version",
-            "npm install -D vitest@{} @vitest/coverage-v8@{}",
-            "step",
-        ),
-        installed(
-            "EFFECT",
-            f"{manifest('@effect/vitest')} && {manifest('effect')}.version",
-            EFFECT,
-            "step",
-        ),
-        installed(
-            "EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT, "step"
-        ),
-        installed(
-            "STRYKER",
-            f"{manifest('@stryker-mutator/core')}.version",
-            STRYKER,
-            "release",
-        ),
+        *project_tools(project),
         SCC,
     ))
 

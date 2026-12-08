@@ -80,7 +80,7 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         made=FrozenList((made,)),
     )
     context = given(work)
-    assert gate.tools("home") == ()
+    assert gate.tools("home", "project") == ()
     assert gate.unready("home", PINS) is None
     assert gate.toolchain(context) == "chain with 2 pins"
     assert gate.generated(context) is None

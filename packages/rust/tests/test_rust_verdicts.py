@@ -24,8 +24,8 @@ def test_the_library_checks_and_their_fixed_verdicts() -> None:
     assert (
         Verdict(
             "skipped",
-            "no libraries, as cargo metadata failed",
-            "make cargo metadata pass",
+            "no libraries, as the Cargo manifests could not be read",
+            "make each Cargo.toml parse",
         )
         == UNDESCRIBED
     )

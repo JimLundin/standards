@@ -9,7 +9,7 @@ from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context
 from checks.runtime.git import worktree
-from checks.runtime.process import printed
+from checks.runtime.process import run
 from ordered.types import FrozenList
 from standards_testkit import gates
 from standards_testkit.gates import PINS, context, log, recorded
@@ -22,7 +22,6 @@ from standards_rust.gates.rust import (
     CORE_TARGET,
     LANGUAGE,
     NO_CARGO,
-    described,
     lints,
     units,
 )
@@ -78,18 +77,11 @@ case "$*" in
 *" test "*)
 	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
 	exit "${TEST_STATUS:-0}" ;;
-*-V) echo "cargo 1.99.0-nightly" ;;
-*metadata*) printf '%s' "$METADATA"; exit "${METADATA_STATUS:-0}" ;;
 *clippy*) printf '%s' "$MESSAGES"; printf '%s' "$ERRORS" >&2
 	exit "${CLIPPY_STATUS:-0}" ;;
 *"rustdoc -q --lib -p ${UNDOCUMENTED:-none} "*) exit 1 ;;
 *rustdoc*) exit "${RUSTDOC_STATUS:-0}" ;;
 esac
-"""
-RUSTC = """\
-#!/bin/sh
-printf '%s\\n' "rustc $*" >>"$CALLS"
-echo "rustc 1.99.0-nightly"
 """
 SCCACHE = """\
 #!/bin/sh
@@ -122,67 +114,41 @@ ORDER = (
 )
 
 
-def package(
-    root: Path,
-    name: str,
-    kind: str,
-    dependencies: Sequence[str] = (),
-    layer: str | None = None,
-) -> dict[str, object]:
-    source = "lib" if kind == "lib" else "main"
-    return {
-        "name": name,
-        "id": name,
-        "manifest_path": f"{root}/{name}/Cargo.toml",
-        "targets": [
-            {
-                "name": name,
-                "kind": [kind],
-                "src_path": f"{root}/{name}/src/{source}.rs",
-            }
-        ],
-        "dependencies": [
-            {"path": f"{root}/{dependency}"} for dependency in dependencies
-        ],
-        "metadata": {"standards": {"layer": layer}} if layer else None,
-    }
+RUST = required(PINS, "RUST")
+TOOLCHAIN = f"+{RUST}"
+SHELL = '[package.metadata.standards]\nlayer = "shell"\n'
 
 
-def metadata(root: Path, *, library: bool = True, layered: str = "app") -> str:
-    packages = (
-        package(
-            root, "core", "lib", layer="shell" if layered == "core" else None
-        ),
-        package(
-            root, "app", "bin", ("core",), "shell" if layered == "app" else None
-        ),
+def manifests(
+    root: Path, *, library: bool = True, layered: str = "app"
+) -> None:
+    members = '"core", "app"' if library else '"app"'
+    write(
+        root,
+        {
+            "Cargo.toml": f"[workspace]\nmembers = [{members}]\n",
+            "core/Cargo.toml": '[package]\nname = "core"\n'
+            + (SHELL if layered == "core" else ""),
+            "app/Cargo.toml": '[package]\nname = "app"\n'
+            + (SHELL if layered == "app" else "")
+            + '[dependencies]\ncore = { path = "../core" }\n',
+        },
     )
-    return json.dumps({
-        "workspace_root": str(root),
-        "target_directory": f"{root}/target",
-        "packages": list(packages if library else packages[1:]),
-    })
 
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     work = gates.entered(tmp_path, monkeypatch)
     write(
-        work,
-        {
-            "Cargo.toml": '[workspace]\nmembers = ["core", "app"]\n',
-            "core/Cargo.toml": '[package]\nname = "core"\n',
-            "core/src/lib.rs": NO_STD,
-            "app/Cargo.toml": '[package]\nname = "app"\n',
-            "app/src/main.rs": "fn main() {}\n",
-        },
+        work, {"core/src/lib.rs": NO_STD, "app/src/main.rs": "fn main() {}\n"}
     )
+    manifests(work)
     return work
 
 
 @pytest.fixture
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    stubs = {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE}
+    stubs = {"cargo": CARGO, "sccache": SCCACHE}
     _ = gates.stubbed(root, monkeypatch, stubs)
     for name in (
         "CALLS",
@@ -193,7 +159,6 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ):
         monkeypatch.setenv(name, str(root.parent / name.lower()))
     monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
-    monkeypatch.setenv("METADATA", metadata(root))
     monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
     for name in ("MESSAGES", "ERRORS"):
         monkeypatch.setenv(name, "")
@@ -308,43 +273,35 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
 
 
 def test_core_and_api_report_the_libraries_they_cannot_check(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     given = context(tools)
-    monkeypatch.setenv("METADATA", metadata(tools, library=False))
+    manifests(tools, library=False)
     assert ran(given, "core") == NO_LIBRARIES
     assert ran(given, "api") == NO_LIBRARIES
-    monkeypatch.setenv("METADATA_STATUS", "101")
+    (tools / "Cargo.toml").unlink()
     assert ran(given, "core") == Verdict("failed", UNLISTED)
     assert ran(given, "api") == UNDESCRIBED
-    (tools.parent / "bin/cargo").unlink()
-    assert ran(given, "core") == NO_CARGO
-    assert ran(given, "api") == NO_CARGO
-    reinstalled_cargo(tools)
-    monkeypatch.delenv("METADATA_STATUS")
-    monkeypatch.setenv("METADATA", metadata(tools, layered="core"))
+    manifests(tools, layered="core")
     core = ran(given, "core")
     assert core.status == "failed"
     assert core.reason is not None
     assert "app/Cargo.toml: has binaries but no no_std library" in core.reason
     assert ran(given, "api") == UNDESCRIBED
-    monkeypatch.setenv("METADATA", "not json")
+    write(tools, {"Cargo.toml": "not toml ["})
     core = ran(given, "core")
     assert core.reason is not None
     assert core.reason.startswith("core-libraries: ")
 
 
-def test_the_toolchain_names_cargo_and_rustc_of_the_toolchain(
+def test_the_toolchain_is_the_rust_pin_unless_the_project_keeps_its_own(
     tools: Path,
 ) -> None:
     given = context(tools)
-    assert LANGUAGE.toolchain(given) == (
-        "cargo 1.99.0-nightly\nrustc 1.99.0-nightly"
-    )
-    assert recorded(tools, "calls") == ("+nightly -V", "rustc +nightly -V")
+    assert LANGUAGE.toolchain(given) == f"RUST={RUST}"
     write(tools, {"rust-toolchain.toml": ""})
-    _ = LANGUAGE.toolchain(given)
-    assert recorded(tools, "calls")[2:] == ("-V", "rustc -V")
+    assert not LANGUAGE.toolchain(given)
+    assert not recorded(tools, "calls")
     generated = LANGUAGE.generated(given)
     assert generated is not None
     assert not generated
@@ -366,19 +323,15 @@ def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
 
 
 def test_packages_and_format_inputs_need_metadata_and_a_worktree(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     given = context(tools)
     inputs = unit(given, "format").inputs
     assert inputs is not None
     assert inputs(given)
-    monkeypatch.setenv("METADATA", "not json")
-    monkeypatch.setenv("METADATA_STATUS", "0")
+    write(tools, {"Cargo.toml": "not toml ["})
     assert not LANGUAGE.packages(given)
     assert inputs(given) is None
-    monkeypatch.setenv("METADATA_STATUS", "101")
-    assert not LANGUAGE.packages(given)
-    assert inputs(given)
     outside = Context(
         str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
     )
@@ -414,7 +367,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
     assert unit(given, "format").run == Command(
         FrozenList((
             "cargo",
-            "+nightly",
+            TOOLCHAIN,
             "fmt",
             "--check",
             "--",
@@ -493,7 +446,7 @@ def test_lint_reports_clippy_findings_from_its_json_messages(
     assert "could not compile `app`" in written
     (call,) = recorded(tools, "calls")
     clippy = (
-        "+nightly clippy --workspace --keep-going --all-targets"
+        f"{TOOLCHAIN} clippy --workspace --keep-going --all-targets"
         " --message-format=json -- -D warnings"
     )
     assert call.startswith(clippy)
@@ -593,7 +546,7 @@ def test_core_builds_the_libraries_for_the_no_std_target(tools: Path) -> None:
     assert ran(given, "core", ("core",)) == Verdict("passed")
     *_, call = recorded(tools, "calls")
     assert call == (
-        f"+nightly clippy --keep-going --lib --target {CORE_TARGET}"
+        f"{TOOLCHAIN} clippy --keep-going --lib --target {CORE_TARGET}"
         " --all-features --message-format=json -p core -- --cap-lints warn"
     )
     folder = core_folder(tools)
@@ -687,7 +640,7 @@ def test_api_documents_each_library_as_rustdoc_json(
     assert ran(given, "api", ("core",)) == Verdict("passed")
     *_, call = recorded(tools, "calls")
     assert call == (
-        "+nightly rustdoc -q --lib -p core -- -Zunstable-options"
+        f"{TOOLCHAIN} rustdoc -q --lib -p core -- -Zunstable-options"
         " --output-format json --document-hidden-items"
     )
     *_, environment = recorded(tools, "environments")
@@ -709,17 +662,13 @@ def test_api_fails_when_a_library_cannot_be_documented(
 ) -> None:
     (version,) = FORMATS
     documented(tools, version)
-    monkeypatch.setenv(
-        "METADATA",
-        json.dumps({
-            "workspace_root": str(tools),
-            "target_directory": f"{tools}/target",
-            "packages": [
-                package(tools, "core", "lib"),
-                package(tools, "base", "lib"),
-                package(tools, "app", "bin", ("core",), "shell"),
-            ],
-        }),
+    write(
+        tools,
+        {
+            "Cargo.toml": '[workspace]\nmembers = ["core", "base", "app"]\n',
+            "base/Cargo.toml": '[package]\nname = "base"\n',
+            "base/src/lib.rs": NO_STD,
+        },
     )
     monkeypatch.setenv("UNDOCUMENTED", "base")
     given = context(tools)
@@ -731,11 +680,8 @@ def test_api_fails_when_a_library_cannot_be_documented(
 
 
 def installed() -> bool:
-    listed = printed(
-        ("rustup", "target", "list", "--toolchain", "nightly", "--installed"),
-        ".",
-    )
-    return CORE_TARGET in listed.splitlines()
+    listed = run("rustup", "target", "list", "--toolchain", RUST, "--installed")
+    return CORE_TARGET in listed.stdout.splitlines()
 
 
 @pytest.mark.skipif(
@@ -908,10 +854,10 @@ def test_shell_measures_each_time_outside_a_worktree(decider: Path) -> None:
 
 
 def test_shell_units_skip_without_rust_decisions_or_cargo_and_fail_bad_metadata(
-    decider: Path, monkeypatch: pytest.MonkeyPatch
+    decider: Path,
 ) -> None:
+    write(decider, {"Cargo.toml": "not toml ["})
     given = context(decider)
-    monkeypatch.setenv("METADATA", "not json")
     for check in ("shell", "shell-share"):
         verdict = ran(given, check)
         assert verdict.status == "failed"
@@ -994,7 +940,7 @@ def nextest(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def run_call(given: Context, check: str, *extra: str) -> str:
     return " ".join((
-        "+nightly nextest run --workspace",
+        f"{TOOLCHAIN} nextest run --workspace",
         *extra,
         "--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass",
         f"--tool-config-file standards:{Path(given.logs, 'nextest.toml')}",
@@ -1050,7 +996,7 @@ def test_doctest_runs_the_documentation_tests_with_the_release_cases(
 ) -> None:
     given = context(nextest)
     assert ran(given, "doctest") == Verdict("passed")
-    assert last_call(nextest) == "+nightly test --doc --quiet"
+    assert last_call(nextest) == f"{TOOLCHAIN} test --doc --quiet"
     assert recorded(nextest, "proptests") == ("1024",)
     monkeypatch.setenv("TEST_STATUS", "101")
     assert ran(given, "doctest") == Verdict("failed")
@@ -1159,7 +1105,7 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
         f'path = "{Path(given.logs, "test.junit.xml").as_posix()}"',
     )
     assert last_call(nextest) == (
-        "+nightly nextest list --workspace --run-ignored all"
+        f"{TOOLCHAIN} nextest list --workspace --run-ignored all"
         " --ignore-default-filter --tool-config-file"
         f" standards:{Path(given.logs, 'nextest.toml')}"
         " --message-format json -E test(#*wobbly)"
@@ -1272,14 +1218,14 @@ def test_mutation_runs_cargo_mutants_without_the_shell_files(
     assert ran(given, "mutation") == Verdict("passed")
     options, output = mutants_call(release)
     assert options == (
-        f"+nightly mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
+        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
         " --profile test --test-tool nextest --exclude app/src/main.rs"
     )
     assert Path(output).parent == Path(given.logs)
     assert recorded(release, "proptests") == ("32",)
     assert (
         last_call(release)
-        == "+nightly mutants --workspace --no-config --list --json"
+        == f"{TOOLCHAIN} mutants --workspace --no-config --list --json"
     )
     monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
     monkeypatch.setenv("MUTANTS_STATUS", "2")
@@ -1308,12 +1254,12 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
     assert options == (
-        f"+nightly mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
+        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
     )
     write(release, {".cargo/mutants.toml": ""})
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
-    assert options == "+nightly mutants --test-tool nextest"
+    assert options == f"{TOOLCHAIN} mutants --test-tool nextest"
 
 
 def test_mutation_measures_the_shell_files_it_lacks(
@@ -1359,7 +1305,7 @@ def test_unused_dependencies_runs_cargo_machete_and_skips_without_it(
 ) -> None:
     given = context(release)
     assert ran(given, "unused-dependencies") == Verdict("passed")
-    assert last_call(release) == "+nightly machete"
+    assert last_call(release) == f"{TOOLCHAIN} machete"
     assert log(given, "unused-dependencies") == "unused: none\n"
     monkeypatch.setenv("MACHETE_STATUS", "1")
     assert ran(given, "unused-dependencies") == Verdict("failed")
@@ -1511,7 +1457,6 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
 ) -> None:
     given = context(release)
     _ = shell_files(given).write_text("[]", encoding="utf-8")
-    _ = described(given)
     monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
     monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
     monkeypatch.setenv("MUTANTS_STATUS", "2")
@@ -1523,18 +1468,12 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
 
 
 def analyzer_installed() -> bool:
-    listed = printed(
-        (
-            "rustup",
-            "component",
-            "list",
-            "--toolchain",
-            "nightly",
-            "--installed",
-        ),
-        ".",
+    listed = run(
+        "rustup", "component", "list", "--toolchain", RUST, "--installed"
     )
-    return any(line.startswith("rust-analyzer") for line in listed.splitlines())
+    return any(
+        line.startswith("rust-analyzer") for line in listed.stdout.splitlines()
+    )
 
 
 UNUSED_LIBRARY = """\

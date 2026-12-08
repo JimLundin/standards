@@ -18,7 +18,7 @@ from standards_rust.rules.cargo import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-UNLISTED = "cargo metadata failed"
+UNLISTED = "the project has no Cargo.toml"
 LAYER = "package.metadata.standards.layer"
 USE = f'fix: set {LAYER} to "core" or "shell"'
 CORELESS = (

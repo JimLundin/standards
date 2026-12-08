@@ -996,7 +996,7 @@ class FixtureLanguage:
     edges: FrozenOrderedDict[str, FrozenList[str]]
 
     @staticmethod
-    def tools(_: str, /) -> FrozenList[Tool]:
+    def tools(_standards: str, _project: str, /) -> FrozenList[Tool]:
         return FrozenList()
 
     @staticmethod

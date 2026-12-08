@@ -37,7 +37,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.suites import SUITES
 from checks.plan.summary import Entry, summary
-from checks.plan.tools import due
+from checks.plan.tools import due, probed
 from checks.plan.verification import VerificationPlan, projected
 from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
 from checks.runtime import notes, process
@@ -145,8 +145,10 @@ def gate_arguments(argv: Sequence[str]) -> Arguments:
     return based(parser, arguments)
 
 
-def gate_tools(found: Package, tier: Tier, home: Path) -> FrozenList[Tool]:
-    declared = found.tools(home.as_posix())
+def gate_tools(
+    found: Package, tier: Tier, home: Path, project: str
+) -> FrozenList[Tool]:
+    declared = found.tools(home.as_posix(), project)
     return due(FrozenList((*RUNTIME, *declared)), tier)
 
 
@@ -186,8 +188,9 @@ def gate(argv: Sequence[str]) -> int:
         return 2
     os.environ.update(selected(pins))
     os.chdir(arguments.project)
+    tools = gate_tools(found, arguments.tier, home, str(Path.cwd()))
     message = unpinned(
-        gate_tools(found, arguments.tier, home), pins, home
+        probed(arguments.mode, tools), pins, home
     ) or found.unready(home.as_posix(), pins.versions)
     if message:
         return untried(arguments, message)

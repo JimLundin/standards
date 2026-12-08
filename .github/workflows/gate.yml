@@ -65,8 +65,11 @@ jobs:
         run: uv python install "$PYTHON"
 
       - if: contains(matrix.toolchains, 'rust')
-        working-directory: packages/rust/config
-        run: rustup toolchain install
+        env:
+          RUST: ${{ steps.pins.outputs.RUST }}
+        run: >-
+          rustup toolchain install "$RUST"
+          --component clippy,rustfmt,rust-analyzer --target wasm32v1-none
 
       - if: contains(matrix.toolchains, 'rust')
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a

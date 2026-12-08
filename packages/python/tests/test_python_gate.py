@@ -233,11 +233,16 @@ def test_a_project_with_only_tests_declares_only_unused_tests(
     assert "unused-tests" in names
 
 
-def test_the_toolchain_names_uv_and_the_project_python(root: Path) -> None:
+def test_the_toolchain_is_the_uv_and_python_pins_whatever_is_installed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
     chain = LANGUAGE.toolchain(context(root))
-    assert chain.startswith("uv ")
-    assert chain.endswith(f" Python {required(PINS, 'PYTHON')}")
+    monkeypatch.setenv("PATH", str(root / "nowhere"))
+    assert LANGUAGE.toolchain(context(root)) == chain
+    assert chain == (
+        f"UV={required(PINS, 'UV')} PYTHON={required(PINS, 'PYTHON')}"
+    )
     assert not LANGUAGE.packages(context(root))
     generated = LANGUAGE.generated(context(root))
     assert generated is not None

@@ -97,7 +97,7 @@ def test_layers_name_the_core_libraries() -> None:
 
 
 def test_layers_without_metadata_name_the_failed_listing() -> None:
-    assert UNLISTED == "cargo metadata failed"
+    assert UNLISTED == "the project has no Cargo.toml"
     assert layered(None) == Layers(problem=UNLISTED)
     assert Layers() == Layers(FrozenList(), None)
 

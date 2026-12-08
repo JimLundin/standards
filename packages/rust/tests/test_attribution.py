@@ -6,9 +6,8 @@ from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
 from ordered.types import FrozenList
 
-from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.attribution import Evidence, analysis_findings, passed
-from tests.texts import cargo_known
+from tests.texts import cargo_known, read_metadata
 
 ROOT = "/work"
 

@@ -19,13 +19,14 @@ from standards_python.gates import python
 
 def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
     return FrozenList(
-        tool.pin for tool in gate_tools(package_of(language), tier, STANDARDS)
+        tool.pin
+        for tool in gate_tools(package_of(language), tier, STANDARDS, "home")
     )
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     versions = read_pins(STANDARDS).versions
-    declared = python.tools("home")
+    declared = python.tools("home", "home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
@@ -37,7 +38,7 @@ def test_the_gate_checks_the_pins_its_tier_runs() -> None:
 
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
-    assert python.tools("/s") == FrozenList((SCC,))
+    assert python.tools("/s", "/p") == FrozenList((SCC,))
 
 
 def test_the_python_gate_reads_no_typescript_lock_pin(
