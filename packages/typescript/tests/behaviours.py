@@ -186,33 +186,6 @@ TIMED = """export const now = (): number => Date.now();
 """
 
 
-PLAIN_CLASS = """export class Greeter {}
-"""
-
-
-EFFECT_CLASSES = FrozenOrderedDict({
-    "packages/shell/src/person.ts": (
-        'import { Schema } from "effect";\n\n'
-        'export class Person extends Schema.Class<Person>("Person")({\n'
-        "\tname: Schema.String,\n"
-        "}) {}\n"
-    ),
-    "packages/shell/src/missing.ts": (
-        'import { Data } from "effect";\n\n'
-        'export class Missing extends Data.TaggedError("Missing")<{\n'
-        "\treadonly path: string;\n"
-        "}> {}\n"
-    ),
-    "packages/shell/src/clock.ts": (
-        'import { Context } from "effect";\n\n'
-        "export class Clock extends Context.Service<\n"
-        "\tClock,\n"
-        "\t{ readonly now: number }\n"
-        '>()("Clock") {}\n'
-    ),
-})
-
-
 NEGATED = """export const negated = (value: boolean): boolean => !value;
 """
 
@@ -419,11 +392,6 @@ CHAINED = """export const chained = (load: () => Promise<string>): Promise<strin
 """
 
 
-PARSED = """export const parsed = (text: string): boolean =>
-	typeof JSON.parse(text) === "string";
-"""
-
-
 LOGGED = """export const logged = (text: string): void => {
 	console.log(text);
 };
@@ -434,7 +402,6 @@ BANS = FrozenOrderedDict({
     "awaited": ("oxc(no-async-await)", AWAITED),
     "promised": ("promise(avoid-new)", PROMISED),
     "chained": ("eslint(no-restricted-properties)", CHAINED),
-    "parsed": ("standards(no-untyped-json)", PARSED),
     "dated": ("eslint(no-restricted-globals)", TIMED),
     "rolled": (
         "eslint(no-restricted-properties)",
@@ -621,59 +588,6 @@ export const Toggled = (): ReactElement => {
 		</button>
 	);
 };
-"""
-
-
-SPELLED = """{imported}
-import type { ReactElement } from "react";
-
-interface Shown {
-	readonly onShow: () => void;
-}
-
-export const {name} = ({ onShow }: Shown): ReactElement => {
-	React.{hook}(() => {
-		onShow();
-	}, [onShow]);
-	return <p />;
-};
-"""
-
-
-SPELLED_HOOKS = FrozenOrderedDict({
-    "packages/ui/src/defaulted.tsx": SPELLED
-    .replace("{imported}", 'import React from "react";')
-    .replace("{name}", "Defaulted")
-    .replace("{hook}", "useEffect"),
-    "packages/ui/src/spaced.tsx": SPELLED
-    .replace("{imported}", 'import * as React from "react";')
-    .replace("{name}", "Spaced")
-    .replace("{hook}", "useLayoutEffect"),
-    "packages/ui/src/renamed.tsx": SPELLED
-    .replace("{imported}", 'import ReactAlias from "react";')
-    .replace("React.{hook}", "ReactAlias.useEffect")
-    .replace("{name}", "Renamed"),
-    "packages/ui/src/namespaced.tsx": SPELLED
-    .replace("{imported}", 'import * as ReactAlias from "react";')
-    .replace("React.{hook}", 'ReactAlias["useLayoutEffect"]')
-    .replace("{name}", "Namespaced"),
-})
-
-
-ALLOWED_REACT = """import ReactAlias from "react";
-
-export const fragment = ReactAlias.Fragment;
-"""
-
-
-SHADOWED_REACT = """import React from "react";
-
-interface Local {
-  readonly useEffect: string;
-}
-
-export const fragment = React.Fragment;
-export const label = (React: Local): string => React.useEffect;
 """
 
 
@@ -879,7 +793,6 @@ REACT_PLUGINS = FrozenList((
         PRESSED,
     ),
 ))
-PLAIN = "packages/shell/src/greeter.ts"
 TAGGED_PATH = "packages/core/src/tagged.ts"
 PRIVATE_PATH = "packages/core/src/private.ts"
 TEST_CALLS = FrozenList((
@@ -902,9 +815,6 @@ READ = "packages/core/src/read.ts"
 FOLDER = "packages/core/src"
 ALLOWED_IMPORT = f"{FOLDER}/allowed.ts"
 TOGGLED_PATH = "packages/ui/src/toggled.tsx"
-ALLOWED_PATH = "packages/ui/src/allowed.ts"
-SHADOWED_PATH = "packages/ui/src/shadowed.ts"
-OUTSIDE_UI = "packages/shell/src/member.tsx"
 UI_EVERYWHERE = FrozenOrderedDict(
     (f"packages/{layer}/src/{name}", found)
     for layer in ("core", "ui")
@@ -996,8 +906,6 @@ export const present = (values: Values, index: number): boolean =>
   values[index] !== undefined;
 """,
 })
-UNTYPED = "packages/core/src/raw.ts"
-UNTYPED_CJS = "packages/core/src/raw.cjs"
 PURITY = "packages/core/src/purity.ts"
 CLEAN = 'export const version = "42";\n'
 LOCAL_ROOT = "packages/core/src"
@@ -1165,7 +1073,6 @@ BEHAVIOURS = FrozenOrderedDict((
     behaviour(
         "kinds-of-rule", "lint", {path: text for path, _, text in KINDS_OF_RULE}
     ),
-    behaviour("plain-class", "lint", {PLAIN: PLAIN_CLASS, **EFFECT_CLASSES}),
     behaviour(
         "strict-booleans",
         "lint",
@@ -1271,12 +1178,6 @@ BEHAVIOURS = FrozenOrderedDict((
 const different = { extends: [standard] };
 export default { rules: different.extends[0].rules };
 """,
-            ),
-            (
-                "untyped-json-off",
-                EXTENDING.replace(
-                    "{rules}", '{ "standards/no-untyped-json": "off" }'
-                ),
             ),
             (
                 "unknown-severity",
@@ -1399,18 +1300,6 @@ export default { rules: different.extends[0].rules };
             **{path: text for path, (_, text) in UI_BANS.items()},
         },
     ),
-    behaviour("spelled-hooks", "lint", SPELLED_HOOKS),
-    behaviour(
-        "allowed-react",
-        "lint",
-        {
-            ALLOWED_PATH: ALLOWED_REACT,
-            SHADOWED_PATH: SHADOWED_REACT,
-            OUTSIDE_UI: required(
-                SPELLED_HOOKS, "packages/ui/src/defaulted.tsx"
-            ),
-        },
-    ),
     behaviour(
         "ui-everywhere",
         "lint",
@@ -1482,19 +1371,6 @@ export default { rules: different.extends[0].rules };
         "undata-excepted",
         "api",
         {**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)},
-    ),
-    behaviour(
-        "untyped-json",
-        "lint",
-        {
-            UNTYPED: (
-                "export const decode = (response: Response) => response.json();\n"
-            ),
-            UNTYPED_CJS: (
-                "const { parse } = globalThis.JSON;\nmodule.exports = parse;\n"
-            ),
-        },
-        ("tsconfig.json",),
     ),
     behaviour(
         "purity-live",

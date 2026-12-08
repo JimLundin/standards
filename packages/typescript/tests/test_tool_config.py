@@ -131,18 +131,6 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     )
 
 
-def test_oxlint_config_turns_a_standards_plugin_rule_off() -> None:
-    texts = {
-        "exceptions.toml": entry("src/a.ts", "lint/standards/no-plain-class")
-    }
-    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
-    (config,) = outcome.writes.values()
-    override = (
-        '{ files: ["src/a.ts"], rules: { "standards/no-plain-class": "off" } },'
-    )
-    assert override in config
-
-
 def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     texts = {
         "exceptions.toml": entry("src/skip.ts", "mutation"),

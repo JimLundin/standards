@@ -1,0 +1,38 @@
+id: untyped-parser
+language: typescript
+severity: error
+message: this parser returns its payload untyped, so nothing checks its shape
+note: decode the parser's output with a declared schema at the boundary, such as `Schema.decodeUnknown`
+utils:
+  parser-module:
+    kind: import_statement
+    has:
+      field: source
+      kind: string
+      regex: '^[''"](js-yaml|yaml|json5|papaparse|csv-parse|csv-parse/sync|fast-csv|@fast-csv/parse|v8|node:v8)[''"]$'
+    not: { has: { regex: "^type$" } }
+  parser-member:
+    regex: '^[''"]?(parse|parseFile|parseStream|parseString|load|loadAll|safeLoad|safeLoadAll|deserialize|Deserializer|DefaultDeserializer)[''"]?$'
+  binds-module:
+    any:
+      - kind: import_clause
+        has: { kind: identifier, pattern: $MODULE }
+      - kind: namespace_import
+        has: { kind: identifier, pattern: $MODULE }
+rule:
+  any:
+    - kind: import_specifier
+      has: { field: name, matches: parser-member }
+      not: { has: { regex: "^type$" } }
+      inside: { matches: parser-module, stopBy: end }
+    - any:
+        - kind: member_expression
+          has: { field: property, matches: parser-member }
+        - kind: subscript_expression
+          has: { field: index, matches: parser-member }
+      all:
+        - has: { field: object, kind: identifier, pattern: $MODULE }
+        - inside:
+            kind: program
+            stopBy: end
+            has: { matches: parser-module, has: { stopBy: end, matches: binds-module } }

@@ -119,14 +119,6 @@ def weaker(
             )
 
 
-def js_plugins(config: OxlintConfig) -> FrozenList[str]:
-    return FrozenList(
-        name
-        for plugin in config.js_plugins
-        if (name := plugin if isinstance(plugin, str) else plugin.name)
-    )
-
-
 def option_names(option: JsonValue) -> Iterator[str]:
     if isinstance(option, str):
         yield option
@@ -163,9 +155,6 @@ def oxlint_drift(
     )
     wanted, actual = standard.rules, project.rules
     yield from weaker(path, "rules", by_printed(wanted), by_printed(actual))
-    yield from missing(
-        path, "jsPlugins", js_plugins(standard), js_plugins(project)
-    )
     for rule in RESTRICTED:
         yield from missing(
             path,

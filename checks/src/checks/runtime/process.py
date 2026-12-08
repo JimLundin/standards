@@ -76,10 +76,6 @@ def present(program: str, environment: Mapping[str, str]) -> bool:
     return located(program, environment) is not None
 
 
-def copied(source: str, target: str) -> None:
-    _ = shutil.copytree(source, target)
-
-
 def removed(path: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 

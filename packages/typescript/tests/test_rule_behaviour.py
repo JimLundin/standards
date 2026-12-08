@@ -10,7 +10,6 @@ from tests.behaviours import (
     BEHAVIOURS,
     BROWSER_GLOBAL,
     CROSSINGS,
-    EFFECT_CLASSES,
     EFFECTFUL_PATHS,
     EXCEPTED,
     FOLDER,
@@ -20,14 +19,12 @@ from tests.behaviours import (
     LOCAL_ROOT,
     MAIN,
     NODE_IMPORTS,
-    PLAIN,
     PRIVATE_PATH,
     PURITY,
     REACT_PLUGINS,
     READ,
     SEPARATE_SOURCE,
     SHARED_SOURCE,
-    SPELLED_HOOKS,
     TAGGED_PATH,
     TEST_CALLS,
     TESTED_PATH,
@@ -38,8 +35,6 @@ from tests.behaviours import (
     UI_EXTRA,
     UNDATA,
     UNEXCEPTED,
-    UNTYPED,
-    UNTYPED_CJS,
 )
 from tests.cases import laid
 from tests.judges import JUDGES, judged
@@ -235,16 +230,6 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule() -> None:
         assert path in text, path
 
 
-def test_a_plain_class_fails_lint_and_an_effect_class_passes() -> None:
-    found = outcome("plain-class")
-    lines = "\n".join(found.lines)
-    assert not passes(found)
-    assert lines.count("standards(no-plain-class)") == 1
-    assert PLAIN in lines
-    for path in EFFECT_CLASSES:
-        assert path not in lines, lines
-
-
 @pytest.mark.parametrize("strict", [True, False], ids=["strict", "loose"])
 def test_boolean_assertions_require_strict_matchers(*, strict: bool) -> None:
     found = outcome("strict-booleans" if strict else "loose-booleans")
@@ -398,7 +383,6 @@ def test_a_test_not_on_it_of_effect_vitest_fails_lint(
         ("rule-off", "drift:rules.eslint/no-bitwise"),
         ("not-extending", "drift:extends"),
         ("mentions-standard", "drift:extends"),
-        ("untyped-json-off", "drift:rules.standards/no-untyped-json"),
     ],
 )
 def test_a_weaker_oxlint_config_drifts(name: str, rule: str) -> None:
@@ -541,24 +525,6 @@ def test_a_component_with_an_effect_hook_or_a_browser_global_fails_lint() -> (
         (line,) = lines_naming(found, path)
         assert rule in line, (rule, line)
     assert TOGGLED_PATH not in shown(found)
-
-
-def test_an_effect_hook_read_off_the_react_import_fails_lint() -> None:
-    found = outcome("spelled-hooks")
-    assert not passes(found)
-    for path in SPELLED_HOOKS:
-        hooks = FrozenList(
-            line
-            for line in lines_naming(found, path)
-            if "standards(no-react-effect-hook)" in line
-        )
-        assert len(hooks) == 1, (path, shown(found))
-
-
-def test_an_allowed_react_member_or_a_shadow_is_not_an_effect_hook() -> None:
-    lines = "\n".join(outcome("allowed-react").lines)
-    assert "standards(no-react-effect-hook)" not in lines
-    assert "packages/ui/src/allowed.ts" not in lines
 
 
 def test_the_bans_of_every_layer_still_fail_lint_in_the_ui() -> None:
@@ -707,16 +673,6 @@ def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted() -> 
     assert "`Payload` reaches `Error`" in text
     assert passes(outcome("undata-excepted", "exceptions"))
     assert passes(outcome("undata-excepted"))
-
-
-def test_untyped_json_fails_the_typescript_and_javascript_gate() -> None:
-    found = outcome("untyped-json")
-    assert not passes(found)
-    for path in (UNTYPED, UNTYPED_CJS):
-        assert any(
-            path in line and "standards(no-untyped-json)" in line
-            for line in found.lines
-        ), shown(found)
 
 
 def test_lint_reports_a_purity_exception_after_its_import_is_removed() -> None:

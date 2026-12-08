@@ -177,6 +177,21 @@ export interface Counted {
 \treadonly count: number;
 }
 """
+PLAIN = "export class Greeter {}\n"
+PARSED = "export const parsed = (text: string): unknown => JSON.parse(text);\n"
+DECODED = """\
+import { Schema } from "effect";
+
+export const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
+"""
+RESPONDED = "export const read = (response: Response) => response.json();\n"
+TEXTED = "export const read = (response: Response) => response.text();\n"
+HOOKED = 'import React from "react";\n\nexport const hook = React.useEffect;\n'
+FRAGMENT = (
+    'import React from "react";\n\nexport const fragment = React.Fragment;\n'
+)
+LOADED = 'import { load } from "js-yaml";\n\nexport { load };\n'
+DUMPED = 'import { dump } from "js-yaml";\n\nexport { dump };\n'
 
 
 RECORDED = Path(__file__).parent / "recorded"
@@ -314,6 +329,46 @@ CASES = FrozenList((
         {STATE: READONLY_COUNTED},
         "readonly-counted",
     ),
+    case(
+        "slop:plain-class",
+        "slop",
+        {STATE: PLAIN},
+        "plain-class",
+        Found("slop:plain-class", STATE, 1),
+    ),
+    case("slop:plain-class", "slop", {STATE: FAILED}, "tagged-class"),
+    case(
+        "slop:json-parse",
+        "slop",
+        {STATE: PARSED},
+        "json-parse",
+        Found("slop:json-parse", STATE, 1),
+    ),
+    case("slop:json-parse", "slop", {STATE: DECODED}, "decoded-json"),
+    case(
+        "slop:response-json",
+        "slop",
+        {STATE: RESPONDED},
+        "response-json",
+        Found("slop:response-json", STATE, 1),
+    ),
+    case("slop:response-json", "slop", {STATE: TEXTED}, "response-text"),
+    case(
+        "slop:react-effect-hook",
+        "slop",
+        {STATE: HOOKED},
+        "react-effect-hook",
+        Found("slop:react-effect-hook", STATE, 3),
+    ),
+    case("slop:react-effect-hook", "slop", {STATE: FRAGMENT}, "react-fragment"),
+    case(
+        "slop:untyped-parser",
+        "slop",
+        {STATE: LOADED},
+        "untyped-parser",
+        Found("slop:untyped-parser", STATE, 1),
+    ),
+    case("slop:untyped-parser", "slop", {STATE: DUMPED}, "yaml-dump"),
     case(
         "unused",
         "unused",
