@@ -8,7 +8,7 @@ from ordered.types import FrozenList
 from checks.base.exceptions import SLOP, SLOP_KEY, Exceptions, qualified_key
 from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
-from checks.base.stale import reported, stale_issues
+from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
 
 
@@ -118,7 +118,7 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
 
 def run(scanned: Scanned, exceptions: Exceptions, records: Records) -> Outcome:
     found = at_threshold(parsed(scanned.report, records))
-    stale = stale_issues(
+    stale = stale_exceptions(
         FrozenList(
             entry
             for entry in exceptions.entries
