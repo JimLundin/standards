@@ -1,6 +1,6 @@
 id: repeated-if-return-error
 language: python
-severity: warning
+severity: error
 message: "Repeated `if: return error` checks - collect into one validator or raise"
 metadata:
   category: slop

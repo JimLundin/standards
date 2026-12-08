@@ -1,6 +1,6 @@
 id: empty-exception-subclass
 language: python
-severity: warning
+severity: error
 message: "Empty Error/Exception/Warning subclass - use one base error and pass context in the message"
 metadata:
   category: slop

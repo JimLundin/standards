@@ -1,6 +1,6 @@
 id: list-map-filter
 language: python
-severity: warning
+severity: error
 message: "`list(map(f, xs))` / `list(filter(p, xs))` - use a list comprehension"
 metadata:
   category: slop

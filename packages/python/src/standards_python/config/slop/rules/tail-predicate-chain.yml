@@ -1,6 +1,6 @@
 id: tail-predicate-chain
 language: python
-severity: warning
+severity: error
 message: "Consecutive `if not x: return False` before a final return - collapse to `return x and y and ...`"
 metadata:
   category: slop

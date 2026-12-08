@@ -1,6 +1,6 @@
 id: list-dict-keys
 language: python
-severity: warning
+severity: error
 message: "`list(d.keys())` - use `list(d)`"
 metadata:
   category: slop

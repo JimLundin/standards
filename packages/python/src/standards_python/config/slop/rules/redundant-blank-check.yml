@@ -1,6 +1,6 @@
 id: redundant-blank-check
 language: python
-severity: warning
+severity: error
 message: "`line.isspace() or not line` then `line.strip()` `if not text` - one `if not line.strip(): continue` is enough"
 metadata:
   category: slop

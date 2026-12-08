@@ -1,6 +1,6 @@
 id: ternary-none-comparison
 language: python
-severity: warning
+severity: error
 message: "`v if x is None else o` - rewrite as `o if x is not None else v` for natural reading"
 metadata:
   category: slop

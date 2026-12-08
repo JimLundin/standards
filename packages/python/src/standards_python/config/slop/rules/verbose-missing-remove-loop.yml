@@ -1,6 +1,6 @@
 id: verbose-missing-remove-loop
 language: python
-severity: warning
+severity: error
 message: "Copy-list-then-remove to find missing items - select them in one expression, `FrozenList(x for x in required if x not in present)`"
 metadata:
   category: slop

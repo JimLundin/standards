@@ -1,6 +1,6 @@
 id: guard-return-none
 language: python
-severity: warning
+severity: error
 message: "`if x is None: return None` followed by another `return` - drop guard, `None` flows naturally"
 metadata:
   category: slop

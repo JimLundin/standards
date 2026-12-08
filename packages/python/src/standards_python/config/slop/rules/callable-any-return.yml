@@ -1,6 +1,6 @@
 id: callable-any-return
 language: python
-severity: warning
+severity: error
 message: "`Callable[..., Any]` - specify the return type; `...` already erases the parameter signature"
 metadata:
   category: slop

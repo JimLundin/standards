@@ -1,6 +1,6 @@
 id: update-if-present-dict
 language: python
-severity: warning
+severity: error
 message: "`if x is not None: updates[k] = x` for each arg - drop the optional defaulting or pass `**kwargs` through"
 metadata:
   category: slop

@@ -356,6 +356,17 @@ def check(
     )
 
 
+def in_core(path: str, cores: Sequence[str]) -> bool:
+    return within(source(path).module, cores)
+
+
+def core_paths(
+    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+) -> FrozenList[str]:
+    cores = core_modules(pyproject)
+    return FrozenList(path for path in paths if in_core(path, cores))
+
+
 def run(
     pyproject: Pyproject | Malformed | None,
     sources: Mapping[str, str],
@@ -366,6 +377,6 @@ def run(
     trees = FrozenOrderedDict(
         (path, ast.parse(text, filename=path))
         for path, text in sources.items()
-        if within(source(path).module, cores)
+        if in_core(path, cores)
     )
     return completed("purity", check(trees, cores, trusted), exceptions)

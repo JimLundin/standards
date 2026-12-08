@@ -1,6 +1,6 @@
 id: raise-guard-ladder
 language: python
-severity: warning
+severity: error
 message: "Back-to-back `if <cond>: raise ...` guard clauses that raise different error messages are defensive input policing; push validation to the boundary."
 metadata:
   category: slop

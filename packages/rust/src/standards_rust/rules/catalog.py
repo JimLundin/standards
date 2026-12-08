@@ -1,6 +1,6 @@
 import re
 
-from checks.base.catalog import Family, Rule, catalog
+from checks.base.catalog import SLOP_RULES, Family, Rule, catalog
 from checks.base.exceptions import FLAKY, SHELL
 
 from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
@@ -25,6 +25,7 @@ RUST_RULES = catalog(
             ASSERT_COMPARISON,
             "An inequality assertion is `assert_ne!`, which shows both values.",
         ),
+        SLOP_RULES,
         Family(
             UNUSED_PUBLIC,
             (

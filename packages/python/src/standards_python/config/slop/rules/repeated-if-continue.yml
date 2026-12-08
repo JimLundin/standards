@@ -1,6 +1,6 @@
 id: repeated-if-continue
 language: python
-severity: warning
+severity: error
 message: "Multiple `if: continue` guards - combine with `or` or filter via comprehension"
 metadata:
   category: slop

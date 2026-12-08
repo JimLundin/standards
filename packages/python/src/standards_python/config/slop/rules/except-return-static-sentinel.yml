@@ -1,6 +1,6 @@
 id: except-return-static-sentinel
 language: python
-severity: warning
+severity: error
 message: "`except Exception: return None/False/[]/{}` is bare-exception-to-sentinel; catch something specific or let it propagate."
 metadata:
   category: slop

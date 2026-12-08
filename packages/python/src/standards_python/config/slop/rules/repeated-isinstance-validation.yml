@@ -1,6 +1,6 @@
 id: repeated-isinstance-validation
 language: python
-severity: warning
+severity: error
 message: "Repeated `if not isinstance(x, T): raise` - use type hints or a schema validator"
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: defensive-validator-function
 language: python
-severity: warning
+severity: error
 message: "Function body runs `if not isinstance(...): raise …` plus returns; this is a boundary validator living inside core logic. Validate once at the entrypoint, not per helper."
 metadata:
   category: slop

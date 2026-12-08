@@ -1,6 +1,6 @@
 id: generic-with-any
 language: python
-severity: warning
+severity: error
 message: "`<Container>[..., Any, ...]` - specify concrete element types or use a `TypedDict`/`@dataclass`/`Protocol`"
 metadata:
   category: slop

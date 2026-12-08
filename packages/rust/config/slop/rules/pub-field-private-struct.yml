@@ -1,0 +1,16 @@
+id: pub-field-private-struct
+language: rust
+severity: error
+message: a `pub` field on a private struct reaches no further than the struct
+note: drop the field's `pub`, or make the struct `pub` if callers need it
+rule:
+  kind: visibility_modifier
+  inside:
+    kind: field_declaration
+    inside:
+      kind: field_declaration_list
+      inside:
+        kind: struct_item
+        not:
+          has: { kind: visibility_modifier }
+fix: ""

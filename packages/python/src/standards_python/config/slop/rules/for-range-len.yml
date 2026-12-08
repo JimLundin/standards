@@ -1,6 +1,6 @@
 id: for-range-len
 language: python
-severity: warning
+severity: error
 message: "`for i in range(len(x))` - use `enumerate(x)` or iterate `x` directly"
 metadata:
   category: slop

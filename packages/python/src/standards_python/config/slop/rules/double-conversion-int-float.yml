@@ -1,6 +1,6 @@
 id: double-conversion-int-float
 language: python
-severity: warning
+severity: error
 message: "`int(float(x))` - parse directly or validate input (mis-handles `'1e2'`, `'1.5'`)"
 metadata:
   category: slop

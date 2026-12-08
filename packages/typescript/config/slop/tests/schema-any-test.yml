@@ -1,0 +1,7 @@
+id: schema-any
+valid:
+  - "const Name = Schema.String;"
+  - "const Greeting = Schema.Struct({ name: Schema.String });"
+invalid:
+  - "const Payload = Schema.Any;"
+  - "const Event = Schema.Struct({ data: Schema.Any });"

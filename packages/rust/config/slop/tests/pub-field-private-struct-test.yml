@@ -1,0 +1,8 @@
+id: pub-field-private-struct
+valid:
+  - "struct Point { x: i32 }"
+  - "pub struct Point { pub x: i32 }"
+  - "pub(crate) struct Point { pub x: i32 }"
+invalid:
+  - "struct Point { pub x: i32 }"
+  - "struct Point { x: i32, pub(crate) y: i32 }"

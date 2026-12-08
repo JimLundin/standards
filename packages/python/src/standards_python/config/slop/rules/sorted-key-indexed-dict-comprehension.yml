@@ -1,6 +1,6 @@
 id: sorted-key-indexed-dict-comprehension
 language: python
-severity: warning
+severity: error
 message: "`{k: d[k] for k in sorted(d.keys())}` - use `dict(sorted(d.items()))`"
 metadata:
   category: slop

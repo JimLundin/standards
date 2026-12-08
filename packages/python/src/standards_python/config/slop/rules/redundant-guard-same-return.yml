@@ -1,6 +1,6 @@
 id: redundant-guard-same-return
 language: python
-severity: warning
+severity: error
 message: "`if c: return r; return r` - drop the guard, both paths return the same value"
 metadata:
   category: slop
