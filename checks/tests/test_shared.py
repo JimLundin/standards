@@ -744,6 +744,43 @@ def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
     assert "matches no finding" in log(stale, "mode")
 
 
+def test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml(
+    root: Path,
+) -> None:
+    allowed = {
+        ".github/workflows/gate.yml": "on: push\n",
+        ".github/actions/build/action.yaml": "runs: {}\n",
+        "lint/sgconfig.yml": "ruleDirs: [rules]\n",
+        "lint/rules/rule.yml": "id: rule\n",
+        "lint/tests/rule-test.yml": "id: rule\n",
+    }
+    found = {"config.yml": "a: 1\n", "deploy/compose.yaml": "b: 2\n"}
+    write(root, {**allowed, **found})
+    tracked(root)
+    given = context(root)
+    assert ran(mode(given), given).status == "failed"
+    *findings, summary = log(given, "mode").splitlines()
+    fix = (
+        "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML,"
+        " a `yaml-config` exception with its reason"
+    )
+    assert findings == [f"{path}: {fix}" for path in found]
+    assert summary == "Found 2 issues"
+
+
+def test_mode_passes_yaml_the_repository_excepts(root: Path) -> None:
+    write(root, {"compose.yaml": "services: {}\n"})
+    write(root, {"exceptions.toml": entry("compose.yaml", "yaml-config")})
+    tracked(root)
+    given = context(root)
+    assert ran(mode(given), given) == Verdict("passed")
+    (root / "compose.yaml").unlink()
+    tracked(root)
+    stale = context(root)
+    assert ran(mode(stale), stale).status == "failed"
+    assert "matches no finding" in log(stale, "mode")
+
+
 ACTION = ".github/actions/build/action.yml"
 SCRIPTED = """\
 runs:

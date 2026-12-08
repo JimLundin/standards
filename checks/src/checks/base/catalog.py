@@ -14,6 +14,7 @@ from checks.base.exceptions import (
     PARTS,
     RECORD_FORMAT,
     SHELL_SCRIPT,
+    YAML_CONFIG,
     ExceptionEntry,
     Exceptions,
     Issue,
@@ -68,6 +69,7 @@ CORE: FrozenList[Entry] = FrozenList((
     Rule(RECORD_FORMAT, "A record format is read and written typed."),
     Rule(MODE, "A tracked file's execute bit matches its shebang."),
     Rule(SHELL_SCRIPT, "A project's scripts are Python, not shell."),
+    Rule(YAML_CONFIG, "A project's configuration is TOML, not YAML."),
     Rule(PARTS, "Every tracked source file belongs to a declared part."),
     Family(
         "workflows",
