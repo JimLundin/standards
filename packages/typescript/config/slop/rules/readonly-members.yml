@@ -1,0 +1,20 @@
+id: readonly-members
+language: typescript
+severity: error
+message: a mutable property lets any holder change the value
+note: mark the property `readonly`, and return a new value instead of changing it
+rule:
+  pattern: $NAME
+  any:
+    - kind: property_identifier
+    - kind: private_property_identifier
+    - kind: string
+    - kind: number
+    - kind: computed_property_name
+  inside:
+    field: name
+    any:
+      - kind: public_field_definition
+      - kind: property_signature
+    not: { has: { regex: "^readonly$", not: { kind: property_identifier } } }
+fix: readonly $NAME
