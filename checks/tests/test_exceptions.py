@@ -1,13 +1,10 @@
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_python.rules.catalog import PYTHON_RULES
-from standards_rust.rules.catalog import RUST_RULES
+from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
 )
 from standards_testkit.helpers import entry, load
-from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
@@ -26,12 +23,7 @@ from checks.base.schema import TomlValue, valid
 from checks.base.values import required
 from checks.runtime.decoder import validate as validate_payload
 
-CATALOGS = FrozenOrderedDict({
-    "python": PYTHON_RULES,
-    "rust": RUST_RULES,
-    "typescript": TYPESCRIPT_RULES,
-    "go": catalog("go", ()),
-})
+CATALOGS = FrozenOrderedDict({"go": catalog("go", ())})
 
 NEEDS = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
@@ -229,130 +221,11 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     assert_each_names_the_fix(exceptions.problems)
 
 
-def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
-    None
-):
-    exceptions = load(
-        entry("src/lib.rs", "Bad-Rule")
-        + entry("gone/**", "dead_code")
-        + entry("src/lib.rs", "clippy::b")
-        + entry("src/lib.rs", "clippy::a")
-    )
-    issues = validate(
-        RUST_RULES,
-        exceptions,
-        ("src/lib.rs",),
-        FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
-    )
-    assert issues == (
-        Issue(
-            "exceptions.toml (src/lib.rs, Bad-Rule)",
-            (
-                "unknown rule for rust; fix: name a rule the rust checks print,"
-                " or remove the entry"
-            ),
-        ),
-        Issue(
-            "exceptions.toml (gone/**, dead_code)",
-            (
-                "path matches no tracked file; fix: point the path at a tracked"
-                " file, or remove the entry"
-            ),
-        ),
-        Issue(
-            "exceptions.toml (src/lib.rs, clippy::b)",
-            "no matching #[expect] attribute; fix: remove the entry",
-        ),
-    )
-    assert_each_names_the_fix(issues)
-
-
 @pytest.mark.parametrize(
-    ("language", "rule", "expected"),
-    [
-        ("python", "mutation", "mutation"),
-        ("rust", "mutation", "mutation"),
-        ("typescript", "mutation", "mutation"),
-        ("rust", "std", "attribute"),
-        ("rust", "api", "api"),
-        ("rust", "shell", "shell"),
-        ("rust", "flaky", "flaky"),
-        ("python", "flaky", "ruff"),
-        ("typescript", "flaky", ""),
-        ("typescript", "shell", "shell"),
-        ("python", "shell", "shell"),
-        ("python", "std", "ruff"),
-        ("typescript", "api", "api"),
-        ("python", "drift:tool.ruff", "drift"),
-        ("rust", "drift:x", "drift"),
-        ("python", "IMM002", "immutability"),
-        ("python", "IMM02", "ruff"),
-        ("python", "PUR001", "purity"),
-        ("python", "PUR001:attrs.x", "purity"),
-        ("python", "PUR001:", "ruff"),
-        ("python", "unused", "unused"),
-        ("typescript", "unused", "unused"),
-        ("python", "slop:for-range-len", "slop"),
-        ("python", "STR001", "structure"),
-        ("python", "STR002", "structure"),
-        ("python", "STR002:Class.method", "structure"),
-        ("python", "STR002:", ""),
-        ("python", "STR01", ""),
-        ("python", "slop:", ""),
-        ("python", "slop:bogus.rule", ""),
-        ("python", "slop", ""),
-        ("python", "STR002:C..method", ""),
-        ("python", "simplify-boolean-expression", "ruff"),
-        ("rust", "slop:for-range-len", ""),
-        ("python", "E501", "ruff"),
-        ("rust", "clippy::shadow_reuse", "attribute"),
-        ("rust", "dead_code", "attribute"),
-        ("rust", "Dead-Code", ""),
-        ("typescript", "lint/typescript/no-floating-promises", "oxlint"),
-        ("typescript", "lint/eslint/no-bitwise", "oxlint"),
-        ("typescript", "lint/standards/no-module-state", "oxlint"),
-        ("typescript", "lint/@nkzw/no-instanceof", "oxlint"),
-        ("typescript", "lint/@scope/plugin/a-rule", "oxlint"),
-        ("typescript", "lint/@/no-instanceof", ""),
-        ("typescript", "lint/no-bitwise", ""),
-        ("typescript", "typescript/no-floating-promises", ""),
-        ("typescript", "purity:lodash", "purity"),
-        ("typescript", "purity:@effect/platform-node/NodeRuntime", "purity"),
-        ("typescript", "purity:", ""),
-        ("python", "purity:lodash", "ruff"),
-        ("go", "lint/eslint/no-bitwise", ""),
-        ("rust", "workflows/expression", "workflows"),
-        ("typescript", "workflows/shellcheck", "workflows"),
-        ("python", "workflows/shellcheck/SC2086", "workflows"),
-        ("rust", "workflows/shellcheck/2086", ""),
-        ("python", "workflows/Expression", "ruff"),
-    ],
+    ("language", "rule", "expected"), [("go", "lint/eslint/no-bitwise", "")]
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
     assert required(CATALOGS, language).kind(rule) == expected
-
-
-def test_python_rules_validate_against_their_definitions() -> None:
-    rules = (
-        "slop:for-range-len",
-        "slop:no-such-rule",
-        "STR001",
-        "STR002:Class.method",
-        "STR009",
-    )
-    exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
-    defined = (SlopKey("for-range-len"),)
-    issues = validate(PYTHON_RULES, exceptions, ("src/a.py",), (), defined)
-    assert issues == (
-        Issue(
-            "exceptions.toml (src/a.py, slop:no-such-rule)",
-            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
-        ),
-        Issue(
-            "exceptions.toml (src/a.py, STR009)",
-            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
-        ),
-    )
 
 
 @pytest.mark.parametrize(
@@ -396,28 +269,6 @@ def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
     assert not exceptions_for("STR001").covers("STR001:", "src/a.py")
 
 
-def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
-    exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
-    issues = validate(PYTHON_RULES, exceptions, ("src/a.py", "src/b.ts"), ())
-    assert issues == (
-        Issue(
-            "exceptions.toml (src/*, unused)",
-            (
-                "names items, which only Python's unused checks and knip's"
-                " package.json checks read, and its path covers `src/b.ts`;"
-                " fix: narrow the path to Python files or one package.json, or"
-                " remove `names`"
-            ),
-        ),
-    )
-
-
-def test_an_entry_without_names_may_cover_several_manifests() -> None:
-    exceptions = load(entry("*/package.json", "unused"))
-    files = ("a/package.json", "b/package.json")
-    assert not validate(PYTHON_RULES, exceptions, files, ())
-
-
 def test_every_malformed_entry_is_a_problem() -> None:
     loaded = load(entry("", "E501") + entry("a.py", "") + entry("a.py", "E1"))
     assert len(loaded.problems) == 2
@@ -447,8 +298,3 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
             ),
         ),
     )
-
-
-def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
-    assert TYPESCRIPT_RULES.exceptable("lint/eslint/no-bitwise")
-    assert not TYPESCRIPT_RULES.exceptable("no-such-rule")

@@ -1,0 +1,70 @@
+import pytest
+from checks.base.catalog import validate
+from checks.base.exceptions import Issue
+from checks.base.values import required
+from ordered.types import FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.fixes import assert_each_names_the_fix
+from standards_testkit.helpers import entry, load
+
+from standards_rust.rules.catalog import RUST_RULES
+
+CATALOGS = FrozenOrderedDict({"rust": RUST_RULES})
+
+
+def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
+    None
+):
+    exceptions = load(
+        entry("src/lib.rs", "Bad-Rule")
+        + entry("gone/**", "dead_code")
+        + entry("src/lib.rs", "clippy::b")
+        + entry("src/lib.rs", "clippy::a")
+    )
+    issues = validate(
+        RUST_RULES,
+        exceptions,
+        ("src/lib.rs",),
+        FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
+    )
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/lib.rs, Bad-Rule)",
+            (
+                "unknown rule for rust; fix: name a rule the rust checks print,"
+                " or remove the entry"
+            ),
+        ),
+        Issue(
+            "exceptions.toml (gone/**, dead_code)",
+            (
+                "path matches no tracked file; fix: point the path at a tracked"
+                " file, or remove the entry"
+            ),
+        ),
+        Issue(
+            "exceptions.toml (src/lib.rs, clippy::b)",
+            "no matching #[expect] attribute; fix: remove the entry",
+        ),
+    )
+    assert_each_names_the_fix(issues)
+
+
+@pytest.mark.parametrize(
+    ("language", "rule", "expected"),
+    [
+        ("rust", "mutation", "mutation"),
+        ("rust", "std", "attribute"),
+        ("rust", "api", "api"),
+        ("rust", "shell", "shell"),
+        ("rust", "flaky", "flaky"),
+        ("rust", "drift:x", "drift"),
+        ("rust", "slop:for-range-len", ""),
+        ("rust", "clippy::shadow_reuse", "attribute"),
+        ("rust", "dead_code", "attribute"),
+        ("rust", "Dead-Code", ""),
+        ("rust", "workflows/expression", "workflows"),
+        ("rust", "workflows/shellcheck/2086", ""),
+    ],
+)
+def test_kind(language: str, rule: str, expected: str) -> None:
+    assert required(CATALOGS, language).kind(rule) == expected

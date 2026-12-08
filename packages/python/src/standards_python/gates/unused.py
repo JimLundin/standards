@@ -2,11 +2,11 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
-from ordered.types import FrozenList, FrozenOrderedSet
-
-from checks.base.keyed import keyed
 from checks.base.sides import side_of
 from checks.base.values import posix, required
+from ordered.types import FrozenList, FrozenOrderedSet
+
+from standards_python.rules.keyed import keyed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

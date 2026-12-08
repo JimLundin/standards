@@ -78,14 +78,10 @@ dependencies = [
     { name = "pydantic" },
     { name = "pygit2" },
     { name = "pyyaml" },
-    { name = "standards-python" },
-    { name = "standards-rust" },
-    { name = "standards-typescript" },
     { name = "tomli-w" },
     { name = "tree-sitter" },
     { name = "tree-sitter-rust" },
     { name = "tree-sitter-typescript" },
-    { name = "vulture" },
 ]
 
 [package.dev-dependencies]
@@ -110,14 +106,10 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "standards-python", editable = "packages/python" },
-    { name = "standards-rust", editable = "packages/rust" },
-    { name = "standards-typescript", editable = "packages/typescript" },
     { name = "tomli-w", specifier = ">=1.2" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-rust", specifier = ">=0.24.2" },
     { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
-    { name = "vulture" },
 ]
 
 [package.metadata.requires-dev]
@@ -679,6 +671,7 @@ dependencies = [
     { name = "checks" },
     { name = "ordered" },
     { name = "pydantic" },
+    { name = "vulture" },
 ]
 
 [package.dev-dependencies]
@@ -699,6 +692,7 @@ requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "ordered", editable = "python/ordered" },
     { name = "pydantic", specifier = ">=2.13" },
+    { name = "vulture" },
 ]
 
 [package.metadata.requires-dev]

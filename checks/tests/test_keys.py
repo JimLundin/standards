@@ -3,33 +3,19 @@ from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_rust.gates.rust import read_metadata, workspace_files
-from standards_rust.rules.cargo import workspace
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import exception_document, tsconfig
-from standards_testkit.helpers import load as load_exceptions
+from standards_testkit.helpers import exception_document
 from standards_testkit.helpers import load_suites as load
-from standards_typescript.gates.typescript import (
-    source_candidate,
-    source_candidate_inputs,
-)
 
 from checks import cli
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.base.values import Verdict
 from checks.plan import units
-from checks.plan.declaration import Command, Context, Sources, Unit
+from checks.plan.declaration import Command, Context, Unit
 from checks.plan.keys import Facts, Keys, keys
-from checks.plan.suites import Suites, active, line
+from checks.plan.suites import Suites
 from checks.runtime import keying
-from tests.test_units import (
-    FILES,
-    METADATA,
-    PINS,
-    SUITES,
-    changed_keys,
-    files_of,
-)
+from tests.test_units import changed_keys
 lazy from checks.base.sides import Language
 
 TRUE = Command(FrozenList(("true",)))
@@ -52,15 +38,6 @@ NAMED = (
     '[[exception]]\npath = "tests/test_core.py"\nrule = "unused"\n'
     'names = ["helper"]\nreason = "r"\n'
 )
-TSCONFIG = (
-    '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
-    '"module":"esnext","libReplacement":false}}'
-)
-TYPESCRIPT_FILES = FrozenOrderedDict({
-    "app.ts": "a1",
-    "app.spec.ts": "a2",
-    "tsconfig.json": "a3",
-})
 READING_SUITES = """
 [[suite]]
 name = "cases"
@@ -76,7 +53,6 @@ command = ["true"]
 tier = "commit"
 """
 NO_SUITES = Suites(FrozenList(), FrozenList())
-PINS_OF = units.pins_of(PINS)
 
 
 def snapshot(
@@ -233,79 +209,6 @@ def test_exceptions_pair_the_unused_sides_and_share_named_files() -> None:
     assert plain.keys.get(("unused", ".")) != mixed.keys.get(("unused", "."))
 
 
-def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
-    metadata = read_metadata(METADATA)
-    names = FrozenList(package.name for package in workspace(metadata))
-    loaded = load(SUITES, "rust", names, FrozenList(("NODE", "DX")))
-    packages = workspace_files(
-        files_of(FILES),
-        metadata,
-        workspace(metadata),
-        loaded,
-        load_exceptions(None),
-    ).packages
-    for tier in ("commit", "release"):
-        given = Facts(
-            "rust",
-            tier,
-            "tree",
-            "uv 0.13.8",
-            "",
-            FrozenOrderedDict(packages),
-            None,
-        )
-        found = keys(
-            given,
-            context(FILES),
-            (
-                Unit("lint", "commit", "packages", TRUE),
-                Unit(
-                    "core",
-                    "commit",
-                    "packages",
-                    TRUE,
-                    packages=FrozenList(("proto",)),
-                ),
-            ),
-            loaded,
-        )
-        plain = units.Context("rust", "tree", "uv 0.13.8")
-        listed = files(FILES)
-        expected = FrozenOrderedDict({
-            **{
-                f"lint {name}": units.key(plain, "lint", name, inputs)
-                for name, inputs in packages.items()
-            },
-            "core proto": units.key(
-                plain, "core", "proto", packages.get("proto", "")
-            ),
-            **{
-                f"suite {suite.name}": units.key(
-                    plain,
-                    f"suite {line(suite)}",
-                    suite.name,
-                    units.digest((
-                        units.suite_inputs(
-                            triggers,
-                            suite.owns,
-                            listed,
-                            packages,
-                            FrozenList(
-                                f"{tool}={PINS_OF.get(tool, '')}"
-                                for tool in suite.tools
-                            ),
-                        ),
-                        units.read_by_globs(listed, suite.reads),
-                    )),
-                )
-                for suite in loaded.entries
-                if (triggers := active(suite, tier))
-            },
-        })
-        assert labelled(found) == expected
-        assert ("suite browser" in expected) == (tier == "release")
-
-
 def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
     loaded = load(READING_SUITES, "python", None)
 
@@ -317,72 +220,6 @@ def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
 
     before, after = suite_keys("f"), suite_keys("e")
     assert changed_keys(before, after) == ("suite cases",)
-
-
-def candidate(config: str | None) -> Sources:
-    found = source_candidate(
-        files(TYPESCRIPT_FILES),
-        tsconfig(config) if config is not None else None,
-    )
-    return Sources("linux sensitive", bool, bool, lambda _: found)
-
-
-def test_a_sources_unit_gets_the_second_key_of_the_units_command() -> None:
-    api = Unit(
-        "api",
-        "commit",
-        "project",
-        TRUE,
-        tools=FrozenList(("NODE",)),
-        sources=candidate(TSCONFIG),
-    )
-    found = labelled(
-        keys(
-            facts("typescript", generated="generated"),
-            context(TYPESCRIPT_FILES),
-            (api, unit("lint")),
-            NO_SUITES,
-        )
-    )
-    listed = files(TYPESCRIPT_FILES)
-    sources = units.digest(("linux sensitive", source_candidate_inputs(listed)))
-    whole = units.fingerprint(listed)
-    assert found == {
-        "api .": derived("typescript", "api", whole, "26.13.1", "generated"),
-        "api @sources": units.key(
-            units.Context(
-                "typescript",
-                "tree",
-                "uv 0.13.8",
-                FrozenOrderedDict({"api": "26.13.1"}),
-                "generated",
-            ),
-            "api",
-            units.SOURCE_CANDIDATE,
-            sources,
-        ),
-        "lint .": derived("typescript", "lint", whole, "", "generated"),
-    }
-
-
-def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
-    api = Unit("api", "commit", "project", TRUE, sources=candidate(""))
-    found = keys(
-        facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
-    )
-    assert tuple(labelled(found)) == ("api .",)
-
-
-def test_a_project_without_a_config_is_keyed_as_an_empty_config() -> None:
-    absent = Unit("api", "commit", "project", TRUE, sources=candidate(None))
-    empty = Unit("api", "commit", "project", TRUE, sources=candidate(""))
-    found = keys(
-        facts("typescript"), context(TYPESCRIPT_FILES), (absent,), NO_SUITES
-    )
-    assert found == keys(
-        facts("typescript"), context(TYPESCRIPT_FILES), (empty,), NO_SUITES
-    )
-    assert tuple(labelled(found)) == ("api .",)
 
 
 def base(given: Context) -> str | None:

@@ -8,7 +8,7 @@ from standards_testkit.worktrees import repository, write
 from checks.cli import commanded_by
 from checks.plan.declaration import Command, Unit
 from checks.runtime.git import git
-from tests.test_gate import declare
+from tests.test_gate import declare, register
 
 PASSING = Command(FrozenList((sys.executable, "-c", "pass")))
 LINT = Unit("lint", "commit", "project", PASSING)
@@ -24,6 +24,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(work)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "github-output"))
     monkeypatch.delenv("CI", raising=False)
+    register(monkeypatch)
     return work
 
 

@@ -1,10 +1,16 @@
 import json
 from dataclasses import replace
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import InvalidInputError
-from checks.rules.repository.shell import Failure, Function, Role
+from checks.rules.repository.shell import (
+    Failure,
+    Function,
+    Role,
+    manifest_run,
+    manifest_share_run,
+)
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import decode_json, entry, load
@@ -12,8 +18,10 @@ from standards_testkit.helpers import decode_json, entry, load
 from standards_rust.gates.rust import read_metadata
 from standards_rust.rules.cargo import IncompleteMetadataError
 from standards_rust.rules.shell import (
+    CARGO,
     RUST_MEASURE,
     MissingMeasurementsError,
+    measures_of,
     run,
     share_run,
     targets,
@@ -369,3 +377,37 @@ def test_an_excessive_share_keeps_function_exceptions_live() -> None:
     thick = tuple(shell("src/main.rs", line, 3) for line in range(7))
     _, status, _ = outcome(*thick, exceptions=entry("src/*.rs", "shell"))
     assert status == 0
+
+
+CASES = (
+    ((2, 0), (8,)),
+    ((3, 2, 3), (9,)),
+    ((2, 2, 2), (15,)),
+    ((1,) * 5, (15,)),
+    ((1,) * 6, (14,)),
+    ((1,) * 6, (13,)),
+    ((), (4,)),
+)
+
+
+@pytest.mark.parametrize(("shell_counts", "core_counts"), CASES)
+def test_rust_records_get_the_verdicts_of_the_core_shell_rule(
+    shell_counts: Sequence[int], core_counts: Sequence[int]
+) -> None:
+    rust_lines = (
+        *(
+            shell(f"src/s{line}.rs", line, n)
+            for line, n in enumerate(shell_counts)
+        ),
+        *(core("src/lib.rs", line, n) for line, n in enumerate(core_counts)),
+    )
+    items = measures_of(measured_of(METADATA, "\n".join(rust_lines)))
+    found, status, _ = outcome(*rust_lines)
+    expected = manifest_run(items, load(None), CARGO)
+    assert (found, status) == (expected.lines, expected.status)
+    share, share_status = shared(*rust_lines)
+    expected_share = manifest_share_run(items, load(None), CARGO)
+    assert (share, share_status) == (
+        expected_share.lines,
+        expected_share.status,
+    )

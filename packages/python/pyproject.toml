@@ -7,6 +7,7 @@ dependencies = [
     "checks",
     "ordered",
     "pydantic>=2.13",
+    "vulture",
 ]
 
 [project.entry-points."standards.languages"]

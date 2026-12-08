@@ -1,13 +1,24 @@
 import os
+import sys
 from hashlib import sha256
 from pathlib import Path
 from typing import TypedDict
 lazy from collections.abc import Mapping
 
 import pytest
+from checks.base.values import Verdict, required
+from checks.cli import gate
+from checks.plan.units import pins_of
+from checks.runtime import pins as runtime_pins
+from checks.runtime.cache import cache_root
+from checks.runtime.pins import read_pins
+from checks.runtime.process import run
+from ordered.types import FrozenList
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
+lazy from checks.runtime.process import ProcessResult
+
 from standards_typescript.gates.typescript import (
     LOCK,
     MANIFEST,
@@ -22,12 +33,6 @@ from standards_typescript.rules.tool_lock import (
     ToolsLock,
     lock_mismatch,
 )
-
-from checks.base.values import Verdict, required
-from checks.cli import gate
-from checks.plan.units import pins_of
-from checks.runtime.cache import cache_root
-from tests.test_gate import ERROR_PLAN, at_pins
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 OXFMT = required(PINS, "OXFMT")
@@ -45,6 +50,22 @@ mkdir -p "$prefix/node_modules"
 echo "npm said ${NPM_STATUS:-0}"
 exit "${NPM_STATUS:-0}"
 """
+
+ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
+
+
+def printing(text: str, status: int = 0) -> FrozenList[str]:
+    script = f"import sys; sys.stderr.write({text!r}); sys.exit({status})"
+    return FrozenList((sys.executable, "-c", script))
+
+
+def at_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = " ".join(read_pins(STANDARDS).versions.values())
+
+    def probe(*_: str) -> ProcessResult:
+        return run(*printing(versions))
+
+    monkeypatch.setattr(runtime_pins, "run", probe)
 
 
 def real_lock() -> ToolsLock:
@@ -232,11 +253,8 @@ def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     assert not npm.exists()
 
 
-def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
-    home: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+def off_pin_knip(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "project").mkdir()
     monkeypatch.chdir(tmp_path / "project")
@@ -246,12 +264,19 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     monkeypatch.setattr("checks.cli.standards", lambda: home)
     pins = (home / "tools.env").read_text(encoding="utf-8")
     write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+
+
+def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    off_pin_knip(home, tmp_path, monkeypatch)
     assert gate(("typescript", "--verify")) == 2
     captured = capsys.readouterr()
     assert not captured.out
     assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
-    assert gate(("python", "--verify")) == 1
-    assert "KNIP" not in capsys.readouterr().err
 
 
 def test_a_lock_off_its_pins_answers_the_verification_plan_with_an_error(
@@ -260,14 +285,7 @@ def test_a_lock_off_its_pins_answers_the_verification_plan_with_an_error(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    (tmp_path / "project").mkdir()
-    monkeypatch.chdir(tmp_path / "project")
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.setenv("UV_PYTHON", "unset")
-    at_pins(monkeypatch)
-    monkeypatch.setattr("checks.cli.standards", lambda: home)
-    pins = (home / "tools.env").read_text(encoding="utf-8")
-    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    off_pin_knip(home, tmp_path, monkeypatch)
     assert gate(("typescript", "--verify-plan")) == 2
     captured = capsys.readouterr()
     assert captured.out == ERROR_PLAN

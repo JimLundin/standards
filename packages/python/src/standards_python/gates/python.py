@@ -42,13 +42,7 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.repository.tool_config import (
-    Swept,
-    pairs_tests,
-    swept_outcome,
-    vulture_paths,
-)
-from checks.runtime import schemas, unused
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package
@@ -62,6 +56,7 @@ lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.schemas import Kinds
 
+from standards_python.gates import unused
 from standards_python.rules import immutability, purity, pyproject, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
@@ -116,6 +111,12 @@ from standards_python.rules.tool_output import (
     reported,
     ruff_findings,
     type_findings,
+)
+from standards_python.rules.vulture import (
+    Swept,
+    pairs_tests,
+    swept_outcome,
+    vulture_paths,
 )
 lazy from standards_python.rules.dependencies import Use
 

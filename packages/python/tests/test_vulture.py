@@ -2,25 +2,24 @@ import json
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.values import Finding as Reported
+from checks.base.values import Outcome
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, excepted, lines, load
+lazy from checks.base.sides import Side
 
-from checks.base.values import Finding as Reported
-from checks.base.values import Outcome
-from checks.rules.repository.tool_config import (
+from standards_python.rules.vulture import (
     Finding,
     Swept,
     filter_vulture,
     finding_of,
     items,
-    nextest_config,
     pairs_tests,
     run_by_pytest,
     swept_outcome,
     vulture_paths,
 )
-lazy from checks.base.sides import Side
 
 
 def swept(
@@ -28,23 +27,6 @@ def swept(
 ) -> Outcome:
     ran = Swept(side, FrozenList(paths), report)
     return filter_vulture(ran, texts, excepted(texts))
-
-
-def test_nextest_config_retries_each_flaky_test_once() -> None:
-    texts = {
-        "exceptions.toml": entry("provider_refresh_*", "flaky")
-        + entry("src/a.rs", "api")
-        + entry("tests::slow", "flaky")
-    }
-    assert nextest_config(excepted(texts)) == (
-        "[[profile.default.overrides]]",
-        'filter = "test(#provider_refresh_*)"',
-        "retries = 1",
-        "[[profile.default.overrides]]",
-        'filter = "test(#tests::slow)"',
-        "retries = 1",
-    )
-    assert nextest_config(load(None)) == ()
 
 
 def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
