@@ -39,6 +39,10 @@ def cache_ids(listed: str) -> FrozenList[str]:
     return FrozenList(listed.split())
 
 
+def gone(diagnostic: str) -> bool:
+    return "(HTTP 404)" in diagnostic
+
+
 def not_deleted(diagnostic: str) -> str:
     return f"stale-caches: gh api failed: {diagnostic.strip()}"
 

@@ -7,6 +7,7 @@ from checks.rules.repository.actions import (
     cache_of,
     caches_of,
     deleted,
+    gone,
     not_deleted,
 )
 from checks.runtime.process import run
@@ -30,12 +31,20 @@ def api(*arguments: str) -> str:
     return done.stdout
 
 
+def delete_cache(cache: str) -> None:
+    try:
+        _ = api("-X", "DELETE", cache)
+    except ApiError as stop:
+        if not gone(stop.diagnostic):
+            raise
+
+
 def delete_stale(repository: str, family: str, ref: str) -> Outcome:
     listing = ("--paginate", "--jq", CACHE_IDS)
     try:
         found = cache_ids(api(*listing, caches_of(repository, family, ref)))
         for cache in found:
-            _ = api("-X", "DELETE", cache_of(repository, cache))
+            delete_cache(cache_of(repository, cache))
     except ApiError as stop:
         return Outcome(FrozenList((not_deleted(stop.diagnostic),)), 1)
     return Outcome(FrozenList((deleted(len(found), family),)))
