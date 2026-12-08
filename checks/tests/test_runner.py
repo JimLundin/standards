@@ -455,20 +455,30 @@ def key_of(work: Path, language: Language) -> str | None:
     return result.key
 
 
-def test_a_key_holds_the_core_and_its_own_package_only(work: Path) -> None:
-    for folder in ("checks", *(f"packages/{name}" for name in LANGUAGES)):
-        write(work / f"home/{folder}/src/part.py", "PART = 1\n")
+def test_a_key_holds_the_modules_the_runner_reaches_and_its_own_package(
+    work: Path,
+) -> None:
+    write(
+        work / "home/checks/src/checks/runtime/runner.py",
+        "import checks.read\n",
+    )
+    for path in ("checks/src/checks/read.py", "checks/src/checks/apart.py"):
+        write(work / f"home/{path}", "PART = 1\n")
+    for name in LANGUAGES:
+        write(work / f"home/packages/{name}/config/lint.toml", "edited = 0\n")
     python, rust = key_of(work, "python"), key_of(work, "rust")
     assert python is not None
     assert rust is not None
+    write(work / "home/checks/src/checks/apart.py", "PART = 2\n")
+    write(work / "home/checks/tests/test_read.py", "PART = 2\n")
     write(work / "home/packages/typescript/config/lint.toml", "edited = 1\n")
     write(work / "home/README.md", "edited\n")
     assert (key_of(work, "python"), key_of(work, "rust")) == (python, rust)
-    write(work / "home/packages/rust/src/part.py", "PART = 2\n")
+    write(work / "home/packages/rust/config/lint.toml", "edited = 1\n")
     assert key_of(work, "python") == python
     edited = key_of(work, "rust")
     assert edited != rust
-    write(work / "home/checks/src/part.py", "PART = 2\n")
+    write(work / "home/checks/src/checks/read.py", "PART = 2\n")
     assert key_of(work, "python") != python
     assert key_of(work, "rust") != edited
 

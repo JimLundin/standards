@@ -391,5 +391,12 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
     assert inputs("x") != inputs("x", manifest="n")
 
 
+def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
+    assert units.in_src("checks", "checks/src/checks/cli.py")
+    assert not units.in_src("checks", "checks/src/checks/data.toml")
+    assert not units.in_src("checks", "checks/tool.py")
+    assert not units.in_src("checks", "other/src/checks/cli.py")
+
+
 def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
     assert Rule("judge") == Rule("judge", "commit", "project", None, None)
