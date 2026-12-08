@@ -2,6 +2,7 @@ import ast
 import re
 from typing import TYPE_CHECKING
 
+from checks.base.imports import Source, imported, source
 from checks.base.values import within
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.schema import Malformed
@@ -9,12 +10,9 @@ lazy from checks.base.schema import Malformed
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import (
     Finding,
-    Source,
     completed,
     name_of,
     parameters,
-    resolve,
-    source,
     unquoted,
 )
 
@@ -140,22 +138,6 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
 
 def in_shell(path: str, cores: Sequence[str]) -> bool:
     return bool(cores) and not within(source(path).module, cores)
-
-
-def imported(
-    tree: ast.Module, origin: Source
-) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            yield from (
-                (node, alias.name, FrozenList()) for alias in node.names
-            )
-        elif isinstance(node, ast.ImportFrom):
-            module = resolve(node, origin)
-            members = FrozenList(
-                f"{module}.{alias.name}" for alias in node.names
-            )
-            yield node, module, members
 
 
 def type_checking(test: ast.expr) -> bool:

@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-lazy from collections.abc import Mapping, Sequence
+from functools import partial
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -7,6 +8,7 @@ from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project
 from checks.base.values import Verdict, required
 from checks.plan import units
+from checks.plan.declaration import Command
 from checks.plan.selection import SUITE
 from checks.plan.suites import active, line
 lazy from checks.base.exceptions import ExceptionDocument
@@ -31,6 +33,7 @@ class Facts:
     generated: str
     packages: FrozenOrderedDict[str, str]
     exceptions: ExceptionDocument | Malformed | None
+    code: units.Code = field(default_factory=units.Code)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,14 +87,52 @@ def inputs_of(context: Context, unit: Unit, found: Listed) -> str | None:
     return units.project_inputs(found.files, side_of(unit, found), found.shared)
 
 
-def keying(facts: Facts, tools: Mapping[str, str]) -> units.Context:
-    return units.Context(
-        facts.language, facts.standards, facts.toolchain, tools, facts.generated
+def module_of(found: object) -> str:
+    return (
+        module_of(found.func)
+        if isinstance(found, partial)
+        else found.__module__
     )
 
 
-def tool_keying(facts: Facts, check: str, tool: str) -> units.Context:
-    return keying(facts, FrozenOrderedDict({check: tool} if tool else {}))
+def callables(unit: Unit) -> Iterator[object]:
+    if not isinstance(unit.run, Command | Verdict):
+        yield unit.run
+    yield from (
+        found
+        for found in (
+            unit.version,
+            unit.inputs,
+            unit.reached,
+            unit.package_inputs,
+        )
+        if found is not None
+    )
+    if unit.sources is not None:
+        yield unit.sources.available
+        yield unit.sources.proven
+        yield unit.sources.inputs
+
+
+def keying(
+    facts: Facts, tools: Mapping[str, str], names: Sequence[str] = ()
+) -> units.Context:
+    return units.Context(
+        facts.language,
+        facts.standards,
+        facts.toolchain,
+        tools,
+        facts.generated,
+        units.code_inputs(facts.code, names),
+    )
+
+
+def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
+    return keying(
+        facts,
+        FrozenOrderedDict({unit.check: tool} if tool else {}),
+        FrozenList(map(module_of, callables(unit))),
+    )
 
 
 def source_keys(
@@ -107,7 +148,7 @@ def source_keys(
         (
             (unit.check, scope),
             units.key(
-                tool_keying(facts, unit.check, tool),
+                tool_keying(facts, unit, tool),
                 unit.check,
                 scope,
                 units.digest((unit.sources.host, inputs)),
@@ -122,9 +163,7 @@ def packaged(
     return FrozenList(
         (
             (unit.check, name),
-            units.key(
-                tool_keying(facts, unit.check, tool), unit.check, name, inputs
-            ),
+            units.key(tool_keying(facts, unit, tool), unit.check, name, inputs),
         )
         for name, inputs in found.items()
         if not unit.packages or name in unit.packages
@@ -155,7 +194,7 @@ def module_keys(
         (
             (unit.check, name),
             units.key(
-                tool_keying(facts, unit.check, tool),
+                tool_keying(facts, unit, tool),
                 unit.check,
                 name,
                 required(inputs, name),
@@ -172,7 +211,7 @@ def project_keys(
     if inputs is None:
         return None
     whole = units.key(
-        tool_keying(facts, unit.check, tool), unit.check, units.PROJECT, inputs
+        tool_keying(facts, unit, tool), unit.check, units.PROJECT, inputs
     )
     return FrozenList((
         ((unit.check, units.PROJECT), whole),

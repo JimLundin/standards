@@ -3,13 +3,14 @@ from dataclasses import replace
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import exception_document
 from standards_testkit.helpers import load_suites as load
 
 from checks import cli
 from checks.base.git_index import Entry, File, Snapshot, project
+from checks.base.imports import Module, Source, source
 from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Sources, Unit
@@ -492,3 +493,57 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             )),
         ),
     }
+
+
+SHARED = "checks/src/checks/base/shared.py"
+APART = "checks/src/checks/base/apart.py"
+RULE = "packages/python/src/standards_python/rules/rule.py"
+RUNNER = "checks/src/checks/runtime/runner.py"
+TEST = "tests/test_core.py"
+IMPORTS_SHARED = "from checks.base import shared\n"
+OWN_SUITE = load(READING_SUITES, "python", None)
+
+
+def ruled(_: Context) -> str | None:
+    return "inputs"
+
+
+def coded(
+    blobs: Mapping[str, str], test: str = IMPORTS_SHARED
+) -> FrozenOrderedDict[str, str]:
+    standards = FrozenOrderedDict({
+        Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
+        Module(RULE, Source(ruled.__module__), IMPORTS_SHARED): "u",
+        Module(SHARED, source("src/checks/base/shared.py"), ""): "s",
+        Module(APART, source("src/checks/base/apart.py"), ""): "a",
+    })
+    code = units.code(
+        FrozenOrderedDict(
+            (module, blobs.get(module.path, blob))
+            for module, blob in standards.items()
+        ),
+        FrozenList((Module(TEST, source(TEST), test),)),
+        FrozenOrderedSet((TEST,)),
+        ("checks.runtime.runner",),
+    )
+    rule = Unit("rule", "commit", "project", TRUE, inputs=ruled)
+    found = keys(
+        replace(facts(), code=code), context(PYTHON_FILES), (rule,), OWN_SUITE
+    )
+    return labelled(found)
+
+
+def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
+    before = coded({})
+    everything = ("rule .", "suite cases", "suite own")
+    assert coded({APART: "edited"}) == before
+    assert changed_keys(before, coded({SHARED: "edited"})) == everything
+    assert changed_keys(before, coded({RULE: "edited"})) == ("rule .",)
+    assert changed_keys(before, coded({RUNNER: "edited"})) == everything
+
+
+def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
+    launching = "import subprocess\n"
+    assert changed_keys(
+        coded({}, launching), coded({APART: "edited"}, launching)
+    ) == ("rule .", "suite cases", "suite own")

@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
+from checks.base.imports import source
 from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_exceptions
@@ -9,11 +10,7 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from standards_python.rules.python_source import (
-    source,
-    stale_entries,
-    stale_finding,
-)
+from standards_python.rules.python_source import stale_entries, stale_finding
 
 KILLED = "killed"
 

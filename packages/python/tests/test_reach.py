@@ -1,10 +1,10 @@
 lazy from collections.abc import Mapping
 
+from checks.base.imports import Module, source
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_python.rules.python_source import source
-from standards_python.rules.reach import Located, Module, located, reached
+from standards_python.rules.reach import Located, located, reached
 
 SOURCES = FrozenList((
     "src/app/__init__.py",
