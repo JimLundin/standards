@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.git_index import File
 from checks.base.schema import Malformed
+from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import manifests
 lazy from checks.base.package_json import PackageManifest, WorkspacePackages
@@ -13,6 +14,7 @@ from standards_typescript.rules.typescript_format import (
     owner,
     pattern_supported,
     scopes,
+    workspace_format,
 )
 
 MEMBERS = ("packages/a/package.json", "packages/b/package.json")
@@ -153,3 +155,48 @@ def test_a_path_is_owned_by_its_deepest_scope() -> None:
     assert owner("packages/x.ts", found) == "packages"
     assert owner("packages", found) == "."
     assert owner("apps/x.ts", found) == "."
+
+
+WORKSPACE = FrozenOrderedDict({
+    "package.json": json.dumps({"workspaces": ["packages/*"]}),
+    "packages/a/package.json": '{"name":"a"}',
+    "packages/b/package.json": '{"name":"b"}',
+})
+
+
+def scope_key(common: Sequence[File], scripts: Sequence[File]) -> str:
+    return units.digest((
+        "workspace format",
+        units.fingerprint(common),
+        units.fingerprint(scripts),
+    ))
+
+
+def test_workspace_format_keys_each_scope_by_its_scripts() -> None:
+    common = tracked(*WORKSPACE)
+    root = tracked("tools/build.ts")
+    member = tracked("packages/a/src/x.ts")
+    formatting = workspace_format(
+        FrozenList((*common, *root, *member)), manifests(WORKSPACE)
+    )
+    assert formatting.owners == {
+        "tools/build.ts": ".",
+        "packages/a/src/x.ts": "packages/a",
+    }
+    assert formatting.scopes == {
+        ".": scope_key(common, root),
+        "packages/a": scope_key(common, member),
+        "packages/b": scope_key(common, ()),
+    }
+
+
+def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
+    common = tracked(*WORKSPACE)
+    member = tracked("packages/a/src/x.ts")
+    formatting = workspace_format(
+        FrozenList((*common, *member)), manifests(WORKSPACE)
+    )
+    assert formatting.scopes == {
+        "packages/a": scope_key(common, member),
+        "packages/b": scope_key(common, ()),
+    }

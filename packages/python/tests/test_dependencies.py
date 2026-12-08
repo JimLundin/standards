@@ -124,6 +124,7 @@ def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
 def test_a_snapshot_names_the_folder_of_its_project() -> None:
     assert folder_of(snapshot("")) == "."
     assert folder_of(snapshot("app/")) == "app"
+    assert folder_of(snapshot("appX/")) == "appX"
 
 
 def test_inside_gives_the_path_below_a_folder() -> None:
