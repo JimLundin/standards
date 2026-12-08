@@ -9,7 +9,7 @@ from checks.base.values import Outcome, required
 from checks.gates.judging import read as read_file
 from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
 from checks.plan.suites import SUITES
-from checks.rules.repository import policy, script_mode, workflows
+from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -147,6 +147,10 @@ def covered(_: Case, project: Project) -> Outcome:
     )
 
 
+def budgeted(_: Case, project: Project) -> Outcome:
+    return markdown.budgeted(project)
+
+
 def actionlinted(case: Case, project: Project) -> Outcome:
     report = required(case.recorded, "actionlint.jsonl").output
     steps = among(project, matching(FrozenList(project), STEP_FILES))
@@ -162,6 +166,7 @@ JUDGES = FrozenOrderedDict[str, Judge]({
     "exceptions": policed,
     "immutability": immutable,
     "lint": linted,
+    "markdown": budgeted,
     "mode": executable,
     "parts": covered,
     "purity": pure,
