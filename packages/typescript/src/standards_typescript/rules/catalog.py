@@ -1,6 +1,6 @@
 import re
 
-from checks.base.catalog import Family, Rule, catalog
+from checks.base.catalog import SLOP_RULES, Family, Rule, catalog
 from checks.base.exceptions import SHELL, UNUSED
 
 API = "api"
@@ -30,6 +30,7 @@ TYPESCRIPT_RULES = catalog(
             "The core imports no module that performs effects.",
             TYPESCRIPT_PURITY,
         ),
+        SLOP_RULES,
         Rule(UNUSED, "No code is unused outside tests."),
         Family(
             UNUSED_MEMBERS,

@@ -181,6 +181,7 @@ PYTHON_STANDARD = f"{CONFIG}/pyproject.toml"
 CONFTEST_STANDARD = f"{CONFIG}/conftest.py"
 SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
 SLOP_RULES = f"{CONFIG}/slop/rules"
+SLOP_CORE_CONFIG = f"{CONFIG}/slop-core/sgconfig.yml"
 
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:

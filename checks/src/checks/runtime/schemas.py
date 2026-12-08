@@ -2,6 +2,7 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenOrderedDict
 
+from checks.base.ast_grep import AST_GREP_RECORD, AstGrepRecord
 from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
     SLOP_DEFINITION,
@@ -31,6 +32,7 @@ def declared[T](schema: Schema[T], kind: type[T]) -> tuple[str, type[object]]:
 
 KINDS: Kinds = FrozenOrderedDict((
     declared(ACTIONLINT_ERROR, ActionlintError),
+    declared(AST_GREP_RECORD, AstGrepRecord),
     declared(EXCEPTION_DOCUMENT, ExceptionDocument),
     declared(JSON_TABLE, dict[str, JsonValue]),
     declared(JSONC_TABLE, dict[str, JsonValue]),

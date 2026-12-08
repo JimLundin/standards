@@ -109,6 +109,7 @@ ORDER = (
     "api",
     "shell",
     "shell-share",
+    "slop",
     "test",
     "test-release",
     "doctest",
@@ -280,22 +281,24 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         **dict.fromkeys(ORDER[:7], "project"),
         **dict.fromkeys(ORDER[7:11], "packages"),
         "shell-share": "project",
+        "slop": "project",
         "test": "packages",
         "test-release": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[16:], "project"),
+        **dict.fromkeys(ORDER[17:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in units[:12])
+    assert all(found.tier == "commit" for found in units[:13])
     assert not any(found.tools for found in units if found.check in ORDER[6:10])
     for check in ORDER[10:12]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
-    assert all(found.tier == "release" for found in units[14:])
+    assert unit(given, "slop").tools == ("AST_GREP",)
+    assert all(found.tier == "release" for found in units[15:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -1026,7 +1029,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[12:16] == (
+    assert checks_of(given)[13:17] == (
         "test",
         "test-release",
         "doctest",
@@ -1615,3 +1618,52 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     *_, last = verdict.findings
     assert "uses are unknown" in last.message
     assert unit(context(root), "unused-public").tier == "release"
+
+
+UVX = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"$CALLS"
+printf '%s' "$PROBED"
+exit "${PROBE_STATUS:-0}"
+"""
+
+
+def probing(tools: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
+    write(tools.parent / "bin", {"uvx": UVX})
+    (tools.parent / "bin/uvx").chmod(0o755)
+    monkeypatch.setenv("PROBE_STATUS", status)
+
+
+def test_slop_reports_each_match_with_its_rules_note(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probing(tools, monkeypatch, "1")
+    match = {
+        "file": "core/src/lib.rs",
+        "range": {"start": {"line": 0, "column": 0}},
+        "ruleId": "pub-field-private-struct",
+        "message": "reaches no further",
+        "note": "drop the `pub`",
+    }
+    monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
+    verdict = ran(context(tools), "slop")
+    assert verdict.findings == (
+        Finding(
+            "slop:pub-field-private-struct",
+            "reaches no further; fix: drop the `pub`",
+            "core/src/lib.rs",
+            1,
+        ),
+    )
+    (call,) = recorded(tools, "calls")
+    config = STANDARDS / "packages/rust/config/slop/sgconfig.yml"
+    assert f"--config {config.as_posix()} " in call
+    assert call.endswith("-- app/src/main.rs core/src/lib.rs")
+
+
+def test_slop_fails_when_ast_grep_errs(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probing(tools, monkeypatch, "6")
+    monkeypatch.setenv("PROBED", "")
+    assert ran(context(tools), "slop") == Verdict("failed")

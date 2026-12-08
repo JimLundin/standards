@@ -1,6 +1,6 @@
 id: repeated-function-or-chain
 language: python
-severity: warning
+severity: error
 message: "`f(a) or f(b) or f(c) or f(d)` - use `any(f(x) for x in (a,b,c,d))`"
 metadata:
   category: slop

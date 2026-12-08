@@ -1,0 +1,7 @@
+id: schema-any
+language: typescript
+severity: error
+message: "`Schema.Any` accepts any value, so the type says nothing about it"
+note: decode the value with a schema of its shape, such as `Schema.Struct`
+rule:
+  pattern: Schema.Any

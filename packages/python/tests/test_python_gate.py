@@ -503,6 +503,26 @@ def test_slop_reports_what_ast_grep_matched(
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
+def test_slop_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
+    write(
+        tools,
+        {
+            "pyproject.toml": (
+                '[[tool.importlinter.contracts]]\ntype = "layers"\n'
+                'containers = ["app"]\nlayers = ["shell", "core"]\n'
+            ),
+            "src/app/core.py": "",
+            "src/app/shell.py": "",
+        },
+    )
+    assert ran(context(tools), "slop") == Verdict("passed")
+    everything, core = calls(tools)
+    assert everything.endswith("-- src/app/core.py src/app/shell.py")
+    config = Path(HOME, "config/slop-core/sgconfig.yml").as_posix()
+    assert f"--config {config} " in core
+    assert core.endswith("-- src/app/core.py")
+
+
 def test_unused_reports_what_vulture_found_on_its_side(root: Path) -> None:
     write(
         root,

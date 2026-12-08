@@ -14,6 +14,7 @@ from checks.base.values import Finding, Outcome, Verdict, required
 from checks.gates.shared import (
     MEASURED,
     SCC,
+    Scan,
     Standard,
     began,
     cached,
@@ -30,6 +31,7 @@ from checks.gates.shared import (
     read,
     ruled,
     sha256,
+    slop_scan,
     stamp,
     stopping,
     texts,
@@ -37,6 +39,7 @@ from checks.gates.shared import (
     undecoded,
     volume,
     workflow,
+    written_in,
 )
 from checks.plan import units, verdicts
 from checks.plan.declaration import Command, Unit
@@ -254,6 +257,7 @@ MACHETE = "cargo-machete"
 TESTER = f"cargo-{NEXTEST}"
 UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 PASSED = Verdict("passed")
+SLOP_CONFIG = f"{CONFIG}/slop/sgconfig.yml"
 
 
 @dataclass(frozen=True, slots=True)
@@ -1430,6 +1434,15 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     )
 
 
+def slop_scans(context: Context) -> FrozenList[Scan]:
+    return FrozenList((
+        Scan(
+            Path(context.standards, SLOP_CONFIG).as_posix(),
+            written_in(context, "rust"),
+        ),
+    ))
+
+
 def declared(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         exceptions(STANDARD_POLICY, KINDS),
@@ -1462,6 +1475,7 @@ def declared(context: Context) -> FrozenList[Unit]:
             tools=FrozenList(("RUST_DECISIONS",)),
             inputs=suite_scoped_inputs,
         ),
+        slop_scan(slop_scans),
         *tests(context),
         *releases(context),
     ))

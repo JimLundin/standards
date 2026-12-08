@@ -1,6 +1,6 @@
 id: redundant-continue
 language: python
-severity: warning
+severity: error
 message: "`continue` at end of loop body - delete it, the loop iterates anyway"
 metadata:
   category: slop

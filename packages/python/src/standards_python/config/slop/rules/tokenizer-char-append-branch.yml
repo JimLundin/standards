@@ -1,6 +1,6 @@
 id: tokenizer-char-append-branch
 language: python
-severity: warning
+severity: error
 message: "Per-char tokenizer branches with `append` + `pos += 1` - use `{char: TokenType}` lookup table"
 metadata:
   category: slop

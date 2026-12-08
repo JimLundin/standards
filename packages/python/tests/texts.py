@@ -1,12 +1,12 @@
 from functools import partial
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
+from checks.base import ast_grep
 from checks.base.schema import JsonValue
 from checks.gates.shared import standard_run, standard_wanted
-from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records, Wanted
+lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository import shell
 lazy from checks.rules.repository.policy import Policy
@@ -21,10 +21,6 @@ from standards_python.rules.pyproject import Pyproject
 
 KINDS = python_gate.KINDS
 known = python_gate.known
-
-
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
 
 
 def pyproject(text: str | None) -> Pyproject | Malformed | None:
@@ -51,7 +47,7 @@ def type_findings(report: str, root: str) -> FrozenList[Finding]:
 def slop_run(
     report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    return slop.run(report, files, exceptions, known(slop.wanted(report)))
+    return slop.run(report, files, exceptions, known(ast_grep.wanted(report)))
 
 
 def python_records(
@@ -127,5 +123,5 @@ def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = python_gate.STANDARD_POLICY
-    held = staged(partial(standard_wanted, asked, standard, texts))
+    held = python_gate.staged(partial(standard_wanted, asked, standard, texts))
     return standard_run(asked, standard, texts, held)

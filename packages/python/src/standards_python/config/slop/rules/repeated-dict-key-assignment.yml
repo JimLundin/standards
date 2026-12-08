@@ -1,6 +1,6 @@
 id: repeated-dict-key-assignment
 language: python
-severity: warning
+severity: error
 message: "Repeated `d[k] = f(...)` lines - use a loop or dict comprehension"
 metadata:
   category: slop

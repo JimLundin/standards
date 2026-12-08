@@ -1,6 +1,6 @@
 id: bool-numeric-triple-guard
 language: python
-severity: warning
+severity: error
 message: isinstance bool guard combined with numeric isinstance - wrap in helper rather than inlining
 metadata:
   category: slop
