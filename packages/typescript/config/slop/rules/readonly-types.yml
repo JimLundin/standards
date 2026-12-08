@@ -1,0 +1,34 @@
+id: readonly-types
+language: typescript
+severity: error
+message: a mutable array or collection type lets any holder change the value
+note: "use `readonly T[]`, `ReadonlyArray`, `ReadonlyMap` or `ReadonlySet`"
+rule:
+  pattern: $TYPE
+  any:
+    - kind: array_type
+      not: { inside: { kind: readonly_type } }
+    - kind: type_identifier
+      regex: "^(Array|Map|Set|WeakMap|WeakSet)$"
+      not:
+        any:
+          - inside: { kind: nested_type_identifier }
+          - inside: { field: name, kind: type_alias_declaration }
+          - inside: { field: name, kind: interface_declaration }
+          - inside: { field: name, kind: class_declaration }
+          - inside: { field: name, kind: abstract_class_declaration }
+          - inside: { field: name, kind: type_parameter }
+rewriters:
+  - id: element
+    rule: { kind: array_type, inside: { kind: array_type }, pattern: $ARRAY }
+    fix: (readonly $ARRAY)
+  - id: array
+    rule: { kind: array_type, pattern: $ARRAY }
+    fix: readonly $ARRAY
+  - id: collection
+    rule: { kind: type_identifier, regex: "^(Array|Map|Set)$", pattern: $NAME }
+    fix: Readonly$NAME
+transform:
+  READONLY:
+    rewrite: { rewriters: [element, array, collection], source: $TYPE }
+fix: $READONLY
