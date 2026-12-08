@@ -151,6 +151,12 @@ SETTING = """\
 name: tally
 """
 PARTS = "checks.toml"
+RESEARCH = "docs/research/engines.md"
+FINDINGS = """\
+# Engines
+
+Findings that belong in a research issue.
+"""
 TESTS = ("tests/conftest.py", "tests/test_core.py")
 SOURCES_PART = """\
 [[part]]
@@ -311,6 +317,13 @@ CASES = FrozenList((
         *(Found("parts", path) for path in TESTS),
     ),
     case("parts", "parts", {PARTS: PROJECT_PART}),
+    case(
+        "markdown",
+        "markdown",
+        {RESEARCH: FINDINGS},
+        Found("markdown", RESEARCH),
+    ),
+    case("markdown", "markdown", {"README.md": FINDINGS}),
     case(
         "workflows/run",
         "workflows",

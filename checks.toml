@@ -47,7 +47,7 @@ toolchains = ["node"]
 [[part]]
 language = "python"
 path = "."
-checks = ["workflows", "doc-links", "glossary", "mode", "parts"]
+checks = ["workflows", "doc-links", "glossary", "markdown", "mode", "parts"]
 toolchains = ["node"]
 
 [[suite]]

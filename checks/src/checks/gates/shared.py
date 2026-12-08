@@ -41,9 +41,10 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.docs import doc_links, glossary, placement
+from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import (
+    markdown,
     part_coverage,
     policy,
     script_mode,
@@ -290,25 +291,20 @@ def links_key(context: Context) -> str | None:
     return doc_links.links_version(context.snapshot)
 
 
-def misplaced(root: str, scope: Scope) -> FrozenList[str]:
-    declared = read(root, SUITES)
-    placed = placement.load(
-        optional(decode_toml, declared, placement.DocsDocument)
-    )
-    parts = load_parts(
-        optional(decode_toml, declared, PartDocument), FrozenList(LANGUAGES)
-    )
-    return placement.misplacements(
-        placed, scope, FrozenList(part.path for part in parts.entries)
-    )
-
-
 def linked(root: str, scope: Scope) -> Outcome:
     sources = texts(root, scope.sources)
     return summarized(
-        misplaced(root, scope)
-        + doc_links.findings(
+        doc_links.findings(
             scope, sources | texts(root, doc_links.targets(scope, sources))
+        )
+    )
+
+
+def budgeted(root: str, scope: Scope) -> Outcome:
+    return markdown.budgeted(
+        FrozenOrderedDict(
+            (path.removeprefix(scope.prefix), text)
+            for path, text in texts(root, scope.sources).items()
         )
     )
 
@@ -633,6 +629,7 @@ def repository_units(
     ]({
         "doc-links": (partial(documented, "doc-links", linked), links_key, ()),
         "glossary": (partial(documented, "glossary", defined), links_key, ()),
+        "markdown": (partial(documented, "markdown", budgeted), links_key, ()),
         "mode": (executable, mode_key, (EXCEPTIONS,)),
         "parts": (covered, parts_key, (EXCEPTIONS, SUITES)),
     })

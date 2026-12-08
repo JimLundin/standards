@@ -82,6 +82,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
         "workflows",
         "doc-links",
         "glossary",
+        "markdown",
         "mode",
         "parts",
     )
@@ -325,79 +326,25 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
     )
 
 
-def test_doc_links_reports_markdown_outside_the_declared_places(
-    root: Path,
-) -> None:
+def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
     write(
         root,
         {
-            "README.md": "Root.\n",
-            "NOTES.md": "Left behind.\n",
-            "docs/guide.md": "Guide.\n",
+            "NOTES.md": "Outside the part.\n",
             "part/README.md": "Part.\n",
-            "part/SUMMARY.md": "Left behind.\n",
-            "other/README.md": "Not a part.\n",
-            "checks.toml": '[[part]]\nlanguage = "python"\npath = "part"\n',
+            "part/docs/guide.md": "Guide.\n",
         },
     )
-    given = context(root)
-    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
-    fix = "fix: move it into `docs/` or an allowed root file, or delete it"
-    assert log(given, "doc-links").splitlines() == [
-        f"NOTES.md: Markdown outside `docs/` and the root files; {fix}",
-        f"other/README.md: Markdown outside `docs/` and the root files; {fix}",
-        f"part/SUMMARY.md: Markdown outside `docs/` and the root files; {fix}",
-        "Found 3 issues",
-    ]
-
-
-def test_doc_links_reads_the_places_from_the_docs_table(root: Path) -> None:
-    write(
-        root,
-        {
-            "README.md": "Root.\n",
-            "NOTES.md": "Kept.\n",
-            "GLOSSARY.md": "Not listed.\n",
-            "guide/intro.md": "Intro.\n",
-            "docs/old.md": "No longer the folder.\n",
-            "checks.toml": '[docs]\nfolder = "guide"\nfiles = ["NOTES.md"]\n',
-        },
-    )
-    given = context(root)
-    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
-    fix = "fix: move it into `guide/` or an allowed root file, or delete it"
-    assert log(given, "doc-links").splitlines() == [
-        f"GLOSSARY.md: Markdown outside `guide/` and the root files; {fix}",
-        f"docs/old.md: Markdown outside `guide/` and the root files; {fix}",
-        "Found 2 issues",
-    ]
-
-
-def test_doc_links_reports_a_malformed_docs_table(root: Path) -> None:
-    write(
-        root,
-        {
-            "README.md": "Root.\n",
-            "checks.toml": '[docs]\nfolder = "../up"\nfiles = "README.md"\nextra = 1\n',
-        },
-    )
-    given = context(root)
-    assert ran(repository_unit("doc-links", given), given) == Verdict("failed")
-    assert log(given, "doc-links").splitlines() == [
+    given = context(root / "part")
+    assert ran(repository_unit("markdown", given), given).status == "failed"
+    assert log(given, "markdown").splitlines() == [
         (
-            "checks.toml: [docs] has unknown keys: extra; fix: remove them,"
-            " keeping `folder` and `files`"
+            "docs/guide.md: is Markdown, which only AGENTS.md, CLAUDE.md,"
+            " README.md, PRINCIPLES.md, GLOSSARY.md may be; fix: put"
+            " behaviour in tests, names or types, and research in a research"
+            " issue"
         ),
-        (
-            "checks.toml: [docs] `folder` is not a relative folder; fix: name"
-            ' one folder from the root, such as `folder = "docs"`'
-        ),
-        (
-            "checks.toml: [docs] `files` must be a list of relative paths;"
-            " fix: list Markdown files from the root, such as"
-            ' `files = ["README.md"]`'
-        ),
-        "Found 3 issues",
+        "Found 1 issues",
     ]
 
 
