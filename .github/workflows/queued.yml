@@ -26,21 +26,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - run: git config user.name "github-actions[bot]"
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
 
-      - run: git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
 
-      - run: >-
-          git merge-base --is-ancestor origin/main HEAD
-          || git merge --no-ff --no-edit origin/main
-          || { echo "::error::$BRANCH conflicts with main; merge main into it and push again"; exit 1; }
-
-      - run: >-
-          git push origin "HEAD:refs/heads/$BRANCH"
-          || { echo "::error::merging main rewrote a workflow file; merge main into $BRANCH and push again"; exit 1; }
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
 
       - id: merged
-        run: git log -1 --format=commit=%H >> "$GITHUB_OUTPUT"
+        run: uv run --frozen -q --all-packages --project checks python -I -m checks queue-merge "$BRANCH" >> "$GITHUB_OUTPUT"
 
   gate:
     needs: merge

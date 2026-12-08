@@ -12,15 +12,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  land:
-    if: github.event.workflow_run.conclusion == 'success'
+  settle:
+    if: contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       actions: write
+      pull-requests: write
     env:
       BRANCH: ${{ github.event.workflow_run.head_branch }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,44 +31,16 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - run: git fetch origin "$BRANCH"
+      - id: pins
+        run: grep -E '^[A-Z_]+=' tools.env >> "$GITHUB_OUTPUT"
 
-      - id: current
-        run: >-
-          git merge-base --is-ancestor origin/main "origin/$BRANCH"
-          && echo current=true >> "$GITHUB_OUTPUT"
-          || echo current=false >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
 
-      - if: steps.current.outputs.current == 'false'
-        run: gh workflow run queued.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
 
-      - if: steps.current.outputs.current == 'true'
-        run: git push origin "origin/$BRANCH:refs/heads/main"
-
-      - if: steps.current.outputs.current == 'true'
-        run: git push origin --delete "$BRANCH"
-
-      - if: steps.current.outputs.current == 'true'
-        run: gh workflow run standards.yml --repo "$GITHUB_REPOSITORY" --ref main
-
-      - if: steps.current.outputs.current == 'true'
-        run: echo "Landed $BRANCH on main as $(git rev-parse "origin/$BRANCH")." >> "$GITHUB_STEP_SUMMARY"
-
-  report:
-    if: github.event.workflow_run.conclusion == 'failure'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      BRANCH: ${{ github.event.workflow_run.head_branch }}
-      GH_TOKEN: ${{ github.token }}
-      RUN_URL: ${{ github.event.workflow_run.html_url }}
-    steps:
-      - run: echo "Gating $BRANCH failed, so the queue deleted it and main is unchanged. See $RUN_URL." >> "$GITHUB_STEP_SUMMARY"
-
-      - continue-on-error: true
-        run: gh pr comment "${BRANCH#queue/}" --repo "$GITHUB_REPOSITORY" --body "The queue failed to land $BRANCH and deleted it; main is unchanged. See $RUN_URL."
-
-      - run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+      - run: uv run --frozen -q --all-packages --project checks python -I -m checks queue-settle "$BRANCH" "$CONCLUSION" "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"

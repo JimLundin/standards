@@ -15,7 +15,7 @@ lazy from collections.abc import Callable, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, Malformed, valid
-from checks.base.values import required
+from checks.base.values import Outcome, required
 from checks.plan import verification
 from checks.plan.arguments import (
     Flags,
@@ -50,6 +50,7 @@ from checks.runtime.pins import (
     standards,
     unpinned,
 )
+from checks.runtime.queue import merge_main, settle
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_gate
 from checks.runtime.stale_caches import delete_stale
@@ -276,6 +277,17 @@ def parser() -> ArgumentParser:
         help="FAMILY: delete this ref's GitHub caches of a key family",
     )
     _ = stale.add_argument("family")
+    _ = commands.add_parser(
+        "queue-merge",
+        help="BRANCH: merge main into the queued branch, push it, print commit=",
+    ).add_argument("branch")
+    settling = commands.add_parser(
+        "queue-settle",
+        help="BRANCH CONCLUSION URL: land, gate again or drop a gated branch",
+    )
+    _ = settling.add_argument("branch")
+    _ = settling.add_argument("conclusion", choices=("success", "failure"))
+    _ = settling.add_argument("url")
     for command in subcommands().values():
         found = commands.add_parser(
             command.name, help=command.summary, add_help=False
@@ -309,14 +321,25 @@ def push_passes(bundles: str) -> int:
 
 
 def stale_caches(family: str) -> int:
-    done = delete_stale(
-        required(os.environ, "GITHUB_REPOSITORY"),
-        family,
-        required(os.environ, "GITHUB_REF"),
+    return written(
+        delete_stale(
+            required(os.environ, "GITHUB_REPOSITORY"),
+            family,
+            required(os.environ, "GITHUB_REF"),
+        )
     )
+
+
+def written(done: Outcome) -> int:
     output = sys.stderr if done.status else sys.stdout
     _ = output.write("".join(f"{line}\n" for line in done.lines))
     return done.status
+
+
+def queue_settle(asked: Commanded) -> int:
+    repository = required(os.environ, "GITHUB_REPOSITORY")
+    passed = asked.conclusion == "success"
+    return written(settle(repository, asked.branch, asked.url, passed=passed))
 
 
 def entry(line: str) -> Entry | None:
@@ -330,10 +353,9 @@ def summarise(source: str) -> int:
         if source == "-"
         else Path(source).read_text(encoding="utf-8")
     )
-    outcome = summary(FrozenList(entry(line) for line in text.splitlines()))
-    output = sys.stderr if outcome.status else sys.stdout
-    _ = output.write("".join(f"{line}\n" for line in outcome.lines))
-    return outcome.status
+    return written(
+        summary(FrozenList(entry(line) for line in text.splitlines()))
+    )
 
 
 def read_parts() -> Parts | None:
@@ -393,6 +415,9 @@ class Commanded:
     output: str = ""
     source: str = ""
     bundles: str = ""
+    branch: str = ""
+    conclusion: str = ""
+    url: str = ""
 
 
 def checkout() -> tuple[str, str]:
@@ -455,6 +480,10 @@ def dispatched(commanded: Commanded) -> int:
             return verify_tier(commanded)
         case "stale-caches":
             return stale_caches(commanded.family)
+        case "queue-merge":
+            return written(merge_main(commanded.branch))
+        case "queue-settle":
+            return queue_settle(commanded)
         case _:
             return reported(commanded)
 
