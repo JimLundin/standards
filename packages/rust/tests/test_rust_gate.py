@@ -8,12 +8,13 @@ import pytest
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context
-from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from checks.runtime.process import printed
 from ordered.types import FrozenList
+from standards_testkit import gates
+from standards_testkit.gates import PINS, context, log, recorded
 from standards_testkit.helpers import STANDARDS, entry
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import write
 lazy from checks.plan.declaration import Step, Unit
 
 from standards_rust.gates.rust import (
@@ -28,8 +29,6 @@ from standards_rust.gates.rust import (
 from standards_rust.rules.rust_layers import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
 from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
-
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 
 
 def uninstalled(program: str, install: str) -> Verdict:
@@ -165,8 +164,7 @@ def metadata(root: Path, *, library: bool = True, layered: str = "app") -> str:
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(work)
+    work = gates.entered(tmp_path, monkeypatch)
     write(
         work,
         {
@@ -182,11 +180,8 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = root.parent / "bin"
-    write(folder, {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE})
-    for name in ("cargo", "rustc", "sccache"):
-        (folder / name).chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    stubs = {"cargo": CARGO, "rustc": RUSTC, "sccache": SCCACHE}
+    _ = gates.stubbed(root, monkeypatch, stubs)
     for name in (
         "CALLS",
         "ENVIRONMENTS",
@@ -211,16 +206,6 @@ def reinstalled_cargo(project: Path) -> None:
     stub.chmod(0o755)
 
 
-def context(project: Path) -> Context:
-    return Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(project.parent / "logs"),
-    )
-
-
 def unit(given: Context, check: str) -> Unit:
     return next(found for found in declared(given) if found.check == check)
 
@@ -243,17 +228,6 @@ def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
             return verdict
         case _:
             return stepped(given, check)(given, FrozenList(selected))
-
-
-def recorded(project: Path, name: str) -> FrozenList[str]:
-    found = project.parent / name
-    if not found.is_file():
-        return FrozenList()
-    return FrozenList(found.read_text(encoding="utf-8").splitlines())
-
-
-def log(given: Context, check: str) -> str:
-    return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
 
 
 def message(
@@ -1456,8 +1430,7 @@ fn unwrapping_helper_runs() {
 def crate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: Mapping[str, str]
 ) -> Context:
-    project = repository(tmp_path, monkeypatch)
-    monkeypatch.chdir(project)
+    project = gates.entered(tmp_path, monkeypatch)
     monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
     monkeypatch.setenv("CARGO_TERM_COLOR", "never")
     write(project, files)
