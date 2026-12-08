@@ -7,7 +7,7 @@ Shared tool configuration and checks that hold Python, Rust and TypeScript proje
 Install [uv](https://docs.astral.sh/uv/). `tools.env` pins every tool; the gate names the install command for any that is missing or at the wrong version.
 
 ```bash
-uv run --frozen -q --project /path/to/standards/checks python -I -m checks gate <language> [tier] [project]
+uv run --frozen -q --all-packages --project /path/to/standards/checks python -I -m checks gate <language> [tier] [project]
 ```
 
 Tiers are cumulative: `commit` (static checks), `step` (adds tests) and `release` (adds mutation testing, coverage, duplication and volume). `step` and `release` run only in CI unless `STANDARDS_LOCAL_TIERS=1`. `--help` lists the options.
