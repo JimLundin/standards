@@ -90,6 +90,7 @@ STATIC = (
     "workflows",
     "doc-links",
     "glossary",
+    "markdown",
     "mode",
     "parts",
     "format",

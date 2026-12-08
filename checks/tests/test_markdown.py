@@ -1,0 +1,70 @@
+lazy from collections.abc import Mapping
+
+from checks.rules.repository.markdown import FIX, budgeted
+
+OTHER = (
+    "is Markdown, which only AGENTS.md, CLAUDE.md, README.md, PRINCIPLES.md,"
+    f" GLOSSARY.md may be; {FIX}"
+)
+
+
+def lines(count: int) -> str:
+    return "line\n" * count
+
+
+def found(texts: Mapping[str, str]) -> list[tuple[str | None, str]]:
+    return [
+        (finding.path, finding.message) for finding in budgeted(texts).findings
+    ]
+
+
+def test_each_allowed_file_passes_at_its_budget() -> None:
+    outcome = budgeted({
+        "AGENTS.md": lines(15),
+        "CLAUDE.md": lines(15),
+        "README.md": lines(20),
+        "PRINCIPLES.md": lines(30),
+        "GLOSSARY.md": lines(40),
+    })
+    assert outcome.status == 0
+    assert outcome.findings == ()
+
+
+def test_a_file_one_line_over_its_budget_fails() -> None:
+    assert found({"AGENTS.md": lines(16), "GLOSSARY.md": lines(41)}) == [
+        ("AGENTS.md", f"has 16 lines, over its budget of 15; {FIX}"),
+        ("GLOSSARY.md", f"has 41 lines, over its budget of 40; {FIX}"),
+    ]
+
+
+def test_any_other_markdown_fails_wherever_it_is() -> None:
+    assert found({
+        "docs/research/engines.md": "",
+        "CHANGELOG.md": "",
+        "notes.markdown": "",
+    }) == [
+        ("docs/research/engines.md", OTHER),
+        ("CHANGELOG.md", OTHER),
+        ("notes.markdown", OTHER),
+    ]
+
+
+def test_a_subfolder_file_counts_by_its_name_against_its_own_budget() -> None:
+    assert found({
+        "README.md": lines(20),
+        "packages/a/README.md": lines(20),
+        "packages/b/README.md": lines(21),
+    }) == [
+        ("packages/b/README.md", f"has 21 lines, over its budget of 20; {FIX}")
+    ]
+
+
+def test_files_that_are_not_markdown_are_not_judged() -> None:
+    assert budgeted({"notes.txt": lines(100), "README.mdx": ""}).status == 0
+
+
+def test_a_failure_reports_the_rule_and_a_count() -> None:
+    outcome = budgeted({"guide.md": ""})
+    assert outcome.status == 1
+    assert [finding.rule for finding in outcome.findings] == ["markdown"]
+    assert outcome.lines == (f"guide.md: {OTHER}", "Found 1 issues")

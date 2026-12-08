@@ -102,6 +102,7 @@ ORDER = (
     "workflows",
     "doc-links",
     "glossary",
+    "markdown",
     "mode",
     "parts",
     "format",
@@ -278,29 +279,29 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert tuple(found.check for found in declared) == ORDER
     scopes = {found.check: found.scope for found in declared}
     assert scopes == {
-        **dict.fromkeys(ORDER[:8], "project"),
-        **dict.fromkeys(ORDER[8:12], "packages"),
+        **dict.fromkeys(ORDER[:9], "project"),
+        **dict.fromkeys(ORDER[9:13], "packages"),
         "shell-share": "project",
         "slop": "project",
         "test": "packages",
         "test-release": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[17:], "project"),
+        **dict.fromkeys(ORDER[18:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in declared[:13])
+    assert all(found.tier == "commit" for found in declared[:14])
     assert not any(
-        found.tools for found in declared if found.check in ORDER[7:11]
+        found.tools for found in declared if found.check in ORDER[8:12]
     )
-    for check in ORDER[11:13]:
+    for check in ORDER[12:14]:
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
     assert unit(given, "slop").tools == ("AST_GREP",)
-    assert all(found.tier == "release" for found in declared[15:])
+    assert all(found.tier == "release" for found in declared[16:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -1031,7 +1032,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[13:17] == (
+    assert checks_of(given)[14:18] == (
         "test",
         "test-release",
         "doctest",

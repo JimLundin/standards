@@ -307,6 +307,7 @@ COMMIT_UNITS = FrozenList((
     "workflows",
     "doc-links",
     "glossary",
+    "markdown",
     "mode",
     "parts",
     "format",
@@ -320,9 +321,9 @@ COMMIT_UNITS = FrozenList((
 ))
 
 STEP_UNITS = FrozenList((
-    *COMMIT_UNITS[:11],
+    *COMMIT_UNITS[:12],
     "unused-tests",
-    *COMMIT_UNITS[11:],
+    *COMMIT_UNITS[12:],
     "test",
 ))
 

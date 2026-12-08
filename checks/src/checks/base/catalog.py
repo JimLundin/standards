@@ -9,6 +9,7 @@ from checks.base.exceptions import (
     COMMENT,
     EXCEPTIONS,
     FLAKY,
+    MARKDOWN,
     MODE,
     MUTATION,
     PARTS,
@@ -83,6 +84,11 @@ CORE: FrozenList[Entry] = FrozenList((
     Rule(SHELL_SCRIPT, "A project's scripts are Python, not shell."),
     Rule(YAML_CONFIG, "A project's configuration is TOML, not YAML."),
     Rule(PARTS, "Every tracked source file belongs to a declared part."),
+    Rule(
+        MARKDOWN,
+        "A repository keeps only its few Markdown files, each within budget.",
+        exceptable=False,
+    ),
     Family(
         "workflows",
         "Workflows pass actionlint and the run-step rules.",
