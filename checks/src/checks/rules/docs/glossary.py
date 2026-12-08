@@ -27,6 +27,7 @@ AVOID = re.compile(r"^_Avoid_:[ \t]*(.*)$")
 TERM = re.compile(r"^\*\*(.+?)\*\*:\s*")
 QUALIFIER = re.compile(r"^(?:as|which)\s", re.IGNORECASE)
 SVG_LABELS = FrozenOrderedSet(("text", "title", "desc"))
+AUTOLINK = "autolink"
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,10 +143,13 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
 
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
     line = start
+    in_autolink = False
     for token in inline.children or ():
         match token.type:
+            case "link_open" | "link_close" if token.markup == AUTOLINK:
+                in_autolink = token.type == "link_open"
             case "text":
-                yield line, token.content
+                yield line, "\x00" if in_autolink else token.content
             case "softbreak" | "hardbreak":
                 yield line, "\n"
                 line += 1
