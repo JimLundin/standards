@@ -10,7 +10,7 @@ from pathlib import Path
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import InvalidInputError, JsonValue
+from checks.base.schema import InvalidInputError, JsonValue, valid
 from checks.base.sides import language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.judging import (
@@ -52,7 +52,7 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, printed, removed, run
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -61,6 +61,7 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.schemas import Kinds
 
 from standards_python.gates import unused
+from standards_python.gates.lexing import reworded_keys
 from standards_python.gates.sourced import (
     PYPROJECT,
     Manifest,
@@ -97,9 +98,11 @@ from standards_python.rules.mutmut import (
     MutmutRun,
     judge_mutmut,
     module_findings,
+    mutant_diffs,
     mutant_metadata,
     mutant_patterns,
     mutmut_outcome,
+    passing_modules,
 )
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_commands import (
@@ -163,6 +166,15 @@ MUTMUT_SHELL = (
     " given = sys.argv[1:]; split = given.index('--');"
     " config().do_not_mutate.extend(given[:split]);"
     " from mutmut.__main__ import cli; cli(['run', *given[split + 1:]])"
+)
+MUTMUT_DIFFS = (
+    "import json, sys; from pathlib import Path;"
+    " from mutmut.mutation.diff_apply import get_diff_for_mutant as diff;"
+    " metas = {path: Path(f'mutants/{path}.meta') for path in sys.argv[1:]};"
+    " [Path(f'mutants/{path}.diffs').write_text(json.dumps({"
+    "key: diff(key, path=path)"
+    " for key in json.loads(meta.read_text())['exit_code_by_key']}))"
+    " for path, meta in metas.items() if meta.is_file()]"
 )
 NOTHING_MATCHES = b"Filtered for specific mutants, but nothing matches"
 
@@ -508,6 +520,15 @@ def survived(
                 context.project, map(mutant_metadata, modules)
             ).items()
         ),
+        FrozenOrderedSet(
+            key
+            for text in texts(
+                context.project, map(mutant_diffs, modules)
+            ).values()
+            for key in reworded_keys(
+                valid(decode_json(text, Mapping[str, str]))
+            )
+        ),
     )
     return judge_mutmut(ran, modules, exceptions_at(context.project))
 
@@ -515,21 +536,10 @@ def survived(
 def mutation_verdict(
     context: Context, judged: MutmutJudgement, modules: Sequence[str]
 ) -> Verdict:
-    outcome = mutmut_outcome(judged)
-    verdict = told(
-        context, "mutation", replace(outcome, status=1 if outcome.lines else 0)
-    )
-    if verdict.status == "passed":
-        return verdict
-    owned = module_findings(judged, modules)
     return replace(
-        verdict,
-        passed=FrozenList(
-            module for module, found in owned.items() if not found
-        ),
-        owned=FrozenOrderedDict(
-            (module, found) for module, found in owned.items() if found
-        ),
+        told(context, "mutation", mutmut_outcome(judged)),
+        passed=passing_modules(judged, modules),
+        owned=module_findings(judged, modules),
     )
 
 
@@ -574,6 +584,12 @@ def mutated(
         return Verdict("passed")
     succeeded(status, FAILED)
     mutable = FrozenList(path for path in modules if path not in shell)
+    diffed = appended(
+        (*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable),
+        context.project,
+        log_of(context, "mutation"),
+    )
+    succeeded(diffed, FAILED)
     try:
         judged = survived(context, mutable, run_log)
     except InvalidInputError as error:

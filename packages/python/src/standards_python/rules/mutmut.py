@@ -1,13 +1,15 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.imports import source
+from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, valid
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, listing, matches
+from checks.base.values import Outcome, matches
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_python.rules.python_source import stale_entries, stale_finding
@@ -35,6 +37,10 @@ def mutant_metadata(path: str) -> str:
     return f"mutants/{path}.meta"
 
 
+def mutant_diffs(path: str) -> str:
+    return f"mutants/{path}.diffs"
+
+
 STATUS_BY_EXIT_CODE: FrozenOrderedDict[int | None, str] = FrozenOrderedDict({
     1: KILLED,
     3: KILLED,
@@ -54,11 +60,23 @@ STATUS_BY_EXIT_CODE: FrozenOrderedDict[int | None, str] = FrozenOrderedDict({
     -11: "segfault",
     -9: "segfault",
 })
+FATE_BY_STATUS: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
+    KILLED: "killed",
+    "timeout": "killed",
+    "segfault": "killed",
+    "caught by type check": "killed",
+    "survived": "survived",
+    "suspicious": "survived",
+    "no tests": "uncovered",
+})
 INCOMPLETE = FrozenOrderedSet((
     "not checked",
     "check was interrupted by user",
     "skipped",
 ))
+
+TEXT = FrozenOrderedSet(("STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE"))
+LAYOUT = FrozenOrderedSet(("NL", "NEWLINE", "COMMENT", "ENDMARKER"))
 
 
 def status_of(code: int | None) -> str:
@@ -66,10 +84,44 @@ def status_of(code: int | None) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class Lexeme:
+    kind: str
+    text: str
+
+
+def diff_side(diff: str, marker: str) -> str:
+    return "".join(
+        f"{line[1:].lstrip()}\n"
+        for line in diff.splitlines()[2:]
+        if line[:1] in {" ", marker}
+    )
+
+
+def code(lexemes: Sequence[Lexeme]) -> FrozenList[Lexeme]:
+    return FrozenList(lexeme for lexeme in lexemes if lexeme.kind not in LAYOUT)
+
+
+def rewords(before: Sequence[Lexeme], after: Sequence[Lexeme]) -> bool:
+    old, new = code(before), code(after)
+    changes = FrozenList(
+        (tag, (*old[i1:i2], *new[j1:j2]))
+        for tag, i1, i2, j1, j2 in SequenceMatcher(
+            None, old, new, autojunk=False
+        ).get_opcodes()
+        if tag != "equal"
+    )
+    return bool(changes) and all(
+        tag == "replace" and all(lexeme.kind in TEXT for lexeme in lexemes)
+        for tag, lexemes in changes
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class MutmutResult:
     key: str
     status: str
     file: str
+    reworded: bool = False
 
     def text(self) -> str:
         return f"{self.key}: {self.status}"
@@ -77,21 +129,61 @@ class MutmutResult:
     def incomplete(self) -> bool:
         return self.status in INCOMPLETE
 
+    def fate(self) -> Fate | None:
+        return None if self.reworded else FATE_BY_STATUS.get(self.status)
+
+    def missed(self) -> bool:
+        return self.incomplete() or self.fate() in {"survived", "uncovered"}
+
 
 @dataclass(frozen=True, slots=True)
 class MutmutRun:
     log: str
     metadata: Mapping[str, MutmutMetadata | Malformed]
+    reworded: FrozenOrderedSet[str] = field(
+        default_factory=FrozenOrderedSet[str]
+    )
 
 
-def mutmut_results(
-    metadata: Mapping[str, Mapping[str, int | None]],
+def module_results(
+    path: str, codes: Mapping[str, int | None], reworded: FrozenOrderedSet[str]
 ) -> FrozenList[MutmutResult]:
     return FrozenList(
-        MutmutResult(key, status, path)
-        for path, codes in metadata.items()
+        MutmutResult(key, status_of(code), path, reworded=key in reworded)
         for key, code in codes.items()
-        if (status := status_of(code)) != KILLED
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleScore:
+    path: str
+    tally: Tally
+    missed: FrozenList[MutmutResult]
+    excepted: bool = False
+
+    def scored(self) -> bool:
+        return self.tally.passes() and not any(
+            result.incomplete() for result in self.missed
+        )
+
+    def passes(self) -> bool:
+        return self.excepted or self.scored()
+
+    def line(self) -> str:
+        excused = "; a mutation exception excuses it" if self.excepted else ""
+        return f"{self.path}: {self.tally.text()}{excused}"
+
+
+def module_score(
+    results: Sequence[MutmutResult], path: str, *, excepted: bool
+) -> ModuleScore:
+    return ModuleScore(
+        path,
+        tallied(
+            FrozenList(fate for result in results if (fate := result.fate()))
+        ),
+        FrozenList(result for result in results if result.missed()),
+        excepted=excepted,
     )
 
 
@@ -103,7 +195,7 @@ class StaleMutation:
 
 @dataclass(frozen=True, slots=True)
 class MutmutJudgement:
-    kept: FrozenList[MutmutResult]
+    scores: FrozenList[ModuleScore]
     stale: FrozenList[StaleMutation]
 
 
@@ -115,7 +207,14 @@ def judge_mutmut(
         for path in paths
         if (data := ran.metadata.get(mutant_metadata(path))) is not None
     )
-    found = mutmut_results(metadata)
+    scores = FrozenList(
+        module_score(
+            module_results(path, codes, ran.reworded),
+            path,
+            excepted=exceptions.covers(MUTATION, path),
+        )
+        for path, codes in metadata.items()
+    )
     unchecked = FrozenList((
         *(
             path
@@ -123,19 +222,19 @@ def judge_mutmut(
             if path not in metadata
             or f"Unsupported syntax in {path} (" in ran.log
         ),
-        *(result.file for result in found if result.incomplete()),
+        *(
+            score.path
+            for score in scores
+            if any(result.incomplete() for result in score.missed)
+        ),
     ))
     evidence = FrozenList(
-        ExceptionFinding(result.file, MUTATION)
-        for result in found
-        if not result.incomplete()
+        ExceptionFinding(score.path, MUTATION)
+        for score in scores
+        if not score.tally.passes()
     )
     return MutmutJudgement(
-        FrozenList(
-            result
-            for result in found
-            if not exceptions.covers(MUTATION, result.file)
-        ),
+        scores,
         FrozenList(
             StaleMutation(stale_finding(MUTATION, issue), entry)
             for entry in stale_entries(
@@ -151,14 +250,21 @@ def mutant_finding(result: MutmutResult) -> Reported:
 
 
 def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
-    outcome = listing((
-        *(result.text() for result in judged.kept),
-        *(stale.finding.message for stale in judged.stale),
-    ))
-    return replace(
-        outcome,
+    missed = FrozenList(
+        result for score in judged.scores for result in score.missed
+    )
+    return Outcome(
+        FrozenList((
+            *(score.line() for score in judged.scores),
+            *(result.text() for result in missed),
+            *(stale.finding.message for stale in judged.stale),
+        )),
+        status=int(
+            bool(judged.stale)
+            or not all(score.passes() for score in judged.scores)
+        ),
         findings=FrozenList((
-            *map(mutant_finding, judged.kept),
+            *map(mutant_finding, missed),
             *(stale.finding for stale in judged.stale),
         )),
     )
@@ -170,7 +276,8 @@ def owners(
     return FrozenList((
         *(
             (mutant_finding(result), FrozenList((result.file,)))
-            for result in judged.kept
+            for score in judged.scores
+            for result in score.missed
         ),
         *(
             (
@@ -195,3 +302,18 @@ def module_findings(
         )
         for module in modules
     )
+
+
+def passing_modules(
+    judged: MutmutJudgement, modules: Sequence[str]
+) -> FrozenList[str]:
+    failing = FrozenOrderedSet((
+        *(score.path for score in judged.scores if not score.passes()),
+        *(
+            path
+            for stale in judged.stale
+            for path in modules
+            if matches(path, stale.entry.path)
+        ),
+    ))
+    return FrozenList(module for module in modules if module not in failing)

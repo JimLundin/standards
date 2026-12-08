@@ -97,6 +97,7 @@ from standards_typescript.rules import (
     typescript_layers,
     typescript_measure,
     typescript_mutation,
+    typescript_reach,
     typescript_stale,
     unused_members,
 )
@@ -125,6 +126,7 @@ from standards_typescript.rules.tool_config import (
     oxlint_paths,
     oxlint_wanted,
     stryker_config,
+    stryker_config_of,
 )
 from standards_typescript.rules.tool_lock import (
     LOCKED,
@@ -263,6 +265,7 @@ NO_STRYKER = Verdict(
     "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
 )
 NO_MANIFEST = Verdict("skipped", "no package.json, so nothing to mutate")
+NO_SCRIPTS = Verdict("skipped", "no script the Stryker config mutates")
 VITEST = "node_modules/vitest"
 VITEST_CONFIGS = FrozenList(("vitest.config.*", "vite.config.*"))
 VITEST_FILES = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
@@ -1653,7 +1656,7 @@ def project_stryker(context: Context) -> str:
 def mutation_run(
     context: Context,
     layers: Path,
-    owners: Mapping[str, str],
+    sources: Sequence[str],
     selected: Sequence[str],
 ) -> Verdict:
     try:
@@ -1662,89 +1665,98 @@ def mutation_run(
             project_stryker(context),
             standard_vitest(context),
             layers.as_posix(),
-            typescript_mutation.skipped(owners, selected),
+            typescript_mutation.skipped(sources, selected),
         )
     except OSError as error:
         return Verdict("failed", str(error))
-    kept = texts(
-        context.project, map(typescript_mutation.incremental_file, selected)
-    )
-    _ = accepted(
-        context,
-        "mutation",
-        lambda: typescript_mutation.merged(
-            FrozenList(
-                decode_json(text, typescript_mutation.Incremental)
-                for text in kept.values()
-            )
-        ),
-    )
     report = Path(context.logs, "stryker.json")
     status = completed(
         stryker.ran(log_of(context, "mutation"), ("report", report)), report
     )
-    text = report.read_text(encoding="utf-8")
+    decoded = decode_json(report.read_text(encoding="utf-8"), StrykerReport)
     try:
-        found = reports.stryker(decode_json(text, StrykerReport), root(context))
+        found = reports.stryker(decoded, root(context))
+        scores = reports.stryker_scores(decoded, root(context))
     except InvalidInputError as error:
         return undecoded(context, "mutation", error)
-    split = applied(
-        context,
-        "mutation",
-        lambda: typescript_mutation.split(
-            decode_json(text, typescript_mutation.Incremental), owners, selected
-        ),
-    )
     audit = stryker.audited()
     verdict = combined(
         context,
         "mutation",
-        (Outcome(status=status, findings=found), split, audit),
+        (typescript_mutation.scored(scores, found, status), audit),
     )
     if isinstance(audit, Verdict):
         return verdict
-    return replace(
-        verdict,
-        passed=typescript_mutation.credited(verdict.findings, owners, selected),
+    return typescript_mutation.credit(
+        verdict, scores, found, audit.findings, selected
     )
 
 
 @stopping
 def mutated(
-    owners: Mapping[str, str], context: Context, selected: Sequence[str]
+    sources: Sequence[str], context: Context, selected: Sequence[str]
 ) -> Verdict:
     if not Path(context.project, STRYKER_CORE).exists():
         return NO_STRYKER
     layers = layer_map(context, "mutation", script_paths(context))
-    return mutation_run(context, layers, owners, selected)
+    return mutation_run(context, layers, sources, selected)
 
 
-def mutation_inputs(context: Context) -> FrozenOrderedDict[str, str]:
+def mutate_globs(context: Context, config: str) -> FrozenList[str]:
+    document = optional(
+        decode_json, read(context.project, config), StrykerFields
+    )
+    return stryker_config_of(document, path=config).mutate
+
+
+def mutable(context: Context) -> FrozenList[str]:
+    kept = project_stryker(context)
+    standard = (standard_folder(context) / "stryker.config.json").as_posix()
+    own = mutate_globs(context, kept) if kept.endswith(".json") else ()
+    return typescript_mutation.mutable(
+        script_paths(context), own or mutate_globs(context, standard)
+    )
+
+
+def mutation_reach(
+    sources: Sequence[str], context: Context
+) -> FrozenOrderedDict[str, FrozenList[str]] | None:
     taken = context.snapshot
-    scoped = formatting(context)
-    if taken is None or not scoped.scopes:
-        return FrozenOrderedDict()
-    listing = files(project(taken))
-    return typescript_mutation.package_inputs(
-        listing,
-        scoped.owners,
-        manifests(context, listing),
-        FrozenList(scoped.scopes),
-    )
+    if taken is None:
+        return None
+    scripts = script_paths(context)
+    try:
+        return typescript_reach.reached(
+            texts(context.project, scripts),
+            manifests(context, files(project(taken))),
+            sources,
+            FrozenList(path for path in scripts if side_of(path) == "tests"),
+        )
+    except InvalidInputError:
+        return None
 
 
-def mutation_unit(context: Context) -> Unit:
-    scoped = formatting(context)
-    return Unit(
-        "mutation",
-        "release",
-        "packages" if scoped.scopes else "project",
-        partial(mutated, scoped.owners)
-        if Path(context.project, MANIFEST).is_file()
-        else NO_MANIFEST,
-        tools=STRYKER_TOOLS,
-        package_inputs=mutation_inputs,
-    )
+def mutation_units(context: Context) -> FrozenList[Unit]:
+    try:
+        sources = mutable(context)
+    except InvalidInputError as error:
+        failed = Verdict("failed", str(error))
+        return FrozenList((Unit("mutation", "release", "modules", failed),))
+    if not sources:
+        return FrozenList((Unit("mutation", "release", "modules", NO_SCRIPTS),))
+    return FrozenList((
+        Unit(
+            "mutation",
+            "release",
+            "modules",
+            partial(mutated, sources)
+            if Path(context.project, MANIFEST).is_file()
+            else NO_MANIFEST,
+            tools=STRYKER_TOOLS,
+            packages=sources,
+            reached=partial(mutation_reach, sources),
+        ),
+    ))
 
 
 def walked(root: Path, folder: str) -> FrozenList[str]:
@@ -1805,7 +1817,7 @@ def units(context: Context) -> FrozenList[Unit]:
         *unused_units(context),
         *(rule_unit(check, row, candidate) for check, row in RULES.items()),
         *test_units(context),
-        mutation_unit(context),
+        *mutation_units(context),
         duplication(context, "typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))

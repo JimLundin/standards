@@ -20,6 +20,10 @@ from checks.rules.repository.part_coverage import Gated
 lazy from checks.base.exceptions import Exceptions
 
 PART_KEYS = FrozenOrderedSet(("language", "path", "checks", "toolchains"))
+UNPROVEN = (
+    "checks gate-all: a unit has no recorded pass; fix: gate this tree so it"
+    " records them, and land on main through the merge queue"
+)
 PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
 
 
@@ -143,9 +147,37 @@ def load(
     return Parts(parts, problems)
 
 
-def gate_command(part: Part, tier: str) -> FrozenList[str]:
+def gate_command(part: Part, tier: str, *flags: str) -> FrozenList[str]:
     only = (f"--checks={','.join(part.checks)}",) if part.checks else ()
-    return FrozenList((part.language, tier, *only, part.path))
+    return FrozenList((part.language, tier, *only, *flags, part.path))
+
+
+def mutated(part: Part, *flags: str) -> FrozenList[FrozenList[str]]:
+    if part.checks:
+        return FrozenList()
+    mutation = ("release", "--checks=mutation", "--suites=", *flags)
+    return FrozenList((FrozenList(mutation),))
+
+
+def proof(part: Part, run: str) -> FrozenList[FrozenList[str]]:
+    match run:
+        case "queue":
+            steps = (
+                ("step",),
+                *mutated(part),
+                ("step", "--verify"),
+                *mutated(part, "--verify"),
+            )
+        case "main":
+            steps = (
+                ("step", "--verify"),
+                *mutated(part, "--verify"),
+                ("release",),
+                ("release", "--verify"),
+            )
+        case _:
+            steps = ((run,),)
+    return FrozenList(gate_command(part, *step) for step in steps)
 
 
 def gate_outcome(parts: Sequence[Part], statuses: Sequence[int]) -> Outcome:
@@ -159,13 +191,23 @@ def gate_outcome(parts: Sequence[Part], statuses: Sequence[int]) -> Outcome:
     return Outcome(FrozenList((f"checks gate-all: failed: {failed}",)), 1)
 
 
-def matrix_entry(part: Part) -> dict[str, object]:
-    return {
-        "language": part.language,
-        "path": part.path,
-        "checks": ",".join(part.checks),
-        "toolchains": list(part.toolchains),
-    }
+def stopped(command: Sequence[str]) -> FrozenList[str]:
+    return FrozenList((UNPROVEN,) if "--verify" in command else ())
+
+
+def toolchain_set(part: Part) -> str:
+    return ",".join(sorted(part.toolchains))
+
+
+def matrix(parts: Sequence[Part]) -> list[dict[str, object]]:
+    sets = FrozenOrderedSet(toolchain_set(part) for part in parts)
+    return [
+        {
+            "toolchains": toolchains,
+            "paths": [p.path for p in parts if toolchain_set(p) == toolchains],
+        }
+        for toolchains in sets
+    ]
 
 
 def coverage(

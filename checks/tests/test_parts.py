@@ -11,13 +11,15 @@ from standards_testkit.helpers import STANDARDS, load_suites
 
 from checks.cli import main
 from checks.plan.parts import (
+    UNPROVEN,
     Part,
     PartDocument,
     Parts,
     gate_command,
     gate_outcome,
     load,
-    matrix_entry,
+    matrix,
+    proof,
 )
 from checks.runtime.decoder import decode_toml, optional
 from tests.test_gate import register
@@ -119,20 +121,44 @@ def test_gate_outcome_names_the_failed_parts() -> None:
     assert (failed.status, failed.lines) == (1, ("checks gate-all: failed: .",))
 
 
-def test_matrix_entry_is_what_the_workflow_reads() -> None:
+def test_matrix_groups_the_parts_by_their_toolchains() -> None:
+    extra = (
+        '[[part]]\nlanguage = "rust"\npath = "r"\ntoolchains = ["node", "rust"]'
+    )
+    assert matrix(parts(f"{DECLARED}{extra}").entries) == [
+        {"toolchains": "node,rust", "paths": ["checks", "r"]},
+        {"toolchains": "", "paths": ["."]},
+    ]
+
+
+def test_the_queue_proves_step_and_mutation_and_verifies_them() -> None:
     whole, root = parts(DECLARED).entries
-    assert matrix_entry(whole) == {
-        "language": "python",
-        "path": "checks",
-        "checks": "",
-        "toolchains": ["rust", "node"],
-    }
-    assert matrix_entry(root) == {
-        "language": "python",
-        "path": ".",
-        "checks": "workflows,doc-links",
-        "toolchains": [],
-    }
+    mutation = ("python", "release", "--checks=mutation", "--suites=")
+    assert proof(whole, "queue") == (
+        ("python", "step", "checks"),
+        (*mutation, "checks"),
+        ("python", "step", "--verify", "checks"),
+        (*mutation, "--verify", "checks"),
+    )
+    only = ("python", "step", "--checks=workflows,doc-links")
+    assert proof(root, "queue") == ((*only, "."), (*only, "--verify", "."))
+
+
+def test_main_needs_the_queue_s_passes_and_runs_the_rest_of_release() -> None:
+    whole, _ = parts(DECLARED).entries
+    assert proof(whole, "main") == (
+        ("python", "step", "--verify", "checks"),
+        (
+            "python",
+            "release",
+            "--checks=mutation",
+            "--suites=",
+            "--verify",
+            "checks",
+        ),
+        ("python", "release", "checks"),
+        ("python", "release", "--verify", "checks"),
+    )
 
 
 def command_line(part: Part, tier: str) -> str:
@@ -140,8 +166,7 @@ def command_line(part: Part, tier: str) -> str:
 
 
 def printed(entries: Parts) -> str:
-    listed = [matrix_entry(part) for part in entries.entries]
-    return json.dumps(listed, separators=(",", ":"))
+    return json.dumps(matrix(entries.entries), separators=(",", ":"))
 
 
 def declared() -> Parts:
@@ -231,8 +256,31 @@ def test_gate_all_runs_each_part_and_names_the_failed_ones(
         (*gate, "checks"),
         (*gate, "--checks=workflows,doc-links", "."),
     ]
-    assert out == "checks gate-all: python checks\nchecks gate-all: python .\n"
+    assert out == (
+        "checks gate-all: gate python step checks\n"
+        "checks gate-all: gate python step --checks=workflows,doc-links .\n"
+    )
     assert err == "checks gate-all: failed: .\n"
+
+
+def test_gate_all_stops_a_part_at_its_first_failure_and_names_unproven(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    _ = (tmp_path / "checks.toml").write_text(DECLARED, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    ran: list[FrozenList[str]] = []
+
+    def streamed(*arguments: str) -> int:
+        ran.append(FrozenList(arguments[5:]))
+        return int("--verify" in arguments)
+
+    monkeypatch.setattr("checks.runtime.process.streamed", streamed)
+    given = ("gate-all", "main", "--toolchains=node,rust")
+    status, _, err = invoke(monkeypatch, capsysbinary, *given)
+    assert (status, ran) == (1, [("python", "step", "--verify", "checks")])
+    assert err.splitlines() == [UNPROVEN, "checks gate-all: failed: checks"]
 
 
 FOLDER = (

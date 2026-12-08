@@ -2,23 +2,21 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.git_index import File
+from checks.base.mutation import Tally
 from checks.base.schema import InvalidInputError, JsonValue
-from checks.base.values import Finding, required
+from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
 lazy from checks.base.package_json import Manifests
-lazy from checks.base.values import Outcome
 
 from standards_typescript.rules import (
     typescript_layers,
     typescript_mutation,
+    typescript_reach,
     typescript_stale,
 )
 from standards_typescript.rules.typescript_layers import Layer, Mapped
 from standards_typescript.rules.typescript_mutation import (
-    INCREMENTAL,
-    Incremental,
     MutationReport,
     MutationRun,
 )
@@ -157,17 +155,21 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
     assert stale_knip(reports, load("")).status == 0
 
 
-def test_surviving_mutants_keep_a_mutation_exception_live() -> None:
+def test_a_file_below_the_score_keeps_a_mutation_exception_live() -> None:
     texts = {
         EXCEPTIONS: entry(GLOB, "mutation"),
         MAIN_FILES: json.dumps([PATH]),
     }
-    for status in ("Survived", "NoCoverage", "Killed"):
-        report = json.dumps({
-            "files": {PATH: {"mutants": [{"status": status}]}}
-        })
-        outcome = mutated({**texts, MAIN: report})
-        assert outcome.status == (1 if status == "Killed" else 0)
+    for statuses, status in (
+        (("Survived",), 0),
+        (("NoCoverage",), 0),
+        (("Killed", "Killed", "Killed", "Survived"), 0),
+        (("Killed",), 1),
+        (("Killed", "Timeout", "Killed", "Killed", "Survived"), 1),
+    ):
+        mutants = [{"status": found} for found in statuses]
+        report = json.dumps({"files": {PATH: {"mutants": mutants}}})
+        assert mutated({**texts, MAIN: report}).status == status
 
 
 def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate_scope() -> (
@@ -431,136 +433,78 @@ def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
         assert mutated({**texts, MAIN: report}).lines == lines
 
 
-OWNERS = FrozenOrderedDict({
-    "packages/a/x.ts": "packages/a",
-    "packages/b/y.ts": "packages/b",
-    PATH: ".",
-})
-
-
-def test_each_package_keeps_the_incremental_results_of_its_own_files() -> None:
-    ran = Incremental(
-        {"packages/a/x.ts": 1, "packages/b/y.ts": 2, "c.ts": 3}, {"t.ts": 4}
-    )
-    split = typescript_mutation.split(ran, OWNERS, ("packages/a", "."))
-    assert split.writes == {
-        "reports/stryker-incremental-packages-a.json": json.dumps({
-            "files": {"packages/a/x.ts": 1},
-            "testFiles": {"t.ts": 4},
-        }),
-        "reports/stryker-incremental.json": json.dumps({
-            "files": {"c.ts": 3},
-            "testFiles": {"t.ts": 4},
-        }),
-    }
-    merged = typescript_mutation.merged((
-        Incremental({"a.ts": 1}, {"t.ts": 1}),
-        Incremental({"b.ts": 2}),
-    ))
-    assert merged.writes == {
-        INCREMENTAL: json.dumps({
-            "files": {"a.ts": 1, "b.ts": 2},
-            "testFiles": {"t.ts": 1},
-        })
-    }
-    assert typescript_mutation.skipped(OWNERS, ("packages/a",)) == (
-        "packages/b/y.ts",
-        PATH,
-    )
-
-
 @pytest.mark.parametrize(
     ("paths", "passed"),
-    [
-        (("packages/a/x.ts",), (".", "packages/b")),
-        (("packages/a/x.ts", EXCEPTIONS), ()),
-        (("packages/a/x.ts", None), ()),
-        ((), ()),
-    ],
+    [((), ("src/y.ts",)), ((EXCEPTIONS,), ()), ((None,), ())],
 )
-def test_a_package_passes_mutation_when_it_owns_no_finding(
+def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
     paths: FrozenList[str | None], passed: FrozenList[str]
 ) -> None:
-    findings = FrozenList(
-        Finding("stryker/Survived", "x", path) for path in paths
+    scores = {"src/x.ts": Tally(killed=3, survived=1), "src/y.ts": Tally(4, 1)}
+    findings = FrozenList(Finding("stale", "x", path) for path in paths)
+    selected = ("src/x.ts", "src/y.ts")
+    assert typescript_mutation.credited(scores, findings, selected) == passed
+    assert typescript_mutation.credited({}, (), selected) == ()
+
+
+def test_a_script_scores_its_counted_mutants() -> None:
+    survivor = Finding("stryker/Survived", "x", "src/x.ts", 1)
+    scores = {"src/x.ts": Tally(killed=4, survived=1)}
+    outcome = typescript_mutation.scored(scores, (survivor,), 0)
+    assert outcome == Outcome(
+        FrozenList((
+            "src/x.ts: kill score 80% (4 of 5 counted mutants killed) passes",
+        )),
+        findings=FrozenList((survivor,)),
     )
-    selected = (".", "packages/a", "packages/b")
-    assert typescript_mutation.credited(findings, OWNERS, selected) == passed
+    assert typescript_mutation.scored({"src/x.ts": Tally(3, 1)}, (), 0).status
+    assert typescript_mutation.owned((survivor,), ("src/x.ts", "src/y.ts")) == {
+        "src/x.ts": (survivor,),
+        "src/y.ts": (),
+    }
 
 
 MANIFESTS: Manifests = FrozenOrderedDict({
-    "package.json": {"name": "root", "dependencies": {"core": "*"}},
-    "packages/core/package.json": {
-        "name": "core",
-        "dependencies": {"effect": "1", "root": "*"},
-    },
-    "packages/shell/package.json": {
-        "name": "shell",
-        "devDependencies": {"core": "*"},
-    },
-    "packages/ui/package.json": {
-        "name": "ui",
-        "dependencies": {"core": "*"},
-        "peerDependencies": {"shell": "*"},
-    },
+    "package.json": {"name": "root", "imports": {"#test/*": "./test/*.ts"}},
+    "core/package.json": {"name": "@app/core"},
 })
-SCOPES = FrozenList((".", "packages/core", "packages/shell", "packages/ui"))
 SCRIPTS = FrozenOrderedDict({
-    "packages/core/src/a.ts": "packages/core",
-    "packages/shell/src/b.ts": "packages/shell",
-    "packages/ui/src/c.ts": "packages/ui",
-    PATH: ".",
+    "src/a.ts": 'import { b } from "./b.js";\n',
+    "src/b.ts": "export const b = 1;\n",
+    "src/c.ts": 'export * from "@app/core";\n',
+    "core/src/d.ts": "export const d = 1;\n",
+    "test/helper.ts": 'export { b } from "../src/b";\n',
+    "src/a.test.ts": 'import "./a.ts";\n',
+    "src/b.test.ts": 'import "#test/helper";\nimport "effect";\n',
+    "src/c.test.ts": 'import "./c.ts";\n',
+    "src/dynamic.test.ts": 'await import("./a.ts");\n',
+    "src/unmapped.test.ts": 'import "#nothing";\n',
 })
-LISTED = FrozenList((
-    *SCRIPTS,
-    "package.json",
-    "README.md",
-    "reports/stryker-incremental.json",
-    "reports/stryker-incremental-packages-ui.json",
-))
+SOURCES = FrozenList(("src/a.ts", "src/b.ts", "src/c.ts", "core/src/d.ts"))
 
 
-def test_a_package_depends_on_the_workspace_packages_its_manifest_names() -> (
-    None
-):
-    assert typescript_mutation.dependencies(MANIFESTS, SCOPES) == {
-        ".": ("packages/core",),
-        "packages/core": (),
-        "packages/shell": ("packages/core",),
-        "packages/ui": ("packages/core", "packages/shell"),
+def test_a_test_reaches_the_scripts_its_static_imports_resolve_to() -> None:
+    tests = FrozenList(path for path in SCRIPTS if "test" in path)
+    found = typescript_reach.reached(SCRIPTS, MANIFESTS, SOURCES, tests)
+    assert found == {
+        "test/helper.ts": ("src/b.ts",),
+        "src/a.test.ts": ("src/a.ts", "src/b.ts"),
+        "src/b.test.ts": ("src/b.ts",),
+        "src/c.test.ts": ("src/c.ts", "core/src/d.ts"),
     }
 
 
-def mutation_keys(edited: str) -> FrozenOrderedDict[str, str]:
-    return typescript_mutation.package_inputs(
-        FrozenList(File(path, str(path == edited)) for path in LISTED),
-        SCRIPTS,
-        MANIFESTS,
-        SCOPES,
-    )
-
-
 @pytest.mark.parametrize(
-    ("edited", "changed"),
+    ("path", "expected"),
     [
-        ("packages/core/src/a.ts", SCOPES),
-        ("packages/shell/src/b.ts", ("packages/shell", "packages/ui")),
-        (PATH, (".",)),
-        ("package.json", SCOPES),
-        ("README.md", ()),
-        ("reports/stryker-incremental.json", ()),
-        ("reports/stryker-incremental-packages-ui.json", ()),
+        ("src/a.ts", True),
+        ("lib/b/c.ts", True),
+        ("src/a.test.ts", False),
+        ("main.ts", False),
     ],
 )
-def test_an_edit_rekeys_its_package_and_the_packages_depending_on_it(
-    edited: str, changed: FrozenList[str]
+def test_a_script_is_mutated_when_a_glob_and_no_negation_match_it(
+    path: str, *, expected: bool
 ) -> None:
-    before = mutation_keys("")
-    after = mutation_keys(edited)
-    assert tuple(before) == SCOPES
-    assert (
-        FrozenList(
-            scope for scope in SCOPES if before.get(scope) != after.get(scope)
-        )
-        == changed
-    )
+    globs = ("{src,lib}/**/*.ts", "!**/*.test.ts")
+    assert typescript_mutation.mutated_by(path, globs) is expected

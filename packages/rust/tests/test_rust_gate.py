@@ -1217,7 +1217,7 @@ MISSED_NAME = "replace main with ()"
 
 
 def missed() -> dict[str, str]:
-    return {"file": MISSED_FILE, "name": MISSED_NAME}
+    return {"file": MISSED_FILE, "name": MISSED_NAME, "package": "app"}
 
 
 def reinstalled(project: Path, name: str) -> None:
@@ -1291,9 +1291,7 @@ def test_mutation_runs_cargo_mutants_without_the_shell_files(
     assert "app/src/main.rs: replace main with ()" in log(given, "mutation")
     monkeypatch.setenv("OUTCOMES", outcomes("Timeout"))
     monkeypatch.setenv("MUTANTS_STATUS", "3")
-    assert ran(given, "mutation").findings == (
-        Finding("cargo-mutants:timeout", MISSED_NAME, MISSED_FILE),
-    )
+    assert ran(given, "mutation") == Verdict("passed")
     monkeypatch.setenv("MUTANTS_STATUS", "4")
     assert ran(given, "mutation") == Verdict("failed")
     assert "mutants --workspace" not in last_call(release)
@@ -1394,7 +1392,9 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
     )
     monkeypatch.setenv(
         "ELIGIBLE",
-        json.dumps([{"file": "app/src/skipped.rs", "name": "skipped"}]),
+        json.dumps([
+            {"file": "app/src/skipped.rs", "name": "skipped", "package": "app"}
+        ]),
     )
     assert ran(given, "mutation") == Verdict("passed")
     monkeypatch.delenv("ELIGIBLE")

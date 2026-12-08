@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -9,6 +10,20 @@ UNSCORED = FrozenOrderedDict({
     "Survived": "survived",
     "NoCoverage": "ran under no test",
 })
+STRYKER_FATES: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
+    "Killed": "killed",
+    "Timeout": "killed",
+    "Survived": "survived",
+    "NoCoverage": "uncovered",
+})
+
+
+def stryker_tally(statuses: Sequence[str]) -> Tally:
+    return tallied(
+        FrozenList(
+            fate for status in statuses if (fate := STRYKER_FATES.get(status))
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +140,18 @@ def stryker(
         for path, file in report.files.items()
         for mutant in file.mutants
         if mutant.status in UNSCORED
+    )
+
+
+def stryker_scores(
+    report: StrykerReport | Malformed, root: str
+) -> FrozenOrderedDict[str, Tally]:
+    return FrozenOrderedDict(
+        (
+            relative(root, path),
+            stryker_tally(FrozenList(mutant.status for mutant in file.mutants)),
+        )
+        for path, file in valid(report).files.items()
     )
 
 

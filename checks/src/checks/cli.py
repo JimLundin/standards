@@ -27,9 +27,11 @@ from checks.plan.arguments import (
 from checks.plan.budget import CEILING_VARIABLE, ceiling_of
 from checks.plan.parts import (
     PartDocument,
-    gate_command,
     gate_outcome,
-    matrix_entry,
+    matrix,
+    proof,
+    stopped,
+    toolchain_set,
 )
 from checks.plan.parts import load as load_parts
 from checks.plan.results import RunResult, UnitResult
@@ -70,10 +72,7 @@ def languages() -> FrozenList[str]:
 def declared(found: object, source: str) -> Package:
     if isinstance(found, Package):
         return found
-    message = (
-        f"{source} is no language package; fix: register a Package under"
-        f" {LANGUAGES}"
-    )
+    message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
     raise InvalidInputError(message)
 
 
@@ -265,7 +264,15 @@ def parser() -> ArgumentParser:
         "gate-all",
         help=f"TIER: run the gate of each part that {SUITES} declares",
     )
-    _ = every.add_argument("tier", choices=("commit", "step", "release"))
+    _ = every.add_argument(
+        "tier",
+        choices=("commit", "step", "release", "queue", "main"),
+        help="a tier, or the merge queue's or main's proof in CI",
+    )
+    _ = every.add_argument(
+        "--toolchains",
+        help="gate only the parts that need exactly these comma-separated toolchains",
+    )
     summarised = commands.add_parser(
         "summary",
         help="[FILE]: summarise a gate run's JSON Lines, from stdin by default",
@@ -350,8 +357,7 @@ def parts(output: str) -> int:
     loaded = read_parts()
     if loaded is None:
         return 2
-    entries = [matrix_entry(part) for part in loaded.entries]
-    listed = json.dumps(entries, separators=(",", ":"))
+    listed = json.dumps(matrix(loaded.entries), separators=(",", ":"))
     if output != "github":
         _ = sys.stdout.write(f"{listed}\n")
         return 0
@@ -361,20 +367,36 @@ def parts(output: str) -> int:
     return 0
 
 
-def gated(part: Part, tier: str) -> int:
-    told(f"checks gate-all: {part.language} {part.path}\n")
-    command = gate_command(part, tier)
+def ran(command: Sequence[str]) -> int:
+    told(f"checks gate-all: gate {' '.join(command)}\n")
     return process.streamed(
         sys.executable, "-I", "-m", "checks", "gate", *command
     )
 
 
-def gate_all(tier: str) -> int:
+def failed(command: Sequence[str], status: int) -> int:
+    _ = sys.stderr.write("".join(f"{line}\n" for line in stopped(command)))
+    return status
+
+
+def gated(part: Part, run: str) -> int:
+    for command in proof(part, run):
+        if status := ran(command):
+            return failed(command, status)
+    return 0
+
+
+def gate_all(run: str, toolchains: str | None) -> int:
     loaded = read_parts()
     if loaded is None:
         return 2
-    statuses = FrozenList(gated(part, tier) for part in loaded.entries)
-    outcome = gate_outcome(loaded.entries, statuses)
+    chosen = FrozenList(
+        part
+        for part in loaded.entries
+        if toolchains in {None, toolchain_set(part)}
+    )
+    statuses = FrozenList(gated(part, run) for part in chosen)
+    outcome = gate_outcome(chosen, statuses)
     _ = sys.stderr.write("".join(f"{line}\n" for line in outcome.lines))
     return outcome.status
 
@@ -393,6 +415,7 @@ class Commanded:
     output: str = ""
     source: str = ""
     bundles: str = ""
+    toolchains: str | None = None
 
 
 def checkout() -> tuple[str, str]:
@@ -440,7 +463,7 @@ def reported(commanded: Commanded) -> int:
         case "parts":
             return parts(commanded.output)
         case "gate-all":
-            return gate_all(commanded.tier)
+            return gate_all(commanded.tier, commanded.toolchains)
         case "summary":
             return summarise(commanded.source)
         case _:

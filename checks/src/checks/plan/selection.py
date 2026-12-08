@@ -186,11 +186,9 @@ def declared_status(verdict: Verdict, *, strict: bool) -> Status:
 
 
 def credited(verdict: Verdict, scope: str) -> Verdict:
-    if verdict.status != "failed":
-        return verdict
-    if scope in verdict.passed:
-        return Verdict("passed")
     own = verdict.owned.get(scope)
+    if verdict.status == "failed" and scope in verdict.passed:
+        return Verdict("passed", findings=own or FrozenList())
     return replace(verdict, findings=own) if own is not None else verdict
 
 
