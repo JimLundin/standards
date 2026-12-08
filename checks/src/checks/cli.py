@@ -271,7 +271,7 @@ def parser() -> ArgumentParser:
     )
     _ = every.add_argument(
         "--toolchains",
-        help="gate only the parts that need exactly these, such as rust,node",
+        help="gate only the parts that need exactly these comma-separated toolchains",
     )
     summarised = commands.add_parser(
         "summary",
