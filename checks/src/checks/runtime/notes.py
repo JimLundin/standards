@@ -5,6 +5,7 @@ lazy from collections.abc import Iterable
 
 from ordered.types import FrozenList
 
+from checks.base.git_index import excluded
 from checks.runtime.git import annotate, annotated, git, has_remote, top
 lazy from checks.runtime.git import Repository
 
@@ -95,14 +96,14 @@ def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
     return pushed(repo, attempts)
 
 
-def push_recorded(repo: Repository | None) -> Failure | None:
-    if repo is None or lookup(repo) == FrozenList():
+def push_recorded(repo: Repository) -> Failure | None:
+    if lookup(repo) == FrozenList():
         return None
     return push(repo)
 
 
 def since(repo: Repository) -> FrozenList[str]:
-    return FrozenList((f"^{FETCHED}",) if FETCHED in repo.references else ())
+    return excluded(FETCHED, repo.references)
 
 
 def unshared(repo: Repository) -> str:

@@ -15,6 +15,7 @@ from checks.base.exceptions import (
     PythonExceptionKey,
     SlopKey,
     StructureKey,
+    defines_slop_rule,
     python_finding_key,
     read_python_key,
 )
@@ -323,6 +324,45 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
     exceptions = load(entry("*/package.json", "unused"))
     files = ("a/package.json", "b/package.json")
     assert not validate(UNUSED_RULES, exceptions, files, ())
+
+
+def test_names_over_several_manifests_are_refused_with_the_fix() -> None:
+    exceptions = load(entry("*/package.json", "unused") + 'names = ["a"]\n')
+    files = ("a/package.json", "b/package.json")
+    assert validate(UNUSED_RULES, exceptions, files, ()) == (
+        Issue(
+            "exceptions.toml (*/package.json, unused)",
+            (
+                "names a package.json's binaries and dependencies, which knip"
+                " ignores in one workspace, and its path covers"
+                " `a/package.json`, `b/package.json`; fix: point the path at"
+                " one package.json"
+            ),
+        ),
+    )
+
+
+def test_exact_names_over_one_manifest_are_valid() -> None:
+    exceptions = load(entry("package.json", "unused") + 'names = ["a"]\n')
+    assert not validate(UNUSED_RULES, exceptions, ("package.json",), ())
+
+
+def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
+    exceptions = load(entry("package.json", "unused") + 'names = ["@a/*"]\n')
+    assert validate(UNUSED_RULES, exceptions, ("package.json",), ()) == (
+        Issue(
+            "exceptions.toml (package.json, unused)",
+            (
+                "names `@a/*`, which knip reads as a pattern; fix: name the"
+                " binary or dependency exactly"
+            ),
+        ),
+    )
+
+
+def test_a_slop_definition_defines_only_the_rule_it_names() -> None:
+    assert defines_slop_rule({"id": "tidy"}, SlopKey("tidy"))
+    assert not defines_slop_rule({"id": "other"}, SlopKey("tidy"))
 
 
 def test_names_over_one_python_file_are_valid() -> None:

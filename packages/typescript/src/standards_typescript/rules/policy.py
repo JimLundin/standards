@@ -1,0 +1,284 @@
+import re
+from typing import TYPE_CHECKING
+
+import tree_sitter_typescript
+from checks.base.comments import Comment, Source
+from checks.base.exceptions import Issue
+from checks.base.values import required
+from checks.rules.repository.comment_rule import file_issues, reshaped
+from checks.rules.repository.record_formats import (
+    DELIMITERS,
+    JOINS,
+    SPLITS,
+    TRIMS,
+    record_format_issues,
+)
+from checks.rules.repository.suppressions import marker_issues
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from tree_sitter import Language, Node, Parser
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
+    from checks.base.comments import Kind
+    from checks.base.exceptions import Exceptions
+    from checks.rules.repository.drift import Snapshot
+
+
+type SyntaxNode = Node
+
+TYPESCRIPT = Language(tree_sitter_typescript.language_typescript())
+TSX = Language(tree_sitter_typescript.language_tsx())
+WITHOUT_JSX = FrozenList((".ts", ".mts", ".cts"))
+
+MARKERS = FrozenOrderedDict({
+    r"@ts-(?:ignore|expect-error|nocheck)": "tsc",
+    r"Stryker\s+(?:disable|restore)": "Stryker",
+    r"(?:c8|istanbul|node:coverage)\s+ignore": "coverage",
+    r"(?:es|ox)lint-(?:disable|enable)": "oxlint",
+    r"prettier-ignore": "oxfmt",
+})
+OPENING = r"(?://|/\*)\s*"
+MARKER = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})")
+TOOLS = FrozenOrderedDict({
+    re.compile(rf"{OPENING}(?:{pattern})"): tool
+    for pattern, tool in MARKERS.items()
+})
+DIRECTIVE = re.compile(r"///\s*<reference\b")
+KNIP_TAG = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
+WRITES = FrozenOrderedSet((
+    "fs.writeFile",
+    "fs.writeFileSync",
+    "fs.promises.writeFile",
+))
+READS = FrozenOrderedSet((
+    "fs.readFile",
+    "fs.readFileSync",
+    "fs.promises.readFile",
+))
+WRAPPERS = FrozenOrderedSet((
+    "await_expression",
+    "non_null_expression",
+    "parenthesized_expression",
+))
+NODE_MODULES = FrozenOrderedDict({"fs": "fs", "fs/promises": "fs.promises"})
+
+
+def node_text(node: Node) -> str:
+    return (node.text or b"").decode()
+
+
+def named_children(node: Node) -> Iterator[Node]:
+    yield node
+    for child in node.named_children:
+        yield from named_children(child)
+
+
+def typescript_kind(text: str) -> Kind:
+    if text.startswith("//"):
+        return "line"
+    return "doc" if text.startswith("/**") and text != "/**/" else "block"
+
+
+def typescript_comments(root: Node) -> Iterator[Comment]:
+    for node in named_children(root):
+        if node.type == "comment":
+            body = node_text(node).strip()
+            yield Comment(node.start_point.row + 1, typescript_kind(body), body)
+
+
+def typescript_syntax(file: str, text: str) -> SyntaxNode:
+    grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
+    return Parser(grammar).parse(text.encode()).root_node
+
+
+def parse(file: str, text: str) -> Source:
+    root = typescript_syntax(file, text)
+    return Source(
+        text,
+        FrozenList(typescript_comments(root)),
+        complete=not root.has_error,
+        syntax=root,
+    )
+
+
+def unwrapped(node: SyntaxNode) -> SyntaxNode:
+    while node.type in WRAPPERS:
+        node = next(reversed(node.named_children))
+    return node
+
+
+def method(node: SyntaxNode) -> tuple[str | None, SyntaxNode | None]:
+    callee = node.child_by_field_name("function")
+    if callee is not None:
+        member = callee.child_by_field_name("property")
+        if member is not None:
+            return node_text(member), callee.child_by_field_name("object")
+    return None, None
+
+
+def arguments(node: SyntaxNode) -> FrozenList[SyntaxNode]:
+    return FrozenList(
+        argument
+        for found in node.children_by_field_name("arguments")
+        for argument in found.named_children
+    )
+
+
+def delimiter(node: SyntaxNode) -> bool:
+    return node.type == "string" and node_text(node)[1:-1] in DELIMITERS
+
+
+def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
+    name, _ = method(node)
+    position = int(name == "splitn")
+    return name in names and any(
+        delimiter(arg) for arg in arguments(node)[position : position + 1]
+    )
+
+
+def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+    node = unwrapped(node)
+    name, receiver = method(node)
+    while name in TRIMS and receiver is not None:
+        node = unwrapped(receiver)
+        name, receiver = method(node)
+    callee = node.child_by_field_name("function")
+    return callee is not None and bound_path(callee, bindings) in READS
+
+
+def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+    callee = node.child_by_field_name("function")
+    if callee is None:
+        return False
+    if bound_path(callee, bindings) in WRITES:
+        return any(
+            separated(unwrapped(arg), JOINS) for arg in arguments(node)[1:2]
+        )
+    _, receiver = method(node)
+    return (
+        receiver is not None
+        and separated(node, SPLITS)
+        and reads_file(receiver, bindings)
+    )
+
+
+def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
+    base, between, suffix = node_text(callee).partition(".")
+    if base not in bindings:
+        return None
+    return f"{required(bindings, base)}{between}{suffix}"
+
+
+def specifier_binding(
+    child: SyntaxNode, module: str
+) -> Iterator[tuple[str, str]]:
+    name = child.child_by_field_name("name")
+    alias = child.child_by_field_name("alias")
+    if name is not None and not any(
+        token.type == "type" for token in child.children
+    ):
+        yield (
+            node_text(alias if alias is not None else name),
+            f"{module}.{node_text(name)}",
+        )
+
+
+def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
+    source = node.child_by_field_name("source")
+    if (
+        node.type != "import_statement"
+        or source is None
+        or any(child.type == "type" for child in node.children)
+    ):
+        return
+    specifier = node_text(source)[1:-1].removeprefix("node:")
+    if specifier not in NODE_MODULES:
+        return
+    module = required(NODE_MODULES, specifier)
+    for child in named_children(node):
+        if child.type in {"import_clause", "namespace_import"}:
+            yield from (
+                (node_text(name), module)
+                for name in child.named_children
+                if name.type == "identifier"
+            )
+        elif child.type == "import_specifier":
+            yield from specifier_binding(child, module)
+
+
+def record_lines(source: Source) -> Iterator[int]:
+    syntax = source.syntax
+    if isinstance(syntax, Node):
+        bindings = FrozenOrderedDict(
+            binding
+            for child in syntax.named_children
+            for binding in import_bindings(child)
+        )
+        yield from (
+            node.start_point.row + 1
+            for node in named_children(syntax)
+            if matches_tree(node, bindings)
+        )
+
+
+def is_suppression(comment: Comment) -> bool:
+    return bool(MARKER.search(comment.text))
+
+
+def failure(comment: Comment) -> str:
+    if DIRECTIVE.match(comment.text):
+        return (
+            "triple-slash directive; fix: name it in"
+            " `compilerOptions.types` in tsconfig.json"
+        )
+    return reshaped(comment, "JSDoc comment")
+
+
+def tag_issues(file: str, source: Source) -> Iterator[Issue]:
+    yield from (
+        Issue(
+            f"{file}:{comment.line}",
+            (
+                f"knip tag `{tag}` takes the code after it out of the"
+                " dead-code checks; fix: remove it"
+            ),
+        )
+        for comment in source.comments
+        for tag in FrozenOrderedSet(
+            found.group() for found in KNIP_TAG.finditer(comment.text)
+        )
+    )
+
+
+def suppressed(
+    parsed: Mapping[str, Source],
+) -> FrozenOrderedDict[str, FrozenList[Comment]]:
+    return FrozenOrderedDict(
+        (file, FrozenList(filter(is_suppression, source.comments)))
+        for file, source in parsed.items()
+    )
+
+
+def findings(
+    _snapshot: Snapshot, parsed: Mapping[str, Source]
+) -> Iterator[Issue]:
+    kept = suppressed(parsed)
+    for file, source in parsed.items():
+        failures = FrozenOrderedDict(
+            (comment, failure(comment)) for comment in source.comments
+        )
+        yield from tag_issues(file, source)
+        yield from file_issues(file, source, required(kept, file), failures)
+    yield from record_format_issues(
+        FrozenOrderedDict(
+            (file, FrozenList(record_lines(source)))
+            for file, source in parsed.items()
+        )
+    )
+
+
+def suppressions(
+    parsed: Mapping[str, Source], _exceptions: Exceptions
+) -> Iterator[Issue]:
+    yield from marker_issues(TOOLS, suppressed(parsed))

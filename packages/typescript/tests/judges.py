@@ -3,10 +3,11 @@ lazy from collections.abc import Callable, Mapping
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
+from checks.base.git_index import matching
 from checks.base.package_json import PackageManifest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
-from checks.gates.shared import matching, policy_judged
+from checks.gates.shared import policy_judged
 from checks.gates.shared import read as read_file
 from checks.rules.repository import policy
 from checks.runtime import schemas
@@ -58,7 +59,7 @@ RESOLVED = FrozenOrderedDict({
 
 
 def scripts(project: Project) -> FrozenList[str]:
-    return matching(project, gate.SCRIPTS)
+    return matching(FrozenList(project), gate.SCRIPTS)
 
 
 def output(case: Case, name: str) -> Recorded:

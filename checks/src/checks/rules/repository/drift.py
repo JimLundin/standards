@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from checks.base.catalog import Catalog
-    from checks.base.sides import Language
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +23,7 @@ class Snapshot:
 
 @dataclass(frozen=True, slots=True)
 class Configuration:
-    language: Language
+    extensions: FrozenList[str]
     project: FrozenList[str]
     standards: FrozenList[str]
     rules: Catalog

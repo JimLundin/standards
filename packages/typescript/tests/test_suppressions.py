@@ -1,0 +1,113 @@
+import pytest
+from checks.base.exceptions import Exceptions, Issue
+from checks.gates.shared import sources_of
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import assert_each_names_the_fix
+from standards_testkit.helpers import load
+
+from standards_typescript.gates.typescript import STANDARD_POLICY
+from standards_typescript.rules.policy import (
+    is_suppression,
+    parse,
+    suppressions,
+)
+
+
+def silences(marker: str, tool: str) -> str:
+    return (
+        f"`{marker}` silences {tool}; fix: change the code so {tool} passes,"
+        " or, if the rule can't apply, an exception for that rule with its"
+        " reason"
+    )
+
+
+def found(
+    texts: FrozenOrderedDict[str, str], exceptions: Exceptions
+) -> FrozenList[Issue]:
+    issues = FrozenList(
+        suppressions(sources_of(STANDARD_POLICY, texts), exceptions)
+    )
+    assert_each_names_the_fix(issues)
+    return issues
+
+
+def markers(text: str) -> FrozenList[tuple[int, str]]:
+    return FrozenList(
+        (comment.line, comment.text)
+        for comment in parse("a.ts", text).comments
+        if is_suppression(comment)
+    )
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "/* @ts-ignore */",
+        "// @ts-expect-error",
+        "//@ts-nocheck",
+        "// Stryker disable all",
+        "// Stryker restore all",
+        "/* c8 ignore next */",
+        "/* istanbul ignore next */",
+        "/* node:coverage ignore next */",
+        "// prettier-ignore",
+    ],
+)
+def test_typescript_markers(line: str) -> None:
+    text = f"const a = 1;\n  {line}  \n"
+    assert markers(text) == ((2, line),)
+
+
+@pytest.mark.parametrize("linter", ["oxlint", "eslint"])
+@pytest.mark.parametrize(
+    "form", ["disable", "enable", "disable-line", "disable-next-line"]
+)
+@pytest.mark.parametrize(
+    ("opening", "closing"), [("// ", ""), ("/* ", " */")], ids=["line", "block"]
+)
+def test_typescript_markers_find_lint_disable_comments(
+    linter: str, form: str, opening: str, closing: str
+) -> None:
+    line = f"{opening}{linter}-{form} no-console{closing}"
+    text = f"const a = 1;\n  {line}  \n"
+    assert markers(text) == ((2, line),)
+
+
+def test_typescript_markers_ignore_biome_ignore() -> None:
+    text = "// biome-ignore lint: x\n/* biome-ignore lint: x */\n"
+    assert markers(text) == ()
+
+
+def test_typescript_markers_need_a_comment() -> None:
+    text = 'const a = "oxlint-disable";\n'
+    assert markers(text) == ()
+
+
+def test_typescript_suppressions_skip_other_files() -> None:
+    texts = FrozenOrderedDict({
+        "a.py": "x = 1  # noqa\n",
+        "b.ts": "// oxlint-disable-next-line x\n",
+    })
+    assert found(texts, load(None)) == (
+        Issue("b.ts:1", silences("// oxlint-disable-next-line x", "oxlint")),
+    )
+
+
+@pytest.mark.parametrize(
+    ("file", "comment", "tool"),
+    [
+        ("a.ts", "// @ts-expect-error", "tsc"),
+        ("a.ts", "// Stryker disable all", "Stryker"),
+        ("a.ts", "/* c8 ignore next */", "coverage"),
+        ("a.ts", "/* istanbul ignore next */", "coverage"),
+        ("a.ts", "// eslint-disable no-console", "oxlint"),
+        ("a.ts", "// prettier-ignore", "oxfmt"),
+    ],
+)
+def test_a_suppression_names_the_tool_it_silences(
+    file: str, comment: str, tool: str
+) -> None:
+    texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
+    assert found(texts, load(None)) == (
+        Issue(f"{file}:2", silences(comment, tool)),
+    )

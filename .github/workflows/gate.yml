@@ -47,7 +47,7 @@ jobs:
         run: uv python install "$PYTHON"
 
       - id: parts
-        run: uv run --frozen -q --project checks python -I -m checks parts github
+        run: uv run --frozen -q --all-packages --project checks python -I -m checks parts github
 
   part:
     needs: parts
@@ -138,7 +138,7 @@ jobs:
         env:
           ONLY: ${{ matrix.checks }}
         run: >-
-          uv run --frozen -q --project checks python -I -m checks
+          uv run --frozen -q --all-packages --project checks python -I -m checks
           gate "$LANGUAGE" step "--checks=$ONLY" "$PART"
 
       - id: commit
@@ -156,7 +156,7 @@ jobs:
           CHECKS: ${{ steps.commit.outputs.checks }}
           SUITES: ${{ steps.commit.outputs.suites }}
         run: >-
-          uv run --frozen -q --project checks python -I -m checks
+          uv run --frozen -q --all-packages --project checks python -I -m checks
           gate "$LANGUAGE" commit "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
       - id: step
@@ -174,12 +174,12 @@ jobs:
           CHECKS: ${{ steps.step.outputs.checks }}
           SUITES: ${{ steps.step.outputs.suites }}
         run: >-
-          uv run --frozen -q --project checks python -I -m checks
+          uv run --frozen -q --all-packages --project checks python -I -m checks
           gate "$LANGUAGE" step "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
       - if: ${{ inputs.mutation && !inputs.release && !matrix.checks }}
         run: >-
-          uv run --frozen -q --project checks python -I -m checks
+          uv run --frozen -q --all-packages --project checks python -I -m checks
           gate "$LANGUAGE" release --checks=mutation --suites= "$PART"
 
       - id: release
@@ -197,7 +197,7 @@ jobs:
           CHECKS: ${{ steps.release.outputs.checks }}
           SUITES: ${{ steps.release.outputs.suites }}
         run: >-
-          uv run --frozen -q --project checks python -I -m checks
+          uv run --frozen -q --all-packages --project checks python -I -m checks
           gate "$LANGUAGE" release "--checks=$CHECKS" "--suites=$SUITES" "$PART"
 
       - if: ${{ !matrix.checks }}
@@ -262,4 +262,4 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: core.hooksPath
           GIT_CONFIG_VALUE_0: /dev/null
-        run: uv run --frozen -q --project checks python -I -m checks push-passes "$RUNNER_TEMP/passes"
+        run: uv run --frozen -q --all-packages --project checks python -I -m checks push-passes "$RUNNER_TEMP/passes"

@@ -14,6 +14,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.clippy import CLIPPY, clippy_config
+from standards_rust.rules.policy import source_issues, test_module_issues
 from standards_rust.rules.rust_config import (
     CARGO_CONFIG,
     CARGO_MANIFEST,
@@ -246,12 +247,14 @@ def rust_sources(
 ) -> Iterator[Issue]:
     standard = snapshot.standards.get(CLIPPY_STANDARD, "")
     bans = clippy_config(decoded(snapshot.records, CLIPPY, standard))
+    yield from source_issues(parsed)
     yield from type_issues(parsed, bans.disallowed_types)
     yield from assertion_issues(parsed)
+    yield from test_module_issues(parsed)
 
 
 RUST = Configuration(
-    "rust",
+    FrozenList((".rs",)),
     RUST_FILES,
     FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
     RUST_RULES,

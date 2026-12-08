@@ -130,3 +130,9 @@ def misplaced(
         for source in scope.sources
         if source not in allowed and not source.startswith(inside)
     )
+
+
+def misplacements(
+    placed: Placed, scope: Scope, parts: Sequence[str]
+) -> FrozenList[str]:
+    return placed.problems or misplaced(scope, placed.placement, parts)

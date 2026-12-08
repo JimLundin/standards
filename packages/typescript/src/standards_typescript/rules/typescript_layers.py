@@ -5,7 +5,6 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, TypedDict
 
-from checks.base.comments import node_text, typescript_syntax
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
@@ -14,6 +13,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
+from standards_typescript.rules.policy import node_text, typescript_syntax
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -11,9 +11,6 @@ dependencies = [
     "pygit2>=1.21.0",
     "pyyaml>=6.0.3",
     "tomli-w>=1.2",
-    "tree-sitter>=0.27.0",
-    "tree-sitter-rust>=0.24.2",
-    "tree-sitter-typescript>=0.23.2",
 ]
 
 [build-system]
@@ -26,9 +23,6 @@ dev = [
     "pytest", "coverage", "hypothesis", "types-pyyaml",
     "mutmut; sys_platform != 'win32'",
     "standards-testkit",
-    "standards-python",
-    "standards-rust",
-    "standards-typescript",
 ]
 
 [tool.uv]
@@ -37,9 +31,6 @@ required-version = ">=0.13"
 [tool.uv.sources]
 ordered = { path = "../python/ordered", editable = true }
 standards-testkit = { workspace = true }
-standards-python = { workspace = true }
-standards-rust = { workspace = true }
-standards-typescript = { workspace = true }
 
 [tool.importlinter]
 root_package = "checks"

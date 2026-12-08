@@ -3,10 +3,10 @@ lazy from collections.abc import Callable, Mapping
 
 import pytest
 from checks.base import ast_grep
-from checks.base.git_index import File
+from checks.base.git_index import File, matching
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, required
-from checks.gates.shared import STEP_FILES, coverage, matching, policy_judged
+from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
 from checks.gates.shared import read as read_file
 from checks.plan.suites import SUITES
 from checks.rules.repository import policy, script_mode, workflows
@@ -142,12 +142,14 @@ def executable(_: Case, project: Project) -> Outcome:
 
 
 def covered(_: Case, project: Project) -> Outcome:
-    return coverage(FrozenList(project), project.get(SUITES), excepted(project))
+    return declared_coverage(
+        FrozenList(project), project.get(SUITES), excepted(project)
+    )
 
 
 def actionlinted(case: Case, project: Project) -> Outcome:
     report = required(case.recorded, "actionlint.jsonl").output
-    steps = among(project, matching(project, STEP_FILES))
+    steps = among(project, matching(FrozenList(project), STEP_FILES))
     return workflows.run(
         report,
         steps,

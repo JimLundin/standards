@@ -1,0 +1,84 @@
+import pytest
+from checks.base.comments import Comment
+from checks.base.exceptions import Issue
+from checks.gates.shared import sources_of
+from checks.rules.repository.policy import is_source
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import load
+
+from standards_typescript.gates.typescript import STANDARD_POLICY
+from standards_typescript.rules.drift import TYPESCRIPT
+from standards_typescript.rules.policy import parse, suppressions
+
+
+def found(file: str, text: str) -> FrozenList[Comment]:
+    return parse(file, text).comments
+
+
+@pytest.mark.parametrize(
+    ("file", "expected"),
+    [
+        ("a.ts", True),
+        ("a.tsx", True),
+        ("a.mts", True),
+        ("a.cts", True),
+        ("a.js", True),
+        ("a.jsx", True),
+        ("a.mjs", True),
+        ("a.json", False),
+    ],
+)
+def test_is_source(file: str, *, expected: bool) -> None:
+    assert is_source(TYPESCRIPT, file) is expected
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        '"// not a comment"',
+        "'/* not a comment */'",
+        "`// not ${a} a comment */`",
+        "/\\/\\/ not a comment/",
+    ],
+)
+def test_typescript_literals_hold_no_comments(literal: str) -> None:
+    text = f"const a = {literal}; // real\n"
+    assert found("a.tsx", text) == (Comment(1, "line", "// real"),)
+
+
+def test_typescript_comment_kinds() -> None:
+    text = "/** Doc. */\nconst a = <div>{/* block */}</div>;\n/**/\n"
+    assert found("a.tsx", text) == (
+        Comment(1, "doc", "/** Doc. */"),
+        Comment(2, "block", "/* block */"),
+        Comment(3, "block", "/**/"),
+    )
+
+
+def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
+    texts = FrozenOrderedDict({
+        "a.ts": 'const a = "// eslint-disable";\n// eslint-disable\n'
+    })
+    assert tuple(
+        suppressions(sources_of(STANDARD_POLICY, texts), load(None))
+    ) == (
+        Issue(
+            "a.ts:2",
+            (
+                "`// eslint-disable` silences oxlint; fix: change the code so"
+                " oxlint passes, or, if the rule can't apply, an exception for"
+                " that rule with its reason"
+            ),
+        ),
+    )
+
+
+def test_a_typescript_type_assertion_is_no_comment() -> None:
+    text = "const x = 1;\nconst n = <number>x; // real\nconst m = 2;\n"
+    assert found("a.ts", text) == (Comment(2, "line", "// real"),)
+
+
+def test_a_tsx_file_parses_jsx_and_a_ts_file_type_assertions() -> None:
+    assert parse("a.tsx", "const a = <div>a</div>;\n").complete
+    assert parse("a.ts", "const n = <number>x;\n").complete
+    assert not parse("a.ts", "const a = <div>a</div>;\n").complete
