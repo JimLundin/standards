@@ -34,6 +34,7 @@ class Facts:
     packages: FrozenOrderedDict[str, str]
     exceptions: ExceptionDocument | Malformed | None
     code: units.Code = field(default_factory=units.Code)
+    gate: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +99,13 @@ def modules_of(found: object) -> Iterator[str]:
             yield from modules_of(argument)
 
 
+def code_modules(facts: Facts, unit: Unit) -> Iterator[str]:
+    if isinstance(unit.run, Command):
+        yield from facts.gate
+    for found in callables(unit):
+        yield from modules_of(found)
+
+
 def callables(unit: Unit) -> Iterator[object]:
     if not isinstance(unit.run, Command | Verdict):
         yield unit.run
@@ -134,9 +142,7 @@ def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
         FrozenOrderedDict({unit.check: tool} if tool else {}),
-        FrozenList(
-            module for found in callables(unit) for module in modules_of(found)
-        ),
+        FrozenList(code_modules(facts, unit)),
     )
 
 
