@@ -34,6 +34,9 @@ jobs:
 
       - run: git merge --no-ff --no-edit "origin/$BRANCH"
 
+      - name: Fail if the branch lacks main's workflows, which this run would skip; merge main into it and queue it again
+        run: git diff --stat --exit-code "$GITHUB_SHA" HEAD -- .github
+
       - run: git push origin "HEAD:refs/heads/$BRANCH"
 
       - id: merged
