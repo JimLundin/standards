@@ -1,0 +1,37 @@
+from pathlib import PurePath
+
+from checks.plan.selection import Selection
+from ordered.types import FrozenList
+
+from standards_testkit.contexts import logs_of
+from standards_testkit.fakes import chosen, edited, keys_of, path_of
+
+WORK = PurePath("/t/work")
+
+
+def test_a_missing_path_reads_as_the_working_folder() -> None:
+    assert not path_of(None)
+    assert path_of(WORK) == "/t/work"
+    assert path_of("a.log") == "a.log"
+
+
+def test_missing_notes_are_no_keys() -> None:
+    assert keys_of(None) == ()
+    assert keys_of(FrozenList(("k",))) == ("k",)
+
+
+def test_a_run_without_a_selection_runs_the_commit_tier() -> None:
+    assert chosen(None) == Selection("commit")
+    picked = Selection("step", "verify")
+    assert chosen(picked) is picked
+
+
+def test_only_edit_edits_its_arguments() -> None:
+    assert edited(("edit", "a.py", "b.py")) == ("a.py", "b.py")
+    assert edited(("pass", "a.py")) == ()
+
+
+def test_logs_sit_beside_the_project_or_above_it_unless_given() -> None:
+    assert logs_of(WORK, None, beside=True) == PurePath("/t/logs")
+    assert logs_of(WORK / "part", None, beside=False) == PurePath("/t/logs")
+    assert logs_of(WORK, PurePath("/kept"), beside=True) == PurePath("/kept")

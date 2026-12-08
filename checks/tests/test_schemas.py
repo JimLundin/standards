@@ -1,9 +1,6 @@
-import pkgutil
-from importlib import import_module
-lazy from collections.abc import Mapping
-
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry
 
 import checks.base
@@ -17,7 +14,6 @@ from checks.base.schema import (
     InvalidInputError,
     Malformed,
     Refusal,
-    Schema,
     Wanted,
     accepted,
     allows_untyped,
@@ -40,23 +36,8 @@ COMMENTED = '{"a": 1} // one'
 REFUSED = Malformed("Invalid JSON for dict (1 validation error)")
 
 
-def members(module: str) -> FrozenList[object]:
-    found: Mapping[str, object] = vars(import_module(module))
-    return FrozenList(found.values())
-
-
-def declared_schemas() -> FrozenOrderedSet[Schema[object]]:
-    return FrozenOrderedSet(
-        value
-        for package in CORE
-        for module in pkgutil.iter_modules(package.__path__)
-        for value in members(f"{package.__name__}.{module.name}")
-        if isinstance(value, Schema)
-    )
-
-
 def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:
-    declared = declared_schemas()
+    declared = declared_schemas(*CORE)
     names = FrozenOrderedSet(schema.name for schema in declared)
     assert sorted(names) == sorted((*KINDS, PACKAGE_MANIFEST.name))
     assert len(declared) == len(KINDS) + 1
