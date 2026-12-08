@@ -14,8 +14,9 @@ from checks.base.exceptions import (
     MUTATION,
     PARTS,
     RECORD_FORMAT,
-    SHELL_SCRIPT,
+    RULE_KEY,
     RULES,
+    SHELL_SCRIPT,
     YAML_CONFIG,
     ExceptionEntry,
     Exceptions,
@@ -59,9 +60,7 @@ class Family:
 
 
 RULE_FAMILY = Family(
-    RULES,
-    "Code avoids the shapes the ast-grep rules ban.",
-    re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"),
+    RULES, "Code avoids the shapes the ast-grep rules ban.", RULE_KEY
 )
 
 
@@ -127,12 +126,13 @@ def catalog(
 def supported_kind(
     catalog: Catalog, rule: str, defined: Container[RuleKey]
 ) -> str:
-    if not catalog.known(rule, defined):
-        return ""
-    return catalog.kind(rule)
+    kind = catalog.kind(rule) if catalog.known(rule, defined) else ""
+    return "" if kind == RULES and RuleKey(rule) not in defined else kind
 
 
-def rule_problem(catalog: Catalog, rule: str, defined: Container[RuleKey]) -> str:
+def rule_problem(
+    catalog: Catalog, rule: str, defined: Container[RuleKey]
+) -> str:
     language = catalog.language
     if not supported_kind(catalog, rule, defined):
         return (

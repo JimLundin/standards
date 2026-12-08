@@ -25,7 +25,6 @@ RUST_RULES = catalog(
             ASSERT_COMPARISON,
             "An inequality assertion is `assert_ne!`, which shows both values.",
         ),
-        RULE_FAMILY,
         Family(
             UNUSED_PUBLIC,
             (
@@ -39,5 +38,6 @@ RUST_RULES = catalog(
             "An `#[expect]` of a rustc or clippy lint carries an exception.",
             RUST_LINT,
         ),
+        RULE_FAMILY,
     ),
 )

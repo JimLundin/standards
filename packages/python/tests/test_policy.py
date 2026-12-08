@@ -135,7 +135,7 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
-        f"exceptions.toml (src/a.py, defined:no-such-rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, no-such-rule): {UNKNOWN_PYTHON}",
         f"exceptions.toml (src/a.py, STR009): {UNKNOWN_PYTHON}",
         "Found 2 issues",
     )
@@ -152,7 +152,7 @@ def test_policy_validates_rule_and_structure_paths() -> None:
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
-        f"exceptions.toml (gone.py, defined:for-range-len): {UNTRACKED}",
+        f"exceptions.toml (gone.py, for-range-len): {UNTRACKED}",
         f"exceptions.toml (gone.py, STR002): {UNTRACKED}",
         "Found 2 issues",
     )
@@ -207,7 +207,7 @@ def test_policy_rejects_a_rule_definition_without_the_excepted_id(
     assert lines(
         run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     ) == (
-        f"exceptions.toml (src/a.py, defined:for-range-len): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, for-range-len): {UNKNOWN_PYTHON}",
         "Found 1 issues",
     )
 
@@ -224,8 +224,9 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
         run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), notes)
     ) == (
         f"exceptions.toml (src/a.py, STR001:): {UNKNOWN_PYTHON}",
-        f"exceptions.toml (src/a.py, defined:bogus.rule): {UNKNOWN_PYTHON}",
-        "Found 2 issues",
+        f"exceptions.toml (src/a.py, bogus.rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, simplify-boolean-expression): {UNKNOWN_PYTHON}",
+        "Found 3 issues",
     )
 
 
@@ -238,13 +239,13 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
-def test_python_flaky_exceptions_are_tracked_paths() -> None:
+def test_python_has_no_flaky_rule() -> None:
     python = run(
         Policy(PYTHON, STD, FrozenList()),
         {"exceptions.toml": entry("test_x", "flaky")},
     )
     first_line, *_ = lines(python)
-    assert first_line == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
+    assert first_line == f"exceptions.toml (test_x, flaky): {UNKNOWN_PYTHON}"
 
 
 def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:

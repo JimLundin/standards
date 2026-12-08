@@ -112,7 +112,7 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
 RULES = catalog(
     "fake",
     (
-        Family("rules", "No banned shapes.", re.compile(r"defined:.+")),
+        Family("rules", "No banned shapes.", re.compile(r"[a-z-]+")),
         Family("attribute", "No lint fires.", re.compile(r"lint::.+")),
     ),
     defined,
@@ -173,7 +173,7 @@ def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() 
         f"{STD}/rules/tidy.yml",
     )
     at_home = replace(
-        policy, configuration=replace(FAKE, home="/home", rules="")
+        policy, configuration=replace(FAKE, home="/home", rule_folder="")
     )
     assert paths(at_home, excepted)[3:] == ("/home/tool.cfg", "/logs/lint.json")
 
@@ -278,7 +278,7 @@ def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
 def test_a_rule_exception_needs_its_definition() -> None:
     texts = {"exceptions.toml": entry("a.src", "tidy"), "a.src": "x\n"}
     unknown = (
-        "exceptions.toml (a.src, defined:tidy): unknown rule for fake; fix: name a"
+        "exceptions.toml (a.src, tidy): unknown rule for fake; fix: name a"
         " rule the fake checks print, or remove the entry"
     )
     assert checked(texts) == (unknown, "Found 1 issues")

@@ -72,7 +72,13 @@ from standards_python.gates.sourced import (
     sourced,
 )
 from standards_python.gates.workspace import dependencies, pure, purity_inputs
-from standards_python.rules import immutability, policy, purity, pyproject, banned
+from standards_python.rules import (
+    banned,
+    immutability,
+    policy,
+    purity,
+    pyproject,
+)
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (

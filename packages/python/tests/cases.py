@@ -251,10 +251,7 @@ CASES = FrozenList((
         record="range-len",
     ),
     case(
-        "for-range-len",
-        "rules",
-        {CORE: HEAD + ENUMERATED},
-        record="enumerated",
+        "for-range-len", "rules", {CORE: HEAD + ENUMERATED}, record="enumerated"
     ),
     case(
         "clock-read",

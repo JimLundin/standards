@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 from typing import TypedDict
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -50,7 +50,9 @@ NAMED = FrozenOrderedSet((
     MARKDOWN,
     UNUSED,
 ))
-RULE_KEY = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+RULE_KEY = re.compile(
+    rf"(?!(?:{'|'.join(NAMED)})$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+)
 
 
 def qualified_key(code: str, qualifier: str) -> str:
@@ -97,7 +99,7 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
         ):
             return None
         return StructureKey(code, qualifier)
-    if RULE_KEY.fullmatch(rule) and rule not in NAMED:
+    if RULE_KEY.fullmatch(rule):
         return RuleKey(rule)
     return None
 
@@ -304,12 +306,13 @@ def rule_file(rules: str, key: RuleKey) -> str:
 
 
 def rule_files(
-    rules: str, exceptions: Exceptions
+    rules: str, exceptions: Exceptions, banned: Callable[[str], bool]
 ) -> FrozenOrderedDict[RuleKey, str]:
     return FrozenOrderedDict(
         (key, rule_file(rules, key))
         for entry in exceptions.entries
-        if isinstance(key := read_python_key(entry.rule), RuleKey)
+        if banned(entry.rule)
+        for key in (RuleKey(entry.rule),)
     )
 
 
@@ -330,9 +333,7 @@ def rule_wanted(
     )
 
 
-def defines_rule(
-    definition: RuleDefinition | Malformed, key: RuleKey
-) -> bool:
+def defines_rule(definition: RuleDefinition | Malformed, key: RuleKey) -> bool:
     return (
         not isinstance(definition, Malformed)
         and definition.get("id") == key.rule_id

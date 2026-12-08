@@ -22,7 +22,13 @@ lazy from standards_testkit.catalogued import Case
 from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT, Manifest
-from standards_python.rules import immutability, purity, shell, banned, structure
+from standards_python.rules import (
+    immutability,
+    purity,
+    shell,
+    banned,
+    structure,
+)
 from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,

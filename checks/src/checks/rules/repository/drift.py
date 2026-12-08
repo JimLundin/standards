@@ -27,7 +27,7 @@ class Configuration:
     project: FrozenList[str]
     standards: FrozenList[str]
     rules: Catalog
-    rules: str = ""
+    rule_folder: str = ""
     home: str = ""
 
 

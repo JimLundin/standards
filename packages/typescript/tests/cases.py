@@ -266,13 +266,7 @@ CASES = FrozenList((
         Found("schema-any", BANNER, 3),
     ),
     case("schema-any", "rules", {BANNER: TYPED_BANNER}, "typed-banner"),
-    case(
-        "throw",
-        "rules",
-        {STATE: THROWN},
-        "throw",
-        Found("throw", STATE, 2),
-    ),
+    case("throw", "rules", {STATE: THROWN}, "throw", Found("throw", STATE, 2)),
     case("throw", "rules", {STATE: FAILED}, "failed"),
     case(
         "try-catch",
@@ -298,10 +292,7 @@ CASES = FrozenList((
         Found("module-collection", STATE, 1),
     ),
     case(
-        "module-collection",
-        "rules",
-        {STATE: CONSTANT_NAMES},
-        "constant-names",
+        "module-collection", "rules", {STATE: CONSTANT_NAMES}, "constant-names"
     ),
     case(
         "readonly-types",
@@ -311,10 +302,7 @@ CASES = FrozenList((
         Found("readonly-types", STATE, 1),
     ),
     case(
-        "readonly-types",
-        "rules",
-        {STATE: READONLY_LISTED},
-        "readonly-listed",
+        "readonly-types", "rules", {STATE: READONLY_LISTED}, "readonly-listed"
     ),
     case(
         "readonly-members",

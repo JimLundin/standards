@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import entry, load
 
 from checks.base import ast_grep
@@ -47,7 +47,7 @@ def judged(
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(
-        ast_grep.Scanned(report, files),
+        ast_grep.Scanned(report, files, FrozenOrderedSet((RULE,))),
         load(exceptions),
         known(KINDS, ast_grep.wanted(report)),
     ).findings
@@ -97,29 +97,27 @@ def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
 
 
 def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
-    excepted = entry("src/*.rs", f"{RULE}") + entry("src/a.rs", "shell")
+    excepted = entry("src/*.rs", RULE) + entry("src/a.rs", "shell")
     assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
     (stale,) = judged(
         files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
     )
-    assert f"{RULE}" in stale.message
+    assert RULE in stale.message
 
 
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
-    assert judged(record()) == (
-        Finding(f"{RULE}", MESSAGE, "src/a.rs", 3),
-    )
+    assert judged(record()) == (Finding(RULE, MESSAGE, "src/a.rs", 3),)
 
 
 def test_an_exception_covers_a_match_by_its_rule_id() -> None:
-    excepted = entry("src/*.rs", f"{RULE}")
+    excepted = entry("src/*.rs", RULE)
     assert not judged(
         record(), files=FrozenList(("src/a.rs",)), exceptions=excepted
     )
 
 
 def test_an_exception_without_a_match_is_stale() -> None:
-    excepted = entry("src/*.rs", f"{RULE}")
+    excepted = entry("src/*.rs", RULE)
     (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
     assert stale.path == "exceptions.toml"
 

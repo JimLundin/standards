@@ -10,6 +10,7 @@ from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
     EXCEPTIONS,
     RECORD_FORMAT,
+    RULES,
     Exceptions,
     Issue,
     RuleKey,
@@ -106,10 +107,14 @@ def snapshot_of(
 def definition_files(
     policy: Policy, exceptions: Exceptions
 ) -> FrozenOrderedDict[RuleKey, str]:
-    rules = policy.configuration.rules
+    rules = policy.configuration.rule_folder
     if not rules:
         return FrozenOrderedDict()
-    return rule_files(shared_path(policy, rules), exceptions)
+    return rule_files(
+        shared_path(policy, rules),
+        exceptions,
+        lambda rule: policy.configuration.rules.kind(rule) == RULES,
+    )
 
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
@@ -212,7 +217,9 @@ def run(
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
-    defined = rule_definitions(definition_files(policy, exceptions), texts, records)
+    defined = rule_definitions(
+        definition_files(policy, exceptions), texts, records
+    )
     source_issues = FrozenList((*judged.sourced, *debug_tag_issues(sources)))
     unchecked = FrozenList(
         path
