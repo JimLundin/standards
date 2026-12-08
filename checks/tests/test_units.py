@@ -7,7 +7,7 @@ from standards_testkit.helpers import exception_document, load_suites
 
 from checks.base.git_index import Entry, File, Snapshot, parse_record
 from checks.plan import units
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.suites import Trigger
 from checks.plan.units import Context, digest, key, pins_of
@@ -505,3 +505,7 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
     assert inputs("x") == inputs("y")
     assert inputs("x") != inputs("x", manifest="n")
+
+
+def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
+    assert Rule("judge") == Rule("judge", "commit", "project", None, None)
