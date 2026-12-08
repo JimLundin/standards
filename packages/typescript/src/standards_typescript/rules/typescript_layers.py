@@ -13,7 +13,11 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
-from standards_typescript.rules.policy import node_text, typescript_syntax
+from standards_typescript.rules.policy import (
+    SyntaxNode,
+    node_text,
+    typescript_syntax,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -449,16 +453,22 @@ def local_paths(
     return FrozenList({"name": name, "message": message} for name in names)
 
 
-def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
-    if source is None or "./" not in source:
-        return FrozenList()
-    syntax = typescript_syntax(file, source)
+def specifiers(syntax: SyntaxNode) -> FrozenList[str]:
     return FrozenList(
-        name
+        node_text(specifier)[1:-1]
         for node in syntax.named_children
         if node.type in {"import_statement", "export_statement"}
         and (specifier := node.child_by_field_name("source")) is not None
-        and (name := node_text(specifier)[1:-1]).startswith(("./", "../"))
+    )
+
+
+def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
+    if source is None or "./" not in source:
+        return FrozenList()
+    return FrozenList(
+        name
+        for name in specifiers(typescript_syntax(file, source))
+        if name.startswith(("./", "../"))
     )
 
 

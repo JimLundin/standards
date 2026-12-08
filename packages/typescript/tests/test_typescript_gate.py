@@ -28,6 +28,7 @@ from standards_typescript.gates.typescript import (
     LANGUAGE,
     NO_MANIFEST,
     NO_NODE,
+    NO_SCRIPTS,
     NO_STRYKER,
     NO_VITEST,
     TSGOLINT,
@@ -37,7 +38,6 @@ from standards_typescript.gates.typescript import (
     tools_folder,
     units,
 )
-from standards_typescript.rules.typescript_mutation import Incremental
 
 NODE = """\
 #!/bin/sh
@@ -307,47 +307,33 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     assert kept != changed
 
 
-def mutation_keys(given: Context) -> Mapping[str, str] | None:
-    keyed = unit(given, "mutation").package_inputs
-    assert keyed is not None
-    return keyed(given)
-
-
-def changed(
-    before: Mapping[str, str] | None, after: Mapping[str, str] | None
-) -> FrozenList[str]:
-    assert before is not None
-    assert after is not None
-    return FrozenList(
-        scope for scope, key in before.items() if after.get(scope) != key
-    )
-
-
-def test_mutation_keys_a_package_with_the_workspace_packages_it_uses(
+def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
     root: Path,
 ) -> None:
     write(
         root,
         {
             **WORKSPACE,
-            "packages/b/package.json": json.dumps({
-                "name": "b",
-                "dependencies": {"a": "*"},
-            }),
-            "packages/b/src/z.ts": "export const z = 1;\n",
+            "packages/a/src/x.test.ts": 'import "./x.ts";\n',
+            "main.ts": "export {};\n",
         },
     )
-    mutation = mutation_keys(context(root))
-    formats = LANGUAGE.packages(context(root))
-    assert FrozenList(mutation or ()) == (".", "packages/a", "packages/b")
-    write(root, {"packages/a/src/x.ts": "export const x = 2;\n"})
-    edited = mutation_keys(context(root))
-    assert changed(mutation, edited) == ("packages/a", "packages/b")
-    assert changed(formats, LANGUAGE.packages(context(root))) == ("packages/a",)
-    write(root, {"packages/b/src/z.ts": "export const z = 2;\n"})
-    assert changed(edited, mutation_keys(context(root))) == ("packages/b",)
-    outside = replace(context(root), snapshot=None)
-    assert mutation_keys(outside) == {}
+    declared = unit(context(root), "mutation")
+    assert (declared.scope, declared.packages) == (
+        "modules",
+        ("packages/a/src/x.ts", "src/y.ts"),
+    )
+    assert declared.reached is not None
+    assert declared.reached(context(root)) == {
+        "packages/a/src/x.test.ts": ("packages/a/src/x.ts",)
+    }
+    assert declared.reached(replace(context(root), snapshot=None)) is None
+    write(root, {"stryker.config.mjs": "export default {};\n"})
+    assert unit(context(root), "mutation").packages == declared.packages
+    write(root, {"stryker.config.json": '{"mutate": ["src/**/*.ts"]}\n'})
+    assert unit(context(root), "mutation").packages == ("src/y.ts",)
+    write(root, {"stryker.config.json": '{"mutate": ["lib/**"]}\n'})
+    assert unit(context(root), "mutation").run == NO_SCRIPTS
 
 
 def test_format_checks_the_selected_packages_with_the_standard_config(
@@ -1483,27 +1469,34 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
             "src/b.ts": [mutant("Killed", 1)],
         }),
     )
-    monkeypatch.setenv("STRYKER_STATUS", "1")
     verdict = ran(context(npx), "mutation", FrozenList())
-    assert verdict == Verdict(
+    survivors = FrozenList((
+        Finding(
+            "stryker/Survived",
+            "EqualityOperator mutant survived: b !== 1",
+            "src/a.ts",
+            1,
+        ),
+        Finding(
+            "stryker/NoCoverage",
+            "EqualityOperator mutant ran under no test",
+            "src/a.ts",
+            2,
+        ),
+    ))
+    assert verdict == Verdict("failed", findings=survivors)
+    selected = FrozenList(("src/a.ts", "src/b.ts"))
+    assert ran(context(npx), "mutation", selected) == Verdict(
         "failed",
-        findings=FrozenList((
-            Finding(
-                "stryker/Survived",
-                "EqualityOperator mutant survived: b !== 1",
-                "src/a.ts",
-                1,
-            ),
-            Finding(
-                "stryker/NoCoverage",
-                "EqualityOperator mutant ran under no test",
-                "src/a.ts",
-                2,
-            ),
-        )),
+        findings=survivors,
+        passed=FrozenList(("src/b.ts",)),
+        owned=FrozenOrderedDict({
+            "src/a.ts": survivors,
+            "src/b.ts": FrozenList(),
+        }),
     )
     report = (npx.parent / "logs/stryker.json").as_posix()
-    (call,) = npx_calls(npx)
+    call, _ = npx_calls(npx)
     assert call == (
         "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
     )
@@ -1516,10 +1509,27 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         config
     )
     assert f'jsonReporter: {{ fileName: "{report}" }}' in config
+    assert '"StringLiteral"' in config
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
     assert "stryker printed" in log
+    assert (
+        "src/a.ts: kill score 50% (2 of 4 counted mutants killed) is below 80%"
+        in log
+    )
+    survived = mutant("Survived", 5)
+    killed = [mutant("Killed", line) for line in range(1, 5)]
+    monkeypatch.setenv(
+        "STRYKER_REPORT", stryker_report({"src/a.ts": [*killed, survived]})
+    )
+    survivor = Finding(
+        "stryker/Survived", "EqualityOperator mutant survived", "src/a.ts", 5
+    )
+    assert ran(context(npx), "mutation", FrozenList(("src/a.ts",))) == Verdict(
+        "passed",
+        findings=FrozenList((survivor,)),
+        owned=FrozenOrderedDict({"src/a.ts": FrozenList((survivor,))}),
+    )
     monkeypatch.setenv("STRYKER_REPORT", stryker_report({"src/a.ts": []}))
-    monkeypatch.setenv("STRYKER_STATUS", "0")
     assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
 
 
@@ -1599,47 +1609,27 @@ def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
     assert "stryker audited" in log
 
 
-def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
+def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
     npx: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert unit(context(npx), "mutation").scope == "project"
-    kept = stryker_report({"packages/a/src/old.ts": []})
-    write(
-        npx,
-        {
-            **WORKSPACE,
-            "packages/b/package.json": json.dumps({"name": "b"}),
-            "packages/b/src/z.ts": "export const z = 1;\n",
-            "reports/stryker-incremental-packages-a.json": kept,
-        },
-    )
-    assert unit(context(npx), "mutation").scope == "packages"
+    write(npx, {"src/b.ts": "export const b = 1;\n"})
     monkeypatch.setenv(
-        "STRYKER_REPORT",
-        stryker_report({
-            "packages/a/src/x.ts": [mutant("Killed", 1)],
-            "src/y.ts": [mutant("Survived", 1)],
-        }),
+        "STRYKER_REPORT", stryker_report({"src/b.ts": [mutant("Survived", 1)]})
     )
     monkeypatch.setenv("STRYKER_STATUS", "1")
-    selected = FrozenList((".", "packages/a"))
+    selected = FrozenList(("src/a.ts", "src/b.ts"))
     verdict = ran(context(npx), "mutation", selected)
-    assert (verdict.status, verdict.passed) == ("failed", ("packages/a",))
+    assert (verdict.status, verdict.passed) == ("failed", ("src/a.ts",))
     config = generated_config(npx, "stryker.config.mjs")
-    assert '...["!packages/b/src/z.ts"]]' in config
-    cache = npx / "node_modules/.cache/standards/stryker-incremental.json"
-    merged = decode_json(cache.read_text(encoding="utf-8"), Incremental)
-    assert merged.files == decode_json(kept, Incremental).files
-    for name, path in (
-        ("stryker-incremental-packages-a.json", "packages/a/src/x.ts"),
-        ("stryker-incremental.json", "src/y.ts"),
-    ):
-        written = (npx / "reports" / name).read_text(encoding="utf-8")
-        assert FrozenList(decode_json(written, Incremental).files) == (path,)
-    write(npx, {"exceptions.toml": entry("packages/a/src/x.ts", "mutation")})
+    assert "...[]]" in config
+    write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
     monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
-    verdict = ran(context(npx), "mutation", selected)
+    verdict = ran(context(npx), "mutation", FrozenList(("src/b.ts",)))
     assert (verdict.status, verdict.passed) == ("failed", ())
+    config = generated_config(npx, "stryker.config.mjs")
+    assert '...["!src/a.ts", "!src/a.ts"]]' in config
+    audit = generated_config(npx, "stryker.audit.mjs")
+    assert '...["!src/a.ts"]]' in audit
 
 
 UVX = """\

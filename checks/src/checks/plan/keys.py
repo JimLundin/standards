@@ -111,12 +111,7 @@ def callables(unit: Unit) -> Iterator[object]:
         yield unit.run
     yield from (
         found
-        for found in (
-            unit.version,
-            unit.inputs,
-            unit.reached,
-            unit.package_inputs,
-        )
+        for found in (unit.version, unit.inputs, unit.reached)
         if found is not None
     )
     if unit.sources is not None:
@@ -168,26 +163,15 @@ def source_keys(
     ))
 
 
-def packaged(
-    facts: Facts, unit: Unit, tool: str, found: Mapping[str, str]
-) -> FrozenList[Keyed]:
+def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
     return FrozenList(
         (
             (unit.check, name),
             units.key(tool_keying(facts, unit, tool), unit.check, name, inputs),
         )
-        for name, inputs in found.items()
+        for name, inputs in facts.packages.items()
         if not unit.packages or name in unit.packages
     )
-
-
-def package_keys(
-    facts: Facts, context: Context, unit: Unit, tool: str
-) -> FrozenList[Keyed] | None:
-    if unit.package_inputs is None:
-        return packaged(facts, unit, tool, facts.packages)
-    found = unit.package_inputs(context)
-    return packaged(facts, unit, tool, found) if found is not None else None
 
 
 def reached_of(context: Context, unit: Unit) -> Mapping[str, FrozenList[str]]:
@@ -238,7 +222,7 @@ def keys_of(
         return None
     match unit.scope:
         case "packages":
-            return package_keys(facts, context, unit, tool)
+            return package_keys(facts, unit, tool)
         case "modules":
             return module_keys(facts, context, unit, tool, found)
         case "project":

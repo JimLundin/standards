@@ -831,6 +831,18 @@ def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
     assert credited(failed, "c.py") is failed
 
 
+def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
+    own = Finding("mutation", "b survived", "b.py")
+    owned = FrozenOrderedDict({"b.py": FrozenList((own,))})
+    failed = Verdict("failed", passed=FrozenList(("b.py",)), owned=owned)
+    assert credited(failed, "b.py") == Verdict(
+        "passed", findings=FrozenList((own,))
+    )
+    passed = Verdict("passed", findings=FrozenList((own,)), owned=owned)
+    assert credited(passed, "b.py") == passed
+    assert credited(passed, "c.py") is passed
+
+
 type Placed = FrozenOrderedDict[tuple[str, str], str]
 
 BEFORE: Placed = FrozenOrderedDict({

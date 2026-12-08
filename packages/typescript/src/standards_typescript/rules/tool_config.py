@@ -25,7 +25,6 @@ from standards_typescript.rules.typescript_measure import (
     records,
     wanted,
 )
-from standards_typescript.rules.typescript_mutation import INCREMENTAL
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
 
@@ -176,18 +175,9 @@ def oxlint_config(
     return Outcome(FrozenList(configs), writes=configs)
 
 
-StrykerThresholds = TypedDict(
-    "StrykerThresholds",
-    {"break": int | float},
-    total=False,
-    extra_items=JsonValue,
-)
-
-
 class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
     mutate: Sequence[str]
     vitest: Mapping[str, JsonValue]
-    thresholds: StrykerThresholds
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +185,6 @@ class StrykerConfig:
     fields: StrykerFields
     mutate: FrozenList[str]
     vitest: Mapping[str, JsonValue]
-    threshold: int | float | None
 
 
 type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
@@ -209,12 +198,8 @@ def stryker_config_of(
     path: str = "stryker.config.json",
 ) -> StrykerConfig:
     fields = valid(document, path) if document is not None else StrykerFields()
-    thresholds = fields.get("thresholds", {})
     return StrykerConfig(
-        fields,
-        FrozenList(fields.get("mutate", ())),
-        fields.get("vitest", {}),
-        thresholds.get("break"),
+        fields, FrozenList(fields.get("mutate", ())), fields.get("vitest", {})
     )
 
 
@@ -234,13 +219,22 @@ STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
 
 STRYKER_AUDIT_CONFIG = "node_modules/.cache/standards/stryker.audit.mjs"
 
+TEXT_MUTATORS = FrozenList(("StringLiteral",))
+
+SCORED = ", " + ", ".join((
+    "thresholds: { ...config?.thresholds, break: null }",
+    (
+        "mutator: { ...config?.mutator, excludedMutations:"
+        f" [...(config?.mutator?.excludedMutations ?? []), ...{json.dumps(TEXT_MUTATORS)}] }}"
+    ),
+))
+
 
 def stryker_report(report: str) -> str:
     reporters = "config?.reporters ?? schema.properties.reporters.default"
     return ", " + ", ".join((
         f'reporters: [...new Set([...({reporters}), "json"])]',
         f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
-        f"incrementalFile: {json.dumps(INCREMENTAL)}",
     ))
 
 
@@ -248,9 +242,7 @@ def stryker_audit(report: str) -> str:
     return ", " + ", ".join((
         'reporters: ["json", "standards-mutation-scope"]',
         'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
-        "thresholds: { ...config?.thresholds, break: null }",
         f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
-        "incremental: false",
     ))
 
 
@@ -289,7 +281,7 @@ def stryker_wrapper(
         "const configured = config?.mutate;\n"
         "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
         'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
-        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest}{audit} }}\n"
+        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest}{SCORED}{audit} }}\n"
         "  : config;\n"
     )
     return Outcome(

@@ -117,7 +117,7 @@ def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
 
 def mutation_report(file: str, name: str, summary: str) -> dict[str, object]:
     return {
-        "scenario": {"Mutant": {"file": file, "name": name}},
+        "scenario": {"Mutant": {"file": file, "name": name, "package": "app"}},
         "summary": summary,
     }
 
@@ -130,7 +130,9 @@ def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
     )
     texts = {
         "exceptions.toml": entries,
-        "mutants.json": json.dumps([{"file": "src/core.rs", "name": "mutant"}]),
+        "mutants.json": json.dumps([
+            {"file": "src/core.rs", "name": "mutant", "package": "app"}
+        ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "mutant", "MissedMutant")
@@ -156,13 +158,14 @@ def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
 def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
     texts = {
         "mutants.json": json.dumps([
-            {"file": "src/core.rs", "name": "missed"},
+            {"file": "src/core.rs", "name": "missed", "package": "app"},
             {
                 "file": "src/core.rs",
+                "package": "app",
                 "name": "slow",
                 "span": {"start": {"line": 7, "column": 5}},
             },
-            {"file": "src/core.rs", "name": "caught"},
+            {"file": "src/core.rs", "name": "caught", "package": "app"},
         ]),
         "outcomes.json": json.dumps({
             "outcomes": [
@@ -171,6 +174,7 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
                     "scenario": {
                         "Mutant": {
                             "file": "src/core.rs",
+                            "package": "app",
                             "name": "slow",
                             "span": {"start": {"line": 7, "column": 5}},
                         }
@@ -184,9 +188,60 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
     outcome = mutated(texts)
     assert outcome.findings == (
         Finding("cargo-mutants:missed", "missed", "src/core.rs"),
-        Finding("cargo-mutants:timeout", "slow", "src/core.rs", 7),
     )
     assert outcome.status == 1
+    first, *_ = outcome.lines
+    assert first == (
+        "app: kill score 66% (2 of 3 counted mutants killed) is below 80%"
+    )
+
+
+def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
+    names = ("missed", "a", "b", "c", "d", "unviable")
+    summaries = ("MissedMutant", *("CaughtMutant",) * 4, "Unviable")
+    texts = {
+        "mutants.json": json.dumps([
+            {"file": "src/core.rs", "name": name, "package": "app"}
+            for name in names
+        ]),
+        "outcomes.json": json.dumps({
+            "outcomes": [
+                mutation_report("src/core.rs", name, summary)
+                for name, summary in zip(names, summaries, strict=True)
+            ]
+        }),
+    }
+    outcome = mutated(texts)
+    assert outcome.status == 0
+    assert outcome.findings == ()
+    assert outcome.lines == (
+        "app: kill score 80% (4 of 5 counted mutants killed) passes",
+        "src/core.rs: missed: missed",
+        "All checks passed",
+    )
+
+
+def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
+    names = ("missed", "a", "b", "c", "d")
+    texts = {
+        "exceptions.toml": entry("src/core.rs", "mutation"),
+        "mutants.json": json.dumps([
+            {"file": "src/core.rs", "name": name, "package": "app"}
+            for name in names
+        ]),
+        "outcomes.json": json.dumps({
+            "outcomes": [
+                mutation_report("src/core.rs", name, summary)
+                for name, summary in zip(
+                    names, ("MissedMutant", *("CaughtMutant",) * 4), strict=True
+                )
+            ]
+        }),
+    }
+    outcome = mutated(texts)
+    assert outcome.status == 1
+    stale, _ = outcome.lines
+    assert "exceptions.toml (src/core.rs, mutation)" in stale
 
 
 def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
@@ -197,7 +252,9 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
     assert "exceptions.toml (src/lib.rs, mutation)" in first
     assert summary == "Found 1 issues"
     texts |= {
-        "mutants.json": json.dumps([{"file": "src/lib.rs", "name": "mutant"}])
+        "mutants.json": json.dumps([
+            {"file": "src/lib.rs", "name": "mutant", "package": "app"}
+        ])
     }
     outcome = mutated(texts, "src/main.rs")
     assert outcome.status == 1
@@ -228,7 +285,7 @@ def test_mutation_ignores_path_coverage_omitted_by_the_tool_scope() -> None:
         "exceptions.toml": entry("src/*.rs", "mutation"),
         "mutants.json": "[]",
         "eligible.json": json.dumps([
-            {"file": "src/lib.rs", "name": "omitted"}
+            {"file": "src/lib.rs", "name": "omitted", "package": "app"}
         ]),
     }
     assert mutated(texts).status == 0
@@ -251,7 +308,9 @@ def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
     outcomes: Sequence[Mapping[str, object]],
 ) -> None:
     texts = {
-        "mutants.json": json.dumps([{"file": "src/lib.rs", "name": "mutant"}]),
+        "mutants.json": json.dumps([
+            {"file": "src/lib.rs", "name": "mutant", "package": "app"}
+        ]),
         "outcomes.json": json.dumps({"outcomes": outcomes}),
     }
     assert mutated(texts).lines == (
@@ -260,13 +319,18 @@ def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
     )
     complete = [{"scenario": "Baseline", "summary": "Success"}, CAUGHT]
     texts |= {"outcomes.json": json.dumps({"outcomes": complete})}
-    assert mutated(texts).lines == ("All checks passed",)
+    assert mutated(texts).lines == (
+        "app: kill score 100% (1 of 1 counted mutants killed) passes",
+        "All checks passed",
+    )
 
 
 def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
     texts = {
         "exceptions.toml": entry("core.rs", "mutation"),
-        "mutants.json": json.dumps([{"file": "src/core.rs", "name": "mutant"}]),
+        "mutants.json": json.dumps([
+            {"file": "src/core.rs", "name": "mutant", "package": "app"}
+        ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "mutant", "MissedMutant")

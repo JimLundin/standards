@@ -12,7 +12,6 @@ lazy from checks.plan.results import Tier
 
 type Scope = Literal["project", "packages", "modules"]
 type Fingerprint = Callable[[Context], str | None]
-type PackageInputs = Callable[[Context], Mapping[str, str] | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Step = Callable[[Context, FrozenList[str]], Verdict]
@@ -74,4 +73,3 @@ class Unit:
     packages: FrozenList[str] = field(default_factory=FrozenList)
     sources: Sources | None = None
     reached: Reach | None = None
-    package_inputs: PackageInputs | None = None

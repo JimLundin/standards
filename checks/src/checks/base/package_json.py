@@ -21,9 +21,9 @@ class PackageManifest(TypedDict, total=False):
     standards: Recoverable[PackageStandards]
     version: str
     workspaces: Sequence[str] | WorkspacePackages
+    imports: Recoverable[Mapping[str, JsonValue]]
     dependencies: Recoverable[Mapping[str, JsonValue]]
     devDependencies: Recoverable[Mapping[str, JsonValue]]
-    peerDependencies: Recoverable[Mapping[str, JsonValue]]
 
 
 type Manifests = Mapping[str, PackageManifest | Malformed]

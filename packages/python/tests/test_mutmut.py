@@ -1,35 +1,76 @@
 import json
+from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.mutation import Tally
+from checks.base.schema import valid
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome
+from checks.base.values import Outcome, required
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenOrderedDict
+from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry, excepted, lines, load
 lazy from checks.base.exceptions import Exceptions
 
+from standards_python.gates.lexing import reworded, reworded_keys
 from standards_python.rules.mutmut import (
     MutmutMetadata,
     MutmutResult,
     MutmutRun,
     judge_mutmut,
+    module_results,
     mutant_names,
     mutant_patterns,
     mutmut_outcome,
-    mutmut_results,
+    passing_modules,
     status_of,
 )
 
 KEY = "app.core.x_f__mutmut_1"
+RECORDED = Path(__file__).parent / "mutmut"
+TESTKIT = "src/standards_testkit/recorded.py"
+GATE_ONCE = "src/checks/rules/repository/gate_once.py"
 
 
-def mutmut_run(log: str, texts: Mapping[str, str]) -> MutmutRun:
+def recorded_run(name: str, path: str) -> MutmutRun:
+    return MutmutRun(
+        "",
+        {
+            f"mutants/{path}.meta": decode_json(
+                (RECORDED / f"{name}.meta.json").read_text(), MutmutMetadata
+            )
+        },
+        reworded_keys(
+            valid(
+                decode_json(
+                    (RECORDED / f"{name}.diffs.json").read_text(),
+                    Mapping[str, str],
+                )
+            )
+        ),
+    )
+
+
+def recorded_diff(name: str, key: str) -> str:
+    text = (RECORDED / f"{name}.diffs.json").read_text()
+    return required(valid(decode_json(text, Mapping[str, str])), key)
+
+
+def mutmut_run(
+    log: str, texts: Mapping[str, str], diffs: Mapping[str, str] | None = None
+) -> MutmutRun:
     return MutmutRun(
         log,
         FrozenOrderedDict(
             (path, decode_json(text, MutmutMetadata))
             for path, text in texts.items()
+        ),
+        FrozenOrderedSet(
+            key
+            for text in (diffs or {}).values()
+            for key in reworded_keys(
+                valid(decode_json(text, Mapping[str, str]))
+            )
         ),
     )
 
@@ -38,6 +79,78 @@ def filter_mutmut(
     ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     return mutmut_outcome(judge_mutmut(ran, paths, exceptions))
+
+
+def meta(codes: Mapping[str, int | None]) -> str:
+    return json.dumps({"exit_code_by_key": codes})
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "standards_testkit.recorded.x_basename__mutmut_4",
+        "standards_testkit.recorded.x_recording_of__mutmut_10",
+        "standards_testkit.recorded.x_untouched__mutmut_3",
+        "standards_testkit.recorded.x_encoded__mutmut_2",
+    ],
+)
+def test_a_mutant_that_only_changes_string_text_rewords(key: str) -> None:
+    assert reworded(recorded_diff("recorded", key))
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "standards_testkit.recorded.x_recording_of__mutmut_7",
+        "standards_testkit.recorded.x_recording_of__mutmut_9",
+        "standards_testkit.recorded.x_encoded__mutmut_1",
+        "standards_testkit.recorded.x_encoded__mutmut_12",
+    ],
+)
+def test_a_mutant_that_changes_code_does_not_reword(key: str) -> None:
+    assert not reworded(recorded_diff("recorded", key))
+
+
+def test_a_diff_without_changes_does_not_reword() -> None:
+    assert not reworded("")
+
+
+def test_a_diff_cut_inside_a_string_is_read_up_to_the_cut() -> None:
+    diff = '--- a.py\n+++ a.py\n@@ -1,2 +1,2 @@\n-x = "a"\n+x = "b"\n """\n'
+    assert reworded(diff)
+
+
+def test_the_testkit_recording_module_scores_below_the_threshold() -> None:
+    judged = judge_mutmut(
+        recorded_run("recorded", TESTKIT), (TESTKIT,), load(None)
+    )
+    (score,) = judged.scores
+    assert score.tally == Tally(killed=49, survived=13)
+    assert len(score.missed) == 13
+    assert not score.passes()
+    outcome = mutmut_outcome(judged)
+    assert outcome.status == 1
+    first, *_ = lines(outcome)
+    assert first == (
+        f"{TESTKIT}: kill score 79% (49 of 62 counted mutants killed)"
+        " is below 80%"
+    )
+
+
+def test_the_gate_once_rule_scores_above_the_threshold() -> None:
+    ran = recorded_run("gate_once", GATE_ONCE)
+    judged = judge_mutmut(ran, (GATE_ONCE,), load(None))
+    (score,) = judged.scores
+    assert score.tally == Tally(killed=176, survived=7)
+    outcome = mutmut_outcome(judged)
+    assert outcome.status == 0
+    first, *_ = lines(outcome)
+    assert first == (
+        f"{GATE_ONCE}: kill score 96% (176 of 183 counted mutants killed)"
+        " passes"
+    )
+    assert len(outcome.findings) == 7
+    assert passing_modules(judged, (GATE_ONCE,)) == (GATE_ONCE,)
 
 
 @pytest.mark.parametrize(
@@ -50,6 +163,23 @@ def test_an_unfinished_mutant_is_incomplete(status: str) -> None:
 @pytest.mark.parametrize("status", ["survived", "no tests", "timeout"])
 def test_a_finished_mutant_is_complete(status: str) -> None:
     assert not MutmutResult(KEY, status, "app/core.py").incomplete()
+
+
+@pytest.mark.parametrize(
+    ("status", "fate"),
+    [
+        ("killed", "killed"),
+        ("timeout", "killed"),
+        ("caught by type check", "killed"),
+        ("survived", "survived"),
+        ("suspicious", "survived"),
+        ("no tests", "uncovered"),
+        ("not checked", None),
+    ],
+)
+def test_a_mutant_counts_by_its_status(status: str, fate: str | None) -> None:
+    assert MutmutResult(KEY, status, "a.py").fate() == fate
+    assert MutmutResult(KEY, status, "a.py", reworded=True).fate() is None
 
 
 def test_a_mutant_reads_as_its_key_and_status() -> None:
@@ -73,78 +203,93 @@ def test_an_exit_code_names_its_status(code: int | None, status: str) -> None:
 
 
 def test_a_mutant_belongs_to_the_file_its_metadata_names() -> None:
-    metadata = {"lib/app/core.py": {KEY: 0, "app.core.x_g__mutmut_1": 1}}
-    assert mutmut_results(metadata) == (
+    codes = {KEY: 0, "app.core.x_g__mutmut_1": 1}
+    reworded_key = FrozenOrderedSet(("app.core.x_g__mutmut_1",))
+    assert module_results("lib/app/core.py", codes, reworded_key) == (
         MutmutResult(KEY, "survived", "lib/app/core.py"),
+        MutmutResult(
+            "app.core.x_g__mutmut_1", "killed", "lib/app/core.py", reworded=True
+        ),
     )
 
 
 def test_a_dotted_directory_stays_in_the_mutant_name() -> None:
     name = "app.v2.core.x"
-    assert mutant_names("src/app.v2/core.py") == (f"{name}_", f"{name}ǁ")
+    assert mutant_names("src/app.v2/core.py") == (f"{name}_", f"{name}\u01c1")
 
 
-def test_filter_mutmut_drops_excepted_modules() -> None:
-    texts = {
-        "exceptions.toml": entry("src/app/shell.py", "mutation")
-        + entry("app/cli/__init__.py", "mutation")
-    }
-    paths = ("src/app/shell.py", "app/cli/__init__.py", "src/app/core.py")
+def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
+    texts = {"exceptions.toml": entry("src/app/shell.py", "mutation")}
+    paths = ("src/app/shell.py", "src/app/core.py")
     metadata = {
-        f"mutants/{path}.meta": json.dumps({"exit_code_by_key": {key: 0}})
+        f"mutants/{path}.meta": meta({key: 0})
         for path, key in zip(
             paths,
-            (
-                "app.shell.x__mutmut_1",
-                "app.cli.y__mutmut_2",
-                "app.core.z__mutmut_3",
-            ),
+            ("app.shell.x__mutmut_1", "app.core.z__mutmut_3"),
             strict=True,
         )
     }
-    outcome = filter_mutmut(mutmut_run("", metadata), paths, excepted(texts))
-    assert lines(outcome) == ("app.core.z__mutmut_3: survived",)
-    assert outcome.findings == (
-        Reported(
-            "mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"
-        ),
-    )
-
-
-def test_mutmut_results_come_from_the_exit_codes_mutmut_recorded() -> None:
-    path = "src/app/core.py"
-    codes = {
-        "app.core.x_f__mutmut_1": 0,
-        "app.core.x_f__mutmut_2": 1,
-        "app.core.x_f__mutmut_3": 3,
-        "app.core.x_f__mutmut_4": None,
-        "app.core.x_f__mutmut_5": 36,
-        "app.core.x_f__mutmut_6": 99,
-    }
-    metadata = {f"mutants/{path}.meta": json.dumps({"exit_code_by_key": codes})}
-    outcome = filter_mutmut(mutmut_run("", metadata), (path,), load(None))
+    judged = judge_mutmut(mutmut_run("", metadata), paths, excepted(texts))
+    assert passing_modules(judged, paths) == ("src/app/shell.py",)
+    outcome = mutmut_outcome(judged)
     assert lines(outcome) == (
-        "app.core.x_f__mutmut_1: survived",
-        "app.core.x_f__mutmut_4: not checked",
-        "app.core.x_f__mutmut_5: timeout",
-        "app.core.x_f__mutmut_6: suspicious",
+        (
+            "src/app/shell.py: kill score 0% (0 of 1 counted mutants killed)"
+            " is below 80%; a mutation exception excuses it"
+        ),
+        (
+            "src/app/core.py: kill score 0% (0 of 1 counted mutants killed)"
+            " is below 80%"
+        ),
+        "app.shell.x__mutmut_1: survived",
+        "app.core.z__mutmut_3: survived",
     )
+    _, found = outcome.findings
+    assert found == Reported(
+        "mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"
+    )
+
+
+def test_a_reworded_mutant_is_left_out_of_the_score() -> None:
+    path = "src/app/core.py"
+    *killed, reworded = (
+        f"app.core.x_f__mutmut_{number}" for number in range(1, 6)
+    )
+    codes = dict.fromkeys(killed, 1) | {reworded: 0}
+    text = recorded_diff(
+        "recorded", "standards_testkit.recorded.x_untouched__mutmut_3"
+    )
+    diffs = {f"mutants/{path}.diffs": json.dumps({reworded: text})}
+    ran = mutmut_run("", {f"mutants/{path}.meta": meta(codes)}, diffs)
+    judged = judge_mutmut(ran, (path,), load(None))
+    (score,) = judged.scores
+    assert score.tally == Tally(killed=4)
+    assert mutmut_outcome(judged).status == 0
+
+
+def test_an_unchecked_mutant_fails_its_module() -> None:
+    path = "src/app/core.py"
+    codes = {f"app.core.x_f__mutmut_{n}": 1 for n in range(1, 10)} | {KEY: None}
+    metadata = {f"mutants/{path}.meta": meta(codes)}
+    judged = judge_mutmut(mutmut_run("", metadata), (path,), load(None))
+    outcome = mutmut_outcome(judged)
+    assert outcome.status == 1
+    assert outcome.findings == (
+        Reported("mutation", f"{KEY}: not checked", path),
+    )
+    assert passing_modules(judged, (path,)) == ()
 
 
 def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
     path = "pkg/main.py"
-    texts = {
-        f"mutants/{path}.meta": '{"exit_code_by_key": {"pkg.main.x__mutmut_1": 0}}'
-    }
+    texts = {f"mutants/{path}.meta": meta({"pkg.main.x__mutmut_1": 0})}
     outcome = filter_mutmut(mutmut_run("", texts), (path,), load(None))
     assert outcome.findings == (
         Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
     )
 
 
-def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
-    None
-):
+def test_an_exception_is_stale_once_its_module_reaches_the_score() -> None:
     path = "pkg/main.py"
     texts = {
         "exceptions.toml": (
@@ -155,17 +300,20 @@ def test_mutmut_reports_stale_entries_only_for_completed_mutation_files() -> (
     }
     paths = (path, "pkg/skipped.py")
 
-    def mutated(code: int | None) -> Outcome:
-        meta = json.dumps({"exit_code_by_key": {"pkg.main.x__mutmut_1": code}})
-        found = {**texts, f"mutants/{path}.meta": meta}
+    def mutated(codes: Mapping[str, int | None]) -> Outcome:
+        found = {**texts, f"mutants/{path}.meta": meta(codes)}
         return filter_mutmut(mutmut_run("", found), paths, excepted(found))
 
-    assert mutated(0).lines == ()
-    stale = mutated(1)
-    (line,) = stale.lines
+    assert mutated({"pkg.main.x__mutmut_1": 0}).status == 0
+    killed = {f"pkg.main.x__mutmut_{n}": 1 for n in range(1, 5)}
+    stale = mutated(killed | {"pkg.main.x__mutmut_5": 0})
+    *_, line = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
-    assert stale.findings == (Reported("mutation", line, "exceptions.toml"),)
-    assert mutated(None).lines == ()
+    assert stale.findings == (
+        Reported("mutation", "pkg.main.x__mutmut_5: survived", path),
+        Reported("mutation", line, "exceptions.toml"),
+    )
+    assert mutated({"pkg.main.x__mutmut_1": None}).status == 0
 
 
 @pytest.mark.parametrize(
@@ -188,10 +336,9 @@ def test_a_file_mutmut_could_not_parse_reports_no_stale_entry() -> None:
     path = "pkg/main.py"
     texts = {
         "exceptions.toml": entry(path, "mutation"),
-        f"mutants/{path}.meta": json.dumps({
-            "exit_code_by_key": {"pkg.main.x__mutmut_1": 1}
-        }),
+        f"mutants/{path}.meta": meta({"pkg.main.x__mutmut_1": 1}),
     }
     log = f"Unsupported syntax in {path} (match statement)"
     outcome = filter_mutmut(mutmut_run(log, texts), (path,), excepted(texts))
-    assert outcome.lines == ()
+    assert outcome.status == 0
+    assert all("exceptions.toml" not in line for line in outcome.lines)

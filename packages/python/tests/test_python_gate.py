@@ -21,6 +21,7 @@ lazy from checks.plan.declaration import Unit
 from standards_python.gates.python import (
     HOME,
     LANGUAGE,
+    MUTMUT_DIFFS,
     NO_FORK,
     NO_LOCK,
     NO_UV,
@@ -699,11 +700,17 @@ def test_mutation_reports_the_mutants_that_survived(
     assert uv_calls(tools) == (
         "run --frozen -q python -c import os; os.fork",
         "run --frozen -q mutmut run app.core.x_* app.core.x\u01c1*",
+        f"run --frozen -q python -c {MUTMUT_DIFFS} src/app/core.py",
     )
     assert "mutmut ran" in log(given, "mutation")
     assert "app.core.x_f__mutmut_1: survived" in log(given, "mutation")
+    assert "src/app/core.py: kill score 50%" in log(given, "mutation")
     monkeypatch.setenv("META", json.dumps({"exit_code_by_key": {}}))
-    assert ran(given, "mutation") == Verdict("passed")
+    assert ran(given, "mutation") == Verdict(
+        "passed",
+        passed=FrozenList(("src/app/core.py",)),
+        owned=FrozenOrderedDict({"src/app/core.py": FrozenList()}),
+    )
 
 
 def meta(codes: Mapping[str, int | None]) -> str:
@@ -745,11 +752,46 @@ def test_mutation_credits_each_module_without_its_own_survivor(
     assert verdict.owned == FrozenOrderedDict({
         core: FrozenList((survivor, unchecked)),
         other: FrozenList((stale,)),
+        clean: FrozenList(),
+        shell: FrozenList(),
     })
     assert credited(verdict, clean) == Verdict("passed")
     assert credited(verdict, shell) == Verdict("passed")
     assert credited(verdict, core).findings == (survivor, unchecked)
     assert credited(verdict, other).findings == (stale,)
+
+
+REWORDED = """\
+--- src/app/core.py
++++ src/app/core.py
+@@ -1,2 +1,2 @@
+ def f():
+-    return "a"
++    return "XXaXX"
+"""
+
+
+def test_mutation_leaves_reworded_mutants_out_of_the_score(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core = "src/app/core.py"
+    key = "app.core.x_f__mutmut_1"
+    write(
+        tools,
+        {
+            "uv.lock": "",
+            core: "",
+            f"mocked/{core}.meta": meta({key: 0}),
+            f"mocked/{core}.diffs": json.dumps({key: REWORDED}),
+        },
+    )
+    monkeypatch.setenv("MUTANTS", str(tools / "mocked"))
+    given = context(tools)
+    verdict = ran(given, "mutation")
+    assert verdict.status == "passed"
+    assert "kill score 100% (0 of 0 counted mutants killed)" in log(
+        given, "mutation"
+    )
 
 
 LAYERS = """\
@@ -787,7 +829,7 @@ def test_mutation_leaves_the_shell_unmutated(
             "src/app/core/model.py",
         ),
     )
-    _, run = uv_calls(tools)
+    _, run, _ = uv_calls(tools)
     assert run.startswith("run --frozen -q python -c import sys; ")
     shell_last = (
         "src/app/__main__.py src/app/shell/[[]io].py -- app.__main__.x_*"
