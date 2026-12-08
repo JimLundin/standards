@@ -6,8 +6,11 @@ from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
 
 from standards_typescript.gates.typescript import STANDARD_POLICY
-from standards_typescript.rules.policy import is_suppression, suppressions
-from standards_typescript.rules.policy import parse
+from standards_typescript.rules.policy import (
+    is_suppression,
+    parse,
+    suppressions,
+)
 
 
 def silences(marker: str, tool: str) -> str:

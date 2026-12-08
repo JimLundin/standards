@@ -1,8 +1,7 @@
 import pytest
 from ordered.types import FrozenList
 
-from standards_typescript.rules.policy import record_lines
-from standards_typescript.rules.policy import parse
+from standards_typescript.rules.policy import parse, record_lines
 
 
 @pytest.mark.parametrize(

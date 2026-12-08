@@ -8,8 +8,7 @@ from standards_testkit.helpers import load
 
 from standards_typescript.gates.typescript import STANDARD_POLICY
 from standards_typescript.rules.drift import TYPESCRIPT
-from standards_typescript.rules.policy import suppressions
-from standards_typescript.rules.policy import parse
+from standards_typescript.rules.policy import parse, suppressions
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
