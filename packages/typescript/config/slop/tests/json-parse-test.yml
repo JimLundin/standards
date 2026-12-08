@@ -1,0 +1,15 @@
+id: json-parse
+valid:
+  - "import { Schema } from \"effect\";\nconst Payload = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));\nexport const decode = (text: string) => Schema.decodeUnknownSync(Payload)(text);"
+  - "export const render = (value: unknown): string => JSON.stringify(value);"
+  - "const { stringify } = JSON;"
+  - "export const parsed = (yaml: { parse(): string }) => yaml.parse();"
+invalid:
+  - "export const parsed = (text: string): unknown => JSON.parse(text);"
+  - 'export const parse = JSON["parse"];'
+  - 'globalThis.JSON.parse("{}");'
+  - 'window.JSON.parse("{}");'
+  - 'globalThis?.JSON?.parse("{}");'
+  - '(JSON!).parse("{}");'
+  - "const { parse } = JSON;"
+  - "const { parse: decode, stringify } = globalThis.JSON;"

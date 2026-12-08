@@ -1,0 +1,73 @@
+id: response-json
+language: typescript
+severity: error
+message: "`.json()` on a request or response returns `any`, so nothing checks the payload's shape"
+note: read the body with `.text()` and decode it with `Schema.fromJsonString` and a declared payload schema
+utils:
+  body-type:
+    any:
+      - kind: type_identifier
+        regex: "^(Response|Request)$"
+      - kind: nested_type_identifier
+        regex: "^globalThis[.](Response|Request)$"
+  fetched:
+    kind: await_expression
+    has:
+      kind: call_expression
+      has:
+        field: function
+        regex: "^((globalThis|window|self)[.])?fetch$"
+  body:
+    any:
+      - matches: fetched
+      - kind: parenthesized_expression
+        has: { matches: body }
+      - kind: new_expression
+        has: { field: constructor, regex: "^(Response|Request)$" }
+      - kind: call_expression
+        has: { field: function, regex: "^Response[.](error|json|redirect)$" }
+      - kind: call_expression
+        has:
+          field: function
+          kind: member_expression
+          all:
+            - has: { field: property, regex: "^clone$" }
+            - has: { field: object, matches: body }
+      - kind: as_expression
+        has: { matches: body-type }
+      - kind: identifier
+        pattern: $BODY
+        any:
+          - inside:
+              kind: program
+              stopBy: end
+              has:
+                stopBy: end
+                kind: variable_declarator
+                all:
+                  - has: { field: name, pattern: $BODY }
+                  - has: { field: value, matches: fetched }
+          - inside:
+              stopBy: end
+              has:
+                field: parameters
+                has:
+                  any:
+                    - kind: required_parameter
+                    - kind: optional_parameter
+                  all:
+                    - has: { field: pattern, pattern: $BODY }
+                    - has: { field: type, has: { matches: body-type } }
+rule:
+  kind: call_expression
+  has:
+    field: function
+    any:
+      - kind: member_expression
+        all:
+          - has: { field: property, regex: "^json$" }
+          - has: { field: object, matches: body }
+      - kind: subscript_expression
+        all:
+          - has: { field: index, regex: '^[''"]json[''"]$' }
+          - has: { field: object, matches: body }

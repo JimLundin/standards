@@ -41,11 +41,6 @@ toolchains = ["node"]
 
 [[part]]
 language = "typescript"
-path = "packages/typescript/config/oxlint-plugins"
-toolchains = ["node"]
-
-[[part]]
-language = "typescript"
 path = "packages/typescript/config/measure"
 toolchains = ["node"]
 
