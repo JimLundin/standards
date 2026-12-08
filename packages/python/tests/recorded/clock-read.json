@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "ast-grep-0.jsonl": {
+      "status": 0,
+      "text": ""
+    },
+    "ast-grep-1.jsonl": {
+      "status": 1,
+      "text": "{\"text\":\"datetime.now()\",\"range\":{\"byteOffset\":{\"start\":66,\"end\":80},\"start\":{\"line\":5,\"column\":11},\"end\":{\"line\":5,\"column\":25}},\"file\":\"src/tally/core.py\",\"lines\":\"    return datetime.now().isoformat()\",\"charCount\":{\"leading\":11,\"trailing\":12},\"language\":\"Python\",\"metaVariables\":{\"single\":{},\"multi\":{\"secondary\":[{\"text\":\"datetime.now\",\"range\":{\"byteOffset\":{\"start\":66,\"end\":78},\"start\":{\"line\":5,\"column\":11},\"end\":{\"line\":5,\"column\":23}}}]},\"transformed\":{}},\"ruleId\":\"clock-read\",\"severity\":\"error\",\"note\":\"read the time in the shell and pass it into the core\",\"message\":\"the core reads the clock, so the same inputs can give another result\",\"labels\":[{\"text\":\"datetime.now()\",\"range\":{\"byteOffset\":{\"start\":66,\"end\":80},\"start\":{\"line\":5,\"column\":11},\"end\":{\"line\":5,\"column\":25}},\"style\":\"primary\"},{\"text\":\"datetime.now\",\"range\":{\"byteOffset\":{\"start\":66,\"end\":78},\"start\":{\"line\":5,\"column\":11},\"end\":{\"line\":5,\"column\":23}},\"style\":\"secondary\"}]}\n"
+    }
+  },
+  "tools": {
+    "AST_GREP": "0.42.1"
+  }
+}

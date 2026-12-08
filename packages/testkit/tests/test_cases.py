@@ -1,14 +1,13 @@
 import re
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
 from checks.base.catalog import CORE, Family, Rule, catalog
-from checks.base.values import Finding
-from checks.plan.results import UnitResult
-from checks.runtime.git import listed
+from checks.base.values import Finding, Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_testkit.cases import lay, ran
+from standards_testkit.cases import example_files, laid, ran
 from standards_testkit.catalogued import (
     Case,
     Found,
@@ -18,7 +17,7 @@ from standards_testkit.catalogued import (
     own,
     uncovered,
 )
-from standards_testkit.helpers import Gated
+from standards_testkit.recorded import overlaid
 from standards_testkit.worktrees import repository, tracked, write
 
 SHELL = Rule("shell", "Shell functions stay simple.")
@@ -29,23 +28,6 @@ FAILING = Case(
     "shell", "shell", findings=FrozenList((Found("shell", "a.py", 1),))
 )
 PASSING = Case("shell", "shell")
-CALLS = "calls"
-
-
-def result(unit: str, status: str, *findings: Finding) -> UnitResult:
-    return UnitResult(
-        "python",
-        "check",
-        unit,
-        ".",
-        None,
-        "failed" if status == "failed" else "passed",
-        None,
-        None,
-        None,
-        None,
-        FrozenList(findings),
-    )
 
 
 def test_a_case_with_findings_is_named_failing_and_expects_them() -> None:
@@ -117,78 +99,80 @@ def example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return work
 
 
-def test_laying_a_case_tracks_the_examples_files_under_the_cases(
-    example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_laying_a_case_puts_its_files_over_the_examples_tracked_files(
+    example: Path,
 ) -> None:
-    project = repository(tmp_path / "laid", monkeypatch)
     case = Case(
         "shell",
         "shell",
         FrozenOrderedDict({"src/a.py": "A = 3\n", "src/b.py": "C = 4\n"}),
     )
 
-    lay(example, case, project)
+    assert laid(example, case) == {
+        "pyproject.toml": "[project]\n",
+        "src/a.py": "A = 3\n",
+        "src/b.py": "C = 4\n",
+    }
 
-    assert listed(str(project)) == ("pyproject.toml", "src/a.py", "src/b.py")
-    assert (project / "pyproject.toml").read_text() == "[project]\n"
-    assert (project / "src/a.py").read_text() == "A = 3\n"
-    assert (project / "src/b.py").read_text() == "C = 4\n"
 
-
-def test_running_a_case_gates_its_unit_at_commit_and_keeps_its_findings(
-    example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_an_example_in_a_folder_of_its_repository_lists_its_own_files(
+    example: Path,
 ) -> None:
-    project = repository(tmp_path / "laid", monkeypatch)
-    calls = tmp_path / CALLS
+    write(example, {"inner/tool.py": "C = 3\n", "inner/sub/b.py": "D = 4\n"})
+    tracked(example)
 
-    def gate(folder: Path, tier: str, flag: str) -> Gated:
-        write(tmp_path, {CALLS: f"{folder} {tier} {flag}"})
-        return Gated(
-            1,
-            FrozenList((
-                result("lint", "failed", Finding("F401", "unused", "a.py", 2)),
-                result(
-                    "shell",
-                    "failed",
-                    Finding("shell", "too many decisions", "src/a.py", 1),
-                    Finding("shell", "too large a share"),
-                ),
+    assert example_files(example / "inner") == {
+        "tool.py": "C = 3\n",
+        "sub/b.py": "D = 4\n",
+    }
+
+
+def test_a_folder_outside_a_repository_has_no_example_files(
+    tmp_path: Path,
+) -> None:
+    assert example_files(tmp_path) == {}
+
+
+def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
+    project = FrozenOrderedDict({"src/a.py": "A = 1\n"})
+    seen: list[tuple[Case, Mapping[str, str]]] = []
+
+    def judge(case: Case, given: Mapping[str, str]) -> Outcome:
+        seen.append((case, given))
+        return Outcome(
+            status=1,
+            findings=FrozenList((
+                Finding("shell", "too many decisions", "src/a.py", 1),
+                Finding("shell", "too large a share"),
             )),
-            "",
         )
 
-    found = ran(FAILING, example, project, gate)
+    found = ran(FAILING, project, judge)
 
-    assert calls.read_text() == f"{project} commit --checks=shell"
-    assert listed(str(project)) == ("pyproject.toml", "src/a.py")
+    assert seen == [(FAILING, project)]
     assert found == Ran(
         FrozenList(("failed",)),
         FrozenList((Found("shell", "src/a.py", 1), Found("shell"))),
     )
 
 
-def test_a_case_gates_its_unit_at_the_tier_it_names(
-    example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = repository(tmp_path / "laid", monkeypatch)
-    calls = tmp_path / CALLS
+def test_a_case_whose_judge_passes_has_passed() -> None:
+    found = ran(PASSING, FrozenOrderedDict(), lambda _case, _given: Outcome())
 
-    def gate(_folder: Path, tier: str, _flag: str) -> Gated:
-        write(tmp_path, {CALLS: tier})
-        return Gated(0, FrozenList((result("shell", "passed"),)), "")
-
-    found = ran(Case("shell", "shell", tier="release"), example, project, gate)
-
-    assert calls.read_text() == "release"
     assert found == Ran(FrozenList(("passed",)))
 
 
-def test_a_unit_that_did_not_run_has_no_status(
-    example: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = repository(tmp_path / "laid", monkeypatch)
+def test_a_case_removes_its_removed_files_from_the_baseline() -> None:
+    case = Case(
+        "shell",
+        "shell",
+        FrozenOrderedDict({"b.py": "B = 2\n"}),
+        removed=FrozenList(("a.py",)),
+    )
 
-    def gate(_folder: Path, _tier: str, _flag: str) -> Gated:
-        return Gated(0, FrozenList((result("lint", "passed"),)), "")
+    baseline = {"a.py": "A = 1\n", "c.py": "C = 3\n"}
 
-    assert ran(PASSING, example, project, gate) == Ran(FrozenList())
+    assert overlaid(baseline, case.files, case.removed) == {
+        "c.py": "C = 3\n",
+        "b.py": "B = 2\n",
+    }

@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "ast-grep-0.jsonl": {
+      "status": 1,
+      "text": "{\"text\":\"load\",\"range\":{\"byteOffset\":{\"start\":9,\"end\":13},\"start\":{\"line\":0,\"column\":9},\"end\":{\"line\":0,\"column\":13}},\"file\":\"packages/core/src/state.ts\",\"lines\":\"import { load } from \\\"js-yaml\\\";\",\"charCount\":{\"leading\":9,\"trailing\":18},\"language\":\"TypeScript\",\"metaVariables\":{\"single\":{},\"multi\":{\"secondary\":[{\"text\":\"\\\"js-yaml\\\"\",\"range\":{\"byteOffset\":{\"start\":21,\"end\":30},\"start\":{\"line\":0,\"column\":21},\"end\":{\"line\":0,\"column\":30}}},{\"text\":\"import { load } from \\\"js-yaml\\\";\",\"range\":{\"byteOffset\":{\"start\":0,\"end\":31},\"start\":{\"line\":0,\"column\":0},\"end\":{\"line\":0,\"column\":31}}},{\"text\":\"load\",\"range\":{\"byteOffset\":{\"start\":9,\"end\":13},\"start\":{\"line\":0,\"column\":9},\"end\":{\"line\":0,\"column\":13}}}]},\"transformed\":{}},\"ruleId\":\"untyped-parser\",\"severity\":\"error\",\"note\":\"decode the parser's output with a declared schema at the boundary, such as `Schema.decodeUnknown`\",\"message\":\"this parser returns its payload untyped, so nothing checks its shape\",\"labels\":[{\"text\":\"load\",\"range\":{\"byteOffset\":{\"start\":9,\"end\":13},\"start\":{\"line\":0,\"column\":9},\"end\":{\"line\":0,\"column\":13}},\"style\":\"primary\"},{\"text\":\"\\\"js-yaml\\\"\",\"range\":{\"byteOffset\":{\"start\":21,\"end\":30},\"start\":{\"line\":0,\"column\":21},\"end\":{\"line\":0,\"column\":30}},\"style\":\"secondary\"},{\"text\":\"import { load } from \\\"js-yaml\\\";\",\"range\":{\"byteOffset\":{\"start\":0,\"end\":31},\"start\":{\"line\":0,\"column\":0},\"end\":{\"line\":0,\"column\":31}},\"style\":\"secondary\"},{\"text\":\"load\",\"range\":{\"byteOffset\":{\"start\":9,\"end\":13},\"start\":{\"line\":0,\"column\":9},\"end\":{\"line\":0,\"column\":13}},\"style\":\"secondary\"}]}\n"
+    },
+    "ast-grep-1.jsonl": {
+      "status": 0,
+      "text": ""
+    }
+  },
+  "tools": {
+    "AST_GREP": "0.42.1"
+  }
+}

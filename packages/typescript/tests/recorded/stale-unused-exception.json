@@ -1,0 +1,23 @@
+{
+  "outputs": {
+    "knip-audit.json": {
+      "status": 0,
+      "text": "{\"issues\":[]}\n"
+    },
+    "knip-tests-audit.json": {
+      "status": 0,
+      "text": "{\"issues\":[]}\n"
+    },
+    "knip-tests.hints.json": {
+      "status": 0,
+      "text": "[{\"identifier\":\"packages/core/src/index.ts\",\"type\":\"ignore\"}]\n"
+    },
+    "knip-tests.json": {
+      "status": 0,
+      "text": "{\"issues\":[]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

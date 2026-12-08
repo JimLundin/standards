@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "knip-tests.hints.json": {
+      "status": 1,
+      "text": "[]\n"
+    },
+    "knip-tests.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"packages/ui/package.json\",\"binaries\":[],\"catalog\":[],\"catalogReferences\":[],\"dependencies\":[],\"devDependencies\":[{\"name\":\"left-pad\",\"line\":16,\"col\":6,\"pos\":351}],\"duplicates\":[],\"enumMembers\":[],\"exports\":[],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"subpaths\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

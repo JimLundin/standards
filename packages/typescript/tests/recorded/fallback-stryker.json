@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "knip-tests.hints.json": {
+      "status": 0,
+      "text": "[]\n"
+    },
+    "knip-tests.json": {
+      "status": 0,
+      "text": "{\"issues\":[]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

@@ -268,14 +268,22 @@ def worktree(directory: str) -> Snapshot | None:
         return None
 
 
+def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, first.decode(errors="replace"))
+        for path, data in blobs
+        if data.startswith(SHEBANG)
+        for first in data.splitlines()[:1]
+    )
+
+
 def shebangs(root: str, among: Iterable[Entry]) -> FrozenOrderedDict[str, str]:
     repo = pygit2.Repository(root)
-    return FrozenOrderedDict(
-        (listed.path, first.decode(errors="replace"))
+    return headed(
+        (listed.path, blob.data)
         for listed in among
         for blob in (repo.get(listed.blob),)
-        if isinstance(blob, pygit2.Blob) and blob.data.startswith(SHEBANG)
-        for first in blob.data.splitlines()[:1]
+        if isinstance(blob, pygit2.Blob)
     )
 
 

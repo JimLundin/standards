@@ -1,0 +1,24 @@
+{
+  "outputs": {
+    "measure.jsonl": {
+      "status": 0,
+      "text": "{\"decisions\":0,\"function\":\"Greeting\",\"layer\":\"core\",\"line\":3,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"GreetingJson\",\"layer\":\"core\",\"line\":7,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"greet\",\"layer\":\"core\",\"line\":9,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"entry\":\"runMain\",\"layer\":\"shell\",\"line\":5,\"path\":\"packages/shell/main.ts\",\"root\":\"packages/shell\",\"start\":156}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"shell\",\"line\":4,\"path\":\"packages/shell/src/greeting.ts\",\"root\":\"packages/shell\"}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/greeting.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":1,\"function\":\"(module)\",\"layer\":\"ui\",\"line\":1,\"path\":\"packages/ui/src/main.tsx\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"size\",\"layer\":\"ui\",\"line\":11,\"path\":\"packages/ui/src/main.tsx\",\"root\":\"packages/ui\"}\n{\"entry\":\"createRoot\",\"layer\":\"ui\",\"line\":5,\"path\":\"packages/ui/src/main.tsx\",\"provider\":true,\"root\":\"packages/ui\",\"start\":144}\n{\"decisions\":1,\"function\":\"body\",\"layer\":\"ui\",\"line\":1,\"path\":\"packages/ui/src/other.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"runtime\",\"layer\":\"ui\",\"line\":4,\"path\":\"packages/ui/src/runtime.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"Welcome\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/welcome.tsx\",\"root\":\"packages/ui\"}\n"
+    },
+    "oxlint-imports.json": {
+      "status": 1,
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of 'document'. a browser global in a component: reach it in an atom over @effect/platform-browser\",\"code\": \"eslint(no-restricted-globals)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-globals.html\",\"help\": \"Use a local variable or function parameter instead of the restricted global.\",\"filename\": \"packages/ui/src/other.ts\",\"labels\": [{\"span\": {\"offset\": 20,\"length\": 8,\"line\": 1,\"column\": 21}}]},\n{\"message\": \"'globalThis.document' is restricted from being used.\",\"code\": \"eslint(no-restricted-properties)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-properties.html\",\"help\": \"a browser global in a component: reach it in an atom over @effect/platform-browser\",\"filename\": \"packages/ui/src/other.ts\",\"labels\": [{\"span\": {\"offset\": 37,\"length\": 19,\"line\": 1,\"column\": 38}}]},\n{\"message\": \"'globalThis.localStorage' is restricted from being used.\",\"code\": \"eslint(no-restricted-properties)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-properties.html\",\"help\": \"a browser global in a component: reach it in an atom over @effect/platform-browser\",\"filename\": \"packages/ui/src/main.tsx\",\"labels\": [{\"span\": {\"offset\": 298,\"length\": 23,\"line\": 11,\"column\": 21}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.054512915\n            }\n            "
+    },
+    "oxlint.json": {
+      "status": 1,
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of 'Date'. nondeterministic: pass the value in from the boundary\",\"code\": \"eslint(no-restricted-globals)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-globals.html\",\"help\": \"Use a local variable or function parameter instead of the restricted global.\",\"filename\": \"packages/ui/src/main.tsx\",\"labels\": [{\"span\": {\"offset\": 155,\"length\": 4,\"line\": 5,\"column\": 12}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.697238643\n            }\n            "
+    }
+  },
+  "tools": {
+    "CLOUDFLARE_OXLINT_CONFIG": "0.2.0",
+    "EFFECT_TSGO": "0.73.4",
+    "OXLINT": "1.95.0",
+    "OXLINT_TSGOLINT": "7.0.2008",
+    "TS_MEASURE": "0.4.12",
+    "TYPESCRIPT": "7.0.2"
+  }
+}

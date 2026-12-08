@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "knip.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"packages/ui/src/Dead.vue\",\"binaries\":[],\"dependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[],\"files\":[{\"name\":\"packages/ui/src/Dead.vue\"}],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]},{\"file\":\"packages/ui/package.json\",\"binaries\":[],\"dependencies\":[{\"name\":\"vue\",\"line\":12,\"col\":6,\"pos\":267}],\"duplicates\":[],\"enumMembers\":[],\"exports\":[],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}
