@@ -1,4 +1,4 @@
-from checks.base.keyed import keyed
+from standards_python.rules.keyed import keyed
 
 RECORD = """\
 import typing

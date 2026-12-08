@@ -1,42 +1,16 @@
-import json
 from dataclasses import dataclass, replace
-from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_rust.gates.rust import (
-    ProjectFiles,
-    package_inputs,
-    read_metadata,
-    workspace_files,
-)
-from standards_rust.rules.cargo import workspace
-from standards_testkit.helpers import (
-    exception_document,
-    load,
-    load_suites,
-    tsconfig,
-)
-from standards_typescript.gates.typescript import (
-    source_candidate,
-    workspace_format,
-)
+from standards_testkit.helpers import exception_document, load_suites
 
 from checks.base.git_index import Entry, File, Snapshot, parse_record
-from checks.base.values import required
-from checks.plan import suites, units
-from checks.plan.declaration import Command, Sources, Unit
+from checks.plan import units
+from checks.plan.declaration import Command, Unit
 from checks.plan.keys import Facts, keys
-from checks.plan.units import (
-    Context,
-    digest,
-    fingerprint,
-    key,
-    pins_of,
-    project_inputs,
-)
-from tests.texts import manifests
+from checks.plan.suites import Trigger
+from checks.plan.units import Context, digest, key, pins_of
 lazy from checks.base.sides import Language, Side
 lazy from checks.plan import declaration
 lazy from checks.plan.results import Tier
@@ -98,47 +72,7 @@ paths = ["tools/e2e.sh", "fixtures/**"]
 [[suite.when]]
 tier = "release"
 """
-PACKAGE_UNITS = FrozenList(
-    f"{check} {name}"
-    for check in ("lint", "test")
-    for name in ("proto", "client", "home", "app")
-)
 TRUE = Command(FrozenList(("true",)))
-SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
-TSCONFIG = (
-    '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
-    '"module":"esnext","libReplacement":false}}'
-)
-
-
-def member(
-    name: str, *dependencies: str, source: str = ""
-) -> Mapping[str, object]:
-    return {
-        "name": name,
-        "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
-        "targets": [{"src_path": f"{ROOT}/{source}", "kind": ["bin"]}]
-        if source
-        else [],
-        "dependencies": [
-            {"name": "serde", "path": None},
-            *(
-                {"name": dependency, "path": f"{ROOT}/crates/{dependency}"}
-                for dependency in dependencies
-            ),
-        ],
-    }
-
-
-METADATA = json.dumps({
-    "workspace_root": ROOT,
-    "packages": [
-        member("proto"),
-        member("client", "proto"),
-        member("home"),
-        member("app", "client", source="web/rust-target.inc"),
-    ],
-})
 
 
 def snapshot(files: Mapping[str, str]) -> Snapshot:
@@ -149,17 +83,6 @@ def snapshot(files: Mapping[str, str]) -> Snapshot:
         for path, blob in files.items()
     )
     return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
-
-
-def files_of(files: Mapping[str, str]) -> FrozenList[File]:
-    return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
-        for entry in snapshot(files).worktree
-    )
-
-
-def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
-    return project_inputs(found.rust_inputs, None, found.shared)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,23 +96,14 @@ class Given:
     config: str = ""
     pins: str = PINS
     suites: str = SUITES
-    metadata: str = METADATA
 
 
 def labelled(
     files: Mapping[str, str], declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
     pins = pins_of(given.pins)
-    metadata = read_metadata(given.metadata)
-    packages = workspace(metadata)
     loaded = load_suites(
-        given.suites,
-        given.language,
-        FrozenList(package.name for package in packages),
-        FrozenList(pins),
-    )
-    found = workspace_files(
-        files_of(files), metadata, packages, loaded, load(given.exceptions)
+        given.suites, given.language, FrozenList(), FrozenList(pins)
     )
     facts = Facts(
         given.language,
@@ -197,7 +111,7 @@ def labelled(
         given.standards,
         given.toolchain,
         given.generated,
-        FrozenOrderedDict(found.packages),
+        FrozenOrderedDict(),
         exception_document(given.exceptions),
     )
     context = declaration.Context(
@@ -211,275 +125,12 @@ def labelled(
     )
 
 
-def rust_units(
-    files: Mapping[str, str], given: Given, projects: Sequence[str]
-) -> FrozenList[Unit]:
-    metadata = read_metadata(given.metadata)
-    packages = workspace(metadata)
-    found = workspace_files(
-        files_of(files),
-        metadata,
-        packages,
-        load_suites(
-            given.suites,
-            "rust",
-            FrozenList(package.name for package in packages),
-            FrozenList(pins_of(given.pins)),
-        ),
-        load(None),
-    )
-    return FrozenList((
-        *(
-            Unit(
-                check,
-                "commit",
-                "project",
-                TRUE,
-                inputs=partial(scoped, found)
-                if check in SUITE_SCOPED
-                else None,
-            )
-            for check in projects
-        ),
-        Unit("lint", "commit", "packages", TRUE, tools=FrozenList(("LINT",))),
-        Unit(
-            "test", "commit", "packages", TRUE, tools=FrozenList(("NEXTEST",))
-        ),
-    ))
-
-
-def keyed(
-    files: Mapping[str, str] = FILES,
-    *,
-    given: Given | None = None,
-    projects: Sequence[str] = ("exceptions", "format"),
-    lint: str = "clippy 0.1.95",
-) -> FrozenOrderedDict[str, str]:
-    chosen = given or Given()
-    tools = f"LINT={lint}\nNEXTEST=cargo-nextest 0.9.100\n"
-    pinned = replace(chosen, pins=f"{chosen.pins}{tools}")
-    return labelled(files, rust_units(files, pinned, projects), pinned)
-
-
-def edited(*paths: str) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (path, "f" if path in paths else blob) for path, blob in FILES.items()
-    )
-
-
 def changed_keys(
     before: Mapping[str, str], after: Mapping[str, str]
 ) -> FrozenList[str]:
     return FrozenList(
         unit for unit in before if before.get(unit) != after.get(unit)
     )
-
-
-def rerun(*paths: str, tier: Tier = "commit") -> FrozenList[str]:
-    given = Given(tier=tier)
-    return changed_keys(keyed(given=given), keyed(edited(*paths), given=given))
-
-
-PROJECT_UNITS = ("exceptions .", "format .")
-
-
-def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
-    assert tuple(keyed()) == (
-        "exceptions .",
-        "format .",
-        *PACKAGE_UNITS,
-        "suite scrub",
-        "suite wasm",
-    )
-
-
-def test_a_tier_runs_the_suites_its_triggers_name() -> None:
-    names = FrozenList(("proto", "client", "home", "app"))
-    pins = pins_of(PINS)
-    loaded = load_suites(SUITES, "rust", names, FrozenList(pins))
-    assert not loaded.problems
-    assert FrozenList(
-        (suite.name, "\t".join(suites.argv(suite, pins)))
-        for suite in loaded.entries
-        if suites.active(suite, "step")
-    ) == (
-        ("scrub", "tools/scrub.py\t--check"),
-        ("wasm", "tools/wasm.sh"),
-        ("browser", "tools/e2e.sh"),
-    )
-    assert (
-        tuple(package.name for package in workspace(read_metadata(METADATA)))
-        == names
-    )
-
-
-def test_unchanged_inputs_give_the_same_distinct_keys() -> None:
-    keys = keyed()
-    assert keyed() == keys
-    assert len(FrozenOrderedSet(keys.values())) == len(keys)
-    assert all(len(key) == 40 for key in keys.values())
-    assert all(
-        character in "0123456789abcdef"
-        for character in keys.get("lint app", "")
-    )
-
-
-def test_changing_a_crate_reruns_it_and_its_dependents() -> None:
-    assert rerun("crates/client/src/lib.rs") == (
-        "exceptions .",
-        "format .",
-        "lint client",
-        "lint app",
-        "test client",
-        "test app",
-        "suite wasm",
-    )
-    assert rerun("crates/client/README.md") == rerun("crates/client/src/lib.rs")
-
-
-def test_changing_a_leaf_crate_reruns_only_it() -> None:
-    assert rerun("crates/home/src/lib.rs") == (
-        "exceptions .",
-        "format .",
-        "lint home",
-        "test home",
-    )
-
-
-def test_docs_outside_packages_rerun_only_project_units() -> None:
-    assert rerun("README.md", "docs/design.md") == ("exceptions .", "format .")
-
-
-def test_files_outside_every_package_rerun_every_package() -> None:
-    assert rerun("rust-toolchain.toml") == (
-        *PROJECT_UNITS,
-        *PACKAGE_UNITS,
-        "suite wasm",
-    )
-    assert rerun("Cargo.toml") == rerun("rust-toolchain.toml")
-    assert rerun("Cargo.lock") == rerun("rust-toolchain.toml")
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "web/package.json",
-        "web/tsconfig.json",
-        "web/src/app.ts",
-        "web/public/icon.png",
-    ],
-)
-def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
-    path: str,
-) -> None:
-    projects = ("exceptions", "format", "shell-share")
-    given = Given(tier="step")
-    before = keyed(
-        {**FILES, "CLAUDE.md": "doc"}, given=given, projects=projects
-    )
-    after = keyed(
-        {**edited(path), "CLAUDE.md": "doc"}, given=given, projects=projects
-    )
-    assert changed_keys(before, after) == ("exceptions .", "suite browser")
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "crates/app/web/data.json",
-        "fixtures/replay.json",
-        "web/src/interop.rs",
-        "web/rustfmt.toml",
-        "web/Cargo.toml",
-        "web/rust-target.inc",
-    ],
-)
-def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
-    projects = ("format", "shell-share")
-    before = keyed(projects=projects)
-    after = keyed({**FILES, path: "changed"}, projects=projects)
-    assert FrozenOrderedSet(("format .", "shell-share .")) <= FrozenOrderedSet(
-        changed_keys(before, after)
-    )
-
-
-def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
-    None
-):
-    projects = ("format", "shell-share")
-    given = Given(metadata="{}")
-    before = keyed(given=given, projects=projects)
-    after = keyed(edited("web/src/app.ts"), given=given, projects=projects)
-    assert changed_keys(before, after) == ("format .", "shell-share .")
-
-
-def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
-    None
-):
-    assert rerun("crates/app/web/data.json", tier="step") == (
-        *PROJECT_UNITS,
-        "lint app",
-        "test app",
-        "suite browser",
-    )
-
-
-def test_a_shared_fixture_remains_a_rust_input_even_when_a_suite_reads_it() -> (
-    None
-):
-    assert rerun("fixtures/replay.json", tier="step") == (
-        *PROJECT_UNITS,
-        *PACKAGE_UNITS,
-        "suite wasm",
-        "suite browser",
-    )
-
-
-def test_a_fixture_in_a_crate_reruns_only_that_crate() -> None:
-    assert rerun("crates/home/src/flow/test-flow.toml") == (
-        *PROJECT_UNITS,
-        "lint home",
-        "test home",
-    )
-
-
-def test_a_fixture_in_a_dependency_reruns_its_dependents_which_may_read_it() -> (
-    None
-):
-    assert rerun("crates/client/tests/data.json") == rerun(
-        "crates/client/src/lib.rs"
-    )
-
-
-def test_a_suite_with_paths_reads_only_those_paths() -> None:
-    assert "suite scrub" in rerun("tools/scrub.py")
-    assert "suite scrub" not in rerun("Cargo.lock")
-
-
-def test_a_manifest_reruns_its_crate_and_its_dependents() -> None:
-    assert rerun("crates/client/Cargo.toml") == rerun(
-        "crates/client/src/lib.rs"
-    )
-
-
-def test_a_suite_follows_its_triggers_at_the_tier() -> None:
-    assert "suite browser" in rerun("crates/app/src/main.rs", tier="step")
-    assert "suite browser" not in rerun("crates/home/src/lib.rs", tier="step")
-    assert "suite browser" in rerun("crates/home/src/lib.rs", tier="release")
-    assert "suite browser" in rerun("README.md", tier="release")
-
-
-def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
-    keys = keyed()
-    newer = keyed(given=Given(toolchain="cargo 1.96.0-nightly"))
-    assert changed_keys(keys, newer) == tuple(keys)
-    changed = keyed(given=Given(standards="other"))
-    assert changed_keys(keys, changed) == tuple(keys)
-
-
-def test_a_key_does_not_depend_on_the_tier() -> None:
-    commit, step = keyed(), keyed(given=Given(tier="step"))
-    assert all(step.get(unit) == key for unit, key in commit.items())
 
 
 def test_suite_problems_are_reported() -> None:
@@ -494,52 +145,8 @@ def test_a_project_without_packages_has_only_project_units() -> None:
         Unit("lint", "commit", "project", TRUE),
         Unit("test", "commit", "packages", TRUE),
     )
-    given = Given("python", "step", "s", "uv", metadata="{}", suites="")
+    given = Given("python", "step", "s", "uv", suites="")
     assert tuple(labelled(FILES, declared, given)) == ("lint .",)
-
-
-def test_keys_hash_the_language_check_scope_and_inputs() -> None:
-    context = Context(
-        "rust",
-        "tree",
-        "cargo 1.95.0-nightly",
-        FrozenOrderedDict({"lint": "clippy 0.1.95"}),
-    )
-    files = FrozenList(
-        File(path, f"100644 {blob:0<40}") for path, blob in FILES.items()
-    )
-    whole = fingerprint(files)
-    scoped = package_inputs(
-        files,
-        workspace(read_metadata(METADATA)),
-        (
-            "web/package.json",
-            "web/tsconfig.json",
-            "web/src/app.ts",
-            "web/public/icon.png",
-        ),
-    )
-    keys = keyed()
-    assert keys.get("lint app", "") == key(
-        context, "lint", "app", scoped.get("app", "")
-    )
-    assert keys.get("exceptions .") == key(context, "exceptions", ".", whole)
-    assert keys.get("format .") != key(
-        Context("python", "tree", "cargo 1.95.0-nightly"), "format", ".", whole
-    )
-    assert key(context, "lint", ".", whole) != key(
-        context, "lint", "app", whole
-    )
-    scrub = fingerprint(
-        FrozenList(file for file in files if file.path == "tools/scrub.py")
-    )
-    assert keys.get("suite scrub") == key(
-        context,
-        "suite tools/scrub.py --check",
-        "scrub",
-        digest((digest((scrub,)), fingerprint(()))),
-    )
-    assert len(FrozenOrderedSet(keys.values())) == len(keys)
 
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
@@ -549,9 +156,7 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
     )
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
-        given = Given(
-            "typescript", "step", generated=input_key, metadata="{}", suites=""
-        )
+        given = Given("typescript", "step", generated=input_key, suites="")
         return labelled({}, declared, given)
 
     direct, first, second = map(generated, ("", "first", "second"))
@@ -567,35 +172,6 @@ def test_a_record_s_path_may_hold_a_tab() -> None:
 def test_a_record_requires_a_path(record: str) -> None:
     with pytest.raises(ValueError, match=r"^Git index record has no path$"):
         _ = parse_record(record)
-
-
-def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
-    changed = changed_keys(keyed(), keyed(lint="clippy 0.1.96"))
-    assert changed == tuple(unit for unit in PACKAGE_UNITS if "lint" in unit)
-
-
-def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
-    scenario = "crates/app/tests-e2e/scenarios/hosts.ts"
-    assert "suite browser" in rerun(scenario, tier="step")
-    for read in ("tools/e2e.sh", "crates/proto/src/lib.rs", "Cargo.lock"):
-        assert "suite browser" in rerun(read, tier="step")
-    assert "suite browser" not in rerun("crates/home/src/lib.rs", tier="step")
-    assert "suite browser" not in rerun("README.md", tier="step")
-
-
-def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (unit.removeprefix("suite "), unit_key)
-        for unit, unit_key in keyed(given=Given(tier="step", pins=pins)).items()
-        if unit.startswith("suite ")
-    )
-
-
-def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
-    before = suite_keys(PINS)
-    after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
-    assert changed_keys(before, after) == ("browser",)
-    assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
@@ -632,7 +208,7 @@ PYTHON_UNITS = (
 def project_keys(
     files: Mapping[str, str], declared: Sequence[Unit], exceptions: str = ""
 ) -> FrozenOrderedDict[str, str]:
-    chosen = Given("python", exceptions=exceptions, metadata="{}", suites="")
+    chosen = Given("python", exceptions=exceptions, suites="")
     return FrozenOrderedDict(
         (check, unit_key)
         for unit, unit_key in labelled(files, declared, chosen).items()
@@ -694,7 +270,7 @@ def module_keys(
         (path, "f" if path in edits else blob)
         for path, blob in MODULE_FILES.items()
     )
-    chosen = Given("python", metadata="{}", suites="")
+    chosen = Given("python", suites="")
     return labelled(files, declared, chosen)
 
 
@@ -830,71 +406,6 @@ def test_a_check_without_a_side_reruns_on_any_file() -> None:
     assert all("lint" in python_rerun(path) for path in PYTHON_FILES)
 
 
-@pytest.mark.parametrize(
-    ("path", "manifest", "patterns"),
-    [
-        ("packages/.internal/package.json", '{"name":"ui"}', ["packages/*"]),
-        ("packages/node_modules/package.json", '{"name":"ui"}', ["packages/*"]),
-        ("packages/ui/package.json", '{"name":"core"}', ["packages/*"]),
-        ("packages/ui/package.json", '{"name":42}', ["packages/*"]),
-        ("packages/ui/package.json", "invalid", ["packages/*"]),
-        ("packages/ui/package.json", '{"name":"ui"}', ["packages/**"]),
-    ],
-)
-def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
-    path: str, manifest: str, patterns: Sequence[str]
-) -> None:
-    texts = FrozenOrderedDict({
-        "package.json": json.dumps({"workspaces": patterns}),
-        "packages/core/package.json": '{"name":"core"}',
-        path: manifest,
-    })
-    files = files_of(FrozenOrderedDict((file, "a1") for file in texts))
-    formatting = workspace_format(files, manifests(texts))
-    workspace = FrozenOrderedSet((".",))
-    assert FrozenOrderedSet(formatting.scopes) <= workspace
-    assert FrozenOrderedSet(formatting.owners.values()) <= workspace
-
-
-def measurement_keys(
-    files: Mapping[str, str], *, generated: str = ""
-) -> FrozenOrderedDict[str, str]:
-    candidate = source_candidate(files_of(files), tsconfig(TSCONFIG))
-    api = Unit(
-        "api",
-        "commit",
-        "project",
-        TRUE,
-        sources=Sources("", bool, bool, lambda _: candidate),
-    )
-    given = Given("typescript", generated=generated, metadata="{}", suites="")
-    return FrozenOrderedDict(
-        (scope, unit_key)
-        for unit, unit_key in labelled(files, (api,), given).items()
-        for _, _, scope in (unit.partition(" "),)
-    )
-
-
-def test_an_isolated_test_edit_only_changes_the_full_measurement_key() -> None:
-    files = {"app.ts": "a1", "app.spec.ts": "a2", "tsconfig.json": "a3"}
-    before = measurement_keys(files)
-    after = measurement_keys({**files, "app.spec.ts": "b2"})
-    assert required(before, ".") != required(after, ".")
-    assert required(before, "@sources") == required(after, "@sources")
-
-
-def test_measurement_source_keys_include_test_paths_and_other_inputs() -> None:
-    files = {"app.ts": "a1", "app.spec.ts": "a2", "tsconfig.json": "a3"}
-    before = required(measurement_keys(files), "@sources")
-    after = (
-        measurement_keys({**files, "another.spec.ts": "a4"}),
-        measurement_keys({**files, "app.ts": "b1"}),
-        measurement_keys({**files, "tsconfig.json": "b3"}),
-        measurement_keys(files, generated="new generated output"),
-    )
-    assert all(required(keys, "@sources") != before for keys in after)
-
-
 def test_mixed_unused_glob_keys_the_other_side_for_its_owner() -> None:
     exceptions = (
         '[[exception]]\npath = "pkg/*.py"\nrule = "unused"\nreason = "r"\n'
@@ -923,3 +434,74 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
     assert units.package_inputs(files, owners, edges, ()) != (
         units.package_inputs((library,), owners, edges, ())
     )
+
+
+SUITE_FILES = FrozenList((
+    File("tools/check.py", "100644 a"),
+    File("web/app.ts", "100644 b"),
+    File("src/lib.rs", "100644 c"),
+))
+SUITE_PACKAGES = FrozenOrderedDict({"app": "app inputs", "core": "core inputs"})
+SCOPED = (
+    Trigger("commit", paths=FrozenList(("tools/*.py",))),
+    Trigger("commit", packages=FrozenList(("app",))),
+)
+
+
+def suite_read(
+    files: Sequence[File] = SUITE_FILES,
+    packages: Mapping[str, str] = SUITE_PACKAGES,
+    triggers: Sequence[Trigger] = SCOPED,
+) -> str:
+    return units.suite_inputs(
+        triggers, ("web/**",), files, packages, ("NODE=26.13.1",)
+    )
+
+
+def changed_file(path: str) -> FrozenList[File]:
+    return FrozenList(
+        File(file.path, "100644 e") if file.path == path else file
+        for file in SUITE_FILES
+    )
+
+
+def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
+    always = (Trigger("commit"),)
+    assert suite_read(triggers=always) == digest((
+        units.fingerprint(SUITE_FILES),
+        "NODE=26.13.1",
+    ))
+    assert suite_read(changed_file("src/lib.rs"), triggers=always) != (
+        suite_read(triggers=always)
+    )
+
+
+def test_a_suite_reads_its_owned_and_trigger_paths_and_named_packages() -> None:
+    assert suite_read() == digest((
+        units.read_by_globs(SUITE_FILES, ("web/**", "tools/*.py")),
+        "app inputs",
+        "NODE=26.13.1",
+    ))
+    assert suite_read(changed_file("src/lib.rs")) == suite_read()
+    assert suite_read(changed_file("web/app.ts")) != suite_read()
+    assert suite_read(changed_file("tools/check.py")) != suite_read()
+    other_core = {**SUITE_PACKAGES, "core": "changed"}
+    assert suite_read(packages=other_core) == suite_read()
+    other_app = {**SUITE_PACKAGES, "app": "changed"}
+    assert suite_read(packages=other_app) != suite_read()
+
+
+def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
+    edges = FrozenOrderedDict({"a": FrozenList[str]()})
+    owners = FrozenOrderedDict({"a/lib.rs": "a"})
+
+    def inputs(blob: str, manifest: str = "m") -> FrozenOrderedDict[str, str]:
+        files = (
+            File("Cargo.toml", f"100644 {manifest}"),
+            File("web/app.ts", f"100644 {blob}"),
+            File("a/lib.rs", "100644 l"),
+        )
+        return units.package_inputs(files, owners, edges, ("web/app.ts",))
+
+    assert inputs("x") == inputs("y")
+    assert inputs("x") != inputs("x", manifest="n")

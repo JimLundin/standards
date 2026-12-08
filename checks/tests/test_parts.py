@@ -21,6 +21,7 @@ from checks.plan.parts import (
     matrix_entry,
 )
 from checks.runtime.decoder import decode_toml, optional
+from tests.test_gate import register
 
 LANGUAGES = ("python", "rust", "typescript")
 DECLARED = """
@@ -174,6 +175,7 @@ def invoke(
 ) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["checks", *arguments])
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    register(monkeypatch)
     status = main()
     captured = capsysbinary.readouterr()
     return status, captured.out.decode(), captured.err.decode()

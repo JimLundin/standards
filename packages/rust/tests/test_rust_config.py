@@ -1,11 +1,13 @@
 import pytest
 from checks.runtime.decoder import decode_toml
+from standards_testkit.helpers import entry, excepted, load
 
 from standards_rust.rules.rust_config import (
     CargoLints,
     CargoManifest,
     NextestConfig,
     cargo_lints,
+    nextest_config,
     nextest_retries,
 )
 from tests.texts import proptest_cases
@@ -71,3 +73,20 @@ def test_proptest_cases_reject_anything_else(value: str) -> None:
         match=r"^env\.PROPTEST_CASES must be a non-negative integer$",
     ):
         _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
+
+
+def test_nextest_config_retries_each_flaky_test_once() -> None:
+    texts = {
+        "exceptions.toml": entry("provider_refresh_*", "flaky")
+        + entry("src/a.rs", "api")
+        + entry("tests::slow", "flaky")
+    }
+    assert nextest_config(excepted(texts)) == (
+        "[[profile.default.overrides]]",
+        'filter = "test(#provider_refresh_*)"',
+        "retries = 1",
+        "[[profile.default.overrides]]",
+        'filter = "test(#tests::slow)"',
+        "retries = 1",
+    )
+    assert nextest_config(load(None)) == ()

@@ -1,11 +1,19 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
-from checks.rules.repository.shell import Failure, Function, Role, functions
+import pytest
+from checks.rules.repository.shell import (
+    Failure,
+    Function,
+    Role,
+    functions,
+    manifest_run,
+    manifest_share_run,
+)
 from standards_testkit.helpers import entry, load
 lazy from ordered.types import FrozenList
 
-from standards_typescript.rules.shell import TYPESCRIPT_MEASURE
+from standards_typescript.rules.shell import PACKAGE, TYPESCRIPT_MEASURE
 from tests.texts import typescript_records, typescript_run, typescript_share_run
 
 MOVE = (
@@ -199,3 +207,71 @@ def test_an_unmeasured_file_keeps_its_typescript_exception_live() -> None:
     })
     excepted = entry("missing.ts", "shell")
     assert typescript_outcome(unread, exceptions=excepted) == (("no shell",), 0)
+
+
+CASES = (
+    ((2, 0), (8,)),
+    ((3, 2, 3), (9,)),
+    ((2, 2, 2), (15,)),
+    ((1,) * 5, (15,)),
+    ((1,) * 6, (14,)),
+    ((1,) * 6, (13,)),
+    ((), (4,)),
+)
+
+
+@pytest.mark.parametrize(("shell_counts", "core_counts"), CASES)
+def test_typescript_records_get_the_verdicts_of_the_core_shell_rule(
+    shell_counts: Sequence[int], core_counts: Sequence[int]
+) -> None:
+    layers = tuple(
+        "ui" if line % 2 else "shell" for line in range(len(shell_counts))
+    )
+    typescript_lines = (
+        *(
+            typescript(layer, f"packages/{layer}/src/s{line}.rs", line, n)
+            for (line, n), layer in zip(
+                enumerate(shell_counts), layers, strict=True
+            )
+        ),
+        *(
+            typescript("core", "packages/core/src/lib.rs", line, n)
+            for line, n in enumerate(core_counts)
+        ),
+    )
+    items = (
+        *(
+            Function(
+                f"packages/{layer}/src/s{line}.rs",
+                line,
+                f"f{line}",
+                n,
+                in_shell=True,
+                role=Role.COMPONENT if layer == "ui" else Role.SHELL_FUNCTION,
+            )
+            for (line, n), layer in zip(
+                enumerate(shell_counts), layers, strict=True
+            )
+        ),
+        *(
+            Function(
+                "packages/core/src/lib.rs",
+                line,
+                f"f{line}",
+                n,
+                in_shell=False,
+                role=Role.SHELL_FUNCTION,
+            )
+            for line, n in enumerate(core_counts)
+        ),
+    )
+    expected = manifest_run(items, load(None), PACKAGE)
+    assert typescript_outcome(*typescript_lines) == (
+        expected.lines,
+        expected.status,
+    )
+    expected_share = manifest_share_run(items, load(None), PACKAGE)
+    assert typescript_shared(*typescript_lines) == (
+        expected_share.lines,
+        expected_share.status,
+    )

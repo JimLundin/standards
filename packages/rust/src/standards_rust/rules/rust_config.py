@@ -1,7 +1,11 @@
+import json
 from typing import Literal, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.exceptions import FLAKY
 from checks.base.schema import Malformed, Schema, TomlValue, valid
+from ordered.types import FrozenList
+lazy from checks.base.exceptions import Exceptions
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
@@ -99,4 +103,16 @@ def nextest_retries(document: NextestConfig | Malformed) -> bool:
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))
         for profile in config.get("profile", {}).values()
+    )
+
+
+def nextest_config(exceptions: Exceptions) -> FrozenList[str]:
+    return FrozenList(
+        line
+        for glob in exceptions.paths(FLAKY)
+        for line in (
+            "[[profile.default.overrides]]",
+            f"filter = {json.dumps(f'test(#{glob})')}",
+            "retries = 1",
+        )
     )

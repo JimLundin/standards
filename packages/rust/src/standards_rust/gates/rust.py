@@ -54,7 +54,6 @@ from checks.plan.verdicts import (
     succeeded,
 )
 from checks.rules.repository.shell import exclusions
-from checks.rules.repository.tool_config import nextest_config
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -151,6 +150,7 @@ from standards_rust.rules.rust_config import (
     CargoManifest,
     MutantsConfig,
     NextestConfig,
+    nextest_config,
 )
 from standards_rust.rules.rust_test_evidence import (
     Mutant,

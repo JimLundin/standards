@@ -7,18 +7,14 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.gates import python
-from standards_rust.gates import rust
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
 )
 from standards_testkit.helpers import STANDARDS, decode_json
-from standards_typescript.gates import typescript
 
 from checks.base.values import Verdict, required
-from checks.cli import commanded_by, gate, gate_tools, main, package_of
-from checks.gates.shared import SCC
+from checks.cli import commanded_by, gate, main, package_of
 from checks.plan.arguments import Arguments
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
@@ -44,7 +40,7 @@ lazy from checks.runtime.package import Write
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
-ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
+LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
 PROVEN_PLAN = (
     '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
 )
@@ -84,7 +80,17 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("UV_PYTHON", "unset")
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("STANDARDS_LOCAL_TIERS", raising=False)
+    register(monkeypatch)
     return tmp_path
+
+
+def register(monkeypatch: pytest.MonkeyPatch) -> None:
+    packages = FrozenOrderedDict(
+        (language, packaged(FakeGate(FrozenList(), language)))
+        for language in LANGUAGES
+    )
+    monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
+    monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
 
 
 def at_pins(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -204,6 +210,7 @@ def test_an_entry_point_that_is_no_package_stops_the_gate(
 ) -> None:
     at_pins(monkeypatch)
     point = EntryPoint("rust", "checks.gates.shared:SCC", "standards.languages")
+    monkeypatch.setattr("checks.cli.package_of", package_of)
     monkeypatch.setattr("checks.cli.entry_points", partial(points, point))
     assert gate(("rust", str(project))) == 2
     assert capsys.readouterr().err == (
@@ -440,105 +447,23 @@ def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
     assert resolved(directory, "--all") is None
 
 
-def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
-    return FrozenList(
-        tool.pin for tool in gate_tools(package_of(language), tier, STANDARDS)
-    )
-
-
-def test_each_gate_checks_the_pins_its_tier_runs() -> None:
-    assert pins_checked("python", "commit") == ("UV", "PYTHON")
-    assert pins_checked("python", "step") == ("UV", "PYTHON")
-    assert pins_checked("python", "release") == ("UV", "PYTHON", "SCC")
-    commit_rust = ("UV", "PYTHON", "NEXTEST", "SCCACHE", "RUST_DECISIONS")
-    assert pins_checked("rust", "commit") == commit_rust
-    assert pins_checked("rust", "step") == commit_rust
-    assert pins_checked("rust", "release") == (
-        *commit_rust,
-        "CARGO_MUTANTS",
-        "CARGO_MACHETE",
-        "SCC",
-    )
-    step_typescript = (
-        "UV",
-        "PYTHON",
-        "NODE",
-        "TS_MEASURE",
-        "VITEST",
-        "EFFECT",
-        "EFFECT",
-    )
-    assert pins_checked("typescript", "commit") == step_typescript[:4]
-    assert pins_checked("typescript", "step") == step_typescript
-    assert pins_checked("typescript", "release") == (
-        *step_typescript,
-        "STRYKER",
-        "SCC",
-    )
-
-
-def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
+def test_every_runtime_tool_names_a_pin_of_tools_env() -> None:
     versions = read_pins(STANDARDS).versions
-    declared = FrozenList((
-        *RUNTIME,
-        *python.tools("home"),
-        *rust.tools("home"),
-        *typescript.tools("home"),
-    ))
-    assert all(tool.pin in versions for tool in declared)
-    assert all(tool.version and tool.install for tool in declared)
+    assert all(tool.pin in versions for tool in RUNTIME)
+    assert all(tool.version and tool.install for tool in RUNTIME)
 
 
-def test_the_gates_name_the_command_that_installs_each_tool() -> None:
-    assert python.tools("/s") == FrozenList((SCC,))
+def test_the_runtime_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(tool.install for tool in RUNTIME) == (
         "uv self update {}",
         "uv python install {}",
     )
-    assert FrozenList(tool.install for tool in rust.tools("/s")) == (
-        "cargo install --locked cargo-nextest@{}",
-        "cargo install --locked sccache@{}",
-        "cargo install --locked --path /s/packages/rust/measure",
-        "cargo install --locked cargo-mutants@{}",
-        "cargo install --locked cargo-machete@{}",
-        "go install github.com/boyter/scc/v4@v{}",
-    )
-    assert FrozenList(tool.install for tool in typescript.tools("/s")) == (
-        "nvm install {}, or another way to put Node {} on PATH",
-        MEASURE,
-        "npm install -D vitest@{} @vitest/coverage-v8@{}",
-        "npm install effect@{} && npm install -D @effect/vitest@{}",
-        "npm install effect@{} && npm install -D @effect/vitest@{}",
-        STRYKER,
-        "go install github.com/boyter/scc/v4@v{}",
-    )
 
 
-def test_the_gates_probe_each_tool_for_its_version() -> None:
+def test_the_runtime_probes_each_tool_for_its_version() -> None:
     assert FrozenList(tool.version for tool in RUNTIME) == (
         ("uv", "--version"),
         ("uv", "run", "--no-project", "-q", "python", "-V"),
-    )
-    assert FrozenList(tool.version for tool in rust.tools("/s")) == (
-        ("cargo", "nextest", "--version"),
-        ("sccache", "--version"),
-        ("rust-decisions", "--version"),
-        ("cargo", "mutants", "--version"),
-        ("cargo", "machete", "--version"),
-        ("scc", "--version"),
-    )
-    vitest = "require('./node_modules/vitest/package.json')"
-    effect = "require('./node_modules/effect/package.json')"
-    bridge = "require('./node_modules/@effect/vitest/package.json')"
-    stryker = "require('./node_modules/@stryker-mutator/core/package.json')"
-    assert FrozenList(tool.version for tool in typescript.tools("/s")) == (
-        ("node", "--version"),
-        ("typescript-measure", "--version"),
-        ("node", "-p", f"{vitest}.version"),
-        ("node", "-p", f"{bridge} && {effect}.version"),
-        ("node", "-p", f"{bridge}.version"),
-        ("node", "-p", f"{stryker}.version"),
-        ("scc", "--version"),
     )
 
 

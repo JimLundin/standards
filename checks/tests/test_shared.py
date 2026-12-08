@@ -4,9 +4,6 @@ from pathlib import Path
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.gates import python as python_gate
-from standards_rust.gates import rust as rust_gate
-from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.worktrees import repository, tracked, write
 
@@ -16,7 +13,6 @@ from checks.gates.shared import (
     accepted,
     docs,
     duplication,
-    exceptions,
     listed,
     mode,
     parts,
@@ -29,7 +25,6 @@ from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
-from tests.texts import KINDS
 lazy from checks.plan.declaration import Unit
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -56,9 +51,7 @@ GLOSSARY = """\
 _Avoid_: pipeline
 """
 PASSED = "All checks passed\n"
-PROBE = "ab12"
 NOTHING_ADDED = ""
-TAG = f"[DEBUG-{PROBE}]"
 
 
 @pytest.fixture
@@ -134,86 +127,6 @@ def test_the_ignored_files_of_a_project_are_named_from_its_folder(
         "top.log",
     )
     assert project_ignored(part) == ("kept.log",)
-
-
-def test_exceptions_passes_a_project_that_keeps_the_policy(
-    tmp_path: Path,
-) -> None:
-    given = context(STANDARDS / "python/ordered", tmp_path)
-    unit = exceptions(python_gate.STANDARD_POLICY, KINDS)
-    assert (unit.check, unit.tier, unit.last, unit.scope) == (
-        "exceptions",
-        "commit",
-        "release",
-        "project",
-    )
-    assert (unit.tools, unit.version, unit.paths) == ((), None, ())
-    assert ran(unit, given) == Verdict("passed")
-    assert log(given, "exceptions") == PASSED
-
-
-def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
-    write(root, {"part/kept.log": "", "other/kept.log": ""})
-    tracked(root)
-    write(root, {".gitignore": "*.log\n"})
-    given = context(root / "part")
-    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
-        "failed"
-    )
-    finding, summary = log(given, "exceptions").splitlines()
-    assert finding.startswith("kept.log: git ignores this tracked file")
-    assert_names_the_fix(finding)
-    assert summary == "Found 1 issues"
-
-
-def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
-    root: Path,
-) -> None:
-    write(
-        root,
-        {
-            "app.py": f"VALUE = 1  # {TAG}\n",
-            "exceptions.toml": entry("gone.py", "comment"),
-        },
-    )
-    given = context(root)
-    assert (
-        ran(exceptions(python_gate.STANDARD_POLICY, KINDS), given).status
-        == "failed"
-    )
-    found = log(given, "exceptions")
-    assert "app.py:1: " in found
-    assert "exceptions.toml (gone.py, comment)" in found
-
-
-def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
-    write(root, {"pyproject.toml": "[tool\n"})
-    given = context(root)
-    assert ran(
-        exceptions(python_gate.STANDARD_POLICY, KINDS), given
-    ) == Verdict("failed")
-    (line,) = log(given, "exceptions").splitlines()
-    assert line.startswith("exceptions: ")
-
-
-def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
-    _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
-    given = context(root)
-    assert ran(
-        exceptions(python_gate.STANDARD_POLICY, KINDS), given
-    ) == Verdict("failed")
-    (line,) = log(given, "exceptions").splitlines()
-    assert line.startswith("exceptions: app.py is not UTF-8: ")
-
-
-def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
-    (tmp_path / "logs").mkdir()
-    write(tmp_path / "work", {"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"})
-    given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
-        "passed"
-    )
-    assert log(given, "exceptions") == PASSED
 
 
 def test_a_project_without_workflows_skips_the_workflows_unit(

@@ -1,13 +1,9 @@
 import ast
-import json
 from dataclasses import dataclass, replace
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
 from checks.base.exceptions import (
     EXCEPTIONS,
-    FLAKY,
     UNUSED,
     ExceptionEntry,
     Exceptions,
@@ -19,6 +15,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_issues
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches, posix, required, text
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.sides import Side
 
 PYTEST_HOOKS = FrozenOrderedDict({
@@ -302,16 +299,4 @@ def vulture_paths(
         for file in paths
         if collected(path := posix(file))
         or any(matches(path, entry.path) for entry in entries)
-    )
-
-
-def nextest_config(exceptions: Exceptions) -> FrozenList[str]:
-    return FrozenList(
-        line
-        for glob in exceptions.paths(FLAKY)
-        for line in (
-            "[[profile.default.overrides]]",
-            f"filter = {json.dumps(f'test(#{glob})')}",
-            "retries = 1",
-        )
     )

@@ -1,62 +1,23 @@
 from functools import partial
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenOrderedDict
 from standards_python.gates import python as python_gate
 from standards_rust.gates import rust as rust_gate
-from standards_rust.rules import clippy, rust_config
-from standards_rust.rules import shell as cargo_shell
-from standards_rust.rules.cargo import MetadataPayload
-from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.rust_config import CargoConfig
 from standards_typescript.gates import typescript as typescript_gate
-from standards_typescript.rules import shell as typescript_shell
-from standards_typescript.rules import typescript_measure
-lazy from standards_rust.rules.clippy import ClippyConfig
+lazy from ordered.types import FrozenList
 
-from checks.base.package_json import PackageManifest
 from checks.base.values import required
 from checks.gates.shared import standard_run, standard_wanted
 from checks.rules.repository import shell, workflows
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.decoder import decode_json, optional
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records, Wanted
+lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 
-KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
-
-
-def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
-
-
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
-
-
-def metadata(text: str | None) -> MetadataPayload | Malformed | None:
-    return optional(decode_json, text, MetadataPayload)
-
-
-def manifests(
-    texts: Mapping[str, str],
-) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
-    return FrozenOrderedDict(
-        (path, decode_json(text, PackageManifest))
-        for path, text in texts.items()
-    )
-
-
-def measures_known(text: str) -> Records:
-    return known(typescript_measure.wanted(text))
-
-
-def decisions_known(text: str | None) -> Records:
-    return known(cargo_shell.wanted(text))
-
-
+POLICY_KINDS = python_gate.KINDS | rust_gate.KINDS | typescript_gate.KINDS
 POLICIES = FrozenOrderedDict({
     "python": python_gate.STANDARD_POLICY,
     "rust": rust_gate.STANDARD_POLICY,
@@ -64,18 +25,20 @@ POLICIES = FrozenOrderedDict({
 })
 
 
+def known(wanted: Sequence[Wanted]) -> Records:
+    return schemas.known(schemas.KINDS, wanted)
+
+
+def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
+    return schemas.staged(schemas.KINDS, want)
+
+
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = required(POLICIES, asked.language)
-    held = staged(partial(standard_wanted, asked, standard, texts))
+    held = schemas.staged(
+        POLICY_KINDS, partial(standard_wanted, asked, standard, texts)
+    )
     return standard_run(asked, standard, texts, held)
-
-
-def clippy_config(text: str) -> ClippyConfig:
-    return clippy.clippy_config(decode_toml(text, ClippyPayload))
-
-
-def proptest_cases(text: str | None) -> int | None:
-    return rust_config.proptest_cases(decode_toml(text or "", CargoConfig))
 
 
 def workflows_run(
@@ -84,24 +47,6 @@ def workflows_run(
     given = files or {}
     return workflows.run(
         errors, given, exceptions, known(workflows.wanted(errors, given))
-    )
-
-
-def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
-    return cargo_shell.Measured(
-        metadata(metadata_text), measures, decisions_known(measures)
-    )
-
-
-def typescript_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return typescript_shell.typescript_run(
-        measures, exceptions, measures_known(measures)
-    )
-
-
-def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
-    return typescript_shell.typescript_share_run(
-        measures, exceptions, measures_known(measures)
     )
 
 

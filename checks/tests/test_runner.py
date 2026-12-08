@@ -9,17 +9,14 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_rust.gates.rust import read_metadata
-from standards_rust.rules.attribution import Evidence, passed
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import decode_json, entry
-from standards_typescript.gates.typescript import candidate_inputs
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
-from checks.base.values import Finding, Verdict, required
+from checks.base.values import Verdict, required
 from checks.gates.shared import mode
-from checks.plan.declaration import Command, Sources, Unit
+from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import digest, package_inputs
@@ -27,28 +24,14 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.runtime import notes
 from checks.runtime.git import git, repository
-from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Run
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
-from tests.test_keys import NAMED, TSCONFIG
-from tests.test_units import METADATA
+from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
-SELECTED = ("proto", "client", "home", "app")
-NEXTEST = (
-    '<testsuites name="nextest-run">'
-    '<testsuite name="proto"><testcase name="tests::round_trip"/></testsuite>'
-    '<testsuite name="client::wire"><testcase name="tests::encodes">'
-    '<failure message="no"/></testcase></testsuite>'
-    '<testsuite name="home"><testcase name="tests::waits">'
-    '<error message="no"/></testcase></testsuite>'
-    '<testsuite name="app"><testcase name="tests::flaky">'
-    '<flakyFailure message="no"/></testcase></testsuite>'
-    "</testsuites>"
-)
 PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
 ABSENT = "no-such-program-of-checks"
 PASS = Command(FrozenList(("pass",)))
@@ -446,54 +429,6 @@ def test_a_step_that_cannot_run_here_fails_in_ci_only_when_it_names_a_fix(
     assert not recorded(work)
 
 
-def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
-    credited = passed(
-        "test",
-        "1",
-        Evidence(tests=decode_xml(NEXTEST)),
-        selected,
-        read_metadata(METADATA),
-    )
-    finding = Finding("test", "client::wire tests::encodes failed")
-    return Verdict(
-        "failed", "2 tests failed", "fix them", FrozenList((finding,)), credited
-    )
-
-
-def test_a_failed_batch_credits_the_packages_attribution_clears(
-    work: Path,
-) -> None:
-    gate = FakeGate(
-        FrozenList((batch("test", nextest),)), "rust", FrozenList(SELECTED)
-    )
-    found = gated(work, gate)
-    assert found.statuses() == (
-        ("test", "proto", "passed"),
-        ("test", "client", "failed"),
-        ("test", "home", "failed"),
-        ("test", "app", "passed"),
-    )
-    proto, client, _, app = found.units
-    assert not proto.findings
-    assert (proto.reason, proto.fix) == (None, None)
-    assert (client.reason, client.fix) == ("2 tests failed", "fix them")
-    assert tuple(client.findings) == (
-        Finding("test", "client::wire tests::encodes failed"),
-    )
-    assert recorded(work) == {
-        proto.key: "rust test proto",
-        app.key: "rust test app",
-    }
-    assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate, Selection("commit", "verify"))
-    assert again.statuses() == (
-        ("test", "proto", "recorded"),
-        ("test", "client", "unproven"),
-        ("test", "home", "unproven"),
-        ("test", "app", "recorded"),
-    )
-
-
 def unselected(_: Context, selected: FrozenList[str]) -> Verdict:
     return Verdict("failed" if selected else "passed")
 
@@ -812,44 +747,6 @@ def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
         "/usr/bin",
         "",
     ]
-
-
-def sourced(*, proven: bool) -> FakeGate:
-    def answer(_: Context) -> bool:
-        return proven
-
-    api = Unit(
-        "api",
-        "commit",
-        "project",
-        PASS,
-        sources=Sources("linux", bool, answer, candidate_inputs),
-    )
-    return FakeGate(FrozenList((api,)), "typescript")
-
-
-def test_a_pass_is_also_recorded_under_the_sources_key_when_proven(
-    work: Path,
-) -> None:
-    write(work / "project/tsconfig.json", TSCONFIG)
-    write(work / "project/app.ts", "export const value = 1;\n")
-    (work / "project/app.py").unlink()
-    for folder in ("a", "b"):
-        (work / "project" / folder / "lib.py").unlink()
-    (unproven,) = gated(work, sourced(proven=False)).units
-    assert recorded(work) == {unproven.key: "typescript api ."}
-    write(work / "project/app.spec.ts", "test();\n")
-    (result,) = gated(work, sourced(proven=True)).units
-    assert result.key != unproven.key
-    assert FrozenList(sorted(recorded(work).values())) == (
-        "typescript api .",
-        "typescript api .",
-        "typescript api @sources",
-    )
-    write(work / "project/app.spec.ts", "test(); test();\n")
-    again = gated(work, sourced(proven=True))
-    assert again.statuses() == (("api", ".", "recorded"),)
-    assert not calls(work)[2:]
 
 
 def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
