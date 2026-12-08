@@ -3,8 +3,8 @@ lazy from pathlib import Path
 import pytest
 from checks.plan.declaration import Sources, Unit
 from ordered.types import FrozenList
+from standards_testkit.fakes import PASS
 from standards_testkit.runner import (
-    PASS,
     FakeGate,
     calls,
     checkout,

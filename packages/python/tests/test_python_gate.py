@@ -12,7 +12,7 @@ from checks.plan.declaration import Command, Context
 from checks.plan.selection import credited
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit import gates
+from standards_testkit import gates, verdicts
 from standards_testkit.gates import PINS, calls, context, log
 from standards_testkit.helpers import STANDARDS, decode_json, entry
 from standards_testkit.worktrees import repository, write
@@ -138,7 +138,7 @@ def unit(given: Context, check: str) -> Unit:
 
 def ran(given: Context, check: str) -> Verdict:
     found = unit(given, check)
-    return gates.ran(found, given, found.packages)
+    return verdicts.ran(found, given, found.packages)
 
 
 def test_the_python_gate_is_declared() -> None:

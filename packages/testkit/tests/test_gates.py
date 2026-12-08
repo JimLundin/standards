@@ -18,11 +18,11 @@ from standards_testkit.gates import (
     entered,
     log,
     printing,
-    ran,
     recorded,
     stubbed,
 )
 from standards_testkit.helpers import STANDARDS
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
 STUB = "#!/bin/sh\necho stub\n"

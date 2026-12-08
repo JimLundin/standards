@@ -15,7 +15,7 @@ from checks.rules.repository import shell
 from checks.runtime.git import worktree
 from checks.runtime.process import script
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit import gates
+from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
@@ -213,7 +213,7 @@ def unit(given: Context, check: str) -> Unit:
 
 
 def ran(given: Context, check: str, selected: FrozenList[str]) -> Verdict:
-    return gates.ran(unit(given, check), given, selected)
+    return verdicts.ran(unit(given, check), given, selected)
 
 
 def test_the_typescript_gate_is_declared() -> None:

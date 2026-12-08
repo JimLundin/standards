@@ -1,4 +1,0 @@
-[[exception]]
-path = "pyproject.toml"
-rule = "shell"
-reason = "shell-effect: the testkit is test scaffolding whose fixtures lay out checkouts, stub tools and run gates for the tests that read them; its decisions moved from the tests of checks and the language packages unchanged in #306 (c), and a fixture has no core to hand them to"

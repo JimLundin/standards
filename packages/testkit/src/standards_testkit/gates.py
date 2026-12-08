@@ -1,9 +1,8 @@
 import sys
 from pathlib import Path
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
-from checks.base.values import Verdict
-from checks.plan.declaration import Command, Context
+from checks.plan.declaration import Context
 from checks.plan.units import pins_of
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import worktree
@@ -11,11 +10,11 @@ from checks.runtime.pins import read_pins
 from checks.runtime.process import run
 from ordered.types import FrozenList
 lazy import pytest
-lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.process import ProcessResult
 
+from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import STANDARDS
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import held, repository, write
 
 PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 CALLS = "calls"
@@ -39,23 +38,10 @@ def stubbed(
 
 
 def context(project: Path, logs: Path | None = None) -> Context:
-    beside = project.parent / "logs"
-    kept = logs or (
-        beside if beside.is_dir() else project.parent.parent / "logs"
-    )
+    kept = logs_of(project, logs, beside=(project.parent / "logs").is_dir())
     return Context(
         str(project), str(STANDARDS), PINS, worktree(str(project)), str(kept)
     )
-
-
-def ran(unit: Unit, given: Context, selected: Sequence[str] = ()) -> Verdict:
-    match unit.run:
-        case Command():
-            raise AssertionError(unit.check)
-        case Verdict() as verdict:
-            return verdict
-        case step:
-            return step(given, FrozenList(selected))
 
 
 def log(given: Context, check: str) -> str:
@@ -63,10 +49,7 @@ def log(given: Context, check: str) -> str:
 
 
 def recorded(project: Path, name: str) -> FrozenList[str]:
-    found = project.parent / name
-    if not found.is_file():
-        return FrozenList()
-    return FrozenList(found.read_text(encoding="utf-8").splitlines())
+    return FrozenList(held(project.parent / name).splitlines())
 
 
 def calls(project: Path) -> FrozenList[str]:

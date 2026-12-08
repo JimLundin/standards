@@ -5,7 +5,8 @@ import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import exceptions
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import context, log, ran
+from standards_testkit.gates import context, log
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 
 from standards_rust.gates import rust as rust_gate

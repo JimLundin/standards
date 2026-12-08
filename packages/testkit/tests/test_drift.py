@@ -6,7 +6,8 @@ from checks.base.schema import JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
 lazy from checks.rules.repository.drift import Snapshot
 
-from standards_testkit.drift import Snapshots, issues, refused
+from standards_testkit.drift import issues, refused
+from standards_testkit.snapshots import Snapshots
 
 FIRST = '{"a": 1}'
 SECOND = '{"b": 2}'

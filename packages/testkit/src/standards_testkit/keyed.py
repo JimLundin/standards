@@ -3,13 +3,10 @@ lazy from collections.abc import Mapping
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
-from checks.plan.keys import Facts
 from checks.plan.suites import Suites
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
-
-from standards_testkit.helpers import exception_document
 
 TRUE = Command(FrozenList(("true",)))
 VERSIONS = FrozenOrderedDict({
@@ -43,18 +40,6 @@ def context(
         VERSIONS,
         snapshot(files, prefix, outside_blob),
         "/logs",
-    )
-
-
-def facts(language: Language = "python", **given: str) -> Facts:
-    return Facts(
-        language=language,
-        tier="commit",
-        standards="tree",
-        toolchain="uv 0.13.8",
-        generated=given.get("generated", ""),
-        packages=FrozenOrderedDict(),
-        exceptions=exception_document(given.get("exceptions")),
     )
 
 

@@ -6,13 +6,9 @@ from pathlib import Path
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
-from checks.base.git_index import project
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import digest
 from checks.runtime import notes
-from checks.runtime.git import repository
 from checks.runtime.package import Package, Run
 from checks.runtime.runner import Host, run
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -20,13 +16,21 @@ lazy import pytest
 lazy from checks.base.sides import Language
 lazy from checks.base.values import Verdict
 lazy from checks.plan.declaration import Context
+lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
 
+from standards_testkit.fakes import (
+    PINS,
+    Told,
+    chosen,
+    digests,
+    edited,
+    installed,
+    keys_of,
+    path_of,
+)
 from standards_testkit.helpers import decode_json
-
-PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
-ABSENT = "no-such-program-of-checks"
-PASS = Command(FrozenList(("pass",)))
+from standards_testkit.worktrees import held
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,20 +56,7 @@ class FakeGate:
         return f"{self.chain} with {len(context.pins)} pins"
 
     def packages(self, context: Context) -> FrozenOrderedDict[str, str]:
-        files = project(context.snapshot) if context.snapshot else ()
-        return FrozenOrderedDict(
-            (
-                name,
-                digest(
-                    FrozenList(
-                        f"{entry.blob} {entry.path}"
-                        for entry in files
-                        if entry.path.startswith(f"{name}/")
-                    )
-                ),
-            )
-            for name in self.folders
-        )
+        return digests(context.snapshot, self.folders)
 
     def generated(self, _: Context, /) -> str | None:
         return self.inputs
@@ -74,29 +65,13 @@ class FakeGate:
         return self.declared + FrozenList(make(context) for make in self.made)
 
 
-@dataclass(frozen=True, slots=True)
-class Told:
-    units: FrozenList[UnitResult]
-    run: RunResult
-    status: int
-    stderr: str
-
-    def of(self, name: str) -> FrozenList[UnitResult]:
-        return FrozenList(told for told in self.units if told.unit == name)
-
-    def statuses(self) -> FrozenList[tuple[str, str, str]]:
-        return FrozenList(
-            (told.unit, told.scope, told.status) for told in self.units
-        )
-
-
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _ = path.write_text(text, encoding="utf-8")
 
 
 def read(path: Path | str | None) -> str:
-    return Path(path or "").read_text(encoding="utf-8")
+    return Path(path_of(path)).read_text(encoding="utf-8")
 
 
 def appended(path: Path, text: str) -> None:
@@ -105,18 +80,14 @@ def appended(path: Path, text: str) -> None:
 
 
 def fake_runner(command: Command, log: str) -> int:
-    program, *arguments = command.argv
+    program, *_ = command.argv
     first, *_ = command.env.get("PATH", "").split(os.pathsep)
     extra = command.env.get("EXTRA", "")
     write(Path(log), f"{' '.join(command.argv)}\n{first}\n{extra}\n")
     appended(Path(log).parent / "calls", f"{program}\n")
-    for path in arguments if program == "edit" else ():
+    for path in edited(command.argv):
         appended(Path(command.cwd, path), "# edited\n")
     return int(program == "fail")
-
-
-def installed(program: str, _: object) -> bool:
-    return program != ABSENT
 
 
 def host(tmp_path: Path, ceiling: int = 3600, **environment: str) -> Host:
@@ -140,8 +111,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
     monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
-    for folder in ("home", "project"):
-        _ = pygit2.init_repository(str(tmp_path / folder))
+    _ = pygit2.init_repository(str(tmp_path / "home"))
+    _ = pygit2.init_repository(str(tmp_path / "project"))
     write(tmp_path / "home/tools.env", "PYTHON=3.15.2\n")
     write(tmp_path / "project/app.py", "VALUE = 1\n")
     write(tmp_path / "project/a/lib.py", "A = 1\n")
@@ -159,7 +130,7 @@ def started(
 ) -> Run:
     return Run(
         package=packaged(gate),
-        selection=selection or Selection("commit"),
+        selection=chosen(selection),
         project=str(work / "project"),
         home=str(work / "home"),
         pins=PINS,
@@ -168,7 +139,7 @@ def started(
 
 
 def gone(path: Path) -> str:
-    text = read(path) if path.exists() else ""
+    text = held(path)
     path.unlink(missing_ok=True)
     return text
 
@@ -201,17 +172,11 @@ def calls(work: Path) -> FrozenList[str]:
 
 
 def recorded(work: Path) -> FrozenOrderedDict[str, str]:
-    repo = repository(str(work / "project"))
-    if repo is None:
-        raise AssertionError(work)
+    repo = pygit2.Repository(str(work / "project"))
     return FrozenOrderedDict(
         (key, repo.lookup_note(key, notes.REF).message.strip())
-        for key in notes.lookup(repo) or ()
+        for key in keys_of(notes.lookup(repo))
     )
-
-
-def unit(check: str, command: Command = PASS) -> Unit:
-    return Unit(check, "commit", "project", command)
 
 
 def batch(check: str, step: Callable[..., Verdict], *packages: str) -> Unit:

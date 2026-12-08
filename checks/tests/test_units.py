@@ -5,14 +5,8 @@ import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import load_suites
 from standards_testkit.keyed import TRUE
-from standards_testkit.unit_keys import (
-    FILES,
-    ROOT,
-    SUITES,
-    Given,
-    changed_keys,
-    labelled,
-)
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
 from checks.base.git_index import File, parse_record
 from checks.plan import units

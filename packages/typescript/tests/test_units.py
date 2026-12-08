@@ -7,7 +7,8 @@ from checks.plan.declaration import Sources, Unit
 from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import manifests, tsconfig
 from standards_testkit.keyed import TRUE
-from standards_testkit.unit_keys import Given, files_of, labelled
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import Given, files_of
 
 from standards_typescript.gates.typescript import (
     source_candidate,

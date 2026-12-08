@@ -4,8 +4,9 @@ from pathlib import Path
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.gates import PINS, context, log, ran
+from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 
 from checks.base.git_index import project_ignored

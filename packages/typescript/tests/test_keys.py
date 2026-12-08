@@ -8,11 +8,11 @@ from standards_testkit.keyed import (
     TRUE,
     context,
     derived,
-    facts,
     files,
     labelled,
     unit,
 )
+from standards_testkit.planned import facts
 
 from standards_typescript.gates.typescript import (
     source_candidate,

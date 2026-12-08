@@ -12,11 +12,11 @@ from standards_testkit.keyed import (
     VERSIONS,
     context,
     derived,
-    facts,
     files,
     labelled,
     unit,
 )
+from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 
 from checks import cli

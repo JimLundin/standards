@@ -13,12 +13,12 @@ from standards_testkit.keyed import (
     VERSIONS,
     context,
     derived,
-    facts,
     files,
     labelled,
     snapshot,
     unit,
 )
+from standards_testkit.planned import facts
 
 BLOB = "a1" + "0" * 38
 
@@ -53,6 +53,13 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
         "/logs",
     )
     assert context({}).snapshot == snapshot({})
+    assert context({"app.py": "a1"}, "sub/") == Context(
+        "/work",
+        "/standards",
+        VERSIONS,
+        snapshot({"app.py": "a1"}, "sub/", "f"),
+        "/logs",
+    )
 
 
 def test_facts_are_of_a_commit_with_what_is_given() -> None:
@@ -82,7 +89,7 @@ def test_a_unit_runs_true_on_the_project_with_its_tools() -> None:
 def test_keys_are_labelled_by_check_and_scope() -> None:
     found = Keys(FrozenOrderedDict({("lint", "."): "k1", ("test", "a"): "k2"}))
     assert labelled(found) == {"lint .": "k1", "test a": "k2"}
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match="broken"):
         _ = labelled(Keys(errors=FrozenList(("broken",))))
 
 

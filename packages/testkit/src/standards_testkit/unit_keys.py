@@ -1,16 +1,10 @@
 from dataclasses import dataclass
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
-from checks.plan.keys import Facts, keys
-from checks.plan.units import pins_of
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
-lazy from checks.plan import declaration
-lazy from checks.plan.declaration import Unit
 lazy from checks.plan.results import Tier
-
-from standards_testkit.helpers import exception_document, load_suites
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({
@@ -99,34 +93,6 @@ class Given:
     config: str = ""
     pins: str = PINS
     suites: str = SUITES
-
-
-def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
-) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
-    loaded = load_suites(
-        given.suites, given.language, FrozenList(), FrozenList(pins)
-    )
-    facts = Facts(
-        given.language,
-        given.tier,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(),
-        exception_document(given.exceptions),
-    )
-    context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
-    )
-    taken = keys(facts, context, declared, loaded)
-    if taken.errors:
-        raise AssertionError(taken.errors)
-    return FrozenOrderedDict(
-        (f"{check} {scope}", unit_key)
-        for (check, scope), unit_key in taken.keys.items()
-    )
 
 
 def changed_keys(

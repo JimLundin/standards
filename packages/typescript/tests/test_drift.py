@@ -5,8 +5,9 @@ import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.drift import Snapshots, issues, refused
+from standards_testkit.drift import issues, refused
 from standards_testkit.helpers import entry, load
+from standards_testkit.snapshots import Snapshots
 lazy from checks.base.exceptions import Issue
 
 from standards_typescript.rules.drift import (

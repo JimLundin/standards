@@ -3,8 +3,9 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import exceptions
-from standards_testkit.gates import context, log, ran
+from standards_testkit.gates import context, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
 from standards_python.gates import python as python_gate
