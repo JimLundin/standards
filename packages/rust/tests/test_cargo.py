@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import InvalidInputError
@@ -11,12 +11,14 @@ from standards_rust.rules.cargo import (
     Artifact,
     CargoPackage,
     Package,
+    PackagePayload,
     Target,
     dependencies,
     dependents,
     library_of,
     owned,
     owner,
+    package_of,
     relative,
     workspace,
 )
@@ -171,3 +173,14 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
         match=r"^Cargo metadata for lost needs a target source path$",
     ):
         _ = tuple(library_of(package, "/work"))
+
+
+@pytest.mark.parametrize(
+    ("publish", "publishable"),
+    [(None, True), ((), False), (("crates-io",), True)],
+)
+def test_a_package_is_publishable_unless_its_registries_are_empty(
+    publish: Sequence[str] | None, *, publishable: bool
+) -> None:
+    package = package_of(PackagePayload("p", publish=publish))
+    assert package.publishable is publishable

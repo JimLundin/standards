@@ -40,15 +40,7 @@ class TraitInner:
 
 
 ImplInner = TypedDict(
-    "ImplInner",
-    {
-        "for": JsonValue,
-        "trait": JsonValue,
-        "items": Sequence[Identifier],
-        "is_synthetic": bool,
-        "blanket_impl": JsonValue,
-    },
-    total=False,
+    "ImplInner", {"for": JsonValue, "items": Sequence[Identifier]}, total=False
 )
 
 
@@ -118,9 +110,8 @@ def declares(inner: PublicInner) -> bool:
 def rendered(node: JsonValue) -> str:
     match node:
         case {"resolved_path": {"path": str(path), **rest}}:
-            *_, name = path.rsplit("::", 1)
-            arguments = FrozenList(generic_arguments(rest.get("args")))
-            return f"{name}<{', '.join(arguments)}>" if arguments else name
+            *_, name = path.split("::")
+            return f"{name}{generic_arguments(rest.get('args'))}"
         case {"primitive": str(name)} | {"generic": str(name)}:
             return name
         case {"borrowed_ref": {"type": inner}}:
@@ -131,21 +122,24 @@ def rendered(node: JsonValue) -> str:
             return "?"
 
 
-def generic_arguments(node: JsonValue) -> Iterator[str]:
+def generic_arguments(node: JsonValue) -> str:
     match node:
-        case {"angle_bracketed": {"args": list(arguments)}}:
-            for argument in arguments:
-                match argument:
-                    case {"type": inner}:
-                        yield rendered(inner)
-                    case {"const": {"expr": str(expression)}}:
-                        yield expression
-                    case {"lifetime": str(lifetime)}:
-                        yield lifetime
-                    case _:
-                        yield "?"
+        case {"angle_bracketed": {"args": [_, *_] as arguments}}:
+            return f"<{', '.join(map(generic_argument, arguments))}>"
         case _:
-            return
+            return ""
+
+
+def generic_argument(node: JsonValue) -> str:
+    match node:
+        case {"type": inner}:
+            return rendered(inner)
+        case {"const": {"expr": str(expression)}}:
+            return expression
+        case {"lifetime": str(lifetime)}:
+            return lifetime
+        case _:
+            return "?"
 
 
 def located(entry: PublicEntry) -> PublicSpan | None:
@@ -214,19 +208,9 @@ def members(
     yield from ((member, name, True, False) for member in items)
 
 
-def inherent(implementation: ImplInner) -> bool:
-    return (
-        implementation.get("trait") is None
-        and not implementation.get("is_synthetic", False)
-        and implementation.get("blanket_impl") is None
-    )
-
-
 def impl_members(
     index: Mapping[str, PublicEntry], implementation: ImplInner
 ) -> Iterator[Member]:
-    if not inherent(implementation):
-        return
     owner = rendered(implementation.get("for"))
     for member in implementation.get("items", ()):
         entry = index.get(str(member))
@@ -245,20 +229,9 @@ def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
             yield from members(index, entry.name or "", inner)
 
 
-def impl_owned(index: Mapping[str, PublicEntry]) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(
-        str(member)
-        for entry in index.values()
-        if entry.inner.impl is not None
-        for member in entry.inner.impl.get("items", ())
-    )
-
-
 def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     owned = FrozenList(owned_items(index))
-    nested = impl_owned(index) | FrozenOrderedSet(
-        str(member) for member, *_ in owned
-    )
+    nested = FrozenOrderedSet(str(member) for member, *_ in owned)
     top = (
         item_of(entry)
         for identifier, entry in index.items()
