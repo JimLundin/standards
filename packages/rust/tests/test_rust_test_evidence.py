@@ -3,10 +3,11 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import Finding, Outcome, required
+from ordered.types import FrozenList
 from standards_testkit.helpers import entry, excepted
 
-from standards_rust.rules.rust_test_evidence import mutation_run
-from tests.texts import flaky_run, mutants_run
+from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
+from tests.texts import flaky_run, mutants_run, nextest_run
 
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
@@ -24,6 +25,42 @@ def junit(*cases: str) -> str:
 def case(name: str, *outcomes: str) -> str:
     inner = "".join(f"<{outcome}/>" for outcome in outcomes)
     return f'<testcase name="{name}">{inner}</testcase>'
+
+
+def test_nextest_reports_the_first_outcome_of_each_case() -> None:
+    report = junit(
+        case("passes", "system-out"),
+        case(
+            "fails",
+            "system-out",
+            'failure message="boom" type="panic"',
+            "flakyFailure",
+        ),
+        case("errs", 'error type="abort"'),
+        case("bare", "failure"),
+    ).replace(
+        "</testsuites>",
+        f'<other name="x">{case("no", "failure")}</other></testsuites>',
+    )
+    assert nextest_run(report) == NextestRun(
+        FrozenList((
+            Finding("nextest:failure", "app fails: boom"),
+            Finding("nextest:error", "app errs: abort"),
+            Finding("nextest:failure", "app bare: "),
+        ))
+    )
+
+
+@pytest.mark.parametrize("retried", ["flakyFailure", "flakyError"])
+def test_a_flaky_first_outcome_marks_the_run_flaky(retried: str) -> None:
+    assert nextest_run(junit(case("retried", retried))) == NextestRun(
+        FrozenList((Finding("nextest:flaky", "app retried: "),)), flaky=True
+    )
+
+
+def test_a_run_without_a_report_found_nothing() -> None:
+    assert NextestRun() == NextestRun(FrozenList(), flaky=False)
+    assert nextest_run(junit(case("passes"))) == NextestRun()
 
 
 def mutated(texts: Mapping[str, str], *unchecked: str) -> Outcome:

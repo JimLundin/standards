@@ -10,7 +10,7 @@ from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
 from checks.base.git_index import File, parse_record
 from checks.plan import units
-from checks.plan.declaration import Unit
+from checks.plan.declaration import Rule, Unit
 from checks.plan.suites import Trigger
 from checks.plan.units import Context, digest, key
 lazy from checks.base.sides import Side
@@ -389,3 +389,7 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
     assert inputs("x") == inputs("y")
     assert inputs("x") != inputs("x", manifest="n")
+
+
+def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
+    assert Rule("judge") == Rule("judge", "commit", "project", None, None)

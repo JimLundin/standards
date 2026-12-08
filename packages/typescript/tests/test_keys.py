@@ -14,7 +14,7 @@ from standards_testkit.keyed import (
 )
 from standards_testkit.planned import facts
 
-from standards_typescript.gates.typescript import (
+from standards_typescript.rules.source_candidate import (
     source_candidate,
     source_candidate_inputs,
 )

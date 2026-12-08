@@ -57,14 +57,12 @@ def context_of(run: Run) -> Context:
 
 
 def declared(run: Run, context: Context) -> Declared:
-    return Declared(
-        run.package.runtime.toolchain(context), run.package.gate.units(context)
-    )
+    return Declared(run.package.toolchain(context), run.package.units(context))
 
 
 def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
-    packages = run.package.runtime.packages(context)
+    packages = run.package.packages(context)
     suites = load(
         optional(decode_toml, read(run.project, SUITES), SuiteDocument),
         language,
@@ -73,7 +71,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
     )
     project = Project(language, FrozenList(packages), suites, context)
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
-    generated = run.package.runtime.generated(context)
+    generated = run.package.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
     standards = standards_of(run)

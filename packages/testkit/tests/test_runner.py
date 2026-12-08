@@ -107,9 +107,16 @@ def test_a_package_of_a_fake_gate_runs_its_language_on_it() -> None:
     gate = FakeGate(FrozenList(), "rust")
     package = packaged(gate)
     assert package.language == "rust"
-    assert package.plan is gate
-    assert package.runtime is gate
-    assert package.gate is gate
+    assert (package.tools, package.units, package.unready) == (
+        gate.tools,
+        gate.units,
+        gate.unready,
+    )
+    assert (package.toolchain, package.packages, package.generated) == (
+        gate.toolchain,
+        gate.packages,
+        gate.generated,
+    )
 
 
 def test_a_run_starts_on_the_checkout_at_the_commit_tier(work: Path) -> None:
