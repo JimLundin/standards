@@ -20,7 +20,6 @@ from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
 from standards_testkit.worktrees import write
-lazy from checks.base.sides import Language
 lazy from checks.gates.shared import Standard
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.schemas import Kinds
@@ -506,8 +505,8 @@ def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
 
 def policy_calls(
     monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[Language, FrozenOrderedDict[str, str]]]:
-    called: list[tuple[Language, FrozenOrderedDict[str, str]]] = []
+) -> list[tuple[str, FrozenOrderedDict[str, str]]]:
+    called: list[tuple[str, FrozenOrderedDict[str, str]]] = []
 
     def recorded(
         _: Context,
@@ -517,7 +516,7 @@ def policy_calls(
         resolved: FrozenOrderedDict[str, str] | None = None,
     ) -> Verdict:
         called.append((
-            standard.configuration.language,
+            standard.configuration.rules.language,
             resolved or FrozenOrderedDict(),
         ))
         return Verdict("passed")

@@ -1,0 +1,200 @@
+import ast
+import re
+from io import StringIO
+from tokenize import COMMENT, TokenError, generate_tokens
+from typing import TYPE_CHECKING
+
+from checks.base.comments import Comment, Source
+from checks.base.values import required
+from checks.rules.repository.comment_rule import file_issues, reshaped
+from checks.rules.repository.record_formats import (
+    DELIMITERS,
+    SPLITS,
+    TRIMS,
+    record_format_issues,
+)
+from checks.rules.repository.suppressions import marker_issues
+from ordered.types import FrozenList, FrozenOrderedDict
+
+from standards_python.rules import untyped_adapters
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
+    from checks.base.exceptions import Exceptions, Issue
+    from checks.rules.repository.drift import Snapshot
+
+DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+MARKERS = FrozenOrderedDict({
+    r"noqa\b": "ruff",
+    r"ruff\s*:": "ruff",
+    r"type\s*:\s*ignore": "basedpyright",
+    r"(?:based)?pyright\s*:": "basedpyright",
+    r"pragma\s*:\s*no\s+mutate": "mutmut",
+    r"pragma\s*:\s*no\s+cover": "coverage",
+    r"fmt\s*:\s*(?:off|skip)": "ruff format",
+    r"isort\s*:\s*skip": "ruff",
+    r"scbc\s+(?:ignore|boundary)\b": "scb-check",
+})
+OPENING = r"#\s*"
+MARKER = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})", re.IGNORECASE)
+TOOLS = FrozenOrderedDict({
+    re.compile(rf"{OPENING}(?:{pattern})", re.IGNORECASE): tool
+    for pattern, tool in MARKERS.items()
+})
+TYPE_COMMENT = re.compile(r"#\s*type\s*:")
+
+
+def python_syntax(text: str) -> ast.Module | None:
+    try:
+        return ast.parse(text)
+    except SyntaxError:
+        return None
+
+
+def python_docstrings(text: str, tree: ast.Module) -> Iterator[Comment]:
+    lines = text.splitlines()
+    for node in ast.walk(tree):
+        if not isinstance(node, DOCUMENTED) or not node.body:
+            continue
+        first = next(iter(node.body))
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            start, end = first.lineno - 1, (first.end_lineno or first.lineno)
+            source = "\n".join(lines[start:end])
+            yield Comment(first.lineno, "docstring", source.strip())
+
+
+def python_comments(text: str) -> Iterator[Comment]:
+    try:
+        tokens = FrozenList(generate_tokens(StringIO(text).readline))
+    except SyntaxError, TokenError:
+        return
+    yield from (
+        Comment(line, "line", token.string.strip())
+        for token in tokens
+        if token.type == COMMENT
+        and not (token.start == (1, 0) and token.string.startswith("#!"))
+        for line, _ in (token.start,)
+    )
+
+
+def parse(_file: str, text: str) -> Source:
+    tree = python_syntax(text)
+    docstrings = python_docstrings(text, tree) if tree is not None else ()
+    found = FrozenList(
+        sorted(
+            (*python_comments(text), *docstrings),
+            key=lambda comment: comment.line,
+        )
+    )
+    return Source(text, found, complete=tree is not None, syntax=tree)
+
+
+def python_delimiter(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value in DELIMITERS
+    )
+
+
+def python_join(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "join"
+        and python_delimiter(node.func.value)
+    )
+
+
+def python_read(node: ast.expr) -> bool:
+    while (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in TRIMS
+    ):
+        node = node.func.value
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "read_text"
+    )
+
+
+def python_written(call: ast.Call) -> bool:
+    return any(python_join(arg) for arg in call.args[:1]) or any(
+        item.arg == "data" and python_join(item.value) for item in call.keywords
+    )
+
+
+def python_split(call: ast.Call) -> bool:
+    return any(python_delimiter(arg) for arg in call.args[:1]) or any(
+        item.arg == "sep" and python_delimiter(item.value)
+        for item in call.keywords
+    )
+
+
+def python_match(call: ast.Call) -> bool:
+    callee = call.func
+    return isinstance(callee, ast.Attribute) and (
+        (callee.attr == "write_text" and python_written(call))
+        or (
+            callee.attr in SPLITS
+            and python_split(call)
+            and python_read(callee.value)
+        )
+    )
+
+
+def record_lines(source: Source) -> Iterator[int]:
+    if isinstance(source.syntax, ast.Module):
+        for node in ast.walk(source.syntax):
+            if isinstance(node, ast.Call) and python_match(node):
+                yield node.lineno
+
+
+def is_suppression(comment: Comment) -> bool:
+    return comment.kind == "line" and bool(MARKER.search(comment.text))
+
+
+def failure(comment: Comment) -> str:
+    if TYPE_COMMENT.match(comment.text):
+        return "type comment; fix: use an annotation"
+    return reshaped(comment, "docstring")
+
+
+def suppressed(
+    parsed: Mapping[str, Source],
+) -> FrozenOrderedDict[str, FrozenList[Comment]]:
+    return FrozenOrderedDict(
+        (file, FrozenList(filter(is_suppression, source.comments)))
+        for file, source in parsed.items()
+    )
+
+
+def findings(
+    _snapshot: Snapshot, parsed: Mapping[str, Source]
+) -> Iterator[Issue]:
+    kept = suppressed(parsed)
+    for file, source in parsed.items():
+        failures = FrozenOrderedDict(
+            (comment, failure(comment)) for comment in source.comments
+        )
+        yield from file_issues(file, source, required(kept, file), failures)
+    yield from record_format_issues(
+        FrozenOrderedDict(
+            (file, FrozenList(record_lines(source)))
+            for file, source in parsed.items()
+        )
+    )
+    yield from untyped_adapters.issues(parsed)
+
+
+def suppressions(
+    parsed: Mapping[str, Source], _exceptions: Exceptions
+) -> Iterator[Issue]:
+    yield from marker_issues(TOOLS, suppressed(parsed))

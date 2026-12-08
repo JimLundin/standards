@@ -1,4 +1,3 @@
-from checks.base.comments import rust_source
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry
@@ -6,6 +5,7 @@ from standards_testkit.helpers import entry
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST
 from standards_rust.rules.rust_syntax import assertion_issues, type_issues
+from standards_rust.rules.sources import rust_source
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 

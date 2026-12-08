@@ -59,14 +59,14 @@ tier = "step"
 
 [[suite]]
 name = "duplication-fixtures"
-command = ["uv", "run", "--frozen", "-q", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_duplication_fixtures.py"]
+command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_duplication_fixtures.py"]
 tools = ["NODE", "JSCPD"]
 [[suite.when]]
 tier = "step"
 
 [[suite]]
 name = "workflow-fixtures"
-command = ["uv", "run", "--frozen", "-q", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
+command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
 tools = ["ACTIONLINT", "SHELLCHECK"]
 [[suite.when]]
 tier = "step"

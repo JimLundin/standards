@@ -47,7 +47,7 @@ from checks.plan.verdicts import (
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from checks.runtime.markup import decode_xml
-from checks.runtime.package import Package
+from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, printed, removed, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -59,7 +59,7 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.schemas import Kinds
 
 from standards_python.gates import unused
-from standards_python.rules import immutability, purity, pyproject, slop
+from standards_python.rules import immutability, policy, purity, pyproject, slop
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
@@ -128,12 +128,19 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
 ))
 HOME = Path(str(files("standards_python"))).as_posix()
 STANDARD_POLICY = Standard(
-    replace(PYTHON, home=HOME), python_drift, python_wanted
+    replace(PYTHON, home=HOME),
+    python_drift,
+    python_wanted,
+    Readers(policy.parse, policy.findings, policy.suppressions),
 )
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
     return schemas.known(KINDS, wanted)
+
+
+def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
+    return schemas.staged(KINDS, want)
 
 
 LOCK = "uv.lock"

@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Sequence
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
-from checks.base.values import Outcome
+from checks.base.values import Outcome, summarized
 from checks.plan.suites import (
     NAME,
     STRINGS,
@@ -15,6 +15,9 @@ from checks.plan.suites import (
     unknown_keys,
     unknown_problem,
 )
+from checks.rules.repository import part_coverage
+from checks.rules.repository.part_coverage import Gated
+lazy from checks.base.exceptions import Exceptions
 
 PART_KEYS = FrozenOrderedSet(("language", "path", "checks", "toolchains"))
 PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
@@ -163,3 +166,21 @@ def matrix_entry(part: Part) -> dict[str, object]:
         "checks": ",".join(part.checks),
         "toolchains": list(part.toolchains),
     }
+
+
+def coverage(
+    loaded: Parts, paths: Sequence[str], exceptions: Exceptions
+) -> Outcome:
+    if loaded.problems:
+        return summarized(loaded.problems)
+    if not loaded.entries:
+        return summarized(FrozenList(), "No parts declared")
+    return part_coverage.checked(
+        paths,
+        FrozenList(
+            Gated(part.language, part.path)
+            for part in loaded.entries
+            if not part.checks
+        ),
+        exceptions,
+    )
