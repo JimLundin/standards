@@ -62,7 +62,7 @@ from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
 lazy from checks.base.comments import Source
-lazy from checks.base.exceptions import Issue
+lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language

@@ -63,6 +63,7 @@ lazy from checks.runtime.schemas import Kinds
 from standards_python.gates import unused
 from standards_python.gates.sourced import (
     PYPROJECT,
+    Manifest,
     SourceJudge,
     checked,
     manifested,
@@ -728,7 +729,7 @@ def callers(context: Context, side: Side) -> FrozenList[str]:
 
 
 def loaded(
-    declared: Pyproject | Malformed | None, paths: Sequence[str]
+    declared: Manifest, paths: Sequence[str]
 ) -> FrozenList[tuple[str, str]]:
     found = entry_points(declared)
     return FrozenList(

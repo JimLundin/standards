@@ -7,8 +7,8 @@ from checks.base.git_index import matching
 from checks.base.package_json import PackageManifest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
+from checks.gates.judging import read as read_file
 from checks.gates.shared import policy_judged
-from checks.gates.shared import read as read_file
 from checks.rules.repository import policy
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json

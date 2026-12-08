@@ -6,8 +6,8 @@ from checks.base import ast_grep
 from checks.base.git_index import File, matching
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome, required
+from checks.gates.judging import read as read_file
 from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
-from checks.gates.shared import read as read_file
 from checks.plan.suites import SUITES
 from checks.rules.repository import policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
@@ -17,11 +17,11 @@ from checks.runtime.git import headed
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.cases import laid, ran
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from checks.base.schema import Malformed
 lazy from standards_testkit.catalogued import Case
 
 from standards_python.gates import python as gate
 from standards_python.gates import unused
+from standards_python.gates.sourced import PYPROJECT, Manifest
 from standards_python.rules import immutability, purity, shell, slop, structure
 from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.tool_output import (
@@ -58,8 +58,8 @@ def among(project: Project, paths: FrozenList[str]) -> Project:
     )
 
 
-def declared(project: Project) -> Pyproject | Malformed | None:
-    return optional(decode_toml, project.get(gate.PYPROJECT), Pyproject)
+def declared(project: Project) -> Manifest:
+    return optional(decode_toml, project.get(PYPROJECT), Pyproject)
 
 
 def shelled(_: Case, project: Project) -> Outcome:
