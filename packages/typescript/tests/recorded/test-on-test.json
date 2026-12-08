@@ -1,0 +1,24 @@
+{
+  "outputs": {
+    "measure.jsonl": {
+      "status": 0,
+      "text": "{\"decisions\":0,\"function\":\"Greeting\",\"layer\":\"core\",\"line\":3,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"GreetingJson\",\"layer\":\"core\",\"line\":7,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"greet\",\"layer\":\"core\",\"line\":9,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"entry\":\"runMain\",\"layer\":\"shell\",\"line\":5,\"path\":\"packages/shell/main.ts\",\"root\":\"packages/shell\",\"start\":156}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"shell\",\"line\":4,\"path\":\"packages/shell/src/greeting.ts\",\"root\":\"packages/shell\"}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/greeting.ts\",\"root\":\"packages/ui\"}\n{\"entry\":\"createRoot\",\"layer\":\"ui\",\"line\":5,\"path\":\"packages/ui/src/main.tsx\",\"provider\":true,\"root\":\"packages/ui\",\"start\":144}\n{\"decisions\":0,\"function\":\"runtime\",\"layer\":\"ui\",\"line\":4,\"path\":\"packages/ui/src/runtime.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"Welcome\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/welcome.tsx\",\"root\":\"packages/ui\"}\n"
+    },
+    "oxlint-imports.json": {
+      "status": 0,
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.078162518\n            }\n            "
+    },
+    "oxlint.json": {
+      "status": 1,
+      "text": "{ \"diagnostics\": [{\"message\": \"Expected 'Multiple' syntax before 'Single' syntax.\",\"code\": \"eslint(sort-imports)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/sort-imports.html\",\"filename\": \"packages/core/src/tested.test.ts\",\"labels\": [{\"span\": {\"offset\": 36,\"length\": 46,\"line\": 2,\"column\": 1}}]},\n{\"message\": \"This test should have either `expect.assertions(<number of assertions>)` or `expect.hasAssertions()` as its first expression.\",\"code\": \"vitest(prefer-expect-assertions)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/prefer-expect-assertions.html\",\"help\": \"Add `expect.hasAssertions()` or `expect.assertions(<number>)` as the first statement in this test.\",\"filename\": \"packages/core/src/tested.test.ts\",\"labels\": [{\"span\": {\"offset\": 84,\"length\": 77,\"line\": 4,\"column\": 1}}]},\n{\"message\": \"Enforce `test` and `it` usage conventions\",\"code\": \"vitest(consistent-test-it)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/consistent-test-it.html\",\"help\": \"Prefer using \\\"it\\\" instead of \\\"test\\\"\",\"filename\": \"packages/core/src/tested.test.ts\",\"labels\": [{\"span\": {\"offset\": 84,\"length\": 4,\"line\": 4,\"column\": 1}}]},\n{\"message\": \"Require test cases and hooks to be inside a `describe` block\",\"code\": \"vitest(require-top-level-describe)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/require-top-level-describe.html\",\"help\": \"All test cases must be wrapped in a describe block.\",\"filename\": \"packages/core/src/tested.test.ts\",\"labels\": [{\"span\": {\"offset\": 84,\"length\": 77,\"line\": 4,\"column\": 1}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 1.022411544\n            }\n            "
+    }
+  },
+  "tools": {
+    "CLOUDFLARE_OXLINT_CONFIG": "0.2.0",
+    "EFFECT_TSGO": "0.73.4",
+    "OXLINT": "1.95.0",
+    "OXLINT_TSGOLINT": "7.0.2008",
+    "TS_MEASURE": "0.4.12",
+    "TYPESCRIPT": "7.0.2"
+  }
+}

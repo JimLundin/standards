@@ -7,8 +7,7 @@ tier = "commit"
 
 [[suite]]
 name = "typescript-rule-cases"
-command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py"]
-tools = ["NODE", "OXLINT", "OXLINT_TSGOLINT", "TYPESCRIPT", "KNIP", "TS_MEASURE", "AST_GREP"]
+command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py", "tests/test_rule_behaviour.py"]
 reads = ["packages/testkit/**"]
 [[suite.when]]
 tier = "step"

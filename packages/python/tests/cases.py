@@ -1,8 +1,10 @@
+from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS
+from standards_testkit.recordings import recorded
 
 CORE = "src/tally/core.py"
 SHELL = "src/tally/shell.py"
@@ -189,10 +191,26 @@ def without_profile() -> str:
     return text.replace(f'"{PROFILE}", ', "")
 
 
+RECORDED = Path(__file__).parent / "recorded"
+SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
+EXAMPLE = STANDARDS / "python/examples/tally"
+
+
 def case(
-    rule: str, unit: str, files: Mapping[str, str], *findings: Found
+    rule: str,
+    unit: str,
+    files: Mapping[str, str],
+    *findings: Found,
+    record: str = "",
 ) -> Case:
-    return Case(rule, unit, FrozenOrderedDict(files), FrozenList(findings))
+    return Case(
+        rule,
+        unit,
+        FrozenOrderedDict(files),
+        FrozenList(findings),
+        recorded(RECORDED, record),
+        record,
+    )
 
 
 CASES = FrozenList((
@@ -224,21 +242,34 @@ CASES = FrozenList((
         "slop",
         {CORE: HEAD + RANGE_LEN},
         Found("slop:for-range-len", CORE, 23),
+        record="range-len",
     ),
-    case("slop:for-range-len", "slop", {CORE: HEAD + ENUMERATED}),
+    case(
+        "slop:for-range-len",
+        "slop",
+        {CORE: HEAD + ENUMERATED},
+        record="enumerated",
+    ),
     case(
         "slop:clock-read",
         "slop",
         {CORE: CLOCK},
         Found("slop:clock-read", CORE, 6),
+        record="clock-read",
     ),
-    case("slop:clock-read", "slop", {SHELL: CLOCK}),
+    case("slop:clock-read", "slop", {SHELL: CLOCK}, record="clock-read-shell"),
     case(
         "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)
     ),
     case("unused", "unused", {CORE: HEAD + UNCALLED, SHELL: CALLED}),
-    case("F401", "lint", {CORE: UNUSED_IMPORT + HEAD}, Found("F401", CORE, 1)),
-    case("F401", "lint", {}),
+    case(
+        "F401",
+        "lint",
+        {CORE: UNUSED_IMPORT + HEAD},
+        Found("F401", CORE, 1),
+        record="unused-import",
+    ),
+    case("F401", "lint", {}, record="no-unused-import"),
     case(
         "comment",
         "exceptions",
@@ -285,8 +316,14 @@ CASES = FrozenList((
         "workflows",
         {WORKFLOW: TWO_COMMANDS},
         Found("workflows/run", WORKFLOW),
+        record="two-commands",
     ),
-    case("workflows/run", "workflows", {WORKFLOW: ONE_COMMAND}),
+    case(
+        "workflows/run",
+        "workflows",
+        {WORKFLOW: ONE_COMMAND},
+        record="one-command",
+    ),
     case(
         ADDOPTS,
         "exceptions",

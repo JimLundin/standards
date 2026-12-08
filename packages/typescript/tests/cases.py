@@ -1,7 +1,12 @@
+from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.cases import example_files
 from standards_testkit.catalogued import Case, Found
+from standards_testkit.helpers import STANDARDS
+from standards_testkit.recorded import overlaid
+from standards_testkit.recordings import recorded
 
 INDEX = "packages/core/src/index.ts"
 CASING = "packages/core/src/casing.ts"
@@ -189,133 +194,205 @@ LOADED = 'import { load } from "js-yaml";\n\nexport { load };\n'
 DUMPED = 'import { dump } from "js-yaml";\n\nexport { dump };\n'
 
 
+RECORDED = Path(__file__).parent / "recorded"
+SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
+CONFIG = STANDARDS / "packages/typescript/config"
+EXAMPLE = CONFIG / "fixtures/compliant"
+BASELINE = example_files(EXAMPLE) | FrozenOrderedDict(
+    (name, (CONFIG / name).read_text(encoding="utf-8"))
+    for name in ("stryker.config.json", "tsconfig.base.json")
+)
+
+
+def laid(case: Case) -> FrozenOrderedDict[str, str]:
+    return overlaid(BASELINE, case.files, case.removed)
+
+
 def case(
     rule: str,
     unit: str,
     files: Mapping[str, str],
+    record: str = "",
     *findings: Found,
-    tier: str = "commit",
 ) -> Case:
     return Case(
-        rule, unit, FrozenOrderedDict(files), FrozenList(findings), tier
+        rule,
+        unit,
+        FrozenOrderedDict(files),
+        FrozenList(findings),
+        recorded(RECORDED, record),
+        record,
     )
 
 
 CASES = FrozenList((
-    case("api", "api", {PROMISED: PROMISE}, Found("api", PROMISED, 1)),
-    case("api", "api", {PROMISED: DATA}),
-    case("shell", "shell", {ROUTE: THREE_DECISIONS}, Found("shell", ROUTE, 1)),
-    case("shell", "shell", {ROUTE: TWO_DECISIONS}),
+    case(
+        "api",
+        "api",
+        {PROMISED: PROMISE},
+        "api-promise",
+        Found("api", PROMISED, 1),
+    ),
+    case("api", "api", {PROMISED: DATA}, "api-data"),
+    case(
+        "shell",
+        "shell",
+        {ROUTE: THREE_DECISIONS},
+        "shell-three",
+        Found("shell", ROUTE, 1),
+    ),
+    case("shell", "shell", {ROUTE: TWO_DECISIONS}, "shell-two"),
     case(
         "lint/eslint/no-bitwise",
         "lint",
         {MASKED: BITWISE},
+        "bitwise",
         Found("eslint(no-bitwise)", MASKED, 1),
     ),
-    case("lint/eslint/no-bitwise", "lint", {MASKED: ADDED}),
+    case("lint/eslint/no-bitwise", "lint", {MASKED: ADDED}, "added"),
     case(
         "purity:react",
         "lint",
         {REACTED: REACT_IMPORT},
+        "react",
         Found("eslint(no-restricted-imports)", REACTED, 1),
     ),
-    case("purity:react", "lint", {REACTED: EFFECT_IMPORT}),
+    case("purity:react", "lint", {REACTED: EFFECT_IMPORT}, "effect"),
     case(
         "slop:schema-any",
         "slop",
         {BANNER: UNTYPED_BANNER},
+        "schema-any",
         Found("slop:schema-any", BANNER, 3),
     ),
-    case("slop:schema-any", "slop", {BANNER: TYPED_BANNER}),
-    case("slop:throw", "slop", {STATE: THROWN}, Found("slop:throw", STATE, 2)),
-    case("slop:throw", "slop", {STATE: FAILED}),
+    case("slop:schema-any", "slop", {BANNER: TYPED_BANNER}, "typed-banner"),
+    case(
+        "slop:throw",
+        "slop",
+        {STATE: THROWN},
+        "throw",
+        Found("slop:throw", STATE, 2),
+    ),
+    case("slop:throw", "slop", {STATE: FAILED}, "failed"),
     case(
         "slop:try-catch",
         "slop",
         {STATE: TRIED},
+        "try-catch",
         Found("slop:try-catch", STATE, 2),
     ),
-    case("slop:try-catch", "slop", {STATE: CAUGHT}),
+    case("slop:try-catch", "slop", {STATE: CAUGHT}, "caught"),
     case(
         "slop:module-binding",
         "slop",
         {STATE: COUNTER},
+        "module-binding",
         Found("slop:module-binding", STATE, 1),
     ),
-    case("slop:module-binding", "slop", {STATE: CONSTANT}),
+    case("slop:module-binding", "slop", {STATE: CONSTANT}, "constant"),
     case(
         "slop:module-collection",
         "slop",
         {STATE: NAMES},
+        "module-collection",
         Found("slop:module-collection", STATE, 1),
     ),
-    case("slop:module-collection", "slop", {STATE: CONSTANT_NAMES}),
+    case(
+        "slop:module-collection",
+        "slop",
+        {STATE: CONSTANT_NAMES},
+        "constant-names",
+    ),
     case(
         "slop:readonly-types",
         "slop",
         {STATE: LISTED},
+        "readonly-types",
         Found("slop:readonly-types", STATE, 1),
     ),
-    case("slop:readonly-types", "slop", {STATE: READONLY_LISTED}),
+    case(
+        "slop:readonly-types",
+        "slop",
+        {STATE: READONLY_LISTED},
+        "readonly-listed",
+    ),
     case(
         "slop:readonly-members",
         "slop",
         {STATE: COUNTED},
+        "readonly-members",
         Found("slop:readonly-members", STATE, 2),
     ),
-    case("slop:readonly-members", "slop", {STATE: READONLY_COUNTED}),
+    case(
+        "slop:readonly-members",
+        "slop",
+        {STATE: READONLY_COUNTED},
+        "readonly-counted",
+    ),
     case(
         "slop:plain-class",
         "slop",
         {STATE: PLAIN},
+        "plain-class",
         Found("slop:plain-class", STATE, 1),
     ),
-    case("slop:plain-class", "slop", {STATE: FAILED}),
+    case("slop:plain-class", "slop", {STATE: FAILED}, "tagged-class"),
     case(
         "slop:json-parse",
         "slop",
         {STATE: PARSED},
+        "json-parse",
         Found("slop:json-parse", STATE, 1),
     ),
-    case("slop:json-parse", "slop", {STATE: DECODED}),
+    case("slop:json-parse", "slop", {STATE: DECODED}, "decoded-json"),
     case(
         "slop:response-json",
         "slop",
         {STATE: RESPONDED},
+        "response-json",
         Found("slop:response-json", STATE, 1),
     ),
-    case("slop:response-json", "slop", {STATE: TEXTED}),
+    case("slop:response-json", "slop", {STATE: TEXTED}, "response-text"),
     case(
         "slop:react-effect-hook",
         "slop",
         {STATE: HOOKED},
+        "react-effect-hook",
         Found("slop:react-effect-hook", STATE, 3),
     ),
-    case("slop:react-effect-hook", "slop", {STATE: FRAGMENT}),
+    case("slop:react-effect-hook", "slop", {STATE: FRAGMENT}, "react-fragment"),
     case(
         "slop:untyped-parser",
         "slop",
         {STATE: LOADED},
+        "untyped-parser",
         Found("slop:untyped-parser", STATE, 1),
     ),
-    case("slop:untyped-parser", "slop", {STATE: DUMPED}),
-    case("unused", "unused", {CASING: LOWER}, Found("knip/files", CASING)),
+    case("slop:untyped-parser", "slop", {STATE: DUMPED}, "yaml-dump"),
+    case(
+        "unused",
+        "unused",
+        {CASING: LOWER},
+        "lower",
+        Found("knip/files", CASING),
+    ),
     case(
         "unused",
         "unused",
         {CASING: LOWER, INDEX: LOWERED + HEAD + LOWERED_GREET},
+        "lowered",
     ),
     case(
         "unused-members:limits.high",
         "unused-members",
         {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + LOW_GREET},
+        "members-low",
         Found("unused-members:limits.high", LIMITS, 1),
-        tier="release",
     ),
     case(
         "unused-members:limits.high",
         "unused-members",
         {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + BOTH_GREET},
-        tier="release",
+        "members-both",
     ),
 ))

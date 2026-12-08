@@ -15,7 +15,6 @@ tier = "commit"
 [[suite]]
 name = "python-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py"]
-tools = ["RUFF", "AST_GREP", "VULTURE", "ACTIONLINT", "SHELLCHECK"]
 reads = ["python/examples/tally/**", "packages/testkit/**"]
 [[suite.when]]
 tier = "step"

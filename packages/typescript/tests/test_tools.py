@@ -1,7 +1,11 @@
+lazy from pathlib import Path
+
+import pytest
 from checks.cli import gate_tools, package_of
-from checks.runtime.pins import read_pins
+from checks.runtime.pins import read_pins, unpinned
 from ordered.types import FrozenList
 from standards_testkit.helpers import STANDARDS
+from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 lazy from checks.plan.results import Tier
 
@@ -75,3 +79,27 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
         ("node", "-p", f"{stryker}.version"),
         ("scc", "--version"),
     )
+
+
+@pytest.mark.parametrize(
+    ("vitest", "held"),
+    [(True, True), (False, False)],
+    ids=["with-effect-vitest", "without-effect-vitest"],
+)
+def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, vitest: bool, held: bool
+) -> None:
+    pins = read_pins(STANDARDS)
+    effect = '{"version": "4.0.0"}\n'
+    bridge = f'{{"version": "{pins.versions.get("EFFECT", "")}"}}\n'
+    write(tmp_path, {"node_modules/effect/package.json": effect})
+    if vitest:
+        write(tmp_path, {"node_modules/@effect/vitest/package.json": bridge})
+    monkeypatch.chdir(tmp_path)
+    probes = FrozenList(
+        tool
+        for tool in typescript.tools(STANDARDS.as_posix())
+        if tool.pin == "EFFECT"
+    )
+    message = unpinned(probes, pins, STANDARDS) or ""
+    assert ("is not EFFECT=" in message) is held, message

@@ -1,38 +1,33 @@
-lazy from collections.abc import Callable
-lazy from pathlib import Path
+from pathlib import Path
+lazy from collections.abc import Callable, Mapping
 
-from checks.runtime.git import git
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.runtime.git import listed, repository
+from ordered.types import FrozenOrderedDict
+lazy from checks.base.values import Outcome
 
-from standards_testkit.catalogued import Found, Ran
-from standards_testkit.worktrees import tracked, write
-lazy from standards_testkit.catalogued import Case
-lazy from standards_testkit.helpers import Gated
-
-type Gate = Callable[[Path, str, str], Gated]
+from standards_testkit.catalogued import reported, within
+from standards_testkit.recorded import overlaid
+lazy from standards_testkit.catalogued import Case, Ran
 
 
-def lay(example: Path, case: Case, project: Path) -> None:
-    listed = git(str(example), "ls-files").stdout.splitlines()
-    write(
-        project,
-        FrozenOrderedDict(
-            (path, (example / path).read_bytes().decode()) for path in listed
-        ),
+def example_files(example: Path) -> FrozenOrderedDict[str, str]:
+    repo = repository(str(example))
+    if repo is None:
+        return FrozenOrderedDict()
+    folder = example.resolve().relative_to(Path(repo.workdir).resolve())
+    return FrozenOrderedDict(
+        (path, (example / path).read_bytes().decode())
+        for path in within(folder.as_posix(), listed(repo.workdir))
     )
-    write(project, case.files)
-    tracked(project)
 
 
-def ran(case: Case, example: Path, project: Path, gate: Gate) -> Ran:
-    lay(example, case, project)
-    done = gate(project, case.tier, f"--checks={case.unit}")
-    return Ran(
-        done.outcome(case.unit),
-        FrozenList(
-            Found(finding.rule, finding.path, finding.line)
-            for result in done.units
-            if result.unit == case.unit
-            for finding in result.findings
-        ),
-    )
+def laid(example: Path, case: Case) -> FrozenOrderedDict[str, str]:
+    return overlaid(example_files(example), case.files, case.removed)
+
+
+def ran(
+    case: Case,
+    project: Mapping[str, str],
+    judge: Callable[[Case, Mapping[str, str]], Outcome],
+) -> Ran:
+    return reported(judge(case, project))

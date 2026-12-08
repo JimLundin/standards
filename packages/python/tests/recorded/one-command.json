@@ -1,0 +1,12 @@
+{
+  "outputs": {
+    "actionlint.jsonl": {
+      "status": 0,
+      "text": ""
+    }
+  },
+  "tools": {
+    "ACTIONLINT": "1.7.12.25",
+    "SHELLCHECK": "0.11.0.1"
+  }
+}

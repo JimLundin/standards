@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "knip.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"packages/core/src/casing.ts\",\"binaries\":[],\"dependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[{\"name\":\"lower\",\"line\":3,\"col\":14,\"pos\":81}],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}
