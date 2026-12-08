@@ -1,6 +1,6 @@
 id: del-unused-param
 language: python
-severity: warning
+severity: error
 message: del on a named parameter inside a function silences unused-param lint - drop from signature
 metadata:
   category: slop

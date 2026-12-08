@@ -1,6 +1,6 @@
 id: manual-removeprefix-replace
 language: python
-severity: warning
+severity: error
 message: s.replace(p, '') if s.startswith(p) else s - use str.removeprefix
 metadata:
   category: slop

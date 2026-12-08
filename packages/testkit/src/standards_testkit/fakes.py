@@ -1,0 +1,79 @@
+from dataclasses import dataclass
+lazy from collections.abc import Sequence
+lazy from pathlib import PurePath
+
+from checks.base.git_index import project
+from checks.plan.declaration import Command, Unit
+from checks.plan.selection import Selection
+from checks.plan.units import digest
+from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.git_index import Snapshot
+lazy from checks.plan.results import RunResult, UnitResult
+
+PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
+
+
+ABSENT = "no-such-program-of-checks"
+
+
+PASS = Command(FrozenList(("pass",)))
+
+
+@dataclass(frozen=True, slots=True)
+class Told:
+    units: FrozenList[UnitResult]
+    run: RunResult
+    status: int
+    stderr: str
+
+    def of(self, name: str) -> FrozenList[UnitResult]:
+        return FrozenList(told for told in self.units if told.unit == name)
+
+    def statuses(self) -> FrozenList[tuple[str, str, str]]:
+        return FrozenList(
+            (told.unit, told.scope, told.status) for told in self.units
+        )
+
+
+def installed(program: str, _: object) -> bool:
+    return program != ABSENT
+
+
+def unit(check: str, command: Command = PASS) -> Unit:
+    return Unit(check, "commit", "project", command)
+
+
+def digests(
+    snapshot: Snapshot | None, folders: Sequence[str]
+) -> FrozenOrderedDict[str, str]:
+    files = project(snapshot) if snapshot else ()
+    return FrozenOrderedDict(
+        (
+            name,
+            digest(
+                FrozenList(
+                    f"{entry.blob} {entry.path}"
+                    for entry in files
+                    if entry.path.startswith(f"{name}/")
+                )
+            ),
+        )
+        for name in folders
+    )
+
+
+def edited(argv: Sequence[str]) -> FrozenList[str]:
+    program, *arguments = argv
+    return FrozenList(arguments if program == "edit" else ())
+
+
+def chosen(selection: Selection | None) -> Selection:
+    return selection or Selection("commit")
+
+
+def path_of(path: PurePath | str | None) -> str:
+    return str(path or "")
+
+
+def keys_of(found: FrozenList[str] | None) -> FrozenList[str]:
+    return found or FrozenList()

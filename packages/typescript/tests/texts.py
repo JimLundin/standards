@@ -1,12 +1,11 @@
 from functools import partial
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
-from checks.base.package_json import PackageManifest
-from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import manifests
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records, Wanted
+lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository import shell
 
@@ -45,23 +44,8 @@ lazy from standards_typescript.rules.tool_config import OxlintSetup
 lazy from standards_typescript.rules.typescript_measure import Record
 
 KINDS = typescript_gate.KINDS
-
-
-def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
-
-
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
-
-
-def manifests(
-    texts: Mapping[str, str],
-) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
-    return FrozenOrderedDict(
-        (path, decode_json(text, PackageManifest))
-        for path, text in texts.items()
-    )
+known = typescript_gate.known
+staged = typescript_gate.staged
 
 
 def measures_known(text: str) -> Records:

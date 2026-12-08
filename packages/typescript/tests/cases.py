@@ -2,7 +2,8 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found, Recorded, recording
+from standards_testkit.cases import recording
+from standards_testkit.catalogued import Case, Found, Recorded
 
 INDEX = "packages/core/src/index.ts"
 CASING = "packages/core/src/casing.ts"
@@ -11,6 +12,7 @@ PROMISED = "packages/core/src/promised.ts"
 MASKED = "packages/core/src/masked.ts"
 REACTED = "packages/core/src/reacted.ts"
 ROUTE = "packages/shell/src/route.ts"
+BANNER = "packages/core/src/banner.tsx"
 HEAD = """\
 import { Schema } from "effect";
 
@@ -92,6 +94,21 @@ const greet = (greeting: Greeting): string =>
 export { Greeting, GreetingJson, greet };
 """
 
+UNTYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.Any;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+TYPED_BANNER = """\
+import { Schema } from "effect";
+
+export const Title = Schema.String;
+
+export const Banner = () => <h1>Hello</h1>;
+"""
+
 
 RECORDED = Path(__file__).parent / "recorded"
 
@@ -107,6 +124,13 @@ def oxlinted(name: str, *, main: int, imports: int) -> Mapping[str, Recorded]:
             RECORDED / f"{name}.oxlint-imports.json", imports
         ),
     }
+
+
+def scanned(name: str) -> Mapping[str, Recorded]:
+    return {"ast-grep": recording(RECORDED / f"{name}.ast-grep.jsonl")}
+
+
+NOTHING = Recorded("")
 
 
 def knipped(name: str, status: int) -> Mapping[str, Recorded]:
@@ -171,6 +195,16 @@ CASES = FrozenList((
         "lint",
         {REACTED: EFFECT_IMPORT},
         oxlinted("effect", main=0, imports=0),
+    ),
+    case(
+        "slop:schema-any",
+        "slop",
+        {BANNER: UNTYPED_BANNER},
+        scanned("schema-any"),
+        Found("slop:schema-any", BANNER, 3),
+    ),
+    case(
+        "slop:schema-any", "slop", {BANNER: TYPED_BANNER}, {"ast-grep": NOTHING}
     ),
     case(
         "unused",

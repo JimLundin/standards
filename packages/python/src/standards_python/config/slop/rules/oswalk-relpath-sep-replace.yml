@@ -1,6 +1,6 @@
 id: oswalk-relpath-sep-replace
 language: python
-severity: warning
+severity: error
 message: "`os.walk` + `os.path.relpath` + `.replace(os.sep, '/')` - use `Path(root).rglob('*')` and `.relative_to(root).as_posix()`"
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: suffix-slice-removesuffix
 language: python
-severity: warning
+severity: error
 message: "`s[:-len('literal')]` - use `s.removesuffix('literal')`"
 metadata:
   category: slop

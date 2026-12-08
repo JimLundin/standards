@@ -1,6 +1,6 @@
 id: lbyl-isfile-before-open
 language: python
-severity: warning
+severity: error
 message: os.path.isfile guard before open is redundant and race-prone; use try/except OSError
 metadata:
   category: slop

@@ -2,7 +2,8 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import NO_RECORDS, Case, Found, Recorded, recording
+from standards_testkit.cases import recording
+from standards_testkit.catalogued import NO_RECORDS, Case, Found, Recorded
 from standards_testkit.helpers import STANDARDS
 
 CORE = "src/tally/core.py"
@@ -89,6 +90,13 @@ def numbered(text: str) -> FrozenList[str]:
     return FrozenList(
         f"{index} {word}" for index, word in enumerate(words(text))
     )
+"""
+CLOCK = """
+from datetime import datetime
+
+
+def stamped() -> str:
+    return datetime.now().isoformat()
 """
 UNCALLED = """
 
@@ -238,6 +246,21 @@ CASES = FrozenList((
         "slop:for-range-len",
         "slop",
         {CORE: HEAD + ENUMERATED},
+        recorded={"ast-grep": NOTHING},
+    ),
+    case(
+        "slop:clock-read",
+        "slop",
+        {CORE: CLOCK},
+        Found("slop:clock-read", CORE, 6),
+        recorded={
+            "ast-grep": recording(RECORDED / "clock-read.ast-grep.jsonl")
+        },
+    ),
+    case(
+        "slop:clock-read",
+        "slop",
+        {SHELL: CLOCK},
         recorded={"ast-grep": NOTHING},
     ),
     case(

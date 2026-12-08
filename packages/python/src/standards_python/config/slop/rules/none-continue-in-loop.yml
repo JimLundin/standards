@@ -1,6 +1,6 @@
 id: none-continue-in-loop
 language: python
-severity: warning
+severity: error
 message: "`if x is None: continue` inside a loop is defensive null-skipping; filter at the source or raise on contract violation."
 metadata:
   category: slop

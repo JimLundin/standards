@@ -1,6 +1,6 @@
 id: isinstance-return-constructor
 language: python
-severity: warning
+severity: error
 message: "`if isinstance(x, T): return T(x)` re-wraps a value already of the target type; drop the guard and the wrap."
 metadata:
   category: slop

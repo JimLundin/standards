@@ -1,13 +1,17 @@
+from fnmatch import fnmatchcase
 lazy from collections.abc import Callable, Mapping
 
 import pytest
+from checks.base import ast_grep
 from checks.base.values import Outcome, required
+from checks.runtime import schemas
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import laid, ran
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from standards_testkit.cases import Case
+lazy from standards_testkit.catalogued import Case
 
 from standards_typescript.gates.typescript import (
+    SCRIPTS,
     joined_outcomes,
     knip_outcome,
     measure_judged,
@@ -43,10 +47,25 @@ def unused(case: Case, _: Project) -> Outcome:
     return knip_outcome(found.output, found.status)
 
 
+def scanned(case: Case, project: Project) -> Outcome:
+    report = required(case.recorded, "ast-grep").output
+    scripts = FrozenList(
+        path
+        for path in project
+        if any(fnmatchcase(path, glob) for glob in SCRIPTS)
+    )
+    return ast_grep.run(
+        ast_grep.Scanned(report, scripts),
+        excepted(project),
+        schemas.known(schemas.KINDS, ast_grep.wanted(report)),
+    )
+
+
 JUDGES = FrozenOrderedDict[str, Judge]({
     "api": measures,
     "lint": linted,
     "shell": measures,
+    "slop": scanned,
     "unused": unused,
     "unused-members": measures,
 })

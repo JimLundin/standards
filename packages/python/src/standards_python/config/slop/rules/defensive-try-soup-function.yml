@@ -1,6 +1,6 @@
 id: defensive-try-soup-function
 language: python
-severity: warning
+severity: error
 message: "Function body has 3+ `try/except` blocks — that is error-handling-as-control-flow. Rethink the contract or split the function."
 metadata:
   category: slop

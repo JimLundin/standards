@@ -14,6 +14,7 @@ from checks.base.exceptions import (
     PARTS,
     RECORD_FORMAT,
     SHELL_SCRIPT,
+    SLOP,
     YAML_CONFIG,
     ExceptionEntry,
     Exceptions,
@@ -53,6 +54,13 @@ class Family:
 
     def accepts(self, rule: str) -> bool:
         return self.pattern.fullmatch(rule) is not None
+
+
+SLOP_RULES = Family(
+    SLOP,
+    "Code avoids the shapes the ast-grep rules ban.",
+    re.compile(rf"{SLOP}:[\w-]+"),
+)
 
 
 type Entry = Rule | Family
