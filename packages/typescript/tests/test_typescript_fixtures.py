@@ -890,46 +890,6 @@ TIMED = """export const now = (): number => Date.now();
 """
 
 
-PLAIN_CLASS = """export class Greeter {}
-"""
-EFFECT_CLASSES = FrozenOrderedDict({
-    "packages/shell/src/person.ts": (
-        'import { Schema } from "effect";\n\n'
-        'export class Person extends Schema.Class<Person>("Person")({\n'
-        "\tname: Schema.String,\n"
-        "}) {}\n"
-    ),
-    "packages/shell/src/missing.ts": (
-        'import { Data } from "effect";\n\n'
-        'export class Missing extends Data.TaggedError("Missing")<{\n'
-        "\treadonly path: string;\n"
-        "}> {}\n"
-    ),
-    "packages/shell/src/clock.ts": (
-        'import { Context } from "effect";\n\n'
-        "export class Clock extends Context.Service<\n"
-        "\tClock,\n"
-        "\t{ readonly now: number }\n"
-        '>()("Clock") {}\n'
-    ),
-})
-
-
-def test_a_plain_class_fails_lint_and_an_effect_class_passes(
-    fixtures: Fixtures,
-) -> None:
-    plain = "packages/shell/src/greeter.ts"
-    run = fixtures.check(
-        "commit", unit="lint", files={plain: PLAIN_CLASS, **EFFECT_CLASSES}
-    )
-    findings = required(run.units, "lint").findings
-    assert required(run.units, "lint").outcome == "FAIL"
-    assert findings.count("standards(no-plain-class)") == 1
-    assert plain in findings
-    for path in EFFECT_CLASSES:
-        assert path not in findings, findings
-
-
 NEGATED = """export const negated = (value: boolean): boolean => !value;
 """
 BOOLEAN_ASSERTIONS = """import { describe, expect, it } from "@effect/vitest";
@@ -1706,9 +1666,6 @@ PROMISED = """export const promised = (value: string): Promise<string> =>
 CHAINED = """export const chained = (load: () => Promise<string>): Promise<string> =>
 	load().then((loaded) => loaded.trim());
 """
-PARSED = """export const parsed = (text: string): boolean =>
-	typeof JSON.parse(text) === "string";
-"""
 LOGGED = """export const logged = (text: string): void => {
 	console.log(text);
 };
@@ -1717,7 +1674,6 @@ BANS = FrozenOrderedDict({
     "awaited": ("oxc(no-async-await)", AWAITED),
     "promised": ("promise(avoid-new)", PROMISED),
     "chained": ("eslint(no-restricted-properties)", CHAINED),
-    "parsed": ("standards(no-untyped-json)", PARSED),
     "dated": ("eslint(no-restricted-globals)", TIMED),
     "rolled": (
         "eslint(no-restricted-properties)",
@@ -2150,93 +2106,6 @@ def test_a_component_with_an_effect_hook_or_a_browser_global_fails_lint(
         (finding,) = found
         assert rule in finding, (rule, finding)
     assert toggled not in lint.findings, lint.findings
-
-
-SPELLED = """{imported}
-import type { ReactElement } from "react";
-
-interface Shown {
-	readonly onShow: () => void;
-}
-
-export const {name} = ({ onShow }: Shown): ReactElement => {
-	React.{hook}(() => {
-		onShow();
-	}, [onShow]);
-	return <p />;
-};
-"""
-SPELLED_HOOKS = FrozenOrderedDict({
-    "packages/ui/src/defaulted.tsx": SPELLED
-    .replace("{imported}", 'import React from "react";')
-    .replace("{name}", "Defaulted")
-    .replace("{hook}", "useEffect"),
-    "packages/ui/src/spaced.tsx": SPELLED
-    .replace("{imported}", 'import * as React from "react";')
-    .replace("{name}", "Spaced")
-    .replace("{hook}", "useLayoutEffect"),
-    "packages/ui/src/renamed.tsx": SPELLED
-    .replace("{imported}", 'import ReactAlias from "react";')
-    .replace("React.{hook}", "ReactAlias.useEffect")
-    .replace("{name}", "Renamed"),
-    "packages/ui/src/namespaced.tsx": SPELLED
-    .replace("{imported}", 'import * as ReactAlias from "react";')
-    .replace("React.{hook}", 'ReactAlias["useLayoutEffect"]')
-    .replace("{name}", "Namespaced"),
-})
-
-
-def test_an_effect_hook_read_off_the_react_import_fails_lint(
-    fixtures: Fixtures,
-) -> None:
-    run = fixtures.check("commit", unit="lint", files=SPELLED_HOOKS)
-    lint = required(run.units, "lint")
-    assert lint.outcome == "FAIL"
-    for path in SPELLED_HOOKS:
-        found = FrozenList(
-            line
-            for line in lint.findings.splitlines()
-            if f"{path}:" in line and "standards(no-react-effect-hook)" in line
-        )
-        assert len(found) == 1, (path, lint.findings)
-
-
-ALLOWED_REACT = """import ReactAlias from "react";
-
-export const fragment = ReactAlias.Fragment;
-"""
-
-SHADOWED_REACT = """import React from "react";
-
-interface Local {
-  readonly useEffect: string;
-}
-
-export const fragment = React.Fragment;
-export const label = (React: Local): string => React.useEffect;
-"""
-
-
-def test_an_allowed_react_member_or_a_shadow_is_not_an_effect_hook(
-    fixtures: Fixtures,
-) -> None:
-    allowed = "packages/ui/src/allowed.ts"
-    shadowed = "packages/ui/src/shadowed.ts"
-    outside_ui = "packages/shell/src/member.tsx"
-    run = fixtures.check(
-        "commit",
-        unit="lint",
-        files={
-            allowed: ALLOWED_REACT,
-            shadowed: SHADOWED_REACT,
-            outside_ui: required(
-                SPELLED_HOOKS, "packages/ui/src/defaulted.tsx"
-            ),
-        },
-    )
-    lint = required(run.units, "lint")
-    assert "standards(no-react-effect-hook)" not in lint.findings
-    assert allowed not in lint.findings
 
 
 EVERYWHERE = FrozenOrderedDict({
@@ -2803,47 +2672,6 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     done = fixtures.gate("step", project, "--checks=")
     assert ("is not EFFECT=" in done.output) is held, done.output
     assert (done.status == 2) is held
-
-
-def test_untyped_json_fails_the_typescript_and_javascript_gate(
-    fixtures: Fixtures,
-) -> None:
-    typed = "packages/core/src/raw.ts"
-    untyped = "packages/core/src/raw.cjs"
-    project = fixtures.project(
-        COMPLIANT,
-        {
-            typed: (
-                "export const decode = (response: Response) => response.json();\n"
-            ),
-            untyped: (
-                "const { parse } = globalThis.JSON;\nmodule.exports = parse;\n"
-            ),
-        },
-    )
-    _ = git(project, "rm", "tsconfig.json")
-    _ = git(project, "commit", "-qm", "Run without a TypeScript config")
-    lint = required(
-        fixtures.run("commit", project, "--checks=lint").units, "lint"
-    )
-    assert lint.outcome == "FAIL"
-    for path in (typed, untyped):
-        assert any(
-            path in line and "standards(no-untyped-json)" in line
-            for line in lint.findings.splitlines()
-        ), lint.findings
-
-
-def test_disabling_the_untyped_json_rule_drifts(fixtures: Fixtures) -> None:
-    config = EXTENDING.replace(
-        "{rules}", '{ "standards/no-untyped-json": "off" }'
-    )
-    run = fixtures.check(
-        "commit", unit="exceptions", files={"oxlint.config.ts": config}
-    )
-    exceptions = required(run.units, "exceptions")
-    assert exceptions.outcome == "FAIL"
-    assert "drift:rules.standards/no-untyped-json" in exceptions.findings
 
 
 def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass(

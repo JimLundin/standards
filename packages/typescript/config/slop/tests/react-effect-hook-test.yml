@@ -1,0 +1,17 @@
+id: react-effect-hook
+valid:
+  - "import React from \"react\";\nconst useEffect = \"useState\";\nReact.useState;\nReact[useEffect];\nReact[0];"
+  - "import React from \"react\";\n({ React }).React.useEffect;"
+  - "import OtherReact from \"other-react\";\nOtherReact.useEffect;"
+  - "import Mixed, { useState as Named } from \"react\";\nNamed.useEffect;"
+  - "import type TypeReact from \"react\";\nTypeReact.useEffect;"
+  - "import { type default as TypeAlias } from \"react\";\nTypeAlias.useEffect;"
+  - "Unknown.useEffect;"
+  - "const LocalReact = { useEffect: () => {} };\nLocalReact.useEffect;"
+  - "import React from \"react\";\nfunction shadowed(React: { useEffect: () => void }) { React.useEffect(); }"
+  - "import React from \"react\";\nexport const label = (React: Local): string => React.useEffect;"
+invalid:
+  - "import React from \"react\";\nReact.useEffect(() => {});"
+  - "import * as ReactNamespace from \"react\";\nReactNamespace.useLayoutEffect(() => {});"
+  - "import { default as ReactAlias } from \"react\";\nconst effect = ReactAlias[\"useEffect\"];"
+  - "import { \"default\" as ReactStringAlias } from \"react\";\nfunction nested() { return ReactStringAlias[\"useLayoutEffect\"]; }"

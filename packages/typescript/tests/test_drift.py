@@ -39,10 +39,6 @@ export default defineConfig({
 });
 """
 OX_PLUGINS = ("typescript", "react", "jsx-a11y")
-OX_JS_PLUGINS = FrozenList((
-    {"name": "standards", "specifier": "file:///run/oxlint-plugins/index.ts"},
-    {"name": "quality", "specifier": "file:///install/quality/index.js"},
-))
 OX_RESTRICTED_GLOBALS = FrozenList((
     "deny",
     {"name": "process", "message": "ambient"},
@@ -72,7 +68,6 @@ OX_OVERRIDES = FrozenList((
 ))
 STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
     "plugins": OX_PLUGINS,
-    "jsPlugins": OX_JS_PLUGINS,
     "categories": {"correctness": "deny", "style": "deny"},
     "rules": dict(OX_RULES),
     "overrides": OX_OVERRIDES,
@@ -154,10 +149,6 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
     raised = dict(STANDARD_OXLINT) | {
         "plugins": [*OX_PLUGINS, "promise"],
-        "jsPlugins": [
-            *OX_JS_PLUGINS,
-            {"name": "local", "specifier": "file:///project/local.ts"},
-        ],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
         "rules": dict(OX_RULES)
         | {
@@ -183,9 +174,6 @@ def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
 def test_an_oxlint_config_that_weakens_every_check() -> None:
     weak = {
         "plugins": ["typescript"],
-        "jsPlugins": [
-            {"name": "quality", "specifier": "file:///install/quality/index.js"}
-        ],
         "categories": {"style": "warn"},
         "rules": {
             "no-bitwise": "warn",
@@ -240,11 +228,6 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
             OXLINT,
             "rules.jsx-a11y/alt-text",
             "rules.jsx-a11y/alt-text is `off`, weaker than `deny`; fix: set it to `deny`",
-        ),
-        (
-            OXLINT,
-            "jsPlugins:standards",
-            "jsPlugins lacks `standards`; fix: add `standards` to jsPlugins",
         ),
         (
             OXLINT,
@@ -319,15 +302,6 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
         OXLINT,
         "overrides.src/**.eslint/no-console",
         "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
-    ))
-
-
-def test_a_js_plugin_named_by_its_specifier_alone_must_be_kept() -> None:
-    standard = {"jsPlugins": ["standards", {"specifier": "file:///x.ts"}]}
-    assert resolved_drift(standard, {"jsPlugins": []}) == issues((
-        OXLINT,
-        "jsPlugins:standards",
-        "jsPlugins lacks `standards`; fix: add `standards` to jsPlugins",
     ))
 
 

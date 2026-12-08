@@ -116,7 +116,6 @@ jobs:
 
       - if: contains(matrix.toolchains, 'node')
         run: |
-          npm ci --prefix packages/typescript/config/oxlint-plugins
           npm ci --prefix packages/typescript/config/measure
           npm install -g ./packages/typescript/config/measure
 

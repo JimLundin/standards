@@ -29,11 +29,6 @@ NUMERIC_LEVELS: Mapping[int, Severity] = FrozenOrderedDict({
 
 
 @dataclass(frozen=True, slots=True)
-class JsPlugin:
-    name: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class OxlintOverride:
     files: Sequence[str] = ()
     rules: Mapping[str, RuleSetting] = field(
@@ -48,9 +43,6 @@ class OxlintConfig:
     )
     rules: Mapping[str, RuleSetting] = field(
         default_factory=FrozenOrderedDict[str, RuleSetting]
-    )
-    js_plugins: Sequence[str | JsPlugin] = field(
-        default=(), metadata={"alias": "jsPlugins"}
     )
     overrides: Sequence[OxlintOverride] = ()
     options: Mapping[str, JsonValue] = field(

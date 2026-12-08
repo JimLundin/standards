@@ -22,7 +22,6 @@ def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
         ("typescript", "unused", "unused"),
         ("typescript", "lint/typescript/no-floating-promises", "oxlint"),
         ("typescript", "lint/eslint/no-bitwise", "oxlint"),
-        ("typescript", "lint/standards/no-plain-class", "oxlint"),
         ("typescript", "lint/@nkzw/no-instanceof", "oxlint"),
         ("typescript", "lint/@scope/plugin/a-rule", "oxlint"),
         ("typescript", "lint/@/no-instanceof", ""),

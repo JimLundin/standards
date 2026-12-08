@@ -11,7 +11,6 @@ lazy from checks.base.schema import JsonValue
 
 from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.tool_config import (
-    OXLINT_CONFIG,
     OXLINT_IMPORTS,
     OxlintSetup,
     oxlint_config,
@@ -310,16 +309,9 @@ def ui_bans(config: str) -> FrozenList[UiOverride]:
     )
 
 
-def test_only_a_ui_package_bans_browser_globals_and_reacts_effect_hooks() -> (
-    None
-):
+def test_only_a_ui_package_bans_browser_globals() -> None:
     outcome = configured(NESTED, *NESTED_FILES)
     config = required(outcome.writes, OXLINT_IMPORTS)
-    hooks_config = required(outcome.writes, OXLINT_CONFIG)
-    assert any(
-        "standards/no-react-effect-hook" in line and "packages/app/**" in line
-        for line in hooks_config.splitlines()
-    )
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],

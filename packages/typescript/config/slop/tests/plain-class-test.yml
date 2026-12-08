@@ -1,0 +1,21 @@
+id: plain-class
+valid:
+  - "import { Context, Data, Schema } from \"effect\";\nexport class Person extends Schema.Class<Person>(\"Person\")({ name: Schema.String }) {}\nexport class Circle extends Schema.TaggedClass<Circle>()(\"Circle\", { radius: Schema.Number }) {}\nexport class Invalid extends Schema.TaggedError<Invalid>()(\"Invalid\", { reason: Schema.String }) {}\nexport class Point extends Data.Class<{ readonly x: number }> {}\nexport class Square extends Data.TaggedClass(\"Square\")<{ readonly side: number }> {}\nexport class Missing extends Data.TaggedError(\"Missing\")<{ readonly path: string }> {}\nexport class Failed extends Data.Error<{ readonly reason: string }> {}\nexport class Clock extends Context.Service<Clock, { readonly now: number }>()(\"Clock\") {}"
+  - "import { Data as Values } from \"effect\";\nexport class Point extends Values.Class<{ readonly x: number }> {}"
+  - "import * as Schema from \"effect/Schema\";\nexport class Person extends Schema.Class<Person>(\"Person\")({}) {}"
+  - "import { \"Schema\" as Shape } from \"effect\";\nexport const person = () => class extends Shape.Class(\"Person\")({}) {};"
+invalid:
+  - "export class Counter {}"
+  - "export const Anonymous = class {};"
+  - "class Base {}\nexport class Derived extends Base {}"
+  - "export abstract class Shape {}"
+  - "const Schema = { Class: () => () => Object };\nexport class Person extends Schema.Class<Person>(\"Person\")({}) {}"
+  - "import { Effect, Schema } from \"effect\";\nexport class Failed extends Schema.Error<Failed>()({}) {}"
+  - "import { Effect } from \"effect\";\nexport class Logger extends Effect.Service<Logger>()(\"Logger\", {}) {}"
+  - "import { Schema as Other } from \"other\";\nclass Wrong extends Other.Class(\"One\")({}) {}"
+  - "import * as Other from \"vendor/Schema\";\nclass Wrong extends Other.Class(\"Two\")({}) {}"
+  - "import SchemaDefault from \"effect\";\nclass Wrong extends SchemaDefault.Class(\"Three\")({}) {}"
+  - "import * as Effect from \"effect\";\nclass Wrong extends Effect.Class(\"Four\")({}) {}"
+  - "import { Schema } from \"effect\";\nclass Computed extends Schema[\"Class\"](\"One\")({}) {}"
+  - "import { Schema } from \"effect\";\nclass Indirect extends ({ Schema }).Schema.Class(\"Three\")({}) {}"
+  - "import { Schema as Named } from \"effect/Schema\";\nclass Wrong extends Named.Class(\"Eight\")({}) {}"

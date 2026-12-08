@@ -1,0 +1,20 @@
+id: response-json
+valid:
+  - "import { Schema } from \"effect\";\nconst Payload = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));\nexport const decode = async (response: Response) =>\n  Schema.decodeUnknownSync(Payload)(await response.text());"
+  - "export const customJson = (value: { json(): string }) => value.json();"
+  - "export const emit = () => Response.json({});"
+  - "export const unwrap = (response: Response) => response.text().json();"
+  - 'export const pending = () => fetch("/").json();'
+  - "export const unknownJson = (value: unknown) => (value as { json(): string }).json();"
+  - "type Local = { json(): string };\nexport const local = (value: Local) => value.json();"
+  - "export const different = (value: globalThis.Date) => value.json();"
+invalid:
+  - "export const direct = (response: Response) => response.json();"
+  - "export const read = (request?: Request) => request.json();"
+  - "export const copy = (response: globalThis.Response) => response.clone().json();"
+  - 'export const read = async () => (await fetch("/payload")).json();'
+  - "export const read = async () => {\n  const reply = await globalThis.fetch(\"/payload\");\n  return reply.json();\n};"
+  - 'export const request = () => new Request("/payload")["json"]();'
+  - "export const generated = () => Response.json({}).json();"
+  - "Response.error().json();"
+  - "export const cast = (value: unknown) => (value as Response).json();"

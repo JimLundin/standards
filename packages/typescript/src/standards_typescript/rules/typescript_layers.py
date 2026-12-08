@@ -347,7 +347,6 @@ PROPERTY_RULE = "no-restricted-properties"
 LAYER_LINT_RULES = FrozenOrderedSet(
     f"eslint/{rule}" for rule in (IMPORT_RULE, GLOBAL_RULE, PROPERTY_RULE)
 )
-UI_HOOK_RULES = json.dumps({"standards/no-react-effect-hook": ["error"]})
 
 
 def imports(rule: object) -> str:
@@ -580,7 +579,3 @@ def ui_overrides(
     return in_ui(placed, ui_bans()) + (
         scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
     )
-
-
-def ui_hooks(placed: Sequence[Placement]) -> str:
-    return in_ui(placed, UI_HOOK_RULES)

@@ -20,38 +20,25 @@ def npm_file(path: str) -> Path:
     return STANDARDS / "packages/typescript/config" / path
 
 
-@pytest.mark.parametrize(
-    ("folder", "package", "pin"),
-    [
-        *(("tools", package, pin) for package, pin in LOCKED.items()),
-        ("oxlint-plugins", "oxlint", "OXLINT"),
-        ("oxlint-plugins", "@oxlint/plugins", "OXLINT"),
-        ("oxlint-plugins", "@stryker-mutator/core", "STRYKER"),
-    ],
-)
-def test_npm_install_uses_the_tool_pin(
-    folder: str, package: str, pin: str
-) -> None:
+@pytest.mark.parametrize(("package", "pin"), LOCKED.items())
+def test_npm_install_uses_the_tool_pin(package: str, pin: str) -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     expected = required(pins, pin)
     lock = decode_json(
-        npm_file(f"{folder}/package-lock.json").read_text(encoding="utf-8"),
-        NpmLock,
+        npm_file("tools/package-lock.json").read_text(encoding="utf-8"), NpmLock
     )
     packages = lock.get("packages")
-    root = required(packages, "")
-    group = "devDependencies" if folder == "oxlint-plugins" else "dependencies"
-    declared = json_table(root.get(group))
-    assert declared.get(package) == expected, f"{folder} lock declaration"
+    declared = json_table(required(packages, "").get("dependencies"))
+    assert declared.get(package) == expected, "lock declaration"
     assert (
         required(packages, f"node_modules/{package}").get("version") == expected
-    ), f"{folder} lock resolution"
+    ), "lock resolution"
     manifest = decode_json(
-        npm_file(f"{folder}/package.json").read_text(encoding="utf-8"),
+        npm_file("tools/package.json").read_text(encoding="utf-8"),
         dict[str, JsonValue],
     )
-    manifest_pins = json_table(manifest.get(group))
-    assert manifest_pins.get(package) == expected, f"{folder} manifest"
+    manifest_pins = json_table(manifest.get("dependencies"))
+    assert manifest_pins.get(package) == expected, "manifest"
 
 
 def test_package_fragment_uses_the_tool_pins() -> None:

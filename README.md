@@ -46,7 +46,6 @@ checks gate python commit packages/rust
 checks gate python commit packages/typescript
 checks gate rust commit packages/rust/measure
 checks gate typescript commit packages/typescript/config
-checks gate typescript commit packages/typescript/config/oxlint-plugins
 checks gate typescript commit packages/typescript/config/measure
 checks gate python commit --checks=workflows,doc-links,glossary,mode,parts .
 ```
