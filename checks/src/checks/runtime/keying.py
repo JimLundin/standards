@@ -105,14 +105,13 @@ def standards_of(run: Run, context: Context) -> Standards | None:
         filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
-    always = FrozenList((RUNNER, *gate_modules(run.package)))
     return Standards(
         units.fingerprint(owned.files),
         units.code(
             standard_modules(run.home, owned.modules),
             project_modules(run.project, inside),
             project_tests(inside),
-            always,
+            (RUNNER,),
         ),
     )
 
@@ -160,6 +159,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
             decode_toml, read(run.project, EXCEPTIONS), ExceptionDocument
         ),
         code=standards.code,
+        gate=FrozenList(gate_modules(run.package)),
     )
     found = keys(
         facts, context, chosen_units(run.selection, declared.units), suites
