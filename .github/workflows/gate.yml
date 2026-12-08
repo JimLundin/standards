@@ -223,6 +223,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  verdict:
+    needs: [parts, part]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PARTS: ${{ needs.parts.result }}
+      PART: ${{ needs.part.result }}
+    steps:
+      - if: env.PARTS != 'success' || env.PART != 'success'
+        run: |
+          echo "::error::parts ${PARTS}, part ${PART}"
+          exit 1
+
   passes:
     needs: part
     if: ${{ !cancelled() && inputs.push-passes }}

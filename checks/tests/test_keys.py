@@ -451,18 +451,22 @@ def coded(
         ("checks.runtime.runner",),
     )
     rule = Unit("rule", "commit", "project", TRUE, inputs=ruled)
+    tool = Unit("tool", "commit", "project", TRUE)
     found = keys(
-        replace(facts(), code=code), context(PYTHON_FILES), (rule,), OWN_SUITE
+        replace(facts(), code=code, gate=FrozenList((ruled.__module__,))),
+        context(PYTHON_FILES),
+        (rule, tool),
+        OWN_SUITE,
     )
     return labelled(found)
 
 
 def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
     before = coded({})
-    everything = ("rule .", "suite cases", "suite own")
+    everything = ("rule .", "tool .", "suite cases", "suite own")
     assert coded({APART: "edited"}) == before
     assert changed_keys(before, coded({SHARED: "edited"})) == everything
-    assert changed_keys(before, coded({RULE: "edited"})) == ("rule .",)
+    assert changed_keys(before, coded({RULE: "edited"})) == ("rule .", "tool .")
     assert changed_keys(before, coded({RUNNER: "edited"})) == everything
 
 
@@ -470,7 +474,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     launching = "import subprocess\n"
     assert changed_keys(
         coded({}, launching), coded({APART: "edited"}, launching)
-    ) == ("rule .", "suite cases", "suite own")
+    ) == ("rule .", "tool .", "suite cases", "suite own")
 
 
 def stepped(_: Context, _names: FrozenList[str]) -> Verdict:

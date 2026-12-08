@@ -2,18 +2,12 @@ import hashlib
 from dataclasses import dataclass
 from functools import partial, wraps
 from pathlib import Path
-lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base import ast_grep
-from checks.base.exceptions import (
-    EXCEPTIONS,
-    SLOP,
-    ExceptionDocument,
-    Exceptions,
-    load,
-)
+from checks.base.exceptions import EXCEPTIONS, SLOP
 from checks.base.git_index import File, listed, project, records
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES, language_of
@@ -23,6 +17,16 @@ from checks.base.values import (
     required,
     stamped_status,
     summarized,
+)
+from checks.gates.judging import (
+    Judge,
+    applied,
+    exceptions_at,
+    read,
+    ruled,
+    texts,
+    told,
+    undecoded,
 )
 from checks.plan.declaration import Command, Unit
 from checks.plan.parts import PartDocument, coverage
@@ -36,7 +40,6 @@ from checks.plan.verdicts import (
     settled,
     started,
     succeeded,
-    verdict_of,
 )
 from checks.rules.docs import doc_links, glossary, placement
 from checks.rules.docs.doc_links import scope_of
@@ -71,8 +74,6 @@ lazy from checks.rules.repository.policy import Policy
 lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
-type Judge = Callable[[], Outcome]
-
 SCC = Tool(
     "SCC",
     FrozenList(("scc", "--version")),
@@ -101,57 +102,6 @@ MEASURED = Verdict("failed", CHANGED, RERUN)
 UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
-def read(root: str, path: str) -> str | None:
-    found = Path(root, path)
-    if not found.is_file():
-        return None
-    try:
-        return found.read_bytes().decode().replace("\r\n", "\n")
-    except UnicodeDecodeError as error:
-        message = f"{path} is not UTF-8: {error.reason} at byte {error.start}"
-        raise InvalidInputError(message) from None
-
-
-def texts(root: str, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (path, text)
-        for path in FrozenOrderedSet(paths)
-        if (text := read(root, path)) is not None
-    )
-
-
-def exceptions_at(root: str) -> Exceptions:
-    return load(
-        optional(decode_toml, read(root, EXCEPTIONS), ExceptionDocument)
-    )
-
-
-def told(context: Context, check: str, outcome: Outcome) -> Verdict:
-    with Path(log_of(context, check)).open("ab") as log:
-        _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
-    return verdict_of(outcome.status, outcome.findings)
-
-
-def undecoded(
-    context: Context, check: str, error: InvalidInputError
-) -> Verdict:
-    return told(
-        context, check, Outcome(FrozenList((f"{check}: {error}",)), status=1)
-    )
-
-
-def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
-    try:
-        outcome = judge()
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
-    for path, text in outcome.writes.items():
-        target = Path(context.project, path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _ = target.write_bytes(text.encode())
-    return outcome
-
-
 def stopping[**P, T](step: Callable[P, T]) -> Callable[P, T | Verdict]:
     @wraps(step)
     def run(*args: P.args, **kwargs: P.kwargs) -> T | Verdict:
@@ -168,13 +118,6 @@ def accepted(context: Context, check: str, judge: Judge) -> Outcome:
     if found.status:
         raise StoppedError(told(context, check, found))
     return found
-
-
-def ruled(context: Context, check: str, judge: Judge) -> Verdict:
-    found = applied(context, check, judge)
-    if isinstance(found, Verdict):
-        return found
-    return told(context, check, found)
 
 
 @dataclass(frozen=True, slots=True)

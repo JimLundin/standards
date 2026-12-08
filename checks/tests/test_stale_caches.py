@@ -13,6 +13,9 @@ import sys
 with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
     calls.write(" ".join(sys.argv[1:]) + "\\n")
 deleting = "DELETE" in sys.argv
+if deleting and sys.argv[-1].endswith("/" + os.environ.get("GONE", "")):
+    print("gh: Not Found (HTTP 404)", file=sys.stderr)
+    sys.exit(1)
 if os.environ.get("FAILING") == ("delete" if deleting else "list"):
     print("gh: HTTP 403", file=sys.stderr)
     sys.exit(1)
@@ -63,6 +66,19 @@ def test_no_cache_is_nothing_to_delete(
     assert calls.read_text(encoding="utf-8").splitlines() == [LISTING]
     assert capsys.readouterr().out == (
         "stale-caches: deleted 0 caches of p-Linux-1-\n"
+    )
+
+
+def test_a_cache_already_gone_counts_as_deleted(
+    calls: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GONE", "7")
+    assert commanded_by(("stale-caches", "p-Linux-1-")) == 0
+    assert len(calls.read_text(encoding="utf-8").splitlines()) == 3
+    assert capsys.readouterr().out == (
+        "stale-caches: deleted 2 caches of p-Linux-1-\n"
     )
 
 
