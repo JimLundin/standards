@@ -137,6 +137,10 @@ SHELL_FILE = "build.sh"
 ECHO = """\
 echo built
 """
+YAML_FILE = "config.yml"
+SETTING = """\
+name: tally
+"""
 PARTS = "checks.toml"
 TESTS = ("tests/conftest.py", "tests/test_core.py")
 SOURCES_PART = """\
@@ -248,6 +252,13 @@ CASES = FrozenList((
         Found("shell-script", SHELL_FILE),
     ),
     case("shell-script", "mode", {}),
+    case(
+        "yaml-config",
+        "mode",
+        {YAML_FILE: SETTING},
+        Found("yaml-config", YAML_FILE),
+    ),
+    case("yaml-config", "mode", {WORKFLOW: ONE_COMMAND}),
     case(
         "parts",
         "parts",

@@ -92,3 +92,42 @@ def test_a_script_without_its_bit_and_a_shell_script_are_findings() -> None:
     assert checked(modes, excepted) == Outcome(
         FrozenList(("All checks passed",))
     )
+
+
+def yaml_modes(*paths: str) -> Modes:
+    files = FrozenList(File(path, "100644 0") for path in paths)
+    return Modes(
+        files,
+        FrozenOrderedSet(),
+        files,
+        FrozenOrderedSet(),
+        FrozenOrderedDict(),
+    )
+
+
+def test_yaml_outside_the_places_only_yaml_is_read_is_a_finding() -> None:
+    modes = yaml_modes(
+        ".github/workflows/gate.yml",
+        "action.yaml",
+        "lint/sgconfig.yml",
+        "lint/rules/rule.yml",
+        "compose.yaml",
+    )
+    yaml = (
+        "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML, a"
+        " `yaml-config` exception with its reason"
+    )
+    assert checked(modes, load(None)) == Outcome(
+        FrozenList((f"compose.yaml: {yaml}", "Found 1 issues")),
+        1,
+        findings=FrozenList((Finding("yaml-config", yaml, "compose.yaml"),)),
+    )
+    excepted = load(entry("compose.yaml", "yaml-config"))
+    assert checked(modes, excepted) == Outcome(
+        FrozenList(("All checks passed",))
+    )
+    stale = (
+        "exceptions.toml (compose.yaml, yaml-config): matches no finding;"
+        " fix: remove the entry"
+    )
+    assert checked(yaml_modes(), excepted).lines == (stale, "Found 1 issues")
