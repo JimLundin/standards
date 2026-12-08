@@ -17,12 +17,14 @@ from checks.plan.selection import (
     Passes,
     Plan,
     Project,
+    Scoped,
     Selection,
     affected,
     chosen_units,
     credited,
     plan,
     recordable,
+    run_scopes,
     unchanged,
 )
 from checks.plan.suites import Suite, Suites, Trigger
@@ -869,3 +871,14 @@ def test_a_changed_key_records_no_pass() -> None:
     sources = changed(**{"@sources": "9"})
     assert recordable("lint", (".",), BEFORE, sources) == ((".", "3"),)
     assert recordable("types", (".",), BEFORE, BEFORE) == ()
+
+
+def test_run_scopes_keep_only_the_scopes_to_run() -> None:
+    ran = Scoped("client", "k1", "run")
+    scopes = (Scoped("proto", "k0", "recorded"), ran)
+    assert run_scopes(scopes) == FrozenList((ran,))
+
+
+def test_run_scopes_fall_back_to_the_whole_project() -> None:
+    scopes = (Scoped("proto", "k0", "recorded"),)
+    assert run_scopes(scopes) == FrozenList((Scoped(".", None, "run"),))
