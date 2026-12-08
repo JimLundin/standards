@@ -58,7 +58,7 @@ toolchains = ["node"]
 [[suite]]
 name = "typescript-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--project", "packages/typescript", "python", "-m", "pytest", "-q", "packages/typescript/tests/test_typescript_fixtures.py"]
-tools = ["NODE"]
+tools = ["NODE", "AST_GREP"]
 [[suite.when]]
 tier = "step"
 

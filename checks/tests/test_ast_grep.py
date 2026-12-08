@@ -1,0 +1,146 @@
+import json
+
+import pytest
+from ordered.types import FrozenList
+from standards_testkit.helpers import entry, load
+
+from checks.base import ast_grep
+from checks.base.schema import InvalidInputError
+from checks.base.values import Finding
+from checks.runtime.schemas import KINDS, known
+
+RULE = "pub-field-private-struct"
+MESSAGE = "a `pub` field on a private struct reaches no further"
+NO_FILES = FrozenList[str]()
+
+
+def fields(**changed: object) -> dict[str, object]:
+    return {
+        "file": "src/a.rs",
+        "range": {"start": {"line": 2, "column": 4}},
+        "ruleId": RULE,
+        "severity": "error",
+        "note": None,
+        "message": MESSAGE,
+    } | changed
+
+
+def record(**changed: object) -> str:
+    return json.dumps(fields(**changed))
+
+
+def without(key: str) -> str:
+    return json.dumps({
+        name: value for name, value in fields().items() if name != key
+    })
+
+
+def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
+    report = "".join(f"{line}\n" for line in lines)
+    return ast_grep.parsed(report, known(KINDS, ast_grep.wanted(report)))
+
+
+def judged(
+    *lines: str,
+    files: FrozenList[str] = NO_FILES,
+    exceptions: str | None = None,
+) -> FrozenList[Finding]:
+    report = "".join(f"{line}\n" for line in lines)
+    return ast_grep.run(
+        ast_grep.Scanned(report, files),
+        load(exceptions),
+        known(KINDS, ast_grep.wanted(report)),
+    ).findings
+
+
+def test_a_match_prints_the_rules_note_as_its_fix() -> None:
+    (match,) = parsed(record(note="drop the field's `pub`"))
+    assert match.message == f"{MESSAGE}; fix: drop the field's `pub`"
+
+
+def test_a_match_without_a_note_keeps_its_message() -> None:
+    (match,) = parsed(without("note"))
+    assert match.message == MESSAGE
+
+
+def test_a_match_reads_its_place_rule_and_file_count() -> None:
+    found = parsed(
+        record(file="src\\a.rs", metadata={"min_file_count": 2}),
+        without("metadata"),
+    )
+    assert found == (
+        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 2),
+        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 0),
+    )
+
+
+def at(path: str, line: int, column: int, rule: str = RULE) -> ast_grep.Match:
+    return ast_grep.Match(path, line, column, rule, MESSAGE, 2)
+
+
+def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
+    found = (
+        at("b.rs", 9, 0),
+        at("a.rs", 5, 2),
+        at("b.rs", 1, 0),
+        at("a.rs", 5, 1),
+        at("c.rs", 1, 0),
+        at("d.rs", 1, 0),
+        at("d.rs", 2, 0, "other"),
+    )
+    assert ast_grep.at_threshold(found) == (
+        at("a.rs", 5, 1),
+        at("a.rs", 5, 2),
+        at("b.rs", 1, 0),
+        at("b.rs", 9, 0),
+    )
+
+
+def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
+    excepted = entry("src/*.rs", f"slop:{RULE}") + entry("src/a.rs", "shell")
+    assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
+    (stale,) = judged(
+        files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
+    )
+    assert f"slop:{RULE}" in stale.message
+
+
+def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
+    assert judged(record()) == (
+        Finding(f"slop:{RULE}", MESSAGE, "src/a.rs", 3),
+    )
+
+
+def test_an_exception_covers_a_match_by_its_rule_id() -> None:
+    excepted = entry("src/*.rs", f"slop:{RULE}")
+    assert not judged(
+        record(), files=FrozenList(("src/a.rs",)), exceptions=excepted
+    )
+
+
+def test_an_exception_without_a_match_is_stale() -> None:
+    excepted = entry("src/*.rs", f"slop:{RULE}")
+    (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
+    assert stale.path == "exceptions.toml"
+
+
+@pytest.mark.parametrize(
+    ("line", "field"),
+    [
+        (without("ruleId"), "ruleId"),
+        (without("file"), "file"),
+        (without("message"), "message"),
+        (without("range"), "range"),
+        (record(range={}), "range"),
+        (record(metadata={"min_file_count": "2"}), "metadata"),
+        ("[1]", ""),
+        ("{", ""),
+    ],
+)
+def test_a_malformed_record_reports_its_line_and_field(
+    line: str, field: str
+) -> None:
+    location = f" in {field}" if field else ""
+    message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
+    with pytest.raises(InvalidInputError, match=message):
+        _ = parsed(record(), line)

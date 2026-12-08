@@ -1,6 +1,6 @@
 id: duplicate-regex-return
 language: python
-severity: warning
+severity: error
 message: "Multiple `re.search` returning same value - combine patterns with `|` or loop over a list"
 metadata:
   category: slop

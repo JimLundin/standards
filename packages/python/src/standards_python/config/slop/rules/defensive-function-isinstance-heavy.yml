@@ -1,6 +1,6 @@
 id: defensive-function-isinstance-heavy
 language: python
-severity: warning
+severity: error
 message: "Function has 2+ `isinstance` checks in its body; inline type-policing is defensive slop. Validate at the boundary, then trust the type."
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: slice-assign-listcomp-self
 language: python
-severity: warning
+severity: error
 message: "`lst[:] = [.. for .. in lst]` mutates a list while reading it - prefer assigning a new list unless in-place mutation is required"
 metadata:
   category: slop

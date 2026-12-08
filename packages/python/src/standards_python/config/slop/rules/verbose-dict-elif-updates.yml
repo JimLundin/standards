@@ -1,6 +1,6 @@
 id: verbose-dict-elif-updates
 language: python
-severity: warning
+severity: error
 message: "`d[k] = v` in each if/elif branch - use a dispatch `{cond: (k, v)}` or helper"
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: join-list-comprehension
 language: python
-severity: warning
+severity: error
 message: "`''.join([x for ...])` - drop brackets for a generator expression"
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: manual-count-loop
 language: python
-severity: warning
+severity: error
 message: "`count = 0; for x in it: count += 1` - use `sum(1 for x in it if cond)`"
 metadata:
   category: slop

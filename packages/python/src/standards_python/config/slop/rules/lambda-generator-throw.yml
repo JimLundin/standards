@@ -1,6 +1,6 @@
 id: lambda-generator-throw
 language: python
-severity: warning
+severity: error
 message: "`(_ for _ in ()).throw(...)` - raise inside a lambda via generator hack; use `def helper(): raise ...`"
 metadata:
   category: slop

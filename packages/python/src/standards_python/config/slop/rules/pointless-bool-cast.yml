@@ -1,6 +1,6 @@
 id: pointless-bool-cast
 language: python
-severity: warning
+severity: error
 message: "`if bool(x):` - drop `bool()`, `if` already tests truthiness"
 metadata:
   category: slop

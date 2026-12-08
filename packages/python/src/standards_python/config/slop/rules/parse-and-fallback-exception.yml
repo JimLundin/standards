@@ -1,6 +1,6 @@
 id: parse-and-fallback-exception
 language: python
-severity: warning
+severity: error
 message: "`try: return int/float/json.loads(x) except Exception: return <default>` parse-with-silent-fallback swallows format errors."
 metadata:
   category: slop

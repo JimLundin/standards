@@ -1,6 +1,6 @@
 id: wrapper-isvalid-oneliner
 language: python
-severity: warning
+severity: error
 message: One-line is_valid_X wrapping a regex match/search/fullmatch adds no value
 metadata:
   category: slop

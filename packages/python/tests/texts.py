@@ -1,5 +1,6 @@
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base import ast_grep
 from checks.base.schema import JsonValue
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 lazy from checks.base.exceptions import Exceptions
@@ -43,7 +44,7 @@ def type_findings(report: str, root: str) -> FrozenList[Finding]:
 def slop_run(
     report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    return slop.run(report, files, exceptions, known(slop.wanted(report)))
+    return slop.run(report, files, exceptions, known(ast_grep.wanted(report)))
 
 
 def python_records(

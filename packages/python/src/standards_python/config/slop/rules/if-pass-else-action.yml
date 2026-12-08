@@ -1,6 +1,6 @@
 id: if-pass-else-action
 language: python
-severity: warning
+severity: error
 message: "`if c: pass else: ...` - invert to `if not c: ...`"
 metadata:
   category: slop

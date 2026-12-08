@@ -1,6 +1,6 @@
 id: deep-dict-access
 language: python
-severity: warning
+severity: error
 message: "4+ levels of `d[a][b][c][d]` - use a dataclass or `operator.itemgetter`"
 metadata:
   category: slop

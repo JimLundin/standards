@@ -1,6 +1,6 @@
 id: isinstance-guard-raise
 language: python
-severity: warning
+severity: error
 message: "Inline `if not isinstance(x, T): raise …` guards police caller types in core logic; validate at the boundary and trust the type."
 metadata:
   category: slop

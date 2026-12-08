@@ -1,6 +1,6 @@
 id: stdout-or-if-stdout
 language: python
-severity: warning
+severity: error
 message: "(x or '') if x else '' - the 'or' branch already handles None"
 metadata:
   category: slop

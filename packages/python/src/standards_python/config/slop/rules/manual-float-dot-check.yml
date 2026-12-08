@@ -1,6 +1,6 @@
 id: manual-float-dot-check
 language: python
-severity: warning
+severity: error
 message: "`if '.' in s: float(s)` - brittle; use `try: float(s) except ValueError:`"
 metadata:
   category: slop

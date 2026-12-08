@@ -1,6 +1,6 @@
 id: redundant-none-empty-check
 language: python
-severity: warning
+severity: error
 message: "`x is not None and x != ''` - use `if x:` (empty string is also falsy)"
 metadata:
   category: slop

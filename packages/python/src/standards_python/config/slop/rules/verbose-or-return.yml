@@ -1,6 +1,6 @@
 id: verbose-or-return
 language: python
-severity: warning
+severity: error
 message: "`if x: return True` - combine with later condition or `return x or ...`"
 metadata:
   category: slop

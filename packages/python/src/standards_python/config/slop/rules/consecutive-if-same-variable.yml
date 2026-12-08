@@ -1,6 +1,6 @@
 id: consecutive-if-same-variable
 language: python
-severity: warning
+severity: error
 message: "Consecutive `if` on same variable - use `elif` (or return early after first branch)"
 metadata:
   category: slop

@@ -1,6 +1,6 @@
 id: redundant-bool-in-condition
 language: python
-severity: warning
+severity: error
 message: "`bool(x)` inside `if`/`and`/`or` - drop it, these already test truthiness"
 metadata:
   category: slop

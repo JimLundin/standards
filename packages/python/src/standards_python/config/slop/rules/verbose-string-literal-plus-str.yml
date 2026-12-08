@@ -1,6 +1,6 @@
 id: verbose-string-literal-plus-str
 language: python
-severity: warning
+severity: error
 message: "`'...' + str(x)` - use `f'...{x}'`"
 metadata:
   category: slop

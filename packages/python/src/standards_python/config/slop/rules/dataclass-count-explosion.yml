@@ -1,6 +1,6 @@
 id: dataclass-count-explosion
 language: python
-severity: warning
+severity: error
 message: "@dataclass decorator - 10+ in one file suggests TypedDict or consolidation target"
 metadata:
   category: slop

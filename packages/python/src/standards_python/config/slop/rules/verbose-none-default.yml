@@ -1,6 +1,6 @@
 id: verbose-none-default
 language: python
-severity: warning
+severity: error
 message: "`if x is None: x = default` - use `x = x if x is not None else default`"
 metadata:
   category: slop

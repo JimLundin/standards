@@ -1,6 +1,6 @@
 id: mutual-isinstance-or-and
 language: python
-severity: warning
+severity: error
 message: "`isinstance(a, T) or isinstance(b, T): return isinstance(a, T) and isinstance(b, T) and ...` - lift `type(a) is type(b) is T` or an early-return guard"
 metadata:
   category: slop

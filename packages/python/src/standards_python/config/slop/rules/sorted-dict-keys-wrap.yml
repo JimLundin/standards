@@ -1,6 +1,6 @@
 id: sorted-dict-keys-wrap
 language: python
-severity: warning
+severity: error
 message: "`sorted(d.keys())` - use `sorted(d)`"
 metadata:
   category: slop

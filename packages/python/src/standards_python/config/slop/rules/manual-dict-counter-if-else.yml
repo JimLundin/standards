@@ -1,6 +1,6 @@
 id: manual-dict-counter-if-else
 language: python
-severity: warning
+severity: error
 message: "Manual dict counter - count in one expression, `FrozenOrderedDict(Counter(iterable))`"
 metadata:
   category: slop

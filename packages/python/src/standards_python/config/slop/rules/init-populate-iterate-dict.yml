@@ -1,6 +1,6 @@
 id: init-populate-iterate-dict
 language: python
-severity: warning
+severity: error
 message: "`$DICT = {}`, filled in a loop, then iterated - build it in one expression, `FrozenOrderedDict((k, v) for ...)`"
 metadata:
   category: slop

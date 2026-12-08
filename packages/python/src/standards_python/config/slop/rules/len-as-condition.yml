@@ -1,6 +1,6 @@
 id: len-as-condition
 language: python
-severity: warning
+severity: error
 message: "`len(x) == 0` - use `if not x:` (or `if x:` for `> 0`)"
 metadata:
   category: slop

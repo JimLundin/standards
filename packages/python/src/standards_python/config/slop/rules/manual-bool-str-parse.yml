@@ -1,6 +1,6 @@
 id: manual-bool-str-parse
 language: python
-severity: warning
+severity: error
 message: "`if s == 'true': ... elif s == 'false': ...` - use `{'true': True, 'false': False}.get(s)`"
 metadata:
   category: slop

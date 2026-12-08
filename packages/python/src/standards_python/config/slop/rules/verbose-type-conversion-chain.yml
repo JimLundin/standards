@@ -1,6 +1,6 @@
 id: verbose-type-conversion-chain
 language: python
-severity: warning
+severity: error
 message: "Chained type conversions like `str(int(x))` - parse once or validate input format"
 metadata:
   category: slop

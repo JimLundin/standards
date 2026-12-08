@@ -7,16 +7,17 @@ lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base import comments
+from checks.base import ast_grep, comments
 from checks.base.exceptions import (
     EXCEPTIONS,
+    SLOP,
     ExceptionDocument,
     Exceptions,
     load,
 )
 from checks.base.git_index import File, project, project_ignored, records
 from checks.base.schema import InvalidInputError
-from checks.base.sides import LANGUAGES
+from checks.base.sides import LANGUAGES, language_of
 from checks.base.values import (
     Outcome,
     Verdict,
@@ -63,7 +64,8 @@ lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
-lazy from checks.plan.declaration import Context
+lazy from checks.base.sides import Language
+lazy from checks.plan.declaration import Context, Step
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.drift import Snapshot as Configured
@@ -638,3 +640,82 @@ def cached(stamped: Path, since: Trees | None) -> int | None:
         if since is not None
         else None
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Scan:
+    config: str
+    files: FrozenList[str]
+
+
+type Scans = Callable[[Context], Sequence[Scan]]
+
+
+def written_in(context: Context, language: Language) -> FrozenList[str]:
+    taken = context.snapshot
+    if taken is None:
+        return FrozenList()
+    return FrozenList(
+        entry.path
+        for entry in project(taken)
+        if language_of(entry.path) == language
+    )
+
+
+def scan_report(context: Context, number: int, scan: Scan) -> str:
+    output = Path(context.logs, f"ast-grep-{number}.jsonl")
+    status = captured(
+        (
+            "uvx",
+            "-q",
+            "--from",
+            f"ast-grep-cli=={required(context.pins, 'AST_GREP')}",
+            "ast-grep",
+            "scan",
+            "--config",
+            scan.config,
+            "--json=stream",
+            "--include-metadata",
+            "--",
+            *scan.files,
+        ),
+        context.project,
+        str(output),
+        log_of(context, SLOP),
+    )
+    ensured(FAILED, condition=started(status, NO_UVX) <= 1)
+    return logged_text(output.as_posix())
+
+
+def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
+    return "".join(
+        scan_report(context, number, scan)
+        for number, scan in enumerate(scans)
+        if scan.files
+    )
+
+
+@stopping
+def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
+    found = scans(context)
+    report = ast_grep_report(context, found)
+    judged = ast_grep.Scanned(
+        report, FrozenList(path for scan in found for path in scan.files)
+    )
+    return ruled(
+        context,
+        SLOP,
+        lambda: ast_grep.run(
+            judged,
+            exceptions_at(context.project),
+            known(KINDS, ast_grep.wanted(report)),
+        ),
+    )
+
+
+def slop(run: Step) -> Unit:
+    return Unit(SLOP, "commit", "project", run, tools=FrozenList(("AST_GREP",)))
+
+
+def slop_scan(scans: Scans) -> Unit:
+    return slop(partial(scanned, scans))
