@@ -16,11 +16,12 @@ jobs:
   pull-request:
     if: github.event_name == 'pull_request'
     permissions:
-      contents: read
+      contents: write
+      actions: write
     uses: ./.github/workflows/gate.yml
     with:
       release: false
-      push-passes: false
+      push-passes: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
       mutation: true
 
   main:
