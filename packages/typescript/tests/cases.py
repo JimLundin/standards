@@ -1,7 +1,8 @@
+from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import Case, Found
+from standards_testkit.cases import Case, Found, Recorded, recording
 
 INDEX = "packages/core/src/index.ts"
 CASING = "packages/core/src/casing.ts"
@@ -92,54 +93,109 @@ export { Greeting, GreetingJson, greet };
 """
 
 
+RECORDED = Path(__file__).parent / "recorded"
+
+
+def measured(name: str) -> Mapping[str, Recorded]:
+    return {"typescript-measure": recording(RECORDED / f"{name}.measure.jsonl")}
+
+
+def oxlinted(name: str, *, main: int, imports: int) -> Mapping[str, Recorded]:
+    return {
+        "oxlint": recording(RECORDED / f"{name}.oxlint.json", main),
+        "oxlint-imports": recording(
+            RECORDED / f"{name}.oxlint-imports.json", imports
+        ),
+    }
+
+
+def knipped(name: str, status: int) -> Mapping[str, Recorded]:
+    return {"knip": recording(RECORDED / f"{name}.knip.json", status)}
+
+
 def case(
     rule: str,
     unit: str,
     files: Mapping[str, str],
+    recorded: Mapping[str, Recorded],
     *findings: Found,
-    tier: str = "commit",
 ) -> Case:
     return Case(
-        rule, unit, FrozenOrderedDict(files), FrozenList(findings), tier
+        rule,
+        unit,
+        FrozenOrderedDict(files),
+        FrozenList(findings),
+        FrozenOrderedDict(recorded),
     )
 
 
 CASES = FrozenList((
-    case("api", "api", {PROMISED: PROMISE}, Found("api", PROMISED, 1)),
-    case("api", "api", {PROMISED: DATA}),
-    case("shell", "shell", {ROUTE: THREE_DECISIONS}, Found("shell", ROUTE, 1)),
-    case("shell", "shell", {ROUTE: TWO_DECISIONS}),
+    case(
+        "api",
+        "api",
+        {PROMISED: PROMISE},
+        measured("api-promise"),
+        Found("api", PROMISED, 1),
+    ),
+    case("api", "api", {PROMISED: DATA}, measured("api-data")),
+    case(
+        "shell",
+        "shell",
+        {ROUTE: THREE_DECISIONS},
+        measured("shell-three"),
+        Found("shell", ROUTE, 1),
+    ),
+    case("shell", "shell", {ROUTE: TWO_DECISIONS}, measured("shell-two")),
     case(
         "lint/eslint/no-bitwise",
         "lint",
         {MASKED: BITWISE},
+        oxlinted("bitwise", main=1, imports=0),
         Found("eslint(no-bitwise)", MASKED, 1),
     ),
-    case("lint/eslint/no-bitwise", "lint", {MASKED: ADDED}),
+    case(
+        "lint/eslint/no-bitwise",
+        "lint",
+        {MASKED: ADDED},
+        oxlinted("added", main=0, imports=0),
+    ),
     case(
         "purity:react",
         "lint",
         {REACTED: REACT_IMPORT},
+        oxlinted("react", main=0, imports=1),
         Found("eslint(no-restricted-imports)", REACTED, 1),
     ),
-    case("purity:react", "lint", {REACTED: EFFECT_IMPORT}),
-    case("unused", "unused", {CASING: LOWER}, Found("knip/files", CASING)),
+    case(
+        "purity:react",
+        "lint",
+        {REACTED: EFFECT_IMPORT},
+        oxlinted("effect", main=0, imports=0),
+    ),
+    case(
+        "unused",
+        "unused",
+        {CASING: LOWER},
+        knipped("lower", 1),
+        Found("knip/files", CASING),
+    ),
     case(
         "unused",
         "unused",
         {CASING: LOWER, INDEX: LOWERED + HEAD + LOWERED_GREET},
+        knipped("lowered", 0),
     ),
     case(
         "unused-members:limits.high",
         "unused-members",
         {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + LOW_GREET},
+        measured("members-low"),
         Found("unused-members:limits.high", LIMITS, 1),
-        tier="release",
     ),
     case(
         "unused-members:limits.high",
         "unused-members",
         {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + BOTH_GREET},
-        tier="release",
+        measured("members-both"),
     ),
 ))

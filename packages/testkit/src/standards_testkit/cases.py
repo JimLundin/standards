@@ -1,16 +1,12 @@
 from dataclasses import dataclass, field
+from pathlib import Path
 lazy from collections.abc import Callable, Mapping, Sequence
-lazy from pathlib import Path
 
 from checks.base.catalog import CORE
-from checks.runtime.git import git
+from checks.runtime.git import listed, repository
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
-
-from standards_testkit.worktrees import tracked, write
-lazy from standards_testkit.helpers import Gated
-
-type Gate = Callable[[Path, str, str], Gated]
+lazy from checks.base.values import Outcome
 
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 
@@ -29,12 +25,25 @@ class Ran:
 
 
 @dataclass(frozen=True, slots=True)
+class Recorded:
+    output: str
+    status: int = 0
+
+
+NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()
+
+
+def recording(path: Path, status: int = 0) -> Recorded:
+    return Recorded(path.read_text(encoding="utf-8"), status)
+
+
+@dataclass(frozen=True, slots=True)
 class Case:
     rule: str
     unit: str
     files: Mapping[str, str] = NO_FILES
     findings: FrozenList[Found] = field(default_factory=FrozenList)
-    tier: str = "commit"
+    recorded: Mapping[str, Recorded] = NO_RECORDS
 
     @property
     def name(self) -> str:
@@ -85,27 +94,34 @@ def gaps(
     return uncovered(catalog, entries, cases) + misnamed(cases)
 
 
-def lay(example: Path, case: Case, project: Path) -> None:
-    listed = git(str(example), "ls-files").stdout.splitlines()
-    write(
-        project,
-        FrozenOrderedDict(
-            (path, (example / path).read_bytes().decode()) for path in listed
-        ),
+def example_files(example: Path) -> FrozenOrderedDict[str, str]:
+    repo = repository(str(example))
+    if repo is None:
+        return FrozenOrderedDict()
+    folder = example.resolve().relative_to(Path(repo.workdir).resolve())
+    prefix = "" if folder == Path() else f"{folder.as_posix()}/"
+    return FrozenOrderedDict(
+        (path, (example / path).read_bytes().decode())
+        for found in listed(repo.workdir)
+        if found.startswith(prefix)
+        for path in (found.removeprefix(prefix),)
     )
-    write(project, case.files)
-    tracked(project)
 
 
-def ran(case: Case, example: Path, project: Path, gate: Gate) -> Ran:
-    lay(example, case, project)
-    done = gate(project, case.tier, f"--checks={case.unit}")
+def laid(example: Path, case: Case) -> FrozenOrderedDict[str, str]:
+    return example_files(example) | FrozenOrderedDict(case.files)
+
+
+def ran(
+    case: Case,
+    project: Mapping[str, str],
+    judge: Callable[[Case, Mapping[str, str]], Outcome],
+) -> Ran:
+    outcome = judge(case, project)
     return Ran(
-        done.outcome(case.unit),
+        FrozenList(("failed" if outcome.status else "passed",)),
         FrozenList(
             Found(finding.rule, finding.path, finding.line)
-            for result in done.units
-            if result.unit == case.unit
-            for finding in result.findings
+            for finding in outcome.findings
         ),
     )

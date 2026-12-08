@@ -99,14 +99,16 @@ MEASURED = Verdict("failed", CHANGED, RERUN)
 UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
+def matching(paths: Iterable[str], globs: Sequence[str]) -> FrozenList[str]:
+    return FrozenList(
+        path for path in paths if any(fnmatchcase(path, glob) for glob in globs)
+    )
+
+
 def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
     if taken is None:
         return FrozenList()
-    return FrozenList(
-        entry.path
-        for entry in project(taken)
-        if any(fnmatchcase(entry.path, glob) for glob in globs)
-    )
+    return matching((entry.path for entry in project(taken)), globs)
 
 
 def read(root: str, path: str) -> str | None:
@@ -221,12 +223,18 @@ def standard_run(
     return policy.run(asked, found, held, judged)
 
 
+def policy_judged(
+    asked: Policy, standard: Standard, kinds: Kinds, found: Mapping[str, str]
+) -> Outcome:
+    held = staged(kinds, partial(standard_wanted, asked, standard, found))
+    return standard_run(asked, standard, found, held)
+
+
 def policy_outcome(
     root: str, asked: Policy, standard: Standard, kinds: Kinds
 ) -> Outcome:
     found = texts(root, policy.paths(asked, exceptions_at(root)))
-    held = staged(kinds, partial(standard_wanted, asked, standard, found))
-    return standard_run(asked, standard, found, held)
+    return policy_judged(asked, standard, kinds, found)
 
 
 def checked_policy(
@@ -476,22 +484,31 @@ def parts_key(context: Context) -> str | None:
     )
 
 
-def gated(context: Context, taken: Snapshot) -> Outcome:
+def coverage(
+    paths: Sequence[str], declared: str | None, excepted: Exceptions
+) -> Outcome:
     loaded = load_parts(
-        optional(decode_toml, read(context.project, SUITES), PartDocument),
-        FrozenList(LANGUAGES),
+        optional(decode_toml, declared, PartDocument), FrozenList(LANGUAGES)
     )
     if loaded.problems:
         return summarized(loaded.problems)
     if not loaded.entries:
         return summarized(FrozenList(), "No parts declared")
     return part_coverage.checked(
-        project_paths(taken),
+        paths,
         FrozenList(
             Gated(part.language, part.path)
             for part in loaded.entries
             if not part.checks
         ),
+        excepted,
+    )
+
+
+def gated(context: Context, taken: Snapshot) -> Outcome:
+    return coverage(
+        project_paths(taken),
+        read(context.project, SUITES),
         exceptions_at(context.project),
     )
 

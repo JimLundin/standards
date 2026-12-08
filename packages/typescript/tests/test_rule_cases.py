@@ -1,79 +1,62 @@
-import os
-import shutil
-from dataclasses import dataclass, replace
-lazy from pathlib import Path
+lazy from collections.abc import Callable, Mapping
 
 import pytest
-from checks.runtime.process import run as started
+from checks.base.values import Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import ran
-from standards_testkit.helpers import STANDARDS, gated
-from standards_testkit.worktrees import repository
+from standards_testkit.cases import laid, ran
+from standards_testkit.helpers import STANDARDS, excepted
 lazy from standards_testkit.cases import Case
-lazy from standards_testkit.helpers import Gated
 
+from standards_typescript.gates.typescript import (
+    joined_outcomes,
+    knip_outcome,
+    measure_judged,
+    oxlint_outcome,
+)
+from standards_typescript.rules import typescript_stale
 from tests.cases import CASES
 
-CONFIG = STANDARDS / "packages/typescript/config"
-EXAMPLE = CONFIG / "fixtures/compliant"
-SHARED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
+type Project = Mapping[str, str]
+type Judge = Callable[[Case, Project], Outcome]
+
+EXAMPLE = STANDARDS / "packages/typescript/config/fixtures/compliant"
 
 
-@dataclass(frozen=True, slots=True)
-class Installed:
-    modules: Path
-    cache: Path
+def measures(case: Case, project: Project) -> Outcome:
+    records = required(case.recorded, "typescript-measure").output
+    return measure_judged(case.unit, records, excepted(project))
 
-    def gate(self, project: Path, *arguments: str) -> Gated:
-        _ = shutil.copytree(
-            self.modules,
-            project / "node_modules",
-            symlinks=True,
-            copy_function=os.link,
+
+def linted(case: Case, project: Project) -> Outcome:
+    assert not typescript_stale.globs("lint", excepted(project))
+    return joined_outcomes(
+        FrozenList(
+            oxlint_outcome(found.output, found.status)
+            for name in ("oxlint", "oxlint-imports")
+            for found in (required(case.recorded, name),)
         )
-        return gated(
-            "typescript",
-            project,
-            *arguments,
-            environment={"STANDARDS_CACHE": str(self.cache)},
-        )
-
-
-@pytest.fixture(scope="session")
-def installed(tmp_path_factory: pytest.TempPathFactory) -> Installed:
-    root = tmp_path_factory.mktemp("typescript")
-    for name in ("package.json", "package-lock.json", "packages"):
-        source = EXAMPLE / name
-        if source.is_dir():
-            _ = shutil.copytree(source, root / name)
-        else:
-            _ = shutil.copyfile(source, root / name)
-    done = started(
-        "npm",
-        "ci",
-        "--no-audit",
-        "--no-fund",
-        "--loglevel=error",
-        cwd=str(root),
     )
-    assert done.returncode == 0, done.stderr
-    return Installed(root / "node_modules", root / "cache")
 
 
-def configured(case: Case) -> Case:
-    shared = FrozenOrderedDict(
-        (name, (CONFIG / name).read_text(encoding="utf-8")) for name in SHARED
-    )
-    return replace(case, files=shared | case.files)
+def unused(case: Case, _: Project) -> Outcome:
+    found = required(case.recorded, "knip")
+    return knip_outcome(found.output, found.status)
+
+
+JUDGES = FrozenOrderedDict[str, Judge]({
+    "api": measures,
+    "lint": linted,
+    "shell": measures,
+    "unused": unused,
+    "unused-members": measures,
+})
+
+
+def judged(case: Case, project: Project) -> Outcome:
+    return required(JUDGES, case.unit)(case, project)
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-def test_the_unit_finds_what_the_case_expects(
-    case: Case,
-    installed: Installed,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    project = repository(tmp_path, monkeypatch)
-    found = ran(configured(case), EXAMPLE, project, installed.gate)
+def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
+    found = ran(case, laid(EXAMPLE, case), judged)
     assert found == case.expected

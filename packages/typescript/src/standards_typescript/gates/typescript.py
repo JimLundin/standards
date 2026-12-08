@@ -1059,6 +1059,10 @@ def lint_configs(
     ).lines
 
 
+def oxlint_outcome(report: str, status: int) -> Outcome:
+    return tool_output.oxlint(decode_json(report, OxlintReport), status)
+
+
 @stopping
 def oxlint_report(
     oxlint: Oxlint,
@@ -1069,11 +1073,8 @@ def oxlint_report(
     output = Path(oxlint.context.logs, name)
     status = started(oxlint.reported(output, argv, env), NO_NODE)
     try:
-        return tool_output.oxlint(
-            decode_json(
-                output.read_bytes().decode(errors="replace"), OxlintReport
-            ),
-            status,
+        return oxlint_outcome(
+            output.read_bytes().decode(errors="replace"), status
         )
     except InvalidInputError:
         shown(oxlint.context, oxlint.check, output)
@@ -1242,6 +1243,16 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
     return combined(context, "lint", parts)
 
 
+def joined_outcomes(outcomes: Sequence[Outcome]) -> Outcome:
+    return Outcome(
+        FrozenList(line for part in outcomes for line in part.lines),
+        max((0, *(part.status for part in outcomes))),
+        findings=FrozenList(
+            finding for part in outcomes for finding in part.findings
+        ),
+    )
+
+
 def combined(
     context: Context, check: str, parts: Sequence[Outcome | Verdict]
 ) -> Verdict:
@@ -1252,17 +1263,7 @@ def combined(
     if skipped is not None:
         return skipped
     outcomes = FrozenList(part for part in parts if isinstance(part, Outcome))
-    joined = told(
-        context,
-        check,
-        Outcome(
-            FrozenList(line for part in outcomes for line in part.lines),
-            max((0, *(part.status for part in outcomes))),
-            findings=FrozenList(
-                finding for part in outcomes for finding in part.findings
-            ),
-        ),
-    )
+    joined = told(context, check, joined_outcomes(outcomes))
     failed = next(iter(verdicts), None)
     if failed is not None:
         return replace(failed, findings=joined.findings)
@@ -1295,6 +1296,11 @@ def knip_written(setup: knip.KnipSetup, root: str) -> Outcome:
     return knip.run(
         setup, found, exceptions_at(root), staged(partial(knip.wanted, found))
     )
+
+
+def knip_outcome(report: str, status: int) -> Outcome:
+    found = tool_output.knip(decode_json(report, KnipJson))
+    return Outcome(status=status, findings=found)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1366,12 +1372,9 @@ class Knip:
         report = Path(self.context.logs, f"{name}.json")
         status = self.ran(report, mode, ("--reporter", "symbols", *flags))
         try:
-            found = tool_output.knip(
-                decode_json(report.read_text(encoding="utf-8"), KnipJson)
-            )
+            return knip_outcome(report.read_text(encoding="utf-8"), status)
         except InvalidInputError as error:
             return undecoded(self.context, self.check, error)
-        return Outcome(status=status, findings=found)
 
     @stopping
     def audited(self) -> Outcome | Verdict:
@@ -1456,16 +1459,21 @@ def manifest_paths(context: Context) -> FrozenList[str]:
     )
 
 
+def measure_judged(check: str, measures: str, excepted: Exceptions) -> Outcome:
+    judge = required(MEASURES | RELEASE_MEASURES, check)
+    return judge(measures, excepted, known(typescript_measure.wanted(measures)))
+
+
 def measure_outcome(context: Context, check: str, records: Path) -> Outcome:
     root = context.project
     measures = read_or_empty(root, records.as_posix())
-    lines = known(typescript_measure.wanted(measures))
     if check == ENTRY:
         return typescript_entry.run(
-            measures, manifests_at(root, manifest_paths(context)), lines
+            measures,
+            manifests_at(root, manifest_paths(context)),
+            known(typescript_measure.wanted(measures)),
         )
-    judge = required(MEASURES | RELEASE_MEASURES, check)
-    return judge(measures, exceptions_at(root), lines)
+    return measure_judged(check, measures, exceptions_at(root))
 
 
 @stopping

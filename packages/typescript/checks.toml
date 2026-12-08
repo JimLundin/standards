@@ -1,7 +1,6 @@
 [[suite]]
 name = "typescript-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py"]
-tools = ["NODE", "OXLINT", "OXLINT_TSGOLINT", "TYPESCRIPT", "KNIP", "TS_MEASURE"]
 reads = ["packages/testkit/**"]
 [[suite.when]]
 tier = "step"

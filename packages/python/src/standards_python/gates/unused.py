@@ -1,16 +1,20 @@
+from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
+from pkgutil import get_data
 from typing import TYPE_CHECKING, Protocol, cast
 
 from checks.base.sides import side_of
-from checks.base.values import posix, required
-from ordered.types import FrozenList, FrozenOrderedSet
+from checks.base.values import Outcome, normalized, posix, required
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_python.rules.keyed import keyed
+from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
+    from checks.base.exceptions import Exceptions
     from checks.base.sides import Side
 
 
@@ -37,7 +41,10 @@ class Scan(Protocol):
     @property
     def exit_code(self) -> int: ...
 
-    def scavenge(self, paths: Sequence[str]) -> None: ...
+    @property
+    def defined_imports(self) -> list[Item]: ...
+
+    def scan(self, code: str, filename: Path) -> None: ...
 
     def get_unused_code(self) -> list[Item]: ...
 
@@ -78,13 +85,43 @@ def scanner() -> Scan:
     return cast("Callable[[], Scan]", required(CORE, "Vulture"))()
 
 
-def resolved(path: str) -> str:
-    return Path(path).resolve().as_posix()
+def whitelisted(scan: Scan) -> None:
+    for name in FrozenOrderedSet(item.name for item in scan.defined_imports):
+        path = Path("whitelists") / f"{name}_whitelist.py"
+        try:
+            data = get_data("vulture", path.as_posix())
+        except OSError:
+            continue
+        if data is not None:
+            scan.scan(data.decode("utf-8"), filename=path)
+
+
+def scanned_all(scan: Scan, sources: Mapping[str, str]) -> None:
+    for path, text in sources.items():
+        scan.scan(text, filename=Path(path))
+    whitelisted(scan)
+
+
+def sided(paths: Sequence[str], side: Side) -> FrozenList[str]:
+    return FrozenList(
+        posix(file) for file in paths if side_of(posix(file)) == side
+    )
+
+
+def read_from(
+    sources: Mapping[str, str], paths: Sequence[str]
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (normalized(path), text)
+        for path in paths
+        if (text := sources.get(path)) is not None
+    )
 
 
 def findings(
     side: Side,
     paths: Sequence[str],
+    sources: Mapping[str, str],
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
@@ -94,23 +131,52 @@ def findings(
     })
     NOQA.update({"ignore_line": no_noqa})
     scan = scanner()
-    checked = FrozenList(
-        posix(file) for file in paths if side_of(posix(file)) == side
-    )
-    scan.scavenge(FrozenList((*checked, *callers)))
+    checked = sided(paths, side)
+    scanned = read_from(sources, (*checked, *callers))
+    scanned_all(scan, scanned)
     if scan.exit_code:
         return None
-    scanned = FrozenOrderedSet(map(resolved, (*checked, *callers)))
-    reported = FrozenOrderedSet(map(resolved, checked))
-    fields = keyed({
-        path: Path(path).read_text(encoding="utf-8") for path in scanned
-    })
-    entered = FrozenOrderedSet((resolved(path), name) for path, name in loaded)
+    reported = FrozenOrderedSet(map(normalized, checked))
+    fields = keyed(scanned)
+    entered = FrozenOrderedSet(
+        (normalized(path), name) for path, name in loaded
+    )
     return FrozenList(
         item.get_report()
         for item in scan.get_unused_code()
-        if (found := resolved(str(item.filename))) in reported
+        if (found := normalized(str(item.filename))) in reported
         and (found, item.name) not in entered
         and (found, item.first_lineno, item.name) not in fields
         and not unused_argument(item)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Reach:
+    callers: FrozenList[str]
+    tests: FrozenList[str] | None
+    loaded: FrozenList[tuple[str, str]]
+
+
+def swept(
+    side: Side,
+    paths: Sequence[str],
+    reach: Reach,
+    sources: Mapping[str, str],
+    excepted: Exceptions,
+) -> Outcome:
+    found = findings(side, paths, sources, reach.callers, reach.loaded)
+    if found is None:
+        return Outcome(status=1)
+    other = (
+        findings("tests", paths, sources, reach.tests, reach.loaded)
+        if reach.tests is not None
+        else None
+    )
+    report = "".join(f"{line}\n" for line in found)
+    return swept_outcome(
+        Swept(side, FrozenList(paths), report, other),
+        read_from(sources, vulture_paths(paths, excepted)),
+        excepted,
+        paired=reach.tests is not None,
     )
