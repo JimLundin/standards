@@ -1,7 +1,13 @@
 import pytest
 from ordered.types import FrozenList
+from tree_sitter import Parser
 
-from standards_typescript.rules.policy import parse, record_lines
+from standards_typescript.rules.policy import (
+    TYPESCRIPT,
+    node_text,
+    parse,
+    record_lines,
+)
 
 
 @pytest.mark.parametrize(
@@ -92,6 +98,30 @@ def test_only_flags_delimiters_at_file_io(
             ),
             False,
         ),
+        (
+            "a.ts",
+            (
+                'import {readFileSync as read} from "fs";\n'
+                'read(path).splitn(2, "|");\n'
+            ),
+            True,
+        ),
+        (
+            "a.ts",
+            (
+                'import {readFileSync as read} from "fs";\n'
+                'read(path).toLowerCase().split("|");\n'
+            ),
+            False,
+        ),
+        (
+            "a.ts",
+            (
+                'import disk = require("fs");\n'
+                'disk.writeFileSync(path, fields.join("|"));\n'
+            ),
+            False,
+        ),
     ],
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
@@ -99,3 +129,9 @@ def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
 ) -> None:
     found = FrozenList(record_lines(parse(file, text)))
     assert found == (FrozenList((text.count("\n"),)) if flagged else ())
+
+
+def test_a_node_of_an_edited_tree_reads_as_empty_text() -> None:
+    tree = Parser(TYPESCRIPT).parse(b"x;")
+    tree.edit(0, 0, 1, (0, 0), (0, 0), (0, 1))
+    assert not node_text(tree.root_node)

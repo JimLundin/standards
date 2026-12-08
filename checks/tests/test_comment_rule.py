@@ -59,6 +59,12 @@ def test_a_comment_fails_with_the_failure_its_reader_names() -> None:
     assert comment == Issue("a:2", f"comment; {RESHAPE}", "comment")
 
 
+def test_a_doc_comment_is_reshaped_as_documentation() -> None:
+    assert reshaped(Comment(1, "doc", "/// x"), "doc comment") == (
+        f"doc comment; {RESHAPE}"
+    )
+
+
 def test_record_format_lines_are_reported_once_in_order() -> None:
     lines = FrozenOrderedDict({
         "a": FrozenList((3, 1, 3)),

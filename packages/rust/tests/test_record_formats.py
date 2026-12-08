@@ -1,8 +1,9 @@
 import pytest
 from ordered.types import FrozenList
+from tree_sitter import Node
 
-from standards_rust.rules.policy import record_lines
-from standards_rust.rules.sources import parse
+from standards_rust.rules.policy import bound_path, record_lines
+from standards_rust.rules.sources import named_children, parse
 
 
 @pytest.mark.parametrize(
@@ -87,6 +88,38 @@ def test_only_flags_delimiters_at_file_io(
             True,
         ),
         ("a.rs", "fn f() { std::fs::write::<_, _>(path, text); }\n", False),
+        (
+            "a.rs",
+            (
+                "use std::fs::read_to_string as read;\n"
+                "fn f() { read(path)?.split(a|b); }\n"
+            ),
+            False,
+        ),
+        (
+            "a.rs",
+            (
+                "use std::fs::read_to_string as read;\n"
+                "fn f() { read(path)?.find('|'); }\n"
+            ),
+            False,
+        ),
+        (
+            "a.rs",
+            (
+                "use std::fs::read_to_string as read;\n"
+                "fn f() { read(path)?.split(other, '|'); }\n"
+            ),
+            False,
+        ),
+        (
+            "a.rs",
+            (
+                "use std::fs::write;\n"
+                'fn f() { write(path, text, &fields.join("|")); }\n'
+            ),
+            False,
+        ),
     ],
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
@@ -94,3 +127,16 @@ def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
 ) -> None:
     found = FrozenList(record_lines(parse(file, text)))
     assert found == (FrozenList((text.count("\n"),)) if flagged else ())
+
+
+def test_a_field_callee_binds_its_base_before_the_dot() -> None:
+    syntax = parse("a.rs", "fn f() { disk.write(path); }\n").syntax
+    assert isinstance(syntax, Node)
+    (call,) = (
+        node
+        for node in named_children(syntax)
+        if node.type == "call_expression"
+    )
+    callee = call.child_by_field_name("function")
+    assert callee is not None
+    assert bound_path(callee, {"disk": "std::fs"}) == "std::fs.write"

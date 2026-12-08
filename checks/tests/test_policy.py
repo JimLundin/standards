@@ -8,19 +8,32 @@ from standards_testkit.helpers import entry, lines, load
 
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
-from checks.base.exceptions import SlopKey, read_python_key
+from checks.base.exceptions import (
+    EXCEPTION_DOCUMENT,
+    Issue,
+    SlopKey,
+    read_python_key,
+)
+from checks.base.git_index import Snapshot as Taken
+from checks.base.schema import Wanted
 from checks.base.values import Finding, Outcome, required
 from checks.gates.shared import Standard, standard_run, standard_wanted
 from checks.rules.repository.comment_rule import file_issues, reshaped
-from checks.rules.repository.drift import Configuration, drift
-from checks.rules.repository.policy import Policy, is_source, paths
+from checks.rules.repository.drift import Configuration, Snapshot, drift
+from checks.rules.repository.policy import (
+    Policy,
+    asked,
+    found_in,
+    is_source,
+    paths,
+    snapshot_of,
+    source_path,
+)
 from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import marker_issues
 from checks.runtime import schemas
 from checks.runtime.package import Readers
-lazy from checks.base.exceptions import Exceptions, Issue
-lazy from checks.base.schema import Wanted
-lazy from checks.rules.repository.drift import Snapshot
+lazy from checks.base.exceptions import Exceptions
 
 STD = "/standards"
 TOOLS = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
@@ -287,4 +300,53 @@ def test_an_attribute_exception_needs_an_expect_of_its_lint() -> None:
             " fix: remove the entry"
         ),
         "Found 1 issues",
+    )
+
+
+def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
+    files = ("a.src",)
+    assert asked(FAKE, STD, files, None, None) == Policy(
+        FAKE, STD, FrozenList(files)
+    )
+    resolved = FrozenOrderedDict({"lint": "/logs/lint.json"})
+    taken = Taken(
+        "/work",
+        "part/",
+        "tree",
+        FrozenList(),
+        FrozenList(),
+        FrozenList(("part/a.log", "other/b.log")),
+    )
+    assert asked(FAKE, STD, files, resolved, taken) == Policy(
+        FAKE, STD, FrozenList(files), resolved, FrozenList(("a.log",))
+    )
+
+
+def test_a_snapshot_holds_the_texts_the_policy_reads_and_the_records() -> None:
+    files = FrozenList(("a.src",))
+    resolved = FrozenOrderedDict({"lint": "/logs/lint.json", "x": "/none"})
+    texts = {
+        "a.src": "x\n",
+        "tool.cfg": "p",
+        f"{STD}/tool.cfg": "s",
+        "/logs/lint.json": "[]",
+    }
+    records = FrozenOrderedDict({Wanted(EXCEPTION_DOCUMENT, ""): object()})
+    taken = snapshot_of(Policy(FAKE, STD, files, resolved), texts, records)
+    assert taken == Snapshot(
+        files,
+        FrozenOrderedDict({"tool.cfg": "p", "a.src": "x\n"}),
+        FrozenOrderedDict({"tool.cfg": "s"}),
+        FrozenOrderedDict({"lint": "[]"}),
+        records,
+    )
+    assert taken.records is records
+
+
+def test_a_finding_s_line_is_split_from_the_last_colon() -> None:
+    issue = Issue("c:d/a.src:3", "bad", "rule")
+    assert source_path(issue) == "c:d/a.src"
+    assert found_in(issue) == Finding("rule", "bad", "c:d/a.src", 3)
+    assert found_in(Issue("c:d", "bad", "rule")) == Finding(
+        "rule", "bad", "c:d"
     )
