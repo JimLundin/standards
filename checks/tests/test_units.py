@@ -534,7 +534,10 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
         FrozenList(file for file in files if file.path == "tools/scrub.py")
     )
     assert keys.get("suite scrub") == key(
-        context, "suite tools/scrub.py --check", "scrub", digest((scrub,))
+        context,
+        "suite tools/scrub.py --check",
+        "scrub",
+        digest((digest((scrub,)), fingerprint(()))),
     )
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
 

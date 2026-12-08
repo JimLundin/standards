@@ -10,7 +10,7 @@ from checks.plan import units
 from checks.plan.selection import SUITE
 from checks.plan.suites import active, line
 lazy from checks.base.exceptions import ExceptionDocument
-lazy from checks.base.git_index import Snapshot
+lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Unit
@@ -36,6 +36,7 @@ class Facts:
 @dataclass(frozen=True, slots=True)
 class Listed:
     files: FrozenList[File]
+    repository: FrozenList[File]
     shared: FrozenList[str]
     paired_unused: bool
 
@@ -48,14 +49,18 @@ class Keys:
     errors: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def listed(facts: Facts, snapshot: Snapshot) -> Listed:
-    files = FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
-        for entry in project(snapshot)
+def filed(entries: Sequence[Entry]) -> FrozenList[File]:
+    return FrozenList(
+        File(entry.path, f"{entry.mode} {entry.blob}") for entry in entries
     )
+
+
+def listed(facts: Facts, snapshot: Snapshot) -> Listed:
+    files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
         files,
+        filed(snapshot.worktree),
         FrozenList(entry.path for entry in named(entries)),
         mixed_unused(entries, FrozenList(file.path for file in files)),
     )
@@ -191,7 +196,7 @@ def keys_of(
 
 
 def suite_keys(
-    facts: Facts, context: Context, suites: Suites, files: Sequence[File]
+    facts: Facts, context: Context, suites: Suites, found: Listed
 ) -> FrozenList[Keyed]:
     return FrozenList(
         (
@@ -200,16 +205,19 @@ def suite_keys(
                 keying(facts, FrozenOrderedDict()),
                 f"{SUITE} {line(suite)}",
                 suite.name,
-                units.suite_inputs(
-                    triggers,
-                    suite.owns,
-                    files,
-                    facts.packages,
-                    FrozenList(
-                        f"{tool}={required(context.pins, tool)}"
-                        for tool in suite.tools
+                units.digest((
+                    units.suite_inputs(
+                        triggers,
+                        suite.owns,
+                        found.files,
+                        facts.packages,
+                        FrozenList(
+                            f"{tool}={required(context.pins, tool)}"
+                            for tool in suite.tools
+                        ),
                     ),
-                ),
+                    units.read_by_globs(found.repository, suite.reads),
+                )),
             ),
         )
         for suite in suites.entries
@@ -241,6 +249,6 @@ def keys(
     return Keys(
         FrozenOrderedDict((
             *(pair for _, keyed in taken for pair in keyed or ()),
-            *suite_keys(facts, context, suites, found.files),
+            *suite_keys(facts, context, suites, found),
         ))
     )

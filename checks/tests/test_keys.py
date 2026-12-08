@@ -22,7 +22,14 @@ from checks.plan.declaration import Command, Context, Sources, Unit
 from checks.plan.keys import Facts, Keys, keys
 from checks.plan.suites import Suites, active, line
 from checks.runtime import keying
-from tests.test_units import FILES, METADATA, PINS, SUITES, files_of
+from tests.test_units import (
+    FILES,
+    METADATA,
+    PINS,
+    SUITES,
+    changed_keys,
+    files_of,
+)
 lazy from checks.base.sides import Language
 
 TRUE = Command(FrozenList(("true",)))
@@ -54,23 +61,45 @@ TYPESCRIPT_FILES = FrozenOrderedDict({
     "app.spec.ts": "a2",
     "tsconfig.json": "a3",
 })
+READING_SUITES = """
+[[suite]]
+name = "cases"
+command = ["true"]
+reads = ["outside.txt"]
+[[suite.when]]
+tier = "commit"
+
+[[suite]]
+name = "own"
+command = ["true"]
+[[suite.when]]
+tier = "commit"
+"""
 NO_SUITES = Suites(FrozenList(), FrozenList())
 PINS_OF = units.pins_of(PINS)
 
 
-def snapshot(files: Mapping[str, str], prefix: str = "") -> Snapshot:
+def snapshot(
+    files: Mapping[str, str], prefix: str = "", outside_blob: str = "f"
+) -> Snapshot:
     entries = FrozenList(
         Entry(f"{prefix}{path}", "100644", f"{blob:0<40}")
         for path, blob in files.items()
     )
-    outside = Entry("outside.txt", "100644", "f" * 40)
+    outside = Entry("outside.txt", "100644", outside_blob * 40)
     worktree = entries + ((outside,) if prefix else ())
     return Snapshot("/work", prefix, "tree", entries, worktree, FrozenList())
 
 
-def context(files: Mapping[str, str], prefix: str = "") -> Context:
+def context(
+    files: Mapping[str, str], prefix: str = "", outside_blob: str = "f"
+) -> Context:
     return Context(
-        "/work", "/standards", VERSIONS, snapshot(files, prefix), "/logs"
+        "/work",
+        "/standards",
+        VERSIONS,
+        snapshot(files, prefix, outside_blob),
+        "/logs",
     )
 
 
@@ -255,16 +284,19 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
                     plain,
                     f"suite {line(suite)}",
                     suite.name,
-                    units.suite_inputs(
-                        triggers,
-                        suite.owns,
-                        listed,
-                        packages,
-                        FrozenList(
-                            f"{tool}={PINS_OF.get(tool, '')}"
-                            for tool in suite.tools
+                    units.digest((
+                        units.suite_inputs(
+                            triggers,
+                            suite.owns,
+                            listed,
+                            packages,
+                            FrozenList(
+                                f"{tool}={PINS_OF.get(tool, '')}"
+                                for tool in suite.tools
+                            ),
                         ),
-                    ),
+                        units.read_by_globs(listed, suite.reads),
+                    )),
                 )
                 for suite in loaded.entries
                 if (triggers := active(suite, tier))
@@ -272,6 +304,19 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
         })
         assert labelled(found) == expected
         assert ("suite browser" in expected) == (tier == "release")
+
+
+def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
+    loaded = load(READING_SUITES, "python", None)
+
+    def suite_keys(outside_blob: str) -> FrozenOrderedDict[str, str]:
+        found = keys(
+            facts(), context(PYTHON_FILES, "app/", outside_blob), (), loaded
+        )
+        return labelled(found)
+
+    before, after = suite_keys("f"), suite_keys("e")
+    assert changed_keys(before, after) == ("suite cases",)
 
 
 def candidate(config: str | None) -> Sources:
