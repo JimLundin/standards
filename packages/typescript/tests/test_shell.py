@@ -1,12 +1,7 @@
 import json
 lazy from collections.abc import Mapping
 
-from checks.rules.repository.rust_shell import (
-    Failure,
-    Function,
-    Role,
-    functions,
-)
+from checks.rules.repository.shell import Failure, Function, Role, functions
 from standards_testkit.helpers import entry, load
 lazy from ordered.types import FrozenList
 

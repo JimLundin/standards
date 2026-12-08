@@ -27,8 +27,8 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.plan.verification import MissingPass, VerificationPlan
 from checks.runtime import notes
 from checks.runtime.git import git, repository
-from checks.runtime.keying import Package, Run
 from checks.runtime.markup import decode_xml
+from checks.runtime.package import Package, Run
 from checks.runtime.process import logged, present
 from checks.runtime.runner import UNFETCHED, UNPUSHED, UNREAD, Host, run
 from tests.test_keys import NAMED, TSCONFIG

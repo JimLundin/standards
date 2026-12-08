@@ -12,7 +12,7 @@ from checks.cli import languages, package_of
 from checks.gates.shared import MEASURED
 from checks.plan.declaration import Command, Context
 from checks.plan.units import pins_of
-from checks.rules.repository import rust_shell
+from checks.rules.repository import shell
 from checks.runtime.git import worktree
 from checks.runtime.process import script
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -1139,7 +1139,7 @@ def test_the_measure_units_report_what_the_measurements_show(
             findings=FrozenList((
                 Finding(
                     "shell",
-                    f"the shell function `decide` makes 4 decisions (limit 2){rust_shell.MOVE}",
+                    f"the shell function `decide` makes 4 decisions (limit 2){shell.MOVE}",
                     "src/a.ts",
                     5,
                 ),

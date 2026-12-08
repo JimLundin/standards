@@ -1,5 +1,6 @@
 from ordered.types import FrozenList
 
+from checks.base.values import Outcome
 from checks.rules.repository.actions import (
     CACHE_IDS,
     cache_ids,
@@ -9,7 +10,6 @@ from checks.rules.repository.actions import (
     not_deleted,
 )
 from checks.runtime.process import run
-from checks.runtime.told import Told
 
 
 class ApiError(Exception):
@@ -30,12 +30,12 @@ def api(*arguments: str) -> str:
     return done.stdout
 
 
-def delete_stale(repository: str, family: str, ref: str) -> Told:
+def delete_stale(repository: str, family: str, ref: str) -> Outcome:
     listing = ("--paginate", "--jq", CACHE_IDS)
     try:
         found = cache_ids(api(*listing, caches_of(repository, family, ref)))
         for cache in found:
             _ = api("-X", "DELETE", cache_of(repository, cache))
     except ApiError as stop:
-        return Told(FrozenList((not_deleted(stop.diagnostic),)), 1)
-    return Told(FrozenList((deleted(len(found), family),)))
+        return Outcome(FrozenList((not_deleted(stop.diagnostic),)), 1)
+    return Outcome(FrozenList((deleted(len(found), family),)))

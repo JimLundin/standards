@@ -13,7 +13,7 @@ from checks.base.schema import (
 )
 from checks.base.stale import Finding, reported, stale_issues
 from checks.base.values import Outcome, matches
-from checks.rules.repository.rust_shell import (
+from checks.rules.repository.shell import (
     Failure,
     Function,
     Role,

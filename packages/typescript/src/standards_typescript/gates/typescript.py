@@ -66,7 +66,7 @@ from checks.plan.verdicts import (
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_jsonc, optional
-from checks.runtime.keying import Package
+from checks.runtime.package import Package
 from checks.runtime.process import (
     appended,
     captured,

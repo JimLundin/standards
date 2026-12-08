@@ -17,7 +17,7 @@ lazy from standards_rust.rules.clippy import ClippyConfig
 from checks.base.package_json import PackageManifest
 from checks.base.values import required
 from checks.gates.shared import standard_run, standard_wanted
-from checks.rules.repository import rust_shell, workflows
+from checks.rules.repository import shell, workflows
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 lazy from checks.base.exceptions import Exceptions
@@ -106,4 +106,4 @@ def typescript_share_run(measures: str, exceptions: Exceptions) -> Outcome:
 
 
 def exclusions(text: str | None) -> FrozenList[str] | None:
-    return rust_shell.exclusions(optional(decode_json, text, Sequence[str]))
+    return shell.exclusions(optional(decode_json, text, Sequence[str]))

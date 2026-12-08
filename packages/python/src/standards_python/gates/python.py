@@ -50,8 +50,8 @@ from checks.rules.repository.tool_config import (
 )
 from checks.runtime import schemas, unused
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
-from checks.runtime.keying import Package
 from checks.runtime.markup import decode_xml
+from checks.runtime.package import Package
 from checks.runtime.process import appended, captured, printed, removed, run
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
