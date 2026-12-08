@@ -16,6 +16,7 @@ type RunStatus = Literal["passed", "failed", "error"]
 
 TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
 FAILING: FrozenOrderedSet[Status] = FrozenOrderedSet(("failed", "unproven"))
+PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
 EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
 
 

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Literal
 lazy from collections.abc import Callable, Mapping
 
@@ -32,6 +33,13 @@ class Command:
     argv: FrozenList[str]
     env: FrozenOrderedDict[str, str] = field(default_factory=FrozenOrderedDict)
     cwd: str = "."
+
+
+def program_path(command: Command) -> str:
+    program, *_ = command.argv
+    if PurePosixPath(program).name == program:
+        return program
+    return str(PurePosixPath(command.cwd, program))
 
 
 @dataclass(frozen=True, slots=True)

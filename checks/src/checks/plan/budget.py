@@ -4,8 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.plan.results import PASSING
 lazy from checks.plan.declaration import Unit
-lazy from checks.plan.results import Tier
+lazy from checks.plan.results import Status, Tier
 lazy from checks.plan.selection import Plan, Planned, Scoped
 lazy from checks.plan.suites import Suite
 
@@ -76,6 +77,14 @@ def took(
     lasted: Mapping[str, int], name: str, seconds: float
 ) -> FrozenOrderedDict[str, int]:
     return FrozenOrderedDict({**lasted, name: round(seconds)})
+
+
+def lasted_after(
+    lasted: Mapping[str, int], name: str, seconds: float | None, status: Status
+) -> FrozenOrderedDict[str, int] | None:
+    if seconds is None or status not in PASSING:
+        return None
+    return took(lasted, name, seconds)
 
 
 def run_line(name: str, last: int | None, ceiling: int) -> str:

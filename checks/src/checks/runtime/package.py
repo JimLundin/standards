@@ -1,13 +1,23 @@
 from dataclasses import dataclass, field
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+lazy from checks.base.comments import Source
+lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.plan.declaration import Context, Unit
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
+lazy from checks.rules.repository.drift import Snapshot
 
 type Write = Callable[[str], object]
+
+
+@dataclass(frozen=True, slots=True)
+class Readers:
+    parse: Callable[[str, str], Source]
+    findings: Callable[[Snapshot, Mapping[str, Source]], Iterable[Issue]]
+    suppressions: Callable[[Mapping[str, Source], Exceptions], Iterable[Issue]]
 
 
 @dataclass(frozen=True, slots=True)

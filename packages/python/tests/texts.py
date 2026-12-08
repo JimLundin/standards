@@ -1,12 +1,15 @@
+from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep
 from checks.base.schema import JsonValue
+from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository import shell
+lazy from checks.rules.repository.policy import Policy
 lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
@@ -116,3 +119,9 @@ def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
     return python_tool_config.RuffRun(
         files, decode_json(report, list[python_tool_config.RuffFinding]), cwd
     )
+
+
+def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
+    standard = python_gate.STANDARD_POLICY
+    held = python_gate.staged(partial(standard_wanted, asked, standard, texts))
+    return standard_run(asked, standard, texts, held)

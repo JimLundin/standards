@@ -285,7 +285,7 @@ def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
 
 
 PYTHON = Configuration(
-    "python",
+    FrozenList((".py", ".pyw")),
     FrozenList(("pyproject.toml",)),
     FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
     PYTHON_RULES,

@@ -79,9 +79,6 @@ dependencies = [
     { name = "pygit2" },
     { name = "pyyaml" },
     { name = "tomli-w" },
-    { name = "tree-sitter" },
-    { name = "tree-sitter-rust" },
-    { name = "tree-sitter-typescript" },
 ]
 
 [package.dev-dependencies]
@@ -93,10 +90,7 @@ dev = [
     { name = "mutmut", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "standards-python" },
-    { name = "standards-rust" },
     { name = "standards-testkit" },
-    { name = "standards-typescript" },
     { name = "types-pyyaml" },
     { name = "vulture" },
 ]
@@ -110,9 +104,6 @@ requires-dist = [
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "tomli-w", specifier = ">=1.2" },
-    { name = "tree-sitter", specifier = ">=0.27.0" },
-    { name = "tree-sitter-rust", specifier = ">=0.24.2" },
-    { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
 ]
 
 [package.metadata.requires-dev]
@@ -124,10 +115,7 @@ dev = [
     { name = "mutmut", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "standards-python", editable = "packages/python" },
-    { name = "standards-rust", editable = "packages/rust" },
     { name = "standards-testkit", editable = "packages/testkit" },
-    { name = "standards-typescript", editable = "packages/typescript" },
     { name = "types-pyyaml" },
     { name = "vulture" },
 ]
@@ -722,6 +710,8 @@ dependencies = [
     { name = "checks" },
     { name = "ordered" },
     { name = "tomli-w" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-rust" },
 ]
 
 [package.dev-dependencies]
@@ -742,6 +732,8 @@ requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "ordered", editable = "python/ordered" },
     { name = "tomli-w", specifier = ">=1.2" },
+    { name = "tree-sitter", specifier = ">=0.27.0" },
+    { name = "tree-sitter-rust", specifier = ">=0.24.2" },
 ]
 
 [package.metadata.requires-dev]
@@ -807,6 +799,8 @@ source = { editable = "packages/typescript" }
 dependencies = [
     { name = "checks" },
     { name = "ordered" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-typescript" },
 ]
 
 [package.dev-dependencies]
@@ -826,6 +820,8 @@ dev = [
 requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "ordered", editable = "python/ordered" },
+    { name = "tree-sitter", specifier = ">=0.27.0" },
+    { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
 ]
 
 [package.metadata.requires-dev]
