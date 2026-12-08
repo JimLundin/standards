@@ -22,7 +22,6 @@ jobs:
     with:
       release: false
       push-passes: true
-      mutation: true
 
   main:
     if: github.event_name != 'merge_group' && github.ref == 'refs/heads/main'

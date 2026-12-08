@@ -4,17 +4,13 @@ on:
   workflow_call:
     inputs:
       release:
-        description: Run the release tier after commit and step
+        description: Verify the merge queue's passes and run the rest of the release tier, instead of step and mutation
         type: boolean
         required: true
       push-passes:
         description: Push the recorded passes to origin's refs/notes/checks after every part
         type: boolean
         required: true
-      mutation:
-        description: After step, run the release tier's mutation units that lack a recorded pass
-        type: boolean
-        default: false
       commit:
         description: Commit to check out and gate, when it is not the commit that triggered the run
         type: string
@@ -51,7 +47,7 @@ jobs:
 
   part:
     needs: parts
-    name: ${{ matrix.language }} ${{ matrix.path }}
+    name: ${{ matrix.toolchains || 'python' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -63,8 +59,8 @@ jobs:
         include: ${{ fromJSON(needs.parts.outputs.parts) }}
     env:
       GIT_TERMINAL_PROMPT: "0"
-      LANGUAGE: ${{ matrix.language }}
-      PART: ${{ matrix.path }}
+      TOOLCHAINS: ${{ matrix.toolchains }}
+      PROOF: ${{ inputs.release && 'main' || 'queue' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -98,7 +94,7 @@ jobs:
             cargo-machete@${{ steps.pins.outputs.CARGO_MACHETE }}
           fallback: none
 
-      - if: matrix.path == 'packages/rust/measure'
+      - if: contains(matrix.paths, 'packages/rust/measure')
         uses: ./.github/actions/rust-target-cache
         with:
           mode: restore
@@ -133,83 +129,11 @@ jobs:
           go install "github.com/boyter/scc/v4@v$SCC"
           echo "$GOBIN" >> "$GITHUB_PATH"
 
-      - if: matrix.checks
-        env:
-          ONLY: ${{ matrix.checks }}
-        run: >-
+      - run: >-
           uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate "$LANGUAGE" step "--checks=$ONLY" "$PART"
+          gate-all "$PROOF" "--toolchains=$TOOLCHAINS"
 
-      - id: commit
-        if: ${{ !matrix.checks }}
-        uses: ./.github/actions/verify-tier
-        with:
-          directory: .
-          commit: ${{ inputs.commit || github.sha }}
-          language: ${{ matrix.language }}
-          tier: commit
-          project: ${{ matrix.path }}
-
-      - if: steps.commit.outputs.missing == 'true'
-        env:
-          CHECKS: ${{ steps.commit.outputs.checks }}
-          SUITES: ${{ steps.commit.outputs.suites }}
-        run: >-
-          uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate "$LANGUAGE" commit "--checks=$CHECKS" "--suites=$SUITES" "$PART"
-
-      - id: step
-        if: ${{ !matrix.checks }}
-        uses: ./.github/actions/verify-tier
-        with:
-          directory: .
-          commit: ${{ inputs.commit || github.sha }}
-          language: ${{ matrix.language }}
-          tier: step
-          project: ${{ matrix.path }}
-
-      - if: steps.step.outputs.missing == 'true'
-        env:
-          CHECKS: ${{ steps.step.outputs.checks }}
-          SUITES: ${{ steps.step.outputs.suites }}
-        run: >-
-          uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate "$LANGUAGE" step "--checks=$CHECKS" "--suites=$SUITES" "$PART"
-
-      - if: ${{ inputs.mutation && !inputs.release && !matrix.checks }}
-        run: >-
-          uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate "$LANGUAGE" release --checks=mutation --suites= "$PART"
-
-      - id: release
-        if: ${{ inputs.release && !matrix.checks }}
-        uses: ./.github/actions/verify-tier
-        with:
-          directory: .
-          commit: ${{ inputs.commit || github.sha }}
-          language: ${{ matrix.language }}
-          tier: release
-          project: ${{ matrix.path }}
-
-      - if: steps.release.outputs.missing == 'true'
-        env:
-          CHECKS: ${{ steps.release.outputs.checks }}
-          SUITES: ${{ steps.release.outputs.suites }}
-        run: >-
-          uv run --frozen -q --all-packages --project checks python -I -m checks
-          gate "$LANGUAGE" release "--checks=$CHECKS" "--suites=$SUITES" "$PART"
-
-      - if: ${{ !matrix.checks }}
-        uses: ./.github/actions/verify-tier
-        with:
-          directory: .
-          commit: ${{ inputs.commit || github.sha }}
-          language: ${{ matrix.language }}
-          tier: ${{ inputs.release && 'release' || 'step' }}
-          project: ${{ matrix.path }}
-          require-passes: "true"
-
-      - if: matrix.path == 'packages/rust/measure'
+      - if: contains(matrix.paths, 'packages/rust/measure')
         uses: ./.github/actions/rust-target-cache
         with:
           mode: save
@@ -224,17 +148,18 @@ jobs:
           retention-days: 1
 
   verdict:
-    needs: [parts, part]
+    needs: [parts, part, passes]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       PARTS: ${{ needs.parts.result }}
       PART: ${{ needs.part.result }}
+      PASSES: ${{ needs.passes.result }}
     steps:
-      - if: env.PARTS != 'success' || env.PART != 'success'
+      - if: env.PARTS != 'success' || env.PART != 'success' || (env.PASSES != 'success' && env.PASSES != 'skipped')
         run: |
-          echo "::error::parts ${PARTS}, part ${PART}"
+          echo "::error::parts ${PARTS}, part ${PART}, passes ${PASSES}"
           exit 1
 
   passes:
