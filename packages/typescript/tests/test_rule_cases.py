@@ -8,27 +8,44 @@ from checks.runtime import schemas
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import laid, ran
 from standards_testkit.helpers import STANDARDS, excepted
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Records
 lazy from standards_testkit.catalogued import Case
 
 from standards_typescript.gates.typescript import (
     SCRIPTS,
     joined_outcomes,
     knip_outcome,
-    measure_judged,
+    known,
     oxlint_outcome,
 )
-from standards_typescript.rules import typescript_stale
+from standards_typescript.rules import shell as typescript_shell
+from standards_typescript.rules import (
+    typescript_api,
+    typescript_measure,
+    typescript_stale,
+    unused_members,
+)
 from tests.cases import CASES
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
+type Measure = Callable[[str, Exceptions, Records], Outcome]
 
 EXAMPLE = STANDARDS / "packages/typescript/config/fixtures/compliant"
+MEASURES = FrozenOrderedDict[str, Measure]({
+    "api": typescript_api.run,
+    "shell": typescript_shell.typescript_run,
+    "unused-members": unused_members.run,
+})
 
 
 def measures(case: Case, project: Project) -> Outcome:
     records = required(case.recorded, "typescript-measure").output
-    return measure_judged(case.unit, records, excepted(project))
+    judge = required(MEASURES, case.unit)
+    return judge(
+        records, excepted(project), known(typescript_measure.wanted(records))
+    )
 
 
 def linted(case: Case, project: Project) -> Outcome:

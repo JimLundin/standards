@@ -1,13 +1,15 @@
 from dataclasses import replace
+from functools import partial
 lazy from pathlib import Path
 
 import pytest
 from checks.base.values import Verdict
-from checks.gates.shared import exceptions
+from checks.gates.shared import policed, repository_units, scanned
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import context, log
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
+lazy from checks.plan.declaration import Context, Unit
 
 from standards_rust.gates import rust as rust_gate
 from tests.texts import KINDS
@@ -26,14 +28,20 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repository(tmp_path, monkeypatch)
 
 
+def exceptions(given: Context) -> Unit:
+    policy = partial(policed, rust_gate.STANDARD_POLICY, KINDS)
+    first, *_ = repository_units(
+        given, policy, partial(scanned, rust_gate.slop_scans)
+    )
+    return first
+
+
 def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
     write(root, {"part/kept.log": "", "other/kept.log": ""})
     tracked(root)
     write(root, {".gitignore": "*.log\n"})
     given = context(root / "part")
-    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
-        "failed"
-    )
+    assert ran(exceptions(given), given) == Verdict("failed")
     finding, summary = log(given, "exceptions").splitlines()
     assert finding.startswith("kept.log: git ignores this tracked file")
     assert_names_the_fix(finding)
@@ -44,7 +52,5 @@ def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
     write(tmp_path / "work", {"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"})
     given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions(rust_gate.STANDARD_POLICY, KINDS), given) == Verdict(
-        "passed"
-    )
+    assert ran(exceptions(given), given) == Verdict("passed")
     assert log(given, "exceptions") == PASSED

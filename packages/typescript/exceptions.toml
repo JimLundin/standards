@@ -1,4 +1,0 @@
-[[exception]]
-path = "pyproject.toml"
-rule = "shell"
-reason = "shell-effect: the package's shell is the TypeScript gate, which runs the tools and hands their output to the rules; it moved from checks unchanged in #315 (b), where the core's rules held the share, and shrinking it is work of its own"

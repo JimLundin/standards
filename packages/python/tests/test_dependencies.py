@@ -1,10 +1,22 @@
-from ordered.types import FrozenOrderedDict
+from checks.base.git_index import Entry, Snapshot
+from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_python.rules.dependencies import distribution, requirement
+from standards_python.rules.dependencies import (
+    called_side,
+    dependent_use,
+    distribution,
+    folder_of,
+    inside,
+    manifest_folders,
+    own_callers,
+    python_entries,
+    requirement,
+)
 from tests.texts import (
     dependency_roots,
     entry_points,
     path_sources,
+    pyproject,
     use_of,
     workspace_names,
     workspace_sourced,
@@ -82,3 +94,90 @@ b = "pkg.other:Class.method"
 c = "pkg.module_only"
 """
     assert entry_points(text) == (("pkg.mod", "OBJECT"), ("pkg.other", "Class"))
+
+
+def snapshot(prefix: str) -> Snapshot:
+    listed = (
+        "app/main.py",
+        "app/tests/test_main.py",
+        "app/pyproject.toml",
+        "lib/core.py",
+        "lib/tests/test_core.py",
+        "lib/README.md",
+        "lib/pyproject.toml",
+        "pyproject.toml",
+    )
+    return Snapshot(
+        "/repo",
+        prefix,
+        "tree",
+        FrozenList(),
+        FrozenList(Entry(path, "100644", "blob") for path in listed),
+        FrozenList(),
+    )
+
+
+def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+    return FrozenList(entry.path for entry in entries)
+
+
+def test_a_snapshot_names_the_folder_of_its_project() -> None:
+    assert folder_of(snapshot("")) == "."
+    assert folder_of(snapshot("app/")) == "app"
+    assert folder_of(snapshot("appX/")) == "appX"
+
+
+def test_inside_gives_the_path_below_a_folder() -> None:
+    assert inside(".", "app/main.py") == "app/main.py"
+    assert inside("app", "app/main.py") == "main.py"
+    assert inside("app", "apps/main.py") is None
+    assert inside("app", "lib/app/main.py") is None
+
+
+def test_python_entries_take_one_side_of_a_folder() -> None:
+    taken = snapshot("")
+    assert paths(python_entries(taken, "lib", "sources")) == ("lib/core.py",)
+    assert paths(python_entries(taken, "lib", "tests")) == (
+        "lib/tests/test_core.py",
+    )
+    assert paths(python_entries(taken, ".", "sources")) == (
+        "app/main.py",
+        "lib/core.py",
+    )
+
+
+def test_manifest_folders_leave_out_the_project_itself() -> None:
+    assert manifest_folders(snapshot(""), "app") == ("lib", ".")
+    assert manifest_folders(snapshot(""), ".") == ("app", "lib")
+
+
+DEPENDENT = """
+[project]
+name = "app"
+dependencies = ["lib", "unsourced"]
+[dependency-groups]
+dev = ["member"]
+[tool.uv.sources]
+lib = { path = "../lib" }
+member = { workspace = true }
+"""
+
+
+def test_a_dependent_uses_a_folder_its_sources_reach() -> None:
+    declared = pyproject(DEPENDENT)
+    assert dependent_use(declared, "app", "lib", "Lib") == "runtime"
+    assert dependent_use(declared, "app", "anywhere", "member") == "dev"
+    assert dependent_use(declared, "app", "lib", "unsourced") is None
+    assert dependent_use(declared, "app", "other", "lib") is None
+    assert dependent_use(declared, "app/deep", "lib", "lib") is None
+    assert dependent_use(pyproject("[project\n"), "app", "lib", "lib") is None
+
+
+def test_a_dev_use_is_called_from_the_tests() -> None:
+    assert called_side("runtime") == "sources"
+    assert called_side("dev") == "tests"
+
+
+def test_the_project_calls_its_tests_from_its_sources() -> None:
+    assert not own_callers(snapshot("app/"), "sources")
+    assert paths(own_callers(snapshot("app/"), "tests")) == ("app/main.py",)
