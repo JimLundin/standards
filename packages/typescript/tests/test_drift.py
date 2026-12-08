@@ -1,17 +1,14 @@
 import json
-from dataclasses import replace
-from functools import partial
-from itertools import starmap
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.exceptions import Issue
-from checks.base.schema import InvalidInputError, Records, Wanted
+from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome
-from checks.rules.repository.drift import Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import assert_each_names_the_fix
+from standards_testkit.drift import issues, refused
 from standards_testkit.helpers import entry, load
+from standards_testkit.snapshots import Snapshots
+lazy from checks.base.exceptions import Issue
 
 from standards_typescript.rules.drift import (
     oxlint_validate,
@@ -24,49 +21,9 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
-from tests.texts import staged
+from tests.texts import KINDS
 
-
-def wanted_of(bare: Snapshot, records: Records) -> FrozenList[Wanted]:
-    held = replace(bare, records=records)
-    return FrozenList(typescript_wanted(held))
-
-
-def snapshot(
-    project: Mapping[str, str],
-    standards: Mapping[str, str],
-    files: Sequence[str] = (),
-    resolved: Mapping[str, str] | None = None,
-) -> Snapshot:
-    bare = Snapshot(
-        FrozenList(files or tuple(project)),
-        FrozenOrderedDict(project),
-        FrozenOrderedDict(standards),
-        FrozenOrderedDict(resolved or {}),
-    )
-    return replace(bare, records=staged(partial(wanted_of, bare)))
-
-
-def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
-    found = FrozenList(
-        Issue(
-            path,
-            (
-                f"{problem}, or, if it can't apply, a `drift:{key}` exception"
-                " with its reason"
-            ),
-            f"drift:{key}",
-        )
-        for path, key, problem in entries
-    )
-    assert_each_names_the_fix(found)
-    return found
-
-
-def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
-    found = FrozenList(starmap(Issue, entries))
-    assert_each_names_the_fix(found)
-    return found
+snapshot = Snapshots(KINDS, typescript_wanted)
 
 
 STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";

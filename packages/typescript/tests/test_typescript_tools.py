@@ -1,5 +1,4 @@
 import os
-import sys
 from hashlib import sha256
 from pathlib import Path
 from typing import TypedDict
@@ -8,16 +7,11 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.values import Verdict, required
 from checks.cli import gate
-from checks.plan.units import pins_of
-from checks.runtime import pins as runtime_pins
 from checks.runtime.cache import cache_root
-from checks.runtime.pins import read_pins
-from checks.runtime.process import run
-from ordered.types import FrozenList
 from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.gates import PINS, at_pins
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
-lazy from checks.runtime.process import ProcessResult
 
 from standards_typescript.gates.typescript import (
     LOCK,
@@ -34,7 +28,6 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 OXFMT = required(PINS, "OXFMT")
 KNIP = required(PINS, "KNIP")
 SOURCE = STANDARDS / TOOLS
@@ -52,20 +45,6 @@ exit "${NPM_STATUS:-0}"
 """
 
 ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
-
-
-def printing(text: str, status: int = 0) -> FrozenList[str]:
-    script = f"import sys; sys.stderr.write({text!r}); sys.exit({status})"
-    return FrozenList((sys.executable, "-c", script))
-
-
-def at_pins(monkeypatch: pytest.MonkeyPatch) -> None:
-    versions = " ".join(read_pins(STANDARDS).versions.values())
-
-    def probe(*_: str) -> ProcessResult:
-        return run(*printing(versions))
-
-    monkeypatch.setattr(runtime_pins, "run", probe)
 
 
 def real_lock() -> ToolsLock:

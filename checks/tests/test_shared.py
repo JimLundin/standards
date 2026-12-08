@@ -4,7 +4,9 @@ from pathlib import Path
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 
 from checks.base.git_index import project_ignored
@@ -22,12 +24,10 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Context
-from checks.plan.units import pins_of
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
 SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
 WORKFLOW = ".github/workflows/ci.yml"
 UVX = """\
@@ -57,30 +57,6 @@ NOTHING_ADDED = ""
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repository(tmp_path, monkeypatch)
-
-
-def context(project: Path, logs: Path | None = None) -> Context:
-    beside = project.parent / "logs"
-    kept = logs or (
-        beside if beside.is_dir() else project.parent.parent / "logs"
-    )
-    return Context(
-        str(project), str(STANDARDS), PINS, worktree(str(project)), str(kept)
-    )
-
-
-def ran(unit: Unit, given: Context) -> Verdict:
-    match unit.run:
-        case Command():
-            raise AssertionError(unit.check)
-        case Verdict() as verdict:
-            return verdict
-        case step:
-            return step(given, FrozenList())
-
-
-def log(given: Context, check: str) -> str:
-    return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
 
 
 def tool(given: Context, unit: Unit) -> str | None:

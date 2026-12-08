@@ -11,7 +11,9 @@ from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
 )
+from standards_testkit.gates import at_pins, printing
 from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.runner import FakeGate, packaged
 
 from checks.base.values import Verdict, required
 from checks.cli import commanded_by, gate, main, package_of
@@ -32,7 +34,6 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import run
-from tests.test_runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.results import Tier
@@ -53,11 +54,6 @@ STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 ABSENT = FrozenList(("no-such-program-of-checks",))
-
-
-def printing(text: str, status: int = 0) -> FrozenList[str]:
-    script = f"import sys; sys.stderr.write({text!r}); sys.exit({status})"
-    return FrozenList((sys.executable, "-c", script))
 
 
 def arguments(language: Language, tier: Tier) -> Arguments:
@@ -91,15 +87,6 @@ def register(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
     monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
-
-
-def at_pins(monkeypatch: pytest.MonkeyPatch) -> None:
-    versions = " ".join(read_pins(STANDARDS).versions.values())
-
-    def probe(*_: str) -> ProcessResult:
-        return run(*printing(versions))
-
-    monkeypatch.setattr(runtime_pins, "run", probe)
 
 
 def rejected(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
