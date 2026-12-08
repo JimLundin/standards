@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import PurePosixPath
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_issues
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Verdict, required
+from checks.base.values import Outcome, Verdict, required, text
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 
@@ -52,6 +52,7 @@ class Library:
 class Reference:
     package: str
     path: str
+    tested: bool
     occurrence: Occurrence
 
 
@@ -63,28 +64,27 @@ def compact(text: str) -> str:
 
 
 def in_tests(path: str, root: str) -> bool:
-    inner = PurePosixPath(path)
-    if root and inner.is_relative_to(root):
-        inner = inner.relative_to(root)
+    inner = PurePosixPath(path).relative_to(root)
     folders = FrozenOrderedSet(inner.parent.parts)
     return bool(TEST_FOLDERS & folders)
 
 
-def package_of(roots: Mapping[str, str], path: str) -> str:
+def package_of(roots: Mapping[str, str], path: str) -> tuple[str, str]:
     file = PurePosixPath(path)
-    found = (
-        (len(PurePosixPath(root).parts), package)
-        for package, root in roots.items()
-        if not root or file.is_relative_to(root)
+    return max(
+        (
+            (root, package)
+            for package, root in roots.items()
+            if file.is_relative_to(root)
+        ),
+        default=("", path),
     )
-    _, package = max(found, default=(0, ""))
-    return package
 
 
 def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
     found: dict[K, dict[str, None]] = {}
     for key, value in pairs:
-        _ = found.setdefault(key, {}).setdefault(value, None)
+        _ = found.setdefault(key, {}).setdefault(value)
     return FrozenOrderedDict(
         (key, FrozenList(values)) for key, values in found.items()
     )
@@ -92,7 +92,6 @@ def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
 
 @dataclass(frozen=True, slots=True)
 class Workspace:
-    roots: FrozenOrderedDict[str, str]
     texts: FrozenOrderedDict[str, str]
     symbols: FrozenOrderedDict[str, Symbol]
     references: FrozenOrderedDict[str, FrozenList[Reference]]
@@ -106,19 +105,19 @@ class Workspace:
     def uses(self, name: str) -> FrozenList[Reference]:
         return FrozenList(
             reference
-            for reference in self.references.get(name, FrozenList())
+            for reference in required(self.references, name)
             if not reference.occurrence.defines
             and not reference.occurrence.imports
-            and not in_tests(
-                reference.path, self.roots.get(reference.package, "")
-            )
+            and not reference.tested
         )
 
     def called(self, reference: Reference, name: str) -> bool:
-        lines = self.texts.get(reference.path, "").splitlines()
-        line = next(iter(lines[reference.occurrence.line :]), "")
+        lines = text(self.texts, reference.path).splitlines()
+        at = reference.occurrence.line
         start = reference.occurrence.column + len(self.symbol(name).name)
-        return line[start:].lstrip().startswith("(")
+        return any(
+            line[start:].lstrip().startswith("(") for line in lines[at : at + 1]
+        )
 
     def constructions(self, name: str) -> FrozenList[Reference]:
         return FrozenList(
@@ -133,10 +132,11 @@ def listed_references(
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
     found: dict[str, list[Reference]] = {}
     for document in documents:
-        package = package_of(roots, document.path)
+        root, package = package_of(roots, document.path)
+        tested = in_tests(document.path, root)
         for occurrence in document.occurrences:
             found.setdefault(occurrence.symbol, []).append(
-                Reference(package, document.path, occurrence)
+                Reference(package, document.path, tested, occurrence)
             )
     return FrozenOrderedDict(
         (name, FrozenList(listed)) for name, listed in found.items()
@@ -152,7 +152,7 @@ def implementing_packages(
             for name, found in symbols.items()
             if (implementation := found.implementation) is not None
             and implementation.trait
-            for reference in references.get(name, ())
+            for reference in required(references, name)
             if reference.occurrence.defines
         )
     )
@@ -179,7 +179,6 @@ def workspace(
         )
     )
     return Workspace(
-        roots,
         texts,
         symbols,
         references,
@@ -193,11 +192,9 @@ def workspace(
 
 def owner_matches(item: PublicItem, found: Symbol) -> bool:
     implementation = found.implementation
-    if item.trait_item or implementation is None:
-        return implementation is None and (
-            not item.owner or found.owner == item.owner
-        )
-    if implementation.trait:
+    if implementation is None:
+        return not item.owner or found.owner == item.owner
+    if item.trait_item or implementation.trait:
         return False
     if "<" in item.owner:
         return compact(implementation.target) == compact(item.owner)
@@ -205,12 +202,9 @@ def owner_matches(item: PublicItem, found: Symbol) -> bool:
 
 
 def defined(space: Workspace, item: PublicItem) -> FrozenList[str]:
-    lines = sorted(
-        range(item.begin - 1, item.end), key=lambda at: at != item.begin - 1
-    )
     found = FrozenOrderedSet(
         name
-        for line in lines
+        for line in range(item.begin - 1, item.end)
         for name in space.definitions.get((item.path, line), ())
         if space.symbol(name).name == item.name
         and owner_matches(item, space.symbol(name))
@@ -433,5 +427,5 @@ def stopped(
 
 def settled(checked: Verdict, statuses: Mapping[str, int]) -> Verdict:
     if any(statuses.values()):
-        return Verdict("failed", UNINDEXED.reason, findings=checked.findings)
+        return replace(UNINDEXED, findings=checked.findings)
     return checked

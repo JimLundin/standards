@@ -2,7 +2,7 @@ import json
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.values import Verdict
+from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
@@ -31,7 +31,12 @@ from standards_rust.rules.unused_public import (
 LIBRARY = "a/src/lib.rs"
 APP = "b/src/main.rs"
 ROOTS = FrozenOrderedDict({"a": "a", "b": "b"})
-TEXTS = FrozenOrderedDict({APP: "let w = a::Wrap(4);\nlet t: a::Tuple = x;\n"})
+TEXTS = FrozenOrderedDict({
+    APP: (
+        "let w = a::Wrap (4);\nlet tt: a::Tuple = x;\n"
+        "let p = b::Tuple(1);\nlet q = a::Tuple(2);\n"
+    )
+})
 
 
 def name(descriptors: str, package: str = "a") -> str:
@@ -63,17 +68,23 @@ DOCUMENTS = (
             at(8, "lib/one/", 1),
             at(9, "lib/imported().", 1),
             at(10, "local 1", 1),
+            at(12, "lib/one/twin().", 1),
+            at(13, "lib/two/twin().", 1),
+            at(14, "lib/impl#[Dog][Quiet]hush().", 1),
         )),
     ),
     Document(
         APP,
         FrozenList((
             at(0, "lib/Wrap#", column=11),
-            at(1, "lib/Tuple#", column=10),
+            at(1, "lib/Tuple#", column=11),
             at(2, "lib/Point#"),
+            Occurrence(2, 11, name("main/Tuple#", "b"), 0),
             at(3, "lib/impl#[Dog][Speak]speak()."),
             at(3, "lib/Speak#"),
+            at(3, "lib/Tuple().", column=11),
             at(4, "lib/impl#[G1]get()."),
+            at(4, "lib/impl#[G2][Trait]get()."),
             at(5, "lib/one/helper()."),
             at(5, "lib/two/helper()."),
             at(6, "lib/imported().", 2),
@@ -81,9 +92,13 @@ DOCUMENTS = (
             Occurrence(8, 0, name("main/impl#[Cat][Other]other().", "b"), 1),
             at(9, "lib/`Bounded<u8, MIN, MAX>`#", 0),
             at(9, "lib/impl#[`Bounded<u8, MIN, MAX>`]get()."),
+            at(10, "lib/one/twin()."),
+            at(11, "lib/get/"),
+            at(11, "lib/Wrap#[get]"),
         )),
     ),
     Document("a/tests/only.rs", FrozenList((at(0, "lib/only_tests()."),))),
+    Document("c/src/lib.rs", FrozenList((at(0, "lib/Tuple#"),))),
 )
 
 
@@ -112,48 +127,68 @@ ITEMS = FrozenList((
     item("get", 8, "G2"),
     item("helper", 9),
     item("imported", 10),
-    item("get", 11, "Bounded<u8, MIN, MAX>"),
-    item("get", 11, "Bounded<u16, MIN, MAX>"),
+    item("get", 11, "Bounded<u8,MIN,MAX>"),
+    item("get", 12, "Bounded<u16, MIN, MAX>"),
+    PublicItem("twin", LIBRARY, 13, 14),
+    item("twin", 14),
+    item("get", 16),
+    item("unwrap", 17, "Wrap"),
+    item("new", 18, "Other"),
+    item("gone", 19, "Quiet", trait_item=True),
+    item("0", 20, "Ghost", tuple_field=True),
 ))
 
 
-def checked(
-    items: FrozenList[PublicItem] | UnreadDocument = ITEMS,
-) -> FrozenList[tuple[str, int]]:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    return FrozenList(
-        (found.rule, found.line)
-        for found in findings(space, (Library("a", "a", items),))
-    )
-
-
 def test_findings_report_items_no_other_crate_uses() -> None:
-    assert checked() == (
+    space = workspace(DOCUMENTS, ROOTS, TEXTS)
+    found = findings(space, (Library("a", "a", ITEMS),))
+    assert [(listed.rule, listed.line) for listed in found] == [
         ("unused-public:only_tests", 1),
         ("unused-public:Point::x", 2),
         ("unused-public:Tuple::0", 7),
         ("unused-public:G2::get", 8),
         ("unused-public:helper", 9),
         ("unused-public:imported", 10),
-        ("unused-public:Bounded::get", 11),
-    )
+        ("unused-public:Bounded::get", 12),
+        ("unused-public:twin", 14),
+        ("unused-public:get", 16),
+        ("unused-public:Wrap::unwrap", 17),
+        ("unused-public:Other::new", 18),
+        ("unused-public:Quiet::gone", 19),
+        ("unused-public:Ghost::0", 20),
+    ]
 
 
-def test_findings_say_how_each_item_is_used() -> None:
+@pytest.mark.parametrize(
+    ("rule", "said"),
+    [
+        (
+            "unused-public:Point::x",
+            "`Point::x` is public but used only inside `a`",
+        ),
+        ("unused-public:only_tests", "`only_tests` is public but no code"),
+        ("unused-public:helper", "`helper` is written inside a macro body"),
+        ("unused-public:Bounded::get", "`Bounded::get` is public but no code"),
+        ("unused-public:G2::get", "`G2::get` is public but no code"),
+    ],
+)
+def test_findings_say_how_each_item_is_used(rule: str, said: str) -> None:
     space = workspace(DOCUMENTS, ROOTS, TEXTS)
     messages = FrozenOrderedDict(
         (found.rule, found.message)
         for found in findings(space, (Library("a", "a", ITEMS),))
     )
-    assert "used only inside `a`" in messages.get("unused-public:Point::x", "")
-    assert "no code outside tests" in messages.get(
-        "unused-public:only_tests", ""
-    )
-    assert "uses are unknown" in messages.get("unused-public:helper", "")
+    message = messages.get(rule, "")
+    assert said in message
+    assert f"an `{rule}` exception with its reason" in message
 
 
-def test_findings_report_an_unread_rustdoc_format() -> None:
-    assert checked(UnreadDocument(99)) == (("unused-public", 0),)
+@pytest.mark.parametrize(("root", "path"), [("a", "a"), ("", ".")])
+def test_findings_report_an_unread_rustdoc_format(root: str, path: str) -> None:
+    space = workspace(DOCUMENTS, ROOTS, TEXTS)
+    (found,) = findings(space, (Library("a", root, UnreadDocument(99)),))
+    assert (found.path, found.line, found.rule) == (path, 0, "unused-public")
+    assert "rustdoc JSON format 99 for `a`" in found.message
 
 
 def test_run_honours_exceptions_and_reports_stale_ones() -> None:
@@ -166,7 +201,8 @@ def test_run_honours_exceptions_and_reports_stale_ones() -> None:
     outcome = run(space, libraries, exceptions, completed=True)
     rules = [found.rule for found in outcome.findings]
     assert "unused-public:only_tests" not in rules
-    assert "stale-exception" in rules
+    assert rules.count("stale-exception") == 1
+    assert LIBRARY in [found.path for found in outcome.findings]
     assert_findings_name_the_fix(
         run(space, libraries, load(None), completed=True)
     )
@@ -198,9 +234,12 @@ def test_stopped_names_why_the_unit_cannot_run(
 
 
 def test_settled_fails_when_a_library_was_not_documented() -> None:
-    passed = Verdict("passed")
+    found = FrozenList((Finding("unused-public", "unused", LIBRARY, 1),))
+    passed = Verdict("passed", findings=found)
     assert settled(passed, {"a": 0}) == passed
-    assert settled(passed, {"a": 0, "b": 1}).status == "failed"
+    assert settled(passed, {"a": 0, "b": 1}) == Verdict(
+        "failed", UNINDEXED.reason, findings=found
+    )
 
 
 def span(line: int, end: int | None = None) -> dict[str, object]:
