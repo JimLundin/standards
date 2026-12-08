@@ -12,7 +12,14 @@ from checks.base.values import required
 from checks.plan.results import TIERS
 
 SUITES = "checks.toml"
-SUITE_KEYS = FrozenOrderedSet(("name", "command", "tools", "owns", "when"))
+SUITE_KEYS = FrozenOrderedSet((
+    "name",
+    "command",
+    "tools",
+    "owns",
+    "reads",
+    "when",
+))
 WHEN_KEYS = FrozenOrderedSet(("tier", "paths", "packages"))
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 PIN = re.compile(r"\$([A-Z][A-Z0-9_]*)")
@@ -40,6 +47,7 @@ class Suite:
     triggers: FrozenList[Trigger]
     tools: FrozenList[str] = field(default_factory=FrozenList)
     owns: FrozenList[str] = field(default_factory=FrozenList)
+    reads: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +171,8 @@ def suite_problems(
     yield from tool_problems(where, fields.get("tools", ()), pinned)
     if texts(fields.get("owns", ())) is None:
         yield f'{where} owns {STRINGS}, such as `owns = ["web/**"]`'
+    if texts(fields.get("reads", ())) is None:
+        yield f'{where} reads {STRINGS}, such as `reads = ["shared/**"]`'
     whens = fields.get("when") or ()
     if not whens:
         yield (
@@ -186,6 +196,7 @@ def parse_suite(fields: SuiteFields) -> Suite:
         ),
         texts(fields.get("tools")) or FrozenList(),
         texts(fields.get("owns")) or FrozenList(),
+        texts(fields.get("reads")) or FrozenList(),
     )
 
 
@@ -201,6 +212,7 @@ class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
     when: Recoverable[Sequence[Recoverable[TriggerFields]]]
     tools: Recoverable[Sequence[str]]
     owns: Recoverable[Sequence[str]]
+    reads: Recoverable[Sequence[str]]
 
 
 class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
