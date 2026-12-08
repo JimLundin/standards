@@ -19,6 +19,7 @@ from standards_testkit.cases import (
     ran,
     uncovered,
 )
+from standards_testkit.recorded import overlaid
 from standards_testkit.worktrees import repository, tracked, write
 
 SHELL = Rule("shell", "Shell functions stay simple.")
@@ -161,3 +162,19 @@ def test_a_case_whose_judge_passes_has_passed() -> None:
     found = ran(PASSING, FrozenOrderedDict(), lambda _case, _given: Outcome())
 
     assert found == Ran(FrozenList(("passed",)))
+
+
+def test_a_case_removes_its_removed_files_from_the_baseline() -> None:
+    case = Case(
+        "shell",
+        "shell",
+        FrozenOrderedDict({"b.py": "B = 2\n"}),
+        removed=FrozenList(("a.py",)),
+    )
+
+    baseline = {"a.py": "A = 1\n", "c.py": "C = 3\n"}
+
+    assert overlaid(baseline, case.files, case.removed) == {
+        "c.py": "C = 3\n",
+        "b.py": "B = 2\n",
+    }

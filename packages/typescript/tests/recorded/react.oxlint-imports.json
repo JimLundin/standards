@@ -1,7 +1,0 @@
-{ "diagnostics": [{"message": "'react' import is restricted from being used by a pattern.","code": "eslint(no-restricted-imports)","severity": "error","url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-imports.html","help": "the core imports only core packages, Effect's pure data modules and HTTP API and RPC definitions; another module takes a purity:<module> exception","filename": "packages/core/src/reacted.ts","labels": [{"span": {"offset": 0,"length": 32,"line": 1,"column": 1}}]}],
-              "number_of_files": 11,
-              "number_of_rules": 3,
-              "threads_count": 16,
-              "start_time": 0.054505431
-            }
-            

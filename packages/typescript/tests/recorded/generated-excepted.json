@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "knip.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"packages/core/src/core.ts\",\"binaries\":[],\"dependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[{\"name\":\"kept\",\"line\":1,\"col\":14,\"pos\":13},{\"name\":\"spare\",\"line\":3,\"col\":14,\"pos\":37}],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]},{\"file\":\"packages/core/src/index.ts\",\"binaries\":[],\"dependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[{\"name\":\"kept\",\"line\":1,\"col\":10,\"pos\":9},{\"name\":\"fresh\",\"line\":2,\"col\":10,\"pos\":43}],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

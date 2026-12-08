@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "ast-grep-findings.jsonl": {
+      "status": 0,
+      "text": ""
+    }
+  },
+  "tools": {
+    "AST_GREP": "0.42.1"
+  }
+}

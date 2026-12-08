@@ -1,7 +1,0 @@
-{ "diagnostics": [{"message": "Unexpected use of `\"&\"`.","code": "eslint(no-bitwise)","severity": "error","url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-bitwise.html","help": "bitwise operators are not allowed, maybe you mistyped `&&` or `||`?","filename": "packages/core/src/masked.ts","labels": [{"span": {"offset": 63,"length": 12,"line": 1,"column": 64}}]}],
-              "number_of_files": 11,
-              "number_of_rules": 712,
-              "threads_count": 16,
-              "start_time": 0.671617207
-            }
-            

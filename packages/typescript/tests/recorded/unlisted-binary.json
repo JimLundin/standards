@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "knip-tests.hints.json": {
+      "status": 1,
+      "text": "[]\n"
+    },
+    "knip-tests.json": {
+      "status": 1,
+      "text": "{\"issues\":[{\"file\":\"package.json\",\"binaries\":[{\"name\":\"wasm-pack\"}],\"catalog\":[],\"catalogReferences\":[],\"dependencies\":[],\"devDependencies\":[],\"duplicates\":[],\"enumMembers\":[],\"exports\":[],\"files\":[],\"namespaceMembers\":[],\"optionalPeerDependencies\":[],\"subpaths\":[],\"types\":[],\"unlisted\":[],\"unresolved\":[]}]}\n"
+    }
+  },
+  "tools": {
+    "KNIP": "6.48.0"
+  }
+}

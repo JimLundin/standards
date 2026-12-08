@@ -29,12 +29,11 @@ from standards_python.rules.tool_output import (
     ruff_findings,
 )
 from standards_python.rules.vulture import pairs_tests
-from tests.cases import CASES
+from tests.cases import CASES, EXAMPLE
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
 
-EXAMPLE = STANDARDS / "python/examples/tally"
 ROOT = "/project"
 
 
@@ -81,7 +80,7 @@ def structured(_: Case, project: Project) -> Outcome:
 
 
 def scanned(case: Case, project: Project) -> Outcome:
-    report = required(case.recorded, "ast-grep").output
+    report = required(case.recorded, "ast-grep-findings.jsonl").output
     return slop.run(
         report,
         files(project),
@@ -103,7 +102,7 @@ def swept(_: Case, project: Project) -> Outcome:
 
 
 def linted(case: Case, project: Project) -> Outcome:
-    ruff = required(case.recorded, "ruff")
+    ruff = required(case.recorded, "ruff.json")
     found = ruff_findings(decode_json(ruff.output, list[RuffFinding]), ROOT)
     assert not excepted(project).entries
     return lint_outcome(found, ruff.status, Outcome())
@@ -142,7 +141,7 @@ def covered(_: Case, project: Project) -> Outcome:
 
 
 def actionlinted(case: Case, project: Project) -> Outcome:
-    report = required(case.recorded, "actionlint").output
+    report = required(case.recorded, "actionlint.jsonl").output
     steps = among(project, matching(project, STEP_FILES))
     return workflows.run(
         report,

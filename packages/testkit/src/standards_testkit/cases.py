@@ -8,6 +8,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 
+from standards_testkit.recorded import Recorded, overlaid
+
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
 
 
@@ -24,17 +26,7 @@ class Ran:
     findings: FrozenList[Found] = field(default_factory=FrozenList)
 
 
-@dataclass(frozen=True, slots=True)
-class Recorded:
-    output: str
-    status: int = 0
-
-
 NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()
-
-
-def recording(path: Path, status: int = 0) -> Recorded:
-    return Recorded(path.read_text(encoding="utf-8"), status)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +36,8 @@ class Case:
     files: Mapping[str, str] = NO_FILES
     findings: FrozenList[Found] = field(default_factory=FrozenList)
     recorded: Mapping[str, Recorded] = NO_RECORDS
+    record: str = ""
+    removed: FrozenList[str] = field(default_factory=FrozenList)
 
     @property
     def name(self) -> str:
@@ -109,7 +103,7 @@ def example_files(example: Path) -> FrozenOrderedDict[str, str]:
 
 
 def laid(example: Path, case: Case) -> FrozenOrderedDict[str, str]:
-    return example_files(example) | FrozenOrderedDict(case.files)
+    return overlaid(example_files(example), case.files, case.removed)
 
 
 def ran(

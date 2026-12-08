@@ -2,8 +2,9 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import NO_RECORDS, Case, Found, Recorded, recording
+from standards_testkit.cases import Case, Found
 from standards_testkit.helpers import STANDARDS
+from standards_testkit.recordings import recorded
 
 CORE = "src/tally/core.py"
 SHELL = "src/tally/shell.py"
@@ -184,7 +185,7 @@ def without_profile() -> str:
 
 
 RECORDED = Path(__file__).parent / "recorded"
-NOTHING = Recorded("")
+EXAMPLE = STANDARDS / "python/examples/tally"
 
 
 def case(
@@ -192,14 +193,15 @@ def case(
     unit: str,
     files: Mapping[str, str],
     *findings: Found,
-    recorded: Mapping[str, Recorded] = NO_RECORDS,
+    record: str = "",
 ) -> Case:
     return Case(
         rule,
         unit,
         FrozenOrderedDict(files),
         FrozenList(findings),
-        FrozenOrderedDict(recorded),
+        recorded(RECORDED, record),
+        record,
     )
 
 
@@ -232,13 +234,13 @@ CASES = FrozenList((
         "slop",
         {CORE: HEAD + RANGE_LEN},
         Found("slop:for-range-len", CORE, 23),
-        recorded={"ast-grep": recording(RECORDED / "range-len.ast-grep.jsonl")},
+        record="range-len",
     ),
     case(
         "slop:for-range-len",
         "slop",
         {CORE: HEAD + ENUMERATED},
-        recorded={"ast-grep": NOTHING},
+        record="enumerated",
     ),
     case(
         "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)
@@ -249,9 +251,9 @@ CASES = FrozenList((
         "lint",
         {CORE: UNUSED_IMPORT + HEAD},
         Found("F401", CORE, 1),
-        recorded={"ruff": recording(RECORDED / "unused-import.ruff.json", 1)},
+        record="unused-import",
     ),
-    case("F401", "lint", {}, recorded={"ruff": Recorded("[]")}),
+    case("F401", "lint", {}, record="no-unused-import"),
     case(
         "comment",
         "exceptions",
@@ -298,13 +300,13 @@ CASES = FrozenList((
         "workflows",
         {WORKFLOW: TWO_COMMANDS},
         Found("workflows/run", WORKFLOW),
-        recorded={"actionlint": NOTHING},
+        record="two-commands",
     ),
     case(
         "workflows/run",
         "workflows",
         {WORKFLOW: ONE_COMMAND},
-        recorded={"actionlint": NOTHING},
+        record="one-command",
     ),
     case(
         ADDOPTS,
