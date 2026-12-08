@@ -28,6 +28,7 @@ from standards_typescript.gates.typescript import (
     LANGUAGE,
     NO_MANIFEST,
     NO_NODE,
+    NO_SCRIPTS,
     NO_STRYKER,
     NO_VITEST,
     TSGOLINT,
@@ -331,7 +332,7 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
     write(root, {"stryker.config.json": '{"mutate": ["src/**/*.ts"]}\n'})
     assert unit(context(root), "mutation").packages == ("src/y.ts",)
     write(root, {"stryker.config.json": '{"mutate": ["lib/**"]}\n'})
-    assert all(found.check != "mutation" for found in units(context(root)))
+    assert unit(context(root), "mutation").run == NO_SCRIPTS
 
 
 def test_format_checks_the_selected_packages_with_the_standard_config(

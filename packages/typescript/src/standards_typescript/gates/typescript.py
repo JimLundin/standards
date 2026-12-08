@@ -265,6 +265,7 @@ NO_STRYKER = Verdict(
     "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
 )
 NO_MANIFEST = Verdict("skipped", "no package.json, so nothing to mutate")
+NO_SCRIPTS = Verdict("skipped", "no script the Stryker config mutates")
 VITEST = "node_modules/vitest"
 VITEST_CONFIGS = FrozenList(("vitest.config.*", "vite.config.*"))
 VITEST_FILES = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
@@ -1742,7 +1743,7 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
         failed = Verdict("failed", str(error))
         return FrozenList((Unit("mutation", "release", "modules", failed),))
     if not sources:
-        return FrozenList()
+        return FrozenList((Unit("mutation", "release", "modules", NO_SCRIPTS),))
     return FrozenList((
         Unit(
             "mutation",
