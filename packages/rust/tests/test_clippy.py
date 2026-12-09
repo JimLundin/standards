@@ -65,6 +65,20 @@ def test_workspace_clippy_keeps_the_standard_bans_alongside_project_settings() -
     ]
 
 
+def test_the_standard_settings_win_over_the_project_settings() -> None:
+    config = clippy_config(
+        merged(
+            'too-many-arguments-threshold = 9\nmsrv = "1.90"\n',
+            "too-many-arguments-threshold = 4\n",
+            core=False,
+        )
+    )
+    assert config.settings == {
+        "too-many-arguments-threshold": 4,
+        "msrv": "1.90",
+    }
+
+
 @pytest.mark.parametrize(
     "setting", ['"serde_json::Value"', '[{ reason = "typed payloads" }]']
 )
