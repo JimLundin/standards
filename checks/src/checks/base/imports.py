@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -37,6 +37,13 @@ class Parsed:
     dynamic: bool
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class Scan:
+    imports: FrozenList[ast.Import | ast.ImportFrom]
+    launches: bool
+
+
 def importable(path: str) -> bool:
     return language_of(path) == "python"
 
@@ -62,10 +69,10 @@ def resolve(node: ast.ImportFrom, origin: Source) -> str:
     return ".".join(part for part in (base, node.module) if part)
 
 
-def imported(
-    tree: ast.Module, origin: Source
+def statements(
+    nodes: Iterable[ast.AST], origin: Source
 ) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
-    for node in ast.walk(tree):
+    for node in nodes:
         match node:
             case ast.Import():
                 yield from (
@@ -81,13 +88,19 @@ def imported(
                 pass
 
 
+def imported(
+    tree: ast.Module, origin: Source
+) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
+    return statements(ast.walk(tree), origin)
+
+
 def enclosing(name: str) -> Iterator[str]:
     parts = name.split(".")
     yield from (".".join(parts[:end]) for end in range(len(parts), 0, -1))
 
 
-def named(tree: ast.Module, origin: Source) -> Iterator[str]:
-    for _, module, members in imported(tree, origin):
+def named(nodes: Iterable[ast.AST], origin: Source) -> Iterator[str]:
+    for _, module, members in statements(nodes, origin):
         yield from enclosing(module)
         yield from members
 
@@ -98,23 +111,39 @@ def launches(node: ast.AST) -> bool:
     )
 
 
-def dynamic(tree: ast.Module, origin: Source) -> bool:
+def importing(nodes: Iterable[ast.AST], origin: Source) -> bool:
     return any(
         top in DYNAMIC
-        for _, module, _ in imported(tree, origin)
+        for _, module, _ in statements(nodes, origin)
         for top, _, _ in (module.partition("."),)
-    ) or any(launches(node) for node in ast.walk(tree))
+    )
+
+
+@cache
+def scanned(text: str) -> Scan | None:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    nodes = FrozenList(ast.walk(tree))
+    return Scan(
+        FrozenList(
+            node
+            for node in nodes
+            if isinstance(node, ast.Import | ast.ImportFrom)
+        ),
+        any(launches(node) for node in nodes),
+    )
 
 
 @cache
 def parsed(module: Module) -> Parsed | None:
-    try:
-        tree = ast.parse(module.text)
-    except SyntaxError:
+    found = scanned(module.text)
+    if found is None:
         return None
     return Parsed(
-        FrozenList(FrozenOrderedSet(named(tree, module.origin))),
-        dynamic(tree, module.origin),
+        FrozenList(FrozenOrderedSet(named(found.imports, module.origin))),
+        found.launches or importing(found.imports, module.origin),
     )
 
 

@@ -6,7 +6,6 @@ from checks.base.imports import (
     Module,
     Parsed,
     Source,
-    dynamic,
     edges_of,
     enclosing,
     imported,
@@ -70,7 +69,7 @@ def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
 
 def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
     tree = ast.parse("import a.b\nfrom .d import e\n")
-    assert list(named(tree, Source("app.core"))) == [
+    assert list(named(ast.walk(tree), Source("app.core"))) == [
         "a.b",
         "a",
         "app.d",
@@ -95,7 +94,8 @@ def test_a_launch_is_a_dunder_import_or_a_module_flag() -> None:
 
 
 def is_dynamic(text: str) -> bool:
-    return dynamic(ast.parse(text), Source("app.core"))
+    found = parsed(Module("app/core.py", Source("app.core"), text))
+    return found is not None and found.dynamic
 
 
 def test_a_module_is_dynamic_when_it_imports_or_launches_a_module() -> None:
