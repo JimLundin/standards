@@ -2,12 +2,13 @@ from pathlib import Path
 lazy from collections.abc import Sequence
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed, read_pins
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.gates import (
     PINS,
@@ -77,14 +78,17 @@ def test_a_unit_that_runs_a_command_fails_with_its_check(work: Path) -> None:
 
 def test_a_check_s_log_is_read_from_the_logs(work: Path) -> None:
     given = context(work)
-    write(Path(given.logs), files={"lint.log": "found\n"})
+    write(Path(given.logs), files=FrozenOrderedDict({"lint.log": "found\n"}))
     assert log(given, check="lint") == "found\n"
 
 
 def test_recorded_lines_are_read_beside_the_project(work: Path) -> None:
     assert recorded(work, name="calls") == ()
     assert calls(work) == ()
-    write(work.parent, files={"calls": "a\nb\n", "other": "c\n"})
+    write(
+        work.parent,
+        files=FrozenOrderedDict({"calls": "a\nb\n", "other": "c\n"}),
+    )
     assert recorded(work, name="other") == ("c",)
     assert calls(work) == ("a", "b")
 
@@ -98,8 +102,8 @@ def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
 
 def test_faked_tools_locate_every_program_but_the_missing() -> None:
     tools = faked(printed(), "gone")
-    assert tools.locate("here", environment={}) == "here"
-    assert tools.locate("gone", environment={}) is None
+    assert tools.locate("here", environment=EMPTY_MAPPING) == "here"
+    assert tools.locate("gone", environment=EMPTY_MAPPING) is None
 
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:

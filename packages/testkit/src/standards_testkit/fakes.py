@@ -20,6 +20,17 @@ ABSENT: Final = "no-such-program-of-checks"
 PASS: Final = Command(argv=FrozenList(("pass",)))
 
 
+@final
+class Spy[T]:
+    __slots__: Sequence[str] = ("seen",)
+
+    def __init__(self) -> None:
+        self.seen = FrozenList[T]()
+
+    def record(self, item: T) -> None:
+        self.seen += (item,)
+
+
 class Status(NamedTuple):
     unit: str
     scope: str

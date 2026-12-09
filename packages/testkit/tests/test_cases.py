@@ -5,6 +5,7 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.catalog import CORE, Family, Rule, catalog
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
@@ -18,6 +19,7 @@ from standards_testkit.catalogued import (
     own,
     uncovered,
 )
+from standards_testkit.fakes import Spy
 from standards_testkit.recorded import overlaid
 from standards_testkit.worktrees import repository, tracked, write
 
@@ -49,7 +51,7 @@ def test_a_case_with_findings_is_named_failing_and_expects_them() -> None:
 def test_a_case_without_findings_is_named_passing_and_expects_none() -> None:
     assert PASSING.name == "shell-passes"
     assert PASSING.expected == Ran(statuses=FrozenList(("passed",)))
-    assert PASSING.files == {}
+    assert PASSING.files == EMPTY_MAPPING
 
 
 def test_a_catalogs_own_entries_leave_out_the_cores() -> None:
@@ -114,9 +116,15 @@ def test_the_gaps_are_the_uncovered_entries_then_the_misnamed_cases() -> None:
 @pytest.fixture
 def example(tmp_path: Path) -> Path:
     work = repository(tmp_path)
-    write(work, files={"pyproject.toml": "[project]\n", "src/a.py": "A = 1\n"})
+    write(
+        work,
+        files=FrozenOrderedDict({
+            "pyproject.toml": "[project]\n",
+            "src/a.py": "A = 1\n",
+        }),
+    )
     tracked(work)
-    write(work, files={"untracked.py": "B = 2\n"})
+    write(work, files=FrozenOrderedDict({"untracked.py": "B = 2\n"}))
     return work
 
 
@@ -124,28 +132,32 @@ def test_an_example_in_a_folder_of_its_repository_lists_its_own_files(
     example: Path,
 ) -> None:
     write(
-        example, files={"inner/tool.py": "C = 3\n", "inner/sub/b.py": "D = 4\n"}
+        example,
+        files=FrozenOrderedDict({
+            "inner/tool.py": "C = 3\n",
+            "inner/sub/b.py": "D = 4\n",
+        }),
     )
     tracked(example)
 
-    assert example_files(example / "inner") == {
+    assert example_files(example / "inner") == FrozenOrderedDict({
         "tool.py": "C = 3\n",
         "sub/b.py": "D = 4\n",
-    }
+    })
 
 
 def test_a_folder_outside_a_repository_has_no_example_files(
     tmp_path: Path,
 ) -> None:
-    assert example_files(tmp_path) == {}
+    assert example_files(tmp_path) == EMPTY_MAPPING
 
 
 def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
     project = FrozenOrderedDict({"src/a.py": "A = 1\n"})
-    seen: list[tuple[Case, Mapping[str, str]]] = []
+    seen = Spy[tuple[Case, Mapping[str, str]]]()
 
     def judge(case: Case, given: Mapping[str, str]) -> Outcome:
-        seen.append((case, given))
+        seen.record((case, given))
         return Outcome(
             status=1,
             findings=FrozenList((
@@ -161,7 +173,7 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
 
     found = ran(FAILING, project=project, judge=judge)
 
-    assert seen == [(FAILING, project)]
+    assert seen.seen == ((FAILING, project),)
     assert found == Ran(
         statuses=FrozenList(("failed",)),
         findings=FrozenList((
@@ -189,9 +201,8 @@ def test_a_case_removes_its_removed_files_from_the_baseline() -> None:
         removed=FrozenList(("a.py",)),
     )
 
-    baseline = {"a.py": "A = 1\n", "c.py": "C = 3\n"}
+    baseline = FrozenOrderedDict({"a.py": "A = 1\n", "c.py": "C = 3\n"})
 
-    assert overlaid(baseline, files=case.files, removed=case.removed) == {
-        "c.py": "C = 3\n",
-        "b.py": "B = 2\n",
-    }
+    assert overlaid(
+        baseline, files=case.files, removed=case.removed
+    ) == FrozenOrderedDict({"c.py": "C = 3\n", "b.py": "B = 2\n"})
