@@ -12,6 +12,7 @@ from checks.plan.selection import Selection
 from checks.plan.units import digest
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
+
 from standards_testkit.fakes import ABSENT, PASS, PINS, installed, unit
 from standards_testkit.runner import (
     FakeGate,

@@ -4,6 +4,8 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
+from standards_testkit.helpers import decode_json
+
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.plan.results import (
@@ -14,7 +16,6 @@ from checks.plan.results import (
     run_status,
 )
 from checks.runtime.stream import emit
-from standards_testkit.helpers import decode_json
 
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'

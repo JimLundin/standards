@@ -14,7 +14,7 @@ lazy from checks.plan.declaration import Invocation
 lazy from checks.runtime.package import Package
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import NO_ENVIRONMENT, STANDARDS
 from standards_testkit.worktrees import held
 
 PINS: Final = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
@@ -38,7 +38,6 @@ def printed(text: str = "", status: int = 0) -> Faked:
     return lambda _: Finished(status, stderr=text.encode())
 
 
-NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
 AT_PINS: Final = faked(
     printed(" ".join(read_pins(STANDARDS).versions.values()))
 )

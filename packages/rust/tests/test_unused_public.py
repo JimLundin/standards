@@ -6,6 +6,9 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import entry, load
+
 from standards_rust.rules.public_items import (
     PublicDocument,
     PublicItem,
@@ -25,8 +28,6 @@ from standards_rust.rules.unused_public import (
     stopped,
     workspace,
 )
-from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, load
 
 LIBRARY: Final = "a/src/lib.rs"
 APP: Final = "b/src/main.rs"

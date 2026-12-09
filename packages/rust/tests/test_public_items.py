@@ -5,6 +5,7 @@ import pytest
 from checks.base.schema import Records, Wanted
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenOrderedDict
+
 from standards_rust.rules.public_items import (
     PublicDocument,
     PublicItem,

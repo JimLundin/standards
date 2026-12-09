@@ -4,6 +4,8 @@ lazy from pathlib import Path
 
 from checks.base.schema import Malformed
 from checks.base.values import required
+from standards_testkit.worktrees import write
+
 from standards_rust.gates.manifests import described
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -13,7 +15,6 @@ from standards_rust.rules.cargo import (
     StandardsMetadata,
     TargetPayload,
 )
-from standards_testkit.worktrees import write
 
 WORKSPACE: Final = """\
 [workspace]

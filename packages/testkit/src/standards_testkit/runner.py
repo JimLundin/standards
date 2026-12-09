@@ -29,8 +29,7 @@ from standards_testkit.fakes import (
     keys_of,
     path_of,
 )
-from standards_testkit.gates import NO_ENVIRONMENT
-from standards_testkit.helpers import decode_json
+from standards_testkit.helpers import NO_ENVIRONMENT, decode_json
 from standards_testkit.worktrees import held
 
 

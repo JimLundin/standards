@@ -4,6 +4,10 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.schema import InvalidInputError
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.drift import Drift, issues, refused
+from standards_testkit.snapshots import Snapshots
+lazy from checks.base.exceptions import Issue
+
 from standards_python.rules.drift import (
     CONFTEST_STANDARD,
     PYTHON_STANDARD,
@@ -11,10 +15,6 @@ from standards_python.rules.drift import (
     python_drift,
     python_wanted,
 )
-from standards_testkit.drift import Drift, issues, refused
-from standards_testkit.snapshots import Snapshots
-lazy from checks.base.exceptions import Issue
-
 from tests.texts import KINDS
 
 snapshot: Final = Snapshots(KINDS, python_wanted)

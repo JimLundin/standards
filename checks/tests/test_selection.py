@@ -2,6 +2,11 @@ from dataclasses import replace
 from typing import Final, NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import load_suites as load
+from standards_testkit.keyed import NO_SUITES, TRUE
+
 from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Finding, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
@@ -22,10 +27,6 @@ from checks.plan.selection import (
     unchanged,
 )
 from checks.plan.suites import Suite, Suites
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import load_suites as load
-from standards_testkit.keyed import NO_SUITES, TRUE
 lazy from checks.plan.selection import Stage
 
 MEMBERS: Final = FrozenList(("proto", "client", "app"))

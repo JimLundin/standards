@@ -27,6 +27,8 @@ from standards_testkit.gates import CALLS, PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
+
 from standards_typescript.gates.typescript import (
     LANGUAGE,
     NO_MANIFEST,
@@ -42,7 +44,6 @@ from standards_typescript.gates.typescript import (
     tools_folder,
     units,
 )
-lazy from checks.plan.declaration import Unit
 
 ORDER: Final = (
     "exceptions",

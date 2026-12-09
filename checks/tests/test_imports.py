@@ -1,5 +1,7 @@
 import ast
 
+from ordered.types import FrozenList
+
 from checks.base.imports import (
     ImportStatement,
     Module,
@@ -16,7 +18,6 @@ from checks.base.imports import (
     resolve,
     source,
 )
-from ordered.types import FrozenList
 
 
 def test_a_source_names_the_module_its_path_holds() -> None:

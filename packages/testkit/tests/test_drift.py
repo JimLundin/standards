@@ -5,9 +5,10 @@ import pytest
 from checks.base.exceptions import Issue
 from checks.base.schema import JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
+lazy from checks.rules.repository.drift import Snapshot
+
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.snapshots import Snapshots
-lazy from checks.rules.repository.drift import Snapshot
 
 FIRST: Final = '{"a": 1}'
 SECOND: Final = '{"b": 2}'

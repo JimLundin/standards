@@ -5,6 +5,8 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
 from checks.base.git_index import (
     Entry,
     Snapshot,
@@ -15,7 +17,6 @@ from checks.base.git_index import (
 from checks.plan.declaration import Invocation
 from checks.runtime.git import scripts, snapshot, tracks_modes
 from checks.runtime.process import run, started
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.runtime.process import ProcessResult
 
 IDENTITY: Final = (

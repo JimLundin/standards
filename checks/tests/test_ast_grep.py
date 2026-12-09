@@ -3,12 +3,13 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import entry, load
+
 from checks.base import ast_grep
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.runtime.schemas import KINDS, known
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import entry, load
 
 RULE: Final = "pub-field-private-struct"
 MESSAGE: Final = "a `pub` field on a private struct reaches no further"

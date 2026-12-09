@@ -2,9 +2,10 @@ lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList
+from tree_sitter import Node
+
 from standards_rust.rules.policy import bound_path, record_lines
 from standards_rust.rules.sources import named_children, parse
-from tree_sitter import Node
 
 
 @pytest.mark.parametrize(

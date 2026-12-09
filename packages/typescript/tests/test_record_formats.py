@@ -2,13 +2,14 @@ lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList
+from tree_sitter import Parser
+
 from standards_typescript.rules.policy import (
     TYPESCRIPT,
     node_text,
     parse,
     record_lines,
 )
-from tree_sitter import Parser
 
 
 @pytest.mark.parametrize(

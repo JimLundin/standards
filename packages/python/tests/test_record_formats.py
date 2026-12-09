@@ -3,10 +3,10 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
-from standards_python.rules.drift import PYTHON
-from standards_python.rules.policy import parse, record_lines
 from standards_testkit.helpers import entry
 
+from standards_python.rules.drift import PYTHON
+from standards_python.rules.policy import parse, record_lines
 from tests.texts import policy_run as run
 
 

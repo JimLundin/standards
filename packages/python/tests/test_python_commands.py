@@ -4,6 +4,7 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.git_index import Entry
 from ordered.types import FrozenOrderedDict
+
 from standards_python.rules.python_commands import (
     IMPORTS,
     conftests,

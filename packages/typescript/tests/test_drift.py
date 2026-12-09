@@ -9,6 +9,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load
 from standards_testkit.snapshots import Snapshots
+lazy from checks.base.exceptions import Issue
+
 from standards_typescript.rules.drift import (
     oxlint_validate,
     printed,
@@ -20,8 +22,6 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
-lazy from checks.base.exceptions import Issue
-
 from tests.texts import KINDS
 
 snapshot: Final = Snapshots(KINDS, typescript_wanted)

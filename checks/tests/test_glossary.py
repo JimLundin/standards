@@ -2,12 +2,13 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from markdown_it.token import Token
+lazy from ordered.types import FrozenList
+
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
-from markdown_it.token import Token
 lazy from checks.base.values import Outcome
-lazy from ordered.types import FrozenList
 
 GLOSSARY: Final = (
     "# Terms\n\n"
