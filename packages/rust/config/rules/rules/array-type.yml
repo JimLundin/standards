@@ -1,0 +1,16 @@
+id: array-type
+language: rust
+severity: error
+message: "the length of this array type is computed, which leaves its count unnamed"
+note: "write the length as an integer literal, `[u8; 32]`, or name it as a constant, `[Provider; COUNT]`"
+rule:
+  kind: array_type
+  has:
+    field: length
+    not:
+      any:
+        - kind: integer_literal
+        - kind: identifier
+          regex: "^[A-Z][A-Z0-9_]*$"
+        - kind: scoped_identifier
+          has: { field: name, regex: "^[A-Z][A-Z0-9_]*$" }

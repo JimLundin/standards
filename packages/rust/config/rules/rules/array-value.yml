@@ -1,0 +1,21 @@
+id: array-value
+language: rust
+severity: error
+message: an array literal is made mutable here, by a `&mut` borrow or a `let mut` binding
+note: "keep the array immutable: bind it with `let`, pass it by value or by `&`, and build a changed copy with `map` instead of writing into it"
+utils:
+  mutable-borrow:
+    kind: reference_expression
+    has: { kind: mutable_specifier }
+  mutable-binding:
+    kind: let_declaration
+    has: { kind: mutable_specifier }
+rule:
+  kind: array_expression
+  not:
+    has: { field: length, pattern: $LENGTH }
+  inside:
+    stopBy: { not: { kind: parenthesized_expression } }
+    any:
+      - matches: mutable-borrow
+      - matches: mutable-binding
