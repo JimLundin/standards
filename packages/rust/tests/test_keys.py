@@ -21,52 +21,59 @@ PINS_OF: Final = units.pins_of(PINS)
 def test_packages_and_suites_key_their_inputs() -> None:
     metadata = read_metadata(METADATA)
     names = FrozenList(package.name for package in workspace(metadata))
-    loaded = load(SUITES, "rust", names, FrozenList(("NODE", "DX")))
+    loaded = load(
+        SUITES,
+        language="rust",
+        packages=names,
+        pinned=FrozenList(("NODE", "DX")),
+    )
     packages = workspace_files(
         files_of(FILES),
-        metadata,
-        workspace(metadata),
-        loaded,
-        load_exceptions(None),
+        metadata=metadata,
+        packages=workspace(metadata),
+        loaded=loaded,
+        exceptions=load_exceptions(None),
     ).packages
     given = Facts(
         "rust", "tree", "uv 0.13.8", "", FrozenOrderedDict(packages), None
     )
     found = keys(
         given,
-        context(FILES),
-        (
+        context=context(FILES),
+        declared=(
             Unit("lint", "packages", TRUE),
             Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
         ),
-        loaded,
+        suites=loaded,
     )
     plain = units.Context("rust", "tree", "uv 0.13.8")
     listed = files(FILES)
     expected = FrozenOrderedDict({
         **{
-            f"lint {name}": units.key(plain, "lint", name, inputs)
+            f"lint {name}": units.key(
+                plain, check="lint", scope=name, inputs=inputs
+            )
             for name, inputs in packages.items()
         },
         "core proto": units.key(
-            plain, "core", "proto", packages.get("proto", "")
+            plain, check="core", scope="proto", inputs=packages.get("proto", "")
         ),
         **{
             f"suite {suite.name}": units.key(
                 plain,
-                f"suite {line(suite)}",
-                suite.name,
-                units.digest((
+                check=f"suite {line(suite)}",
+                scope=suite.name,
+                inputs=units.digest((
                     units.suite_inputs(
                         suite,
-                        listed,
-                        packages,
-                        FrozenList(
+                        files=listed,
+                        packages=packages,
+                        tools=FrozenList(
                             f"{tool}={PINS_OF.get(tool, '')}"
                             for tool in suite.tools
                         ),
                     ),
-                    units.read_by_globs(listed, suite.reads),
+                    units.read_by_globs(listed, globs=suite.reads),
                 )),
             )
             for suite in loaded.entries

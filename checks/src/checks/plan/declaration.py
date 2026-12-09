@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Final, Literal, final
-lazy from collections.abc import Callable, Mapping
+from typing import Final, Literal, Protocol, TypedDict, Unpack, final
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -14,9 +14,27 @@ type Scope = Literal["project", "packages", "modules", "files"]
 type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
-type Step = Callable[[Context, FrozenList[str]], Verdict]
 type Launch = Callable[[Invocation], Finished]
-type Locate = Callable[[str, Mapping[str, str]], str | None]
+
+
+class Selected(TypedDict, closed=True):
+    selected: Sequence[str]
+
+
+class Step(Protocol):
+    def __call__(
+        self, context: Context, /, **selected: Unpack[Selected]
+    ) -> Verdict: ...
+
+
+class Environment(TypedDict, closed=True):
+    environment: Mapping[str, str]
+
+
+class Locate(Protocol):
+    def __call__(
+        self, program: str, /, **environment: Unpack[Environment]
+    ) -> str | None: ...
 
 
 @final
@@ -44,9 +62,11 @@ class Tools:
     locate: Locate
 
 
-NO_TOOLS: Final = Tools(
-    lambda _: Finished(NOT_STARTED), lambda _program, _env: None
-)
+def unlocated(_program: str, **_: Unpack[Environment]) -> None:
+    return None
+
+
+NO_TOOLS: Final = Tools(lambda _: Finished(NOT_STARTED), unlocated)
 
 
 @final

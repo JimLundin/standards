@@ -27,7 +27,7 @@ def named(line: str, end: str) -> str:
 
 def faults(script: str, shell: str | None = None) -> str:
     step = Step(run=script, shell=shell) if shell else Step(run=script)
-    found = findings(PATH, StepFile(jobs={"build": Job(steps=[step])}))
+    found = findings(PATH, file=StepFile(jobs={"build": Job(steps=[step])}))
     assert_lines_name_the_fix(found)
     prefix = f"{PATH}: job `build` step 1 uses "
     assert all(line.startswith(prefix) for line in found)
@@ -115,7 +115,7 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
         runs=Runs(using="composite", steps=[scripted]),
     )
     assert FrozenList(
-        named(line, " [") for line in findings("action.yml", file)
+        named(line, " [") for line in findings("action.yml", file=file)
     ) == (
         "action.yml: the defaults uses `shell: python`",
         "action.yml: step 1 uses `|`",
@@ -127,28 +127,30 @@ def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
     python = Defaults(run={"shell": "python"})
     file = StepFile(jobs={"build": Job(defaults=python)})
     assert FrozenList(
-        named(line, " [") for line in findings("a.yml", file)
+        named(line, " [") for line in findings("a.yml", file=file)
     ) == ("a.yml: the defaults of job `build` uses `shell: python`",)
     action = {"action.yml": "runs:\n  using: composite\n"}
     assert run("", load(None), action).lines == ("All checks passed",)
 
 
 def test_a_composite_action_without_steps_keeps_its_runner() -> None:
-    action = decode_yaml("runs:\n  using: composite\n", StepFile)
+    action = decode_yaml("runs:\n  using: composite\n", schema=StepFile)
     assert action == StepFile(runs=Runs(using="composite"))
-    assert not findings("action.yml", StepFile(runs=Runs(using="composite")))
+    assert not findings(
+        "action.yml", file=StepFile(runs=Runs(using="composite"))
+    )
 
 
 def test_only_a_composite_action_runs_its_steps() -> None:
     steps = [Step(run="a | b")]
-    assert not findings("action.yml", StepFile(runs=Runs(steps=steps)))
+    assert not findings("action.yml", file=StepFile(runs=Runs(steps=steps)))
     node = Runs(using="node24", steps=steps)
-    assert not findings("action.yml", StepFile(runs=node))
+    assert not findings("action.yml", file=StepFile(runs=node))
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
-    assert not findings(PATH, Malformed("Invalid YAML"))
-    assert not findings(PATH, StepFile())
+    assert not findings(PATH, file=Malformed("Invalid YAML"))
+    assert not findings(PATH, file=StepFile())
 
 
 WORKFLOW: Final = """\
@@ -169,7 +171,7 @@ def test_the_workflows_unit_reports_and_excepts_a_run_step() -> None:
     first, summary = found.lines
     assert first.startswith(f"{PATH}: job `build` step 2 uses `&&`")
     assert summary == "Found 1 issues"
-    excepting = load(entry(PATH, "workflows/run"))
+    excepting = load(entry(PATH, rule="workflows/run"))
     assert run("", excepting, files).status == 0
     stale = run("", excepting, {PATH: "on: push\n"})
     assert "matches no finding" in next(iter(stale.lines))

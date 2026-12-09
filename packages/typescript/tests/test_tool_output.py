@@ -43,11 +43,11 @@ ROW: Final = """{
 
 
 def diagnostic(text: str) -> OxlintDiagnostic:
-    return decode_json(text, OxlintDiagnostic)
+    return decode_json(text, schema=OxlintDiagnostic)
 
 
 def symbol(text: str) -> KnipSymbol:
-    return decode_json(text, KnipSymbol)
+    return decode_json(text, schema=KnipSymbol)
 
 
 def test_unformatted_names_each_path_oxfmt_lists() -> None:
@@ -115,14 +115,14 @@ def test_knip_symbols_are_named_with_their_namespace() -> None:
 
 
 def test_knip_findings_name_each_kind_of_a_row() -> None:
-    row = decode_json(ROW, KnipRow)
+    row = decode_json(ROW, schema=KnipRow)
     assert knip_findings(row) == (
         Finding("knip/exports", "unused export `x`", "src/a.ts", 4),
         Finding("knip/exports", "unused export `y`", "src/a.ts", None),
         Finding("knip/duplicates", "duplicate export `p, q`", "src/a.ts", 2),
         Finding("knip/newKind", "newKind `z`", "src/a.ts", None),
     )
-    assert required(KNIP_KINDS, "files") == "unused file"
+    assert required(KNIP_KINDS, key="files") == "unused file"
 
 
 def test_a_knip_report_gives_the_findings_of_every_row() -> None:

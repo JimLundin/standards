@@ -62,7 +62,7 @@ unix = { path = "../unix" }
 
 
 def packaged(tmp_path: Path, **environment: str) -> MetadataPayload:
-    found = described(str(tmp_path), environment)
+    found = described(str(tmp_path), environment=environment)
     assert isinstance(found, MetadataPayload)
     return found
 
@@ -74,14 +74,14 @@ def by_name(found: MetadataPayload) -> Mapping[str, PackagePayload]:
 def test_a_folder_without_a_manifest_is_described_by_nothing(
     tmp_path: Path,
 ) -> None:
-    assert described(str(tmp_path), {}) is None
+    assert described(str(tmp_path), environment={}) is None
 
 
 def test_an_unreadable_manifest_is_malformed(tmp_path: Path) -> None:
-    write(tmp_path, {"Cargo.toml": "not toml ["})
-    assert isinstance(described(str(tmp_path), {}), Malformed)
-    write(tmp_path, {"Cargo.toml": "[package]\nversion = '1'\n"})
-    found = described(str(tmp_path), {})
+    write(tmp_path, files={"Cargo.toml": "not toml ["})
+    assert isinstance(described(str(tmp_path), environment={}), Malformed)
+    write(tmp_path, files={"Cargo.toml": "[package]\nversion = '1'\n"})
+    found = described(str(tmp_path), environment={})
     assert isinstance(found, Malformed)
     assert "names no package" in found.message
 
@@ -91,7 +91,7 @@ def test_a_lone_package_is_its_own_workspace_with_its_targets(
 ) -> None:
     write(
         tmp_path,
-        {
+        files={
             "Cargo.toml": '[package]\nname = "solo-crate"\n',
             "src/lib.rs": "",
             "src/main.rs": "",
@@ -134,7 +134,7 @@ def test_a_lone_package_is_its_own_workspace_with_its_targets(
 def test_a_manifest_can_name_and_turn_off_its_targets(tmp_path: Path) -> None:
     write(
         tmp_path,
-        {
+        files={
             "Cargo.toml": (
                 '[package]\nname = "p"\nautobins = false\nautotests = false\n'
                 'build = "gen.rs"\n[lib]\nname = "core_lib"\npath = "x.rs"\n'
@@ -159,11 +159,11 @@ def test_a_manifest_can_name_and_turn_off_its_targets(tmp_path: Path) -> None:
     )
     write(
         tmp_path,
-        {
+        files={
             "Cargo.toml": '[package]\nname = "p"\nautolib = false\nbuild = false\n'
         },
     )
-    write(tmp_path, {"src/lib.rs": "", "build.rs": ""})
+    write(tmp_path, files={"src/lib.rs": "", "build.rs": ""})
     (bare,) = packaged(tmp_path).packages
     assert bare.targets == (
         TargetPayload("p", f"{root}/src/main.rs", ("bin",)),
@@ -176,7 +176,7 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
 ) -> None:
     write(
         tmp_path,
-        {
+        files={
             "Cargo.toml": WORKSPACE,
             "crates/app/Cargo.toml": APP,
             "crates/app/cli/extra.rs": "",
@@ -192,7 +192,7 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
     root = tmp_path.as_posix()
     packages = by_name(packaged(tmp_path))
     assert FrozenList(packages) == ("my-app", "shared", "tool")
-    app = required(packages, "my-app")
+    app = required(packages, key="my-app")
     assert app.metadata == PackageMetadata(StandardsMetadata("shell"))
     assert app.publish == ()
     assert app.dependencies == (
@@ -208,7 +208,7 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
         ),
         TargetPayload("renamed", f"{root}/crates/app/src/main.rs", ("bin",)),
     )
-    shared = required(packages, "shared")
+    shared = required(packages, key="shared")
     assert shared.metadata == PackageMetadata(StandardsMetadata(None))
     assert FrozenList(shared.publish or ()) == ("mine",)
-    assert required(packages, "tool").publish == ()
+    assert required(packages, key="tool").publish == ()

@@ -30,13 +30,15 @@ def modules(files: Mapping[str, str]) -> FrozenList[Module]:
 
 
 def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
-    found = reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
+    found = reached(
+        modules({**FILES, **tests}), sources=SOURCES, tests=FrozenList(tests)
+    )
     return {path: closure for path, closure in found.items() if path in tests}
 
 
 def test_a_module_reaches_what_it_imports() -> None:
-    found = reached(modules(FILES), SOURCES, ())
-    assert required(found, "src/app/shell.py") == (
+    found = reached(modules(FILES), sources=SOURCES, tests=())
+    assert required(found, key="src/app/shell.py") == (
         "src/app/__init__.py",
         "src/app/core.py",
         "src/app/shell.py",
@@ -78,10 +80,10 @@ def test_a_helper_test_module_passes_its_reach_on() -> None:
         "tests/helpers.py": "from app.deep.leaf import X\n",
         "tests/test_helped.py": "from tests.helpers import X\n",
     })
-    assert required(found, "tests/test_helped.py") == required(
-        found, "tests/helpers.py"
+    assert required(found, key="tests/test_helped.py") == required(
+        found, key="tests/helpers.py"
     )
-    assert "src/app/deep/leaf.py" in required(found, "tests/test_helped.py")
+    assert "src/app/deep/leaf.py" in required(found, key="tests/test_helped.py")
 
 
 def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
@@ -90,7 +92,7 @@ def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
         "tests/test_other.py": "import json\n",
     })
     assert FrozenList(found) == ("tests/test_other.py",)
-    assert "src/app/shell.py" in required(found, "tests/test_other.py")
+    assert "src/app/shell.py" in required(found, key="tests/test_other.py")
 
 
 def test_dynamic_imports_and_launches_reach_every_module() -> None:
@@ -118,8 +120,10 @@ def test_a_dynamic_helper_makes_its_importers_reach_every_module() -> None:
 def test_a_dynamic_source_does_not_widen_a_test() -> None:
     files = {**FILES, "src/app/shell.py": "import subprocess\n"}
     tests = {"tests/test_shell.py": "import app.shell\n"}
-    found = reached(modules({**files, **tests}), SOURCES, FrozenList(tests))
-    assert required(found, "tests/test_shell.py") == (
+    found = reached(
+        modules({**files, **tests}), sources=SOURCES, tests=FrozenList(tests)
+    )
+    assert required(found, key="tests/test_shell.py") == (
         "src/app/__init__.py",
         "src/app/shell.py",
     )
@@ -130,7 +134,9 @@ def test_a_test_that_does_not_parse_reaches_every_module() -> None:
 
 
 def test_a_test_without_a_module_reaches_every_module() -> None:
-    found = reached(modules(FILES), SOURCES, FrozenList(("tests/test_x.py",)))
+    found = reached(
+        modules(FILES), sources=SOURCES, tests=FrozenList(("tests/test_x.py",))
+    )
     assert "tests/test_x.py" not in found
 
 
@@ -139,10 +145,10 @@ def test_the_first_module_of_a_name_wins() -> None:
     tests = {"tests/test_core.py": "import app.core\n"}
     found = reached(
         FrozenList((*modules({**FILES, **tests}), shadow)),
-        SOURCES,
-        FrozenList(tests),
+        sources=SOURCES,
+        tests=FrozenList(tests),
     )
-    assert "src/app/deep/leaf.py" in required(found, "tests/test_core.py")
+    assert "src/app/deep/leaf.py" in required(found, key="tests/test_core.py")
 
 
 def test_a_module_of_another_package_carries_the_reach_through() -> None:
@@ -154,16 +160,16 @@ def test_a_module_of_another_package_carries_the_reach_through() -> None:
     tests = {"tests/test_kit.py": "import kit\n"}
     found = reached(
         FrozenList((*modules({**FILES, **tests}), other)),
-        SOURCES,
-        FrozenList(tests),
+        sources=SOURCES,
+        tests=FrozenList(tests),
     )
-    assert "src/app/shell.py" in required(found, "tests/test_kit.py")
+    assert "src/app/shell.py" in required(found, key="tests/test_kit.py")
 
 
 def test_a_dependency_file_is_named_inside_its_folder() -> None:
     found = located(
         "/work",
-        FrozenList((
+        found=FrozenList((
             Located("kit", "kit/src/kit/a.py", "A = 1\n"),
             Located(".", "src/top/b.py", "B = 1\n"),
             Located("kit", "kit/src/kit/gone.py", None),

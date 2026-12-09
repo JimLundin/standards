@@ -100,7 +100,13 @@ def attributed(
     selected: Sequence[str] = SELECTED,
     metadata: str = METADATA,
 ) -> FrozenList[str]:
-    return passed(check, status, given, selected, read_metadata(metadata))
+    return passed(
+        check,
+        status=status,
+        evidence=given,
+        selected=selected,
+        metadata=read_metadata(metadata),
+    )
 
 
 def case(name: str, *outcomes: str) -> str:

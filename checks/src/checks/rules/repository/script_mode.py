@@ -50,7 +50,7 @@ SHELLS: Final = FrozenOrderedSet((
 
 
 def violations(
-    files: Sequence[File], scripts: OrderedSet[str]
+    files: Sequence[File], *, scripts: OrderedSet[str]
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         file.path
@@ -83,7 +83,7 @@ def runs_in_shell(shebang: str) -> bool:
 
 
 def shell_scripts(
-    files: Sequence[File], shebangs: Mapping[str, str]
+    files: Sequence[File], *, shebangs: Mapping[str, str]
 ) -> FrozenOrderedSet[str]:
     shebanged = FrozenOrderedSet(
         path for path, shebang in shebangs.items() if runs_in_shell(shebang)
@@ -135,11 +135,11 @@ def is_config_yaml(path: PurePosixPath) -> bool:
 
 
 def stale(
-    exceptions: Exceptions, rule: str, paths: OrderedSet[str]
+    exceptions: Exceptions, *, rule: str, paths: OrderedSet[str]
 ) -> FrozenList[Issue]:
     return stale_exceptions(
         exceptions.entries,
-        FrozenList(Finding(path, rule) for path in paths),
+        found=FrozenList(Finding(path, rule) for path in paths),
         rule=rule,
     )
 
@@ -156,14 +156,14 @@ class Flagged:
 def flagged(modes: Modes) -> Flagged:
     tracked = FrozenOrderedSet(file.path for file in modes.index)
     return Flagged(
-        violations(modes.index, modes.scripts),
-        violations(modes.worktree, modes.worktree_scripts) & tracked,
-        shell_scripts(modes.index, modes.shebangs),
+        violations(modes.index, scripts=modes.scripts),
+        violations(modes.worktree, scripts=modes.worktree_scripts) & tracked,
+        shell_scripts(modes.index, shebangs=modes.shebangs),
         yaml_files(modes.index),
     )
 
 
-def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
+def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
     found = flagged(modes)
     staged, unstaged = found.staged, found.unstaged
     shells, yamls = found.shells, found.yamls
@@ -180,20 +180,20 @@ def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
                     path,
                 )
                 for path in staged | unstaged
-                if not exceptions.covers(MODE, path)
+                if not exceptions.covers(MODE, path=path)
             ),
             *(
                 Reported(SHELL_SCRIPT, SHELL_ADVICE, path)
                 for path in shells
-                if not exceptions.covers(SHELL_SCRIPT, path)
+                if not exceptions.covers(SHELL_SCRIPT, path=path)
             ),
             *(
                 Reported(YAML_CONFIG, YAML_ADVICE, path)
                 for path in yamls
-                if not exceptions.covers(YAML_CONFIG, path)
+                if not exceptions.covers(YAML_CONFIG, path=path)
             ),
         )),
-        stale(exceptions, MODE, staged | unstaged)
-        + stale(exceptions, SHELL_SCRIPT, shells)
-        + stale(exceptions, YAML_CONFIG, yamls),
+        stale=stale(exceptions, rule=MODE, paths=staged | unstaged)
+        + stale(exceptions, rule=SHELL_SCRIPT, paths=shells)
+        + stale(exceptions, rule=YAML_CONFIG, paths=yamls),
     )

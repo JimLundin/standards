@@ -39,7 +39,9 @@ def without(key: str) -> str:
 
 def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
     report = "".join(f"{line}\n" for line in lines)
-    return ast_grep.parsed(report, known(KINDS, ast_grep.wanted(report)))
+    return ast_grep.parsed(
+        report, records=known(KINDS, wanted=ast_grep.wanted(report))
+    )
 
 
 def judged(
@@ -48,8 +50,8 @@ def judged(
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(
         ast_grep.Scanned(report, FrozenList(files), FrozenOrderedSet((RULE,))),
-        load(exceptions),
-        known(KINDS, ast_grep.wanted(report)),
+        exceptions=load(exceptions),
+        records=known(KINDS, wanted=ast_grep.wanted(report)),
     ).findings
 
 
@@ -97,7 +99,7 @@ def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
 
 
 def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
-    excepted = entry("src/*.rs", RULE) + entry("src/a.rs", "shell")
+    excepted = entry("src/*.rs", rule=RULE) + entry("src/a.rs", rule="shell")
     assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
     (stale,) = judged(
         files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
@@ -110,14 +112,14 @@ def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
 
 
 def test_an_exception_covers_a_match_by_its_rule_id() -> None:
-    excepted = entry("src/*.rs", RULE)
+    excepted = entry("src/*.rs", rule=RULE)
     assert not judged(
         record(), files=FrozenList(("src/a.rs",)), exceptions=excepted
     )
 
 
 def test_an_exception_without_a_match_is_stale() -> None:
-    excepted = entry("src/*.rs", RULE)
+    excepted = entry("src/*.rs", rule=RULE)
     (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
     assert stale.path == "exceptions.toml"
 

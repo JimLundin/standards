@@ -18,19 +18,21 @@ def silences(tool: str) -> str:
     )
 
 
-def silenced_tool(tools: Mapping[Pattern[str], str], marker: str) -> str:
+def silenced_tool(tools: Mapping[Pattern[str], str], *, marker: str) -> str:
     return next(
         tool for pattern, tool in tools.items() if pattern.search(marker)
     )
 
 
 def marker_issues(
-    tools: Mapping[Pattern[str], str], markers: Mapping[str, Sequence[Comment]]
+    tools: Mapping[Pattern[str], str],
+    *,
+    markers: Mapping[str, Sequence[Comment]],
 ) -> Iterator[Issue]:
     yield from (
         Issue(
             f"{file}:{comment.line}",
-            f"`{comment.text}` {silences(silenced_tool(tools, comment.text))}",
+            f"`{comment.text}` {silences(silenced_tool(tools, marker=comment.text))}",
         )
         for file, found in markers.items()
         for comment in found

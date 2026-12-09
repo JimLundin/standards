@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from time import monotonic
-from typing import Final, final
+from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
@@ -46,7 +46,10 @@ EDITS: Final = (
 
 type Statuses = dict[str, int]
 type Watched = list[tuple[FrozenList[str], Finished]]
-type Gate = Callable[[Path, str, Tools], str]
+
+
+class Gate(Protocol):
+    def __call__(self, project: Path, /, *, unit: str, tools: Tools) -> str: ...
 
 
 def unprepared(_: Path) -> None:
@@ -64,12 +67,12 @@ class Recorder:
 
 
 def decoded(text: str) -> Recording:
-    return valid(decode_json(text, Recording))
+    return valid(decode_json(text, schema=Recording))
 
 
 def run_logs(output: str) -> str:
     (logs,) = (
-        valid(decode_json(line, RunResult)).logs
+        valid(decode_json(line, schema=RunResult)).logs
         for line in output.splitlines()
         if line.endswith('"record":"run"}')
     )
@@ -87,7 +90,7 @@ def loaded(path: Path) -> Recording:
     return decoded(path.read_text(encoding="utf-8"))
 
 
-def recorded(folder: Path, name: str) -> FrozenOrderedDict[str, Recorded]:
+def recorded(folder: Path, *, name: str) -> FrozenOrderedDict[str, Recorded]:
     found = (
         outputs_of(loaded(path)) for path in folder.glob(f"{name}{SUFFIX}")
     )
@@ -95,16 +98,21 @@ def recorded(folder: Path, name: str) -> FrozenOrderedDict[str, Recorded]:
 
 
 def stale(
-    folder: Path, versions: Mapping[str, str], command: str
+    folder: Path, *, versions: Mapping[str, str], command: str
 ) -> FrozenList[str]:
     return FrozenList(
         message
         for path in sorted(folder.glob(f"*{SUFFIX}"))
-        for message in stale_pins(path.name, loaded(path), versions, command)
+        for message in stale_pins(
+            path.name,
+            recording=loaded(path),
+            versions=versions,
+            command=command,
+        )
     )
 
 
-def watching(tools: Tools, seen: Watched) -> Tools:
+def watching(tools: Tools, *, seen: Watched) -> Tools:
     def run(invocation: Invocation) -> Finished:
         done = tools.run(invocation)
         seen.append((named(invocation.argv), done))
@@ -113,7 +121,7 @@ def watching(tools: Tools, seen: Watched) -> Tools:
     return Tools(run, tools.locate)
 
 
-def statuses_of(seen: Watched, texts: Mapping[str, bytes]) -> Statuses:
+def statuses_of(seen: Watched, *, texts: Mapping[str, bytes]) -> Statuses:
     printed = {
         name: done.status
         for name, text in texts.items()
@@ -127,7 +135,7 @@ def statuses_of(seen: Watched, texts: Mapping[str, bytes]) -> Statuses:
 
 
 def gated(language: str) -> Gate:
-    def gate(project: Path, unit: str, tools: Tools) -> str:
+    def gate(project: Path, *, unit: str, tools: Tools) -> str:
         printed = StringIO()
         part = Part(language, str(project), FrozenList((unit,)))
         shell = Shell(
@@ -140,17 +148,19 @@ def gated(language: str) -> Gate:
             write=printed.write,
             tell=sys.stderr.write,
         )
-        _ = cli.checked(part, Selection(), shell, read_pins(STANDARDS))
+        _ = cli.checked(
+            part, selection=Selection(), shell=shell, pins=read_pins(STANDARDS)
+        )
         return run_logs(printed.getvalue())
 
     return gate
 
 
 def unchanged(project: Path) -> None:
-    untouched(edited(pygit2.Repository(str(project)).status(), EDITS))
+    untouched(edited(pygit2.Repository(str(project)).status(), kinds=EDITS))
 
 
-def written(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, bytes]:
+def written(recorder: Recorder, *, logs: Path) -> FrozenOrderedDict[str, bytes]:
     return FrozenOrderedDict(
         (name, (logs / name).read_bytes())
         for name in recorder.outputs
@@ -158,20 +168,22 @@ def written(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, bytes]:
     )
 
 
-def logged(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, str]:
+def logged(recorder: Recorder, *, logs: Path) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (name, text.decode(errors="replace"))
-        for name, text in written(recorder, logs).items()
+        for name, text in written(recorder, logs=logs).items()
     )
 
 
-def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
-    write(project, recorder.laid(case))
+def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
+    write(project, files=recorder.laid(case))
     _ = pygit2.init_repository(str(project))
     tracked(project)
     recorder.prepare(project)
     seen: Watched = []
-    logs = Path(gate(project, case.unit, watching(recorder.tools, seen)))
+    logs = Path(
+        gate(project, unit=case.unit, tools=watching(recorder.tools, seen=seen))
+    )
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,
@@ -180,25 +192,35 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
         str(project): PROJECT,
     })
     texts = FrozenOrderedDict(
-        (name, portable(text, places))
-        for name, text in logged(recorder, logs).items()
+        (name, portable(text, places=places))
+        for name, text in logged(recorder, logs=logs).items()
     )
     versions = read_pins(STANDARDS).versions
-    statuses = statuses_of(seen, written(recorder, logs))
-    return encoded(recording_of(texts, statuses, recorder.outputs, versions))
+    statuses = statuses_of(seen, texts=written(recorder, logs=logs))
+    return encoded(
+        recording_of(
+            texts,
+            statuses=statuses,
+            outputs=recorder.outputs,
+            versions=versions,
+        )
+    )
 
 
 def record(
-    recorder: Recorder, cases: Sequence[Case], scratch: Path, gate: Gate
+    recorder: Recorder, *, cases: Sequence[Case], scratch: Path, gate: Gate
 ) -> FrozenList[str]:
     chosen = FrozenOrderedDict(
         (case.record, case) for case in cases if case.record
     )
     write(
         recorder.folder,
-        {
+        files={
             f"{name}{SUFFIX}": made(
-                recorder, case, scratch / name / "project", gate
+                recorder,
+                case=case,
+                project=scratch / name / "project",
+                gate=gate,
             )
             for name, case in chosen.items()
         },

@@ -28,7 +28,7 @@ UNKNOWN_PYTHON: Final = "unknown rule for python; fix: name a rule the python ch
 def test_paths_list_project_then_standard_files() -> None:
     files = ("src/a.py", "README.md", "tests/conftest.py")
     policy = Policy(PYTHON, STD, FrozenList(files))
-    assert paths(policy, load(None)) == (
+    assert paths(policy, exceptions=load(None)) == (
         FrozenList((
             "exceptions.toml",
             "pyproject.toml",
@@ -51,10 +51,10 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
     None
 ):
     texts = {
-        "exceptions.toml": entry("src/**", "E501")
-        + entry("gone/**", "F401")
-        + entry("src/a.py", "PUR001:x")
-        + entry("pyproject.toml", "drift:tool.pytest.addopts:--b")
+        "exceptions.toml": entry("src/**", rule="E501")
+        + entry("gone/**", rule="F401")
+        + entry("src/a.py", rule="PUR001:x")
+        + entry("pyproject.toml", rule="drift:tool.pytest.addopts:--b")
         + "[[exception]]\npath = 'x'\n",
         "pyproject.toml": "",
         "src/a.py": "x = 1  # noqa\n",
@@ -106,13 +106,15 @@ def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
 
 def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "for-range-len")
-        + entry("src/a.py", "STR001")
-        + entry("src/a.py", "no-such-rule")
-        + entry("src/b.py", "for-range-len")
+        "exceptions.toml": entry("src/a.py", rule="for-range-len")
+        + entry("src/a.py", rule="STR001")
+        + entry("src/a.py", rule="no-such-rule")
+        + entry("src/b.py", rule="for-range-len")
     }
     policy = Policy(PYTHON, STD, FrozenList(("src/a.py",)))
-    found = paths(policy, load(required(texts, "exceptions.toml")))
+    found = paths(
+        policy, exceptions=load(required(texts, key="exceptions.toml"))
+    )
     assert found[-2:] == (
         f"{PY}/config/rules/rules/for-range-len.yml",
         f"{PY}/config/rules/rules/no-such-rule.yml",
@@ -126,11 +128,11 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
     rule_id: str,
 ) -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "for-range-len")
-        + entry("src/a.py", "no-such-rule")
-        + entry("src/a.py", "STR001")
-        + entry("src/a.py", "STR002:Class.method")
-        + entry("src/a.py", "STR009"),
+        "exceptions.toml": entry("src/a.py", rule="for-range-len")
+        + entry("src/a.py", rule="no-such-rule")
+        + entry("src/a.py", rule="STR001")
+        + entry("src/a.py", rule="STR002:Class.method")
+        + entry("src/a.py", rule="STR009"),
         "src/a.py": "x = 1\n",
         f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
     }
@@ -144,9 +146,9 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
 
 def test_policy_validates_rule_and_structure_paths() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "STR001")
-        + entry("gone.py", "for-range-len")
-        + entry("gone.py", "STR002"),
+        "exceptions.toml": entry("src/a.py", rule="STR001")
+        + entry("gone.py", rule="for-range-len")
+        + entry("gone.py", rule="STR002"),
         "src/a.py": "x = 1\n",
         f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\n",
     }
@@ -161,7 +163,7 @@ def test_policy_validates_rule_and_structure_paths() -> None:
 def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
     texts = {
         "exceptions.toml": entry(
-            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+            "pyproject.toml", rule="drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": "",
         f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
@@ -173,7 +175,7 @@ def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
 def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
     texts = {
         "exceptions.toml": entry(
-            "pyproject.toml", "drift:tool.pytest.addopts:--a"
+            "pyproject.toml", rule="drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
         f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
@@ -200,7 +202,7 @@ def test_policy_rejects_a_rule_definition_without_the_excepted_id(
     definition: str,
 ) -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "for-range-len"),
+        "exceptions.toml": entry("src/a.py", rule="for-range-len"),
         "src/a.py": "x = 1\n",
         f"{PY}/config/rules/rules/for-range-len.yml": definition,
     }
@@ -214,10 +216,10 @@ def test_policy_rejects_a_rule_definition_without_the_excepted_id(
 
 def test_policy_rejects_malformed_reserved_python_keys() -> None:
     notes = {
-        "exceptions.toml": entry("src/a.py", "STR001:")
-        + entry("src/a.py", "bogus.rule")
-        + entry("src/a.py", "E501")
-        + entry("src/a.py", "simplify-boolean-expression"),
+        "exceptions.toml": entry("src/a.py", rule="STR001:")
+        + entry("src/a.py", rule="bogus.rule")
+        + entry("src/a.py", rule="E501")
+        + entry("src/a.py", rule="simplify-boolean-expression"),
         "src/a.py": "x = 1\n",
     }
     assert lines(
@@ -234,7 +236,10 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
     path = "src/odd:name.py"
     outcome = run(
         Policy(PYTHON, STD, FrozenList((path,))),
-        {"exceptions.toml": entry(path, "comment"), path: "x = 1\n# note\n"},
+        {
+            "exceptions.toml": entry(path, rule="comment"),
+            path: "x = 1\n# note\n",
+        },
     )
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
@@ -242,14 +247,14 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
 def test_python_has_no_flaky_rule() -> None:
     python = run(
         Policy(PYTHON, STD, FrozenList()),
-        {"exceptions.toml": entry("test_x", "flaky")},
+        {"exceptions.toml": entry("test_x", rule="flaky")},
     )
     first_line, *_ = lines(python)
     assert first_line == f"exceptions.toml (test_x, flaky): {UNKNOWN_PYTHON}"
 
 
 def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
-    excepted = {"exceptions.toml": entry("**", rule), **texts}
+    excepted = {"exceptions.toml": entry("**", rule=rule), **texts}
     files = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(run(Policy(PYTHON, STD, FrozenList(files)), excepted))
 
@@ -258,7 +263,7 @@ def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
     outcome = run(
         Policy(PYTHON, STD, FrozenList(("a.py",))),
-        {"exceptions.toml": entry("a.py", rule), "a.py": "x = 1"},
+        {"exceptions.toml": entry("a.py", rule=rule), "a.py": "x = 1"},
     )
     assert outcome.lines == (
         f"exceptions.toml (a.py, {rule}): matches no finding; fix: remove the entry",

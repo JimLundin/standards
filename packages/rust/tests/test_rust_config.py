@@ -14,7 +14,7 @@ from tests.texts import proptest_cases
 
 
 def lints(text: str) -> CargoLints:
-    return cargo_lints(decode_toml(text, CargoManifest))
+    return cargo_lints(decode_toml(text, schema=CargoManifest))
 
 
 def test_package_lints_win_unless_they_defer_to_the_workspace() -> None:
@@ -47,7 +47,7 @@ def test_a_manifest_without_lints_has_none() -> None:
 def test_nextest_retries_anywhere_in_the_config(
     text: str, *, expected: bool
 ) -> None:
-    assert nextest_retries(decode_toml(text, NextestConfig)) is expected
+    assert nextest_retries(decode_toml(text, schema=NextestConfig)) is expected
 
 
 @pytest.mark.parametrize(
@@ -77,9 +77,9 @@ def test_proptest_cases_reject_anything_else(value: str) -> None:
 
 def test_nextest_config_retries_each_flaky_test_once() -> None:
     texts = {
-        "exceptions.toml": entry("provider_refresh_*", "flaky")
-        + entry("src/a.rs", "api")
-        + entry("tests::slow", "flaky")
+        "exceptions.toml": entry("provider_refresh_*", rule="flaky")
+        + entry("src/a.rs", rule="api")
+        + entry("tests::slow", rule="flaky")
     }
     assert nextest_config(excepted(texts)) == (
         "[[profile.default.overrides]]",

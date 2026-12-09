@@ -19,25 +19,25 @@ class Tool:
     install: str
 
 
-def probed(mode: Mode, tools: Sequence[Tool]) -> FrozenList[Tool]:
+def probed(mode: Mode, *, tools: Sequence[Tool]) -> FrozenList[Tool]:
     return FrozenList(tools) if mode == "run" else FrozenList()
 
 
-def at_pin(found: str, pin: str) -> bool:
+def at_pin(found: str, *, pin: str) -> bool:
     pattern = rf"[^0-9.]{escape(pin)}[^0-9.]"
     return search(pattern, f" {found} ") is not None
 
 
-def probe(tool: Tool, pins: Mapping[str, str]) -> FrozenList[str]:
-    pin = required(pins, tool.pin)
+def probe(tool: Tool, *, pins: Mapping[str, str]) -> FrozenList[str]:
+    pin = required(pins, key=tool.pin)
     return FrozenList(word.replace(PLACEHOLDER, pin) for word in tool.version)
 
 
 def mismatch(
-    tool: Tool, pins: Mapping[str, str], found: str | None, source: str
+    tool: Tool, *, pins: Mapping[str, str], found: str | None, source: str
 ) -> str | None:
-    pin = required(pins, tool.pin)
-    if found is not None and at_pin(found, pin):
+    pin = required(pins, key=tool.pin)
+    if found is not None and at_pin(found, pin=pin):
         return None
     install = tool.install.replace(PLACEHOLDER, pin)
     seen = found if found is not None else "nothing"
@@ -48,7 +48,7 @@ def mismatch(
 
 
 def cache_parts(
-    variables: Mapping[str, str], home: str, *, windows: bool
+    variables: Mapping[str, str], *, home: str, windows: bool
 ) -> FrozenList[str]:
     local = variables.get("LOCALAPPDATA")
     if local and windows:

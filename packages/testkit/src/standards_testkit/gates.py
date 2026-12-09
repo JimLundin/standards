@@ -1,15 +1,15 @@
 import sys
 from pathlib import Path
-from typing import Final
+from typing import Final, Unpack
 lazy from collections.abc import Callable, Mapping
 
 from checks.cli import languages
-from checks.plan.declaration import NO_TOOLS, Context, Finished, Tools
+from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.pins import read_pins
 from checks.runtime.shell import Shell
 from ordered.types import FrozenList, FrozenOrderedDict
-lazy from checks.plan.declaration import Invocation
+lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Package
 
 from standards_testkit.contexts import logs_of
@@ -22,8 +22,8 @@ CALLS: Final = "calls"
 type Faked = Callable[[Invocation], Finished]
 
 
-def located(*missing: str) -> Callable[[str, object], str | None]:
-    def locate(program: str, _: object) -> str | None:
+def located(*missing: str) -> Locate:
+    def locate(program: str, **_: Unpack[Environment]) -> str | None:
         return None if program in missing else program
 
     return locate
@@ -33,7 +33,7 @@ def faked(run: Faked, *missing: str) -> Tools:
     return Tools(run, located(*missing))
 
 
-def printed(text: str = "", status: int = 0) -> Faked:
+def printed(text: str = "", *, status: int = 0) -> Faked:
     return lambda _: Finished(status, stderr=text.encode())
 
 
@@ -44,12 +44,14 @@ AT_PINS: Final = faked(
 
 def context(
     project: Path,
+    *,
     logs: Path | None = None,
     tools: Tools = NO_TOOLS,
-    *,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Context:
-    kept = logs_of(project, logs, beside=(project.parent / "logs").is_dir())
+    kept = logs_of(
+        project, logs=logs, beside=(project.parent / "logs").is_dir()
+    )
     return Context(
         str(project),
         str(STANDARDS),
@@ -63,9 +65,9 @@ def context(
 
 def shell(
     folder: Path,
+    *,
     tools: Tools = AT_PINS,
     known: Mapping[str, Callable[[], Package]] | None = None,
-    *,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(
@@ -82,13 +84,13 @@ def shell(
     )
 
 
-def log(given: Context, check: str) -> str:
+def log(given: Context, *, check: str) -> str:
     return Path(given.logs, f"{check}.log").read_text(encoding="utf-8")
 
 
-def recorded(project: Path, name: str) -> FrozenList[str]:
+def recorded(project: Path, *, name: str) -> FrozenList[str]:
     return FrozenList(held(project.parent / name).splitlines())
 
 
 def calls(project: Path) -> FrozenList[str]:
-    return recorded(project, CALLS)
+    return recorded(project, name=CALLS)

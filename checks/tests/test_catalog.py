@@ -1,17 +1,25 @@
+lazy from collections.abc import Container
+
 from checks.base.catalog import CORE, catalog, supported_kind
-from checks.base.exceptions import MODE
+from checks.base.exceptions import MODE, RuleKey
 
 
 def test_a_catalog_keeps_its_language_and_the_core_rules() -> None:
-    rules = catalog("go", ())
+    rules = catalog("go", entries=())
     assert rules.language == "go"
     assert rules.entries == CORE
 
 
 def test_a_catalog_knows_every_rule_its_entries_accept_by_default() -> None:
-    assert supported_kind(catalog("go", ()), MODE, ()) == MODE
+    assert (
+        supported_kind(catalog("go", entries=()), rule=MODE, defined=()) == MODE
+    )
+
+
+def all_but_mode(rule: str, **_: Container[RuleKey]) -> bool:
+    return rule != MODE
 
 
 def test_a_package_can_refuse_a_rule_its_entries_accept() -> None:
-    rules = catalog("go", (), lambda rule, _defined: rule != MODE)
-    assert not supported_kind(rules, MODE, ())
+    rules = catalog("go", entries=(), known=all_but_mode)
+    assert not supported_kind(rules, rule=MODE, defined=())

@@ -83,7 +83,9 @@ def main(chosen: Sequence[str]) -> int:
         for case in (*CASES, *BEHAVIOURS.values())
         if not chosen or case.record in chosen
     )
-    names = record(recorder, cases, scratch, gated("typescript"))
+    names = record(
+        recorder, cases=cases, scratch=scratch, gate=gated("typescript")
+    )
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)
     return 0

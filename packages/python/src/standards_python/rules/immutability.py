@@ -186,18 +186,18 @@ def every_annotation(tree: Module) -> Iterator[expr]:
 
 
 def annotation_nodes(
-    annotation: expr, anchor: expr | None = None
+    annotation: expr, *, anchor: expr | None = None
 ) -> Iterator[tuple[expr, expr]]:
     for node in walk(annotation):
-        yield from annotation_node(node, anchor)
+        yield from annotation_node(node, anchor=anchor)
 
 
 def annotation_node(
-    node: AST, anchor: expr | None
+    node: AST, *, anchor: expr | None
 ) -> Iterator[tuple[expr, expr]]:
     if isinstance(node, Constant) and isinstance(node.value, str):
         for parsed in unquoted(node.value):
-            yield from annotation_nodes(parsed, anchor or node)
+            yield from annotation_nodes(parsed, anchor=anchor or node)
     elif isinstance(node, expr):
         yield node, anchor or node
 
@@ -250,7 +250,7 @@ def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
         yield Finding(node.lineno, node.col_offset, rule.code, message)
 
 
-def unordered_annotation(node: expr, place: expr) -> Finding | None:
+def unordered_annotation(node: expr, *, place: expr) -> Finding | None:
     name = name_of(node) if isinstance(node, Name | Attribute) else None
     if name is not None and name in UNORDERED_TYPES:
         rule = UNORDERED_ANNOTATION
@@ -273,7 +273,7 @@ def unordered_annotations(tree: Module) -> Iterator[Finding]:
     yield from filter(
         None,
         (
-            unordered_annotation(node, place)
+            unordered_annotation(node, place=place)
             for annotation in every_annotation(tree)
             for node, place in annotation_nodes(annotation)
         ),
@@ -316,7 +316,7 @@ def mutable_globals(tree: Module) -> Iterator[Finding]:
     )
 
 
-def is_field_lookup(node: AST, receiver: str) -> bool:
+def is_field_lookup(node: AST, *, receiver: str) -> bool:
     match node:
         case Subscript(value=Attribute(value=Name(id=name))):
             return name == receiver
@@ -334,7 +334,7 @@ def own_lookups(owner: ClassDef) -> Iterator[int]:
                 yield from (
                     id(node)
                     for node in walk(method)
-                    if is_field_lookup(node, receiver.arg)
+                    if is_field_lookup(node, receiver=receiver.arg)
                 )
             case _:
                 pass
@@ -350,7 +350,9 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
     )
     yield from (
         Finding(node.lineno, node.col_offset, rule.code, rule.advice)
-        for node in subscriptions(tree, FrozenList(every_annotation(tree)))
+        for node in subscriptions(
+            tree, annotations=FrozenList(every_annotation(tree))
+        )
         if id(node) not in own
     )
 
@@ -366,9 +368,9 @@ def findings(tree: Module) -> FrozenList[Finding]:
     ))
 
 
-def run(sources: Mapping[str, str], exceptions: Exceptions) -> Outcome:
+def run(sources: Mapping[str, str], *, exceptions: Exceptions) -> Outcome:
     found = FrozenOrderedDict(
         (path, findings(parse(text, filename=path)))
         for path, text in sources.items()
     )
-    return completed("immutability", found, exceptions)
+    return completed("immutability", found=found, exceptions=exceptions)

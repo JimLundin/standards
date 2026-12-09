@@ -26,9 +26,11 @@ class Snapshots:
         files: Sequence[str] = (),
         resolved: Mapping[str, str] | None = None,
     ) -> Snapshot:
-        laid = bare(project, standards, files, resolved)
+        laid = bare(
+            project, standards=standards, files=files, resolved=resolved
+        )
 
         def wanted(records: Records) -> FrozenList[Wanted]:
             return FrozenList(self.want(replace(laid, records=records)))
 
-        return replace(laid, records=schemas.staged(self.kinds, wanted))
+        return replace(laid, records=schemas.staged(self.kinds, want=wanted))

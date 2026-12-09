@@ -15,7 +15,7 @@ MINUTE: Final = 60
 OVER: Final = "over budget"
 
 
-def budget_of(last: int | None, ceiling: int) -> int:
+def budget_of(last: int | None, *, ceiling: int) -> int:
     if last is None:
         return ceiling
     return min(max(last * MULTIPLE, FLOOR), ceiling)
@@ -29,11 +29,11 @@ def span(seconds: int) -> str:
     return f"{minutes}m {left:02d}s" if minutes else f"{left}s"
 
 
-def over_budget(elapsed: int, budget: int, log: str) -> str:
+def over_budget(elapsed: int, *, budget: int, log: str) -> str:
     return f"{OVER}: {span(elapsed)} of {span(budget)}; log: {log}"
 
 
-def place_of(origin: str, prefix: str, language: str) -> str:
+def place_of(origin: str, *, prefix: str, language: str) -> str:
     place = f"{origin} {prefix} {language}"
     return sha256(place.encode()).hexdigest()[:32]
 
@@ -52,17 +52,21 @@ def durations_text(lasted: Mapping[str, int]) -> str:
 
 
 def took(
-    lasted: Mapping[str, int], name: str, seconds: float
+    lasted: Mapping[str, int], *, name: str, seconds: float
 ) -> FrozenOrderedDict[str, int]:
     return FrozenOrderedDict({**lasted, name: round(seconds)})
 
 
 def lasted_after(
-    lasted: Mapping[str, int], name: str, seconds: float | None, status: Status
+    lasted: Mapping[str, int],
+    *,
+    name: str,
+    seconds: float | None,
+    status: Status,
 ) -> FrozenOrderedDict[str, int] | None:
     if seconds is None or status not in PASSING:
         return None
-    return took(lasted, name, seconds)
+    return took(lasted, name=name, seconds=seconds)
 
 
 def parents_of(table: str) -> FrozenOrderedDict[int, int]:
@@ -74,10 +78,10 @@ def parents_of(table: str) -> FrozenOrderedDict[int, int]:
     )
 
 
-def descendants(parents: Mapping[int, int], root: int) -> FrozenList[int]:
+def descendants(parents: Mapping[int, int], *, root: int) -> FrozenList[int]:
     return FrozenList(
         found
         for pid, parent in parents.items()
         if parent == root and pid != root
-        for found in (pid, *descendants(parents, pid))
+        for found in (pid, *descendants(parents, root=pid))
     )

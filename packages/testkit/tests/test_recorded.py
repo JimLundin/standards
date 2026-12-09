@@ -43,12 +43,12 @@ def test_a_word_is_named_by_the_file_after_its_option() -> None:
 def test_a_recording_pins_only_logged_outputs_and_defaults_the_rest() -> None:
     recording = recording_of(
         FrozenOrderedDict({"ruff.json": "a", "extra.log": "b"}),
-        FrozenOrderedDict({"ruff.json": 1}),
-        FrozenOrderedDict({
+        statuses=FrozenOrderedDict({"ruff.json": 1}),
+        outputs=FrozenOrderedDict({
             "ruff.json": ("RUFF", "TY"),
             "absent.json": ("OXLINT",),
         }),
-        FrozenOrderedDict({"RUFF": "0.9"}),
+        versions=FrozenOrderedDict({"RUFF": "0.9"}),
     )
 
     assert recording == Recording(

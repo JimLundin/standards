@@ -57,11 +57,11 @@ LANGUAGES: Final[FrozenOrderedDict[Language, Files]] = FrozenOrderedDict({
 
 
 def tests_of(language: Language) -> FrozenList[str]:
-    return TEST_FOLDERS + required(LANGUAGES, language).tests
+    return TEST_FOLDERS + required(LANGUAGES, key=language).tests
 
 
 def collected(path: str) -> bool:
-    return any(matches(path, glob) for glob in PYTEST_MODULES)
+    return any(matches(path, glob=glob) for glob in PYTEST_MODULES)
 
 
 def language_of(path: str) -> Language | None:
@@ -69,7 +69,7 @@ def language_of(path: str) -> Language | None:
         (
             language
             for language, files in LANGUAGES.items()
-            if any(matches(path, glob) for glob in files.files)
+            if any(matches(path, glob=glob) for glob in files.files)
         ),
         None,
     )
@@ -79,6 +79,6 @@ def side_of(path: str) -> Side | None:
     language = language_of(path)
     if language is None:
         return None
-    if any(matches(path, glob) for glob in tests_of(language)):
+    if any(matches(path, glob=glob) for glob in tests_of(language)):
         return "tests"
     return "sources"

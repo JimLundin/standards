@@ -298,7 +298,7 @@ def case(
         unit,
         FrozenOrderedDict(files),
         FrozenList(findings),
-        recorded(RECORDED, record),
+        recorded(RECORDED, name=record),
         record,
     )
 

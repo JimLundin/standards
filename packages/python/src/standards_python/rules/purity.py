@@ -182,7 +182,7 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
 
 
 def shell_paths(
-    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+    pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
     containers = FrozenList(
@@ -193,12 +193,13 @@ def shell_paths(
     return FrozenList(
         path
         for path in paths
-        if within(source(path).module, containers) and in_shell(path, cores)
+        if within(source(path).module, roots=containers)
+        and in_shell(path, cores=cores)
     )
 
 
-def in_shell(path: str, cores: Sequence[str]) -> bool:
-    return bool(cores) and not within(source(path).module, cores)
+def in_shell(path: str, *, cores: Sequence[str]) -> bool:
+    return bool(cores) and not within(source(path).module, roots=cores)
 
 
 def type_checking(test: expr) -> bool:
@@ -225,18 +226,20 @@ def typing_only(tree: Module) -> FrozenOrderedSet[tuple[int, int]]:
     )
 
 
-def pure_members(members: Sequence[str], pure: Sequence[str]) -> bool:
+def pure_members(members: Sequence[str], *, pure: Sequence[str]) -> bool:
     return bool(members) and all(
-        member in PURE_NAMES or within(member, pure) for member in members
+        member in PURE_NAMES or within(member, roots=pure) for member in members
     )
 
 
-def pure_import(name: str, members: Sequence[str], pure: Sequence[str]) -> bool:
-    return within(name, pure) or pure_members(members, pure)
+def pure_import(
+    name: str, *, members: Sequence[str], pure: Sequence[str]
+) -> bool:
+    return within(name, roots=pure) or pure_members(members, pure=pure)
 
 
 def import_findings(
-    tree: Module, origin: Source, pure: Sequence[str]
+    tree: Module, *, origin: Source, pure: Sequence[str]
 ) -> Iterator[Finding]:
     typed = typing_only(tree)
     yield from (
@@ -252,9 +255,9 @@ def import_findings(
             ),
             scope=found.module,
         )
-        for found in imported(tree, origin)
+        for found in imported(tree, origin=origin)
         if (found.statement.lineno, found.statement.col_offset) not in typed
-        and not pure_import(found.module, found.members, pure)
+        and not pure_import(found.module, members=found.members, pure=pure)
     )
 
 
@@ -367,7 +370,7 @@ def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
 
 
 def api_findings(
-    tree: Module, local_ports: OrderedSet[str]
+    tree: Module, *, local_ports: OrderedSet[str]
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
     for given in api_inputs(tree.body):
@@ -400,6 +403,7 @@ def api_findings(
 
 def check(
     trees: Mapping[str, Module],
+    *,
     cores: Sequence[str],
     trusted: Sequence[str] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
@@ -411,28 +415,29 @@ def check(
         (
             path,
             FrozenList((
-                *import_findings(tree, source(path), pure),
+                *import_findings(tree, origin=source(path), pure=pure),
                 *builtin_findings(tree),
-                *api_findings(tree, local_ports),
+                *api_findings(tree, local_ports=local_ports),
             )),
         )
         for path, tree in trees.items()
     )
 
 
-def in_core(path: str, cores: Sequence[str]) -> bool:
-    return within(source(path).module, cores)
+def in_core(path: str, *, cores: Sequence[str]) -> bool:
+    return within(source(path).module, roots=cores)
 
 
 def core_paths(
-    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+    pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
-    return FrozenList(path for path in paths if in_core(path, cores))
+    return FrozenList(path for path in paths if in_core(path, cores=cores))
 
 
 def run(
     pyproject: Pyproject | Malformed | None,
+    *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
     trusted: Sequence[str] = (),
@@ -441,6 +446,10 @@ def run(
     trees = FrozenOrderedDict(
         (path, parse(text, filename=path))
         for path, text in sources.items()
-        if in_core(path, cores)
+        if in_core(path, cores=cores)
     )
-    return completed("purity", check(trees, cores, trusted), exceptions)
+    return completed(
+        "purity",
+        found=check(trees, cores=cores, trusted=trusted),
+        exceptions=exceptions,
+    )

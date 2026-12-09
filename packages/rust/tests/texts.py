@@ -46,7 +46,7 @@ staged: Final = rust_gate.staged
 
 
 def metadata(text: str | None) -> MetadataPayload | Malformed | None:
-    return optional(decode_json, text, MetadataPayload)
+    return optional(decode_json, text=text, schema=MetadataPayload)
 
 
 def read_metadata(text: str | None) -> CargoMetadata:
@@ -60,15 +60,17 @@ def cargo_known(text: str) -> Records:
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = rust_gate.STANDARD_POLICY
     held = staged(partial(standard_wanted, asked, standard, texts))
-    return standard_run(asked, standard, texts, held)
+    return standard_run(asked, standard=standard, found=texts, held=held)
 
 
 def clippy_config(text: str) -> ClippyConfig:
-    return clippy.clippy_config(decode_toml(text, ClippyPayload))
+    return clippy.clippy_config(decode_toml(text, schema=ClippyPayload))
 
 
 def proptest_cases(text: str | None) -> int | None:
-    return rust_config.proptest_cases(decode_toml(text or "", CargoConfig))
+    return rust_config.proptest_cases(
+        decode_toml(text or "", schema=CargoConfig)
+    )
 
 
 def layers_run(text: str | None) -> Outcome:
@@ -80,7 +82,7 @@ def layered(text: str | None) -> Layers:
 
 
 def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
-    return rust_output.compiler_messages(text, cargo_known(text))
+    return rust_output.compiler_messages(text, records=cargo_known(text))
 
 
 def api_run(
@@ -91,8 +93,8 @@ def api_run(
 ) -> Outcome:
     return rust_api.run(
         documented,
-        exceptions,
-        staged(partial(rust_api.wanted, documented)),
+        exceptions=exceptions,
+        records=staged(partial(rust_api.wanted, documented)),
         completed=completed,
     )
 
@@ -101,7 +103,7 @@ def cargo_records(
     lines: Sequence[str],
 ) -> FrozenList[Artifact | CompilerMessage]:
     text = "\n".join(lines)
-    return FrozenList(cargo.cargo_records(text, cargo_known(text)))
+    return FrozenList(cargo.cargo_records(text, records=cargo_known(text)))
 
 
 def nextest_run(report: str) -> rust_test_evidence.NextestRun:
@@ -113,11 +115,11 @@ def flaky_run(
 ) -> Outcome:
     return rust_test_evidence.flaky_run(
         decode_xml(report),
-        FrozenOrderedDict(
-            (glob, decode_json(text, NextestList))
+        listings=FrozenOrderedDict(
+            (glob, decode_json(text, schema=NextestList))
             for glob, text in listings.items()
         ),
-        exceptions,
+        exceptions=exceptions,
     )
 
 
@@ -125,9 +127,9 @@ def mutants_run(
     mutants: str, outcomes: str | None, eligible: str | None
 ) -> MutantsRun:
     return MutantsRun(
-        decode_json(mutants, Sequence[Mutant]),
-        optional(decode_json, outcomes, MutationReport),
-        optional(decode_json, eligible, Sequence[Mutant]),
+        decode_json(mutants, schema=Sequence[Mutant]),
+        optional(decode_json, text=outcomes, schema=MutationReport),
+        optional(decode_json, text=eligible, schema=Sequence[Mutant]),
     )
 
 

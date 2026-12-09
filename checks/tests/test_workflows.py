@@ -44,7 +44,7 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
 
 
 def test_an_excepted_finding_is_not_reported() -> None:
-    excepting = entry(".github/workflows/ci.yml", "workflows/expression")
+    excepting = entry(".github/workflows/ci.yml", rule="workflows/expression")
     outcome = run(f"{FINDING}\n", load(excepting))
     assert outcome == Outcome(FrozenList(("All checks passed",)))
 
@@ -66,7 +66,9 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
     assert outcome.findings == (
         Finding("workflows/run", line.removeprefix(f"{ACTION}: "), ACTION),
     )
-    excepted = run("", load(entry(ACTION, "workflows/run")), {ACTION: SCRIPTED})
+    excepted = run(
+        "", load(entry(ACTION, rule="workflows/run")), {ACTION: SCRIPTED}
+    )
     assert excepted == Outcome(FrozenList(("All checks passed",)))
 
 
@@ -85,7 +87,7 @@ SHELLCHECK: Final = dumps({
 def test_a_shellcheck_exception_covers_only_its_code() -> None:
     for code, status in (("SC2086", 0), ("SC2046", 1)):
         rule = f"workflows/shellcheck/{code}"
-        excepting = entry(".github/workflows/ci.yml", rule)
+        excepting = entry(".github/workflows/ci.yml", rule=rule)
         found = run(SHELLCHECK, load(excepting))
         assert found.status == status, code
 
@@ -105,7 +107,7 @@ def test_actionlint_fields_are_validated_before_reporting() -> None:
 
 
 def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
-    excepting = entry(".github/workflows/ci.yml", "workflows/expression")
+    excepting = entry(".github/workflows/ci.yml", rule="workflows/expression")
     found = run("", load(excepting))
     assert found.status == 1
     assert "matches no finding" in next(iter(found.lines))
@@ -125,4 +127,4 @@ def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
 def test_actionlint_fails_on_a_crash_or_an_error_status_without_errors(
     status: int, errors: str, *, failed: bool
 ) -> None:
-    assert actionlint_failed(status, errors) is failed
+    assert actionlint_failed(status, errors=errors) is failed

@@ -131,10 +131,9 @@ def check(
 
 
 def test_documents_for_the_named_library_packages() -> None:
-    assert documents(read_metadata(METADATA), ("demo-core", "io", "app")) == (
-        DOC,
-        "C:/work/target/doc/io.json",
-    )
+    assert documents(
+        read_metadata(METADATA), packages=("demo-core", "io", "app")
+    ) == (DOC, "C:/work/target/doc/io.json")
 
 
 def test_data_only_api_passes() -> None:
@@ -322,7 +321,7 @@ EXCEPTED_INDEX: Final = FrozenOrderedDict({
 
 
 def test_an_api_exception_covers_matching_files_only() -> None:
-    assert check(EXCEPTED_INDEX, entry("core/src/lib.rs", "api")) == (
+    assert check(EXCEPTED_INDEX, entry("core/src/lib.rs", rule="api")) == (
         f"core/src/other.rs:2: `b` takes a function pointer{ONLY_DATA}",
         "Found 1 issues",
     )
@@ -330,7 +329,11 @@ def test_an_api_exception_covers_matching_files_only() -> None:
 
 @pytest.mark.parametrize(
     "exceptions",
-    [entry("core/src/lib.rs", "shell"), entry("core/**", "flaky"), ""],
+    [
+        entry("core/src/lib.rs", rule="shell"),
+        entry("core/**", rule="flaky"),
+        "",
+    ],
 )
 def test_other_exceptions_leave_api_findings(exceptions: str) -> None:
     assert len(check(EXCEPTED_INDEX, exceptions)) == 3
@@ -348,7 +351,9 @@ def test_untested_format() -> None:
 
 
 def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
-    entries = entry("core/**/*.rs", "api") + entry("core/src/lib.rs", "api")
+    entries = entry("core/**/*.rs", rule="api") + entry(
+        "core/src/lib.rs", rule="api"
+    )
     assert check(EXCEPTED_INDEX, entries) == ("All checks passed",)
     broad, exact, summary = check({}, entries)
     assert "exceptions.toml (core/**/*.rs, api)" in broad

@@ -55,18 +55,18 @@ def test_library_verdicts_settle_the_checks_without_libraries() -> None:
 
 def test_a_failed_flaky_listing_carries_the_run_findings() -> None:
     stale = Verdict("failed", "listing failed", findings=FrozenList((LISTED,)))
-    assert nextest_verdict((RUN,), stale, retried=True) == Verdict(
+    assert nextest_verdict((RUN,), stale=stale, retried=True) == Verdict(
         "failed", "listing failed", findings=FrozenList((RUN, LISTED))
     )
     skipped = Verdict("skipped", "no exceptions")
-    assert nextest_verdict((), skipped, retried=False) == skipped
+    assert nextest_verdict((), stale=skipped, retried=False) == skipped
 
 
 def test_a_passed_run_is_flaky_only_when_retried() -> None:
     passed = Verdict("passed", findings=FrozenList((LISTED,)))
-    assert nextest_verdict((RUN,), passed, retried=False) == Verdict(
+    assert nextest_verdict((RUN,), stale=passed, retried=False) == Verdict(
         "passed", findings=FrozenList((RUN,))
     )
-    assert nextest_verdict((RUN,), passed, retried=True) == Verdict(
+    assert nextest_verdict((RUN,), stale=passed, retried=True) == Verdict(
         "flaky", findings=FrozenList((RUN,))
     )

@@ -97,15 +97,15 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         "report_semantic": True,
     }
     sent = StringIO(dumps(payload))
-    assert launched((str(launcher), "headless"), sent, root) == 0
+    assert launched((str(launcher), "headless"), stdin=sent, cwd=root) == 0
     assert not capsysbinary.readouterr().out
     assert (project / "arguments").read_text() == "headless\n"
     received = (project / "received.json").read_text()
-    overrides = decode_json(received, Sent).source_overrides
+    overrides = decode_json(received, schema=Sent).source_overrides
     original = f"{root}/tsconfig.standards-original.json"
     assert overrides.get(original) == '{"include": ["src"]}\n'
     redirected = decode_json(
-        overrides.get(f"{root}/tsconfig.json", ""), Extending
+        overrides.get(f"{root}/tsconfig.json", ""), schema=Extending
     )
     assert redirected.extends == [original, "/standard/tsconfig.base.json"]
 
@@ -113,5 +113,5 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
 def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert launched(("headless",), StringIO(), str(tmp_path)) == 2
+    assert launched(("headless",), stdin=StringIO(), cwd=str(tmp_path)) == 2
     assert "the file of its settings" in capsys.readouterr().err

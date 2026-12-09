@@ -12,7 +12,7 @@ from standards_typescript.rules.policy import parse, suppressions
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
-    return parse(file, text).comments
+    return parse(file, text=text).comments
 
 
 @pytest.mark.parametrize(
@@ -29,7 +29,7 @@ def found(file: str, text: str) -> FrozenList[Comment]:
     ],
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(TYPESCRIPT, file) is expected
+    assert is_source(TYPESCRIPT, file=file) is expected
 
 
 @pytest.mark.parametrize(
@@ -60,7 +60,9 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
         "a.ts": 'const a = "// eslint-disable";\n// eslint-disable\n'
     })
     assert FrozenList(
-        suppressions(sources_of(STANDARD_POLICY, texts), load(None))
+        suppressions(
+            sources_of(STANDARD_POLICY, texts=texts), exceptions=load(None)
+        )
     ) == (
         Issue(
             "a.ts:2",
@@ -79,6 +81,6 @@ def test_a_typescript_type_assertion_is_no_comment() -> None:
 
 
 def test_a_tsx_file_parses_jsx_and_a_ts_file_type_assertions() -> None:
-    assert parse("a.tsx", "const a = <div>a</div>;\n").complete
-    assert parse("a.ts", "const n = <number>x;\n").complete
-    assert not parse("a.ts", "const a = <div>a</div>;\n").complete
+    assert parse("a.tsx", text="const a = <div>a</div>;\n").complete
+    assert parse("a.ts", text="const n = <number>x;\n").complete
+    assert not parse("a.ts", text="const a = <div>a</div>;\n").complete

@@ -7,7 +7,7 @@ def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
         // compiler paths
         "paths": [["a,]", "https://a/b/*x*/", "quoted\"://",], /* end */],
     }"""
-    assert decode_jsonc(source, dict[str, list[list[str]]]) == {
+    assert decode_jsonc(source, schema=dict[str, list[list[str]]]) == {
         "paths": [["a,]", "https://a/b/*x*/", 'quoted"://']]
     }
 
@@ -17,4 +17,4 @@ def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
 )
 def test_invalid_jsonc_or_wrong_value_type_fails(source: str) -> None:
     with pytest.raises(ValueError, match=r".+"):
-        _ = decode_jsonc(source, list[int])
+        _ = decode_jsonc(source, schema=list[int])

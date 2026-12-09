@@ -42,7 +42,7 @@ def sourced(
 
 
 def dependency_roots(
-    pyproject: Pyproject | Malformed | None, members: Mapping[str, str]
+    pyproject: Pyproject | Malformed | None, *, members: Mapping[str, str]
 ) -> FrozenList[str]:
     named = FrozenOrderedDict(
         (distribution(name), path) for name, path in members.items()
@@ -50,7 +50,7 @@ def dependency_roots(
     return FrozenList(
         root
         for name, entry in sourced(pyproject)
-        for root in source_root(entry, named.get(name))
+        for root in source_root(entry, member=named.get(name))
     )
 
 
@@ -58,7 +58,7 @@ def workspace_sourced(pyproject: Pyproject | Malformed | None) -> bool:
     return any(entry.workspace for _, entry in sourced(pyproject))
 
 
-def source_root(entry: UvSource, member: str | None) -> Iterator[str]:
+def source_root(entry: UvSource, *, member: str | None) -> Iterator[str]:
     if entry.path:
         yield entry.path
     elif entry.workspace and member is not None:
@@ -79,7 +79,7 @@ def workspace_names(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     )
 
 
-def use_of(dependent: Pyproject | Malformed | None, name: str) -> Use | None:
+def use_of(dependent: Pyproject | Malformed | None, *, name: str) -> Use | None:
     wanted = distribution(name)
     loaded = load_pyproject(dependent)
     if wanted in map(requirement, loaded.project.dependencies):
@@ -114,14 +114,14 @@ def folder_of(taken: Snapshot) -> str:
     return taken.prefix.rstrip("/") or "."
 
 
-def inside(folder: str, path: str) -> str | None:
+def inside(folder: str, *, path: str) -> str | None:
     if folder == ".":
         return path
     prefix = f"{folder}/"
     return path.removeprefix(prefix) if path.startswith(prefix) else None
 
 
-def python_on(path: str | None, side: Side) -> bool:
+def python_on(path: str | None, *, side: Side) -> bool:
     return (
         path is not None
         and language_of(path) == "python"
@@ -130,16 +130,16 @@ def python_on(path: str | None, side: Side) -> bool:
 
 
 def python_entries(
-    taken: Snapshot, folder: str, side: Side
+    taken: Snapshot, *, folder: str, side: Side
 ) -> FrozenList[Entry]:
     return FrozenList(
         entry
         for entry in taken.worktree
-        if python_on(inside(folder, entry.path), side)
+        if python_on(inside(folder, path=entry.path), side=side)
     )
 
 
-def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
+def manifest_folders(taken: Snapshot, *, folder: str) -> FrozenList[str]:
     found = FrozenList(
         str(PurePosixPath(entry.path).parent)
         for entry in taken.worktree
@@ -149,7 +149,7 @@ def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
 
 
 def reaches(
-    declared: Pyproject | None, dependent: str, folder: str, name: str
+    declared: Pyproject | None, *, dependent: str, folder: str, name: str
 ) -> bool:
     wanted = distribution(name)
     return wanted in workspace_names(declared) or any(
@@ -160,22 +160,23 @@ def reaches(
 
 def dependent_use(
     declared: Pyproject | Malformed | None,
+    *,
     dependent: str,
     folder: str,
     name: str,
 ) -> Use | None:
     if isinstance(declared, Malformed) or not reaches(
-        declared, dependent, folder, name
+        declared, dependent=dependent, folder=folder, name=name
     ):
         return None
-    return use_of(declared, name)
+    return use_of(declared, name=name)
 
 
 def called_side(use: Use) -> Side:
     return "sources" if use == "runtime" else "tests"
 
 
-def own_callers(taken: Snapshot, side: Side) -> FrozenList[Entry]:
+def own_callers(taken: Snapshot, *, side: Side) -> FrozenList[Entry]:
     if side != "tests":
         return FrozenList()
-    return python_entries(taken, folder_of(taken), "sources")
+    return python_entries(taken, folder=folder_of(taken), side="sources")

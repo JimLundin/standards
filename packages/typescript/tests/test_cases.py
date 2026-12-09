@@ -5,4 +5,7 @@ from tests.cases import CASES
 
 
 def test_every_rule_has_a_failing_and_a_passing_case() -> None:
-    assert uncovered(TYPESCRIPT_RULES, own(TYPESCRIPT_RULES), CASES) == ()
+    assert (
+        uncovered(TYPESCRIPT_RULES, entries=own(TYPESCRIPT_RULES), cases=CASES)
+        == ()
+    )

@@ -75,8 +75,8 @@ class Fixtures:
     def gate(self, project: Path, *checks: str, mode: str = "run") -> Gated:
         return gated(
             "typescript",
-            project,
             *checks,
+            project=project,
             mode=mode,
             environment={
                 "XDG_CACHE_HOME": str(self.root / "cache"),
@@ -162,7 +162,7 @@ def verdict_of(result: UnitResult) -> Verdict:
         if found.message not in plain
     )
     return Verdict(
-        required(OUTCOMES, result.status),
+        required(OUTCOMES, key=result.status),
         summary,
         plain + lines,
         len(result.findings),
@@ -202,7 +202,7 @@ def checked(run: Gated) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = run_git({}, str(directory), *arguments)
+    done = run_git({}, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -378,7 +378,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             cold = run.result()
             assert_workflows_only_skipped(cold)
             assert FrozenList(cold.units) == TESTED_CHECKS
-            assert_full(required(cold.units, "test"))
+            assert_full(required(cold.units, key="test"))
     assert_one_install(tmp_path)
     block_npm(tmp_path)
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
@@ -411,8 +411,8 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
     run = fixtures.run(project, "test", "mutation")
     assert run.status == 0, run.failing()
     assert FrozenList(run.units) == ("test", "mutation")
-    assert_full(required(run.units, "test"))
-    mutation = required(run.units, "mutation")
+    assert_full(required(run.units, key="test"))
+    mutation = required(run.units, key="mutation")
     assert "vitest test runner" in mutation.findings
     assert "counted mutants killed) passes" in mutation.findings
 
@@ -450,7 +450,7 @@ def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
     run = fixtures.check(STATIC_CHECKS, BREAKS)
     assert run.status == 1
     for unit, path in BROKEN.items():
-        verdict = required(run.units, unit)
+        verdict = required(run.units, key=unit)
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert path in verdict.findings, (unit, verdict)
 
@@ -481,7 +481,7 @@ def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
         },
     )
     assert run.status == 1
-    unused_tests = required(run.units, "unused-tests")
+    unused_tests = required(run.units, key="unused-tests")
     assert unused_tests.outcome == "FAIL"
     assert HELPER in unused_tests.findings
     assert "test" not in run.units
@@ -499,14 +499,14 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
                 "export const empty = (text: string) => text.length === 0;\n"
             ),
             unmutated: "export type Name = string;\n",
-            "exceptions.toml": entry(unmutated, "mutation"),
+            "exceptions.toml": entry(unmutated, rule="mutation"),
         },
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "mutation")
     assert run.status == 1
-    mutation = required(run.units, "mutation")
+    mutation = required(run.units, key="mutation")
     assert mutation.outcome == "FAIL", mutation.findings
     assert f"{uncovered}: kill score 0% (0 of" in mutation.findings
     assert (
@@ -536,6 +536,6 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
     for run in (untracked, committed):
         assert run.status == 1
         for unit in ("format", "lint"):
-            verdict = required(run.units, unit)
+            verdict = required(run.units, key=unit)
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings

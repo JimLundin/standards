@@ -27,7 +27,9 @@ def found(
     texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
-        suppressions(sources_of(STANDARD_POLICY, texts), exceptions)
+        suppressions(
+            sources_of(STANDARD_POLICY, texts=texts), exceptions=exceptions
+        )
     )
     assert_each_names_the_fix(issues)
     return issues
@@ -36,7 +38,7 @@ def found(
 def markers(text: str) -> FrozenList[tuple[int, str]]:
     return FrozenList(
         (comment.line, comment.text)
-        for comment in parse("a.ts", text).comments
+        for comment in parse("a.ts", text=text).comments
         if is_suppression(comment)
     )
 

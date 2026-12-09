@@ -16,7 +16,7 @@ def reached(code: str) -> FrozenList[tuple[int, str]]:
     sources = FrozenOrderedDict({OWN: "", CHECKED: dedent(code)})
     return FrozenList(
         (finding.line, finding.message)
-        for path, finding in module_reaches(sources, STANDARD_MODULES)
+        for path, finding in module_reaches(sources, standard=STANDARD_MODULES)
         if path == CHECKED
     )
 

@@ -24,6 +24,7 @@ def finding(match: ast_grep.Match) -> Finding:
 
 def run(
     report: str,
+    *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
     records: Records,
@@ -33,19 +34,23 @@ def run(
     found = FrozenList((
         *(
             (match.path, finding(match))
-            for match in ast_grep.at_threshold(ast_grep.parsed(report, records))
+            for match in ast_grep.at_threshold(
+                ast_grep.parsed(report, records=records)
+            )
         ),
-        *module_reaches(sources, standard),
+        *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(
         ExceptionFinding(path, judged.key()) for path, judged in found
     )
     return concluded(
         RULES,
-        FrozenList(
+        found=FrozenList(
             (path, judged)
             for path, judged in found
-            if not excepted(path, judged, exceptions)
+            if not excepted(path, finding=judged, exceptions=exceptions)
         ),
-        stale_found(RULES, files, exceptions, evidence),
+        stale=stale_found(
+            RULES, paths=files, exceptions=exceptions, found=evidence
+        ),
     )

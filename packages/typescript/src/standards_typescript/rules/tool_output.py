@@ -126,7 +126,7 @@ def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
     )
 
 
-def oxlint(report: OxlintReport | Malformed, status: int) -> Outcome:
+def oxlint(report: OxlintReport | Malformed, *, status: int) -> Outcome:
     diagnostics = valid(report).get("diagnostics")
     return Outcome(
         FrozenList(oxlint_line(item) for item in diagnostics),
@@ -148,7 +148,7 @@ def named(symbol: KnipSymbol) -> str:
 
 
 def symbol_groups(
-    kind: str, items: str | KnipIssues
+    kind: str, *, items: str | KnipIssues
 ) -> FrozenList[FrozenList[KnipSymbol]]:
     if isinstance(items, str) or kind == "owners":
         return FrozenList()
@@ -165,7 +165,7 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
             next(iter(group)).get("line"),
         )
         for kind, items in row.items()
-        for group in symbol_groups(kind, items)
+        for group in symbol_groups(kind, items=items)
     )
 
 

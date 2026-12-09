@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from itertools import starmap
 from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
@@ -55,7 +54,7 @@ RULE_KEY: Final = regex(
 )
 
 
-def qualified_key(code: str, qualifier: str) -> str:
+def qualified_key(code: str, *, qualifier: str) -> str:
     return f"{code}:{qualifier}" if qualifier else code
 
 
@@ -66,7 +65,7 @@ class StructureKey:
     qualifier: str = ""
 
     def written(self) -> str:
-        return qualified_key(self.code, self.qualifier)
+        return qualified_key(self.code, qualifier=self.qualifier)
 
     def display(self) -> str:
         return self.code
@@ -106,37 +105,37 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
     return None
 
 
-def python_finding_key(code: str, scope: str) -> ExceptionKey:
+def python_finding_key(code: str, *, scope: str) -> ExceptionKey:
     match code:
         case _ if code == RULES:
             return RuleKey(scope)
         case _ if code in STRUCTURE_CODES:
             return StructureKey(code, scope)
         case _:
-            return qualified_key(code, scope)
+            return qualified_key(code, qualifier=scope)
 
 
-def python_key_covers(key: PythonExceptionKey, found: ExceptionKey) -> bool:
+def python_key_covers(key: PythonExceptionKey, *, found: ExceptionKey) -> bool:
     other = read_python_key(found) if isinstance(found, str) else found
     if isinstance(key, StructureKey) and isinstance(other, StructureKey):
         return key.covers(other)
     return key == other
 
 
-def purity_covers(excepted: str, found: str) -> bool:
+def purity_covers(excepted: str, *, found: str) -> bool:
     code, _, qualifier = excepted.partition(":")
     found_code, _, found_qualifier = found.partition(":")
     return code == found_code and (
-        not qualifier or within(found_qualifier, (qualifier,))
+        not qualifier or within(found_qualifier, roots=(qualifier,))
     )
 
 
-def rule_covers(excepted: str, found: ExceptionKey) -> bool:
+def rule_covers(excepted: str, *, found: ExceptionKey) -> bool:
     key = read_python_key(excepted)
     if key is not None:
-        return python_key_covers(key, found)
+        return python_key_covers(key, found=found)
     if isinstance(found, str) and PURITY.fullmatch(excepted):
-        return purity_covers(excepted, found)
+        return purity_covers(excepted, found=found)
     return excepted == found
 
 
@@ -148,8 +147,10 @@ class ExceptionEntry:
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
 
-    def covers(self, rule: ExceptionKey, path: str) -> bool:
-        return rule_covers(self.rule, rule) and matches(path, self.path)
+    def covers(self, rule: ExceptionKey, *, path: str) -> bool:
+        return rule_covers(self.rule, found=rule) and matches(
+            path, glob=self.path
+        )
 
 
 @final
@@ -167,19 +168,19 @@ class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
 
-    def covers(self, rule: ExceptionKey, path: str) -> bool:
-        return any(entry.covers(rule, path) for entry in self.entries)
+    def covers(self, rule: ExceptionKey, *, path: str) -> bool:
+        return any(entry.covers(rule, path=path) for entry in self.entries)
 
     def paths(self, rule: str) -> FrozenList[str]:
         return FrozenList(
             entry.path
             for entry in self.entries
-            if rule_covers(entry.rule, rule)
+            if rule_covers(entry.rule, found=rule)
         )
 
 
 def parse_names(
-    where: str, rule: str, names: Sequence[str] | None
+    where: str, *, rule: str, names: Sequence[str] | None
 ) -> FrozenList[str] | Issue:
     if rule != UNUSED:
         return Issue(
@@ -207,7 +208,7 @@ def trimmed_field(value: str | None) -> str:
 
 
 def parse_entry(
-    index: int, entry: ExceptionFields | None
+    index: int, *, entry: ExceptionFields | None
 ) -> ExceptionEntry | Issue:
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
@@ -235,7 +236,7 @@ def parse_entry(
         )
     if NAMES not in fields:
         return ExceptionEntry(path, rule, reason)
-    names = parse_names(where, rule, fields.get("names"))
+    names = parse_names(where, rule=rule, names=fields.get("names"))
     if isinstance(names, Issue):
         return names
     return ExceptionEntry(path, rule, reason, names)
@@ -266,7 +267,8 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         return Exceptions(FrozenList(), FrozenList((problem,)))
     data = document if document is not None else ExceptionDocument()
     results = FrozenList(
-        starmap(parse_entry, enumerate(data.get("exception", ())))
+        parse_entry(index, entry=entry)
+        for index, entry in enumerate(data.get("exception", ()))
     )
     entries = FrozenList(
         result for result in results if not isinstance(result, Issue)
@@ -305,7 +307,7 @@ def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
 
 
 def mixed_unused(
-    entries: Sequence[ExceptionEntry], paths: Sequence[str]
+    entries: Sequence[ExceptionEntry], *, paths: Sequence[str]
 ) -> bool:
     python = FrozenList(
         (path, side_of(path)) for path in paths if language_of(path) == "python"
@@ -313,7 +315,7 @@ def mixed_unused(
     return any(
         len(
             FrozenOrderedSet(
-                side for path, side in python if matches(path, entry.path)
+                side for path, side in python if matches(path, glob=entry.path)
             )
         )
         == len(SIDES)
@@ -322,15 +324,15 @@ def mixed_unused(
     )
 
 
-def rule_file(rules: str, key: RuleKey) -> str:
+def rule_file(rules: str, *, key: RuleKey) -> str:
     return f"{rules}/{key.rule_id}.yml"
 
 
 def rule_files(
-    rules: str, banned: Sequence[str]
+    rules: str, *, banned: Sequence[str]
 ) -> FrozenOrderedDict[RuleKey, str]:
     return FrozenOrderedDict(
-        (RuleKey(rule), rule_file(rules, RuleKey(rule))) for rule in banned
+        (RuleKey(rule), rule_file(rules, key=RuleKey(rule))) for rule in banned
     )
 
 
@@ -344,7 +346,7 @@ RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(
 
 
 def rule_wanted(
-    files: Mapping[RuleKey, str], texts: Mapping[str, str]
+    files: Mapping[RuleKey, str], *, texts: Mapping[str, str]
 ) -> FrozenList[Wanted]:
     return FrozenList(
         Wanted(RULE_DEFINITION, source)
@@ -353,7 +355,9 @@ def rule_wanted(
     )
 
 
-def defines_rule(definition: RuleDefinition | Malformed, key: RuleKey) -> bool:
+def defines_rule(
+    definition: RuleDefinition | Malformed, *, key: RuleKey
+) -> bool:
     return (
         not isinstance(definition, Malformed)
         and definition.get("id") == key.rule_id
@@ -361,11 +365,13 @@ def defines_rule(definition: RuleDefinition | Malformed, key: RuleKey) -> bool:
 
 
 def rule_definitions(
-    files: Mapping[RuleKey, str], texts: Mapping[str, str], records: Records
+    files: Mapping[RuleKey, str], *, texts: Mapping[str, str], records: Records
 ) -> FrozenOrderedSet[RuleKey]:
     return FrozenOrderedSet(
         key
         for key, path in files.items()
         if (source := texts.get(path)) is not None
-        and defines_rule(decoded(records, RULE_DEFINITION, source), key)
+        and defines_rule(
+            decoded(records, schema=RULE_DEFINITION, source=source), key=key
+        )
     )

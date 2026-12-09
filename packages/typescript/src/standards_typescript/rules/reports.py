@@ -93,11 +93,11 @@ def first_line(text: str) -> str:
     return first
 
 
-def relative(root: str, path: str) -> str:
+def relative(root: str, *, path: str) -> str:
     return normalized(path).removeprefix(f"{normalized(root)}/")
 
 
-def failed_test(path: str, case: VitestCase) -> Finding:
+def failed_test(path: str, *, case: VitestCase) -> Finding:
     failure = first_line(next(iter(case.failure_messages), ""))
     return Finding(
         "vitest",
@@ -107,10 +107,10 @@ def failed_test(path: str, case: VitestCase) -> Finding:
     )
 
 
-def test_file(root: str, file: VitestFile) -> FrozenList[Finding]:
-    path = relative(root, file.name)
+def test_file(root: str, *, file: VitestFile) -> FrozenList[Finding]:
+    path = relative(root, path=file.name)
     cases = FrozenList(
-        failed_test(path, case)
+        failed_test(path, case=case)
         for case in file.assertion_results
         if case.status == "failed"
     )
@@ -120,20 +120,22 @@ def test_file(root: str, file: VitestFile) -> FrozenList[Finding]:
     return FrozenList((Finding("vitest", message, path),))
 
 
-def vitest(report: VitestReport | Malformed, root: str) -> FrozenList[Finding]:
+def vitest(
+    report: VitestReport | Malformed, *, root: str
+) -> FrozenList[Finding]:
     checked = valid(report)
     return FrozenList(
         finding
         for file in checked.test_results
-        for finding in test_file(root, file)
+        for finding in test_file(root, file=file)
     )
 
 
-def survivor(path: str, mutant: StrykerMutant) -> Finding:
+def survivor(path: str, *, mutant: StrykerMutant) -> Finding:
     replacement = first_line(mutant.replacement)
     return Finding(
         f"stryker/{mutant.status}",
-        f"{mutant.mutator_name} mutant {required(UNSCORED, mutant.status)}"
+        f"{mutant.mutator_name} mutant {required(UNSCORED, key=mutant.status)}"
         + (f": {replacement}" if replacement else ""),
         path,
         mutant.location.start.line,
@@ -141,11 +143,11 @@ def survivor(path: str, mutant: StrykerMutant) -> Finding:
 
 
 def stryker(
-    report: StrykerReport | Malformed, root: str
+    report: StrykerReport | Malformed, *, root: str
 ) -> FrozenList[Finding]:
     checked = valid(report)
     return FrozenList(
-        survivor(relative(root, path), mutant)
+        survivor(relative(root, path=path), mutant=mutant)
         for path, file in checked.files.items()
         for mutant in file.mutants
         if mutant.status in UNSCORED
@@ -153,11 +155,11 @@ def stryker(
 
 
 def stryker_scores(
-    report: StrykerReport | Malformed, root: str
+    report: StrykerReport | Malformed, *, root: str
 ) -> FrozenOrderedDict[str, Tally]:
     return FrozenOrderedDict(
         (
-            relative(root, path),
+            relative(root, path=path),
             stryker_tally(FrozenList(mutant.status for mutant in file.mutants)),
         )
         for path, file in valid(report).files.items()
@@ -165,6 +167,6 @@ def stryker_scores(
 
 
 def vitest_report(
-    report: VitestReport | Malformed | None, root: str
+    report: VitestReport | Malformed | None, *, root: str
 ) -> FrozenList[Finding]:
-    return vitest(report, root) if report is not None else FrozenList()
+    return vitest(report, root=root) if report is not None else FrozenList()

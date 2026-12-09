@@ -38,34 +38,34 @@ def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
     )
     pins = FrozenOrderedDict({"NEXTEST": "0.9.152", **PINS.versions})
     tools = FrozenList((NODE, nextest))
-    assert install_fix("cargo-nextest", tools, pins) == (
+    assert install_fix("cargo-nextest", tools=tools, pins=pins) == (
         "run cargo install --locked cargo-nextest@0.9.152"
     )
-    assert install_fix("node", tools, pins) == (
+    assert install_fix("node", tools=tools, pins=pins) == (
         "run nvm install 26.13.1, or another way to put Node 26.13.1 on PATH"
     )
 
 
 def test_a_tool_without_a_pin_or_a_declaration_is_installed_by_name() -> None:
-    assert install_fix("cargo", FrozenList((NODE,)), PINS.versions) == (
-        "install cargo"
-    )
-    assert install_fix("node", FrozenList((NODE,)), FrozenOrderedDict()) == (
-        "install node"
-    )
+    assert install_fix(
+        "cargo", tools=FrozenList((NODE,)), pins=PINS.versions
+    ) == ("install cargo")
+    assert install_fix(
+        "node", tools=FrozenList((NODE,)), pins=FrozenOrderedDict()
+    ) == ("install node")
 
 
 PROJECT: Final = STANDARDS.as_posix()
 
 
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), project)
+    declared = package_of(language).tools(STANDARDS.as_posix(), project=project)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     versions = read_pins(STANDARDS).versions
-    declared = rust.tools("home", "home")
+    declared = rust.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
@@ -86,7 +86,7 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
 def test_a_project_with_its_own_toolchain_needs_no_rust_pin(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path, {"rust-toolchain.toml": ""})
+    write(tmp_path, files={"rust-toolchain.toml": ""})
     assert "RUST" not in pins_checked("rust", tmp_path.as_posix())
 
 
@@ -97,7 +97,9 @@ RUSTUP: Final = (
 
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
-    assert FrozenList(tool.install for tool in rust.tools("/s", "/p")) == (
+    assert FrozenList(
+        tool.install for tool in rust.tools("/s", project="/p")
+    ) == (
         RUSTUP,
         "cargo install --locked cargo-nextest@{}",
         "cargo install --locked sccache@{}",
@@ -108,7 +110,9 @@ def test_the_gate_names_the_command_that_installs_each_tool() -> None:
 
 
 def test_the_gate_probes_each_tool_for_its_version() -> None:
-    assert FrozenList(tool.version for tool in rust.tools("/s", "/p")) == (
+    assert FrozenList(
+        tool.version for tool in rust.tools("/s", project="/p")
+    ) == (
         ("rustup", "which", "--toolchain", "{}", "rust-analyzer"),
         ("cargo", "nextest", "--version"),
         ("sccache", "--version"),

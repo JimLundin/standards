@@ -28,7 +28,7 @@ fn packet() {
 }
 """
     )
-    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    issues = FrozenList(type_issues({"src/lib.rs": source}, bans=BANS))
     assert FrozenList(issue.path for issue in issues) == (
         "src/lib.rs:1",
         "src/lib.rs:4",
@@ -46,7 +46,7 @@ def test_required_external_value_has_a_file_scoped_exception() -> None:
         {
             "vendor.rs": source,
             "internal.rs": source,
-            "exceptions.toml": entry("vendor.rs", "record-format"),
+            "exceptions.toml": entry("vendor.rs", rule="record-format"),
             "/std/packages/rust/config/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
         },
     )
@@ -70,7 +70,7 @@ fn f() {
 }
 """
     )
-    issues = FrozenList(type_issues({"src/lib.rs": source}, bans))
+    issues = FrozenList(type_issues({"src/lib.rs": source}, bans=bans))
     assert FrozenList(
         (issue.path, issue.message) for issue in issues
     ) == FrozenList(
@@ -88,13 +88,13 @@ fn f() {
 
 def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
     source = rust_source("use serde_json::{Value::Null};\n")
-    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    issues = FrozenList(type_issues({"src/lib.rs": source}, bans=BANS))
     assert FrozenList(issue.path for issue in issues) == ("src/lib.rs:1",)
 
 
 def test_only_rust_files_are_checked() -> None:
     source = rust_source("use serde_json::Value;\n")
-    assert not FrozenList(type_issues({"src/lib.txt": source}, BANS))
+    assert not FrozenList(type_issues({"src/lib.txt": source}, bans=BANS))
 
 
 def test_an_assert_over_an_inequality_fails_naming_assert_ne() -> None:

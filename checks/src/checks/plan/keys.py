@@ -76,7 +76,7 @@ def claimed(context: Context) -> FrozenOrderedSet[str]:
     )
 
 
-def listed(facts: Facts, snapshot: Snapshot) -> Listed:
+def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
     files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
@@ -84,26 +84,28 @@ def listed(facts: Facts, snapshot: Snapshot) -> Listed:
         FrozenList(file for file in files if file.path not in facts.claimed),
         filed(snapshot.worktree),
         FrozenList(entry.path for entry in named(entries)),
-        mixed_unused(entries, FrozenList(file.path for file in files)),
+        mixed_unused(entries, paths=FrozenList(file.path for file in files)),
     )
 
 
-def tool_of(context: Context, unit: Unit) -> str | None:
+def tool_of(context: Context, *, unit: Unit) -> str | None:
     if unit.version is not None:
         return unit.version(context)
-    return ",".join(required(context.pins, pin) for pin in unit.tools)
+    return ",".join(required(context.pins, key=pin) for pin in unit.tools)
 
 
-def side_of(unit: Unit, found: Listed) -> Side | None:
+def side_of(unit: Unit, *, found: Listed) -> Side | None:
     return None if unit.check == UNUSED and found.paired_unused else unit.side
 
 
-def inputs_of(context: Context, unit: Unit, found: Listed) -> str | None:
+def inputs_of(context: Context, *, unit: Unit, found: Listed) -> str | None:
     if unit.inputs is not None:
         return unit.inputs(context)
     if unit.paths:
-        return units.read_by_globs(found.files, unit.paths)
-    return units.project_inputs(found.read, side_of(unit, found), found.shared)
+        return units.read_by_globs(found.files, globs=unit.paths)
+    return units.project_inputs(
+        found.read, side=side_of(unit, found=found), shared=found.shared
+    )
 
 
 def modules_of(found: object) -> Iterator[str]:
@@ -117,7 +119,7 @@ def modules_of(found: object) -> Iterator[str]:
             yield from modules_of(argument)
 
 
-def code_modules(facts: Facts, unit: Unit) -> Iterator[str]:
+def code_modules(facts: Facts, *, unit: Unit) -> Iterator[str]:
     if isinstance(unit.run, Command):
         yield from facts.gate
     for found in callables(unit):
@@ -140,7 +142,7 @@ def callables(unit: Unit) -> Iterator[object]:
 
 
 def keying(
-    facts: Facts, tools: Mapping[str, str], code: str, standards: str = ""
+    facts: Facts, *, tools: Mapping[str, str], code: str, standards: str = ""
 ) -> units.Context:
     return units.Context(
         facts.language,
@@ -152,30 +154,32 @@ def keying(
     )
 
 
-def standards_of(facts: Facts, unit: Unit) -> str:
+def standards_of(facts: Facts, *, unit: Unit) -> str:
     if not unit.config:
         return facts.standards
     return units.digest((
         facts.standards,
-        units.read_by_globs(facts.config, unit.config),
+        units.read_by_globs(facts.config, globs=unit.config),
     ))
 
 
-def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
+def tool_keying(facts: Facts, *, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
-        FrozenOrderedDict({unit.check: tool} if tool else {}),
-        units.code_inputs(
+        tools=FrozenOrderedDict({unit.check: tool} if tool else {}),
+        code=units.code_inputs(
             facts.code,
-            FrozenList(code_modules(facts, unit)),
-            facts.code.runner if unit.scope == "modules" else facts.code.always,
+            names=FrozenList(code_modules(facts, unit=unit)),
+            always=facts.code.runner
+            if unit.scope == "modules"
+            else facts.code.always,
         ),
-        standards_of(facts, unit),
+        standards=standards_of(facts, unit=unit),
     )
 
 
 def source_keys(
-    facts: Facts, context: Context, unit: Unit, tool: str
+    facts: Facts, *, context: Context, unit: Unit, tool: str
 ) -> FrozenList[Keyed]:
     if unit.sources is None:
         return FrozenList()
@@ -187,45 +191,52 @@ def source_keys(
         (
             (unit.check, scope),
             units.key(
-                tool_keying(facts, unit, tool),
-                unit.check,
-                scope,
-                units.digest((unit.sources.host, inputs)),
+                tool_keying(facts, unit=unit, tool=tool),
+                check=unit.check,
+                scope=scope,
+                inputs=units.digest((unit.sources.host, inputs)),
             ),
         ),
     ))
 
 
-def package_keys(facts: Facts, unit: Unit, tool: str) -> FrozenList[Keyed]:
+def package_keys(facts: Facts, *, unit: Unit, tool: str) -> FrozenList[Keyed]:
     return FrozenList(
         (
             (unit.check, name),
-            units.key(tool_keying(facts, unit, tool), unit.check, name, inputs),
+            units.key(
+                tool_keying(facts, unit=unit, tool=tool),
+                check=unit.check,
+                scope=name,
+                inputs=inputs,
+            ),
         )
         for name, inputs in facts.packages.items()
         if not unit.packages or name in unit.packages
     )
 
 
-def reached_of(context: Context, unit: Unit) -> Mapping[str, FrozenList[str]]:
+def reached_of(
+    context: Context, *, unit: Unit
+) -> Mapping[str, FrozenList[str]]:
     found = unit.reached(context) if unit.reached is not None else None
     return found if found is not None else FrozenOrderedDict()
 
 
 def module_keys(
-    facts: Facts, context: Context, unit: Unit, tool: str, found: Listed
+    facts: Facts, *, context: Context, unit: Unit, tool: str, found: Listed
 ) -> FrozenList[Keyed]:
     inputs = units.module_inputs(
-        found.read, unit.packages, reached_of(context, unit)
+        found.read, names=unit.packages, reached=reached_of(context, unit=unit)
     )
     return FrozenList(
         (
             (unit.check, name),
             units.key(
-                tool_keying(facts, unit, tool),
-                unit.check,
-                name,
-                required(inputs, name),
+                tool_keying(facts, unit=unit, tool=tool),
+                check=unit.check,
+                scope=name,
+                inputs=required(inputs, key=name),
             ),
         )
         for name in unit.packages
@@ -233,17 +244,17 @@ def module_keys(
 
 
 def file_keys(
-    facts: Facts, context: Context, unit: Unit, tool: str, found: Listed
+    facts: Facts, *, context: Context, unit: Unit, tool: str, found: Listed
 ) -> FrozenList[Keyed]:
-    reached = reached_of(context, unit)
+    reached = reached_of(context, unit=unit)
     return FrozenList(
         (
             (unit.check, name),
             units.key(
-                tool_keying(facts, unit, tool),
-                unit.check,
-                name,
-                units.fingerprint(
+                tool_keying(facts, unit=unit, tool=tool),
+                check=unit.check,
+                scope=name,
+                inputs=units.fingerprint(
                     FrozenList(
                         file
                         for file in found.files
@@ -258,39 +269,48 @@ def file_keys(
 
 
 def project_keys(
-    facts: Facts, context: Context, unit: Unit, found: Listed, tool: str
+    facts: Facts, *, context: Context, unit: Unit, found: Listed, tool: str
 ) -> FrozenList[Keyed] | None:
-    inputs = inputs_of(context, unit, found)
+    inputs = inputs_of(context, unit=unit, found=found)
     if inputs is None:
         return None
     whole = units.key(
-        tool_keying(facts, unit, tool), unit.check, units.PROJECT, inputs
+        tool_keying(facts, unit=unit, tool=tool),
+        check=unit.check,
+        scope=units.PROJECT,
+        inputs=inputs,
     )
     return FrozenList((
         ((unit.check, units.PROJECT), whole),
-        *source_keys(facts, context, unit, tool),
+        *source_keys(facts, context=context, unit=unit, tool=tool),
     ))
 
 
 def keys_of(
-    facts: Facts, context: Context, unit: Unit, found: Listed
+    facts: Facts, *, context: Context, unit: Unit, found: Listed
 ) -> FrozenList[Keyed] | None:
-    tool = tool_of(context, unit)
+    tool = tool_of(context, unit=unit)
     if tool is None:
         return None
     match unit.scope:
         case "packages":
-            return package_keys(facts, unit, tool)
+            return package_keys(facts, unit=unit, tool=tool)
         case "modules":
-            return module_keys(facts, context, unit, tool, found)
+            return module_keys(
+                facts, context=context, unit=unit, tool=tool, found=found
+            )
         case "files":
-            return file_keys(facts, context, unit, tool, found)
+            return file_keys(
+                facts, context=context, unit=unit, tool=tool, found=found
+            )
         case _:
-            return project_keys(facts, context, unit, found, tool)
+            return project_keys(
+                facts, context=context, unit=unit, found=found, tool=tool
+            )
 
 
 def suite_keys(
-    facts: Facts, context: Context, suites: Suites, found: Listed
+    facts: Facts, *, context: Context, suites: Suites, found: Listed
 ) -> FrozenList[Keyed]:
     return FrozenList(
         (
@@ -298,22 +318,24 @@ def suite_keys(
             units.key(
                 keying(
                     facts,
-                    FrozenOrderedDict(),
-                    units.code_inputs(facts.code, (), facts.code.always),
+                    tools=FrozenOrderedDict(),
+                    code=units.code_inputs(
+                        facts.code, names=(), always=facts.code.always
+                    ),
                 ),
-                f"{SUITE} {line(suite)}",
-                suite.name,
-                units.digest((
+                check=f"{SUITE} {line(suite)}",
+                scope=suite.name,
+                inputs=units.digest((
                     units.suite_inputs(
                         suite,
-                        found.files,
-                        facts.packages,
-                        FrozenList(
-                            f"{tool}={required(context.pins, tool)}"
+                        files=found.files,
+                        packages=facts.packages,
+                        tools=FrozenList(
+                            f"{tool}={required(context.pins, key=tool)}"
                             for tool in suite.tools
                         ),
                     ),
-                    units.read_by_globs(found.repository, suite.reads),
+                    units.read_by_globs(found.repository, globs=suite.reads),
                 )),
             ),
         )
@@ -329,13 +351,13 @@ def unkeyed(unit: Unit) -> str:
 
 
 def keys(
-    facts: Facts, context: Context, declared: Sequence[Unit], suites: Suites
+    facts: Facts, *, context: Context, declared: Sequence[Unit], suites: Suites
 ) -> Keys:
     if context.snapshot is None:
         return Keys()
-    found = listed(facts, context.snapshot)
+    found = listed(facts, snapshot=context.snapshot)
     taken = FrozenList(
-        (unit, keys_of(facts, context, unit, found))
+        (unit, keys_of(facts, context=context, unit=unit, found=found))
         for unit in declared
         if not isinstance(unit.run, Verdict)
     )
@@ -346,6 +368,6 @@ def keys(
     return Keys(
         FrozenOrderedDict((
             *(pair for _, keyed in taken for pair in keyed or ()),
-            *suite_keys(facts, context, suites, found),
+            *suite_keys(facts, context=context, suites=suites, found=found),
         ))
     )

@@ -24,7 +24,7 @@ from standards_python.rules.pyproject import load_pyproject
 
 
 def workspace_members(context: Context) -> FrozenOrderedDict[str, str]:
-    found = invoked(context, ("uv", "workspace", "list", "--paths"))
+    found = invoked(context, argv=("uv", "workspace", "list", "--paths"))
     listed = found.stdout.decode().splitlines() if found.status == 0 else ()
     return FrozenOrderedDict(
         (load_pyproject(pyproject_at(path)).project.name, path)
@@ -42,7 +42,7 @@ def dependencies(context: Context) -> FrozenList[Path]:
         else FrozenOrderedDict[str, str]()
     )
     return FrozenList(
-        Path(root, found) for found in dependency_roots(own, members)
+        Path(root, found) for found in dependency_roots(own, members=members)
     )
 
 
@@ -82,11 +82,11 @@ def purity_inputs(context: Context) -> str | None:
     ))
 
 
-def pure(context: Context, files: Sequence[str]) -> Outcome:
+def pure(context: Context, *, files: Sequence[str]) -> Outcome:
     root = context.project
     return purity.run(
         pyproject_at(root),
-        texts(root, files),
-        exceptions_at(root),
-        trusted_cores(context),
+        sources=texts(root, paths=files),
+        exceptions=exceptions_at(root),
+        trusted=trusted_cores(context),
     )

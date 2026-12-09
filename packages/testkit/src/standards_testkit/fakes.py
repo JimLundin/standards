@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final, NamedTuple, final
+from typing import Final, NamedTuple, Unpack, final
 lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
@@ -9,10 +9,10 @@ from checks.plan.selection import Selection
 from checks.plan.units import digest
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Snapshot
+lazy from checks.plan.declaration import Environment
 lazy from checks.plan.results import RunResult, UnitResult
 
 PINS: Final = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
-
 
 ABSENT: Final = "no-such-program-of-checks"
 
@@ -52,16 +52,16 @@ class Told:
         )
 
 
-def installed(program: str, _: object) -> str | None:
+def installed(program: str, **_: Unpack[Environment]) -> str | None:
     return None if program == ABSENT else program
 
 
-def unit(check: str, command: Command = PASS) -> Unit:
+def unit(check: str, *, command: Command = PASS) -> Unit:
     return Unit(check, "project", command)
 
 
 def digests(
-    snapshot: Snapshot | None, folders: Sequence[str]
+    snapshot: Snapshot | None, *, folders: Sequence[str]
 ) -> FrozenOrderedDict[str, str]:
     files = project(snapshot) if snapshot else ()
     return FrozenOrderedDict(

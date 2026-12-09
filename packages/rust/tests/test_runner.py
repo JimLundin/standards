@@ -30,13 +30,13 @@ NEXTEST: Final = (
 )
 
 
-def nextest(_: Context, selected: Sequence[str]) -> Verdict:
+def nextest(_: Context, *, selected: Sequence[str]) -> Verdict:
     credited = passed(
         "test",
-        "1",
-        Evidence(tests=decode_xml(NEXTEST)),
-        selected,
-        read_metadata(METADATA),
+        status="1",
+        evidence=Evidence(tests=decode_xml(NEXTEST)),
+        selected=selected,
+        metadata=read_metadata(METADATA),
     )
     finding = Finding("test", "client::wire tests::encodes failed")
     return Verdict(
@@ -53,9 +53,9 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     work: Path,
 ) -> None:
     gate = FakeGate(
-        FrozenList((batch("test", nextest),)), "rust", FrozenList(SELECTED)
+        FrozenList((batch("test", step=nextest),)), "rust", FrozenList(SELECTED)
     )
-    found = gated(work, gate)
+    found = gated(work, gate=gate)
     assert found.statuses() == (
         ("test", "proto", "passed"),
         ("test", "client", "failed"),
@@ -74,5 +74,5 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
         app.key: "rust test app",
     }
     assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate, Selection("verify"))
+    again = gated(work, gate=gate, selection=Selection("verify"))
     assert again.missing() == ("test in client", "test in home")

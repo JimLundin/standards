@@ -32,11 +32,14 @@ def facts(
 
 
 def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
+    files: Mapping[str, str], *, declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
     pins = pins_of(given.pins)
     loaded = load_suites(
-        given.suites, given.language, FrozenList(), FrozenList(pins)
+        given.suites,
+        language=given.language,
+        packages=FrozenList(),
+        pinned=FrozenList(pins),
     )
     facts = Facts(
         given.language,
@@ -49,16 +52,26 @@ def labelled(
     context = declaration.Context(
         ROOT, "/standards", pins, snapshot(files), "/logs"
     )
-    return keyed.labelled(keys(facts, context, declared, loaded))
+    return keyed.labelled(
+        keys(facts, context=context, declared=declared, suites=loaded)
+    )
 
 
 def config_keys(
-    package: Package, given: declaration.Context, standards: Mapping[str, str]
+    package: Package,
+    *,
+    given: declaration.Context,
+    standards: Mapping[str, str],
 ) -> FrozenOrderedDict[str, str]:
-    found, config = config_split(keyed.files(standards), package.config)
+    found, config = config_split(keyed.files(standards), globs=package.config)
     owned = replace(
         facts(), language=package.language, standards=found, config=config
     )
     return keyed.labelled(
-        keys(owned, given, package.units(given), keyed.NO_SUITES)
+        keys(
+            owned,
+            context=given,
+            declared=package.units(given),
+            suites=keyed.NO_SUITES,
+        )
     )

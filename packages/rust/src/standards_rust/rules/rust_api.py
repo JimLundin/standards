@@ -62,7 +62,7 @@ class Finding:
         return Reported(self.rule or check, self.message, self.path, self.line)
 
 
-def problems(item: Item, crate: Crate) -> Iterator[str]:
+def problems(item: Item, *, crate: Crate) -> Iterator[str]:
     if item.async_function:
         yield "is async"
     for effect in item.effects:
@@ -88,14 +88,14 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
         yield Finding("rustdoc.py", 0, message)
         return
     for item in crate.items:
-        for message in dict.fromkeys(problems(item, crate)):
+        for message in dict.fromkeys(problems(item, crate=crate)):
             yield Finding(
                 item.path, item.line, f"`{item.name}` {message}{ONLY_DATA}", API
             )
 
 
 def documents(
-    metadata: CargoMetadata, packages: Sequence[str]
+    metadata: CargoMetadata, *, packages: Sequence[str]
 ) -> FrozenList[str]:
     if metadata.target_directory is None:
         return FrozenList()
@@ -114,24 +114,24 @@ def documents(
 
 
 def wanted(
-    documented: Sequence[str | None], records: Records
+    documented: Sequence[str | None], *, records: Records
 ) -> FrozenList[Wanted]:
     return FrozenList(
         found
         for document in documented
-        for found in crate_wanted(document, records)
+        for found in crate_wanted(document, records=records)
     )
 
 
 def run(
     documented: Sequence[str | None],
+    *,
     exceptions: Exceptions,
     records: Records,
-    *,
     completed: bool,
 ) -> Outcome:
     crates = FrozenList(
-        read_crate(document, records) for document in documented
+        read_crate(document, records=records) for document in documented
     )
     findings = FrozenOrderedSet(
         finding for crate in crates for finding in crate_findings(crate)
@@ -139,7 +139,7 @@ def run(
     stale = (
         stale_exceptions(
             exceptions.entries,
-            FrozenList(
+            found=FrozenList(
                 ExceptionFinding(finding.path, finding.rule)
                 for finding in findings
             ),
@@ -156,7 +156,7 @@ def run(
             for finding in sorted(
                 findings, key=lambda f: (f.path, f.line, f.message)
             )
-            if not exceptions.covers(finding.rule, finding.path)
+            if not exceptions.covers(finding.rule, path=finding.path)
         ),
-        stale,
+        stale=stale,
     )

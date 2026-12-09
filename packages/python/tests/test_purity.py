@@ -39,7 +39,7 @@ layers = ["(__main__)", "shell", "core"]
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
         texts.get("pyproject.toml"),
-        FrozenOrderedDict((path, required(texts, path)) for path in paths),
+        FrozenOrderedDict((path, required(texts, key=path)) for path in paths),
         load(texts.get("exceptions.toml")),
     )
 
@@ -335,7 +335,7 @@ def test_no_exceptions_file_covers_nothing() -> None:
 def test_a_module_exception_covers_the_module_and_its_submodules(
     path: str, rule: str, kept: Sequence[str]
 ) -> None:
-    assert imported_modules(entry(path, rule)) == kept
+    assert imported_modules(entry(path, rule=rule)) == kept
 
 
 @pytest.mark.parametrize(
@@ -350,12 +350,12 @@ def test_a_module_exception_covers_the_module_and_its_submodules(
 def test_a_bare_rule_covers_its_findings_in_matching_paths(
     path: str, rule: str, kept: Sequence[str]
 ) -> None:
-    assert codes(API, entry(path, rule)) == kept
+    assert codes(API, entry(path, rule=rule)) == kept
 
 
 def test_a_bare_rule_leaves_other_rules() -> None:
-    assert codes(IMPURE, entry("src/**", "PUR002")) == ("PUR001",) * 4
-    assert codes(IMPURE, entry("src/**", "PUR002:open")) == (
+    assert codes(IMPURE, entry("src/**", rule="PUR002")) == ("PUR001",) * 4
+    assert codes(IMPURE, entry("src/**", rule="PUR002:open")) == (
         *("PUR001",) * 4,
         "PUR002",
     )
@@ -414,7 +414,7 @@ def test_syntax_errors_name_the_file() -> None:
 
 
 def test_completed_purity_reports_stale_exceptions() -> None:
-    found = findings("", exceptions=entry("**/*.py", "PUR001:attrs"))
+    found = findings("", exceptions=entry("**/*.py", rule="PUR001:attrs"))
     assert any(
         "exceptions.toml (**/*.py, PUR001:attrs)" in line for line in found
     )

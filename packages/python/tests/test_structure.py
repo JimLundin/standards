@@ -15,8 +15,8 @@ TARGET: Final = "def g(x):\n    return x + 1\n\n"
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
-        FrozenOrderedDict((path, required(texts, path)) for path in paths),
-        load(texts.get("exceptions.toml")),
+        FrozenOrderedDict((path, required(texts, key=path)) for path in paths),
+        exceptions=load(texts.get("exceptions.toml")),
     )
 
 
@@ -118,12 +118,14 @@ WRAPPER: Final = "def f(x):\n    return x\n"
 
 def test_an_exception_drops_the_findings_in_its_paths() -> None:
     sources = {"a.py": WRAPPER, "b.py": TARGET, "c.py": WRAPPER}
-    assert findings(sources, entry("a.py", "STR001")) == (f"c.py:1:1: {WRAPS}",)
+    assert findings(sources, entry("a.py", rule="STR001")) == (
+        f"c.py:1:1: {WRAPS}",
+    )
 
 
 def test_an_exception_for_another_rule_drops_nothing() -> None:
     sources = {"a.py": WRAPPER}
-    assert findings(sources, entry("a.py", "STR002")) == (
+    assert findings(sources, entry("a.py", rule="STR002")) == (
         f"a.py:1:1: {WRAPS}",
         "exceptions.toml (a.py, STR002): matches no finding; fix: remove the entry",
     )
@@ -228,7 +230,7 @@ def test_a_function_at_the_cognitive_limit_is_not_reported(source: str) -> None:
 def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
     source, score = next(iter(ABOVE_THE_LIMIT))
     sources = {"a.py": source, "b.py": source}
-    assert findings(sources, entry("a.py", "STR002")) == (
+    assert findings(sources, entry("a.py", rule="STR002")) == (
         f"b.py:1:1: {complex_function(score)}",
     )
 
@@ -236,7 +238,7 @@ def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
 def test_a_function_exception_drops_that_function_alone() -> None:
     source, score = next(iter(ABOVE_THE_LIMIT))
     sources = {"a.py": f"{source}\n\n{source.replace('def f', 'def g')}"}
-    assert findings(sources, entry("a.py", "STR002:f")) == (
+    assert findings(sources, entry("a.py", rule="STR002:f")) == (
         f"a.py:13:1: {complex_function(score).replace('`f`', '`g`')}",
     )
 
@@ -246,20 +248,20 @@ def test_a_method_exception_names_the_method_by_its_class() -> None:
     body = "".join(f"    {line}\n" for line in source.splitlines())
     method = f"class C:\n{body}"
     sources = {"a.py": method, "b.py": method}
-    assert findings(sources, entry("a.py", "STR002:C.f")) == (
+    assert findings(sources, entry("a.py", rule="STR002:C.f")) == (
         f"b.py:2:5: {complex_function(score)}",
     )
 
 
 def test_a_wrapper_exception_only_covers_its_named_function() -> None:
     source = f"{WRAPPER}\n{WRAPPER.replace('def f', 'def sibling')}"
-    assert findings({"a.py": source}, entry("a.py", "STR001:f")) == (
+    assert findings({"a.py": source}, entry("a.py", rule="STR001:f")) == (
         "a.py:4:1: STR001 `sibling` adds no behaviour; inline it",
     )
 
 
 def test_completed_structure_reports_stale_exceptions() -> None:
-    entries = entry("*.py", "STR001") + entry("a.py", "STR001:f")
+    entries = entry("*.py", rule="STR001") + entry("a.py", rule="STR001:f")
     assert findings({"a.py": WRAPPER, "b.py": TARGET}, entries) == ()
     found = findings({"a.py": TARGET, "b.py": TARGET}, entries)
     assert len(found) == 2
@@ -273,7 +275,7 @@ def test_a_completed_stale_exception_is_reported_under_structure() -> None:
         ("a.py",),
         FrozenOrderedDict({
             "a.py": TARGET,
-            "exceptions.toml": entry("a.py", "STR001"),
+            "exceptions.toml": entry("a.py", rule="STR001"),
         }),
     )
     assert FrozenList(found.rule for found in outcome.findings) == (
@@ -343,7 +345,7 @@ def test_a_name_resolves_to_its_last_module_level_binding(
 
 def test_a_nested_wrapper_exception_names_its_enclosing_function() -> None:
     source = f"{TARGET}def h():\n    def f(x):\n        return g(x)\n"
-    assert findings({"a.py": source}, entry("a.py", "STR001:h.f")) == ()
+    assert findings({"a.py": source}, entry("a.py", rule="STR001:h.f")) == ()
 
 
 def test_an_unparsable_source_names_its_file() -> None:

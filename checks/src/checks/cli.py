@@ -52,7 +52,7 @@ class EntryPoint(Protocol):
     def load(self) -> object: ...
 
 
-def declared(found: object, source: str) -> Package:
+def declared(found: object, *, source: str) -> Package:
     if isinstance(found, Package):
         return found
     message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
@@ -60,7 +60,7 @@ def declared(found: object, source: str) -> Package:
 
 
 def loaded(point: EntryPoint) -> Package:
-    return declared(point.load(), point.value)
+    return declared(point.load(), source=point.value)
 
 
 def languages() -> FrozenOrderedDict[str, Callable[[], Package]]:
@@ -71,7 +71,7 @@ def languages() -> FrozenOrderedDict[str, Callable[[], Package]]:
 
 
 def package_of(language: str) -> Package:
-    return required(languages(), language)()
+    return required(languages(), key=language)()
 
 
 def told(text: str) -> None:
@@ -83,9 +83,9 @@ def complain(lines: Sequence[str]) -> None:
     _ = sys.stderr.write("".join(f"{line}\n" for line in lines))
 
 
-def host(shell: Shell, pins: Pins) -> Host:
+def host(shell: Shell, *, pins: Pins) -> Host:
     return Host(
-        interpreter=interpreter(shell, pins),
+        interpreter=interpreter(shell, pins=pins),
         clock=shell.clock,
         write=shell.write,
         tell=shell.tell,
@@ -93,29 +93,41 @@ def host(shell: Shell, pins: Pins) -> Host:
 
 
 def unready(
-    found: Package, shell: Shell, pins: Pins, project: str
+    found: Package, *, shell: Shell, pins: Pins, project: str
 ) -> str | None:
     home = shell.home
-    tools = FrozenList((*RUNTIME, *found.tools(home.as_posix(), project)))
+    tools = FrozenList((
+        *RUNTIME,
+        *found.tools(home.as_posix(), project=project),
+    ))
     return unpinned(
-        replace(shell, folder=project), tools, pins, home
-    ) or found.unready(home.as_posix(), pins.versions)
+        replace(shell, folder=project), tools=tools, pins=pins, home=home
+    ) or found.unready(home.as_posix(), pins=pins.versions)
 
 
 def blocked(
-    found: Package, part: Part, mode: Mode, shell: Shell, pins: Pins
+    found: Package, *, part: Part, mode: Mode, shell: Shell, pins: Pins
 ) -> bool:
     project = str(Path(shell.folder, part.path))
-    message = unready(found, shell, pins, project) if mode == "run" else None
+    message = (
+        unready(found, shell=shell, pins=pins, project=project)
+        if mode == "run"
+        else None
+    )
     if message is not None:
         _ = shell.tell(f"{part.path}: {message}\n")
     return message is not None
 
 
 def launched(
-    found: Package, part: Part, selection: Selection, shell: Shell, pins: Pins
+    found: Package,
+    *,
+    part: Part,
+    selection: Selection,
+    shell: Shell,
+    pins: Pins,
 ) -> int:
-    if blocked(found, part, selection.mode, shell, pins):
+    if blocked(found, part=part, mode=selection.mode, shell=shell, pins=pins):
         return 2
     started = Run(
         package=found,
@@ -127,23 +139,30 @@ def launched(
         tools=shell.tools,
         environment=shell.environment,
     )
-    return run_part(started, host(shell, pins), shell.unfetched)
+    return run_part(
+        started, host=host(shell, pins=pins), unfetched=shell.unfetched
+    )
 
 
-def checked(part: Part, selection: Selection, shell: Shell, pins: Pins) -> int:
+def checked(
+    part: Part, *, selection: Selection, shell: Shell, pins: Pins
+) -> int:
     try:
-        found = required(shell.languages, part.language)()
+        found = required(shell.languages, key=part.language)()
     except InvalidInputError as error:
         _ = shell.tell(f"{part.path}: {error}\n")
         return 2
-    return launched(found, part, selection, shell, pins)
+    return launched(
+        found, part=part, selection=selection, shell=shell, pins=pins
+    )
 
 
 def read_parts(shell: Shell) -> Parts | None:
     path = Path(shell.folder, SUITES)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     found = load_parts(
-        optional(decode_toml, text, PartDocument), FrozenList(shell.languages)
+        optional(decode_toml, text=text, schema=PartDocument),
+        languages=FrozenList(shell.languages),
     )
     if found.problems:
         complain(found.problems)
@@ -151,7 +170,7 @@ def read_parts(shell: Shell) -> Parts | None:
     return found
 
 
-def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
+def chosen(loaded: Parts, *, given: Sequence[str]) -> FrozenList[Part] | None:
     paths = FrozenList(part.path for part in loaded.entries)
     if unknown := FrozenList(path for path in given if path not in paths):
         complain(
@@ -170,13 +189,13 @@ def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
 
 
 def declared_parts(
-    shell: Shell, given: Sequence[str]
+    shell: Shell, *, given: Sequence[str]
 ) -> FrozenList[Part] | None:
     found = read_parts(shell)
-    return chosen(found, given) if found is not None else None
+    return chosen(found, given=given) if found is not None else None
 
 
-def pinned(mode: Mode, shell: Shell) -> Pins | None:
+def pinned(mode: Mode, *, shell: Shell) -> Pins | None:
     try:
         return read_pins(shell.home)
     except InvalidInputError as error:
@@ -184,20 +203,22 @@ def pinned(mode: Mode, shell: Shell) -> Pins | None:
         return None
 
 
-def every(shell: Shell, mode: Mode, given: Sequence[str]) -> int:
-    parts = declared_parts(shell, given)
-    return all_checked(shell, mode, parts) if parts is not None else 2
+def every(shell: Shell, *, mode: Mode, given: Sequence[str]) -> int:
+    parts = declared_parts(shell, given=given)
+    return (
+        all_checked(shell, mode=mode, parts=parts) if parts is not None else 2
+    )
 
 
 def part_checked(
     mode: Mode, stage: Stage, pins: Pins, part: Part, shell: Shell
 ) -> int:
     selection = Selection(mode, part.checks or None, stage)
-    return checked(part, selection, shell, pins)
+    return checked(part, selection=selection, shell=shell, pins=pins)
 
 
 def tasks_of(
-    mode: Mode, stage: Stage, pins: Pins, parts: Sequence[Part]
+    mode: Mode, *, stage: Stage, pins: Pins, parts: Sequence[Part]
 ) -> FrozenList[tuple[str, Task]]:
     return FrozenList(
         (part.path, partial(part_checked, mode, stage, pins, part))
@@ -206,7 +227,7 @@ def tasks_of(
 
 
 def stage_checked(
-    mode: Mode, stage: Stage, parts: Sequence[Part], shell: Shell, pins: Pins
+    mode: Mode, *, stage: Stage, parts: Sequence[Part], shell: Shell, pins: Pins
 ) -> FrozenOrderedDict[str, int]:
     others = FrozenList(part for part in parts if part.path != ROOT)
     roots = FrozenList(part for part in parts if part.path == ROOT)
@@ -214,22 +235,29 @@ def stage_checked(
         done
         for group in (others, roots)
         for done in concurrently(
-            tasks_of(mode, stage, pins, group), shell
+            tasks_of(mode, stage=stage, pins=pins, parts=group), shell=shell
         ).items()
     )
     return FrozenOrderedDict(
-        (part.path, required(statuses, part.path)) for part in parts
+        (part.path, required(statuses, key=part.path)) for part in parts
     )
 
 
 def staged(
-    mode: Mode, parts: Sequence[Part], shell: Shell, pins: Pins
+    mode: Mode, *, parts: Sequence[Part], shell: Shell, pins: Pins
 ) -> FrozenOrderedDict[str, int]:
-    return stages_checked(mode, required(STAGES, mode), parts, shell, pins)
+    return stages_checked(
+        mode,
+        stages=required(STAGES, key=mode),
+        parts=parts,
+        shell=shell,
+        pins=pins,
+    )
 
 
 def stages_checked(
     mode: Mode,
+    *,
     stages: Sequence[Stage],
     parts: Sequence[Part],
     shell: Shell,
@@ -237,10 +265,14 @@ def stages_checked(
 ) -> FrozenOrderedDict[str, int]:
     match stages:
         case [stage, *later]:
-            statuses = stage_checked(mode, stage, parts, shell, pins)
+            statuses = stage_checked(
+                mode, stage=stage, parts=parts, shell=shell, pins=pins
+            )
             if any(statuses.values()) or not later:
                 return statuses
-            return stages_checked(mode, later, parts, shell, pins)
+            return stages_checked(
+                mode, stages=later, parts=parts, shell=shell, pins=pins
+            )
         case _:
             return FrozenOrderedDict[str, int]()
 
@@ -250,23 +282,23 @@ def concluded(
     parts: Sequence[Part],
     shell: Shell,
     pins: Pins,
-    failed: Failure | None,
+    unfetched: Failure | None,
 ) -> int:
-    placed = replace(shell, unfetched=failed)
+    placed = replace(shell, unfetched=unfetched)
     warmed(str(shell.home))
-    statuses = staged(mode, parts, placed, pins)
-    complain(failures(mode, statuses))
+    statuses = staged(mode, parts=parts, shell=placed, pins=pins)
+    complain(failures(mode, statuses=statuses))
     return max(statuses.values(), default=0)
 
 
-def all_checked(shell: Shell, mode: Mode, parts: Sequence[Part]) -> int:
-    pins = pinned(mode, shell)
+def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
+    pins = pinned(mode, shell=shell)
     if pins is None:
         return 2
     environment = shell.environment | selected(pins)
     placed = replace(shell, environment=environment)
     remote = Remote(shell.folder, mode, environment, shell.tools, shell.tell)
-    return synced(remote, partial(concluded, mode, parts, placed, pins))
+    return synced(remote, launch=partial(concluded, mode, parts, placed, pins))
 
 
 def parser() -> ArgumentParser:
@@ -296,10 +328,10 @@ class Commanded:
     parts: Sequence[str] = ()
 
 
-def commanded(shell: Shell, given: Sequence[str]) -> int:
+def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
-    command = valid(decode_json(dumps(parsed), Commanded))
-    return every(shell, command.command, command.parts)
+    command = valid(decode_json(dumps(parsed), schema=Commanded))
+    return every(shell, mode=command.command, given=command.parts)
 
 
 def main() -> int:
@@ -314,4 +346,4 @@ def main() -> int:
         write=told,
         tell=sys.stderr.write,
     )
-    return commanded(shell, given)
+    return commanded(shell, given=given)

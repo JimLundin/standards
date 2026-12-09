@@ -51,11 +51,11 @@ CORE: Final = vars(import_module("vulture.core"))
 NOQA: Final = vars(import_module("vulture.noqa"))
 
 
-def entry(table: Mapping[str, object], name: str) -> object:
-    return required(table, name)
+def entry(table: Mapping[str, object], *, name: str) -> object:
+    return required(table, key=name)
 
 
-IGNORED: Final = entry(CORE, "_ignore_variable")
+IGNORED: Final = entry(CORE, name="_ignore_variable")
 ARGUMENT_CONFIDENCE: Final = 100
 
 
@@ -64,6 +64,7 @@ def private(name: str) -> bool:
 
 
 def ignored_variable(filename: Path, name: str) -> bool:
+
     return (
         callable(IGNORED)
         and IGNORED(filename, name) is True
@@ -89,6 +90,7 @@ def unused_argument(item: Item) -> bool:
 
 def kept(
     item: Item,
+    *,
     reported: Container[str],
     entered: Container[tuple[str, str]],
     fields: Container[KeyedField],
@@ -103,7 +105,7 @@ def kept(
 
 
 def scanner() -> Scan | None:
-    found = entry(CORE, "Vulture")
+    found = entry(CORE, name="Vulture")
     scan = found() if callable(found) else None
     return scan if isinstance(scan, Scan) else None
 
@@ -119,20 +121,20 @@ def whitelisted(scan: Scan) -> None:
             scan.scan(data.decode("utf-8"), filename=path)
 
 
-def scanned_all(scan: Scan, sources: Mapping[str, str]) -> None:
+def scanned_all(scan: Scan, *, sources: Mapping[str, str]) -> None:
     for path, text in sources.items():
         scan.scan(text, filename=Path(path))
     whitelisted(scan)
 
 
-def sided(paths: Sequence[str], side: Side) -> FrozenList[str]:
+def sided(paths: Sequence[str], *, side: Side) -> FrozenList[str]:
     return FrozenList(
         posix(file) for file in paths if side_of(posix(file)) == side
     )
 
 
 def read_from(
-    sources: Mapping[str, str], paths: Sequence[str]
+    sources: Mapping[str, str], *, paths: Sequence[str]
 ) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (normalized(path), text)
@@ -143,22 +145,20 @@ def read_from(
 
 def findings(
     side: Side,
+    *,
     paths: Sequence[str],
     sources: Mapping[str, str],
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
-    CORE.update({
-        "_is_test_file": no_test_file,
-        "_ignore_variable": ignored_variable,
-    })
+    CORE.update(_is_test_file=no_test_file, _ignore_variable=ignored_variable)
     NOQA.update({"ignore_line": no_noqa})
     scan = scanner()
     if scan is None:
         return None
-    checked = sided(paths, side)
-    scanned = read_from(sources, (*checked, *callers))
-    scanned_all(scan, scanned)
+    checked = sided(paths, side=side)
+    scanned = read_from(sources, paths=(*checked, *callers))
+    scanned_all(scan, sources=scanned)
     if scan.exit_code:
         return None
     reported = FrozenOrderedSet(map(normalized, checked))
@@ -169,7 +169,7 @@ def findings(
     return FrozenList(
         item.get_report()
         for item in scan.get_unused_code()
-        if kept(item, reported, entered, fields)
+        if kept(item, reported=reported, entered=entered, fields=fields)
     )
 
 
@@ -183,23 +183,38 @@ class Reach:
 
 def swept(
     side: Side,
+    *,
     paths: Sequence[str],
     reach: Reach,
     sources: Mapping[str, str],
     excepted: Exceptions,
 ) -> Outcome:
-    found = findings(side, paths, sources, reach.callers, reach.loaded)
+    found = findings(
+        side,
+        paths=paths,
+        sources=sources,
+        callers=reach.callers,
+        loaded=reach.loaded,
+    )
     if found is None:
         return Outcome(status=1)
     other = (
-        findings("tests", paths, sources, reach.tests, reach.loaded)
+        findings(
+            "tests",
+            paths=paths,
+            sources=sources,
+            callers=reach.tests,
+            loaded=reach.loaded,
+        )
         if reach.tests is not None
         else None
     )
     report = "".join(f"{line}\n" for line in found)
     return swept_outcome(
         Swept(side, FrozenList(paths), report, other),
-        read_from(sources, vulture_paths(paths, excepted)),
-        excepted,
+        texts=read_from(
+            sources, paths=vulture_paths(paths, exceptions=excepted)
+        ),
+        exceptions=excepted,
         paired=reach.tests is not None,
     )

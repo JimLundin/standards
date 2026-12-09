@@ -70,7 +70,7 @@ def test_every_call_is_checked_after_one_that_decodes_nothing() -> None:
 
 def test_a_record_format_exception_covers_an_untyped_decoder() -> None:
     source = f"{IMPORTS}adapter = TypeAdapter(dict)\n"
-    excepted = entry(PATH, "record-format", "vendor payload")
+    excepted = entry(PATH, rule="record-format", reason="vendor payload")
     assert checked(source, excepted) == ("All checks passed",)
 
 

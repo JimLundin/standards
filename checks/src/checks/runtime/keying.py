@@ -41,7 +41,7 @@ class Keyed:
     errors: FrozenList[str]
 
 
-def read(folder: str, name: str) -> str | None:
+def read(folder: str, *, name: str) -> str | None:
     path = Path(folder, name)
     if not path.is_file():
         return None
@@ -56,36 +56,38 @@ class Standards:
     config: FrozenList[File]
 
 
-def text_of(root: str, path: str) -> str | None:
+def text_of(root: str, *, path: str) -> str | None:
     try:
-        return read(root, path)
+        return read(root, name=path)
     except UnicodeDecodeError:
         return None
 
 
 def standard_modules(
-    home: str, found: Sequence[tuple[File, str]]
+    home: str, *, found: Sequence[tuple[File, str]]
 ) -> FrozenOrderedDict[Module, str]:
     return FrozenOrderedDict(
         (Module(file.path, source(inner), text), file.blob)
         for file, inner in found
-        if (text := text_of(home, file.path)) is not None
+        if (text := text_of(home, path=file.path)) is not None
     )
 
 
 def project_modules(
-    folder: str, entries: Sequence[Entry]
+    folder: str, *, entries: Sequence[Entry]
 ) -> FrozenList[Module]:
     return FrozenList(
         Module(entry.path, source(entry.path), text)
         for entry in entries
         if importable(entry.path)
-        and (text := text_of(folder, entry.path)) is not None
+        and (text := text_of(folder, path=entry.path)) is not None
     )
 
 
 def warmed(folder: str) -> None:
-    for module in project_modules(folder, project_entries(worktree(folder))):
+    for module in project_modules(
+        folder, entries=project_entries(worktree(folder))
+    ):
         _ = scanned(module.text)
 
 
@@ -108,36 +110,38 @@ def gate_modules(package: Package) -> Iterator[str]:
 
 
 def config_split(
-    files: Sequence[File], globs: Sequence[str]
+    files: Sequence[File], *, globs: Sequence[str]
 ) -> tuple[str, FrozenList[File]]:
-    config = FrozenList(file for file in files if any_match(file.path, globs))
+    config = FrozenList(
+        file for file in files if any_match(file.path, globs=globs)
+    )
     return (
         units.fingerprint(
             FrozenList(
-                file for file in files if not any_match(file.path, globs)
+                file for file in files if not any_match(file.path, globs=globs)
             )
         ),
         config,
     )
 
 
-def standards_of(run: Run, context: Context) -> Standards | None:
+def standards_of(run: Run, *, context: Context) -> Standards | None:
     found = worktree(run.home)
     if found is None:
         return None
     owned = units.owned(
         (CORE, f"{PACKAGES}/{run.package.language}"),
-        filed(project_entries(found)),
+        files=filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
-    files, config = config_split(owned.files, run.package.config)
+    files, config = config_split(owned.files, globs=run.package.config)
     return Standards(
         files,
         units.code(
-            standard_modules(run.home, owned.modules),
-            project_modules(run.project, inside),
-            project_tests(inside),
-            (RUNNER,),
+            standard_modules(run.home, found=owned.modules),
+            project=project_modules(run.project, entries=inside),
+            tests=project_tests(inside),
+            always=(RUNNER,),
         ),
         config,
     )
@@ -155,25 +159,31 @@ def context_of(run: Run) -> Context:
     )
 
 
-def declared(run: Run, context: Context) -> Declared:
+def declared(run: Run, *, context: Context) -> Declared:
     return Declared(run.package.toolchain(context), run.package.units(context))
 
 
-def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
+def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
     packages = run.package.packages(context)
     suites = load(
-        optional(decode_toml, read(run.project, SUITES), SuiteDocument),
-        language,
-        nameable(FrozenList(packages), named=run.package.suite_packages),
-        FrozenList(run.pins),
+        optional(
+            decode_toml,
+            text=read(run.project, name=SUITES),
+            schema=SuiteDocument,
+        ),
+        language=language,
+        packages=nameable(
+            FrozenList(packages), named=run.package.suite_packages
+        ),
+        pinned=FrozenList(run.pins),
     )
     project = Project(language, FrozenList(packages), suites, context)
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
     generated = run.package.generated(context)
     if generated is None:
         return Keyed(project, unkeyed, FrozenList((GENERATED,)))
-    standards = standards_of(run, context)
+    standards = standards_of(run, context=context)
     if standards is None:
         return Keyed(project, unkeyed, FrozenList())
     facts = Facts(
@@ -183,7 +193,9 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         generated=generated,
         packages=packages,
         exceptions=optional(
-            decode_toml, read(run.project, EXCEPTIONS), ExceptionDocument
+            decode_toml,
+            text=read(run.project, name=EXCEPTIONS),
+            schema=ExceptionDocument,
         ),
         code=standards.code,
         gate=FrozenList(gate_modules(run.package)),
@@ -191,6 +203,9 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         config=standards.config,
     )
     found = keys(
-        facts, context, chosen_units(run.selection, declared.units), suites
+        facts,
+        context=context,
+        declared=chosen_units(run.selection, units=declared.units),
+        suites=suites,
     )
     return Keyed(project, found.keys, found.errors)

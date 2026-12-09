@@ -22,14 +22,14 @@ from standards_rust.rules.use_paths import rust_imports
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
-    return parse(file, text).comments
+    return parse(file, text=text).comments
 
 
 @pytest.mark.parametrize(
     ("file", "expected"), [("a.rs", True), ("a.py", False)]
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(CONFIGURATION, file) is expected
+    assert is_source(CONFIGURATION, file=file) is expected
 
 
 def test_rust_strings_hold_no_comments() -> None:
@@ -126,7 +126,7 @@ def test_a_rust_comment_that_ends_its_block_precedes_nothing() -> None:
 
 def test_a_rust_attribute_keeps_its_arguments() -> None:
     text = '#[test]\n#[derive(A, B)]\n#[doc = "x"]\nfn f() {}\n'
-    assert parse("a.rs", text).attributes == (
+    assert parse("a.rs", text=text).attributes == (
         Attribute(1, "test", ""),
         Attribute(2, "derive", "(A, B)"),
         Attribute(3, "doc", ""),

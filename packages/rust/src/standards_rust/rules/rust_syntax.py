@@ -16,7 +16,7 @@ ASSERTIONS: Final = FrozenOrderedSet(("assert", "debug_assert"))
 LOOSER: Final = FrozenOrderedSet(("&&", "||", "|", "..", "..=", "="))
 
 
-def use_references(node: SyntaxNode, line: int) -> Iterator[tuple[int, str]]:
+def use_references(node: SyntaxNode, *, line: int) -> Iterator[tuple[int, str]]:
     for _, imported in rust_imports(node):
         yield line, imported
         parent, _, _ = imported.rpartition("::")
@@ -27,7 +27,7 @@ def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
     for node in named_children(syntax):
         line = node.start_point.row + 1
         if node.type == "use_declaration":
-            yield from use_references(node, line)
+            yield from use_references(node, line=line)
         elif node.type == "scoped_identifier":
             path = node.child_by_field_name("path")
             if path is not None:
@@ -41,7 +41,7 @@ def explain_ban(ban: ClippyBan) -> str:
 
 
 def type_issues(
-    sources: Mapping[str, Source], bans: Sequence[ClippyBan]
+    sources: Mapping[str, Source], *, bans: Sequence[ClippyBan]
 ) -> Iterator[Issue]:
     messages = FrozenOrderedDict(
         (ban.path, explain_ban(ban))
@@ -84,7 +84,7 @@ def assertions(node: SyntaxNode) -> Iterator[tuple[str, SyntaxNode]]:
             yield macro, arguments
 
 
-def assertion_issue(file: str, macro: str, arguments: SyntaxNode) -> Issue:
+def assertion_issue(file: str, *, macro: str, arguments: SyntaxNode) -> Issue:
     shown = f"use `{macro}_ne!(a, b)`, which shows both values"
     message = f"`{macro}!(a != b)` reports only that it failed; {shown}"
     return Issue(
@@ -97,7 +97,7 @@ def assertion_issue(file: str, macro: str, arguments: SyntaxNode) -> Issue:
 def assertion_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, syntax in rust_trees(sources):
         yield from (
-            assertion_issue(file, macro, arguments)
+            assertion_issue(file, macro=macro, arguments=arguments)
             for node in named_children(syntax)
             for macro, arguments in assertions(node)
             if compares_unequal(arguments)

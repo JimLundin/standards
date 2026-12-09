@@ -74,10 +74,10 @@ def rule_severity(value: RuleSetting) -> Severity | None:
     return severity(setting)
 
 
-def checked_severities(config: OxlintConfig, path: str) -> None:
+def checked_severities(config: OxlintConfig, *, path: str) -> None:
     for name, value in config.categories.items():
         if severity(value) is None:
-            reject_severity(path, f"categories.{name}", value)
+            reject_severity(path, setting=f"categories.{name}", value=value)
     rule_groups = (
         ("rules", config.rules),
         *(
@@ -88,10 +88,10 @@ def checked_severities(config: OxlintConfig, path: str) -> None:
     for group, rules in rule_groups:
         for rule, setting in rules.items():
             if rule_severity(setting) is None:
-                reject_severity(path, f"{group}.{rule}", setting)
+                reject_severity(path, setting=f"{group}.{rule}", value=setting)
 
 
-def reject_severity(path: str, setting: str, value: JsonValue) -> None:
+def reject_severity(path: str, *, setting: str, value: JsonValue) -> None:
     message = f"{path}: {setting} has unknown Oxlint severity in {value!r}"
     raise InvalidInputError(message)
 
@@ -101,21 +101,21 @@ OXLINT_SETTINGS: Final[Schema[OxlintConfig]] = Schema("OxlintConfig")
 
 
 def oxlint_inspection_of(
-    document: OxlintInspection | Malformed, path: str, standard_path: str
+    document: OxlintInspection | Malformed, *, path: str, standard_path: str
 ) -> OxlintInspection:
     inspected = valid(document)
     for config in inspected.standard:
-        checked_severities(config, standard_path)
+        checked_severities(config, path=standard_path)
     for project in inspected.project:
-        checked_severities(project, path)
+        checked_severities(project, path=path)
     return inspected
 
 
 def oxlint_config_of(
-    document: OxlintConfig | Malformed, path: str
+    document: OxlintConfig | Malformed, *, path: str
 ) -> OxlintConfig:
     config = valid(document)
-    checked_severities(config, path)
+    checked_severities(config, path=path)
     return config
 
 

@@ -50,6 +50,6 @@ def import_linter(pins: Mapping[str, str], *, locked: bool) -> FrozenList[str]:
         "uvx",
         "-q",
         "--from",
-        f"import-linter=={required(pins, 'IMPORT_LINTER')}",
+        f"import-linter=={required(pins, key='IMPORT_LINTER')}",
         "lint-imports",
     ))

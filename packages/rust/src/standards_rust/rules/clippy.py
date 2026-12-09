@@ -98,7 +98,7 @@ def clippy_config(document: ClippyPayload | Malformed) -> ClippyConfig:
 
 
 def merged_bans(
-    base: Sequence[ClippyBan], standard: Sequence[ClippyBan]
+    base: Sequence[ClippyBan], *, standard: Sequence[ClippyBan]
 ) -> FrozenList[ClippyBan]:
     paths = FrozenList(item.path for item in standard)
     return FrozenList((
@@ -111,8 +111,10 @@ def ban_settings(bans: Sequence[ClippyBan]) -> Sequence[TomlValue]:
     return [item.setting() for item in bans]
 
 
-def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
-    types = merged_bans(base.disallowed_types, standard.disallowed_types)
+def rendered(base: ClippyConfig, *, standard: ClippyConfig, core: bool) -> str:
+    types = merged_bans(
+        base.disallowed_types, standard=standard.disallowed_types
+    )
     known = FrozenList(item.path for item in types)
     pointers = FrozenList(
         ClippyBan(pointer, FrozenOrderedDict({"reason": PLAIN}))
@@ -124,10 +126,14 @@ def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
         **standard.settings,
         "disallowed-types": ban_settings((*types, *pointers)),
         "disallowed-methods": ban_settings(
-            merged_bans(base.disallowed_methods, standard.disallowed_methods)
+            merged_bans(
+                base.disallowed_methods, standard=standard.disallowed_methods
+            )
         ),
         "disallowed-macros": ban_settings(
-            merged_bans(base.disallowed_macros, standard.disallowed_macros)
+            merged_bans(
+                base.disallowed_macros, standard=standard.disallowed_macros
+            )
         ),
     })
     return tomli_w.dumps(merged)

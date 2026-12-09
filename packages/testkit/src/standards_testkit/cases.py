@@ -16,12 +16,13 @@ def example_files(example: Path) -> FrozenOrderedDict[str, str]:
     folder = example.resolve().relative_to(Path(repo.workdir).resolve())
     return FrozenOrderedDict(
         (path, (example / path).read_bytes().decode())
-        for path in within(folder.as_posix(), listed(repo.workdir))
+        for path in within(folder.as_posix(), paths=listed(repo.workdir))
     )
 
 
 def ran(
     case: Case,
+    *,
     project: Mapping[str, str],
     judge: Callable[[Case, Mapping[str, str]], Outcome],
 ) -> Ran:

@@ -38,8 +38,8 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT: Final = required(PINS, "OXFMT")
-KNIP: Final = required(PINS, "KNIP")
+OXFMT: Final = required(PINS, key="OXFMT")
+KNIP: Final = required(PINS, key="KNIP")
 SOURCE: Final = STANDARDS / TOOLS
 
 
@@ -69,12 +69,14 @@ class Npm:
 
 
 def real_lock() -> ToolsLock:
-    return decode_json((SOURCE / LOCK).read_text(encoding="utf-8"), ToolsLock)
+    return decode_json(
+        (SOURCE / LOCK).read_text(encoding="utf-8"), schema=ToolsLock
+    )
 
 
 def at_versions(declared: str, resolved: str) -> ToolsLock:
     packages = real_lock().get("packages")
-    dependencies = required(packages, "").get("dependencies", {})
+    dependencies = required(packages, key="").get("dependencies", {})
     return ToolsLock(
         packages={
             **packages,
@@ -93,25 +95,28 @@ def home(tmp_path: Path) -> Path:
     folder = tmp_path / "standards"
     for name in (MANIFEST, LOCK):
         write(
-            folder / TOOLS, {name: (SOURCE / name).read_text(encoding="utf-8")}
+            folder / TOOLS,
+            files={name: (SOURCE / name).read_text(encoding="utf-8")},
         )
     write(
         folder,
-        {"tools.env": (STANDARDS / "tools.env").read_text(encoding="utf-8")},
+        files={
+            "tools.env": (STANDARDS / "tools.env").read_text(encoding="utf-8")
+        },
     )
     return folder
 
 
 def test_the_tools_lock_holds_every_tool_at_its_pin() -> None:
-    assert lock_mismatch(real_lock(), PINS) is None
+    assert lock_mismatch(real_lock(), pins=PINS) is None
 
 
 def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
     manifest = decode_json(
-        (SOURCE / MANIFEST).read_text(encoding="utf-8"), Manifest
+        (SOURCE / MANIFEST).read_text(encoding="utf-8"), schema=Manifest
     )
     assert manifest.get("dependencies") == {
-        package: required(PINS, pin) for package, pin in LOCKED.items()
+        package: required(PINS, key=pin) for package, pin in LOCKED.items()
     }
 
 
@@ -126,7 +131,7 @@ def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
 def test_a_lock_off_the_pin_names_the_package_and_both_versions(
     declared: str, resolved: str, locked: str
 ) -> None:
-    assert lock_mismatch(at_versions(declared, resolved), PINS) == (
+    assert lock_mismatch(at_versions(declared, resolved), pins=PINS) == (
         f"locks oxfmt at {locked}, not OXFMT={OXFMT}"
     )
 
@@ -140,37 +145,37 @@ def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
             if name != "node_modules/knip"
         }
     )
-    assert lock_mismatch(lock, PINS) == (
+    assert lock_mismatch(lock, pins=PINS) == (
         f"locks knip at {KNIP} and nothing, not KNIP={KNIP}"
     )
 
 
 def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
-    pin = required(PINS, "CLOUDFLARE_OXLINT_CONFIG")
+    pin = required(PINS, key="CLOUDFLARE_OXLINT_CONFIG")
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
-    assert lock_mismatch(ToolsLock(packages={}), PINS) == expected
+    assert lock_mismatch(ToolsLock(packages={}), pins=PINS) == expected
     rootless = ToolsLock(packages={"": LockedPackage(version="1.0.0")})
-    assert lock_mismatch(rootless, PINS) == expected
+    assert lock_mismatch(rootless, pins=PINS) == expected
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:
     pins = PINS | {"KNIP": "0.0.1"}
-    message = unlocked(str(home), pins) or ""
+    message = unlocked(str(home), pins=pins) or ""
     expected = (
         f"{home / TOOLS / LOCK} locks knip at {KNIP}, not KNIP=0.0.1"
         f" from {home / 'tools.env'}"
     )
     assert message.startswith(expected)
     assert_names_the_fix(message)
-    assert unlocked(str(home), PINS) is None
+    assert unlocked(str(home), pins=PINS) is None
 
 
 def test_an_unreadable_lock_is_unlocked(home: Path) -> None:
     (home / TOOLS / LOCK).unlink()
-    assert str(home / TOOLS / LOCK) in (unlocked(str(home), PINS) or "")
-    write(home / TOOLS, {LOCK: "{}"})
-    assert "packages" in (unlocked(str(home), PINS) or "")
+    assert str(home / TOOLS / LOCK) in (unlocked(str(home), pins=PINS) or "")
+    write(home / TOOLS, files={LOCK: "{}"})
+    assert "packages" in (unlocked(str(home), pins=PINS) or "")
 
 
 def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
@@ -182,8 +187,8 @@ def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
     folder = tmp_path / "cache" / "standards" / "typescript-tools" / digest
     assert tools_folder(given) == folder
     log = tmp_path / "npm.log"
-    assert installed_tools(given, str(log)) == folder
-    assert installed_tools(given, str(log)) == folder
+    assert installed_tools(given, log=str(log)) == folder
+    assert installed_tools(given, log=str(log)) == folder
     (call,) = calls(tmp_path / "cache")
     _, _, prefix, *_ = call.split()
     assert call == f"ci --prefix {prefix} --no-audit --no-fund --loglevel=error"
@@ -203,7 +208,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     npm = Npm(status=3)
     given = npm.at(home, tmp_path / "cache")
     log = tmp_path / "npm.log"
-    assert installed_tools(given, str(log)) == Verdict(
+    assert installed_tools(given, log=str(log)) == Verdict(
         "failed", f"npm ci of {TOOLS} failed"
     )
     assert calls(tmp_path / "cache")
@@ -217,7 +222,7 @@ def test_an_install_another_run_finished_first_is_used(
     folder = tools_folder(Npm().at(home, tmp_path / "cache"))
     npm = Npm(raced=folder)
     given = npm.at(home, tmp_path / "cache")
-    assert installed_tools(given, str(tmp_path / "log")) == folder
+    assert installed_tools(given, log=str(tmp_path / "log")) == folder
     assert calls(tmp_path / "cache")
     assert FrozenList(folder.iterdir()) == (folder / "node_modules",)
     assert FrozenList(folder.parent.iterdir()) == (folder,)
@@ -227,7 +232,7 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
     home: Path, tmp_path: Path
 ) -> None:
     given = Npm().at(home, tmp_path / "cache", "npm")
-    found = installed_tools(given, str(tmp_path / "log"))
+    found = installed_tools(given, log=str(tmp_path / "log"))
     assert isinstance(found, Verdict)
     assert (found.status, found.reason) == ("skipped", "npm not installed")
     assert found.fix
@@ -237,11 +242,11 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
 def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     home: Path, tmp_path: Path
 ) -> None:
-    write(tmp_path, {"blocked": ""})
+    write(tmp_path, files={"blocked": ""})
     npm = Npm()
     with pytest.raises(OSError, match="blocked"):
         _ = installed_tools(
-            npm.at(home, tmp_path / "blocked"), str(tmp_path / "log")
+            npm.at(home, tmp_path / "blocked"), log=str(tmp_path / "log")
         )
     assert not calls(tmp_path / "cache")
 
@@ -251,15 +256,15 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
 ) -> None:
     (tmp_path / "project").mkdir()
     pins = (home / "tools.env").read_text(encoding="utf-8")
-    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    write(home, files={"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
     shell = gates.shell(
         tmp_path / "project", environment={"UV_PYTHON": "unset"}
     )
     found = checked(
         Part("typescript", "."),
-        Selection(),
-        replace(shell, home=home),
-        read_pins(home),
+        selection=Selection(),
+        shell=replace(shell, home=home),
+        pins=read_pins(home),
     )
     assert found == 2
     captured = capsys.readouterr()
@@ -271,5 +276,5 @@ def test_the_cache_root_follows_the_environment(tmp_path: Path) -> None:
     xdg, local, home = (str(tmp_path / name) for name in ("xdg", "local", "h"))
     both = {"XDG_CACHE_HOME": xdg, "LOCALAPPDATA": local}
     assert cache_root(both) == tmp_path / "xdg" / "standards"
-    assert cache_parts(both, home, windows=True) == (local, "standards")
+    assert cache_parts(both, home=home, windows=True) == (local, "standards")
     assert cache_root({"HOME": home}) == tmp_path / "h" / ".cache" / "standards"

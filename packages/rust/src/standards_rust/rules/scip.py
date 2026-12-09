@@ -74,7 +74,7 @@ VARINT_END: Final = "ends inside a varint"
 FIELD_END: Final = "ends inside a field"
 
 
-def varint(data: bytes, start: int) -> tuple[int, int]:
+def varint(data: bytes, *, start: int) -> tuple[int, int]:
     window = data[start : start + LONGEST_VARINT]
     ends = (
         offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED
@@ -88,20 +88,24 @@ def varint(data: bytes, start: int) -> tuple[int, int]:
     return value, start + end
 
 
-def sized(data: bytes, at: int, wire: int) -> tuple[int, int]:
+def sized(data: bytes, *, at: int, wire: int) -> tuple[int, int]:
     if wire != LENGTH and wire not in WIDTHS:
         problem = f"has an unknown wire type {wire}"
         raise MalformedIndexError(problem)
-    return varint(data, at) if wire == LENGTH else (required(WIDTHS, wire), at)
+    return (
+        varint(data, start=at)
+        if wire == LENGTH
+        else (required(WIDTHS, key=wire), at)
+    )
 
 
-def field_at(data: bytes, start: int) -> tuple[Field, int]:
-    key, at = varint(data, start)
+def field_at(data: bytes, *, start: int) -> tuple[Field, int]:
+    key, at = varint(data, start=start)
     number, wire = key >> 3, key & 7
     if wire == VARINT:
-        value, at = varint(data, at)
+        value, at = varint(data, start=at)
         return Field(number, wire, value), at
-    size, at = sized(data, at, wire)
+    size, at = sized(data, at=at, wire=wire)
     if at + size > len(data):
         raise MalformedIndexError(FIELD_END)
     return Field(number, wire, data=data[at : at + size]), at + size
@@ -112,7 +116,7 @@ def field_after(
 ) -> tuple[Field, int] | None:
     match step:
         case (_, at) if at < len(data):
-            return field_at(data, at)
+            return field_at(data, start=at)
         case _:
             return None
 
@@ -122,13 +126,13 @@ def varint_after(
 ) -> tuple[int, int] | None:
     match step:
         case (_, at) if at < len(data):
-            return varint(data, at)
+            return varint(data, start=at)
         case _:
             return None
 
 
 def fields(data: bytes) -> Iterator[Field]:
-    first = field_at(data, 0) if data else None
+    first = field_at(data, start=0) if data else None
     for step in accumulate(repeat(data), field_after, initial=first):
         match step:
             case (value, _):
@@ -138,7 +142,7 @@ def fields(data: bytes) -> Iterator[Field]:
 
 
 def packed(data: bytes) -> Iterator[int]:
-    first = varint(data, 0) if data else None
+    first = varint(data, start=0) if data else None
     for step in accumulate(repeat(data), varint_after, initial=first):
         match step:
             case (value, _):

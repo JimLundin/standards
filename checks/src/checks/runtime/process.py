@@ -57,7 +57,7 @@ def started(invocation: Invocation) -> Finished:
     return Finished(done.returncode, done.stdout, done.stderr or b"")
 
 
-def located(program: str, environment: Mapping[str, str]) -> str | None:
+def located(program: str, *, environment: Mapping[str, str]) -> str | None:
     return which(program, path=environment.get("PATH"))
 
 
@@ -70,10 +70,10 @@ def removed(path: str) -> None:
 
 def invoked(
     context: Context,
+    *,
     argv: Sequence[str],
     cwd: str | None = None,
     env: Mapping[str, str] | None = None,
-    *,
     merged: bool = False,
 ) -> Finished:
     return context.tools.run(
@@ -86,39 +86,41 @@ def invoked(
     )
 
 
-def kept(path: str, text: bytes, mode: str = "ab") -> None:
+def kept(path: str, *, text: bytes, mode: str = "ab") -> None:
     with Path(path).open(mode) as output:
         _ = output.write(text)
 
 
-def logged(tools: Tools, command: Command, log: str) -> int:
+def logged(tools: Tools, *, command: Command, log: str) -> int:
     done = tools.run(
         Invocation(command.argv, command.cwd, command.env, merged=True)
     )
-    kept(log, done.stdout, "wb")
+    kept(log, text=done.stdout, mode="wb")
     return done.status
 
 
 def appended(
     context: Context,
+    *,
     argv: Sequence[str],
     log: str,
     cwd: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    done = invoked(context, argv, cwd, env, merged=True)
-    kept(log, done.stdout)
+    done = invoked(context, argv=argv, cwd=cwd, env=env, merged=True)
+    kept(log, text=done.stdout)
     return done.status
 
 
 def captured(
     context: Context,
+    *,
     argv: Sequence[str],
     output: str,
     log: str,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    done = invoked(context, argv, env=env)
-    kept(output, done.stdout, "wb")
-    kept(log, done.stderr)
+    done = invoked(context, argv=argv, env=env)
+    kept(output, text=done.stdout, mode="wb")
+    kept(log, text=done.stderr)
     return done.status

@@ -15,7 +15,7 @@ lazy from checks.plan.declaration import Context
 type Judge = Callable[[], Outcome]
 
 
-def read(root: str, path: str) -> str | None:
+def read(root: str, *, path: str) -> str | None:
     found = Path(root, path)
     if not found.is_file():
         return None
@@ -26,39 +26,45 @@ def read(root: str, path: str) -> str | None:
         raise InvalidInputError(message) from None
 
 
-def texts(root: str, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
+def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (path, text)
         for path in FrozenOrderedSet(paths)
-        if (text := read(root, path)) is not None
+        if (text := read(root, path=path)) is not None
     )
 
 
 def exceptions_at(root: str) -> Exceptions:
     return load(
-        optional(decode_toml, read(root, EXCEPTIONS), ExceptionDocument)
+        optional(
+            decode_toml,
+            text=read(root, path=EXCEPTIONS),
+            schema=ExceptionDocument,
+        )
     )
 
 
-def told(context: Context, check: str, outcome: Outcome) -> Verdict:
-    with Path(log_of(context, check)).open("ab") as log:
+def told(context: Context, *, check: str, outcome: Outcome) -> Verdict:
+    with Path(log_of(context, name=check)).open("ab") as log:
         _ = log.write("".join(f"{line}\n" for line in outcome.lines).encode())
-    return verdict_of(outcome.status, outcome.findings)
+    return verdict_of(outcome.status, findings=outcome.findings)
 
 
 def undecoded(
-    context: Context, check: str, error: InvalidInputError
+    context: Context, *, check: str, error: InvalidInputError
 ) -> Verdict:
     return told(
-        context, check, Outcome(FrozenList((f"{check}: {error}",)), status=1)
+        context,
+        check=check,
+        outcome=Outcome(FrozenList((f"{check}: {error}",)), status=1),
     )
 
 
-def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
+def applied(context: Context, *, check: str, judge: Judge) -> Outcome | Verdict:
     try:
         outcome = judge()
     except InvalidInputError as error:
-        return undecoded(context, check, error)
+        return undecoded(context, check=check, error=error)
     for path, text in outcome.writes.items():
         target = Path(context.project, path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -66,8 +72,8 @@ def applied(context: Context, check: str, judge: Judge) -> Outcome | Verdict:
     return outcome
 
 
-def ruled(context: Context, check: str, judge: Judge) -> Verdict:
-    found = applied(context, check, judge)
+def ruled(context: Context, *, check: str, judge: Judge) -> Verdict:
+    found = applied(context, check=check, judge=judge)
     if isinstance(found, Verdict):
         return found
-    return told(context, check, found)
+    return told(context, check=check, outcome=found)

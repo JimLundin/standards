@@ -26,15 +26,15 @@ CORELESS: Final = (
 )
 
 
-def manifest(root: str, package: CargoPackage) -> str:
-    return relative(manifest_of(package), root)
+def manifest(root: str, *, package: CargoPackage) -> str:
+    return relative(manifest_of(package), root=root)
 
 
 def layer_issues(
-    root: str, packages: Sequence[CargoPackage]
+    root: str, *, packages: Sequence[CargoPackage]
 ) -> FrozenList[str]:
     return FrozenList(
-        f"{manifest(root, package)}: {LAYER} is {problem}; {USE}"
+        f"{manifest(root, package=package)}: {LAYER} is {problem}; {USE}"
         for package in packages
         if (problem := package.layer_problem) is not None
     )
@@ -49,12 +49,12 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
         ()
         if libraries
         else FrozenList(
-            f"{manifest(root, package)}: {CORELESS}"
+            f"{manifest(root, package=package)}: {CORELESS}"
             for package in packages
             if "bin" in target_kinds(package) and not package.shell
         )
     )
-    if issues := (*layer_issues(root, packages), *coreless):
+    if issues := (*layer_issues(root, packages=packages), *coreless):
         return Outcome(FrozenList(issues), 1)
     return listing(libraries)
 

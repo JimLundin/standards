@@ -81,7 +81,9 @@ def member_patterns(manifest: CargoManifest) -> FrozenList[str]:
     return FrozenList((*own, *workspace_of(manifest).get("members", ())))
 
 
-def discovered(files: OrderedSet[str], base: str) -> Iterator[tuple[str, str]]:
+def discovered(
+    files: OrderedSet[str], *, base: str
+) -> Iterator[tuple[str, str]]:
     for path in sorted(files):
         inner = path.removeprefix(f"{base}/")
         name, _, rest = inner.partition("/")
@@ -89,7 +91,7 @@ def discovered(files: OrderedSet[str], base: str) -> Iterator[tuple[str, str]]:
             yield (name if rest else name.removesuffix(".rs")), path
 
 
-def kinds(target: CargoTarget, default: str) -> FrozenList[str]:
+def kinds(target: CargoTarget, *, default: str) -> FrozenList[str]:
     if target.get("proc-macro"):
         return FrozenList(("proc-macro",))
     return FrozenList(target.get("crate-type") or (default,))
@@ -103,7 +105,7 @@ class Target:
     kinds: FrozenList[str]
 
 
-def library(name: str, member: Member) -> Iterator[Target]:
+def library(name: str, *, member: Member) -> Iterator[Target]:
     automatic = package_of(member.manifest).get("autolib", True)
     found = automatic and LIBRARY in member.files
     table = member.manifest.get("lib", CargoTarget() if found else None)
@@ -111,27 +113,27 @@ def library(name: str, member: Member) -> Iterator[Target]:
         yield Target(
             table.get("name", name.replace("-", "_")),
             table.get("path", LIBRARY),
-            kinds(table, "lib"),
+            kinds(table, default="lib"),
         )
 
 
 def automatic(
-    name: str, member: Member, kind: str
+    name: str, *, member: Member, kind: str
 ) -> FrozenOrderedDict[str, str]:
     package = package_of(member.manifest)
     main = ((name, MAIN),) if kind == "bin" and MAIN in member.files else ()
     found = FrozenOrderedDict((
         *main,
-        *discovered(member.files, required(SECTIONS, kind)),
+        *discovered(member.files, base=required(SECTIONS, key=kind)),
     ))
     return (
         found
-        if package.get(required(AUTO, kind), True)
+        if package.get(required(AUTO, key=kind), True)
         else FrozenOrderedDict()
     )
 
 
-def explicit(member: Member, kind: str) -> Sequence[CargoTarget]:
+def explicit(member: Member, *, kind: str) -> Sequence[CargoTarget]:
     match kind:
         case "bin":
             return member.manifest.get("bin", ())
@@ -143,21 +145,21 @@ def explicit(member: Member, kind: str) -> Sequence[CargoTarget]:
             return member.manifest.get("bench", ())
 
 
-def declared(name: str, member: Member, kind: str) -> Iterator[Target]:
-    found = automatic(name, member, kind)
+def declared(name: str, *, member: Member, kind: str) -> Iterator[Target]:
+    found = automatic(name, member=member, kind=kind)
     named = FrozenOrderedDict(
         (
             target.get("name") or PurePosixPath(target.get("path", "")).stem,
             target,
         )
-        for target in explicit(member, kind)
+        for target in explicit(member, kind=kind)
     )
     paths = FrozenOrderedDict(
         (
             key,
             target.get("path")
             or found.get(key)
-            or f"{required(SECTIONS, kind)}/{key}.rs",
+            or f"{required(SECTIONS, key=kind)}/{key}.rs",
         )
         for key, target in named.items()
     )
@@ -168,7 +170,7 @@ def declared(name: str, member: Member, kind: str) -> Iterator[Target]:
         if key not in named and path not in taken
     )
     yield from (
-        Target(key, required(paths, key), kinds(target, kind))
+        Target(key, required(paths, key=key), kinds(target, default=kind))
         for key, target in named.items()
     )
 
@@ -181,13 +183,13 @@ def build_script(member: Member) -> Iterator[Target]:
         )
 
 
-def targets(name: str, member: Member) -> Iterator[TargetPayload]:
+def targets(name: str, *, member: Member) -> Iterator[TargetPayload]:
     found = (
-        *library(name, member),
+        *library(name, member=member),
         *(
             target
             for kind in SECTIONS
-            for target in declared(name, member, kind)
+            for target in declared(name, member=member, kind=kind)
         ),
         *build_script(member),
     )
@@ -211,6 +213,7 @@ def path_of(spec: str | DependencySpec) -> str:
 
 def dependency_path(
     root: str,
+    *,
     folder: str,
     spec: str | DependencySpec,
     shared: str | DependencySpec,
@@ -223,11 +226,16 @@ def dependency_path(
 
 
 def dependencies(
-    root: str, member: Member, shared: CargoDependencies
+    root: str, *, member: Member, shared: CargoDependencies
 ) -> Iterator[CargoDependency]:
     for table in tables(member.manifest):
         found = (
-            dependency_path(root, member.folder, spec, shared.get(name, ""))
+            dependency_path(
+                root,
+                folder=member.folder,
+                spec=spec,
+                shared=shared.get(name, ""),
+            )
             for name, spec in table.items()
         )
         yield from (CargoDependency(path) for path in found if path)
@@ -238,7 +246,7 @@ def shared_package(workspace: CargoWorkspace) -> CargoSharedPackage:
 
 
 def published(
-    package: CargoPackageTable, workspace: CargoWorkspace
+    package: CargoPackageTable, *, workspace: CargoWorkspace
 ) -> Sequence[str] | None:
     value = package.get("publish", True)
     chosen = (
@@ -260,7 +268,7 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
 
 
 def package_payload(
-    root: str, member: Member, workspace: CargoWorkspace
+    root: str, *, member: Member, workspace: CargoWorkspace
 ) -> PackagePayload:
     package = package_of(member.manifest)
     if "name" not in package:
@@ -270,17 +278,20 @@ def package_payload(
     return PackagePayload(
         name,
         f"{member.folder}/{MANIFEST}",
-        FrozenList(targets(name, member)),
+        FrozenList(targets(name, member=member)),
         FrozenList(
-            dependencies(root, member, workspace.get("dependencies", {}))
+            dependencies(
+                root, member=member, shared=workspace.get("dependencies", {})
+            )
         ),
         standards_of(package),
-        published(package, workspace),
+        published(package, workspace=workspace),
     )
 
 
 def metadata(
     root: str,
+    *,
     manifest: CargoManifest,
     members: Sequence[Member],
     target: str | None,
@@ -289,9 +300,9 @@ def metadata(
     unique = FrozenOrderedDict((member.folder, member) for member in members)
     return MetadataPayload(
         root,
-        normalized(absolute(target or "target", root)),
+        normalized(absolute(target or "target", cwd=root)),
         FrozenList(
-            package_payload(root, member, workspace)
+            package_payload(root, member=member, workspace=workspace)
             for member in unique.values()
         ),
     )

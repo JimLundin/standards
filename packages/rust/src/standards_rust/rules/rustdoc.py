@@ -171,17 +171,17 @@ def unchecked(node: JsonValue) -> Iterator[Wanted]:
                 yield from unchecked(value)
 
 
-def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
+def effects(node: JsonValue, *, records: Records) -> Iterator[Effect]:
     if isinstance(node, list):
         for value in node:
-            yield from effects(value, records)
+            yield from effects(value, records=records)
     if not isinstance(node, dict):
         return
     match node:
         case {"dyn_trait": payload}:
-            traits = accepted(records, OBJECT_PAYLOAD, dumps(payload)).get(
-                "traits"
-            )
+            traits = accepted(
+                records, schema=OBJECT_PAYLOAD, source=dumps(payload)
+            ).get("traits")
             yield TraitObject(
                 FrozenList(reference(bound.get("trait")) for bound in traits)
             )
@@ -190,11 +190,13 @@ def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
         case fields:
             if "trait_bound" in fields:
                 bound = accepted(
-                    records, BOUND_PAYLOAD, dumps(fields.get("trait_bound"))
+                    records,
+                    schema=BOUND_PAYLOAD,
+                    source=dumps(fields.get("trait_bound")),
                 )
                 yield TraitBound(reference(bound.get("trait")))
             for value in fields.values():
-                yield from effects(value, records)
+                yield from effects(value, records=records)
 
 
 @final
@@ -220,7 +222,7 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
         yield inner.impl.trait.get("args")
 
 
-def api_item(item: RustdocItem, records: Records) -> Item:
+def api_item(item: RustdocItem, *, records: Records) -> Item:
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
     return Item(
@@ -231,7 +233,7 @@ def api_item(item: RustdocItem, records: Records) -> Item:
         FrozenList(
             effect
             for part in item_parts(item.inner)
-            for effect in effects(part, records)
+            for effect in effects(part, records=records)
         ),
     )
 
@@ -242,7 +244,7 @@ def skipped_impl(implementation: Implementation) -> bool:
     )
 
 
-def foreign(implementation: Implementation, local: Container[str]) -> bool:
+def foreign(implementation: Implementation, *, local: Container[str]) -> bool:
     trait = implementation.trait
     return skipped_impl(implementation) or (
         trait is not None and str(trait.get("id")) not in local
@@ -256,7 +258,7 @@ def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         str(member)
         for identifier, item in index.items()
-        if identifier in local and foreign(item.inner.impl, local)
+        if identifier in local and foreign(item.inner.impl, local=local)
         for member in item.inner.impl.items
     )
 
@@ -281,7 +283,7 @@ RUSTDOC_ENVELOPE: Final[Schema[RustdocEnvelope]] = Schema("RustdocEnvelope")
 RUSTDOC_PAYLOAD: Final[Schema[RustdocPayload]] = Schema("RustdocPayload")
 
 
-def crate_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
+def crate_wanted(source: str | None, *, records: Records) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
     envelope = Wanted(RUSTDOC_ENVELOPE, source)
@@ -311,18 +313,20 @@ def own_item(item: RustdocItem) -> bool:
 
 
 def read_crate(
-    source: str | None, records: Records
+    source: str | None, *, records: Records
 ) -> Crate | UnsupportedFormat:
     if source is None:
         return UnsupportedFormat(None)
-    version = accepted(records, RUSTDOC_ENVELOPE, source).format_version
+    version = accepted(
+        records, schema=RUSTDOC_ENVELOPE, source=source
+    ).format_version
     if version not in FORMATS:
         return UnsupportedFormat(version)
-    document = accepted(records, RUSTDOC_PAYLOAD, source)
+    document = accepted(records, schema=RUSTDOC_PAYLOAD, source=source)
     excluded = foreign_methods(document.index)
     return Crate(
         FrozenList(
-            api_item(item, records)
+            api_item(item, records=records)
             for identifier, item in document.index.items()
             if identifier not in excluded and own_item(item)
         ),

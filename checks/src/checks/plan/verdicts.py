@@ -25,19 +25,19 @@ def settled[T](found: T | Verdict) -> T:
     return found
 
 
-def present[T](found: T | None, missing: Verdict) -> T:
+def present[T](found: T | None, *, missing: Verdict) -> T:
     if found is None:
         raise StoppedError(missing)
     return found
 
 
-def started(status: int, missing: Verdict) -> int:
+def started(status: int, *, missing: Verdict) -> int:
     if status == NOT_STARTED:
         raise StoppedError(missing)
     return status
 
 
-def succeeded(status: int, failure: Verdict) -> None:
+def succeeded(status: int, *, failure: Verdict) -> None:
     if status:
         raise StoppedError(failure)
 
@@ -47,19 +47,19 @@ def ensured(failure: Verdict, *, condition: bool) -> None:
         raise StoppedError(failure)
 
 
-def verdict_of(status: int, findings: Sequence[Finding] = ()) -> Verdict:
+def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
     return Verdict(
         "passed" if status == 0 else "failed", findings=FrozenList(findings)
     )
 
 
 def exited(
-    status: int, missing: Verdict, findings: Sequence[Finding] = ()
+    status: int, *, missing: Verdict, findings: Sequence[Finding] = ()
 ) -> Verdict:
-    return verdict_of(started(status, missing), findings)
+    return verdict_of(started(status, missing=missing), findings=findings)
 
 
-def explained(verdict: Verdict, log: str) -> Verdict:
+def explained(verdict: Verdict, *, log: str) -> Verdict:
     if verdict.status != "failed" or verdict.reason or verdict.findings:
         return verdict
     *_, ending = ("", *(line for line in log.splitlines() if line.strip()))

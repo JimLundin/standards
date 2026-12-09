@@ -16,7 +16,7 @@ def oxlint_rule(rule: str) -> str:
 
 TYPESCRIPT_RULES: Final = catalog(
     "typescript",
-    (
+    entries=(
         Family("oxlint", "Code passes the standards' oxlint rules.", OXLINT),
         Family(
             "purity",

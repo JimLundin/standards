@@ -40,7 +40,9 @@ def load(
     packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
 ) -> Suites:
-    loaded = load_suites(text, language, packages, pinned)
+    loaded = load_suites(
+        text, language=language, packages=packages, pinned=pinned
+    )
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
@@ -204,7 +206,7 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
     assert loaded.problems == ()
     (suite,) = loaded.entries
     pins = {"DX": "0.7.10", "NODE": "26.13.1", "OTHER": "1"}
-    assert argv(suite, pins) == (
+    assert argv(suite, pins=pins) == (
         "fetch",
         "--from",
         "dx==0.7.10",
@@ -255,6 +257,8 @@ def test_the_suites_own_the_globs_each_declares() -> None:
 
 
 def test_suites_with_problems_own_nothing() -> None:
-    loaded = load_suites(f"{OWNING}[other]\n", "python", None, ())
+    loaded = load_suites(
+        f"{OWNING}[other]\n", language="python", packages=None, pinned=()
+    )
     assert loaded.problems
     assert owned_by_suites(loaded) == ()

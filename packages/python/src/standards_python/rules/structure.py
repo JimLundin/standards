@@ -27,7 +27,6 @@ from ast import (
     stmt,
 )
 from dataclasses import dataclass, replace
-from itertools import starmap
 from typing import Final, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -79,74 +78,79 @@ def modules_imported(statement: Import) -> Iterator[tuple[str, str]]:
 
 
 def names_imported(
-    statement: ImportFrom, origin: Source
+    statement: ImportFrom, *, origin: Source
 ) -> Iterator[tuple[str, str]]:
-    resolved = resolve(statement, origin)
+    resolved = resolve(statement, origin=origin)
     for alias in statement.names:
         name = f"{resolved}.{alias.name}" if resolved else alias.name
         yield alias.asname or alias.name, name
 
 
-def imported(statement: stmt, origin: Source) -> Iterator[tuple[str, str]]:
+def imported(statement: stmt, *, origin: Source) -> Iterator[tuple[str, str]]:
     match statement:
         case Import():
             yield from modules_imported(statement)
         case ImportFrom():
-            yield from names_imported(statement, origin)
+            yield from names_imported(statement, origin=origin)
         case _:
             pass
 
 
 def bindings(
-    body: Sequence[stmt], origin: Source
+    body: Sequence[stmt], *, origin: Source
 ) -> Iterator[tuple[str, str | None]]:
     for statement in body:
         if isinstance(statement, ClassDef | FunctionDef | AsyncFunctionDef):
             yield statement.name, None
         else:
-            yield from imported(statement, origin)
+            yield from imported(statement, origin=origin)
 
 
 def imports_bound(
-    body: Sequence[stmt], origin: Source
+    body: Sequence[stmt], *, origin: Source
 ) -> FrozenOrderedDict[str, str]:
-    last = FrozenOrderedDict(bindings(body, origin))
+    last = FrozenOrderedDict(bindings(body, origin=origin))
     return FrozenOrderedDict(
         (name, bound) for name, bound in last.items() if bound is not None
     )
 
 
 def definitions(
-    body: Sequence[stmt], prefix: str, owner: ClassDef | None
+    body: Sequence[stmt], *, prefix: str, owner: ClassDef | None
 ) -> Iterator[Definition]:
     for statement in body:
         match statement:
             case ClassDef():
                 name = f"{prefix}.{statement.name}"
                 yield Definition(name, statement, None)
-                yield from definitions(statement.body, name, statement)
+                yield from definitions(
+                    statement.body, prefix=name, owner=statement
+                )
             case FunctionDef() | AsyncFunctionDef():
                 name = f"{prefix}.{statement.name}"
                 yield Definition(name, statement, owner)
-                yield from definitions(statement.body, name, None)
+                yield from definitions(statement.body, prefix=name, owner=None)
             case _:
                 pass
 
 
-def parsed(path: str, text: str) -> Module:
+def parsed(path: str, *, text: str) -> Module:
     tree = parse(text, filename=path)
     origin = source(path)
-    imports = imports_bound(tree.body, origin)
+    imports = imports_bound(tree.body, origin=origin)
     name = origin.module
     return Module(
-        path, name, imports, FrozenList(definitions(tree.body, name, None))
+        path,
+        name,
+        imports,
+        FrozenList(definitions(tree.body, prefix=name, owner=None)),
     )
 
 
-def candidates(name: str, module: Module) -> Iterator[str]:
+def candidates(name: str, *, module: Module) -> Iterator[str]:
     root, _, rest = name.partition(".")
     if root in module.imports:
-        origin = required(module.imports, root)
+        origin = required(module.imports, key=root)
         yield f"{origin}.{rest}" if rest else origin
     else:
         yield name
@@ -168,7 +172,7 @@ def returned(function: Function) -> expr | None:
     return only.value if isinstance(only, Return) else None
 
 
-def forwarded(definition: Definition, function: Function) -> FrozenList[str]:
+def forwarded(definition: Definition, *, function: Function) -> FrozenList[str]:
     return FrozenList(
         parameter.arg
         for parameter in parameters(function.args)
@@ -177,18 +181,22 @@ def forwarded(definition: Definition, function: Function) -> FrozenList[str]:
 
 
 def calls_through(
-    value: Call, definition: Definition, module: Module, symbols: Container[str]
+    value: Call,
+    *,
+    definition: Definition,
+    module: Module,
+    symbols: Container[str],
 ) -> bool:
     name = dotted(value.func)
     target = (
-        next((c for c in candidates(name, module) if c in symbols), None)
+        next((c for c in candidates(name, module=module) if c in symbols), None)
         if name is not None
         else None
     )
     return target is not None and target != definition.name
 
 
-def kept(definition: Definition, function: Function) -> bool:
+def kept(definition: Definition, *, function: Function) -> bool:
     name = function.name
     owner = definition.owner
     return (
@@ -198,7 +206,7 @@ def kept(definition: Definition, function: Function) -> bool:
     )
 
 
-def passes_exactly(call: Call, names: Sequence[str]) -> bool:
+def passes_exactly(call: Call, *, names: Sequence[str]) -> bool:
     arguments = FrozenList(
         argument.id for argument in call.args if isinstance(argument, Name)
     )
@@ -212,72 +220,75 @@ def passes_exactly(call: Call, names: Sequence[str]) -> bool:
 
 def trivial_wrapper(
     definition: Definition,
+    *,
     function: Function,
     module: Module,
     symbols: Container[str],
 ) -> Finding | None:
     value = returned(function)
-    names = forwarded(definition, function)
+    names = forwarded(definition, function=function)
     wraps = (isinstance(value, Name) and value.id in names) or (
         isinstance(value, Call)
-        and passes_exactly(value, names)
-        and calls_through(value, definition, module, symbols)
+        and passes_exactly(value, names=names)
+        and calls_through(
+            value, definition=definition, module=module, symbols=symbols
+        )
     )
-    if kept(definition, function) or not wraps:
+    if kept(definition, function=function) or not wraps:
         return None
     rule = TRIVIAL_WRAPPER
     message = f"`{function.name}` {rule.advice}"
     return Finding(function.lineno, function.col_offset, rule.code, message)
 
 
-def scored(nodes: Sequence[AST], nesting: int) -> int:
-    return sum(cognitive(node, nesting) for node in nodes)
+def scored(nodes: Sequence[AST], *, nesting: int) -> int:
+    return sum(cognitive(node, nesting=nesting) for node in nodes)
 
 
-def clause(body: Sequence[stmt], nesting: int) -> int:
-    return 1 + nesting + scored(body, nesting + 1) if body else 0
+def clause(body: Sequence[stmt], *, nesting: int) -> int:
+    return 1 + nesting + scored(body, nesting=nesting + 1) if body else 0
 
 
-def alternatives(branch: If, nesting: int) -> int:
+def alternatives(branch: If, *, nesting: int) -> int:
     match branch.orelse:
         case (If(col_offset=column) as chained,) if column == branch.col_offset:
             heads = (chained.test, *chained.body)
             return (
                 1
                 + nesting
-                + scored(heads, nesting + 1)
-                + alternatives(chained, nesting)
+                + scored(heads, nesting=nesting + 1)
+                + alternatives(chained, nesting=nesting)
             )
         case body:
-            return clause(body, nesting)
+            return clause(body, nesting=nesting)
 
 
-def flow_break(node: AST, nesting: int) -> int | None:
+def flow_break(node: AST, *, nesting: int) -> int | None:
     match node:
         case If(test=test, body=body):
             heads = (test, *body)
-            tail = alternatives(node, nesting + 1)
+            tail = alternatives(node, nesting=nesting + 1)
         case (
             For(target=target, iter=iterable, body=body, orelse=orelse)
             | AsyncFor(target=target, iter=iterable, body=body, orelse=orelse)
         ):
             heads = (target, iterable, *body)
-            tail = clause(orelse, nesting + 1)
+            tail = clause(orelse, nesting=nesting + 1)
         case While(test=test, body=body, orelse=orelse):
             heads = (test, *body)
-            tail = clause(orelse, nesting + 1)
+            tail = clause(orelse, nesting=nesting + 1)
         case ExceptHandler() | IfExp():
             heads = FrozenList(iter_child_nodes(node))
             tail = 0
         case _:
             return None
-    return 1 + nesting + scored(heads, nesting + 1) + tail
+    return 1 + nesting + scored(heads, nesting=nesting + 1) + tail
 
 
-def cognitive(node: AST, nesting: int) -> int:
+def cognitive(node: AST, *, nesting: int) -> int:
     match node:
         case BoolOp(values=values):
-            return len(values) - 1 + scored(values, nesting)
+            return len(values) - 1 + scored(values, nesting=nesting)
         case Break() | Continue():
             return 1
         case (
@@ -286,22 +297,22 @@ def cognitive(node: AST, nesting: int) -> int:
                 body=body, handlers=handlers, orelse=orelse, finalbody=end
             )
         ):
-            return scored((*body, *handlers, *end), nesting) + clause(
-                orelse, nesting
+            return scored((*body, *handlers, *end), nesting=nesting) + clause(
+                orelse, nesting=nesting
             )
         case _:
-            score = flow_break(node, nesting)
+            score = flow_break(node, nesting=nesting)
             return (
                 score
                 if score is not None
-                else scored(FrozenList(iter_child_nodes(node)), nesting)
+                else scored(FrozenList(iter_child_nodes(node)), nesting=nesting)
             )
 
 
 def cognitive_complexity(function: Function) -> Finding | None:
     returns = filter(None, (function.returns,))
     parts = (function.args, *function.body, *returns, *function.type_params)
-    score = scored(parts, 0)
+    score = scored(parts, nesting=0)
     if score <= COGNITIVE_LIMIT:
         return None
     rule = COGNITIVE_COMPLEXITY
@@ -313,7 +324,7 @@ def cognitive_complexity(function: Function) -> Finding | None:
 
 
 def function_findings(
-    definition: Definition, module: Module, symbols: Container[str]
+    definition: Definition, *, module: Module, symbols: Container[str]
 ) -> Iterator[Finding]:
     function = definition.node
     if isinstance(function, ClassDef):
@@ -322,29 +333,35 @@ def function_findings(
     found = filter(
         None,
         (
-            trivial_wrapper(definition, function, module, symbols),
+            trivial_wrapper(
+                definition, function=function, module=module, symbols=symbols
+            ),
             cognitive_complexity(function),
         ),
     )
     yield from (replace(finding, scope=qualifier) for finding in found)
 
 
-def findings(module: Module, symbols: Container[str]) -> FrozenList[Finding]:
+def findings(module: Module, *, symbols: Container[str]) -> FrozenList[Finding]:
     return FrozenList(
         finding
         for definition in module.definitions
-        for finding in function_findings(definition, module, symbols)
+        for finding in function_findings(
+            definition, module=module, symbols=symbols
+        )
     )
 
 
-def run(sources: Mapping[str, str], exceptions: Exceptions) -> Outcome:
-    modules = FrozenList(starmap(parsed, sources.items()))
+def run(sources: Mapping[str, str], *, exceptions: Exceptions) -> Outcome:
+    modules = FrozenList(
+        parsed(path, text=text) for path, text in sources.items()
+    )
     symbols = FrozenOrderedSet(
         definition.name
         for module in modules
         for definition in module.definitions
     )
     found = FrozenOrderedDict(
-        (module.path, findings(module, symbols)) for module in modules
+        (module.path, findings(module, symbols=symbols)) for module in modules
     )
-    return completed("structure", found, exceptions)
+    return completed("structure", found=found, exceptions=exceptions)

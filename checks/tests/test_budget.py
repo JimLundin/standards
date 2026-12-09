@@ -22,12 +22,12 @@ from checks.runtime.process import run
 
 
 def test_a_budget_is_four_times_the_last_run_within_its_bounds() -> None:
-    assert budget_of(None, CEILING) == CEILING
-    assert budget_of(10, CEILING) == FLOOR
-    assert budget_of(300, CEILING) == 1200
-    assert budget_of(3000, CEILING) == CEILING
-    assert budget_of(3000, 7200) == 7200
-    assert budget_of(None, 7200) == 7200
+    assert budget_of(None, ceiling=CEILING) == CEILING
+    assert budget_of(10, ceiling=CEILING) == FLOOR
+    assert budget_of(300, ceiling=CEILING) == 1200
+    assert budget_of(3000, ceiling=CEILING) == CEILING
+    assert budget_of(3000, ceiling=7200) == 7200
+    assert budget_of(None, ceiling=7200) == 7200
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_a_span_reads_as_hours_minutes_and_seconds(
 
 
 def test_a_unit_over_its_budget_names_its_time_budget_and_log() -> None:
-    assert over_budget(1300, 1200, "/logs/test.log") == (
+    assert over_budget(1300, budget=1200, log="/logs/test.log") == (
         "over budget: 21m 40s of 20m 00s; log: /logs/test.log"
     )
 
@@ -59,23 +59,23 @@ def test_durations_round_trip_and_skip_malformed_lines() -> None:
         "format": 5,
         "a\tb": 7,
     }
-    assert took(lasted, "lint", 3.6) == {"lint": 4, "test": 300}
+    assert took(lasted, name="lint", seconds=3.6) == {"lint": 4, "test": 300}
 
 
 def test_a_place_is_one_per_origin_folder_and_language() -> None:
-    first = place_of("git@host:a.git", "", "python")
+    first = place_of("git@host:a.git", prefix="", language="python")
     assert len(first) == 32
-    assert first != place_of("git@host:a.git", "sub/", "python")
-    assert first != place_of("git@host:a.git", "", "rust")
+    assert first != place_of("git@host:a.git", prefix="sub/", language="python")
+    assert first != place_of("git@host:a.git", prefix="", language="rust")
 
 
 def test_the_family_of_a_process_is_its_descendants() -> None:
     parents = parents_of(
         "  1     0\n 10     1\n 11    10\n 12    11\n 20     1\nbad\n 30 x\n"
     )
-    assert descendants(parents, 10) == FrozenList((11, 12))
-    assert descendants(parents, 1) == FrozenList((10, 11, 12, 20))
-    assert descendants(parents, 12) == FrozenList()
+    assert descendants(parents, root=10) == FrozenList((11, 12))
+    assert descendants(parents, root=1) == FrozenList((10, 11, 12, 20))
+    assert descendants(parents, root=12) == FrozenList()
 
 
 def test_a_unit_past_its_budget_has_its_processes_ended() -> None:

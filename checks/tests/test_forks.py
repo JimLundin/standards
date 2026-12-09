@@ -35,7 +35,7 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
         ("b", partial(telling, "b", 3)),
         ("c", broken),
     )
-    assert concurrently(tasks, given) == {"a": 0, "b": 3, "c": UNFINISHED}
+    assert concurrently(tasks, shell=given) == {"a": 0, "b": 3, "c": UNFINISHED}
     crash = seen.pop()
     first, told, second, other = seen
     assert told == "a told\n"
@@ -50,5 +50,7 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
 
 def test_one_task_runs_in_this_process(tmp_path: Path) -> None:
     given, seen = collected(tmp_path)
-    assert concurrently((("a", partial(telling, "a", 1)),), given) == {"a": 1}
+    assert concurrently((("a", partial(telling, "a", 1)),), shell=given) == {
+        "a": 1
+    }
     assert seen == [f"a {getpid()}\n", "a told\n", "a done\n"]

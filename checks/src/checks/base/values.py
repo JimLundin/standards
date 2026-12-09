@@ -52,7 +52,7 @@ class Outcome:
 
 
 @cache
-def matches(path: str, glob: str) -> bool:
+def matches(path: str, *, glob: str) -> bool:
     return PurePosixPath(path).full_match(glob)
 
 
@@ -73,25 +73,27 @@ def normalized(path: str) -> str:
     return "/".join(reduce(resolve_part, posix(path).split("/"), empty))
 
 
-def absolute(path: str, cwd: str) -> str:
+def absolute(path: str, *, cwd: str) -> str:
     given = posix(path)
     if given.startswith("/") or DRIVE.match(given):
         return given
     return f"{posix(cwd)}/{given}"
 
 
-def relative(path: str, cwd: str) -> str:
-    return normalized(absolute(path, cwd)).removeprefix(f"{normalized(cwd)}/")
+def relative(path: str, *, cwd: str) -> str:
+    return normalized(absolute(path, cwd=cwd)).removeprefix(
+        f"{normalized(cwd)}/"
+    )
 
 
-def within(module: str, roots: Sequence[str]) -> bool:
+def within(module: str, *, roots: Sequence[str]) -> bool:
     return any(
         module == root or module.startswith(f"{root}.") for root in roots
     )
 
 
 def summarized(
-    lines: Sequence[str], passing: str = "All checks passed"
+    lines: Sequence[str], *, passing: str = "All checks passed"
 ) -> Outcome:
     summary = f"Found {len(lines)} issues" if lines else passing
     return Outcome(FrozenList((*lines, summary)), 1 if lines else 0)
@@ -107,19 +109,19 @@ class Missing:
     pass
 
 
-def required[K, V](mapping: Mapping[K, V], key: K) -> V:
+def required[K, V](mapping: Mapping[K, V], *, key: K) -> V:
     value = mapping.get(key, Missing())
     if isinstance(value, Missing):
         raise KeyError(key)
     return value
 
 
-def text(texts: Mapping[str, str], path: str) -> str:
+def text(texts: Mapping[str, str], *, path: str) -> str:
     return texts.get(path, "")
 
 
 def reach(
-    names: OrderedSet[str], edges: Mapping[str, Sequence[str]]
+    names: OrderedSet[str], *, edges: Mapping[str, Sequence[str]]
 ) -> FrozenOrderedSet[str]:
     more = FrozenOrderedSet(
         other
@@ -128,11 +130,11 @@ def reach(
         if other not in names
     )
     return (
-        reach(FrozenOrderedSet((*names, *more)), edges)
+        reach(FrozenOrderedSet((*names, *more)), edges=edges)
         if more
         else FrozenOrderedSet(names)
     )
 
 
-def any_match(path: str, globs: Sequence[str]) -> bool:
-    return any(matches(path, glob) for glob in globs)
+def any_match(path: str, *, globs: Sequence[str]) -> bool:
+    return any(matches(path, glob=glob) for glob in globs)

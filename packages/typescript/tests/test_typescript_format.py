@@ -51,7 +51,7 @@ def workspaces(declared: Sequence[str] | WorkspacePackages) -> PackageManifest:
 def test_the_members_are_the_manifests_the_workspaces_match(
     declared: Sequence[str] | WorkspacePackages,
 ) -> None:
-    assert member_manifests(FILES, workspaces(declared)) == MEMBERS
+    assert member_manifests(FILES, manifest=workspaces(declared)) == MEMBERS
 
 
 @pytest.mark.parametrize(
@@ -71,12 +71,14 @@ def test_the_members_are_the_manifests_the_workspaces_match(
 def test_files_formatting_cannot_name_safely_leave_no_members(
     files: Sequence[File],
 ) -> None:
-    assert member_manifests(files, workspaces(["packages/*"])) == ()
+    assert member_manifests(files, manifest=workspaces(["packages/*"])) == ()
 
 
 def test_an_executable_file_keeps_the_members() -> None:
     files = FILES + tracked("bin/run.ts", mode="100755")
-    assert member_manifests(files, workspaces(["packages/*"])) == MEMBERS
+    assert (
+        member_manifests(files, manifest=workspaces(["packages/*"])) == MEMBERS
+    )
 
 
 @pytest.mark.parametrize(
@@ -97,7 +99,7 @@ def test_an_executable_file_keeps_the_members() -> None:
 def test_workspaces_formatting_cannot_follow_leave_no_members(
     manifest: PackageManifest | Malformed | None,
 ) -> None:
-    assert member_manifests(FILES, manifest) == ()
+    assert member_manifests(FILES, manifest=manifest) == ()
 
 
 @pytest.mark.parametrize(
@@ -125,18 +127,21 @@ NAMED: Final = FrozenOrderedDict({
 
 
 def test_each_uniquely_named_member_is_a_format_scope() -> None:
-    assert scopes(FILES, manifests(NAMED)) == ("packages/a", "packages/b")
+    assert scopes(FILES, manifests=manifests(NAMED)) == (
+        "packages/a",
+        "packages/b",
+    )
 
 
 @pytest.mark.parametrize("member", ["{}", '{"name": ""}', '{"name": "a"}', "["])
 def test_members_without_unique_names_leave_no_scopes(member: str) -> None:
     texts = {**NAMED, "packages/b/package.json": member}
-    assert scopes(FILES, manifests(texts)) == ()
+    assert scopes(FILES, manifests=manifests(texts)) == ()
 
 
 def test_a_member_missing_its_manifest_leaves_no_scopes() -> None:
     texts = {key: value for key, value in NAMED.items() if "/b/" not in key}
-    assert scopes(FILES, manifests(texts)) == ()
+    assert scopes(FILES, manifests=manifests(texts)) == ()
 
 
 @pytest.mark.parametrize("member", [".config", "node_modules"])
@@ -146,16 +151,18 @@ def test_a_hidden_or_installed_member_leaves_no_scopes(member: str) -> None:
         "package.json": dumps({"workspaces": ["*"]}),
         path: '{"name": "hidden"}',
     }
-    assert scopes(tracked("package.json", path), manifests(texts)) == ()
+    assert (
+        scopes(tracked("package.json", path), manifests=manifests(texts)) == ()
+    )
 
 
 def test_a_path_is_owned_by_its_deepest_scope() -> None:
     found = ("packages", "packages/a", "packages/ab")
-    assert owner("packages/a/src/x.ts", found) == "packages/a"
-    assert owner("packages/ab/x.ts", found) == "packages/ab"
-    assert owner("packages/x.ts", found) == "packages"
-    assert owner("packages", found) == "."
-    assert owner("apps/x.ts", found) == "."
+    assert owner("packages/a/src/x.ts", scopes=found) == "packages/a"
+    assert owner("packages/ab/x.ts", scopes=found) == "packages/ab"
+    assert owner("packages/x.ts", scopes=found) == "packages"
+    assert owner("packages", scopes=found) == "."
+    assert owner("apps/x.ts", scopes=found) == "."
 
 
 WORKSPACE: Final = FrozenOrderedDict({
@@ -178,7 +185,7 @@ def test_workspace_format_keys_each_scope_by_its_scripts() -> None:
     root = tracked("tools/build.ts")
     member = tracked("packages/a/src/x.ts")
     formatting = workspace_format(
-        FrozenList((*common, *root, *member)), manifests(WORKSPACE)
+        FrozenList((*common, *root, *member)), manifests=manifests(WORKSPACE)
     )
     assert formatting.owners == {
         "tools/build.ts": ".",
@@ -195,7 +202,7 @@ def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
     common = tracked(*WORKSPACE)
     member = tracked("packages/a/src/x.ts")
     formatting = workspace_format(
-        FrozenList((*common, *member)), manifests(WORKSPACE)
+        FrozenList((*common, *member)), manifests=manifests(WORKSPACE)
     )
     assert formatting.scopes == {
         "packages/a": scope_key(common, member),

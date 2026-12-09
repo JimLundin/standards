@@ -27,7 +27,7 @@ def blocks(found: Sequence[Comment]) -> Iterator[FrozenList[Comment]]:
         yield FrozenList(comment for _, comment in run)
 
 
-def opens_file(lines: Sequence[str], block: Sequence[Comment]) -> bool:
+def opens_file(lines: Sequence[str], *, block: Sequence[Comment]) -> bool:
     first = next(iter(block))
     return all(
         not line.strip() or (number == 0 and line.startswith("#!"))
@@ -35,25 +35,25 @@ def opens_file(lines: Sequence[str], block: Sequence[Comment]) -> bool:
     )
 
 
-def is_whole_line(comment: Comment, line: str) -> bool:
+def is_whole_line(comment: Comment, *, line: str) -> bool:
     if comment.kind == "docstring":
         return False
     first = next(iter(comment.text.splitlines())).strip()
     return line.strip() == first
 
 
-def licence(text: str, found: Sequence[Comment]) -> FrozenList[Comment]:
+def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     lines = FrozenList(text.splitlines())
     numbered = FrozenOrderedDict(enumerate(lines, 1))
     if not found:
         return FrozenList()
     first = next(blocks(found))
-    if not opens_file(lines, first):
+    if not opens_file(lines, block=first):
         return FrozenList()
     header = FrozenList(
         takewhile(
             lambda comment: is_whole_line(
-                comment, required(numbered, comment.line)
+                comment, line=required(numbered, key=comment.line)
             ),
             first,
         )
@@ -62,7 +62,7 @@ def licence(text: str, found: Sequence[Comment]) -> FrozenList[Comment]:
     return header if named else FrozenList()
 
 
-def reshaped(comment: Comment, documentation: str) -> str:
+def reshaped(comment: Comment, *, documentation: str) -> str:
     if comment.kind in {"doc", "docstring"}:
         return f"{documentation}; {RESHAPE}"
     return f"comment; {RESHAPE}"
@@ -70,13 +70,19 @@ def reshaped(comment: Comment, documentation: str) -> str:
 
 def file_issues(
     file: str,
+    *,
     source: Source,
     kept: Sequence[Comment],
     failures: Mapping[Comment, str],
 ) -> Iterator[Issue]:
-    allowed = FrozenOrderedSet((*licence(source.text, source.comments), *kept))
+    allowed = FrozenOrderedSet((
+        *licence(source.text, found=source.comments),
+        *kept,
+    ))
     yield from (
-        Issue(f"{file}:{comment.line}", required(failures, comment), COMMENT)
+        Issue(
+            f"{file}:{comment.line}", required(failures, key=comment), COMMENT
+        )
         for comment in source.comments
         if comment not in allowed
     )

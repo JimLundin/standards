@@ -48,7 +48,7 @@ class MutationReport:
 
 
 def mutation_scope(
-    scope: Sequence[str] | Malformed, cwd: str
+    scope: Sequence[str] | Malformed, *, cwd: str
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         normalized(path).removeprefix(f"{normalized(cwd)}/")
@@ -68,9 +68,9 @@ class MutationRun:
     files: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
+def mutation(ran: MutationRun, *, exceptions: Exceptions) -> Outcome:
     files = valid(ran.report).files
-    checked = mutation_scope(ran.scope, ran.cwd)
+    checked = mutation_scope(ran.scope, cwd=ran.cwd)
     candidates = ran.files + FrozenList(
         item.get("path")
         for layer_map in ran.layer_maps
@@ -91,42 +91,46 @@ def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
             FrozenList(mutant.status for mutant in info.mutants)
         ).passes()
     )
-    entries = audited_entries(MUTATION, exceptions)
-    return result(stale_exceptions(entries, found, unchecked))
+    entries = audited_entries(MUTATION, exceptions=exceptions)
+    return result(stale_exceptions(entries, found=found, unchecked=unchecked))
 
 
-def globbed(path: str, globs: Sequence[str]) -> bool:
+def globbed(path: str, *, globs: Sequence[str]) -> bool:
     return any(
-        matches(path, alternative)
+        matches(path, glob=alternative)
         for glob in globs
         for alternative in alternatives(glob)
     )
 
 
-def mutated_by(path: str, globs: Sequence[str]) -> bool:
+def mutated_by(path: str, *, globs: Sequence[str]) -> bool:
     return globbed(
-        path, FrozenList(glob for glob in globs if not glob.startswith("!"))
+        path,
+        globs=FrozenList(glob for glob in globs if not glob.startswith("!")),
     ) and not globbed(
-        path, FrozenList(glob[1:] for glob in globs if glob.startswith("!"))
+        path,
+        globs=FrozenList(glob[1:] for glob in globs if glob.startswith("!")),
     )
 
 
-def mutable(scripts: Sequence[str], globs: Sequence[str]) -> FrozenList[str]:
+def mutable(scripts: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         path
         for path in scripts
-        if side_of(path) == "sources" and mutated_by(path, globs)
+        if side_of(path) == "sources" and mutated_by(path, globs=globs)
     )
 
 
-def skipped(sources: Sequence[str], selected: Sequence[str]) -> FrozenList[str]:
+def skipped(
+    sources: Sequence[str], *, selected: Sequence[str]
+) -> FrozenList[str]:
     if not selected:
         return FrozenList()
     return FrozenList(path for path in sources if path not in selected)
 
 
 def scored(
-    scores: Mapping[str, Tally], survivors: Sequence[Reported], status: int
+    scores: Mapping[str, Tally], *, survivors: Sequence[Reported], status: int
 ) -> Outcome:
     return Outcome(
         FrozenList(f"{path}: {tally.text()}" for path, tally in scores.items()),
@@ -137,6 +141,7 @@ def scored(
 
 def credited(
     scores: Mapping[str, Tally],
+    *,
     findings: Sequence[Reported],
     selected: Sequence[str],
 ) -> FrozenList[str]:
@@ -151,19 +156,22 @@ def credited(
 
 def credit(
     verdict: Verdict,
+    *,
     scores: Mapping[str, Tally],
     found: Sequence[Reported],
     audited: Sequence[Reported],
     selected: Sequence[str],
 ) -> Verdict:
-    passed = credited(scores, audited, selected)
+    passed = credited(scores, findings=audited, selected=selected)
     if verdict.status == "failed" and not passed:
         return verdict
-    return replace(verdict, passed=passed, owned=owned(found, selected))
+    return replace(
+        verdict, passed=passed, owned=owned(found, selected=selected)
+    )
 
 
 def owned(
-    findings: Sequence[Reported], selected: Sequence[str]
+    findings: Sequence[Reported], *, selected: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[Reported]]:
     return FrozenOrderedDict(
         (path, FrozenList(found for found in findings if found.path == path))

@@ -115,5 +115,5 @@ def test_a_licence_header_passes() -> None:
 
 
 def test_a_comment_exception_is_a_known_rule() -> None:
-    texts = {"exceptions.toml": entry("a.rs", "comment"), "a.rs": "// x\n"}
+    texts = {"exceptions.toml": entry("a.rs", rule="comment"), "a.rs": "// x\n"}
     assert checked(texts) == ("All checks passed",)

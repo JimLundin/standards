@@ -32,7 +32,9 @@ COMMAND: Final = "docs/"
 
 
 def checked(prefix: str, texts: Mapping[str, str]) -> Outcome:
-    return run(scope_of(required(texts, "index"), prefix), texts)
+    return run(
+        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
+    )
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
@@ -46,8 +48,8 @@ def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
 
 
 def test_project_glossary_and_scoped_docs_are_inputs() -> None:
-    assert documents(scope_of("", COMMAND)) == ()
-    assert documents(scope_of(INDEX, COMMAND)) == (
+    assert documents(scope_of("", prefix=COMMAND)) == ()
+    assert documents(scope_of(INDEX, prefix=COMMAND)) == (
         "GLOSSARY.md",
         "docs/guide.md",
         "docs/figure.svg",
@@ -129,14 +131,14 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
         "other/README.md": "# Factory",
         "other/GLOSSARY.md": "# Other",
     }
-    index = required(repository, "index")
-    part = scope_of(index, COMMAND, ("", COMMAND))
-    assert run(part, repository).lines == (
+    index = required(repository, key="index")
+    part = scope_of(index, prefix=COMMAND, parts=("", COMMAND))
+    assert run(part, texts=repository).lines == (
         'guide.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
-    root = scope_of(index, "", ("", COMMAND))
-    assert run(root, repository).lines == (
+    root = scope_of(index, prefix="", parts=("", COMMAND))
+    assert run(root, texts=repository).lines == (
         'README.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
@@ -256,7 +258,7 @@ def test_an_avoid_line_outside_the_glossary_is_checked() -> None:
 def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
     index = "100644 b 0\tdocs/guide.md\x00"
     texts = {"index": index, "docs/guide.md": "x"}
-    assert documents(scope_of(index, "")) == ()
+    assert documents(scope_of(index, prefix="")) == ()
     assert checked("", texts).lines == ("All checks passed",)
     assert flagged("A factory.", "## Core\n") == ("All checks passed",)
 
@@ -313,7 +315,7 @@ def test_only_the_text_an_autolink_opens_is_hidden() -> None:
         *link("", "factory"),
     ]
     inline = Token("inline", "", 0, children=children)
-    assert FrozenList(markdown_parts(inline, 3)) == (
+    assert FrozenList(markdown_parts(inline, start=3)) == (
         (3, "see "),
         (3, "\x00"),
         (3, " or "),

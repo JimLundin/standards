@@ -28,27 +28,29 @@ def read(paths: Sequence[str]) -> FrozenOrderedDict[str, str]:
     )
 
 
-def overlaid(launch: Launch, original: str, cwd: str) -> Overlay:
+def overlaid(launch: Launch, *, original: str, cwd: str) -> Overlay:
     config = launch.merged
     included, resolved = launch.included, launch.resolved
     found = read(FrozenList((config, original, included, resolved)))
     return Overlay(
         merged_path=config,
-        merged=decode_json(required(found, config), MergedConfig),
-        original=required(found, original),
-        included=required(found, included),
-        resolved=decode_json(required(found, resolved), ResolvedConfig),
+        merged=decode_json(required(found, key=config), schema=MergedConfig),
+        original=required(found, key=original),
+        included=required(found, key=included),
+        resolved=decode_json(
+            required(found, key=resolved), schema=ResolvedConfig
+        ),
         cwd=cwd,
     )
 
 
 def tsgolint(
-    launch: Launch, flags: Sequence[str], stdin: TextIO, cwd: str
+    launch: Launch, *, flags: Sequence[str], stdin: TextIO, cwd: str
 ) -> int:
     try:
         outcome = overlay(
-            overlaid(launch, str(Path(cwd, COMPILER)), cwd),
-            decode_json(stdin.read(), HeadlessPayload),
+            overlaid(launch, original=str(Path(cwd, COMPILER)), cwd=cwd),
+            headless=decode_json(stdin.read(), schema=HeadlessPayload),
         )
     except InvalidInputError as error:
         _ = sys.stderr.write(f"{TSGOLINT}: {error}\n")
@@ -59,12 +61,12 @@ def tsgolint(
     return outcome.status
 
 
-def launched(given: Sequence[str], stdin: TextIO, cwd: str) -> int:
+def launched(given: Sequence[str], *, stdin: TextIO, cwd: str) -> int:
     match given:
         case [launcher, *flags] if Path(cwd, f"{launcher}.json").is_file():
             text = Path(cwd, f"{launcher}.json").read_text(encoding="utf-8")
-            launch = valid(decode_json(text, Launch))
-            return tsgolint(launch, flags, stdin, cwd)
+            launch = valid(decode_json(text, schema=Launch))
+            return tsgolint(launch, flags=flags, stdin=stdin, cwd=cwd)
         case _:
             told = (
                 f"{TSGOLINT}: run it through the TypeScript lint, which gives"
@@ -76,4 +78,4 @@ def launched(given: Sequence[str], stdin: TextIO, cwd: str) -> int:
 
 def main() -> int:
     _, *given = sys.argv
-    return launched(given, sys.stdin, str(Path.cwd()))
+    return launched(given, stdin=sys.stdin, cwd=str(Path.cwd()))

@@ -94,7 +94,7 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
         "source_overrides": overrides,
     })
     resolved: ResolvedConfig = {"files": ["../p/src/a.ts", "../p/env.d.ts"]}
-    assert overlay(given(resolved), PAYLOAD).lines == (root, other)
+    assert overlay(given(resolved), headless=PAYLOAD).lines == (root, other)
 
 
 def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
@@ -104,7 +104,7 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
         "source_overrides": None,
     }
     extended = {**MERGED, "extends": [ORIGINAL, "/s/base.json"]}
-    assert overlay(given({}), payload).lines == (
+    assert overlay(given({}), headless=payload).lines == (
         dumps({
             **payload,
             "source_overrides": {
@@ -121,7 +121,7 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
     with pytest.raises(InvalidInputError, match="bad"):
-        _ = overlay(given(Malformed("bad")), PAYLOAD)
+        _ = overlay(given(Malformed("bad")), headless=PAYLOAD)
 
 
 def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
@@ -132,7 +132,7 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
         "configs": [{"file_paths": ["other/d.ts"], "rules": []}],
         "source_overrides": None,
     }
-    assert overlay(given(Malformed("bad")), payload).lines == (
+    assert overlay(given(Malformed("bad")), headless=payload).lines == (
         dumps({
             **payload,
             "source_overrides": {

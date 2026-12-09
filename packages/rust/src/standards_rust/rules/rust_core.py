@@ -48,12 +48,12 @@ def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
     return FrozenList(
         library
         for package in core_packages(metadata.packages)
-        for library in library_of(package, root)
+        for library in library_of(package, root=root)
     )
 
 
 def core_files(
-    found: Sequence[Library], files: Sequence[str]
+    found: Sequence[Library], *, files: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList(
         file for file in files if any(library.holds(file) for library in found)
@@ -68,7 +68,7 @@ def code_lines(source: str) -> FrozenList[str]:
     )
 
 
-def std_findings(path: str, source: str) -> Iterator[Finding]:
+def std_findings(path: str, *, source: str) -> Iterator[Finding]:
     code = FrozenList(
         (number, line)
         for number, line in enumerate(code_lines(source), start=1)
@@ -85,7 +85,7 @@ def std_findings(path: str, source: str) -> Iterator[Finding]:
 
 
 def source_findings(
-    found: Sequence[Library], files: Sequence[str], texts: Mapping[str, str]
+    found: Sequence[Library], *, files: Sequence[str], texts: Mapping[str, str]
 ) -> Iterator[Finding]:
     for library in found:
         root = texts.get(library.root)
@@ -93,14 +93,14 @@ def source_findings(
             NO_STD.fullmatch(line) for line in code_lines(root)
         ):
             yield Finding(library.root, 1, UNCONDITIONAL)
-    for file in core_files(found, files):
-        yield from std_findings(file, text(texts, file))
+    for file in core_files(found, files=files):
+        yield from std_findings(file, source=text(texts, path=file))
 
 
-def primary(message: Diagnostic, root: str) -> Finding | None:
+def primary(message: Diagnostic, *, root: str) -> Finding | None:
     span = next((span for span in message.spans if span.is_primary), None)
     return (
-        Finding(relative(span.file_name, root), span.line_start or 0)
+        Finding(relative(span.file_name, root=root), span.line_start or 0)
         if span is not None
         else None
     )
@@ -119,20 +119,22 @@ def pointer_of(message: Diagnostic) -> str:
     return named.group(1)
 
 
-def sourceless_at_target_root(where: Finding, target_root: str) -> Finding:
+def sourceless_at_target_root(where: Finding, *, target_root: str) -> Finding:
     return where if where.path.endswith(".rs") else Finding(target_root, 1)
 
 
 def diagnostic_finding(
-    record: CompilerMessage, sources: Sequence[str], root: str
+    record: CompilerMessage, *, sources: Sequence[str], root: str
 ) -> Finding | None:
     message = record.message
-    where = primary(message, root)
+    where = primary(message, root=root)
     if where is None:
         return None
     target = record.target.src_path
     if message.level == "error":
-        located = sourceless_at_target_root(where, relative(target, root))
+        located = sourceless_at_target_root(
+            where, target_root=relative(target, root=root)
+        )
         return replace(
             located, message=f"{message.message}; fix: {BUILDS_NO_STD}"
         )
@@ -146,24 +148,24 @@ def diagnostic_finding(
 
 
 def diagnostic_findings(
-    ran: CoreRun, found: Sequence[Library], root: str
+    ran: CoreRun, *, found: Sequence[Library], root: str
 ) -> Iterator[Finding]:
     if ran.diagnostics is None:
         return
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(ran.diagnostics, ran.records):
+    for record in cargo_records(ran.diagnostics, records=ran.records):
         if isinstance(record, CompilerMessage) and (
-            finding := diagnostic_finding(record, sources, root)
+            finding := diagnostic_finding(record, sources=sources, root=root)
         ):
             yield finding
 
 
 def sources_of(
-    metadata: CargoMetadata, files: Sequence[str]
+    metadata: CargoMetadata, *, files: Sequence[str]
 ) -> FrozenList[str]:
     found = libraries(metadata)
     roots = FrozenList(library.root for library in found)
-    return FrozenList(dict.fromkeys((*roots, *core_files(found, files))))
+    return FrozenList(dict.fromkeys((*roots, *core_files(found, files=files))))
 
 
 @final
@@ -177,6 +179,7 @@ class CoreRun:
 
 def run(
     ran: CoreRun,
+    *,
     files: Sequence[str],
     sources: Mapping[str, str],
     exceptions: Exceptions,
@@ -185,8 +188,8 @@ def run(
     found = libraries(metadata)
     root = metadata.root
     findings = FrozenList((
-        *source_findings(found, files, sources),
-        *diagnostic_findings(ran, found, root),
+        *source_findings(found, files=files, texts=sources),
+        *diagnostic_findings(ran, found=found, root=root),
     ))
     pointers = FrozenList(
         ExceptionFinding(finding.path, BOX)
@@ -194,7 +197,7 @@ def run(
         if finding.rule == BOX
     )
     stale = (
-        stale_exceptions(exceptions.entries, pointers, rule=BOX)
+        stale_exceptions(exceptions.entries, found=pointers, rule=BOX)
         if ran.completed and ran.diagnostics is not None
         else FrozenList()
     )
@@ -206,8 +209,8 @@ def run(
                 dict.fromkeys(findings),
                 key=lambda f: (f.path, f.line, f.message),
             )
-            if not exceptions.covers(finding.rule, finding.path)
+            if not exceptions.covers(finding.rule, path=finding.path)
         ),
-        stale,
-        f"no_std: {names}" if names else "no libraries",
+        stale=stale,
+        passing=f"no_std: {names}" if names else "no libraries",
     )

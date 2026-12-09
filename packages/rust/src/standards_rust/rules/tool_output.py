@@ -24,11 +24,11 @@ def primary(message: Diagnostic) -> DiagnosticSpan | None:
 
 
 def compiler_messages(
-    text: str, records: Records
+    text: str, *, records: Records
 ) -> FrozenList[CompilerMessage]:
     return FrozenList(
         record
-        for record in cargo_records(text, records)
+        for record in cargo_records(text, records=records)
         if isinstance(record, CompilerMessage)
     )
 
@@ -50,21 +50,21 @@ def rendered_messages(messages: Sequence[CompilerMessage]) -> str:
 
 
 def clippy_finding(
-    message: Diagnostic, span: DiagnosticSpan, root: str
+    message: Diagnostic, *, span: DiagnosticSpan, root: str
 ) -> Finding:
     rule = message.code.code if message.code else "rustc"
-    path = relative(span.file_name, root)
+    path = relative(span.file_name, root=root)
     if PurePath(path).is_absolute() or path.startswith("../"):
         return Finding(rule, message.message)
     return Finding(rule, message.message, path, span.line_start)
 
 
 def clippy_findings(
-    root: str, messages: Sequence[CompilerMessage]
+    root: str, *, messages: Sequence[CompilerMessage]
 ) -> FrozenList[Finding]:
     return FrozenList(
         dict.fromkeys(
-            clippy_finding(message, span, root)
+            clippy_finding(message, span=span, root=root)
             for record in messages
             if (message := record.message).level in REPORTED
             and (span := primary(message)) is not None

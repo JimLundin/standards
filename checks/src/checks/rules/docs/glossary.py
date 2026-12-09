@@ -69,7 +69,7 @@ def label_at(parts: Sequence[tuple[int, str]]) -> Label:
 
 
 def glossary_path(
-    directory: PurePosixPath, files: Container[str]
+    directory: PurePosixPath, *, files: Container[str]
 ) -> str | None:
     return next(
         (
@@ -85,20 +85,23 @@ def is_labelled(path: str) -> bool:
     return is_markdown(path) or path.lower().endswith(".svg")
 
 
-def sources(scope: Scope, glossary: str) -> FrozenList[str]:
+def sources(scope: Scope, *, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
         for path in filter(is_labelled, scope.files)
         if scope.owns(path)
-        and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
+        and glossary_path(PurePosixPath(path).parent, files=scope.files)
+        == glossary
     )
 
 
 def documents(scope: Scope) -> FrozenList[str]:
-    glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
+    glossary = glossary_path(PurePosixPath(scope.prefix), files=scope.files)
     if glossary is None:
         return FrozenList()
-    return FrozenList(FrozenOrderedSet((glossary, *sources(scope, glossary))))
+    return FrozenList(
+        FrozenOrderedSet((glossary, *sources(scope, glossary=glossary)))
+    )
 
 
 def glossary_lines(
@@ -121,7 +124,7 @@ def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
             )
 
 
-def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
+def avoided(preferred: str | None, *, avoid: str) -> Iterator[Term]:
     if preferred is not None:
         yield Term(
             preferred,
@@ -149,7 +152,7 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
     states = accumulate(declarations(tokens), carried, initial=(None, None))
     for preferred, declared in islice(states, 1, None):
         if isinstance(declared, Avoided):
-            yield from avoided(preferred, declared.aliases)
+            yield from avoided(preferred, avoid=declared.aliases)
         elif declared:
             yield Term(declared, FrozenList())
 
@@ -168,7 +171,7 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
             return None
 
 
-def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
+def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
     children = inline.children or []
     hidden = FrozenOrderedSet(
         index + 1
@@ -197,7 +200,7 @@ def markdown_labels(
         yield label_at(
             FrozenList(
                 (line, "\x00" if line in excluded else content)
-                for line, content in markdown_parts(token, start + 1)
+                for line, content in markdown_parts(token, start=start + 1)
             )
         )
 
@@ -215,7 +218,7 @@ class SvgTarget:
     def at_line(self, number: int) -> None:
         self.line = number
 
-    def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
+    def start(self, tag: str, *_attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
         if self.open_tags or local in SVG_LABELS:
             self.open_tags.append(tag)
@@ -257,7 +260,7 @@ class Occurrence:
     matched: str
 
 
-def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
+def term_matches(term: Term, *, text: str) -> Iterator[Occurrence]:
     return (
         Occurrence(match.start(), match.end(), term.preferred, match.group())
         for avoided in term.avoided
@@ -267,6 +270,7 @@ def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
 
 def findings(
     path: str,
+    *,
     label: Label,
     glossary: Sequence[Term],
     protections: Sequence[Pattern[str]],
@@ -277,7 +281,9 @@ def findings(
         for match in pattern.finditer(label.text)
     )
     occurrences = sorted(
-        match for term in glossary for match in term_matches(term, label.text)
+        match
+        for term in glossary
+        for match in term_matches(term, text=label.text)
     )
     for found in occurrences:
         if any(
@@ -292,6 +298,7 @@ def findings(
 
 def document_findings(
     path: str,
+    *,
     source: str,
     tokens: Sequence[Token],
     glossary: Sequence[Term],
@@ -308,15 +315,17 @@ def document_findings(
         yield f"{path}:{line}: invalid SVG XML ({ErrorString(error.code)})"
         return
     for label in labels:
-        yield from findings(path, label, glossary, protections)
+        yield from findings(
+            path, label=label, glossary=glossary, protections=protections
+        )
 
 
-def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
+def run(scope: Scope, *, texts: Mapping[str, str]) -> Outcome:
     project = PurePosixPath(scope.prefix)
-    glossary_pathname = glossary_path(project, scope.files)
+    glossary_pathname = glossary_path(project, files=scope.files)
     if glossary_pathname is None:
         return summarized(())
-    glossary_tokens = parse(text(texts, glossary_pathname))
+    glossary_tokens = parse(text(texts, path=glossary_pathname))
     glossary = FrozenList(terms(glossary_tokens))
     protections = FrozenList(
         whole_phrase(term.preferred) for term in glossary if not term.avoided
@@ -327,13 +336,13 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope, glossary_pathname)
+                for path in sources(scope, glossary=glossary_pathname)
                 for finding in document_findings(
                     str(PurePosixPath(path).relative_to(project, walk_up=True)),
-                    text(texts, path),
-                    glossary_tokens if path == glossary_pathname else (),
-                    glossary,
-                    protections,
+                    source=text(texts, path=path),
+                    tokens=glossary_tokens if path == glossary_pathname else (),
+                    glossary=glossary,
+                    protections=protections,
                 )
             )
         )

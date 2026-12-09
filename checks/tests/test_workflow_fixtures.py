@@ -59,7 +59,7 @@ def verdicts(
 ) -> FrozenOrderedDict[str, tuple[str, int]]:
     write(
         tmp_path,
-        {
+        files={
             "bin/uvx": UVX_ON_THE_MACHINE,
             "bin/shellcheck": MACHINE_TOOL,
             "bin/pyflakes": MACHINE_TOOL,
@@ -67,16 +67,16 @@ def verdicts(
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
-    path = (
-        f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), 'PATH')}"
-    )
+    path = f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), key='PATH')}"
     found: list[tuple[str, tuple[str, int]]] = []
     for checkout, files in projects.items():
         project = tmp_path / checkout
-        write(project, files)
-        _ = git({"PATH": path}, str(project), "init", "-q")
-        _ = git({"PATH": path}, str(project), "add", "-A")
-        run = gated("python", project, "workflows", environment={"PATH": path})
+        write(project, files=files)
+        _ = git({"PATH": path}, "init", "-q", directory=str(project))
+        _ = git({"PATH": path}, "add", "-A", directory=str(project))
+        run = gated(
+            "python", "workflows", project=project, environment={"PATH": path}
+        )
         (result,) = run.units
         issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
         found.append((checkout, (result.status, issues)))
@@ -93,7 +93,7 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
             "job": {workflow: RUNNER_IN_JOB_ENV},
             "step": {
                 workflow: RUNNER_IN_STEP_ENV,
-                "exceptions.toml": entry(workflow, "workflows/run"),
+                "exceptions.toml": entry(workflow, rule="workflows/run"),
             },
             "inline": {workflow: RUNNER_IN_STEP_ENV},
             "relaxed": {
@@ -104,7 +104,7 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
             "excepted": {
                 workflow: UNQUOTED,
                 "exceptions.toml": entry(
-                    workflow, "workflows/shellcheck/SC2086"
+                    workflow, rule="workflows/shellcheck/SC2086"
                 ),
             },
         },

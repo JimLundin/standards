@@ -107,7 +107,7 @@ def test_an_exception_drops_the_findings_of_its_rule_in_its_paths() -> None:
     outcome = scanned(
         finding("src/a.py", 2),
         finding("src/a.py", 9),
-        exceptions=entry("src/*.py", f"{SENTINEL}"),
+        exceptions=entry("src/*.py", rule=f"{SENTINEL}"),
     )
     assert outcome.lines == ("All checks passed",)
 
@@ -116,7 +116,7 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
     outcome = scanned(
         finding("src/a.py", 2),
         finding("src/a.py", 9),
-        exceptions=entry("src/*.py", "for-range-len"),
+        exceptions=entry("src/*.py", rule="for-range-len"),
     )
     *_, summary = outcome.lines
     assert summary == "Found 2 issues"
@@ -125,7 +125,7 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
 def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
     path = "src/a.py"
     rule = f"{SENTINEL}"
-    exceptions = load(entry("src/*.py", rule) + entry(path, rule))
+    exceptions = load(entry("src/*.py", rule=rule) + entry(path, rule=rule))
     one = f"{finding(path, 2)}\n"
     live = run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
     assert live.status == 0

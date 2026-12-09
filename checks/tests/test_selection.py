@@ -83,7 +83,9 @@ def planned(
     proof: Passes,
     within: Project | None = None,
 ) -> Plan:
-    found = plan(arguments, within or project(), units, proof)
+    found = plan(
+        arguments, project=within or project(), units=units, passes=proof
+    )
     assert_lines_name_the_fix(found.errors)
     return found
 
@@ -478,16 +480,16 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
     declared = (unit("format"), unit("lint"))
     keys_found = derive(
         facts,
-        replace(CONTEXT, snapshot=snapshot),
-        declared,
-        load(CHECKS_TOML, "python", FrozenList()),
+        context=replace(CONTEXT, snapshot=snapshot),
+        declared=declared,
+        suites=load(CHECKS_TOML, language="python", packages=FrozenList()),
     )
     assert not keys_found.errors
     keys = keys_found.keys
     within = Project(
         "python",
         FrozenList(),
-        load(CHECKS_TOML, "python", FrozenList()),
+        load(CHECKS_TOML, language="python", packages=FrozenList()),
         CONTEXT,
     )
     lint, scrub = (keys.get(("lint", ".")), keys.get(("suite", "scrub")))
@@ -505,10 +507,10 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
 def test_the_chosen_units_are_the_named_checks() -> None:
     lint, types, format_ = unit("lint"), unit("types"), unit("format")
     units = (lint, types, format_)
-    assert chosen_units(COMMIT, units) == units
+    assert chosen_units(COMMIT, units=units) == units
     named = Selection(checks=FrozenList(("format", "types")))
-    assert chosen_units(named, units) == (types, format_)
-    assert chosen_units(COMMIT, ()) == ()
+    assert chosen_units(named, units=units) == (types, format_)
+    assert chosen_units(COMMIT, units=()) == ()
 
 
 def stage_running(stage: Stage) -> FrozenList[str]:
@@ -539,11 +541,14 @@ def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
         FrozenList((Finding("broken", "a is broken", "a.py", 1),)),
         FrozenList(("b",)),
     )
-    assert credited(failed, "b") == Verdict("passed")
-    assert credited(failed, "a") == failed
-    assert credited(replace(failed, status="skipped"), "b").status == "skipped"
+    assert credited(failed, scope="b") == Verdict("passed")
+    assert credited(failed, scope="a") == failed
+    assert (
+        credited(replace(failed, status="skipped"), scope="b").status
+        == "skipped"
+    )
     passed = Verdict("passed", passed=FrozenList(("b",)))
-    assert credited(passed, "b") is passed
+    assert credited(passed, scope="b") is passed
 
 
 def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
@@ -556,21 +561,21 @@ def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
         passed=FrozenList(("b",)),
         owned=FrozenOrderedDict({"a.py": FrozenList((own,))}),
     )
-    assert credited(failed, "a.py") == replace(failed, findings=(own,))
-    assert credited(failed, "b") == Verdict("passed")
-    assert credited(failed, "c.py") is failed
+    assert credited(failed, scope="a.py") == replace(failed, findings=(own,))
+    assert credited(failed, scope="b") == Verdict("passed")
+    assert credited(failed, scope="c.py") is failed
 
 
 def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
     own = Finding("mutation", "b survived", "b.py")
     owned = FrozenOrderedDict({"b.py": FrozenList((own,))})
     failed = Verdict("failed", passed=FrozenList(("b.py",)), owned=owned)
-    assert credited(failed, "b.py") == Verdict(
+    assert credited(failed, scope="b.py") == Verdict(
         "passed", findings=FrozenList((own,))
     )
     passed = Verdict("passed", findings=FrozenList((own,)), owned=owned)
-    assert credited(passed, "b.py") == passed
-    assert credited(passed, "c.py") is passed
+    assert credited(passed, scope="b.py") == passed
+    assert credited(passed, scope="c.py") is passed
 
 
 type Placed = FrozenOrderedDict[tuple[str, str], str]
@@ -591,28 +596,35 @@ def changed(**given: str) -> Placed:
 
 def test_a_key_is_unchanged_when_the_run_left_it_as_it_was() -> None:
     after = changed(b="9", d="6")
-    found = unchanged("lint", ("a", "b", "c", "d", "."), BEFORE, after)
+    found = unchanged(
+        "lint", scopes=("a", "b", "c", "d", "."), before=BEFORE, after=after
+    )
     assert found == {"a": "1", ".": "3"}
-    assert unchanged("types", ("c", "a"), BEFORE, after) == {"c": "5"}
-    assert unchanged("lint", ("a",), BEFORE, NONE) == {}
-    assert unchanged("lint", ("x",), NONE, NONE) == {}
+    assert unchanged(
+        "types", scopes=("c", "a"), before=BEFORE, after=after
+    ) == {"c": "5"}
+    assert unchanged("lint", scopes=("a",), before=BEFORE, after=NONE) == {}
+    assert unchanged("lint", scopes=("x",), before=NONE, after=NONE) == {}
 
 
 def test_the_sources_key_is_recorded_right_after_the_project() -> None:
-    found = recordable("lint", (".", "a"), BEFORE, BEFORE)
+    found = recordable("lint", scopes=(".", "a"), before=BEFORE, after=BEFORE)
     assert found == ((".", "3"), ("@sources", "4"), ("a", "1"))
-    assert recordable("lint", ("a", "b"), BEFORE, BEFORE) == (
-        ("a", "1"),
-        ("b", "2"),
-    )
+    assert recordable(
+        "lint", scopes=("a", "b"), before=BEFORE, after=BEFORE
+    ) == (("a", "1"), ("b", "2"))
 
 
 def test_a_changed_key_records_no_pass() -> None:
     project = changed(**{".": "9"})
-    assert recordable("lint", (".", "a"), BEFORE, project) == (("a", "1"),)
+    assert recordable(
+        "lint", scopes=(".", "a"), before=BEFORE, after=project
+    ) == (("a", "1"),)
     sources = changed(**{"@sources": "9"})
-    assert recordable("lint", (".",), BEFORE, sources) == ((".", "3"),)
-    assert recordable("types", (".",), BEFORE, BEFORE) == ()
+    assert recordable("lint", scopes=(".",), before=BEFORE, after=sources) == (
+        (".", "3"),
+    )
+    assert recordable("types", scopes=(".",), before=BEFORE, after=BEFORE) == ()
 
 
 def test_run_scopes_keep_only_the_scopes_to_run() -> None:

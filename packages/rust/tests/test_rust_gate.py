@@ -37,7 +37,7 @@ def uninstalled(program: str, install: str) -> Verdict:
 
 
 def cargo_installed(program: str, pin: str) -> Verdict:
-    install = f"cargo install --locked {program}@{required(PINS, pin)}"
+    install = f"cargo install --locked {program}@{required(PINS, key=pin)}"
     return uninstalled(program, install)
 
 
@@ -80,7 +80,7 @@ ORDER: Final = (
 
 
 WATCHED: Final = ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR", "PROPTEST_CASES")
-RUST: Final = required(PINS, "RUST")
+RUST: Final = required(PINS, key="RUST")
 TOOLCHAIN: Final = f"+{RUST}"
 SHELL: Final = '[package.metadata.standards]\nlayer = "shell"\n'
 
@@ -113,7 +113,7 @@ def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
         case Verdict() as verdict:
             return verdict
         case step:
-            return step(given, FrozenList(selected))
+            return step(given, selected=FrozenList(selected))
 
 
 @final
@@ -169,8 +169,8 @@ class Cargo:
     def context(self) -> Context:
         return context(
             self.root,
-            None,
-            faked(self.run, *self.missing),
+            logs=None,
+            tools=faked(self.run, *self.missing),
             environment={
                 "XDG_CACHE_HOME": str(self.root.parent / "cache"),
                 **self.environment,
@@ -182,7 +182,7 @@ class Cargo:
         return ran(self.context(), check, selected)
 
     def log(self, check: str) -> str:
-        return log(self.context(), check)
+        return log(self.context(), check=check)
 
     def run(self, invocation: Invocation) -> Finished:
         program, *words = invocation.argv
@@ -288,7 +288,7 @@ def manifests(
     members = '"core", "app"' if library else '"app"'
     write(
         root,
-        {
+        files={
             "Cargo.toml": f"[workspace]\nmembers = [{members}]\n",
             "core/Cargo.toml": '[package]\nname = "core"\n'
             + (SHELL if layered == "core" else ""),
@@ -303,7 +303,8 @@ def manifests(
 def root(tmp_path: Path) -> Path:
     work = repository(tmp_path)
     write(
-        work, {"core/src/lib.rs": NO_STD, "app/src/main.rs": "fn main() {}\n"}
+        work,
+        files={"core/src/lib.rs": NO_STD, "app/src/main.rs": "fn main() {}\n"},
     )
     manifests(work)
     return work
@@ -350,7 +351,7 @@ def test_the_rust_gate_is_declared() -> None:
     assert "rust" in languages()
     assert package_of("rust") is LANGUAGE
     assert LANGUAGE.language == "rust"
-    assert LANGUAGE.unready("home", PINS) is None
+    assert LANGUAGE.unready("home", pins=PINS) is None
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(
@@ -397,7 +398,7 @@ def test_core_and_api_report_the_libraries_they_cannot_check(
     assert core.reason is not None
     assert "app/Cargo.toml: has binaries but no no_std library" in core.reason
     assert cargo.ran("api") == UNDESCRIBED
-    write(root, {"Cargo.toml": "not toml ["})
+    write(root, files={"Cargo.toml": "not toml ["})
     unparsed = cargo.ran("core")
     assert unparsed.reason is not None
     assert unparsed.reason.startswith("core-libraries: ")
@@ -408,7 +409,7 @@ def test_the_toolchain_is_the_rust_pin_unless_the_project_keeps_its_own(
 ) -> None:
     given = cargo.context()
     assert LANGUAGE.toolchain(given) == f"RUST={RUST}"
-    write(cargo.root, {"rust-toolchain.toml": ""})
+    write(cargo.root, files={"rust-toolchain.toml": ""})
     assert not LANGUAGE.toolchain(given)
     assert not cargo.calls()
     generated = LANGUAGE.generated(given)
@@ -421,14 +422,14 @@ def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
 ) -> None:
     before = LANGUAGE.packages(context(root))
     assert FrozenList(before) == ("core", "app")
-    write(root, {"app/src/main.rs": "fn main() { }\n"})
+    write(root, files={"app/src/main.rs": "fn main() { }\n"})
     app = LANGUAGE.packages(context(root))
-    assert required(app, "core") == required(before, "core")
-    assert required(app, "app") != required(before, "app")
-    write(root, {"core/src/lib.rs": "#![no_std]\n\n"})
+    assert required(app, key="core") == required(before, key="core")
+    assert required(app, key="app") != required(before, key="app")
+    write(root, files={"core/src/lib.rs": "#![no_std]\n\n"})
     core = LANGUAGE.packages(context(root))
-    assert required(core, "core") != required(app, "core")
-    assert required(core, "app") != required(app, "app")
+    assert required(core, key="core") != required(app, key="core")
+    assert required(core, key="app") != required(app, key="app")
 
 
 def test_packages_and_format_inputs_need_metadata_and_a_worktree(
@@ -438,7 +439,7 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     inputs = unit(given, "format").inputs
     assert inputs is not None
     assert inputs(given)
-    write(root, {"Cargo.toml": "not toml ["})
+    write(root, files={"Cargo.toml": "not toml ["})
     assert not LANGUAGE.packages(given)
     assert inputs(given) is None
     outside = Context(
@@ -450,7 +451,7 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
 def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
     write(
         root,
-        {
+        files={
             "checks.toml": (
                 '[[check]]\nname = "docs"\ncommand = ["true"]\nowns = ["docs/**"]\n'
             ),
@@ -461,9 +462,9 @@ def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
     inputs = unit(given, "format").inputs
     assert inputs is not None
     before = inputs(given)
-    write(root, {"docs/a.txt": "b\n"})
+    write(root, files={"docs/a.txt": "b\n"})
     assert inputs(context(root)) == before
-    write(root, {"app/notes.txt": "b\n"})
+    write(root, files={"app/notes.txt": "b\n"})
     assert inputs(context(root)) != before
 
 
@@ -483,7 +484,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
             config,
         ))
     )
-    write(root, {".rustfmt.toml": "", "rust-toolchain": ""})
+    write(root, files={".rustfmt.toml": "", "rust-toolchain": ""})
     assert unit(given, "format").run == Command(
         FrozenList(("cargo", "fmt", "--check"))
     )
@@ -511,11 +512,13 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
         "clippy::missing_panics_doc",
     )
     assert len(found) % 2 == 0
-    write(root, {"Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"})
+    write(
+        root, files={"Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"}
+    )
     assert lints(given) == BANS
-    write(root, {"Cargo.toml": "[lints]\nworkspace = true\n"})
+    write(root, files={"Cargo.toml": "[lints]\nworkspace = true\n"})
     assert lints(given) == BANS
-    write(root, {"Cargo.toml": "not toml ["})
+    write(root, files={"Cargo.toml": "not toml ["})
     assert lints(given) == found
 
 
@@ -627,11 +630,11 @@ def test_lint_runs_cargo_without_sccache_and_skips_without_cargo(
 
 
 def test_lint_uses_the_clippy_config_the_project_keeps(cargo: Cargo) -> None:
-    write(cargo.root, {"clippy.toml": 'msrv = "1.80"\n'})
+    write(cargo.root, files={"clippy.toml": 'msrv = "1.80"\n'})
     assert cargo.ran("lint") == Verdict("passed")
     config = Path(cargo.context().logs, "lint/clippy.toml")
     assert 'msrv = "1.80"' in config.read_text(encoding="utf-8")
-    write(cargo.root, {"clippy.toml": "not toml ["})
+    write(cargo.root, files={"clippy.toml": "not toml ["})
     verdict = cargo.ran("lint")
     assert verdict.status == "failed"
     assert cargo.log("lint").startswith("lint: ")
@@ -653,7 +656,7 @@ def test_core_builds_the_libraries_for_the_no_std_target(cargo: Cargo) -> None:
     assert environment == f"sccache {folder.as_posix()}"
     assert "alloc::rc::Rc" in (folder / "clippy.toml").read_text("utf-8")
     assert cargo.log("core").endswith("no_std: core\n")
-    write(cargo.root, {"core/src/lib.rs": "pub fn f() {}\n"})
+    write(cargo.root, files={"core/src/lib.rs": "pub fn f() {}\n"})
     verdict = cargo.ran("core", ("core",))
     assert verdict.status == "failed"
     assert verdict.passed == ()
@@ -661,7 +664,7 @@ def test_core_builds_the_libraries_for_the_no_std_target(cargo: Cargo) -> None:
 
 
 def test_core_reads_every_file_of_the_libraries(cargo: Cargo) -> None:
-    write(cargo.root, {"core/src/extra.rs": "extern crate std;\n"})
+    write(cargo.root, files={"core/src/extra.rs": "extern crate std;\n"})
     assert cargo.ran("core", ("core",)).status == "failed"
     assert "core/src/extra.rs:1: `extern crate std`" in cargo.log("core")
 
@@ -669,7 +672,9 @@ def test_core_reads_every_file_of_the_libraries(cargo: Cargo) -> None:
 def test_core_reports_a_stale_exception_only_when_the_build_completed(
     cargo: Cargo,
 ) -> None:
-    write(cargo.root, {"exceptions.toml": entry("core/**/*.rs", "box")})
+    write(
+        cargo.root, files={"exceptions.toml": entry("core/**/*.rs", rule="box")}
+    )
     stale = "exceptions.toml (core/**/*.rs, box)"
     assert cargo.ran("core", ("core",)).status == "failed"
     assert stale in cargo.log("core")
@@ -695,7 +700,7 @@ def test_core_names_the_target_to_install(cargo: Cargo) -> None:
 
 
 def test_core_credits_the_libraries_that_built(cargo: Cargo) -> None:
-    write(cargo.root, {".clippy.toml": "not toml ["})
+    write(cargo.root, files={".clippy.toml": "not toml ["})
     verdict = cargo.ran("core", ("core",))
     assert verdict.status == "failed"
     assert cargo.log("core").startswith("core: ")
@@ -714,7 +719,7 @@ def test_core_credits_the_libraries_that_built(cargo: Cargo) -> None:
 def documented(project: Path, version: int) -> None:
     write(
         project,
-        {
+        files={
             "target/doc/core.json": dumps({
                 "format_version": version,
                 "index": {},
@@ -749,7 +754,7 @@ def test_api_fails_when_a_library_cannot_be_documented(cargo: Cargo) -> None:
     documented(cargo.root, version)
     write(
         cargo.root,
-        {
+        files={
             "Cargo.toml": '[workspace]\nmembers = ["core", "base", "app"]\n',
             "base/Cargo.toml": '[package]\nname = "base"\n',
             "base/src/lib.rs": NO_STD,
@@ -774,7 +779,7 @@ def installed() -> bool:
 def test_core_and_api_check_a_real_workspace(root: Path) -> None:
     write(
         root,
-        {
+        files={
             "Cargo.toml": (
                 '[workspace]\nmembers = ["core", "app"]\nresolver = "3"\n'
             ),
@@ -795,10 +800,10 @@ def test_core_and_api_check_a_real_workspace(root: Path) -> None:
     assert unit(given, "core").packages == ("kernel",)
     assert ran(given, "core", ("kernel",)) == Verdict("passed")
     assert ran(given, "api", ("kernel",)) == Verdict("passed")
-    write(root, {"core/src/lib.rs": "extern crate std;\npub fn f() {}\n"})
+    write(root, files={"core/src/lib.rs": "extern crate std;\npub fn f() {}\n"})
     verdict = ran(real(root), "core", ("kernel",))
     assert verdict.status == "failed"
-    assert "doesn't declare `#![no_std]`" in log(given, "core")
+    assert "doesn't declare `#![no_std]`" in log(given, check="core")
 
 
 def checks_of(given: Context) -> FrozenList[str]:
@@ -858,7 +863,7 @@ def test_the_test_units_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
     given = cargo.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
+    assert version(given) == f"nextest {required(PINS, key='NEXTEST')}"
     assert "doctest" in checks_of(given)
     assert cargo.ran("test", ("core", "app")) == NO_NEXTEST
     assert not cargo.called()
@@ -872,15 +877,15 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     given = nextest.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
+    assert version(given) == f"nextest {required(PINS, key='NEXTEST')}"
     doctest = unit(given, "doctest")
     assert doctest.scope == "project"
     assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
     root = nextest.root
     _ = (root / "core/src/lib.rs").rename(root / "core/lib.rs")
-    write(root, {"target/debug/src/lib.rs": NO_STD})
+    write(root, files={"target/debug/src/lib.rs": NO_STD})
     assert "doctest" not in checks_of(given)
-    write(root, {"core/src/inner/lib.rs": NO_STD})
+    write(root, files={"core/src/inner/lib.rs": NO_STD})
     assert "doctest" in checks_of(given)
 
 
@@ -963,7 +968,9 @@ def test_nextest_findings_come_from_its_junit_report(nextest: Cargo) -> None:
 def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
     nextest: Cargo,
 ) -> None:
-    write(nextest.root, {"exceptions.toml": entry("*wobbly", "flaky")})
+    write(
+        nextest.root, files={"exceptions.toml": entry("*wobbly", rule="flaky")}
+    )
     given = nextest.context()
     retried = f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n"
     retrying = replace(
@@ -1005,7 +1012,9 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
 def test_a_flaky_exception_no_test_needed_fails_the_tests(
     nextest: Cargo,
 ) -> None:
-    write(nextest.root, {"exceptions.toml": entry("*wobbly", "flaky")})
+    write(
+        nextest.root, files={"exceptions.toml": entry("*wobbly", rule="flaky")}
+    )
     stale_listed = replace(
         nextest,
         junit=junit(
@@ -1100,14 +1109,15 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     release: Cargo,
 ) -> None:
     write(
-        release.root, {"Cargo.toml": "[profile.mutants]\ninherits = 'test'\n"}
+        release.root,
+        files={"Cargo.toml": "[profile.mutants]\ninherits = 'test'\n"},
     )
     _ = release.ran("mutation")
     options, _ = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest --jobs 1"
     )
-    write(release.root, {".cargo/mutants.toml": ""})
+    write(release.root, files={".cargo/mutants.toml": ""})
     _ = release.ran("mutation")
     own_options, _ = mutants_call(release)
     assert own_options == f"{TOOLCHAIN} mutants --test-tool nextest --jobs 1"
@@ -1159,7 +1169,7 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
 ) -> None:
     write(
         release.root,
-        {"exceptions.toml": entry("app/src/skipped.rs", "mutation")},
+        files={"exceptions.toml": entry("app/src/skipped.rs", rule="mutation")},
     )
     skipped = {
         "file": "app/src/skipped.rs",
@@ -1205,7 +1215,7 @@ fn unwrapping_helper_runs() {
 
 def crate(tmp_path: Path, files: Mapping[str, str]) -> Context:
     project = repository(tmp_path)
-    write(project, files)
+    write(project, files=files)
     return real(project)
 
 
@@ -1227,9 +1237,9 @@ def test_core_reuses_the_build_of_an_unchanged_library(tmp_path: Path) -> None:
     library = ("fingerprint_fixture",)
     checked = "Checking fingerprint_fixture "
     assert ran(given, "core", library) == Verdict("passed")
-    assert log(given, "core").count(checked) == 1
+    assert log(given, check="core").count(checked) == 1
     assert ran(given, "core", library) == Verdict("passed")
-    assert log(given, "core").count(checked) == 1
+    assert log(given, check="core").count(checked) == 1
 
 
 @pytest.mark.skipif(
@@ -1342,7 +1352,7 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     edition = 'version = "0.1.0"\nedition = "2024"\n'
     write(
         root,
-        {
+        files={
             "Cargo.toml": (
                 '[workspace]\nmembers = ["lib_a", "app", "published"]\nresolver = "3"\n'
             ),

@@ -21,20 +21,20 @@ class Gated:
     path: str
 
 
-def gates(part: Gated, path: str) -> bool:
+def gates(part: Gated, *, path: str) -> bool:
     return part.language == language_of(path) and PurePosixPath(
         path
     ).is_relative_to(part.path)
 
 
 def uncovered(
-    paths: Sequence[str], parts: Sequence[Gated]
+    paths: Sequence[str], *, parts: Sequence[Gated]
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         path
         for path in paths
         if language_of(path) is not None
-        and not any(gates(part, path) for part in parts)
+        and not any(gates(part, path=path) for part in parts)
     )
 
 
@@ -47,14 +47,14 @@ def advice(path: str) -> str:
 
 
 def checked(
-    paths: Sequence[str], parts: Sequence[Gated], exceptions: Exceptions
+    paths: Sequence[str], *, parts: Sequence[Gated], exceptions: Exceptions
 ) -> Outcome:
-    found = uncovered(paths, parts)
+    found = uncovered(paths, parts=parts)
     return reported(
         FrozenList(
             Finding(PARTS, advice(path), path)
             for path in found
-            if not exceptions.covers(PARTS, path)
+            if not exceptions.covers(PARTS, path=path)
         ),
-        stale(exceptions, PARTS, found),
+        stale=stale(exceptions, rule=PARTS, paths=found),
     )

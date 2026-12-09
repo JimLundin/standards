@@ -76,7 +76,7 @@ def scopes(text: str) -> FrozenList[Scope]:
     )
 
 
-def qualified(found: Sequence[Scope], line: int, name: str) -> str:
+def qualified(found: Sequence[Scope], *, line: int, name: str) -> str:
     enclosing = sorted(
         (
             scope
@@ -100,7 +100,7 @@ class Finding:
     message: str = ""
 
 
-def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
+def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
     file, _, rest = line.partition(":")
     number, _, message = rest.partition(":")
     before, _, quoted = message.partition("'")
@@ -116,7 +116,7 @@ def finding_of(line: str, texts: Mapping[str, str]) -> Finding:
         line,
         path,
         kind,
-        qualified(scopes(text), int(number), name),
+        qualified(scopes(text), line=int(number), name=name),
         int(number),
         message.strip(),
     )
@@ -131,7 +131,7 @@ def run_by_pytest(finding: Finding) -> bool:
         case "function":
             named = not owners and (
                 name.startswith("test_")
-                or name in required(PYTEST_HOOKS, "function")
+                or name in required(PYTEST_HOOKS, key="function")
             )
         case "method":
             named = (
@@ -139,7 +139,7 @@ def run_by_pytest(finding: Finding) -> bool:
                 and in_classes
                 and (
                     name.startswith("test_")
-                    or name in required(PYTEST_HOOKS, "method")
+                    or name in required(PYTEST_HOOKS, key="method")
                 )
             )
         case _:
@@ -147,8 +147,8 @@ def run_by_pytest(finding: Finding) -> bool:
     return named and collected(finding.file)
 
 
-def drops(entry: ExceptionEntry, finding: Finding) -> bool:
-    return entry.covers(UNUSED, finding.file) and (
+def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
+    return entry.covers(UNUSED, path=finding.file) and (
         not entry.names or finding.item in entry.names
     )
 
@@ -177,9 +177,9 @@ def items(text: str) -> FrozenList[str]:
         return FrozenList()
     found = scopes(text)
     return FrozenList(
-        qualified(found, *binding)
+        qualified(found, line=line, name=name)
         for node in walk(tree)
-        for binding in bound(node)
+        for line, name in bound(node)
     )
 
 
@@ -194,21 +194,24 @@ class Swept:
 
 def stale(
     entry: ExceptionEntry,
+    *,
     findings: Sequence[Finding],
     swept: Swept,
     texts: Mapping[str, str],
 ) -> FrozenList[str]:
     covered = FrozenList(
-        path for file in swept.paths if matches(path := posix(file), entry.path)
+        path
+        for file in swept.paths
+        if matches(path := posix(file), glob=entry.path)
     )
     here = FrozenList(path for path in covered if side_of(path) == swept.side)
     if not here:
         return FrozenList()
     defined_here = FrozenList(
-        item for path in here for item in items(text(texts, path))
+        item for path in here for item in items(text(texts, path=path))
     )
     defined = FrozenList(
-        item for path in covered for item in items(text(texts, path))
+        item for path in covered for item in items(text(texts, path=path))
     )
     return FrozenList(
         (
@@ -218,40 +221,40 @@ def stale(
         for name in entry.names
         if (name in defined_here or name not in defined)
         and not any(
-            finding.item == name and matches(finding.file, entry.path)
+            finding.item == name and matches(finding.file, glob=entry.path)
             for finding in findings
         )
     )
 
 
 def vulture_findings(
-    lines: Sequence[str], texts: Mapping[str, str]
+    lines: Sequence[str], *, texts: Mapping[str, str]
 ) -> FrozenList[Finding]:
     return FrozenList(
         finding
         for line in lines
-        if not run_by_pytest(finding := finding_of(line, texts))
+        if not run_by_pytest(finding := finding_of(line, texts=texts))
     )
 
 
-def broad_entry(entry: ExceptionEntry, checked: Sequence[str]) -> bool:
+def broad_entry(entry: ExceptionEntry, *, checked: Sequence[str]) -> bool:
     return (
         entry.rule == UNUSED
         and not entry.names
-        and any(matches(path, entry.path) for path in checked)
+        and any(matches(path, glob=entry.path) for path in checked)
     )
 
 
 def filter_vulture(
-    swept: Swept, texts: Mapping[str, str], exceptions: Exceptions
+    swept: Swept, *, texts: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     entries = exceptions.entries
-    findings = vulture_findings(swept.report.splitlines(), texts)
-    complete = findings + vulture_findings(swept.other or (), texts)
+    findings = vulture_findings(swept.report.splitlines(), texts=texts)
+    complete = findings + vulture_findings(swept.other or (), texts=texts)
     kept = FrozenList(
         finding
         for finding in findings
-        if not any(drops(entry, finding) for entry in entries)
+        if not any(drops(entry, finding=finding) for entry in entries)
     )
     paths = FrozenList(posix(path) for path in swept.paths)
     checked = FrozenList(path for path in paths if side_of(path) == swept.side)
@@ -261,21 +264,23 @@ def filter_vulture(
         if side_of(path) != swept.side and swept.other is None
     )
     broad = FrozenList(
-        entry for entry in entries if broad_entry(entry, checked)
+        entry for entry in entries if broad_entry(entry, checked=checked)
     )
     stale_broad = stale_exceptions(
         broad,
-        FrozenList(
+        found=FrozenList(
             ExceptionFinding(finding.file, UNUSED) for finding in complete
         ),
-        unchecked,
+        unchecked=unchecked,
     )
     unmatched = FrozenList((
         *map(issue_line, stale_broad),
         *(
             line
             for entry in named(entries)
-            for line in stale(entry, findings, swept, texts)
+            for line in stale(
+                entry, findings=findings, swept=swept, texts=texts
+            )
         ),
     ))
     return replace(
@@ -291,30 +296,30 @@ def filter_vulture(
 
 
 def pairs_tests(
-    side: Side, entries: Sequence[ExceptionEntry], paths: Sequence[str]
+    side: Side, *, entries: Sequence[ExceptionEntry], paths: Sequence[str]
 ) -> bool:
-    return side == "sources" and mixed_unused(entries, paths)
+    return side == "sources" and mixed_unused(entries, paths=paths)
 
 
 def swept_outcome(
     swept: Swept,
+    *,
     texts: Mapping[str, str],
     exceptions: Exceptions,
-    *,
     paired: bool,
 ) -> Outcome:
-    outcome = filter_vulture(swept, texts, exceptions)
+    outcome = filter_vulture(swept, texts=texts, exceptions=exceptions)
     failed = bool(outcome.lines) or (paired and swept.other is None)
     return replace(outcome, status=1 if failed else 0)
 
 
 def vulture_paths(
-    paths: Sequence[str], exceptions: Exceptions
+    paths: Sequence[str], *, exceptions: Exceptions
 ) -> FrozenList[str]:
     entries = named(exceptions.entries)
     return FrozenList(
         file
         for file in paths
         if collected(path := posix(file))
-        or any(matches(path, entry.path) for entry in entries)
+        or any(matches(path, glob=entry.path) for entry in entries)
     )

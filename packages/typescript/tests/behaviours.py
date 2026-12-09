@@ -15,7 +15,7 @@ from tests.cases import BASELINE, EXAMPLE, RECORDED
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = required(BASELINE, "packages/core/src/index.ts")
+INDEX: Final = required(BASELINE, key="packages/core/src/index.ts")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -53,7 +53,9 @@ HELPER: Final = FrozenOrderedDict({
 
 
 def piped(manifest: str) -> FrozenOrderedDict[str, str]:
-    fields = decode_json((EXAMPLE / manifest).read_text(), dict[str, JsonValue])
+    fields = decode_json(
+        (EXAMPLE / manifest).read_text(), schema=dict[str, JsonValue]
+    )
     keys = FrozenList(fields)
     at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
     piping = {
@@ -101,7 +103,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = required(BASELINE, "knip.json")
+KNIP: Final = required(BASELINE, key="knip.json")
 
 
 def exporting_every_source() -> str:
@@ -628,7 +630,7 @@ def behaviour(
         unit,
         unit,
         FrozenOrderedDict(files),
-        recorded=recorded(RECORDED, name),
+        recorded=recorded(RECORDED, name=name),
         record=name,
         removed=FrozenList(removed),
     )
@@ -636,7 +638,7 @@ def behaviour(
 
 def exception(path: str, rule: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict({
-        "exceptions.toml": entry(path, rule, "a fixture")
+        "exceptions.toml": entry(path, rule=rule, reason="a fixture")
     })
 
 
@@ -648,9 +650,9 @@ def extending(rules: str) -> FrozenOrderedDict[str, str]:
 
 def unused_package() -> str:
     manifest = decode_json(
-        (EXAMPLE / "package.json").read_text(), dict[str, JsonValue]
+        (EXAMPLE / "package.json").read_text(), schema=dict[str, JsonValue]
     )
-    dependencies = required(manifest, "devDependencies")
+    dependencies = required(manifest, key="devDependencies")
     assert isinstance(dependencies, dict)
     return dumps({
         **manifest,
@@ -913,7 +915,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         {
             **CLI,
             "knip.json": dumps({
-                **decode_json(KNIP, KnipFields),
+                **decode_json(KNIP, schema=KnipFields),
                 "entry": ["src/cli.ts!"],
             }),
         },
@@ -1097,7 +1099,7 @@ export default { rules: different.extends[0].rules };
         "purity-not-node",
         "lint",
         {
-            READ: required(NODE_IMPORTS, READ).replace("node:fs", "fs"),
+            READ: required(NODE_IMPORTS, key=READ).replace("node:fs", "fs"),
             **exception(READ, "purity:fs"),
         },
     ),
@@ -1163,7 +1165,7 @@ export default { rules: different.extends[0].rules };
         "own-subpaths",
         "lint",
         {
-            CORE_MANIFEST: required(BASELINE, CORE_MANIFEST).replace(
+            CORE_MANIFEST: required(BASELINE, key=CORE_MANIFEST).replace(
                 EXPORTED, EXPORTED + IMPORTS
             ),
             "packages/core/src/internal/greet.ts": (

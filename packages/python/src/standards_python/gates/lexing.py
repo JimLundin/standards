@@ -23,7 +23,10 @@ def lexemes(text: str) -> FrozenList[Lexeme]:
 
 
 def reworded(diff: str) -> bool:
-    return rewords(lexemes(diff_side(diff, "-")), lexemes(diff_side(diff, "+")))
+    return rewords(
+        lexemes(diff_side(diff, marker="-")),
+        after=lexemes(diff_side(diff, marker="+")),
+    )
 
 
 def reworded_keys(diffs: Mapping[str, str]) -> FrozenOrderedSet[str]:

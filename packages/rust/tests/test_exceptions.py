@@ -17,16 +17,16 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     None
 ):
     exceptions = load(
-        entry("src/lib.rs", "Bad-Rule")
-        + entry("gone/**", "dead_code")
-        + entry("src/lib.rs", "clippy::b")
-        + entry("src/lib.rs", "clippy::a")
+        entry("src/lib.rs", rule="Bad-Rule")
+        + entry("gone/**", rule="dead_code")
+        + entry("src/lib.rs", rule="clippy::b")
+        + entry("src/lib.rs", rule="clippy::a")
     )
     issues = validate(
         RUST_RULES,
-        exceptions,
-        ("src/lib.rs",),
-        FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
+        exceptions=exceptions,
+        files=("src/lib.rs",),
+        attributes=FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
     )
     assert issues == (
         Issue(
@@ -68,4 +68,4 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, language).kind(rule) == expected
+    assert required(CATALOGS, key=language).kind(rule) == expected

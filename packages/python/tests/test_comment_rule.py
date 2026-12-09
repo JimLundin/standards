@@ -31,7 +31,7 @@ def failed(*places: str, why: str = "comment") -> FrozenList[str]:
 
 def test_a_comment_exception_passes_every_comment_of_its_path() -> None:
     texts = {
-        "exceptions.toml": entry("src/*.py", "comment"),
+        "exceptions.toml": entry("src/*.py", rule="comment"),
         "src/a.py": '"""Doc."""\n# note\n',
         "b.py": "# note\n",
     }
@@ -40,7 +40,7 @@ def test_a_comment_exception_passes_every_comment_of_its_path() -> None:
 
 def test_a_comment_exception_without_a_reason_fails() -> None:
     texts = {
-        "exceptions.toml": entry("a.py", "comment", " "),
+        "exceptions.toml": entry("a.py", rule="comment", reason=" "),
         "a.py": "x = 1\n",
     }
     assert checked(texts) == (
@@ -71,7 +71,10 @@ def test_a_python_type_comment_fails_naming_annotations() -> None:
 
 
 def test_a_knip_tag_outside_typescript_passes() -> None:
-    texts = {"exceptions.toml": entry("a.py", "comment"), "a.py": "# @public\n"}
+    texts = {
+        "exceptions.toml": entry("a.py", rule="comment"),
+        "a.py": "# @public\n",
+    }
     assert checked(texts) == ("All checks passed",)
 
 
@@ -95,7 +98,7 @@ def test_a_licence_header_passes() -> None:
 
 
 def test_a_comment_exception_is_a_known_rule() -> None:
-    texts = {"exceptions.toml": entry("a.py", "comment"), "a.py": "// x\n"}
+    texts = {"exceptions.toml": entry("a.py", rule="comment"), "a.py": "// x\n"}
     assert checked(texts) == ("All checks passed",)
 
 

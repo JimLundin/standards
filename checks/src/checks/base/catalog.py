@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
 from re import compile as regex
-from typing import Final, final
-lazy from collections.abc import Callable, Container, Sequence
+from typing import Final, Protocol, TypedDict, Unpack, final
+lazy from collections.abc import Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -65,10 +65,17 @@ RULE_FAMILY: Final = Family(
 
 
 type Entry = Rule | Family
-type Known = Callable[[str, Container[RuleKey]], bool]
 
 
-def known_to_entries(_rule: str, _defined: Container[RuleKey]) -> bool:
+class Defined(TypedDict, closed=True):
+    defined: Container[RuleKey]
+
+
+class Known(Protocol):
+    def __call__(self, rule: str, /, **defined: Unpack[Defined]) -> bool: ...
+
+
+def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
     return True
 
 
@@ -119,23 +126,23 @@ class Catalog:
 
 
 def catalog(
-    language: str, entries: Sequence[Entry], known: Known = known_to_entries
+    language: str, *, entries: Sequence[Entry], known: Known = known_to_entries
 ) -> Catalog:
     return Catalog(language, CORE + FrozenList(entries), known)
 
 
 def supported_kind(
-    catalog: Catalog, rule: str, defined: Container[RuleKey]
+    catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
-    kind = catalog.kind(rule) if catalog.known(rule, defined) else ""
+    kind = catalog.kind(rule) if catalog.known(rule, defined=defined) else ""
     return "" if kind == RULES and RuleKey(rule) not in defined else kind
 
 
 def rule_problem(
-    catalog: Catalog, rule: str, defined: Container[RuleKey]
+    catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
     language = catalog.language
-    if not supported_kind(catalog, rule, defined):
+    if not supported_kind(catalog, rule=rule, defined=defined):
         return (
             f"unknown rule for {language}; fix: name a rule the {language}"
             " checks print, or remove the entry"
@@ -150,15 +157,18 @@ def rule_problem(
 
 def invalidity(
     catalog: Catalog,
+    *,
     entry: ExceptionEntry,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
     defined: Container[RuleKey],
 ) -> str:
-    if problem := rule_problem(catalog, entry.rule, defined):
+    if problem := rule_problem(catalog, rule=entry.rule, defined=defined):
         return problem
     rule_kind = catalog.kind(entry.rule)
-    matched = FrozenList(file for file in files if matches(file, entry.path))
+    matched = FrozenList(
+        file for file in files if matches(file, glob=entry.path)
+    )
     if rule_kind not in UNPATHED and not matched:
         return (
             "path matches no tracked file; fix: point the path at a tracked"
@@ -178,7 +188,7 @@ def invalidity(
         file for file in matched if PurePosixPath(file).name == MANIFEST
     )
     if entry.names and manifests:
-        return manifest_names(entry, manifests)
+        return manifest_names(entry, manifests=manifests)
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
     ):
@@ -186,7 +196,7 @@ def invalidity(
     return ""
 
 
-def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
+def manifest_names(entry: ExceptionEntry, *, manifests: Sequence[str]) -> str:
     if manifests != (entry.path,):
         covered = ", ".join(f"`{file}`" for file in manifests)
         return (
@@ -207,6 +217,7 @@ def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
 
 def validate(
     catalog: Catalog,
+    *,
     exceptions: Exceptions,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
@@ -215,5 +226,13 @@ def validate(
     return exceptions.problems + FrozenList(
         Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
         for entry in exceptions.entries
-        if (message := invalidity(catalog, entry, files, attributes, defined))
+        if (
+            message := invalidity(
+                catalog,
+                entry=entry,
+                files=files,
+                attributes=attributes,
+                defined=defined,
+            )
+        )
     )

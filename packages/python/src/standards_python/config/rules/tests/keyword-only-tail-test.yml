@@ -1,0 +1,104 @@
+id: keyword-only-tail
+valid:
+  - |
+    Document = str
+
+    def render(
+        doc: Document, *, minify: bool = False, inline_css: bool = False
+    ) -> str:
+        return doc
+  - |
+    def render(doc: str) -> str:
+        return doc
+  - |
+    def joined(first: str, *rest: str) -> str:
+        return first + "".join(rest)
+  - |
+    from collections.abc import Sequence
+    from functools import reduce
+
+
+    def _added(carried: int, row: int) -> int:
+        return carried + row
+
+
+    def totalled(rows: Sequence[int]) -> int:
+        return reduce(_added, rows, 0)
+  - |
+    from collections.abc import Sequence
+    from itertools import accumulate
+
+
+    def _added(carried: int, row: int) -> int:
+        return carried + row
+
+
+    def running(rows: Sequence[int]) -> tuple[int, ...]:
+        return tuple(accumulate(rows, _added, initial=0))
+  - |
+    from collections.abc import Sequence
+    from itertools import accumulate
+
+
+    def _added(carried: int, row: int) -> int:
+        return carried + row
+
+
+    def running(rows: Sequence[int]) -> tuple[int, ...]:
+        return tuple(accumulate(rows, _added))
+  - |
+    class Session:
+        def __exit__(self, exc_type, exc, tb) -> None:
+            return None
+  - |
+    from typing import Protocol
+
+    class Cursor(Protocol):
+        def execute(self, sql: str, params: object) -> None: ...
+  - |
+    from typing import override
+
+    class Base:
+        pass
+
+    class Renderer(Base):
+        @override
+        def render(self, doc: str, minify: bool) -> str:
+            return doc
+  - |
+    from typing import overload
+
+    @overload
+    def render(doc: str, minify: bool) -> str: ...
+  - |
+    join = lambda left, right: left + right
+invalid:
+  - |
+    Document = str
+
+    def render(doc: Document, minify: bool, inline_css: bool) -> str:
+        return doc
+  - |
+    class Renderer:
+        def render(self, doc: str, minify: bool) -> str:
+            return doc
+  - |
+    from collections.abc import Sequence
+    from functools import reduce
+
+
+    def _added(carried: int, row: int, scale: int) -> int:
+        return carried + row * scale
+
+
+    def totalled(rows: Sequence[int]) -> int:
+        return reduce(_added, rows, 0)
+  - |
+    def _added(carried: int, row: int) -> int:
+        return carried + row
+  - |
+    class Visitor:
+        def visit(self, node: object, extra: object) -> None: ...
+  - |
+    def spanned(start: int, /, stop: int) -> int:
+        return stop - start

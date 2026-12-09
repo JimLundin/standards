@@ -71,13 +71,13 @@ def compact(text: str) -> str:
     return "".join(text.split())
 
 
-def in_tests(path: str, root: str) -> bool:
+def in_tests(path: str, *, root: str) -> bool:
     inner = PurePosixPath(path).relative_to(root)
     folders = FrozenOrderedSet(inner.parent.parts)
     return bool(TEST_FOLDERS & folders)
 
 
-def package_of(roots: Mapping[str, str], path: str) -> tuple[str, str]:
+def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
     file = PurePosixPath(path)
     return max(
         (
@@ -109,17 +109,17 @@ class Workspace:
     implementers: Grouped[str]
 
     def symbol(self, name: str) -> Symbol:
-        return required(self.symbols, name)
+        return required(self.symbols, key=name)
 
     def uses(self, name: str) -> FrozenList[Reference]:
         return FrozenList(
             reference
-            for reference in required(self.references, name)
+            for reference in required(self.references, key=name)
             if reference.is_use
         )
 
     def in_package(
-        self, name: str, package: str
+        self, name: str, *, package: str
     ) -> Iterator[tuple[str, Symbol]]:
         return (
             (symbol, found)
@@ -127,8 +127,8 @@ class Workspace:
             if (found := self.symbol(symbol)).package == package
         )
 
-    def called(self, reference: Reference, name: str) -> bool:
-        lines = text(self.texts, reference.path).splitlines()
+    def called(self, reference: Reference, *, name: str) -> bool:
+        lines = text(self.texts, path=reference.path).splitlines()
         at = reference.occurrence.line
         start = reference.occurrence.column + len(self.symbol(name).name)
         return any(
@@ -139,17 +139,17 @@ class Workspace:
         return FrozenList(
             reference
             for reference in self.uses(name)
-            if self.called(reference, name)
+            if self.called(reference, name=name)
         )
 
 
 def listed_references(
-    documents: Sequence[Document], roots: Mapping[str, str]
+    documents: Sequence[Document], *, roots: Mapping[str, str]
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
     found: dict[str, list[Reference]] = {}
     for document in documents:
-        root, package = package_of(roots, document.path)
-        tested = in_tests(document.path, root)
+        root, package = package_of(roots, path=document.path)
+        tested = in_tests(document.path, root=root)
         for occurrence in document.occurrences:
             found.setdefault(occurrence.symbol, []).append(
                 Reference(package, document.path, tested, occurrence)
@@ -160,7 +160,9 @@ def listed_references(
 
 
 def implementing_packages(
-    symbols: Mapping[str, Symbol], references: Mapping[str, Sequence[Reference]]
+    symbols: Mapping[str, Symbol],
+    *,
+    references: Mapping[str, Sequence[Reference]],
 ) -> Grouped[str]:
     traits = (
         (name, implementation.trait)
@@ -172,7 +174,7 @@ def implementing_packages(
             (base(trait), reference.package)
             for name, trait in traits
             if trait
-            for reference in required(references, name)
+            for reference in required(references, key=name)
             if reference.occurrence.defines
         )
     )
@@ -180,6 +182,7 @@ def implementing_packages(
 
 def workspace(
     documents: Sequence[Document],
+    *,
     roots: Mapping[str, str],
     texts: Mapping[str, str],
 ) -> Workspace:
@@ -189,7 +192,7 @@ def workspace(
         for occurrence in document.occurrences
         if (found := parsed(occurrence.symbol)) is not None
     )
-    references = listed_references(documents, roots)
+    references = listed_references(documents, roots=roots)
     definitions = grouped(
         FrozenList(
             ((document.path, occurrence.line), occurrence.symbol)
@@ -206,11 +209,11 @@ def workspace(
         grouped(
             FrozenList((found.name, name) for name, found in symbols.items())
         ),
-        implementing_packages(symbols, references),
+        implementing_packages(symbols, references=references),
     )
 
 
-def owner_matches(item: PublicItem, found: Symbol) -> bool:
+def owner_matches(item: PublicItem, *, found: Symbol) -> bool:
     implementation = found.implementation
     if implementation is None:
         return not item.owner or found.owner == item.owner
@@ -221,28 +224,29 @@ def owner_matches(item: PublicItem, found: Symbol) -> bool:
     return base(implementation.target) == item.owner
 
 
-def defined(space: Workspace, item: PublicItem) -> FrozenList[str]:
+def defined(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     found = FrozenOrderedSet(
         name
         for line in range(item.begin - 1, item.end)
         for name in space.definitions.get((item.path, line), ())
         if space.symbol(name).name == item.name
-        and owner_matches(item, space.symbol(name))
+        and owner_matches(item, found=space.symbol(name))
     )
     return FrozenList(found)[:1]
 
 
 def expanded(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[str]:
     return FrozenList(
         name
-        for name, found in space.in_package(item.name, package)
-        if found.last.suffix not in {"/", "["} and owner_matches(item, found)
+        for name, found in space.in_package(item.name, package=package)
+        if found.last.suffix not in {"/", "["}
+        and owner_matches(item, found=found)
     )
 
 
-def implemented(space: Workspace, item: PublicItem) -> FrozenList[str]:
+def implemented(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     return FrozenList(
         name
         for name in space.named.get(item.name, ())
@@ -252,7 +256,7 @@ def implemented(space: Workspace, item: PublicItem) -> FrozenList[str]:
 
 
 def implemented_elsewhere(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> bool:
     return any(
         found != package for found in space.implementers.get(item.owner, ())
@@ -260,19 +264,19 @@ def implemented_elsewhere(
 
 
 def owner_symbols(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[str]:
     return FrozenList(
         name
-        for name, found in space.in_package(item.owner, package)
+        for name, found in space.in_package(item.owner, package=package)
         if found.implementation is None and found.last.suffix == "#"
     )
 
 
 def item_references(
-    space: Workspace, item: PublicItem, symbols: Sequence[str]
+    space: Workspace, *, item: PublicItem, symbols: Sequence[str]
 ) -> FrozenList[Reference]:
-    through_impls = implemented(space, item) if item.trait_item else ()
+    through_impls = implemented(space, item=item) if item.trait_item else ()
     return FrozenList(
         reference
         for name in (*symbols, *through_impls)
@@ -281,30 +285,38 @@ def item_references(
 
 
 def tuple_references(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[Reference]:
-    owners = owner_symbols(space, item, package) if item.tuple_field else ()
+    owners = (
+        owner_symbols(space, item=item, package=package)
+        if item.tuple_field
+        else ()
+    )
     return FrozenList(
         reference for name in owners for reference in space.constructions(name)
     )
 
 
 def symbols_of(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[str] | None:
-    found = defined(space, item) or expanded(space, item, package)
+    found = defined(space, item=item) or expanded(
+        space, item=item, package=package
+    )
     return found if len(found) <= 1 else None
 
 
-def use_of(space: Workspace, item: PublicItem, package: str) -> Use:
-    symbols = symbols_of(space, item, package)
+def use_of(space: Workspace, *, item: PublicItem, package: str) -> Use:
+    symbols = symbols_of(space, item=item, package=package)
     if symbols is None:
         return Use.UNKNOWN
     found = (
-        *item_references(space, item, symbols),
-        *tuple_references(space, item, package),
+        *item_references(space, item=item, symbols=symbols),
+        *tuple_references(space, item=item, package=package),
     )
-    elsewhere = item.trait_item and implemented_elsewhere(space, item, package)
+    elsewhere = item.trait_item and implemented_elsewhere(
+        space, item=item, package=package
+    )
     if elsewhere or any(reference.package != package for reference in found):
         return Use.OUTSIDE
     return Use.INSIDE if found else Use.NONE
@@ -318,7 +330,7 @@ def rule_of(item: PublicItem) -> str:
     return f"{UNUSED_PUBLIC}:{qualified(item)}"
 
 
-def message(item: PublicItem, use: Use, package: str) -> str:
+def message(item: PublicItem, *, use: Use, package: str) -> str:
     name = f"`{qualified(item)}`"
     exception = f"an `{rule_of(item)}` exception with its reason"
     match use:
@@ -355,7 +367,7 @@ class Finding:
         return Reported(self.rule, self.message, self.path, self.line)
 
 
-def unread(library: Library, version: int | None) -> Finding:
+def unread(library: Library, *, version: int | None) -> Finding:
     text = (
         f"rustdoc JSON format {version} for `{library.package}` is"
         f" untested; fix: check public_items.py against it and add"
@@ -364,30 +376,32 @@ def unread(library: Library, version: int | None) -> Finding:
     return Finding(library.root or ".", 0, text, UNUSED_PUBLIC)
 
 
-def library_findings(space: Workspace, library: Library) -> Iterator[Finding]:
+def library_findings(
+    space: Workspace, *, library: Library
+) -> Iterator[Finding]:
     if isinstance(library.items, UnreadDocument):
-        yield unread(library, library.items.version)
+        yield unread(library, version=library.items.version)
         return
     for item in library.items:
-        use = use_of(space, item, library.package)
+        use = use_of(space, item=item, package=library.package)
         if use is not Use.OUTSIDE:
             yield Finding(
                 item.path,
                 item.begin,
-                message(item, use, library.package),
+                message(item, use=use, package=library.package),
                 rule_of(item),
             )
 
 
 def findings(
-    space: Workspace, libraries: Sequence[Library]
+    space: Workspace, *, libraries: Sequence[Library]
 ) -> FrozenList[Finding]:
     return FrozenList(
         sorted(
             FrozenOrderedSet(
                 finding
                 for library in libraries
-                for finding in library_findings(space, library)
+                for finding in library_findings(space, library=library)
             ),
             key=lambda found: (found.path, found.line, found.rule),
         )
@@ -396,12 +410,12 @@ def findings(
 
 def run(
     space: Workspace,
+    *,
     libraries: Sequence[Library],
     exceptions: Exceptions,
-    *,
     completed: bool,
 ) -> Outcome:
-    found = findings(space, libraries)
+    found = findings(space, libraries=libraries)
     stale = (
         stale_exceptions(
             FrozenList(
@@ -409,7 +423,7 @@ def run(
                 for entry in exceptions.entries
                 if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
             ),
-            FrozenList(
+            found=FrozenList(
                 ExceptionFinding(finding.path, finding.rule)
                 for finding in found
             ),
@@ -421,14 +435,14 @@ def run(
         FrozenList(
             finding.reported()
             for finding in found
-            if not exceptions.covers(finding.rule, finding.path)
+            if not exceptions.covers(finding.rule, path=finding.path)
         ),
-        stale,
+        stale=stale,
     )
 
 
 def stopped(
-    statuses: Mapping[str, int], indexed: int, log: str
+    statuses: Mapping[str, int], *, indexed: int, log: str
 ) -> Verdict | None:
     if not statuses:
         return NO_LIBRARIES
@@ -441,7 +455,7 @@ def stopped(
     return None
 
 
-def settled(checked: Verdict, statuses: Mapping[str, int]) -> Verdict:
+def settled(checked: Verdict, *, statuses: Mapping[str, int]) -> Verdict:
     if any(statuses.values()):
         return replace(UNINDEXED, findings=checked.findings)
     return checked

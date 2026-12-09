@@ -141,8 +141,8 @@ ITEMS: Final = FrozenList((
 
 
 def test_findings_report_items_no_other_crate_uses() -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    found = findings(space, (Library("a", "a", ITEMS),))
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
+    found = findings(space, libraries=(Library("a", "a", ITEMS),))
     assert [(listed.rule, listed.line) for listed in found] == [
         ("unused-public:only_tests", 1),
         ("unused-public:Point::x", 2),
@@ -174,10 +174,10 @@ def test_findings_report_items_no_other_crate_uses() -> None:
     ],
 )
 def test_findings_say_how_each_item_is_used(rule: str, said: str) -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
     messages = FrozenOrderedDict(
         (found.rule, found.message)
-        for found in findings(space, (Library("a", "a", ITEMS),))
+        for found in findings(space, libraries=(Library("a", "a", ITEMS),))
     )
     message = messages.get(rule, "")
     assert said in message
@@ -186,28 +186,34 @@ def test_findings_say_how_each_item_is_used(rule: str, said: str) -> None:
 
 @pytest.mark.parametrize(("root", "path"), [("a", "a"), ("", ".")])
 def test_findings_report_an_unread_rustdoc_format(root: str, path: str) -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    (found,) = findings(space, (Library("a", root, UnreadDocument(99)),))
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
+    (found,) = findings(
+        space, libraries=(Library("a", root, UnreadDocument(99)),)
+    )
     assert (found.path, found.line, found.rule) == (path, 0, "unused-public")
     assert "rustdoc JSON format 99 for `a`" in found.message
 
 
 def test_run_honours_exceptions_and_reports_stale_ones() -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
     libraries = (Library("a", "a", ITEMS),)
     exceptions = load(
-        entry(LIBRARY, "unused-public:only_tests")
-        + entry(LIBRARY, "unused-public:Gone")
+        entry(LIBRARY, rule="unused-public:only_tests")
+        + entry(LIBRARY, rule="unused-public:Gone")
     )
-    outcome = run(space, libraries, exceptions, completed=True)
+    outcome = run(
+        space, libraries=libraries, exceptions=exceptions, completed=True
+    )
     rules = [found.rule for found in outcome.findings]
     assert "unused-public:only_tests" not in rules
     assert rules.count("stale-exception") == 1
     assert LIBRARY in [found.path for found in outcome.findings]
     assert_findings_name_the_fix(
-        run(space, libraries, load(None), completed=True)
+        run(space, libraries=libraries, exceptions=load(None), completed=True)
     )
-    unfinished = run(space, libraries, exceptions, completed=False)
+    unfinished = run(
+        space, libraries=libraries, exceptions=exceptions, completed=False
+    )
     assert "stale-exception" not in [
         found.rule for found in unfinished.findings
     ]
@@ -231,14 +237,14 @@ def test_stopped_names_why_the_unit_cannot_run(
     log: str,
     expected: Verdict | None,
 ) -> None:
-    assert stopped(statuses, indexed, log) == expected
+    assert stopped(statuses, indexed=indexed, log=log) == expected
 
 
 def test_settled_fails_when_a_library_was_not_documented() -> None:
     found = FrozenList((Finding("unused-public", "unused", LIBRARY, 1),))
     passed = Verdict("passed", findings=found)
-    assert settled(passed, {"a": 0}) == passed
-    assert settled(passed, {"a": 0, "b": 1}) == Verdict(
+    assert settled(passed, statuses={"a": 0}) == passed
+    assert settled(passed, statuses={"a": 0, "b": 1}) == Verdict(
         "failed", UNINDEXED.reason, findings=found
     )
 
@@ -318,7 +324,7 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(dumps({"index": {**RUSTDOC}}), PublicDocument)
+    document = decode_json(dumps({"index": {**RUSTDOC}}), schema=PublicDocument)
     assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)

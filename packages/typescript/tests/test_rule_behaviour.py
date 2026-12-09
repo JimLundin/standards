@@ -44,8 +44,8 @@ CORE_MANIFEST: Final = "packages/core/package.json"
 
 
 def outcome(name: str, unit: str = "") -> Outcome:
-    case = required(BEHAVIOURS, name)
-    judge = required(JUDGES, unit) if unit else judged
+    case = required(BEHAVIOURS, key=name)
+    judge = required(JUDGES, key=unit) if unit else judged
     return judge(case, laid(case))
 
 

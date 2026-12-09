@@ -30,7 +30,7 @@ def python_rule_is_known(rule: str, defined: Container[RuleKey]) -> bool:
 
 PYTHON_RULES: Final = catalog(
     "python",
-    (
+    entries=(
         Family(
             "immutability", "Values are immutable once built.", IMMUTABILITY
         ),
@@ -44,5 +44,5 @@ PYTHON_RULES: Final = catalog(
         RULE_FAMILY,
         Family("ruff", "Code passes the standards' ruff rules.", RUFF),
     ),
-    python_rule_is_known,
+    known=python_rule_is_known,
 )

@@ -35,4 +35,4 @@ def load_package_json(
 ) -> PackageManifest:
     if document is None:
         return {}
-    return valid(document, path)
+    return valid(document, origin=path)

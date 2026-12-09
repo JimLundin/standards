@@ -36,7 +36,7 @@ def element(tag: str, *children: XmlElement, **attributes: str) -> XmlElement:
 def test_a_ruff_finding_names_its_code_path_and_row() -> None:
     found = ruff_finding(
         ROOT,
-        {
+        found={
             "code": "E501",
             "message": "line too long",
             "filename": "/work/a.py",
@@ -49,7 +49,7 @@ def test_a_ruff_finding_names_its_code_path_and_row() -> None:
 def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
     found = ruff_finding(
         ROOT,
-        {
+        found={
             "code": None,
             "message": "bad",
             "filename": "src/b.py",
@@ -79,19 +79,19 @@ def test_a_finding_line_names_its_place_rule_and_message() -> None:
 
 
 def test_reported_findings_keep_the_status_and_list_each_finding() -> None:
-    assert reported((FOUND,), 1) == Outcome(
+    assert reported((FOUND,), status=1) == Outcome(
         FrozenList(("a.py:3: E501 line too long",)),
         1,
         findings=FrozenList((FOUND,)),
     )
-    assert reported((), -9) == Outcome(status=-9)
+    assert reported((), status=-9) == Outcome(status=-9)
 
 
 @pytest.mark.parametrize(("status", "merged"), [(0, 1), (2, 2)])
 def test_a_lint_outcome_adds_the_stale_exceptions_after_the_findings(
     status: int, merged: int
 ) -> None:
-    found = lint_outcome((FOUND,), status, STALE)
+    found = lint_outcome((FOUND,), status=status, stale=STALE)
     assert found.lines == (
         "a.py:3: E501 line too long",
         "exceptions.toml: stale",
@@ -101,7 +101,7 @@ def test_a_lint_outcome_adds_the_stale_exceptions_after_the_findings(
 
 
 def test_a_lint_outcome_without_stale_exceptions_keeps_its_status() -> None:
-    assert lint_outcome((), 1, Outcome()) == Outcome(status=1)
+    assert lint_outcome((), status=1, stale=Outcome()) == Outcome(status=1)
 
 
 def test_a_diagnostic_line_counts_from_one() -> None:
@@ -173,7 +173,7 @@ def test_testcases_are_found_at_any_depth_in_document_order() -> None:
 
 
 def test_a_failed_case_names_its_test_file_and_line() -> None:
-    assert failed_case(ROOT, FAILING, FAILED) == Finding(
+    assert failed_case(ROOT, case=FAILING, outcome=FAILED) == Finding(
         "pytest:failure",
         "tests.test_a::test_fails: assert 1 == 2",
         "tests/test_a.py",
@@ -190,14 +190,14 @@ def test_a_failed_case_without_a_numeric_line_or_file_has_neither(
         if line is not None
         else element("testcase", name="test_x")
     )
-    assert failed_case(ROOT, case, element("error")) == Finding(
+    assert failed_case(ROOT, case=case, outcome=element("error")) == Finding(
         "pytest:error", "test_x: ", None, None
     )
 
 
 def test_failures_are_the_failed_and_errored_cases_of_a_report() -> None:
-    assert failures(ROOT, element("testsuite", SKIPPED)) == ()
-    assert failures(ROOT, REPORT) == (
-        failed_case(ROOT, FAILING, FAILED),
+    assert failures(ROOT, report=element("testsuite", SKIPPED)) == ()
+    assert failures(ROOT, report=REPORT) == (
+        failed_case(ROOT, case=FAILING, outcome=FAILED),
         Finding("pytest:error", "tests.test_b: ", None, None),
     )

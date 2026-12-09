@@ -34,7 +34,9 @@ class HeadlessPayload(TypedDict, extra_items=JsonValue):
     source_overrides: Mapping[str, str] | None
 
 
-def merged(project_config: str, standard_config: str, type_roots: str) -> str:
+def merged(
+    project_config: str, *, standard_config: str, type_roots: str
+) -> str:
     config: MergedConfig = {
         "extends": [project_config, standard_config],
         "compilerOptions": {"typeRoots": [type_roots]},
@@ -66,52 +68,59 @@ class Launch:
     resolved: str
 
 
-def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
+def with_files(
+    scope: FileRules, *, files: Sequence[str]
+) -> FrozenList[FileRules]:
     return (
         FrozenList(({**scope, "file_paths": files},)) if files else FrozenList()
     )
 
 
 def scoped(
-    scope: FileRules, root_files: OrderedSet[str], cwd: str, *, root: bool
+    scope: FileRules, *, root_files: OrderedSet[str], cwd: str, root: bool
 ) -> FrozenList[FileRules]:
     return with_files(
         scope,
-        FrozenList(
+        files=FrozenList(
             file
             for file in scope.get("file_paths")
-            if (normalized(absolute(file, cwd)) in root_files) == root
+            if (normalized(absolute(file, cwd=cwd)) in root_files) == root
         ),
     )
 
 
 def partition(
-    payload: HeadlessPayload, root_files: OrderedSet[str], cwd: str
+    payload: HeadlessPayload, *, root_files: OrderedSet[str], cwd: str
 ) -> tuple[FrozenList[FileRules], FrozenList[FileRules]]:
     configs = payload.get("configs")
     return (
         FrozenList(
             rules
             for scope in configs
-            for rules in scoped(scope, root_files, cwd, root=True)
+            for rules in scoped(
+                scope, root_files=root_files, cwd=cwd, root=True
+            )
         ),
         FrozenList(
             rules
             for scope in configs
-            for rules in scoped(scope, root_files, cwd, root=False)
+            for rules in scoped(
+                scope, root_files=root_files, cwd=cwd, root=False
+            )
         ),
     )
 
 
 def overrides_for_root(
     config: MergedConfig,
+    *,
     project_config: str,
     program: Sequence[FileRules],
     configured_files: Sequence[str],
 ) -> Mapping[str, str]:
     directory = PurePosixPath(project_config).parent
     linted = FrozenOrderedSet(
-        normalized(absolute(path, directory.as_posix()))
+        normalized(absolute(path, cwd=directory.as_posix()))
         for scope in program
         for path in scope.get("file_paths")
     )
@@ -135,13 +144,14 @@ def declared_roots(given: Overlay) -> FrozenList[str]:
     config = valid(given.resolved)
     directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
     return FrozenList(
-        normalized(absolute(file, directory))
+        normalized(absolute(file, cwd=directory))
         for file in config.get("files", ())
     )
 
 
 def scoped_payloads(
     payload: HeadlessPayload,
+    *,
     config: MergedConfig,
     project_config: str,
     given: Overlay,
@@ -149,7 +159,7 @@ def scoped_payloads(
     root_files = FrozenOrderedSet(
         normalized(file) for file in given.included.splitlines()
     )
-    root, other = partition(payload, root_files, given.cwd)
+    root, other = partition(payload, root_files=root_files, cwd=given.cwd)
     if root:
         files = declared_roots(given)
         yield {
@@ -157,14 +167,21 @@ def scoped_payloads(
             "configs": root,
             "source_overrides": {
                 **(payload.get("source_overrides") or {}),
-                **overrides_for_root(config, project_config, root, files),
+                **overrides_for_root(
+                    config,
+                    project_config=project_config,
+                    program=root,
+                    configured_files=files,
+                ),
             },
         }
     if other:
         yield {**payload, "configs": other}
 
 
-def overlay(given: Overlay, headless: HeadlessPayload | Malformed) -> Outcome:
+def overlay(
+    given: Overlay, *, headless: HeadlessPayload | Malformed
+) -> Outcome:
     config = valid(given.merged)
     extended_config, standard_config = config.get("extends")
     project_config = normalized(extended_config)
@@ -187,7 +204,10 @@ def overlay(given: Overlay, headless: HeadlessPayload | Malformed) -> Outcome:
         FrozenList(
             dumps(part)
             for part in scoped_payloads(
-                updated, merged_config, project_config, given
+                updated,
+                config=merged_config,
+                project_config=project_config,
+                given=given,
             )
         )
     )

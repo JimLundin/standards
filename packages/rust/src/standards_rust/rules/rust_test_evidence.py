@@ -1,6 +1,5 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from itertools import starmap
 from pathlib import PurePosixPath
 from typing import Final, Literal, TypedDict, final
 lazy from collections.abc import Sequence
@@ -73,6 +72,7 @@ NextestList: Final = TypedDict(
 
 def no_retry_needed(
     report: NextestList,
+    *,
     finished: OrderedSet[tuple[str, str]],
     retried: OrderedSet[tuple[str, str]],
 ) -> bool:
@@ -111,12 +111,14 @@ def first_outcome(case: XmlElement) -> XmlElement | None:
     )
 
 
-def case_finding(binary: str, case: XmlElement, outcome: XmlElement) -> Finding:
+def case_finding(
+    binary: str, *, case: XmlElement, outcome: XmlElement
+) -> Finding:
     message = outcome.attributes.get(
         "message", outcome.attributes.get("type", "")
     )
     return Finding(
-        required(TEST_OUTCOMES, outcome.tag),
+        required(TEST_OUTCOMES, key=outcome.tag),
         f"{binary} {case.attribute('name')}: {message}",
     )
 
@@ -128,17 +130,21 @@ def nextest_run(report: XmlElement) -> NextestRun:
         if (outcome := first_outcome(case))
     )
     return NextestRun(
-        FrozenList(starmap(case_finding, outcomes)),
+        FrozenList(
+            case_finding(binary, case=case, outcome=outcome)
+            for binary, case, outcome in outcomes
+        ),
         flaky=any(outcome.tag in FLAKY_RUNS for _, _, outcome in outcomes),
     )
 
 
-def ran_with(case: XmlElement, tags: OrderedSet[str]) -> bool:
+def ran_with(case: XmlElement, *, tags: OrderedSet[str]) -> bool:
     return any(child.tag in tags for child in case.children)
 
 
 def flaky_run(
     report: XmlElement,
+    *,
     listings: Mapping[str, NextestList | Malformed],
     exceptions: Exceptions,
 ) -> Outcome:
@@ -146,17 +152,17 @@ def flaky_run(
     finished = FrozenOrderedSet(
         (binary, case.attribute("name"))
         for binary, case in cases
-        if not ran_with(case, UNFINISHED)
+        if not ran_with(case, tags=UNFINISHED)
     )
     retried = FrozenOrderedSet(
         (binary, case.attribute("name"))
         for binary, case in cases
-        if ran_with(case, RETRIES)
+        if ran_with(case, tags=RETRIES)
     )
     stale = FrozenOrderedSet(
         glob
         for glob, listing in listings.items()
-        if no_retry_needed(valid(listing), finished, retried)
+        if no_retry_needed(valid(listing), finished=finished, retried=retried)
     )
     issues = stale_exceptions(
         FrozenList(
@@ -222,7 +228,7 @@ class MutantsRun:
 
 
 def mutation_trials(
-    discovered: Sequence[Mutant], report: MutationReport
+    discovered: Sequence[Mutant], *, report: MutationReport
 ) -> FrozenList[tuple[Mutant, str]] | None:
     trials = FrozenList(
         (trial.scenario.get("Mutant"), trial.summary)
@@ -242,11 +248,11 @@ def mutation_trials(
     return trials
 
 
-def mutation_path_matches(path: str, glob: str) -> bool:
+def mutation_path_matches(path: str, *, glob: str) -> bool:
     return (
-        matches(path, glob)
+        matches(path, glob=glob)
         if "/" in glob
-        else any(matches(part, glob) for part in PurePosixPath(path).parts)
+        else any(matches(part, glob=glob) for part in PurePosixPath(path).parts)
     )
 
 
@@ -281,12 +287,12 @@ def failing_packages(scores: Mapping[str, Tally]) -> FrozenOrderedSet[str]:
     )
 
 
-def mutation_run(ran: MutantsRun, exceptions: Exceptions) -> Outcome:
+def mutation_run(ran: MutantsRun, *, exceptions: Exceptions) -> Outcome:
     discovered = valid(ran.mutants)
     report = (
         valid(ran.outcomes) if ran.outcomes is not None else MutationReport(())
     )
-    trials = mutation_trials(discovered, report)
+    trials = mutation_trials(discovered, report=report)
     if trials is None:
         return summarized(
             FrozenList((
@@ -305,7 +311,7 @@ def mutation_run(ran: MutantsRun, exceptions: Exceptions) -> Outcome:
         (item, summary)
         for item, summary in trials
         if not any(
-            mutation_path_matches(posix(item.file), entry.path)
+            mutation_path_matches(posix(item.file), glob=entry.path)
             for entry in entries
         )
     )
@@ -328,7 +334,8 @@ def mutation_run(ran: MutantsRun, exceptions: Exceptions) -> Outcome:
             entry
             for entry in entries
             if not any(
-                mutation_path_matches(file, entry.path) for file in uncertain
+                mutation_path_matches(file, glob=entry.path)
+                for file in uncertain
             )
         )
     )

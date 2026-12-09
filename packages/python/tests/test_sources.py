@@ -8,14 +8,14 @@ from standards_python.rules.policy import parse
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
-    return parse(file, text).comments
+    return parse(file, text=text).comments
 
 
 @pytest.mark.parametrize(
     ("file", "expected"), [("a.py", True), ("a.pyw", True), ("a.pyi", False)]
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(PYTHON, file) is expected
+    assert is_source(PYTHON, file=file) is expected
 
 
 def test_python_comments_and_docstrings() -> None:

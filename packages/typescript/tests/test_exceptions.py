@@ -12,7 +12,7 @@ CATALOGS: Final = FrozenOrderedDict({"typescript": TYPESCRIPT_RULES})
 
 def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
     assert TYPESCRIPT_RULES.exceptable("lint/eslint/no-bitwise")
-    assert not supported_kind(TYPESCRIPT_RULES, "no-such-rule", ())
+    assert not supported_kind(TYPESCRIPT_RULES, rule="no-such-rule", defined=())
 
 
 @pytest.mark.parametrize(
@@ -36,4 +36,4 @@ def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, language).kind(rule) == expected
+    assert required(CATALOGS, key=language).kind(rule) == expected

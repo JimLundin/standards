@@ -40,15 +40,20 @@ def first(text: str) -> ImportFrom:
 def test_a_relative_import_resolves_against_its_module() -> None:
     module = Source("app.core.part")
     package = Source("app.core", package=True)
-    assert resolve(first("from os import path"), module) == "os"
-    assert resolve(first("from . import x"), module) == "app.core"
-    assert resolve(first("from .near import x"), module) == "app.core.near"
-    assert resolve(first("from .. import x"), module) == "app"
-    assert resolve(first("from ..far import x"), module) == "app.far"
-    assert resolve(first("from . import x"), package) == "app.core"
-    assert resolve(first("from .inner import x"), package) == "app.core.inner"
-    assert resolve(first("from .. import x"), package) == "app"
-    assert resolve(first("from ...top import x"), module) == "top"
+    assert resolve(first("from os import path"), origin=module) == "os"
+    assert resolve(first("from . import x"), origin=module) == "app.core"
+    assert (
+        resolve(first("from .near import x"), origin=module) == "app.core.near"
+    )
+    assert resolve(first("from .. import x"), origin=module) == "app"
+    assert resolve(first("from ..far import x"), origin=module) == "app.far"
+    assert resolve(first("from . import x"), origin=package) == "app.core"
+    assert (
+        resolve(first("from .inner import x"), origin=package)
+        == "app.core.inner"
+    )
+    assert resolve(first("from .. import x"), origin=package) == "app"
+    assert resolve(first("from ...top import x"), origin=module) == "top"
 
 
 def test_every_import_yields_its_statement_module_and_members() -> None:
@@ -56,7 +61,7 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     plain, nested = tree.body
     assert isinstance(nested, If)
     (inner,) = nested.body
-    assert FrozenList(imported(tree, Source("app.core"))) == (
+    assert FrozenList(imported(tree, origin=Source("app.core"))) == (
         ImportStatement(plain, "a.b", FrozenList()),
         ImportStatement(plain, "c", FrozenList()),
         ImportStatement(inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
@@ -70,13 +75,9 @@ def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
 
 def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
     tree = parse("import a.b\nfrom .d import e\n")
-    assert FrozenList(named(FrozenList(walk(tree)), Source("app.core"))) == (
-        "a.b",
-        "a",
-        "app.d",
-        "app",
-        "app.d.e",
-    )
+    assert FrozenList(
+        named(FrozenList(walk(tree)), origin=Source("app.core"))
+    ) == ("a.b", "a", "app.d", "app", "app.d.e")
 
 
 def node(text: str) -> expr:
@@ -139,7 +140,7 @@ def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
         "src/app/c.py": None,
         "other/app/b.py": Parsed(FrozenList(), dynamic=False),
     }
-    assert FrozenOrderedDict(edges_of(modules, found)) == {
+    assert FrozenOrderedDict(edges_of(modules, found=found)) == {
         "src/app/a.py": FrozenList(("src/app/b.py",)),
         "src/app/b.py": FrozenList(),
         "other/app/b.py": FrozenList(),

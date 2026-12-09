@@ -4,7 +4,7 @@ lazy from pathlib import Path
 import pygit2
 
 
-def write(folder: Path, files: Mapping[str, str]) -> None:
+def write(folder: Path, *, files: Mapping[str, str]) -> None:
     for path, text in files.items():
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
         _ = (folder / path).write_text(text, encoding="utf-8", newline="\n")

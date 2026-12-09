@@ -34,7 +34,9 @@ from tests.texts import (
 
 
 def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
-    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
+    return oxlint_config(
+        setup, read=oxlint_read(texts), exceptions=excepted(texts)
+    )
 
 
 OXLINT_CONFIG: Final = """import config from "file:///std/oxlint.config.ts";
@@ -56,9 +58,9 @@ def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
     None
 ):
     texts = {
-        "exceptions.toml": entry("src/b.ts", "lint/eslint/no-bitwise")
-        + entry("src/c.ts", "mutation")
-        + entry("**/*.test.ts", "lint/typescript/no-floating-promises")
+        "exceptions.toml": entry("src/b.ts", rule="lint/eslint/no-bitwise")
+        + entry("src/c.ts", rule="mutation")
+        + entry("**/*.test.ts", rule="lint/typescript/no-floating-promises")
     }
     outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     written = "node_modules/.cache/standards/oxlint.config.mjs"
@@ -68,8 +70,8 @@ def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
 
 def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
     texts = {
-        "exceptions.toml": entry("a.ts", "lint/@nkzw/no-instanceof")
-        + entry("b.ts", "lint/@scope/plugin/a-rule")
+        "exceptions.toml": entry("a.ts", rule="lint/@nkzw/no-instanceof")
+        + entry("b.ts", rule="lint/@scope/plugin/a-rule")
     }
     outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
     (config,) = outcome.writes.values()
@@ -84,7 +86,7 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
 
 
 def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
-    texts = {"exceptions.toml": entry("*.ts", "lint/eslint/no-var")}
+    texts = {"exceptions.toml": entry("*.ts", rule="lint/eslint/no-var")}
     outcome = oxlint(texts, OxlintSetup("conf/oxlint.config.ts", "C:\\work"))
     (config,) = outcome.writes.values()
     assert (
@@ -133,7 +135,7 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
 
 def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     texts = {
-        "exceptions.toml": entry("src/skip.ts", "mutation"),
+        "exceptions.toml": entry("src/skip.ts", rule="mutation"),
         "stryker.json": dumps({"testRunner": "vitest"}),
     }
     setup = StrykerSetup(
@@ -144,7 +146,9 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         ("packages/b/x.ts",),
     )
     outcome = stryker_config(
-        setup, ("report", "logs/stryker.json"), excepted(texts)
+        setup,
+        report=("report", "logs/stryker.json"),
+        exceptions=excepted(texts),
     )
     written = "node_modules/.cache/standards/stryker.config.mjs"
     assert lines(outcome) == (written,)
@@ -183,10 +187,10 @@ STRYKER_PREAMBLE: Final = (
 
 
 def test_stryker_audit_keeps_excepted_files() -> None:
-    texts = {"exceptions.toml": entry("src/skip.ts", "mutation")}
+    texts = {"exceptions.toml": entry("src/skip.ts", rule="mutation")}
     setup = StrykerSetup("stryker.config.mjs", "v.ts", "/w")
     outcome = stryker_config(
-        setup, ("audit", "logs/audit.json"), excepted(texts)
+        setup, report=("audit", "logs/audit.json"), exceptions=excepted(texts)
     )
     written = "node_modules/.cache/standards/stryker.audit.mjs"
     assert outcome.writes == {
@@ -235,8 +239,8 @@ OUTER: Final = (
 
 def test_mutation_skips_the_excepted_files_and_the_shell_and_ui() -> None:
     texts = {
-        "exceptions.toml": entry("src/skip.ts", "mutation")
-        + entry("src/a.ts", "lint/style/noVar")
+        "exceptions.toml": entry("src/skip.ts", rule="mutation")
+        + entry("src/a.ts", rule="lint/style/noVar")
     }
     layers = {"layers.json": LAYER_MAP}
     exceptions = excepted(texts)
@@ -272,7 +276,7 @@ def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
     text = dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
     config = stryker_config_of(text)
     assert config == StrykerConfig(
-        decode_json(text, StrykerFields),
+        decode_json(text, schema=StrykerFields),
         FrozenList(("src/**",)),
         {"configFile": "v.ts"},
     )
@@ -292,7 +296,7 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
     setup = OxlintSetup(
         "/p/oxlint.config.ts", "/work", "/run/std/oxlint.config.ts"
     )
-    outcome = oxlint_inspected(setup, "/logs/inspection.json")
+    outcome = oxlint_inspected(setup, inspection="/logs/inspection.json")
     wrapper = "/logs/inspection.json.mjs"
     assert lines(outcome) == (wrapper,)
     assert outcome.writes == {
@@ -309,9 +313,11 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
 
 UI_TEXTS: Final = FrozenOrderedDict({
     "package.json": dumps({"name": "p", "standards": {"layer": "ui"}}),
-    "exceptions.toml": entry("src/a.tsx", "lint/eslint/no-restricted-globals")
-    + entry("src/b.tsx", "lint/eslint/no-bitwise")
-    + entry("src/c.tsx", "lint/eslint/no-restricted-imports"),
+    "exceptions.toml": entry(
+        "src/a.tsx", rule="lint/eslint/no-restricted-globals"
+    )
+    + entry("src/b.tsx", rule="lint/eslint/no-bitwise")
+    + entry("src/c.tsx", rule="lint/eslint/no-restricted-imports"),
 })
 UI_SETUP: Final = OxlintSetup(
     "/std/oxlint.config.ts", "/work", files=FrozenList(("src/main.tsx",))
@@ -336,13 +342,15 @@ LAYER_RULES_OFF: Final = (
 
 def layer_overrides(*, audit: bool) -> FrozenList[str]:
     read = oxlint_read(UI_TEXTS)
-    outcome = oxlint_config(UI_SETUP, read, excepted(UI_TEXTS), audit=audit)
+    outcome = oxlint_config(
+        UI_SETUP, read=read, exceptions=excepted(UI_TEXTS), audit=audit
+    )
     written = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
     assert lines(outcome) == (
         OXLINT_AUDIT if audit else OXLINT_CONFIG_PATH,
         written,
     )
-    head, _, overrides = required(outcome.writes, written).partition(
+    head, _, overrides = required(outcome.writes, key=written).partition(
         "\toverrides: [\n"
     )
     assert head == LAYER_HEAD

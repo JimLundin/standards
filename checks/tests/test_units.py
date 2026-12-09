@@ -19,7 +19,9 @@ lazy from checks.plan import declaration
 
 
 def test_suite_problems_are_reported() -> None:
-    loaded = load_suites("[other]\n", "rust", FrozenList(), FrozenList())
+    loaded = load_suites(
+        "[other]\n", language="rust", packages=FrozenList(), pinned=FrozenList()
+    )
     assert loaded.problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[check]]",
     )
@@ -28,7 +30,9 @@ def test_suite_problems_are_reported() -> None:
 def test_a_project_without_packages_has_only_project_units() -> None:
     declared = (Unit("lint", "project", TRUE), Unit("test", "packages", TRUE))
     given = Given("python", "s", "uv", suites="")
-    assert FrozenList(labelled(FILES, declared, given)) == ("lint .",)
+    assert FrozenList(labelled(FILES, declared=declared, given=given)) == (
+        "lint .",
+    )
 
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
@@ -39,11 +43,11 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
         given = Given("typescript", generated=input_key, suites="")
-        return labelled({}, declared, given)
+        return labelled({}, declared=declared, given=given)
 
     direct, first, second = map(generated, ("", "first", "second"))
-    assert changed_keys(direct, first) == ("lint .", "test .")
-    assert changed_keys(first, second) == ("lint .", "test .")
+    assert changed_keys(direct, after=first) == ("lint .", "test .")
+    assert changed_keys(first, after=second) == ("lint .", "test .")
 
 
 def test_a_record_s_path_may_hold_a_tab() -> None:
@@ -58,7 +62,10 @@ def test_a_record_requires_a_path(record: str) -> None:
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
     loaded = load_suites(
-        SUITES, "rust", FrozenList(("app",)), FrozenList(("DX",))
+        SUITES,
+        language="rust",
+        packages=FrozenList(("app",)),
+        pinned=FrozenList(("DX",)),
     )
     assert (
         "checks.toml: check 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
@@ -93,7 +100,9 @@ def project_keys(
     chosen = Given("python", exceptions=exceptions, suites="")
     return FrozenOrderedDict(
         (check, unit_key)
-        for unit, unit_key in labelled(files, declared, chosen).items()
+        for unit, unit_key in labelled(
+            files, declared=declared, given=chosen
+        ).items()
         for check, _, _ in (unit.partition(" "),)
     )
 
@@ -109,7 +118,7 @@ def python_keys(
 
 
 def python_rerun(*paths: str) -> FrozenList[str]:
-    return changed_keys(python_keys(), python_keys(*paths))
+    return changed_keys(python_keys(), after=python_keys(*paths))
 
 
 def test_a_source_file_reruns_the_sources_side_only() -> None:
@@ -153,13 +162,13 @@ def module_keys(
         for path, blob in MODULE_FILES.items()
     )
     chosen = Given("python", suites="")
-    return labelled(files, declared, chosen)
+    return labelled(files, declared=declared, given=chosen)
 
 
 def module_rerun(*paths: str) -> FrozenList[str]:
     return FrozenList(
         scope
-        for unit in changed_keys(module_keys(), module_keys(*paths))
+        for unit in changed_keys(module_keys(), after=module_keys(*paths))
         for _, _, scope in (unit.partition(" "),)
     )
 
@@ -213,7 +222,7 @@ def test_a_mapped_test_reruns_only_the_modules_it_reaches() -> None:
     reaching = (replace(MUTATION, reached=core_tests),)
     before = module_keys(declared=reaching)
     after = module_keys("tests/test_core.py", declared=reaching)
-    assert changed_keys(before, after) == ("mutation pkg/core.py",)
+    assert changed_keys(before, after=after) == ("mutation pkg/core.py",)
 
 
 def test_an_unmapped_test_still_reruns_every_module() -> None:
@@ -221,7 +230,7 @@ def test_an_unmapped_test_still_reruns_every_module() -> None:
     for path in ("conftest.py", "pkg/test_core.py", "pyproject.toml"):
         before = module_keys(declared=reaching)
         after = module_keys(path, declared=reaching)
-        assert len(changed_keys(before, after)) == len(MODULES), path
+        assert len(changed_keys(before, after=after)) == len(MODULES), path
 
 
 def test_an_unknown_reach_keys_every_test_into_every_module() -> None:
@@ -241,10 +250,14 @@ def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
     for path in ("pkg/core.py", "pkg/test_core.py"):
         before = python_keys(exceptions=exceptions)
         after = python_keys(path, exceptions=exceptions)
-        assert changed_keys(before, after) == ("lint", "unused", "unused-tests")
+        assert changed_keys(before, after=after) == (
+            "lint",
+            "unused",
+            "unused-tests",
+        )
     before = python_keys(exceptions=exceptions)
     after = python_keys("tests/test_core.py", exceptions=exceptions)
-    assert changed_keys(before, after) == ("lint", "unused-tests")
+    assert changed_keys(before, after=after) == ("lint", "unused-tests")
 
 
 WORKFLOW_FILES: Final = FrozenOrderedDict({
@@ -274,13 +287,13 @@ def test_a_check_with_paths_reruns_only_on_those_files() -> None:
         ".github/actions/setup/action.yml",
         "exceptions.toml",
     ):
-        assert changed_keys(workflow_keys(), workflow_keys(path)) == (
+        assert changed_keys(workflow_keys(), after=workflow_keys(path)) == (
             "lint",
             "workflows",
         ), path
-    assert changed_keys(workflow_keys(), workflow_keys("pkg/core.py")) == (
-        "lint",
-    )
+    assert changed_keys(
+        workflow_keys(), after=workflow_keys("pkg/core.py")
+    ) == ("lint",)
 
 
 def test_a_check_without_a_side_reruns_on_any_file() -> None:
@@ -293,15 +306,24 @@ def test_mixed_unused_glob_keys_the_other_side_for_its_owner() -> None:
     )
     before = python_keys(exceptions=exceptions)
     after = python_keys("tests/test_core.py", exceptions=exceptions)
-    assert changed_keys(before, after) == ("lint", "unused", "unused-tests")
+    assert changed_keys(before, after=after) == (
+        "lint",
+        "unused",
+        "unused-tests",
+    )
 
 
 def test_a_key_hashes_its_fields_and_only_a_given_input_key() -> None:
     plain = Context("rust", "tree", "cargo")
     fields = ("rust", "lint", ".", "tree", "cargo", "in")
-    assert key(plain, "lint", ".", "in") == digest(fields)[:40]
+    assert (
+        key(plain, check="lint", scope=".", inputs="in") == digest(fields)[:40]
+    )
     generated = replace(plain, input_key="gen")
-    assert key(generated, "lint", ".", "in") == digest((*fields, "gen"))[:40]
+    assert (
+        key(generated, check="lint", scope=".", inputs="in")
+        == digest((*fields, "gen"))[:40]
+    )
 
 
 def test_a_file_no_package_owns_is_common_to_every_package() -> None:
@@ -309,11 +331,19 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
     files = FrozenList((File("Cargo.toml", "100644 a"), library))
     edges = FrozenOrderedDict({"a": FrozenList[str]()})
     owners = FrozenOrderedDict({"a/lib.rs": "a"})
-    assert units.package_inputs(files, owners, edges, ()) == (
-        units.package_inputs(files, {**owners, "Cargo.toml": ""}, edges, ())
+    assert units.package_inputs(
+        files, owners=owners, edges=edges, excluded=()
+    ) == (
+        units.package_inputs(
+            files, owners={**owners, "Cargo.toml": ""}, edges=edges, excluded=()
+        )
     )
-    assert units.package_inputs(files, owners, edges, ()) != (
-        units.package_inputs((library,), owners, edges, ())
+    assert units.package_inputs(
+        files, owners=owners, edges=edges, excluded=()
+    ) != (
+        units.package_inputs(
+            (library,), owners=owners, edges=edges, excluded=()
+        )
     )
 
 
@@ -340,7 +370,9 @@ def suite_read(
     packages: Mapping[str, str] = SUITE_PACKAGES,
     suite: Suite = SCOPED,
 ) -> str:
-    return units.suite_inputs(suite, files, packages, ("NODE=26.13.1",))
+    return units.suite_inputs(
+        suite, files=files, packages=packages, tools=("NODE=26.13.1",)
+    )
 
 
 def changed_file(path: str) -> FrozenList[File]:
@@ -363,7 +395,7 @@ def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
 
 def test_a_suite_reads_its_owned_and_named_paths_and_packages() -> None:
     assert suite_read() == digest((
-        units.read_by_globs(SUITE_FILES, ("web/**", "tools/*.py")),
+        units.read_by_globs(SUITE_FILES, globs=("web/**", "tools/*.py")),
         "app inputs",
         "NODE=26.13.1",
     ))
@@ -386,17 +418,19 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
             File("web/app.ts", f"100644 {blob}"),
             File("a/lib.rs", "100644 l"),
         )
-        return units.package_inputs(files, owners, edges, ("web/app.ts",))
+        return units.package_inputs(
+            files, owners=owners, edges=edges, excluded=("web/app.ts",)
+        )
 
     assert inputs("x") == inputs("y")
     assert inputs("x") != inputs("x", manifest="n")
 
 
 def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
-    assert units.in_src("checks", "checks/src/checks/cli.py")
-    assert not units.in_src("checks", "checks/src/checks/data.toml")
-    assert not units.in_src("checks", "checks/tool.py")
-    assert not units.in_src("checks", "other/src/checks/cli.py")
+    assert units.in_src("checks", path="checks/src/checks/cli.py")
+    assert not units.in_src("checks", path="checks/src/checks/data.toml")
+    assert not units.in_src("checks", path="checks/tool.py")
+    assert not units.in_src("checks", path="other/src/checks/cli.py")
 
 
 def test_a_rule_row_runs_over_the_whole_project_by_default() -> None:

@@ -15,7 +15,7 @@ from io import StringIO
 from re import IGNORECASE
 from re import compile as regex
 from tokenize import COMMENT, TokenError, generate_tokens
-from typing import Final
+from typing import Final, Unpack
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.comments import Comment, Source
@@ -29,8 +29,9 @@ from checks.rules.repository.record_formats import (
 )
 from checks.rules.repository.suppressions import marker_issues
 from ordered.types import FrozenList, FrozenOrderedDict
-lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.exceptions import Issue
 lazy from checks.rules.repository.drift import Snapshot
+lazy from checks.runtime.package import Excepted
 
 from standards_python.rules import untyped_adapters
 
@@ -62,7 +63,7 @@ def python_syntax(text: str) -> Module | None:
         return None
 
 
-def python_docstrings(text: str, tree: Module) -> Iterator[Comment]:
+def python_docstrings(text: str, *, tree: Module) -> Iterator[Comment]:
     lines = text.splitlines()
     for node in walk(tree):
         if not isinstance(node, DOCUMENTED) or not node.body:
@@ -93,9 +94,9 @@ def python_comments(text: str) -> Iterator[Comment]:
     )
 
 
-def parse(_file: str, text: str) -> Source:
+def parse(_file: str, *, text: str) -> Source:
     tree = python_syntax(text)
-    docstrings = python_docstrings(text, tree) if tree is not None else ()
+    docstrings = python_docstrings(text, tree=tree) if tree is not None else ()
     found = FrozenList(
         sorted(
             (*python_comments(text), *docstrings),
@@ -179,7 +180,7 @@ def is_suppression(comment: Comment) -> bool:
 def failure(comment: Comment) -> str:
     if TYPE_COMMENT.match(comment.text):
         return "type comment; fix: use an annotation"
-    return reshaped(comment, "docstring")
+    return reshaped(comment, documentation="docstring")
 
 
 def suppressed(
@@ -192,14 +193,19 @@ def suppressed(
 
 
 def findings(
-    _snapshot: Snapshot, parsed: Mapping[str, Source]
+    _snapshot: Snapshot, *, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
     kept = suppressed(parsed)
     for file, source in parsed.items():
         failures = FrozenOrderedDict(
             (comment, failure(comment)) for comment in source.comments
         )
-        yield from file_issues(file, source, required(kept, file), failures)
+        yield from file_issues(
+            file,
+            source=source,
+            kept=required(kept, key=file),
+            failures=failures,
+        )
     yield from record_format_issues(
         FrozenOrderedDict(
             (file, FrozenList(record_lines(source)))
@@ -210,6 +216,6 @@ def findings(
 
 
 def suppressions(
-    parsed: Mapping[str, Source], _exceptions: Exceptions
+    parsed: Mapping[str, Source], **_: Unpack[Excepted]
 ) -> Iterator[Issue]:
-    yield from marker_issues(TOOLS, suppressed(parsed))
+    yield from marker_issues(TOOLS, markers=suppressed(parsed))

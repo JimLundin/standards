@@ -30,7 +30,7 @@ def entry(
 
 
 def listed(index: Mapping[str, object]) -> Sequence[PublicItem]:
-    document = decode_json(dumps({"index": {**index}}), PublicDocument)
+    document = decode_json(dumps({"index": {**index}}), schema=PublicDocument)
     assert isinstance(document, PublicDocument)
     return FrozenList(public_items(document.index))
 
@@ -91,4 +91,4 @@ def test_read_public_names_an_unread_format() -> None:
     records: Records = FrozenOrderedDict({
         Wanted(RUSTDOC_ENVELOPE, "doc.json"): RustdocEnvelope(1)
     })
-    assert read_public("doc.json", records) == UnreadDocument(1)
+    assert read_public("doc.json", records=records) == UnreadDocument(1)

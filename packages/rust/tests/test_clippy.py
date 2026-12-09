@@ -9,7 +9,9 @@ from tests.texts import clippy_config
 
 
 def merged(base: str, standard: str, *, core: bool) -> str:
-    return rendered(clippy_config(base), clippy_config(standard), core=core)
+    return rendered(
+        clippy_config(base), standard=clippy_config(standard), core=core
+    )
 
 
 def test_the_core_config_adds_the_pointers_to_the_base() -> None:

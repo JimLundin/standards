@@ -112,7 +112,7 @@ def delimiter(node: SyntaxNode) -> bool:
     )
 
 
-def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, *, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(
@@ -128,28 +128,31 @@ def untrimmed(node: SyntaxNode) -> SyntaxNode:
     return found
 
 
-def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def reads_file(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = function(untrimmed(node))
-    return callee is not None and bound_path(callee, bindings) in READS
+    return callee is not None and bound_path(callee, bindings=bindings) in READS
 
 
-def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def matches_tree(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = function(node)
     if callee is None:
         return False
-    if bound_path(callee, bindings) in WRITES:
+    if bound_path(callee, bindings=bindings) in WRITES:
         return any(
-            separated(unwrapped(arg), JOINS) for arg in arguments(node)[1:2]
+            separated(unwrapped(arg), names=JOINS)
+            for arg in arguments(node)[1:2]
         )
     _, receiver = method(node)
     return (
         receiver is not None
-        and separated(node, SPLITS)
-        and reads_file(receiver, bindings)
+        and separated(node, names=SPLITS)
+        and reads_file(receiver, bindings=bindings)
     )
 
 
-def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
+def bound_path(
+    callee: SyntaxNode, *, bindings: Mapping[str, str]
+) -> str | None:
     text = node_text(callee)
     if text.startswith("std::fs::"):
         return text
@@ -157,7 +160,7 @@ def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
     base, between, suffix = text.partition(separator)
     if base not in bindings:
         return None
-    return f"{required(bindings, base)}{between}{suffix}"
+    return f"{required(bindings, key=base)}{between}{suffix}"
 
 
 def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
@@ -181,7 +184,7 @@ def record_lines(source: Source) -> Iterator[int]:
     yield from (
         node.start_point.row + 1
         for node in named_children(syntax)
-        if matches_tree(node, bindings)
+        if matches_tree(node, bindings=bindings)
     )
 
 
@@ -201,11 +204,11 @@ def kept(source: Source) -> FrozenList[Comment]:
 
 
 def failure(comment: Comment) -> str:
-    return reshaped(comment, "doc comment")
+    return reshaped(comment, documentation="doc comment")
 
 
 def attribute_issue(
-    file: str, attribute: Attribute, exceptions: Exceptions
+    file: str, *, attribute: Attribute, exceptions: Exceptions
 ) -> Iterator[Issue]:
     where, name = f"{file}:{attribute.line}", attribute.name
     arguments = attribute.arguments
@@ -220,7 +223,7 @@ def attribute_issue(
                 ),
             )
             for lint in attribute_lints(arguments)
-            if not exceptions.covers(lint, file)
+            if not exceptions.covers(lint, path=file)
         )
     elif name in FORBIDDEN_ATTRIBUTES or (
         name == "cfg_attr" and SUPPRESSING.search(arguments)
@@ -230,7 +233,7 @@ def attribute_issue(
 
 
 def suppressions(
-    sources: Mapping[str, Source], exceptions: Exceptions
+    sources: Mapping[str, Source], *, exceptions: Exceptions
 ) -> Iterator[Issue]:
     attributes = (
         (file, attribute)
@@ -240,7 +243,9 @@ def suppressions(
     yield from (
         issue
         for file, attribute in attributes
-        for issue in attribute_issue(file, attribute, exceptions)
+        for issue in attribute_issue(
+            file, attribute=attribute, exceptions=exceptions
+        )
     )
 
 
@@ -248,7 +253,9 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
             f"{file}:{line}",
-            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+            WRAPPED_TESTS
+            if matches(file, glob=INTEGRATION_TESTS)
+            else INLINE_TESTS,
         )
         for file, syntax in rust_trees(sources)
         for line in inline_test_modules(syntax)
@@ -260,7 +267,9 @@ def source_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
         failures = FrozenOrderedDict(
             (comment, failure(comment)) for comment in source.comments
         )
-        yield from file_issues(file, source, kept(source), failures)
+        yield from file_issues(
+            file, source=source, kept=kept(source), failures=failures
+        )
     yield from record_format_issues(
         FrozenOrderedDict(
             (file, FrozenList(record_lines(source)))

@@ -156,7 +156,7 @@ def rust_source(text: str) -> Source:
     )
 
 
-def parse(_file: str, text: str) -> Source:
+def parse(_file: str, *, text: str) -> Source:
     return rust_source(text)
 
 

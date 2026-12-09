@@ -29,9 +29,12 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Unit:
-    policy = partial(policed, python_gate.STANDARD_POLICY, KINDS)
+    policy = partial(policed, standard=python_gate.STANDARD_POLICY, kinds=KINDS)
     first, *_ = repository_units(
-        given, policy, partial(python_gate.scanned, ()), ()
+        given,
+        policy=policy,
+        scan=partial(python_gate.scanned, files=()),
+        rules=(),
     )
     return first
 
@@ -39,12 +42,12 @@ def exceptions(given: Context) -> Unit:
 def test_exceptions_passes_a_project_that_keeps_the_policy(
     tmp_path: Path,
 ) -> None:
-    given = context(STANDARDS / "python/ordered", tmp_path)
+    given = context(STANDARDS / "python/ordered", logs=tmp_path)
     unit = exceptions(given)
     assert (unit.check, unit.scope) == ("exceptions", "project")
     assert (unit.tools, unit.version, unit.paths) == ((), None, ())
-    assert ran(unit, given) == Verdict("passed")
-    assert log(given, "exceptions") == PASSED
+    assert ran(unit, given=given) == Verdict("passed")
+    assert log(given, check="exceptions") == PASSED
 
 
 def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
@@ -52,29 +55,29 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 ) -> None:
     write(
         root,
-        {
+        files={
             "app.py": f"VALUE = 1  # {TAG}\n",
-            "exceptions.toml": entry("gone.py", "comment"),
+            "exceptions.toml": entry("gone.py", rule="comment"),
         },
     )
     given = context(root)
-    assert ran(exceptions(given), given).status == "failed"
-    found = log(given, "exceptions")
+    assert ran(exceptions(given), given=given).status == "failed"
+    found = log(given, check="exceptions")
     assert "app.py:1: " in found
     assert "exceptions.toml (gone.py, comment)" in found
 
 
 def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
-    write(root, {"pyproject.toml": "[tool\n"})
+    write(root, files={"pyproject.toml": "[tool\n"})
     given = context(root)
-    assert ran(exceptions(given), given) == Verdict("failed")
-    (line,) = log(given, "exceptions").splitlines()
+    assert ran(exceptions(given), given=given) == Verdict("failed")
+    (line,) = log(given, check="exceptions").splitlines()
     assert line.startswith("exceptions: ")
 
 
 def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
     _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
     given = context(root)
-    assert ran(exceptions(given), given) == Verdict("failed")
-    (line,) = log(given, "exceptions").splitlines()
+    assert ran(exceptions(given), given=given) == Verdict("failed")
+    (line,) = log(given, check="exceptions").splitlines()
     assert line.startswith("exceptions: app.py is not UTF-8: ")

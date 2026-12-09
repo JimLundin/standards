@@ -25,12 +25,12 @@ class ToolsLock(TypedDict, extra_items=JsonValue):
     packages: Mapping[str, LockedPackage]
 
 
-def lock_mismatch(lock: ToolsLock, pins: Mapping[str, str]) -> str | None:
+def lock_mismatch(lock: ToolsLock, *, pins: Mapping[str, str]) -> str | None:
     packages = lock.get("packages")
     root = packages.get("", LockedPackage())
     declared = root.get("dependencies", {})
     for package, name in LOCKED.items():
-        pin = required(pins, name)
+        pin = required(pins, key=name)
         resolved = packages.get(f"node_modules/{package}", LockedPackage())
         found = (declared.get(package), resolved.get("version"))
         if found != (pin, pin):

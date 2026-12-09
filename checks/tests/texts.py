@@ -1,4 +1,4 @@
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from checks.rules.repository import workflows
 from checks.runtime import schemas
@@ -8,11 +8,11 @@ lazy from checks.base.values import Outcome
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(schemas.KINDS, wanted)
+    return schemas.known(schemas.KINDS, wanted=wanted)
 
 
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(schemas.KINDS, want)
+def staged(want: schemas.Want) -> Records:
+    return schemas.staged(schemas.KINDS, want=want)
 
 
 def workflows_run(
@@ -20,5 +20,8 @@ def workflows_run(
 ) -> Outcome:
     given = files or {}
     return workflows.run(
-        errors, given, exceptions, known(workflows.wanted(errors, given))
+        errors,
+        files=given,
+        exceptions=exceptions,
+        records=known(workflows.wanted(errors, files=given)),
     )

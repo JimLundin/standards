@@ -364,7 +364,7 @@ CASES: Final = FrozenOrderedDict({
 
 
 def git(directory: Path, *arguments: str) -> None:
-    done = run_git({}, str(directory), *arguments)
+    done = run_git({}, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
 
 
@@ -412,7 +412,7 @@ def units(
                 for found in result.findings
             ),
         )
-        for result in gated("rust", project, "lint").units
+        for result in gated("rust", "lint", project=project).units
     )
 
 
@@ -435,7 +435,7 @@ def test_the_profile_reports_each_case_only_in_its_failing_file(
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")
-        for finding in required(units, name)
+        for finding in required(units, key=name)
         if finding.startswith(f"{name}/")
     )
     assert reported == sorted(case.findings)

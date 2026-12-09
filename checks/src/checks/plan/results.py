@@ -61,7 +61,9 @@ class RunResult:
     record: Literal["run"] = "run"
 
 
-def run_status(statuses: Sequence[Status], errors: Sequence[str]) -> RunStatus:
+def run_status(
+    statuses: Sequence[Status], *, errors: Sequence[str]
+) -> RunStatus:
     if errors:
         return "error"
     return (

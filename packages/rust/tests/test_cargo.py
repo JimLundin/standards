@@ -81,53 +81,58 @@ def test_a_root_package_and_an_outside_member() -> None:
     packages = workspace(read_metadata(dumps(metadata)))
     assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
     root, far = packages
-    assert owner("src/main.rs", (root, far)) == root
-    assert owner("crates/x/src/lib.rs", (root, Package("x", "crates/x"))) == (
-        Package("x", "crates/x")
-    )
-    assert owner("src/main.rs", (far,)) is None
+    assert owner("src/main.rs", packages=(root, far)) == root
+    assert owner(
+        "crates/x/src/lib.rs", packages=(root, Package("x", "crates/x"))
+    ) == (Package("x", "crates/x"))
+    assert owner("src/main.rs", packages=(far,)) is None
 
 
 def test_dependents_close_over_reverse_dependencies_in_order() -> None:
-    assert dependents(FrozenOrderedSet(("home",)), members()) == (
+    assert dependents(FrozenOrderedSet(("home",)), packages=members()) == (
         FrozenOrderedSet(("home", "daemon", "conductord"))
     )
-    assert dependents(FrozenOrderedSet(("conductord",)), members()) == (
-        FrozenOrderedSet(("conductord",))
-    )
+    assert dependents(
+        FrozenOrderedSet(("conductord",)), packages=members()
+    ) == (FrozenOrderedSet(("conductord",)))
 
 
 def test_dependencies_close_over_dependencies_in_order() -> None:
-    assert dependencies(FrozenOrderedSet(("conductord",)), members()) == (
-        FrozenOrderedSet(("conductord", "daemon", "home", "client", "proto"))
-    )
-    assert dependencies(FrozenOrderedSet(("proto",)), members()) == (
+    assert dependencies(
+        FrozenOrderedSet(("conductord",)), packages=members()
+    ) == (FrozenOrderedSet(("conductord", "daemon", "home", "client", "proto")))
+    assert dependencies(FrozenOrderedSet(("proto",)), packages=members()) == (
         FrozenOrderedSet(("proto",))
     )
 
 
 def test_owned_files_are_every_file_in_a_package_s_folder() -> None:
-    assert owned("crates/home/src/lib.rs", members()) == "home"
-    assert owned("crates/home/README.md", members()) == "home"
-    assert owned("crates/home/Cargo.toml", members()) == "home"
-    assert owned("crates/home/src/flow/test-flow.toml", members()) == "home"
-    assert not owned("tools/check.sh", members())
+    assert owned("crates/home/src/lib.rs", packages=members()) == "home"
+    assert owned("crates/home/README.md", packages=members()) == "home"
+    assert owned("crates/home/Cargo.toml", packages=members()) == "home"
+    assert (
+        owned("crates/home/src/flow/test-flow.toml", packages=members())
+        == "home"
+    )
+    assert not owned("tools/check.sh", packages=members())
 
 
 def test_reach_follows_edges_and_keeps_names_without_any() -> None:
     edges = {"a": ("b",), "b": ("c", "a")}
-    assert reach(FrozenOrderedSet(("a",)), edges) == FrozenOrderedSet((
+    assert reach(FrozenOrderedSet(("a",)), edges=edges) == FrozenOrderedSet((
         "a",
         "b",
         "c",
     ))
-    assert reach(FrozenOrderedSet(("x",)), edges) == FrozenOrderedSet(("x",))
+    assert reach(FrozenOrderedSet(("x",)), edges=edges) == FrozenOrderedSet((
+        "x",
+    ))
 
 
 def test_relative_is_empty_at_the_root_and_whole_outside_it() -> None:
-    assert relative("C:\\work\\src\\lib.rs", "C:\\work") == "src/lib.rs"
-    assert not relative("/work/", "/work")
-    assert relative("/elsewhere/x.rs", "/work") == "/elsewhere/x.rs"
+    assert relative("C:\\work\\src\\lib.rs", root="C:\\work") == "src/lib.rs"
+    assert not relative("/work/", root="/work")
+    assert relative("/elsewhere/x.rs", root="/work") == "/elsewhere/x.rs"
 
 
 def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
@@ -172,7 +177,7 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
         InvalidInputError,
         match=r"^Cargo metadata for lost needs a target source path$",
     ):
-        _ = FrozenList(library_of(package, "/work"))
+        _ = FrozenList(library_of(package, root="/work"))
 
 
 @pytest.mark.parametrize(

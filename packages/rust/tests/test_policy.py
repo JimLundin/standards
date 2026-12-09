@@ -25,12 +25,12 @@ UNKNOWN: Final = "unknown rule for rust; fix: name a rule the rust checks print,
 
 def test_policy_validates_rust_exceptions() -> None:
     texts = {
-        "exceptions.toml": entry("src/lib.rs", "Bad-Rule")
-        + entry("src/lib.rs", "Worse-Rule")
-        + entry("src/lib.rs", "clippy::a")
-        + entry("gone/**", "dead_code")
-        + entry("profiles/**", "drift:lints.rust.x")
-        + entry("src/lib.rs", "clippy::b"),
+        "exceptions.toml": entry("src/lib.rs", rule="Bad-Rule")
+        + entry("src/lib.rs", rule="Worse-Rule")
+        + entry("src/lib.rs", rule="clippy::a")
+        + entry("gone/**", rule="dead_code")
+        + entry("profiles/**", rule="drift:lints.rust.x")
+        + entry("src/lib.rs", rule="clippy::b"),
         "Cargo.toml": "",
         "src/lib.rs": '#[expect(clippy::a, reason = "x")]\nfn f() {}\n',
     }
@@ -64,7 +64,7 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
     moved = f"{source}mod tests;\n"
     tests = "#[test]\nfn t() {}\n"
     files = ("src/lib.rs", "src/tests.rs")
-    texts = {"exceptions.toml": entry("src/lib.rs", "clippy::a")}
+    texts = {"exceptions.toml": entry("src/lib.rs", rule="clippy::a")}
     refused = run(
         Policy(RUST, STD, FrozenList(files)),
         {**texts, "src/lib.rs": inline, "src/tests.rs": tests},
@@ -98,9 +98,9 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
 
 
 def test_paths_name_the_definition_of_an_excepted_rule() -> None:
-    excepted = load(entry("src/a.rs", "pub-field-private-struct"))
+    excepted = load(entry("src/a.rs", rule="pub-field-private-struct"))
     policy = Policy(RUST, STD, FrozenList(("src/a.rs",)))
-    *_, definition = paths(policy, excepted)
+    *_, definition = paths(policy, exceptions=excepted)
     assert definition == (
         f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml"
     )
@@ -108,8 +108,8 @@ def test_paths_name_the_definition_of_an_excepted_rule() -> None:
 
 def test_flaky_tests_are_named_not_tracked_paths() -> None:
     texts = {
-        "exceptions.toml": entry("refresh_*", "flaky")
-        + entry("x", "flaky", " "),
+        "exceptions.toml": entry("refresh_*", rule="flaky")
+        + entry("x", rule="flaky", reason=" "),
         "Cargo.toml": "",
     }
     outcome = run(Policy(RUST, STD, FrozenList(("Cargo.toml",))), texts)
@@ -123,7 +123,7 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
     outcome = run(
         Policy(RUST, STD, FrozenList(("a.rs",))),
-        {"exceptions.toml": entry("a.rs", rule), "a.rs": "fn f() {}"},
+        {"exceptions.toml": entry("a.rs", rule=rule), "a.rs": "fn f() {}"},
     )
     assert outcome.lines == (
         f"exceptions.toml (a.rs, {rule}): matches no finding; fix: remove the entry",

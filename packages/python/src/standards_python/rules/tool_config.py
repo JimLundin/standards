@@ -32,7 +32,7 @@ def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
 
 
 def ruff_config(
-    entries: Sequence[ExceptionEntry], shell: Sequence[str] = ()
+    entries: Sequence[ExceptionEntry], *, shell: Sequence[str] = ()
 ) -> str:
     ignored: Ignores = FrozenOrderedDict((
         *((glob, TEST_IGNORES) for glob in tests_of("python")),
@@ -64,19 +64,19 @@ class RuffRun:
     cwd: str
 
 
-def selects(rule: str, name: str | None, code: str) -> bool:
+def selects(rule: str, *, name: str | None, code: str) -> bool:
     return rule in {"ALL", name} or code.startswith(rule)
 
 
 def ruff_stale(
-    ran: RuffRun, tracked: Sequence[str], exceptions: Exceptions
+    ran: RuffRun, *, tracked: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     scanned = FrozenOrderedSet(
-        relative(path, ran.cwd) for path in ran.files.splitlines()
+        relative(path, cwd=ran.cwd) for path in ran.files.splitlines()
     )
     found = valid(ran.report)
     invalid = FrozenOrderedSet(
-        relative(item.get("filename"), ran.cwd)
+        relative(item.get("filename"), cwd=ran.cwd)
         for item in found
         if item.get("code") in {None, "invalid-syntax"}
     )
@@ -90,18 +90,24 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
+        ExceptionFinding(relative(item.get("filename"), cwd=ran.cwd), rule)
         for item in found
         if (code := item.get("code"))
         for rule in selectors
-        if selects(rule, item.get("name"), code)
+        if selects(rule, name=item.get("name"), code=code)
     )
-    stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
-    return concluded("ruff", (), stale) if stale else Outcome()
+    stale = stale_found(
+        "ruff",
+        paths=checked,
+        exceptions=exceptions,
+        found=evidence,
+        unchecked=unchecked,
+    )
+    return concluded("ruff", found=(), stale=stale) if stale else Outcome()
 
 
 def basedpyright_config(
-    path: str, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
+    path: str, *, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
 ) -> str:
     project = load_pyproject(pyproject, path=path)
     config = project.tool.basedpyright

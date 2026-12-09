@@ -21,7 +21,7 @@ NO_SUITES: Final = Suites(FrozenList(), FrozenList())
 
 
 def snapshot(
-    files: Mapping[str, str], prefix: str = "", outside_blob: str = "f"
+    files: Mapping[str, str], *, prefix: str = "", outside_blob: str = "f"
 ) -> Snapshot:
     entries = FrozenList(
         Entry(f"{prefix}{path}", "100644", f"{blob:0<40}")
@@ -33,13 +33,13 @@ def snapshot(
 
 
 def context(
-    files: Mapping[str, str], prefix: str = "", outside_blob: str = "f"
+    files: Mapping[str, str], *, prefix: str = "", outside_blob: str = "f"
 ) -> Context:
     return Context(
         "/work",
         "/standards",
         VERSIONS,
-        snapshot(files, prefix, outside_blob),
+        snapshot(files, prefix=prefix, outside_blob=outside_blob),
         "/logs",
     )
 
@@ -65,6 +65,7 @@ def files(given: Mapping[str, str]) -> FrozenList[File]:
 
 def derived(
     language: Language,
+    *,
     check: str,
     inputs: str,
     tool: str = "",
@@ -78,7 +79,7 @@ def derived(
             FrozenOrderedDict({check: tool} if tool else {}),
             generated,
         ),
-        check,
-        units.PROJECT,
-        inputs,
+        check=check,
+        scope=units.PROJECT,
+        inputs=inputs,
     )

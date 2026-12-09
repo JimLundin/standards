@@ -20,18 +20,18 @@ BUDGETS: Final = FrozenOrderedDict[str, int]((
 FIX: Final = "fix: put behaviour in tests, names or types, and research in a research issue"
 
 
-def over(text: str, budget: int) -> str | None:
+def over(text: str, *, budget: int) -> str | None:
     lines = len(text.splitlines())
     if lines > budget:
         return f"has {lines} lines, over its budget of {budget}; {FIX}"
     return None
 
 
-def problem(path: str, text: str) -> str | None:
+def problem(path: str, *, text: str) -> str | None:
     name = PurePosixPath(path).name
     for allowed, budget in BUDGETS.items():
         if allowed == name:
-            return over(text, budget)
+            return over(text, budget=budget)
     return f"is Markdown, which only {', '.join(BUDGETS)} may be; {FIX}"
 
 
@@ -40,6 +40,7 @@ def budgeted(texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             Finding(MARKDOWN, found, path)
             for path, text in texts.items()
-            if is_markdown(path) and (found := problem(path, text)) is not None
+            if is_markdown(path)
+            and (found := problem(path, text=text)) is not None
         )
     )

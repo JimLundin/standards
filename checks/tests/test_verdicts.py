@@ -41,44 +41,44 @@ def test_settled_and_present_stop_on_a_verdict_or_none(
         _ = settled(found)
     assert stopped_with(stop) is MISSING
     with pytest.raises(StoppedError) as stop:
-        _ = present(kept, MISSING)
+        _ = present(kept, missing=MISSING)
     assert stopped_with(stop) is MISSING
 
 
 def test_present_passes_a_found_value() -> None:
-    assert present("/bin/npm", MISSING) == "/bin/npm"
-    assert not present("", MISSING)
-    assert present(0, MISSING) == 0
+    assert present("/bin/npm", missing=MISSING) == "/bin/npm"
+    assert not present("", missing=MISSING)
+    assert present(0, missing=MISSING) == 0
 
 
 def test_started_stops_only_on_a_command_that_did_not_start() -> None:
     assert NOT_STARTED == 127
     for status in (0, 1, 2, 126, 128):
-        assert started(status, MISSING) == status
+        assert started(status, missing=MISSING) == status
     with pytest.raises(StoppedError) as stop:
-        _ = started(NOT_STARTED, MISSING)
+        _ = started(NOT_STARTED, missing=MISSING)
     assert stopped_with(stop) is MISSING
 
 
 def test_succeeded_stops_on_any_nonzero_status() -> None:
-    succeeded(0, FAILED)
+    succeeded(0, failure=FAILED)
     for status in (1, 2, -1, NOT_STARTED):
         with pytest.raises(StoppedError) as stop:
-            succeeded(status, MISSING)
+            succeeded(status, failure=MISSING)
         assert stopped_with(stop) is MISSING
 
 
 def test_exited_judges_the_status_with_the_findings() -> None:
-    assert exited(0, MISSING) == Verdict("passed")
-    assert exited(0, MISSING, (FINDING,)) == Verdict(
+    assert exited(0, missing=MISSING) == Verdict("passed")
+    assert exited(0, missing=MISSING, findings=(FINDING,)) == Verdict(
         "passed", findings=FrozenList((FINDING,))
     )
-    assert exited(1, MISSING, (FINDING,)) == Verdict(
+    assert exited(1, missing=MISSING, findings=(FINDING,)) == Verdict(
         "failed", findings=FrozenList((FINDING,))
     )
-    assert exited(2, MISSING) == Verdict("failed")
+    assert exited(2, missing=MISSING) == Verdict("failed")
     with pytest.raises(StoppedError) as stop:
-        _ = exited(NOT_STARTED, MISSING, (FINDING,))
+        _ = exited(NOT_STARTED, missing=MISSING, findings=(FINDING,))
     assert stopped_with(stop) is MISSING
 
 

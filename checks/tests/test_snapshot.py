@@ -239,8 +239,10 @@ def assert_agrees_with_git(
         top, "ls-files", "-s", "-z", "--", "."
     )
     assert file_modes == tracks_modes(top)
-    assert scripts(top, taken.index) == shebangs(output(top, *GREP).decode())
-    assert scripts(top, taken.worktree) == shebangs(
+    assert scripts(top, among=taken.index) == shebangs(
+        output(top, *GREP).decode()
+    )
+    assert scripts(top, among=taken.worktree) == shebangs(
         oracle.staged(top, *GREP).decode()
     )
     return taken
@@ -280,12 +282,12 @@ def test_the_snapshot_holds_what_the_fixture_did(root: Path) -> None:
 
 def test_scripts_are_the_files_that_start_with_a_shebang(root: Path) -> None:
     taken = taken_in(root)
-    assert scripts(taken.root, taken.index) == FrozenOrderedSet((
+    assert scripts(taken.root, among=taken.index) == FrozenOrderedSet((
         "mode.sh",
         "plain",
         "run.sh",
     ))
-    assert scripts(taken.root, taken.worktree) == FrozenOrderedSet((
+    assert scripts(taken.root, among=taken.worktree) == FrozenOrderedSet((
         "fresh/deep/script",
         "mode.sh",
         "plain",
@@ -295,7 +297,7 @@ def test_scripts_are_the_files_that_start_with_a_shebang(root: Path) -> None:
     plain = FrozenList(
         entry for entry in taken.worktree if entry.mode == "100644"
     )
-    assert scripts(taken.root, plain) == FrozenOrderedSet((
+    assert scripts(taken.root, among=plain) == FrozenOrderedSet((
         "plain",
         "project/tool",
     ))
@@ -306,7 +308,7 @@ def test_the_real_index_and_the_worktree_are_left_alone(root: Path) -> None:
     before = index.read_bytes()
     status = git(root, "status", "--porcelain=v1", "-z")
     taken = taken_in(root)
-    _ = scripts(taken.root, taken.worktree)
+    _ = scripts(taken.root, among=taken.worktree)
     assert index.read_bytes() == before
     assert git(root, "status", "--porcelain=v1", "-z") == status
 

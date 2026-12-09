@@ -29,9 +29,12 @@ def source(text: str, docstring: int = 0) -> Source:
 def failed(found: Source) -> FrozenList[Issue]:
     kept = FrozenList(c for c in found.comments if "keep" in c.text)
     failures = FrozenOrderedDict(
-        (comment, reshaped(comment, "doc")) for comment in found.comments
+        (comment, reshaped(comment, documentation="doc"))
+        for comment in found.comments
     )
-    return FrozenList(file_issues("a", found, kept, failures))
+    return FrozenList(
+        file_issues("a", source=found, kept=kept, failures=failures)
+    )
 
 
 @pytest.mark.parametrize(
@@ -61,9 +64,9 @@ def test_a_comment_fails_with_the_failure_its_reader_names() -> None:
 
 
 def test_a_doc_comment_is_reshaped_as_documentation() -> None:
-    assert reshaped(Comment(1, "doc", "/// x"), "doc comment") == (
-        f"doc comment; {RESHAPE}"
-    )
+    assert reshaped(
+        Comment(1, "doc", "/// x"), documentation="doc comment"
+    ) == (f"doc comment; {RESHAPE}")
 
 
 def test_record_format_lines_are_reported_once_in_order() -> None:
@@ -83,7 +86,7 @@ def test_a_marker_names_the_tool_it_silences() -> None:
     marked = FrozenOrderedDict({
         "a": FrozenList((Comment(2, "line", "# skip"),))
     })
-    (issue,) = marker_issues(tools, marked)
+    (issue,) = marker_issues(tools, markers=marked)
     assert issue.path == "a:2"
     assert issue.message.startswith("`# skip` silences second; fix: ")
 

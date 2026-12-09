@@ -35,14 +35,14 @@ executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
         "executionEnvironments": [{"root": "src", "pythonVersion": "3.15"}],
     }
     encoded = basedpyright_config(path, pyproject, extra_paths)
-    assert decode_json(encoded, dict[str, JsonValue]) == expected
+    assert decode_json(encoded, schema=dict[str, JsonValue]) == expected
 
 
 def ruff_ignores(
     texts: Mapping[str, str], shell: Sequence[str] = ()
 ) -> Mapping[str, FrozenList[str]]:
-    line = ruff_config(excepted(texts).entries, shell)
-    config = decode_toml(line, Ruff)
+    line = ruff_config(excepted(texts).entries, shell=shell)
+    config = decode_toml(line, schema=Ruff)
     lint = config.get("lint", {})
     ignores = lint.get("extend-per-file-ignores", {})
     return {glob: FrozenList(rules) for glob, rules in ignores.items()}
@@ -50,29 +50,33 @@ def ruff_ignores(
 
 def test_ruff_config_groups_rules_by_path() -> None:
     texts = {
-        "exceptions.toml": entry("a.py", "E501")
-        + entry("b.py", "F401")
-        + entry("a.py", "T201")
-        + entry("a.py", "IMM001")
-        + entry("a.py", "unused")
-        + entry("a.py", "for-range-len")
-        + entry("a.py", "STR001")
+        "exceptions.toml": entry("a.py", rule="E501")
+        + entry("b.py", rule="F401")
+        + entry("a.py", rule="T201")
+        + entry("a.py", rule="IMM001")
+        + entry("a.py", rule="unused")
+        + entry("a.py", rule="for-range-len")
+        + entry("a.py", rule="STR001")
     }
     ignores = ruff_ignores(texts)
-    assert required(ignores, "a.py") == ("E501", "T201")
-    assert required(ignores, "b.py") == ("F401",)
+    assert required(ignores, key="a.py") == ("E501", "T201")
+    assert required(ignores, key="b.py") == ("F401",)
 
 
 def test_ruff_config_lets_the_shell_take_effects() -> None:
     ignores = ruff_ignores({}, ("src/app/shell.py",))
-    assert required(ignores, "src/app/shell.py") == ("TID251", "S404", "S603")
+    assert required(ignores, key="src/app/shell.py") == (
+        "TID251",
+        "S404",
+        "S603",
+    )
 
 
 def ignored_in(path: str) -> FrozenList[str]:
     return FrozenList(
         rule
         for glob, rules in ruff_ignores({}).items()
-        if matches(path, glob)
+        if matches(path, glob=glob)
         for rule in rules
     )
 
@@ -86,22 +90,24 @@ def test_ruff_config_gives_test_files_the_test_ignores() -> None:
 def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
     texts = {
         "exceptions.toml": (
-            entry("src/**", "F")
-            + entry("src/a.py", "unused-import")
-            + entry("src/a.py", "E501")
-            + entry("src/skipped.py", "unused-import")
+            entry("src/**", rule="F")
+            + entry("src/a.py", rule="unused-import")
+            + entry("src/a.py", rule="E501")
+            + entry("src/skipped.py", rule="unused-import")
         )
     }
     found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
     tracked = ("src/a.py", "src/skipped.py")
     ran = ruff_run("/work/src/a.py\n", found, "/work")
-    outcome = ruff_stale(ran, tracked, excepted(texts))
+    outcome = ruff_stale(ran, tracked=tracked, exceptions=excepted(texts))
     assert outcome.status == 1
     (stale, summary) = outcome.lines
     assert "exceptions.toml (src/a.py, E501)" in stale
     assert summary == "Found 1 issues"
     clean = ruff_stale(
-        ruff_run("/work/src/a.py\n", "[]", ""), tracked, load(None)
+        ruff_run("/work/src/a.py\n", "[]", ""),
+        tracked=tracked,
+        exceptions=load(None),
     )
     assert clean == Outcome()
 
@@ -109,7 +115,7 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
     with pytest.raises(InvalidInputError, match=r"^std\.toml: "):
         _ = python_tool_config.basedpyright_config(
-            "std.toml", Malformed("bad"), ()
+            "std.toml", pyproject=Malformed("bad"), extra_paths=()
         )
     with pytest.raises(
         KeyError, match=r"std\.toml: missing tool\.basedpyright"
@@ -119,12 +125,15 @@ def test_basedpyright_names_the_standard_it_cannot_read() -> None:
 
 def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
     texts = {
-        "exceptions.toml": entry("src/**", "E501") + entry("src/a.py", "ALL")
+        "exceptions.toml": entry("src/**", rule="E501")
+        + entry("src/a.py", rule="ALL")
     }
     found = dumps([
         {"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"},
         {"code": "invalid-syntax", "name": None, "filename": "/work/src/b.py"},
     ])
     ran = ruff_run("/work/src/a.py\n/work/src/b.py\n", found, "/work")
-    outcome = ruff_stale(ran, ("src/a.py", "src/b.py"), excepted(texts))
+    outcome = ruff_stale(
+        ran, tracked=("src/a.py", "src/b.py"), exceptions=excepted(texts)
+    )
     assert outcome == Outcome()

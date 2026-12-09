@@ -17,7 +17,7 @@ def shells(shebangs: Mapping[str, str]) -> FrozenList[str]:
         FrozenOrderedSet(shebangs),
         FrozenOrderedDict(shebangs),
     )
-    *found, _ = checked(modes, load(None)).lines
+    *found, _ = checked(modes, exceptions=load(None)).lines
     return FrozenList(
         path for path, _, _ in (line.partition(":") for line in found)
     )
@@ -42,7 +42,7 @@ def test_a_mode_exception_for_an_executable_script_is_stale() -> None:
         FrozenOrderedSet(("run",)),
         FrozenOrderedDict({"run": "#!/usr/bin/python3"}),
     )
-    found = checked(modes, load(entry("run", "mode")))
+    found = checked(modes, exceptions=load(entry("run", rule="mode")))
     assert found.lines == (
         "exceptions.toml (run, mode): matches no finding; fix: remove the entry",
         "Found 1 issues",
@@ -57,7 +57,7 @@ def test_a_script_without_its_bit_and_a_shell_script_are_findings() -> None:
         FrozenOrderedSet(("run",)),
         FrozenOrderedDict({"run": "#!/usr/bin/python3"}),
     )
-    found = checked(modes, load(None))
+    found = checked(modes, exceptions=load(None))
     unset = (
         "starts with `#!/` but is not executable; fix: run"
         " `git update-index --chmod=+x -- run` from the repository root"
@@ -74,8 +74,10 @@ def test_a_script_without_its_bit_and_a_shell_script_are_findings() -> None:
             Finding("shell-script", shell, "build.sh"),
         )),
     )
-    excepted = load(entry("run", "mode") + entry("build.sh", "shell-script"))
-    assert checked(modes, excepted) == Outcome(
+    excepted = load(
+        entry("run", rule="mode") + entry("build.sh", rule="shell-script")
+    )
+    assert checked(modes, exceptions=excepted) == Outcome(
         FrozenList(("All checks passed",))
     )
 
@@ -103,17 +105,20 @@ def test_yaml_outside_the_places_only_yaml_is_read_is_a_finding() -> None:
         "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML, a"
         " `yaml-config` exception with its reason"
     )
-    assert checked(modes, load(None)) == Outcome(
+    assert checked(modes, exceptions=load(None)) == Outcome(
         FrozenList((f"compose.yaml: {yaml}", "Found 1 issues")),
         1,
         findings=FrozenList((Finding("yaml-config", yaml, "compose.yaml"),)),
     )
-    excepted = load(entry("compose.yaml", "yaml-config"))
-    assert checked(modes, excepted) == Outcome(
+    excepted = load(entry("compose.yaml", rule="yaml-config"))
+    assert checked(modes, exceptions=excepted) == Outcome(
         FrozenList(("All checks passed",))
     )
     stale = (
         "exceptions.toml (compose.yaml, yaml-config): matches no finding;"
         " fix: remove the entry"
     )
-    assert checked(yaml_modes(), excepted).lines == (stale, "Found 1 issues")
+    assert checked(yaml_modes(), exceptions=excepted).lines == (
+        stale,
+        "Found 1 issues",
+    )

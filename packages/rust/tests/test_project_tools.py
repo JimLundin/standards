@@ -10,8 +10,8 @@ from tests.texts import read_metadata
 
 
 def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:
-    assert git({}, str(tmp_path), "init").returncode == 0
-    assert git({}, str(tmp_path), "config", "user.email").stdout == (
+    assert git({}, "init", directory=str(tmp_path)).returncode == 0
+    assert git({}, "config", "user.email", directory=str(tmp_path)).stdout == (
         "checks@standards.invalid\n"
     )
     metadata = (

@@ -82,9 +82,14 @@ def ran(
         "".join(f"{line}\n" for line in part), encoding="utf-8"
     )
     return every(
-        shell(project, tools, known, environment={"UV_PYTHON": "unset"}),
-        mode,
-        (),
+        shell(
+            project,
+            tools=tools,
+            known=known,
+            environment={"UV_PYTHON": "unset"},
+        ),
+        mode=mode,
+        given=(),
     )
 
 
@@ -123,15 +128,15 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     captured = capsys.readouterr()
     assert not captured.err
     first, second, closing, last = captured.out.splitlines()
-    assert decode_json(last, RunResult).status == "passed"
-    lint = decode_json(first, UnitResult)
+    assert decode_json(last, schema=RunResult).status == "passed"
+    lint = decode_json(first, schema=UnitResult)
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.seconds is not None
     assert Path(lint.log or "").read_text(encoding="utf-8") == (
         f"{(tmp_path / 'part').resolve()} {read_pins(STANDARDS).python}\n"
     )
-    assert decode_json(second, UnitResult).status == "skipped"
-    assert decode_json(closing, RunResult) == RunResult(
+    assert decode_json(second, schema=UnitResult).status == "skipped"
+    assert decode_json(closing, schema=RunResult) == RunResult(
         "passed", [], str(Path(lint.log or "").parent)
     )
 
@@ -146,19 +151,27 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     first, last = capsys.readouterr().out.splitlines()
-    assert decode_json(first, UnitResult).unit == "rules"
-    assert decode_json(last, RunResult).status == "failed"
+    assert decode_json(first, schema=UnitResult).unit == "rules"
+    assert decode_json(last, schema=RunResult).status == "failed"
 
 
 def test_run_fails_a_missing_tool_and_verify_names_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(Unit("lint", "project", Command(ABSENT)))
-    _ = git(GIT, str(tmp_path), "init", "-q")
-    _ = git(GIT, str(tmp_path), "commit", "-q", "--allow-empty", "-m", "first")
+    _ = git(GIT, "init", "-q", directory=str(tmp_path))
+    _ = git(
+        GIT,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "first",
+        directory=str(tmp_path),
+    )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     failed, _ = capsys.readouterr().out.splitlines()
-    assert decode_json(failed, UnitResult).status == "failed"
+    assert decode_json(failed, schema=UnitResult).status == "failed"
     assert ran(tmp_path, "verify", 'path = "."', known=known) == 1
     told = capsys.readouterr().err
     assert "no pass for lint in . at key " in told
@@ -166,7 +179,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     gone = ('path = "."', 'checks = ["gone"]')
     assert ran(tmp_path, "run", *gone, known=known) == 2
     (closing,) = capsys.readouterr().out.splitlines()
-    assert_lines_name_the_fix(decode_json(closing, RunResult).errors)
+    assert_lines_name_the_fix(decode_json(closing, schema=RunResult).errors)
 
 
 def counting() -> tuple[Tools, list[FrozenList[str]]]:
@@ -186,10 +199,10 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     origin = str(tmp_path / "origin.git")
-    _ = git(GIT, str(tmp_path), "init", "-q", "--bare", origin)
+    _ = git(GIT, "init", "-q", "--bare", origin, directory=str(tmp_path))
     project = tmp_path / "project"
-    _ = git(GIT, str(tmp_path), "init", "-q", str(project))
-    _ = git(GIT, str(project), "remote", "add", "origin", origin)
+    _ = git(GIT, "init", "-q", str(project), directory=str(tmp_path))
+    _ = git(GIT, "remote", "add", "origin", origin, directory=str(project))
     for path in ("a", "b"):
         (project / path).mkdir()
         _ = (project / path / "lib.rs").write_text(path, encoding="utf-8")
@@ -199,7 +212,14 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     )
     known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
     tools, seen = counting()
-    assert every(shell(project, tools, known, environment=GIT), "run", ()) == 0
+    assert (
+        every(
+            shell(project, tools=tools, known=known, environment=GIT),
+            mode="run",
+            given=(),
+        )
+        == 0
+    )
     assert seen == [
         ("git", *IDENTITY, *called)
         for called in (
@@ -209,7 +229,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
         )
     ]
     assert not capsys.readouterr().err
-    listed = git(GIT, origin, "notes", "--ref=checks", "list")
+    listed = git(GIT, "notes", "--ref=checks", "list", directory=origin)
     assert len(listed.stdout.splitlines()) == 2
 
 
@@ -224,18 +244,22 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
         return Finished(0, f"{link}\n".encode())
 
     pins = read_pins(STANDARDS)
-    found = interpreter(shell(tmp_path, faked(finding)), pins)
+    found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
     assert found == str(Path(executable).resolve().parent)
     assert seen == [("uv", "python", "find", "--no-project", pins.python)]
 
 
 @pytest.mark.parametrize(
-    "tools", [faked(printed("no such python", 2)), faked(printed()), NO_TOOLS]
+    "tools",
+    [faked(printed("no such python", status=2)), faked(printed()), NO_TOOLS],
 )
 def test_a_pinned_python_uv_does_not_find_is_none(
     tmp_path: Path, tools: Tools
 ) -> None:
-    assert interpreter(shell(tmp_path, tools), read_pins(STANDARDS)) is None
+    assert (
+        interpreter(shell(tmp_path, tools=tools), pins=read_pins(STANDARDS))
+        is None
+    )
 
 
 OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
@@ -244,7 +268,7 @@ OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
 def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pin = required(read_pins(STANDARDS).versions, "UV")
+    pin = required(read_pins(STANDARDS).versions, key="UV")
     assert ran(tmp_path, "run", 'path = "."', tools=OLD) == 2
     told = (
         f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
@@ -283,7 +307,12 @@ def test_tools_env_without_python_stops_the_gate(
         '[[part]]\nlanguage = "rust"\npath = "."\n', encoding="utf-8"
     )
     assert (
-        every(replace(shell(tmp_path, known=KNOWN), home=home), "run", ()) == 2
+        every(
+            replace(shell(tmp_path, known=KNOWN), home=home),
+            mode="run",
+            given=(),
+        )
+        == 2
     )
     assert capsys.readouterr().err.startswith(
         "checks run: tools.env pins no PYTHON"
@@ -297,17 +326,19 @@ def test_the_standards_are_the_folder_holding_tools_env() -> None:
 
 
 def test_a_probe_gives_the_first_line_the_tool_prints(tmp_path: Path) -> None:
-    tool = shell(tmp_path, faked(printed("tool 1.2.3\nbuilt today\n")))
-    assert installed(tool, ("tool",)) == "tool 1.2.3"
-    assert not installed(shell(tmp_path, faked(printed())), ("tool",))
+    tool = shell(tmp_path, tools=faked(printed("tool 1.2.3\nbuilt today\n")))
+    assert installed(tool, argv=("tool",)) == "tool 1.2.3"
+    assert not installed(
+        shell(tmp_path, tools=faked(printed())), argv=("tool",)
+    )
 
 
 def test_a_tool_that_cannot_start_or_fails_is_not_installed(
     tmp_path: Path,
 ) -> None:
-    assert installed(shell(tmp_path, NO_TOOLS), ABSENT) is None
-    failing = faked(printed("error: no such command", 101))
-    assert installed(shell(tmp_path, failing), ("tool",)) is None
+    assert installed(shell(tmp_path, tools=NO_TOOLS), argv=ABSENT) is None
+    failing = faked(printed("error: no such command", status=101))
+    assert installed(shell(tmp_path, tools=failing), argv=("tool",)) is None
 
 
 def versioned(invocation: Invocation) -> Finished:
@@ -327,14 +358,14 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
         Tool("NODE", FrozenList(("node",)), "install node {}"),
         Tool("UV", FrozenList(("uv",)), "install uv {}"),
     ))
-    given = shell(tmp_path, faked(versioned))
+    given = shell(tmp_path, tools=faked(versioned))
     home = Path("standards")
     source = home / "tools.env"
-    assert unpinned(given, tools[1:2], pins, home) is None
-    assert unpinned(given, tools, pins, home) == (
+    assert unpinned(given, tools=tools[1:2], pins=pins, home=home) is None
+    assert unpinned(given, tools=tools, pins=pins, home=home) == (
         f"nothing is not UV=0.13.8 from {source}; install it with: install uv"
     )
-    assert unpinned(given, tools[1:], pins, home) == (
+    assert unpinned(given, tools=tools[1:], pins=pins, home=home) == (
         f"v22.0.0 is not NODE=26.13.1 from {source}; install it"
         " with: install node 26.13.1"
     )
@@ -343,7 +374,7 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
 def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
     pins = decode_pins("PYTHON=3.15.2\nRUST=nightly-2026-11-25\n")
     tool = Tool("RUST", FrozenList(("rustup", "which", "{}")), "install")
-    assert probe(tool, pins.versions) == (
+    assert probe(tool, pins=pins.versions) == (
         "rustup",
         "which",
         "nightly-2026-11-25",
@@ -352,14 +383,16 @@ def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
 
 def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
     directory = str(tmp_path)
-    _ = git(GIT, directory, "init", "-q")
-    assert resolved(directory, "HEAD") is None
-    _ = git(GIT, directory, "commit", "-q", "--allow-empty", "-m", "first")
-    head = git(GIT, directory, "rev-parse", "HEAD").stdout.strip()
-    assert resolved(directory, "HEAD") == head
-    assert resolved(directory, head[:12]) == head
-    assert resolved(directory, "HEAD^{tree}") is None
-    assert resolved(directory, "--all") is None
+    _ = git(GIT, "init", "-q", directory=directory)
+    assert resolved(directory, revision="HEAD") is None
+    _ = git(
+        GIT, "commit", "-q", "--allow-empty", "-m", "first", directory=directory
+    )
+    head = git(GIT, "rev-parse", "HEAD", directory=directory).stdout.strip()
+    assert resolved(directory, revision="HEAD") == head
+    assert resolved(directory, revision=head[:12]) == head
+    assert resolved(directory, revision="HEAD^{tree}") is None
+    assert resolved(directory, revision="--all") is None
 
 
 def test_every_runtime_tool_names_a_pin_of_tools_env() -> None:

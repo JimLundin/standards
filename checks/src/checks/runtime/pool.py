@@ -27,7 +27,7 @@ def held(path: Path) -> FrozenList[int]:
     return FrozenList((descriptor,))
 
 
-def taken(paths: Sequence[Path], wanted: int) -> Sequence[int]:
+def taken(paths: Sequence[Path], *, wanted: int) -> Sequence[int]:
     found: list[int] = []
     for path in paths:
         if len(found) == wanted:
@@ -39,6 +39,7 @@ def taken(paths: Sequence[Path], wanted: int) -> Sequence[int]:
 @contextmanager
 def granted(
     folder: Path,
+    *,
     wanted: int | None = None,
     size: int | None = None,
     pause: Callable[[float], object] = sleep,
@@ -47,7 +48,7 @@ def granted(
     folder.mkdir(parents=True, exist_ok=True)
     paths = [folder / str(index) for index in range(count)]
     limit = min(wanted or count, count)
-    while not (descriptors := taken(paths, limit)):
+    while not (descriptors := taken(paths, wanted=limit)):
         _ = pause(PAUSE)
     try:
         yield len(descriptors)

@@ -24,7 +24,9 @@ def found(
     texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
-        suppressions(sources_of(STANDARD_POLICY, texts), exceptions)
+        suppressions(
+            sources_of(STANDARD_POLICY, texts=texts), exceptions=exceptions
+        )
     )
     assert_each_names_the_fix(issues)
     return issues
@@ -38,7 +40,7 @@ def test_rust_attributes() -> None:
         '#[ expect ( clippy::x, reason = "a (b)" ) ]\n'
         "#[mutants::skip]\n"
     )
-    assert parse("a.rs", text).attributes == (
+    assert parse("a.rs", text=text).attributes == (
         Attribute(1, "no_std", ""),
         Attribute(2, "derive", "(Clone)"),
         Attribute(4, "expect", '( clippy::x, reason = "a (b)" )'),
@@ -97,10 +99,9 @@ def test_used_attributes() -> None:
         "a.rs": RUST,
         "b.py": '#[expect(clippy::c, reason = "x")]',
     })
-    assert FrozenList(used_attributes(sources_of(STANDARD_POLICY, texts))) == (
-        ("a.rs", "clippy::a"),
-        ("a.rs", "clippy::b"),
-    )
+    assert FrozenList(
+        used_attributes(sources_of(STANDARD_POLICY, texts=texts))
+    ) == (("a.rs", "clippy::a"), ("a.rs", "clippy::b"))
 
 
 def test_scanning_continues_past_other_files() -> None:
@@ -117,6 +118,6 @@ def test_scanning_continues_past_other_files() -> None:
 
 
 def test_rust_attribute_lines_count_from_the_start() -> None:
-    assert parse("a.rs", "\n\n#[allow(x)]\n").attributes == (
+    assert parse("a.rs", text="\n\n#[allow(x)]\n").attributes == (
         Attribute(3, "allow", "(x)"),
     )

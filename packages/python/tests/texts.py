@@ -23,23 +23,23 @@ known: Final = python_gate.known
 
 
 def pyproject(text: str | None) -> Pyproject | Malformed | None:
-    return optional(decode_toml, text, Pyproject)
+    return optional(decode_toml, text=text, schema=Pyproject)
 
 
 def ruff_findings(report: str, root: str) -> FrozenList[Finding]:
     return python_output.ruff_findings(
-        decode_json(report, list[python_output.RuffFinding]), root
+        decode_json(report, schema=list[python_output.RuffFinding]), root=root
     )
 
 
 def type_findings(report: str, root: str) -> FrozenList[Finding]:
-    decoded = decode_json(report, Mapping[str, JsonValue])
+    decoded = decode_json(report, schema=Mapping[str, JsonValue])
     return python_output.type_findings(
         validate(
             python_output.diagnostics_of(decoded),
-            list[python_output.Diagnostic],
+            schema=list[python_output.Diagnostic],
         ),
-        root,
+        root=root,
     )
 
 
@@ -48,10 +48,10 @@ def banned_run(
 ) -> Outcome:
     return banned.run(
         report,
-        FrozenOrderedDict((path, "") for path in files),
-        exceptions,
-        known(ast_grep.wanted(report)),
-        python_gate.STANDARD_MODULES,
+        sources=FrozenOrderedDict((path, "") for path in files),
+        exceptions=exceptions,
+        records=known(ast_grep.wanted(report)),
+        standard=python_gate.STANDARD_MODULES,
     )
 
 
@@ -61,13 +61,15 @@ def purity_run(
     exceptions: Exceptions,
     trusted: Sequence[str] = (),
 ) -> Outcome:
-    return purity.run(pyproject(text), sources, exceptions, trusted)
+    return purity.run(
+        pyproject(text), sources=sources, exceptions=exceptions, trusted=trusted
+    )
 
 
 def dependency_roots(
     text: str | None, members: Mapping[str, str]
 ) -> FrozenList[str]:
-    return dependencies.dependency_roots(pyproject(text), members)
+    return dependencies.dependency_roots(pyproject(text), members=members)
 
 
 def workspace_sourced(text: str | None) -> bool:
@@ -83,7 +85,7 @@ def workspace_names(text: str | None) -> FrozenList[str]:
 
 
 def use_of(text: str | None, name: str) -> dependencies.Use | None:
-    return dependencies.use_of(pyproject(text), name)
+    return dependencies.use_of(pyproject(text), name=name)
 
 
 def entry_points(text: str | None) -> FrozenList[tuple[str, str]]:
@@ -95,24 +97,28 @@ def core_modules(text: str | None) -> FrozenList[str]:
 
 
 def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
-    return purity.shell_paths(pyproject(text), paths)
+    return purity.shell_paths(pyproject(text), paths=paths)
 
 
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> str:
     return python_tool_config.basedpyright_config(
-        path, decode_toml(text, Pyproject), extra_paths
+        path,
+        pyproject=decode_toml(text, schema=Pyproject),
+        extra_paths=extra_paths,
     )
 
 
 def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
     return python_tool_config.RuffRun(
-        files, decode_json(report, list[python_tool_config.RuffFinding]), cwd
+        files,
+        decode_json(report, schema=list[python_tool_config.RuffFinding]),
+        cwd,
     )
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = python_gate.STANDARD_POLICY
     held = python_gate.staged(partial(standard_wanted, asked, standard, texts))
-    return standard_run(asked, standard, texts, held)
+    return standard_run(asked, standard=standard, found=texts, held=held)

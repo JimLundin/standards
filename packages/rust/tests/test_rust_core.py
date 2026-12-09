@@ -79,12 +79,12 @@ def core(
 ) -> Outcome:
     metadata = read_metadata(texts.get("m.json"))
     sources = {
-        path: required(texts, path)
-        for path in sources_of(metadata, files)
+        path: required(texts, key=path)
+        for path in sources_of(metadata, files=files)
         if path in texts
     }
     ran = core_run(metadata, texts.get("d.jsonl"), completed=completed)
-    return run(ran, files, sources, excepted(texts))
+    return run(ran, files=files, sources=sources, exceptions=excepted(texts))
 
 
 def checked(
@@ -106,7 +106,7 @@ def checked(
 
 
 def test_the_core_sources_are_the_core_files_the_metadata_names() -> None:
-    assert sources_of(read_metadata(METADATA), FILES) == (
+    assert sources_of(read_metadata(METADATA), files=FILES) == (
         CORE_ROOT,
         "core/src/a.rs",
     )
@@ -180,8 +180,8 @@ def test_diagnostics_after_a_compiled_artifact_are_read() -> None:
 
 def test_a_box_exception_covers_a_file() -> None:
     arc = diagnostic("use of a disallowed type `alloc::sync::Arc`")
-    assert checked(arc, exceptions=entry(CORE_ROOT, "box")).status == 0
-    assert checked(arc, exceptions=entry(CORE_ROOT, "api")).status == 1
+    assert checked(arc, exceptions=entry(CORE_ROOT, rule="box")).status == 0
+    assert checked(arc, exceptions=entry(CORE_ROOT, rule="api")).status == 1
 
 
 def test_build_errors_are_reported() -> None:
@@ -230,7 +230,7 @@ def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
         "m.json": METADATA,
         "d.jsonl": "",
         CORE_ROOT: CLEAN,
-        "exceptions.toml": entry("core/**/*.rs", "box"),
+        "exceptions.toml": entry("core/**/*.rs", rule="box"),
     }
     completed = core(texts, completed=True)
     first, *_ = completed.lines
@@ -246,6 +246,6 @@ def test_a_completed_core_check_leaves_other_rules_exceptions_alone() -> None:
         "m.json": METADATA,
         "d.jsonl": "",
         CORE_ROOT: CLEAN,
-        "exceptions.toml": entry("core/**/*.rs", "api"),
+        "exceptions.toml": entry("core/**/*.rs", rule="api"),
     }
     assert core(texts, completed=True).status == 0

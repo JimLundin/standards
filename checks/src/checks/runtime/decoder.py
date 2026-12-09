@@ -2,7 +2,7 @@ from functools import cache
 from re import Pattern
 from re import compile as regex
 from tomllib import TOMLDecodeError, loads
-from typing import Final
+from typing import Final, Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList
@@ -23,6 +23,10 @@ BOOL: Final = "tag:yaml.org,2002:bool"
 CORE_BOOL: Final = regex(r"^(?:true|True|TRUE|false|False|FALSE)$")
 
 
+class Decode(Protocol):
+    def __call__[T](self, text: str, *, schema: type[T]) -> T | Malformed: ...
+
+
 @cache
 def _adapter[T](schema: type[T]) -> TypeAdapter[T] | Malformed:
     compiled = TypeAdapter(schema)
@@ -34,7 +38,7 @@ def _adapter[T](schema: type[T]) -> TypeAdapter[T] | Malformed:
 
 
 def _validation_message[T](
-    origin: str, schema: type[T], error: ValidationError
+    origin: str, *, schema: type[T], error: ValidationError
 ) -> str:
     fields: object = getattr(schema, "__annotations__", None)
     details = error.errors(
@@ -42,12 +46,12 @@ def _validation_message[T](
     )
     return refusal_message(
         Refusal(origin, schema.__name__, error.error_count()),
-        fields,
-        FrozenList(detail.get("loc") for detail in details),
+        fields=fields,
+        locations=FrozenList(detail.get("loc") for detail in details),
     )
 
 
-def decode_json[T](text: str, schema: type[T]) -> T | Malformed:
+def decode_json[T](text: str, *, schema: type[T]) -> T | Malformed:
     if any(
         match.lastgroup == "number" for match in NON_JSON_NUMBER.finditer(text)
     ):
@@ -58,27 +62,31 @@ def decode_json[T](text: str, schema: type[T]) -> T | Malformed:
     try:
         return adapter.validate_json(text, strict=True)
     except ValidationError as error:
-        return Malformed(_validation_message("JSON", schema, error))
+        return Malformed(
+            _validation_message("JSON", schema=schema, error=error)
+        )
 
 
-def validate[T](value: object, schema: type[T]) -> T | Malformed:
+def validate[T](value: object, *, schema: type[T]) -> T | Malformed:
     adapter = _adapter(schema)
     if isinstance(adapter, Malformed):
         return adapter
     try:
         return adapter.validate_python(value, strict=True)
     except ValidationError as error:
-        return Malformed(_validation_message("data", schema, error))
+        return Malformed(
+            _validation_message("data", schema=schema, error=error)
+        )
 
 
-def decode_toml[T](text: str, schema: type[T]) -> T | Malformed:
+def decode_toml[T](text: str, *, schema: type[T]) -> T | Malformed:
     try:
         contents: object = loads(text)
     except TOMLDecodeError as error:
         return Malformed(
             f"Invalid TOML at line {error.lineno}, column {error.colno}"
         )
-    return validate(contents, schema)
+    return validate(contents, schema=schema)
 
 
 type Resolvers = Mapping[str, Sequence[tuple[str, Pattern[str]]]]
@@ -105,20 +113,20 @@ def _yaml_loader() -> type[yaml.SafeLoader]:
     return _core_loader(yaml.SafeLoader.yaml_implicit_resolvers)
 
 
-def _yaml_contents(load: YamlLoad, text: str) -> object:
+def _yaml_contents(load: YamlLoad, *, text: str) -> object:
     return load(text, _yaml_loader())
 
 
-def decode_yaml[T](text: str, schema: type[T]) -> T | Malformed:
+def decode_yaml[T](text: str, *, schema: type[T]) -> T | Malformed:
     try:
-        contents = _yaml_contents(yaml.load, text)
+        contents = _yaml_contents(yaml.load, text=text)
     except yaml.YAMLError:
         return Malformed("Invalid YAML")
-    return validate(contents, schema)
+    return validate(contents, schema=schema)
 
 
-def decode_jsonc[T](text: str, schema: type[T]) -> T | Malformed:
-    return decode_json(json_source(text), schema)
+def decode_jsonc[T](text: str, *, schema: type[T]) -> T | Malformed:
+    return decode_json(json_source(text), schema=schema)
 
 
 @cache
@@ -126,17 +134,15 @@ def _plain() -> TypeAdapter[JsonValue]:
     return TypeAdapter(JsonValue)
 
 
-def decode_data[T](text: str, schema: type[T]) -> T | Malformed:
+def decode_data[T](text: str, *, schema: type[T]) -> T | Malformed:
     try:
         value = _plain().validate_json(text)
     except ValidationError:
         return Malformed("Invalid JSON")
-    return validate(value, schema)
+    return validate(value, schema=schema)
 
 
 def optional[T](
-    decode: Callable[[str, type[T]], T | Malformed],
-    text: str | None,
-    schema: type[T],
+    decode: Decode, *, text: str | None, schema: type[T]
 ) -> T | Malformed | None:
-    return decode(text, schema) if text is not None else None
+    return decode(text, schema=schema) if text is not None else None

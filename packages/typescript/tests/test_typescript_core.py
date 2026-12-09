@@ -28,29 +28,34 @@ OWNERS: Final = FrozenOrderedDict({
 
 
 def test_no_selection_formats_every_path() -> None:
-    assert selected_paths(PATHS, OWNERS, ()) == PATHS
+    assert selected_paths(PATHS, owners=OWNERS, selected=()) == PATHS
 
 
 def test_a_selection_formats_its_packages_and_the_unowned_paths() -> None:
-    assert selected_paths(PATHS, OWNERS, ("web",)) == ("web/b.ts", "README.md")
-    assert selected_paths(PATHS, OWNERS, ("web", ".")) == (
+    assert selected_paths(PATHS, owners=OWNERS, selected=("web",)) == (
+        "web/b.ts",
+        "README.md",
+    )
+    assert selected_paths(PATHS, owners=OWNERS, selected=("web", ".")) == (
         "a.ts",
         "web/b.ts",
         "README.md",
     )
-    assert selected_paths(PATHS, OWNERS, ("other",)) == ("README.md",)
+    assert selected_paths(PATHS, owners=OWNERS, selected=("other",)) == (
+        "README.md",
+    )
 
 
 def test_the_standard_oxfmt_config_applies_only_without_a_project_one() -> None:
-    assert config_flags((), "/s/.oxfmtrc.json") == (
+    assert config_flags((), standard="/s/.oxfmtrc.json") == (
         "--config=/s/.oxfmtrc.json",
     )
-    assert config_flags((".oxfmtrc.json",), "/s/.oxfmtrc.json") == ()
+    assert config_flags((".oxfmtrc.json",), standard="/s/.oxfmtrc.json") == ()
 
 
 def test_vitest_runs_every_case_under_the_full_mode() -> None:
     assert NPX == ("npx", "--no-install")
-    assert vitest_argv(".cache/vitest.config.ts", "r.json") == (
+    assert vitest_argv(".cache/vitest.config.ts", report="r.json") == (
         "npx",
         "--no-install",
         "vitest",
@@ -66,7 +71,7 @@ def test_vitest_runs_every_case_under_the_full_mode() -> None:
 
 
 def test_stryker_runs_its_config_with_the_flags() -> None:
-    assert stryker_argv("stryker.json", ("--logLevel", "info")) == (
+    assert stryker_argv("stryker.json", flags=("--logLevel", "info")) == (
         "npx",
         "--no-install",
         "stryker",
@@ -75,7 +80,7 @@ def test_stryker_runs_its_config_with_the_flags() -> None:
         "--logLevel",
         "info",
     )
-    assert stryker_argv("s.json", ()) == (
+    assert stryker_argv("s.json", flags=()) == (
         "npx",
         "--no-install",
         "stryker",
@@ -85,12 +90,12 @@ def test_stryker_runs_its_config_with_the_flags() -> None:
 
 
 def test_a_generated_folder_must_resolve_to_itself_inside_the_root() -> None:
-    assert inside("gen", "/root/gen", "/root")
-    assert inside("a/gen", "/root/a/gen", "/root")
-    assert not inside("", "/root", "/root")
-    assert not inside("", "/root/", "/root")
-    assert not inside("gen", "/elsewhere/gen", "/root")
-    assert not inside("link", "/root/gen", "/root")
+    assert inside("gen", directory="/root/gen", root="/root")
+    assert inside("a/gen", directory="/root/a/gen", root="/root")
+    assert not inside("", directory="/root", root="/root")
+    assert not inside("", directory="/root/", root="/root")
+    assert not inside("gen", directory="/elsewhere/gen", root="/root")
+    assert not inside("link", directory="/root/gen", root="/root")
 
 
 def test_the_generated_key_digests_a_complete_listing_only() -> None:

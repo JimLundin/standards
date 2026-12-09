@@ -19,15 +19,19 @@ def message(record: object) -> str:
 
 
 def test_toml_requires_the_declared_field_type() -> None:
-    assert decode_toml("enabled = true", dict[str, bool]) == {"enabled": True}
-    assert message(decode_toml('enabled = "true"', dict[str, bool])) == (
+    assert decode_toml("enabled = true", schema=dict[str, bool]) == {
+        "enabled": True
+    }
+    assert message(decode_toml('enabled = "true"', schema=dict[str, bool])) == (
         "Invalid data for dict (1 validation error)"
     )
 
 
 def test_toml_syntax_error_reports_location_without_content() -> None:
     found = message(
-        decode_toml("private_value = 1\nprivate_value = 2\n", dict[str, bool])
+        decode_toml(
+            "private_value = 1\nprivate_value = 2\n", schema=dict[str, bool]
+        )
     )
     assert found.startswith("Invalid TOML at line 2")
     assert "private_value" not in found
@@ -35,45 +39,45 @@ def test_toml_syntax_error_reports_location_without_content() -> None:
 
 def test_decoder_requires_a_type_for_nested_values() -> None:
     assert "untyped values" in message(
-        decode_json('{"entries": ["item"]}', dict[str, object])
+        decode_json('{"entries": ["item"]}', schema=dict[str, object])
     )
-    assert "untyped values" in message(validate({}, dict[str, object]))
+    assert "untyped values" in message(validate({}, schema=dict[str, object]))
 
 
 @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
 def test_json_and_jsonc_reject_non_json_number_literals(token: str) -> None:
-    assert message(decode_json(f"[{token}]", list[float])).startswith(
+    assert message(decode_json(f"[{token}]", schema=list[float])).startswith(
         "Invalid JSON"
     )
     assert message(
-        decode_jsonc(f"[/* limit */ {token},]", list[float])
+        decode_jsonc(f"[/* limit */ {token},]", schema=list[float])
     ).startswith("Invalid JSON")
 
 
 def test_json_and_jsonc_keep_non_json_number_literals_inside_strings() -> None:
     source = r'["NaN \"Infinity\"", "-Infinity"]'
     expected = ['NaN "Infinity"', "-Infinity"]
-    assert decode_json(source, list[str]) == expected
-    assert decode_jsonc(f"/* NaN */{source}", list[str]) == expected
+    assert decode_json(source, schema=list[str]) == expected
+    assert decode_jsonc(f"/* NaN */{source}", schema=list[str]) == expected
 
 
 def test_toml_keeps_infinity() -> None:
-    assert decode_toml("limit = inf", dict[str, float]) == {"limit": inf}
+    assert decode_toml("limit = inf", schema=dict[str, float]) == {"limit": inf}
 
 
 def test_yaml_decodes_into_the_declared_type_or_reports_no_content() -> None:
-    assert decode_yaml("id: rule\n", dict[str, str]) == {"id": "rule"}
-    assert message(decode_yaml("id: [private\n", dict[str, str])) == (
+    assert decode_yaml("id: rule\n", schema=dict[str, str]) == {"id": "rule"}
+    assert message(decode_yaml("id: [private\n", schema=dict[str, str])) == (
         "Invalid YAML"
     )
-    assert message(decode_yaml("id: 1\n", dict[str, str])) == (
+    assert message(decode_yaml("id: 1\n", schema=dict[str, str])) == (
         "Invalid data for dict (1 validation error)"
     )
 
 
 def test_data_validates_a_json_value_as_parsed_data() -> None:
-    assert decode_data('{"a": 1}', dict[str, int]) == {"a": 1}
-    assert message(decode_data('{"a": "1"}', dict[str, int])) == (
+    assert decode_data('{"a": 1}', schema=dict[str, int]) == {"a": 1}
+    assert message(decode_data('{"a": "1"}', schema=dict[str, int])) == (
         "Invalid data for dict (1 validation error)"
     )
-    assert message(decode_data("{", dict[str, int])) == "Invalid JSON"
+    assert message(decode_data("{", schema=dict[str, int])) == "Invalid JSON"

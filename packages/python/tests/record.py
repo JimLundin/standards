@@ -23,7 +23,7 @@ OUTPUTS: Final = FrozenOrderedDict({
 
 
 def example(case: Case) -> FrozenOrderedDict[str, str]:
-    return overlaid(EXAMPLE, case.files, case.removed)
+    return overlaid(EXAMPLE, files=case.files, removed=case.removed)
 
 
 def main(chosen: Sequence[str]) -> int:
@@ -32,7 +32,7 @@ def main(chosen: Sequence[str]) -> int:
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )
-    names = record(recorder, cases, scratch, gated("python"))
+    names = record(recorder, cases=cases, scratch=scratch, gate=gated("python"))
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)
     return 0

@@ -22,7 +22,7 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), FIXTURE)
+    declared = package_of(language).tools(STANDARDS.as_posix(), project=FIXTURE)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
@@ -45,7 +45,9 @@ def required_version(invocation: Invocation) -> Finished:
     manifest = Path(invocation.cwd, found.group(1) if found else "")
     if not manifest.is_file():
         return Finished(1)
-    printed = decode_json(manifest.read_text(encoding="utf-8"), Versioned)
+    printed = decode_json(
+        manifest.read_text(encoding="utf-8"), schema=Versioned
+    )
     return Finished(0, f"{printed.version}\n".encode())
 
 
@@ -55,8 +57,11 @@ def probed(project: Path, pin: str) -> str:
         for tool in typescript.tools(STANDARDS.as_posix(), str(project))
         if tool.pin == pin
     )
-    shell = gates.shell(project, gates.faked(required_version))
-    return unpinned(shell, probes, read_pins(STANDARDS), STANDARDS) or ""
+    shell = gates.shell(project, tools=gates.faked(required_version))
+    return (
+        unpinned(shell, tools=probes, pins=read_pins(STANDARDS), home=STANDARDS)
+        or ""
+    )
 
 
 STRYKER: Final = (
@@ -121,7 +126,7 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     used = '{"@effect/vitest": "*"}' if declared else "{}"
     write(
         tmp_path,
-        {
+        files={
             "package.json": f'{{"devDependencies": {used}}}\n',
             "node_modules/effect/package.json": effect,
             "node_modules/@effect/vitest/package.json": bridge,
@@ -134,8 +139,11 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
 def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path, {"package.json": '{"devDependencies": {"vitest": "*"}}\n'})
-    vitest = required(read_pins(STANDARDS).versions, "VITEST")
+    write(
+        tmp_path,
+        files={"package.json": '{"devDependencies": {"vitest": "*"}}\n'},
+    )
+    vitest = required(read_pins(STANDARDS).versions, key="VITEST")
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

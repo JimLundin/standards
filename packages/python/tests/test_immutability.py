@@ -23,8 +23,8 @@ HASHED: Final = "iterates in hash order, which changes per process; fix: use Fro
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
-        FrozenOrderedDict((path, required(texts, path)) for path in paths),
-        load(texts.get("exceptions.toml")),
+        FrozenOrderedDict((path, required(texts, key=path)) for path in paths),
+        exceptions=load(texts.get("exceptions.toml")),
     )
 
 
@@ -258,13 +258,13 @@ def test_findings_sort_by_position() -> None:
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
     source = "x = {1}\n@dataclass\nclass A:\n    pass\n"
-    assert findings(source, entry("*.py", "IMM004")) == (
+    assert findings(source, entry("*.py", rule="IMM004")) == (
         "2:2: IMM001 dataclass is not frozen=True; fix: pass `frozen=True` to it",
     )
 
 
 @pytest.mark.parametrize(
-    "exceptions", [entry("other.py", "IMM004"), "", "[[exception]\n", None]
+    "exceptions", [entry("other.py", rule="IMM004"), "", "[[exception]\n", None]
 )
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
@@ -307,7 +307,7 @@ def test_syntax_errors_name_the_file() -> None:
 def test_exception_globs_may_contain_colons() -> None:
     texts = FrozenOrderedDict({
         "c:x/m.py": "x = {1}\n",
-        "exceptions.toml": entry("c:x/*.py", "IMM004"),
+        "exceptions.toml": entry("c:x/*.py", rule="IMM004"),
     })
     outcome = checked(("c:x/m.py",), texts)
     assert FrozenList(outcome.lines) == ("All checks passed",)
@@ -424,5 +424,5 @@ def test_other_subscripts_near_getitem_are_raw_element_access(
 
 
 def test_completed_immutability_reports_stale_exceptions() -> None:
-    found = findings("value = ()\n", entry("*.py", "IMM003"))
+    found = findings("value = ()\n", entry("*.py", rule="IMM003"))
     assert any("exceptions.toml (*.py, IMM003)" in line for line in found)

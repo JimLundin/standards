@@ -159,7 +159,7 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
+def package_at(manifests: Manifests, *, folder: str) -> Package | Unknown:
     path = manifest(folder)
     data = load_package_json(manifests.get(path), path=path)
     standards = data.get("standards") or {}
@@ -170,16 +170,16 @@ def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
     return Package(folder, data.get("name") or "", layer)
 
 
-def nearest(file: str, manifests: Manifests) -> str:
+def nearest(file: str, *, manifests: Manifests) -> str:
     return next(
         (folder for folder in folders(file) if manifest(folder) in manifests),
         "",
     )
 
 
-def placed(files: Sequence[str], manifests: Manifests) -> Placed:
+def placed(files: Sequence[str], *, manifests: Manifests) -> Placed:
     located = FrozenList(
-        (file, package_at(manifests, nearest(file, manifests)))
+        (file, package_at(manifests, folder=nearest(file, manifests=manifests)))
         for file in files
     )
     return Placed(
@@ -228,7 +228,7 @@ def alternatives(glob: str) -> FrozenList[str]:
 
 def tooling(file: str) -> bool:
     return any(
-        matches(file, glob)
+        matches(file, glob=glob)
         for pattern in CODE_EXCLUSIONS
         for glob in alternatives(pattern)
     )
@@ -238,8 +238,8 @@ def code(files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(file for file in files if not tooling(file))
 
 
-def run(files: Sequence[str], manifests: Manifests, *, ui: bool) -> Outcome:
-    found = placed(files, manifests)
+def run(files: Sequence[str], *, manifests: Manifests, ui: bool) -> Outcome:
+    found = placed(files, manifests=manifests)
     if issues := layer_issues(found.unknown):
         return Outcome(issues, 1)
     if ui:
@@ -262,15 +262,15 @@ def run(files: Sequence[str], manifests: Manifests, *, ui: bool) -> Outcome:
 
 
 def outer_files(
-    layer_map: Sequence[Mapped] | Malformed, path: str
+    layer_map: Sequence[Mapped] | Malformed, *, path: str
 ) -> FrozenList[str]:
-    items = valid(layer_map, path)
+    items = valid(layer_map, origin=path)
     return FrozenList(
         item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
     )
 
 
-def within(module: str, root: str) -> bool:
+def within(module: str, *, root: str) -> bool:
     return module == root or module.startswith(f"{root}/")
 
 
@@ -299,7 +299,7 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     kept = FrozenOrderedDict(
         (name, names)
         for name, names in named.items()
-        if not any(within(name, module) for module in allowed)
+        if not any(within(name, root=module) for module in allowed)
     )
     barrel = FrozenList(
         ()
@@ -326,7 +326,9 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     ))
 
 
-def import_pattern(group: Sequence[str], message: str) -> Mapping[str, object]:
+def import_pattern(
+    group: Sequence[str], *, message: str
+) -> Mapping[str, object]:
     return {
         "group": FrozenList(group),
         "caseSensitive": True,
@@ -335,7 +337,7 @@ def import_pattern(group: Sequence[str], message: str) -> Mapping[str, object]:
 
 
 def core_rule(
-    core: Sequence[str], allowed: Sequence[str], relative: Sequence[str]
+    core: Sequence[str], *, allowed: Sequence[str], relative: Sequence[str]
 ) -> object:
     group = (
         "**",
@@ -357,12 +359,14 @@ def core_rule(
         *modules(allowed),
     )
     return {
-        "paths": [*core_paths(allowed), *local_paths(relative, CORE)],
-        "patterns": [{**import_pattern(group, CORE), "allowTypeImports": True}],
+        "paths": [*core_paths(allowed), *local_paths(relative, message=CORE)],
+        "patterns": [
+            {**import_pattern(group, message=CORE), "allowTypeImports": True}
+        ],
     }
 
 
-def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
+def scoped(files: Sequence[str], *, excluded: Sequence[str], rules: str) -> str:
     excluded_files = dumps([*excluded, *LINT_EXCLUSIONS])
     return (
         f'\t\t{{"files": {dumps(FrozenList(files))}, "excludeFiles": {excluded_files},'
@@ -410,7 +414,9 @@ def folder_glob(folder: str) -> str:
     return f"{folder}/**" if folder else "**"
 
 
-def nested_in(package: Package, packages: Sequence[Package]) -> FrozenList[str]:
+def nested_in(
+    package: Package, *, packages: Sequence[Package]
+) -> FrozenList[str]:
     return FrozenList(
         folder_glob(other.folder)
         for other in packages
@@ -421,7 +427,7 @@ def nested_in(package: Package, packages: Sequence[Package]) -> FrozenList[str]:
     )
 
 
-def names_in(packages: Sequence[Package], layer: Layer) -> FrozenList[str]:
+def names_in(packages: Sequence[Package], *, layer: Layer) -> FrozenList[str]:
     return FrozenList(
         package.name
         for package in packages
@@ -431,16 +437,21 @@ def names_in(packages: Sequence[Package], layer: Layer) -> FrozenList[str]:
 
 def layer_rule(
     package: Package,
+    *,
     packages: Sequence[Package],
     allowed: Sequence[str] = (),
     relative: Sequence[str] = (),
 ) -> object:
     if package.layer == Layer.CORE:
-        return core_rule(names_in(packages, Layer.CORE), allowed, relative)
-    other, message = required(APART, package.layer)
+        return core_rule(
+            names_in(packages, layer=Layer.CORE),
+            allowed=allowed,
+            relative=relative,
+        )
+    other, message = required(APART, key=package.layer)
     group = FrozenList(
         glob
-        for name in names_in(packages, other)
+        for name in names_in(packages, layer=other)
         for glob in (name, f"{name}/**")
     )
     paths = (
@@ -454,11 +465,11 @@ def layer_rule(
         if package.layer == Layer.UI
         else []
     )
-    patterns = [import_pattern(group, message)] if group else []
+    patterns = [import_pattern(group, message=message)] if group else []
     rule = {
         key: value
         for key, value in (
-            ("paths", [*paths, *local_paths(relative, message)]),
+            ("paths", [*paths, *local_paths(relative, message=message)]),
             ("patterns", patterns),
         )
         if value
@@ -469,12 +480,12 @@ def layer_rule(
 def denied_layers(layer: Layer) -> FrozenOrderedSet[Layer]:
     if layer == Layer.CORE:
         return OUTER_LAYERS
-    opposite, _ = required(APART, layer)
+    opposite, _ = required(APART, key=layer)
     return FrozenOrderedSet((opposite,))
 
 
 def local_paths(
-    names: Sequence[str], message: str
+    names: Sequence[str], *, message: str
 ) -> FrozenList[dict[str, str]]:
     return FrozenList({"name": name, "message": message} for name in names)
 
@@ -488,22 +499,22 @@ def specifiers(syntax: SyntaxNode) -> FrozenList[str]:
     )
 
 
-def local_specifiers(file: str, source: str | None) -> FrozenList[str]:
+def local_specifiers(file: str, *, source: str | None) -> FrozenList[str]:
     if source is None or "./" not in source:
         return FrozenList()
     return FrozenList(
         name
-        for name in specifiers(typescript_syntax(file, source))
+        for name in specifiers(typescript_syntax(file, text=source))
         if name.startswith(("./", "../"))
     )
 
 
-def target_layer(target: str, packages: Sequence[Package]) -> Layer:
+def target_layer(target: str, *, packages: Sequence[Package]) -> Layer:
     package = max(
         (
             package
             for package in packages
-            if not package.folder or within(target, package.folder)
+            if not package.folder or within(target, root=package.folder)
         ),
         key=lambda candidate: len(candidate.folder),
         default=None,
@@ -516,22 +527,22 @@ def escapes(target: str) -> bool:
 
 
 def relative_imports(
-    placement: Placement, packages: Sequence[Package], source: str | None
+    placement: Placement, *, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
     directory = PurePosixPath(placement.file).parent
     denied = denied_layers(placement.package.layer)
     return FrozenList(
         FrozenOrderedSet(
             name
-            for name in local_specifiers(placement.file, source)
+            for name in local_specifiers(placement.file, source=source)
             if not escapes(target := normalized(f"{directory}/{name}"))
-            and target_layer(target, packages) in denied
+            and target_layer(target, packages=packages) in denied
         )
     )
 
 
 def allowed_imports(
-    placement: Placement, exceptions: Exceptions
+    placement: Placement, *, exceptions: Exceptions
 ) -> FrozenList[str]:
     if placement.package.layer != Layer.CORE:
         return FrozenList()
@@ -539,7 +550,7 @@ def allowed_imports(
         found.group(1)
         for entry in exceptions.entries
         if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-        and matches(placement.file, entry.path)
+        and matches(placement.file, glob=entry.path)
     )
 
 
@@ -553,6 +564,7 @@ class FileRules:
 
 def adjusted(
     placements: Sequence[Placement],
+    *,
     packages: Sequence[Package],
     exceptions: Exceptions,
     texts: Mapping[str, str],
@@ -561,9 +573,11 @@ def adjusted(
         (
             FileRules(
                 placement.package,
-                allowed_imports(placement, exceptions),
+                allowed_imports(placement, exceptions=exceptions),
                 relative_imports(
-                    placement, packages, texts.get(placement.file)
+                    placement,
+                    packages=packages,
+                    source=texts.get(placement.file),
                 ),
             ),
             placement.file,
@@ -585,6 +599,7 @@ def adjusted(
 
 def import_overrides(
     placed: Sequence[Placement],
+    *,
     exceptions: Exceptions,
     texts: Mapping[str, str],
 ) -> str:
@@ -592,34 +607,39 @@ def import_overrides(
     layers = "".join(
         scoped(
             (folder_glob(package.folder),),
-            nested_in(package, packages),
-            imports(rule),
+            excluded=nested_in(package, packages=packages),
+            rules=imports(rule),
         )
         for package in packages
-        if (rule := layer_rule(package, packages)) is not None
+        if (rule := layer_rule(package, packages=packages)) is not None
     )
     per_file = "".join(
         scoped(
             files,
-            (),
-            imports(
+            excluded=(),
+            rules=imports(
                 layer_rule(
-                    policy.package, packages, policy.allowed, policy.relative
+                    policy.package,
+                    packages=packages,
+                    allowed=policy.allowed,
+                    relative=policy.relative,
                 )
             ),
         )
         for policy, files in adjusted(
-            placed, packages, exceptions, texts
+            placed, packages=packages, exceptions=exceptions, texts=texts
         ).items()
     )
     return layers + per_file
 
 
-def in_ui(placed: Sequence[Placement], rules: str) -> str:
+def in_ui(placed: Sequence[Placement], *, rules: str) -> str:
     packages = packages_of(placed)
     return "".join(
         scoped(
-            (folder_glob(package.folder),), nested_in(package, packages), rules
+            (folder_glob(package.folder),),
+            excluded=nested_in(package, packages=packages),
+            rules=rules,
         )
         for package in packages
         if package.layer == Layer.UI
@@ -631,7 +651,7 @@ def shell_overrides(placed: Sequence[Placement]) -> str:
     return "".join(
         (
             f'\t\t{{"files": {dumps([folder_glob(package.folder)])},'
-            f' "excludeFiles": {dumps(FrozenList(nested_in(package, packages)))},'
+            f' "excludeFiles": {dumps(FrozenList(nested_in(package, packages=packages)))},'
             f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
         )
         for package in packages
@@ -649,6 +669,6 @@ def ui_overrides(placed: Sequence[Placement]) -> str:
         for package in packages_of(placed)
         if package.layer == Layer.UI
     )
-    return in_ui(placed, ui_bans()) + (
-        scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
+    return in_ui(placed, rules=ui_bans()) + (
+        scoped(mounts, excluded=(), rules=ui_bans(mount=True)) if mounts else ""
     )

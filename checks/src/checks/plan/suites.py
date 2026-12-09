@@ -51,11 +51,13 @@ class Suites:
     problems: FrozenList[str]
 
 
-def unknown_keys(fields: Mapping[str, object], known: OrderedSet[str]) -> str:
+def unknown_keys(
+    fields: Mapping[str, object], *, known: OrderedSet[str]
+) -> str:
     return ", ".join(sorted(key for key in fields if key not in known))
 
 
-def unknown_problem(where: str, unknown: str, known: str) -> str:
+def unknown_problem(where: str, *, unknown: str, known: str) -> str:
     return f"{where} has unknown keys: {unknown}; fix: remove them, keeping {known}"
 
 
@@ -65,6 +67,7 @@ def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
 
 def package_problems(
     where: str,
+    *,
     fields: SuiteFields,
     language: str,
     packages: Sequence[str] | None,
@@ -89,7 +92,7 @@ def package_problems(
 
 
 def tool_problems(
-    where: str, value: Sequence[str] | None, pinned: Sequence[str]
+    where: str, *, value: Sequence[str] | None, pinned: Sequence[str]
 ) -> Iterator[str]:
     tools = texts(value)
     if tools is None:
@@ -106,7 +109,7 @@ def tool_problems(
 
 
 def command_problems(
-    where: str, command: Sequence[str] | None
+    where: str, *, command: Sequence[str] | None
 ) -> Iterator[str]:
     words = texts(command)
     if not words:
@@ -125,13 +128,14 @@ def command_problems(
 
 def suite_problems(
     where: str,
+    *,
     fields: SuiteFields,
     language: str,
     packages: Sequence[str] | None,
     pinned: Sequence[str],
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, SUITE_KEYS):
-        yield unknown_problem(where, unknown, SUITE_KEY_NAMES)
+    if unknown := unknown_keys(fields, known=SUITE_KEYS):
+        yield unknown_problem(where, unknown=unknown, known=SUITE_KEY_NAMES)
         return
     name, command = fields.get("name"), fields.get("command")
     if name is None or not NAME.fullmatch(name):
@@ -139,8 +143,10 @@ def suite_problems(
             f"{where} has no name of lowercase letters, digits and -; fix: set"
             ' `name`, such as `name = "ip-scrub"`'
         )
-    yield from command_problems(where, command)
-    yield from tool_problems(where, fields.get("tools", ()), pinned)
+    yield from command_problems(where, command=command)
+    yield from tool_problems(
+        where, value=fields.get("tools", ()), pinned=pinned
+    )
     for key, value, example in (
         ("owns", fields.get("owns", ()), "web/**"),
         ("reads", fields.get("reads", ()), "shared/**"),
@@ -149,7 +155,9 @@ def suite_problems(
     ):
         if texts(value) is None:
             yield f'{where} {key} {STRINGS}, such as `{key} = ["{example}"]`'
-    yield from package_problems(where, fields, language, packages)
+    yield from package_problems(
+        where, fields=fields, language=language, packages=packages
+    )
 
 
 def parse_suite(fields: SuiteFields) -> Suite:
@@ -180,7 +188,7 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 def repeats(
-    where: str, fields: SuiteFields, earlier: Sequence[str]
+    where: str, *, fields: SuiteFields, earlier: Sequence[str]
 ) -> FrozenList[str]:
     repeat = (
         f"{where} repeats the name `{fields.get('name')}`; fix:"
@@ -191,6 +199,7 @@ def repeats(
 
 def load(
     document: SuiteDocument | Malformed | None,
+    *,
     language: str,
     packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
@@ -214,12 +223,12 @@ def load(
             FrozenList((
                 *suite_problems(
                     where := f"{SUITES}: check {index + 1}",
-                    fields,
-                    language,
-                    packages,
-                    pinned,
+                    fields=fields,
+                    language=language,
+                    packages=packages,
+                    pinned=pinned,
                 ),
-                *repeats(where, fields, names[:index]),
+                *repeats(where, fields=fields, earlier=names[:index]),
             )),
         )
         for index, fields in enumerate(entries)
@@ -241,10 +250,10 @@ def line(suite: Suite) -> str:
 
 def pin(suite: Suite, pins: Mapping[str, str], found: Match[str]) -> str:
     name = found.group(1)
-    return required(pins, name) if name in suite.tools else found.group()
+    return required(pins, key=name) if name in suite.tools else found.group()
 
 
-def argv(suite: Suite, pins: Mapping[str, str]) -> FrozenList[str]:
+def argv(suite: Suite, *, pins: Mapping[str, str]) -> FrozenList[str]:
     return FrozenList(
         PIN.sub(partial(pin, suite, pins), word) for word in suite.command
     )

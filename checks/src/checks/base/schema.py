@@ -101,7 +101,7 @@ def leading(location: object) -> object:
 
 
 def refusal_message(
-    refusal: Refusal, fields: object, locations: Sequence[object]
+    refusal: Refusal, *, fields: object, locations: Sequence[object]
 ) -> str:
     present = (
         fields if is_mapping(fields) else FrozenOrderedDict[object, object]()
@@ -124,7 +124,7 @@ class InvalidInputError(ValueError):
         super().__init__(f"{origin}: {detail}" if origin else detail)
 
 
-def valid[T](record: T | Malformed, origin: str = "") -> T:
+def valid[T](record: T | Malformed, *, origin: str = "") -> T:
     if isinstance(record, Malformed):
         raise InvalidInputError(record.message, origin)
     return record
@@ -134,30 +134,34 @@ ABSENT: Final = object()
 
 
 def is_record[T](
-    record: object, records: Records, schema: Schema[T], source: str
+    record: object, *, records: Records, schema: Schema[T], source: str
 ) -> TypeIs[T | Malformed]:
     return records.get(Wanted(schema, source), ABSENT) is record
 
 
 def decoded[T](
-    records: Records, schema: Schema[T], source: str
+    records: Records, *, schema: Schema[T], source: str
 ) -> T | Malformed:
     record = records.get(Wanted(schema, source))
-    if not is_record(record, records, schema, source):
+    if not is_record(record, records=records, schema=schema, source=source):
         raise KeyError(schema.name)
     return record
 
 
 def accepted[T](
-    records: Records, schema: Schema[T], source: str, origin: str = ""
+    records: Records, *, schema: Schema[T], source: str, origin: str = ""
 ) -> T:
-    return valid(decoded(records, schema, source), origin)
+    return valid(decoded(records, schema=schema, source=source), origin=origin)
 
 
 def recorded[T](
-    records: Records, schema: Schema[T], source: str | None
+    records: Records, *, schema: Schema[T], source: str | None
 ) -> T | Malformed | None:
-    return decoded(records, schema, source) if source is not None else None
+    return (
+        decoded(records, schema=schema, source=source)
+        if source is not None
+        else None
+    )
 
 
 def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:

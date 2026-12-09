@@ -54,7 +54,7 @@ def hidden(place: str, tag: str) -> str:
 @pytest.mark.parametrize("tag", ["@public", "@beta", "@alias", "@internal"])
 def test_a_knip_tag_fails_even_under_a_comment_exception(tag: str) -> None:
     texts = {
-        "exceptions.toml": entry("a.ts", "comment"),
+        "exceptions.toml": entry("a.ts", rule="comment"),
         "a.ts": f"const a = 1;\n/** {tag} */\nexport const b = a;\n",
     }
     assert checked(texts) == (hidden("a.ts:2", tag), "Found 1 issues")
@@ -62,7 +62,7 @@ def test_a_knip_tag_fails_even_under_a_comment_exception(tag: str) -> None:
 
 def test_a_knip_tag_in_a_line_comment_fails() -> None:
     texts = {
-        "exceptions.toml": entry("a.ts", "comment"),
+        "exceptions.toml": entry("a.ts", rule="comment"),
         "a.ts": "// note\n// @internal\nexport const b = 1;\n",
     }
     assert checked(texts) == (hidden("a.ts:2", "@internal"), "Found 1 issues")
@@ -82,7 +82,7 @@ def test_a_knip_tag_fails_beside_the_comment_it_sits_in() -> None:
     [
         (
             "/** @publicly @param b */\nexport const b = 1;\n",
-            entry("a.ts", "comment"),
+            entry("a.ts", rule="comment"),
         ),
         ('export const b = "@public";\n', ""),
     ],
@@ -125,7 +125,7 @@ def test_a_licence_header_passes() -> None:
 
 
 def test_a_comment_exception_is_a_known_rule() -> None:
-    texts = {"exceptions.toml": entry("a.ts", "comment"), "a.ts": "// x\n"}
+    texts = {"exceptions.toml": entry("a.ts", rule="comment"), "a.ts": "// x\n"}
     assert checked(texts) == ("All checks passed",)
 
 

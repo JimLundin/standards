@@ -61,7 +61,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
     )
     (document,) = outcome.lines
     assert outcome.status == 0
-    assert decode_json(document, list[dict[str, str]]) == [
+    assert decode_json(document, schema=list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "scripts/build.ts"},
         {
             "layer": "shell",
@@ -160,7 +160,9 @@ def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
         "/std/oxlint.config.ts", "/work", files=FrozenList(files)
     )
-    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
+    return oxlint_config(
+        setup, read=oxlint_read(texts), exceptions=excepted(texts)
+    )
 
 
 def overrides(
@@ -169,7 +171,7 @@ def overrides(
     outcome = configured(texts, *files)
     config = outcome.writes.get(OXLINT_IMPORTS, "")
     return FrozenList(
-        decode_json(line.strip().removesuffix(","), ImportOverride)
+        decode_json(line.strip().removesuffix(","), schema=ImportOverride)
         for line in config.splitlines()
         if '"no-restricted-imports"' in line
     )
@@ -305,7 +307,7 @@ IN_BROWSER: Final = "a browser global in a component: reach it in an atom over @
 
 def ui_bans(config: str) -> FrozenList[UiOverride]:
     return FrozenList(
-        decode_json(line.strip().removesuffix(","), UiOverride)
+        decode_json(line.strip().removesuffix(","), schema=UiOverride)
         for line in config.splitlines()
         if "no-restricted-globals" in line
     )
@@ -313,7 +315,7 @@ def ui_bans(config: str) -> FrozenList[UiOverride]:
 
 def test_only_a_ui_package_bans_browser_globals() -> None:
     outcome = configured(NESTED, *NESTED_FILES)
-    config = required(outcome.writes, OXLINT_IMPORTS)
+    config = required(outcome.writes, key=OXLINT_IMPORTS)
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],
@@ -352,7 +354,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         "b/package.json": named("@w/b", "ui"),
     }
     outcome = configured(texts, "a/x.tsx", "b/y.tsx")
-    config = required(outcome.writes, OXLINT_IMPORTS)
+    config = required(outcome.writes, key=OXLINT_IMPORTS)
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("a/**",), TOOLING),
         (("b/**",), TOOLING),
@@ -513,10 +515,10 @@ def test_the_core_imports_its_own_packages_subpath_imports() -> None:
 def test_a_purity_exception_allows_its_module_in_its_core_files() -> None:
     texts = {
         **NESTED,
-        "exceptions.toml": entry("x.ts", "purity:lodash")
-        + entry("x.ts", "purity:effect/http-api")
-        + entry("*.ts", "purity:@w/io")
-        + entry("packages/io/a.ts", "purity:other"),
+        "exceptions.toml": entry("x.ts", rule="purity:lodash")
+        + entry("x.ts", rule="purity:effect/http-api")
+        + entry("*.ts", rule="purity:@w/io")
+        + entry("packages/io/a.ts", rule="purity:other"),
     }
     *layers, excepted, wider = overrides(
         texts, *NESTED_FILES, "y.ts", "z.ts", "packages/app/d.ts"
@@ -551,7 +553,7 @@ def test_relative_imports_follow_the_targets_nearest_layer() -> None:
             f'export {{ read }} from "{reexport}";\n'
             f'import "{kept}";\n'
         ),
-        "exceptions.toml": entry(importer, "purity:lodash"),
+        "exceptions.toml": entry(importer, rule="purity:lodash"),
     }
     *_, relative = overrides(texts, *NESTED_FILES)
     assert scope(relative) == (("x.ts",), TOOLING)
@@ -574,7 +576,7 @@ def test_relative_imports_follow_the_targets_nearest_layer() -> None:
 
 
 def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
-    texts = {**NESTED, "exceptions.toml": entry("x.ts", "purity:effect")}
+    texts = {**NESTED, "exceptions.toml": entry("x.ts", rule="purity:effect")}
     *_, excepted = overrides(texts, *NESTED_FILES)
     assert allowed(excepted) == {
         "effect": None,
@@ -615,12 +617,14 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
     )
     result = layers_of(typescript_layers.code(files), {})
     (code,) = result.lines
-    assert decode_json(code, list[dict[str, str]]) == [
+    assert decode_json(code, schema=list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "src/a.ts"},
         {"layer": "core", "folder": ".", "path": "src/view.tsx"},
     ]
     (all_files,) = layers_of(files, {}).lines
-    assert len(decode_json(all_files, list[dict[str, str]])) == len(files)
+    assert len(decode_json(all_files, schema=list[dict[str, str]])) == len(
+        files
+    )
 
 
 def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
@@ -628,7 +632,7 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
     path = f"{folder}/new\nview.tsx"
     texts = {f"{folder}/package.json": manifest("ui")}
     (document,) = layers_of((path,), texts).lines
-    assert decode_json(document, list[dict[str, str]]) == [
+    assert decode_json(document, schema=list[dict[str, str]]) == [
         {"layer": "ui", "folder": folder, "path": path}
     ]
 
@@ -684,7 +688,7 @@ def test_a_relative_import_leaving_the_project_is_not_restricted() -> None:
 def test_an_unreadable_manifest_is_refused_naming_its_path() -> None:
     texts = {"packages/a/package.json": "["}
     with pytest.raises(InvalidInputError, match=r"^packages/a/package\.json: "):
-        _ = typescript_layers.package_at(manifests(texts), "packages/a")
+        _ = typescript_layers.package_at(manifests(texts), folder="packages/a")
 
 
 def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
@@ -709,7 +713,9 @@ def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
 
 def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
-    placements = typescript_layers.placed(files, manifests(SPLIT)).placements
+    placements = typescript_layers.placed(
+        files, manifests=manifests(SPLIT)
+    ).placements
     assert ui_bans(typescript_layers.ui_overrides(placements)) == (
         {
             "files": ["packages/app/**"],
@@ -726,10 +732,12 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
 
 def test_only_a_shell_package_may_import_node_modules() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
-    placements = typescript_layers.placed(files, manifests(SPLIT)).placements
+    placements = typescript_layers.placed(
+        files, manifests=manifests(SPLIT)
+    ).placements
     override = typescript_layers.shell_overrides(placements)
     assert decode_json(
-        override.strip().removesuffix(","), Mapping[str, JsonValue]
+        override.strip().removesuffix(","), schema=Mapping[str, JsonValue]
     ) == {
         "files": ["packages/io/**"],
         "excludeFiles": [],

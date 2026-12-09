@@ -9,13 +9,13 @@ from checks.runtime.pool import PAUSE, cores, granted
 def test_two_runs_started_together_share_a_pool_of_two(tmp_path: Path) -> None:
     seen: list[tuple[int, float]] = []
     with ExitStack() as first:
-        held = first.enter_context(granted(tmp_path, None, 2))
+        held = first.enter_context(granted(tmp_path, wanted=None, size=2))
 
         def waited(seconds: float) -> None:
             seen.append((held, seconds))
             first.close()
 
-        with granted(tmp_path, None, 2, waited) as second:
+        with granted(tmp_path, wanted=None, size=2, pause=waited) as second:
             assert second == 2
     assert seen == [(2, PAUSE)]
 
@@ -30,13 +30,19 @@ def test_a_run_takes_the_free_slots_it_wants_and_waits_for_one(
         if len(pauses) == 2:
             raise TimeoutError
 
-    with granted(tmp_path, 1, 3) as first, granted(tmp_path, None, 3) as rest:
+    with (
+        granted(tmp_path, wanted=1, size=3) as first,
+        granted(tmp_path, wanted=None, size=3) as rest,
+    ):
         assert (first, rest) == (1, 2)
-        with pytest.raises(TimeoutError), granted(tmp_path, 1, 3, waited):
+        with (
+            pytest.raises(TimeoutError),
+            granted(tmp_path, wanted=1, size=3, pause=waited),
+        ):
             pass
     assert pauses == [PAUSE, PAUSE]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["0", "1", "2"]
-    with granted(tmp_path, 5, 3) as again:
+    with granted(tmp_path, wanted=5, size=3) as again:
         assert again == 3
 
 

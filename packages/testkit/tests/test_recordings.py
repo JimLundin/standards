@@ -42,7 +42,7 @@ def recording(version: str) -> str:
 def test_a_recording_gives_each_output_with_its_status(tmp_path: Path) -> None:
     write(
         tmp_path,
-        {
+        files={
             "bitwise.json": (
                 '{"tools": {}, "outputs":'
                 ' {"oxlint.json": {"status": 1, "text": "{}"}}}'
@@ -50,8 +50,10 @@ def test_a_recording_gives_each_output_with_its_status(tmp_path: Path) -> None:
         },
     )
 
-    assert recorded(tmp_path, "bitwise") == {"oxlint.json": Recorded("{}", 1)}
-    assert recorded(tmp_path, "missing") == {}
+    assert recorded(tmp_path, name="bitwise") == {
+        "oxlint.json": Recorded("{}", 1)
+    }
+    assert recorded(tmp_path, name="missing") == {}
 
 
 def test_only_a_recording_made_with_another_version_is_stale(
@@ -59,12 +61,13 @@ def test_only_a_recording_made_with_another_version_is_stale(
 ) -> None:
     pinned = VERSIONS.get("OXLINT", "")
     write(
-        tmp_path, {"old.json": recording("0.1"), "new.json": recording(pinned)}
+        tmp_path,
+        files={"old.json": recording("0.1"), "new.json": recording(pinned)},
     )
 
     message = f"tools.env pins OXLINT={pinned}; fix: run rec"
 
-    assert stale(tmp_path, VERSIONS, "rec") == (
+    assert stale(tmp_path, versions=VERSIONS, command="rec") == (
         f"old.json: recorded with OXLINT=0.1, but {message}",
     )
 
@@ -76,13 +79,13 @@ def ruffed(invocation: Invocation) -> Finished:
 
 def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
     seen: Watched = []
-    watched = watching(faked(ruffed), seen)
+    watched = watching(faked(ruffed), seen=seen)
     argv = FrozenList(("ruff", "--output-format=json", "/l/ruff.json", "x"))
     done = watched.run(Invocation(argv, "/", FrozenOrderedDict()))
     assert seen == [(named(argv), done)]
-    assert watched.locate("ruff", {}) == "ruff"
+    assert watched.locate("ruff", environment={}) == "ruff"
     texts = {"out.json": b"/l/ruff.json x", "none.json": b""}
-    assert statuses_of(seen, texts) == {
+    assert statuses_of(seen, texts=texts) == {
         "out.json": 1,
         "ruff": 1,
         "json": 1,
@@ -95,9 +98,11 @@ def test_the_gate_runs_the_unit_in_process_through_its_tools(
     tmp_path: Path,
 ) -> None:
     work = repository(tmp_path)
-    write(work, {"pyproject.toml": "[project]\n"})
+    write(work, files={"pyproject.toml": "[project]\n"})
     seen: Watched = []
-    logs = gated("python")(work, "lint", watching(AT_PINS, seen))
+    logs = gated("python")(
+        work, unit="lint", tools=watching(AT_PINS, seen=seen)
+    )
     assert Path(logs).is_dir()
     assert any(names == ("uv", "--version") for names, _ in seen)
 
@@ -109,7 +114,7 @@ def logging(tmp_path: Path, edit: str = "") -> Gate:
         argv = FrozenList(("ruff", f"{project}/src/a.py", unit))
         done = tools.run(Invocation(argv, str(project), FrozenOrderedDict()))
         _ = (logs / "ruff.json").write_bytes(done.stdout)
-        write(project, {edit: "changed\n"} if edit else {})
+        write(project, files={edit: "changed\n"} if edit else {})
         return str(logs)
 
     return gate
@@ -130,9 +135,9 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
 
     names = record(
         recorder,
-        (CASE, Case("F401", "lint")),
-        tmp_path / "s",
-        logging(tmp_path),
+        cases=(CASE, Case("F401", "lint")),
+        scratch=tmp_path / "s",
+        gate=logging(tmp_path),
     )
 
     assert names == ("unused-import",)
@@ -151,5 +156,8 @@ def test_a_gate_that_changes_a_tracked_file_fails_the_recording(
 
     with pytest.raises(RuntimeError, match=r"src/a\.py"):
         _ = record(
-            recorder, (CASE,), tmp_path / "s", logging(tmp_path, "src/a.py")
+            recorder,
+            cases=(CASE,),
+            scratch=tmp_path / "s",
+            gate=logging(tmp_path, "src/a.py"),
         )

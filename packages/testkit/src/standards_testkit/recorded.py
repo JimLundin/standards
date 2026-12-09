@@ -39,7 +39,11 @@ def encoded(recording: Recording) -> str:
 
 
 def stale_pins(
-    name: str, recording: Recording, versions: Mapping[str, str], command: str
+    name: str,
+    *,
+    recording: Recording,
+    versions: Mapping[str, str],
+    command: str,
 ) -> FrozenList[str]:
     return FrozenList(
         " ".join((
@@ -61,7 +65,7 @@ def named(words: Sequence[object]) -> FrozenList[str]:
     return FrozenList(basename(word) for word in words if isinstance(word, str))
 
 
-def portable(text: str, places: Mapping[str, str]) -> str:
+def portable(text: str, *, places: Mapping[str, str]) -> str:
     return reduce(
         lambda text, place: text.replace(*place), places.items(), text
     )
@@ -69,6 +73,7 @@ def portable(text: str, places: Mapping[str, str]) -> str:
 
 def recording_of(
     texts: Mapping[str, str],
+    *,
     statuses: Mapping[str, int],
     outputs: Mapping[str, Sequence[str]],
     versions: Mapping[str, str],
@@ -89,6 +94,7 @@ def recording_of(
 
 def overlaid(
     baseline: Mapping[str, str],
+    *,
     files: Mapping[str, str],
     removed: Sequence[str],
 ) -> FrozenOrderedDict[str, str]:
@@ -99,7 +105,7 @@ def overlaid(
     )
 
 
-def edited(statuses: Mapping[str, int], kinds: int) -> FrozenList[str]:
+def edited(statuses: Mapping[str, int], *, kinds: int) -> FrozenList[str]:
     return FrozenList(
         path for path, status in statuses.items() if status & kinds
     )

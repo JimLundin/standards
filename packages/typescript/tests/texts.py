@@ -47,7 +47,8 @@ def layer_maps(
     texts: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
     return FrozenOrderedDict(
-        (path, decode_json(text, list[Mapped])) for path, text in texts.items()
+        (path, decode_json(text, schema=list[Mapped]))
+        for path, text in texts.items()
     )
 
 
@@ -55,7 +56,7 @@ def stryker_config_of(
     text: str | None, *, path: str = "stryker.config.json"
 ) -> StrykerConfig:
     return tool_config.stryker_config_of(
-        optional(decode_json, text, StrykerFields), path=path
+        optional(decode_json, text=text, schema=StrykerFields), path=path
     )
 
 
@@ -63,7 +64,7 @@ def mutation_exclusions(
     exceptions: Exceptions, texts: Mapping[str, str], *, audit: bool
 ) -> FrozenList[str]:
     return tool_config.mutation_exclusions(
-        exceptions, layer_maps(texts), audit=audit
+        exceptions, layer_maps=layer_maps(texts), audit=audit
     )
 
 
@@ -81,42 +82,47 @@ def oxlint_read(texts: Mapping[str, str]) -> OxlintRead:
 
 
 def oxlint(text: str, status: int) -> Outcome:
-    return typescript_output.oxlint(decode_json(text, OxlintReport), status)
+    return typescript_output.oxlint(
+        decode_json(text, schema=OxlintReport), status=status
+    )
 
 
 def knip(text: str) -> FrozenList[Finding]:
-    return typescript_output.knip(decode_json(text, KnipJson))
+    return typescript_output.knip(decode_json(text, schema=KnipJson))
 
 
 def vitest_report(text: str | None, root: str) -> FrozenList[Finding]:
     return reports.vitest_report(
-        optional(decode_json, text, VitestReport), root
+        optional(decode_json, text=text, schema=VitestReport), root=root
     )
 
 
 def layers_of(
     files: Sequence[str], texts: Mapping[str, str], *, ui: bool = False
 ) -> Outcome:
-    return typescript_layers.run(files, manifests(texts), ui=ui)
+    return typescript_layers.run(files, manifests=manifests(texts), ui=ui)
 
 
 def knip_run(
     setup: knip_rule.KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return knip_rule.run(
-        setup, texts, exceptions, staged(partial(knip_rule.wanted, texts))
+        setup,
+        texts=texts,
+        exceptions=exceptions,
+        records=staged(partial(knip_rule.wanted, texts)),
     )
 
 
 def audit(report: str, scope: str) -> Audit:
-    return Audit(decode_json(report, LintReport), scope)
+    return Audit(decode_json(report, schema=LintReport), scope)
 
 
 def lint_audit(
     main: Audit, imports: Audit | None, rules: str | None
 ) -> LintAudit:
     return LintAudit(
-        main, imports, optional(decode_json, rules, list[LintRule])
+        main, imports, optional(decode_json, text=rules, schema=list[LintRule])
     )
 
 
@@ -124,8 +130,8 @@ def mutation_run(
     report: str, scope: str, cwd: str, files: Sequence[str]
 ) -> MutationRun:
     return MutationRun(
-        decode_json(report, typescript_mutation.MutationReport),
-        decode_json(scope, list[str]),
+        decode_json(report, schema=typescript_mutation.MutationReport),
+        decode_json(scope, schema=list[str]),
         cwd,
         files=FrozenList(files),
     )
@@ -133,12 +139,14 @@ def mutation_run(
 
 def stale_knip(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
     return typescript_stale.knip(
-        FrozenList(decode_json(report, KnipReport) for report in reports),
-        exceptions,
+        FrozenList(
+            decode_json(report, schema=KnipReport) for report in reports
+        ),
+        exceptions=exceptions,
     )
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = typescript_gate.STANDARD_POLICY
     held = staged(partial(standard_wanted, asked, standard, texts))
-    return standard_run(asked, standard, texts, held)
+    return standard_run(asked, standard=standard, found=texts, held=held)

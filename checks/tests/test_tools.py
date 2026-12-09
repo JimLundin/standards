@@ -37,23 +37,29 @@ def test_tools_env_without_a_python_pin_is_invalid() -> None:
     "found", ["v26.13.1", "node 26.13.1 (x64)", "26.13.1", "tool-26.13.1"]
 )
 def test_a_version_at_the_pin_is_found_anywhere_in_the_line(found: str) -> None:
-    assert at_pin(found, "26.13.1")
+    assert at_pin(found, pin="26.13.1")
 
 
 @pytest.mark.parametrize(
     "found", ["v26.13.10", "126.13.1", "26.13.1.2", "0.26.13.1", "26x13y1", ""]
 )
 def test_a_longer_or_different_version_is_not_at_the_pin(found: str) -> None:
-    assert not at_pin(found, "26.13.1")
+    assert not at_pin(found, pin="26.13.1")
 
 
 def test_a_tool_at_its_pin_gives_no_mismatch() -> None:
-    assert mismatch(NODE, PINS.versions, "v26.13.1", "tools.env") is None
+    assert (
+        mismatch(NODE, pins=PINS.versions, found="v26.13.1", source="tools.env")
+        is None
+    )
 
 
 def test_a_mismatch_names_the_tool_the_pin_and_the_install_command() -> None:
     assert mismatch(
-        NODE, PINS.versions, "v22.23.5", "/standards/tools.env"
+        NODE,
+        pins=PINS.versions,
+        found="v22.23.5",
+        source="/standards/tools.env",
     ) == (
         "v22.23.5 is not NODE=26.13.1 from /standards/tools.env; install it"
         " with: nvm install 26.13.1, or another way to put Node 26.13.1 on"
@@ -63,9 +69,9 @@ def test_a_mismatch_names_the_tool_the_pin_and_the_install_command() -> None:
 
 def test_windows_caches_under_the_local_app_data() -> None:
     variables = {"LOCALAPPDATA": "/local", "XDG_CACHE_HOME": "/xdg"}
-    found = cache_parts(variables, "/home", windows=True)
+    found = cache_parts(variables, home="/home", windows=True)
     assert found == ("/local", "standards")
-    assert cache_parts(variables, "/home", windows=False) == (
+    assert cache_parts(variables, home="/home", windows=False) == (
         "/xdg",
         "standards",
     )
@@ -74,7 +80,7 @@ def test_windows_caches_under_the_local_app_data() -> None:
 def test_without_a_cache_variable_the_cache_is_in_the_home() -> None:
     empty = {"LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
     expected = ("/home", ".cache", "standards")
-    assert cache_parts(empty, "/home", windows=True) == expected
-    assert cache_parts({"LOCALAPPDATA": "/local"}, "/home", windows=False) == (
-        expected
-    )
+    assert cache_parts(empty, home="/home", windows=True) == expected
+    assert cache_parts(
+        {"LOCALAPPDATA": "/local"}, home="/home", windows=False
+    ) == (expected)

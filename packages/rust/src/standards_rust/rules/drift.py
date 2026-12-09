@@ -58,39 +58,41 @@ def priority(value: Lint) -> int:
     return value.get("priority", 0) if isinstance(value, dict) else 0
 
 
-def overridden(lints: Mapping[str, Lint], value: Lint) -> bool:
+def overridden(lints: Mapping[str, Lint], *, value: Lint) -> bool:
     return any(
-        required(RANKS, level(other)) > ALLOW_RANK
+        required(RANKS, key=level(other)) > ALLOW_RANK
         and priority(other) > priority(value)
         for other in lints.values()
     )
 
 
 def rust_lint_problem(
-    key: str, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
+    key: str, *, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
 ) -> Iterator[Issue]:
-    needed = required(RANKS, level(value))
+    needed = required(RANKS, key=level(value))
     current = RANKS.get(level(setting)) if setting is not None else None
     if needed == ALLOW_RANK and (
-        setting is None or current != needed or overridden(actual, setting)
+        setting is None
+        or current != needed
+        or overridden(actual, value=setting)
     ):
         yield drift(
             "Cargo.toml",
-            key,
-            f"{key} is stricter than the standard's `allow`",
-            "set it to `allow`, at a priority no lower than any stricter entry",
+            key=key,
+            problem=f"{key} is stricter than the standard's `allow`",
+            fix="set it to `allow`, at a priority no lower than any stricter entry",
         )
     elif current is None or current < needed:
         yield drift(
             "Cargo.toml",
-            key,
-            f"{key} is weaker than `{level(value)}`",
-            f"set it to `{level(value)}`",
+            key=key,
+            problem=f"{key} is weaker than `{level(value)}`",
+            fix=f"set it to `{level(value)}`",
         )
 
 
 def rust_lint_drift(
-    standard: CargoLints, project: CargoLints
+    standard: CargoLints, *, project: CargoLints
 ) -> Iterator[Issue]:
     for group, wanted, actual in (
         ("rust", standard.get("rust", {}), project.get("rust", {})),
@@ -99,25 +101,33 @@ def rust_lint_drift(
         key = f"lints.{group}"
         for name, value in wanted.items():
             yield from rust_lint_problem(
-                f"{key}.{name}", value, actual.get(name), actual
+                f"{key}.{name}",
+                value=value,
+                setting=actual.get(name),
+                actual=actual,
             )
         yield from (
             drift(
                 "Cargo.toml",
-                f"{key}.{name}",
-                f"{key}.{name} relaxes a lint",
-                "remove it",
+                key=f"{key}.{name}",
+                problem=f"{key}.{name} relaxes a lint",
+                fix="remove it",
             )
             for name, value in actual.items()
-            if name not in wanted and required(RANKS, level(value)) < DENY_RANK
+            if name not in wanted
+            and required(RANKS, key=level(value)) < DENY_RANK
         )
 
 
 def clippy_drift(
-    standard_source: str | None, project_source: str, records: Records
+    standard_source: str | None, *, project_source: str, records: Records
 ) -> Iterator[Issue]:
-    standard = clippy_config(accepted(records, CLIPPY, standard_source or ""))
-    project = clippy_config(accepted(records, CLIPPY, project_source))
+    standard = clippy_config(
+        accepted(records, schema=CLIPPY, source=standard_source or "")
+    )
+    project = clippy_config(
+        accepted(records, schema=CLIPPY, source=project_source)
+    )
     for key, wanted, actual in (
         (
             "disallowed-types",
@@ -137,9 +147,9 @@ def clippy_drift(
     ):
         yield from missing(
             "clippy.toml",
-            key,
-            FrozenList(entry.path for entry in wanted),
-            FrozenList(entry.path for entry in actual),
+            key=key,
+            standard=FrozenList(entry.path for entry in wanted),
+            project=FrozenList(entry.path for entry in actual),
         )
 
 
@@ -164,7 +174,7 @@ def rust_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
         Wanted(CARGO_MANIFEST, snapshot.project.get("Cargo.toml") or ""),
         Wanted(CLIPPY, snapshot.standards.get(CLIPPY_STANDARD) or ""),
         *((Wanted(CLIPPY, clippy),) if clippy is not None else ()),
-        Wanted(MUTANTS_CONFIG, text(snapshot.project, MUTANTS)),
+        Wanted(MUTANTS_CONFIG, text(snapshot.project, path=MUTANTS)),
         Wanted(NEXTEST_CONFIG, snapshot.project.get(NEXTEST) or ""),
         Wanted(CARGO_CONFIG, snapshot.project.get(CARGO_SETTINGS) or ""),
     ))
@@ -174,41 +184,45 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
     fragment = cargo_lints(
         accepted(
             snapshot.records,
-            CARGO_MANIFEST,
-            snapshot.standards.get(CARGO_FRAGMENT) or "",
+            schema=CARGO_MANIFEST,
+            source=snapshot.standards.get(CARGO_FRAGMENT) or "",
         )
     )
     if lints := cargo_lints(
         accepted(
             snapshot.records,
-            CARGO_MANIFEST,
-            snapshot.project.get("Cargo.toml") or "",
+            schema=CARGO_MANIFEST,
+            source=snapshot.project.get("Cargo.toml") or "",
         )
     ):
-        yield from rust_lint_drift(fragment, lints)
+        yield from rust_lint_drift(fragment, project=lints)
     clippy = project_clippy(snapshot)
     if clippy is not None:
         yield from clippy_drift(
-            snapshot.standards.get(CLIPPY_STANDARD), clippy, snapshot.records
+            snapshot.standards.get(CLIPPY_STANDARD),
+            project_source=clippy,
+            records=snapshot.records,
         )
     yield from present(
         MUTANTS,
-        accepted(
-            snapshot.records, MUTANTS_CONFIG, text(snapshot.project, MUTANTS)
+        data=accepted(
+            snapshot.records,
+            schema=MUTANTS_CONFIG,
+            source=text(snapshot.project, path=MUTANTS),
         ),
-        FrozenList((
+        keys=FrozenList((
             "exclude_globs",
             "exclude_re",
             "examine_globs",
             "examine_re",
         )),
-        "mutants",
+        prefix="mutants",
     )
     if nextest_retries(
         accepted(
             snapshot.records,
-            NEXTEST_CONFIG,
-            snapshot.project.get(NEXTEST) or "",
+            schema=NEXTEST_CONFIG,
+            source=snapshot.project.get(NEXTEST) or "",
         )
     ):
         yield Issue(
@@ -223,26 +237,28 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
     cases = proptest_cases(
         accepted(
             snapshot.records,
-            CARGO_CONFIG,
-            snapshot.project.get(CARGO_SETTINGS) or "",
+            schema=CARGO_CONFIG,
+            source=snapshot.project.get(CARGO_SETTINGS) or "",
         )
     )
     if cases is not None and cases < PROPTEST_CASES:
         yield drift(
             CARGO_SETTINGS,
-            "env.PROPTEST_CASES",
-            f"PROPTEST_CASES is below {PROPTEST_CASES}",
-            f"set it to at least {PROPTEST_CASES}",
+            key="env.PROPTEST_CASES",
+            problem=f"PROPTEST_CASES is below {PROPTEST_CASES}",
+            fix=f"set it to at least {PROPTEST_CASES}",
         )
 
 
 def rust_sources(
-    snapshot: Snapshot, parsed: Mapping[str, Source]
+    snapshot: Snapshot, *, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
     standard = snapshot.standards.get(CLIPPY_STANDARD, "")
-    bans = clippy_config(decoded(snapshot.records, CLIPPY, standard))
+    bans = clippy_config(
+        decoded(snapshot.records, schema=CLIPPY, source=standard)
+    )
     yield from source_issues(parsed)
-    yield from type_issues(parsed, bans.disallowed_types)
+    yield from type_issues(parsed, bans=bans.disallowed_types)
     yield from assertion_issues(parsed)
     yield from test_module_issues(parsed)
 

@@ -17,13 +17,13 @@ from standards_python.gates import python
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     versions = read_pins(STANDARDS).versions
-    declared = python.tools("home", "home")
+    declared = python.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
-    assert python.tools("/s", "/p") == FrozenList((SCC,))
+    assert python.tools("/s", project="/p") == FrozenList((SCC,))
 
 
 def test_the_python_gate_reads_no_typescript_lock_pin(
@@ -31,16 +31,16 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
 ) -> None:
     home = tmp_path / "standards"
     pins = (STANDARDS / "tools.env").read_text(encoding="utf-8")
-    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    write(home, files={"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
     (tmp_path / "project").mkdir()
     shell = gates.shell(
         tmp_path / "project", environment={"UV_PYTHON": "unset"}
     )
     found = checked(
         Part("python", "."),
-        Selection("verify"),
-        replace(shell, home=home),
-        read_pins(home),
+        selection=Selection("verify"),
+        shell=replace(shell, home=home),
+        pins=read_pins(home),
     )
     assert found == 2
     assert "KNIP" not in capsys.readouterr().err

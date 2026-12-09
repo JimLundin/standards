@@ -55,14 +55,15 @@ def subscript(text: str) -> Subscript:
 
 
 def bound(text: str) -> FrozenList[tuple[str, str]]:
-    return FrozenList(assignments(statement(text), MODULES))
+    return FrozenList(assignments(statement(text), bindings=MODULES))
 
 
 def contexts(text: str) -> FrozenList[str]:
     match statement(text):
         case Expr(value=node) | node:
             return FrozenList(
-                unparse(context) for context in type_contexts(node, MODULES)
+                unparse(context)
+                for context in type_contexts(node, bindings=MODULES)
             )
 
 
@@ -81,7 +82,7 @@ def contexts(text: str) -> FrozenList[str]:
 def test_reference(
     text: str, bindings: Mapping[str, str], expected: str
 ) -> None:
-    assert reference(expression(text), bindings) == expected
+    assert reference(expression(text), bindings=bindings) == expected
 
 
 @pytest.mark.parametrize(
@@ -114,11 +115,11 @@ def test_is_type_reference(name: str, *, expected: bool) -> None:
 def test_regex_value(
     text: str, bindings: Mapping[str, str], expected: str
 ) -> None:
-    assert regex_value(expression(text), bindings) == expected
+    assert regex_value(expression(text), bindings=bindings) == expected
 
 
 def test_regex_value_of_nothing() -> None:
-    assert not regex_value(None, MODULES)
+    assert not regex_value(None, bindings=MODULES)
 
 
 @pytest.mark.parametrize(
@@ -135,11 +136,11 @@ def test_regex_value_of_nothing() -> None:
     ],
 )
 def test_regex_annotation(text: str, expected: str) -> None:
-    assert regex_annotation(expression(text), MODULES) == expected
+    assert regex_annotation(expression(text), bindings=MODULES) == expected
 
 
 def test_regex_annotation_of_nothing() -> None:
-    assert not regex_annotation(None, MODULES)
+    assert not regex_annotation(None, bindings=MODULES)
 
 
 @pytest.mark.parametrize(
@@ -154,7 +155,9 @@ def test_regex_annotation_of_nothing() -> None:
     ],
 )
 def test_bound_targets(text: str, expected: Sequence[tuple[str, str]]) -> None:
-    assert FrozenList(bound_targets(expression(text), "value")) == expected
+    assert (
+        FrozenList(bound_targets(expression(text), value="value")) == expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -178,7 +181,7 @@ def test_imported_module(text: str, expected: tuple[str, str]) -> None:
     [("typing.List", "class"), ("re.compile('a')", "pattern"), ("value", "")],
 )
 def test_assigned_value(text: str, expected: str) -> None:
-    assert assigned_value(expression(text), MODULES) == expected
+    assert assigned_value(expression(text), bindings=MODULES) == expected
 
 
 @pytest.mark.parametrize(
@@ -212,41 +215,48 @@ def test_assignments_bind_comprehension_targets() -> None:
     comprehension = expression("[m for m in re.finditer('a', b)]")
     assert isinstance(comprehension, ListComp)
     (generator,) = comprehension.generators
-    assert FrozenList(assignments(generator, MODULES)) == (("m", "match"),)
+    assert FrozenList(assignments(generator, bindings=MODULES)) == (
+        ("m", "match"),
+    )
 
 
 def test_assignments_bind_walrus_targets() -> None:
     walrus = expression("(found := re.match('a', b))")
-    assert FrozenList(assignments(walrus, MODULES)) == (("found", "match"),)
+    assert FrozenList(assignments(walrus, bindings=MODULES)) == (
+        ("found", "match"),
+    )
 
 
 def test_scope_sees_later_imports() -> None:
     tree = parse("Alias = typing.List\nimport typing\n")
-    assert scoped_bindings(tree, {}) == {"Alias": "class", "typing": "typing"}
+    assert scoped_bindings(tree, outer={}) == {
+        "Alias": "class",
+        "typing": "typing",
+    }
 
 
 def test_scope_forgets_conflicting_bindings() -> None:
     tree = parse("import re\nfound = re.compile('a')\nfound = 1\n")
-    assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
+    assert scoped_bindings(tree, outer={}) == {"re": "re", "found": ""}
 
 
 def test_scope_forgets_bindings_that_disagree_with_earlier_ones() -> None:
     tree = parse("import re\nfound = 1\nfound = re.compile('a')\n")
-    assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
+    assert scoped_bindings(tree, outer={}) == {"re": "re", "found": ""}
 
 
 def test_scope_keeps_agreeing_bindings() -> None:
     tree = parse(
         "import re\nfound = re.compile('a')\nfound = re.compile('b')\n"
     )
-    assert scoped_bindings(tree, {}) == {"re": "re", "found": "pattern"}
+    assert scoped_bindings(tree, outer={}) == {"re": "re", "found": "pattern"}
 
 
 def test_scope_binds_type_parameters_and_parameters() -> None:
     function = statement(
         "def f[T](found: re.Match[str], other: T) -> T:\n    return other\n"
     )
-    assert scoped_bindings(function, {"re": "re"}) == {
+    assert scoped_bindings(function, outer={"re": "re"}) == {
         "re": "re",
         "T": "class",
         "found": "match",
@@ -273,7 +283,7 @@ def test_scope_binds_type_parameters_and_parameters() -> None:
 def test_type_argument(
     text: str, bindings: Mapping[str, str], *, expected: bool
 ) -> None:
-    assert type_argument(expression(text), bindings) is expected
+    assert type_argument(expression(text), bindings=bindings) is expected
 
 
 @pytest.mark.parametrize(
@@ -288,7 +298,10 @@ def test_type_argument(
 def test_imported_type_application(
     text: str, bindings: Mapping[str, str], *, expected: bool
 ) -> None:
-    assert imported_type_application(subscript(text), bindings) is expected
+    assert (
+        imported_type_application(subscript(text), bindings=bindings)
+        is expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -318,4 +331,4 @@ def test_subscriptions_keep_outer_annotations_in_typed_scopes() -> None:
     annotations = FrozenList(
         node.annotation for node in walk(tree) if isinstance(node, AnnAssign)
     )
-    assert FrozenList(subscriptions(tree, annotations)) == ()
+    assert FrozenList(subscriptions(tree, annotations=annotations)) == ()

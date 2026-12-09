@@ -17,7 +17,7 @@ def test_any_other_command_is_refused_with_the_usage(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], arguments: Sequence[str]
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        _ = commanded(shell(tmp_path), arguments)
+        _ = commanded(shell(tmp_path), given=arguments)
     assert exit_info.value.code == 2
     captured = capsys.readouterr()
     assert not captured.out

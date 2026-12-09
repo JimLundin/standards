@@ -36,7 +36,7 @@ def decode_pins(text: str) -> Pins:
     if PYTHON not in versions:
         message = "tools.env pins no PYTHON; fix: add a PYTHON=version line"
         raise InvalidInputError(message)
-    return Pins(python=required(versions, PYTHON), versions=versions)
+    return Pins(python=required(versions, key=PYTHON), versions=versions)
 
 
 def standards() -> Path:
@@ -51,14 +51,14 @@ def read_pins(home: Path) -> Pins:
     return decode_pins((home / PINS).read_text(encoding="utf-8"))
 
 
-def probed(shell: Shell, argv: Sequence[str]) -> Finished:
+def probed(shell: Shell, *, argv: Sequence[str]) -> Finished:
     return shell.tools.run(
         Invocation(FrozenList(argv), shell.folder, shell.environment)
     )
 
 
-def installed(shell: Shell, argv: Sequence[str]) -> str | None:
-    found = probed(shell, argv)
+def installed(shell: Shell, *, argv: Sequence[str]) -> str | None:
+    found = probed(shell, argv=argv)
     if found.status != 0:
         return None
     printed = (found.stdout + found.stderr).decode(errors="replace")
@@ -66,7 +66,7 @@ def installed(shell: Shell, argv: Sequence[str]) -> str | None:
 
 
 def unpinned(
-    shell: Shell, tools: Sequence[Tool], pins: Pins, home: Path
+    shell: Shell, *, tools: Sequence[Tool], pins: Pins, home: Path
 ) -> str | None:
     source = str(home / PINS)
     return next(
@@ -76,9 +76,11 @@ def unpinned(
             if (
                 message := mismatch(
                     tool,
-                    pins.versions,
-                    installed(shell, probe(tool, pins.versions)),
-                    source,
+                    pins=pins.versions,
+                    found=installed(
+                        shell, argv=probe(tool, pins=pins.versions)
+                    ),
+                    source=source,
                 )
             )
             is not None
@@ -87,8 +89,10 @@ def unpinned(
     )
 
 
-def interpreter(shell: Shell, pins: Pins) -> str | None:
-    found = probed(shell, ("uv", "python", "find", "--no-project", pins.python))
+def interpreter(shell: Shell, *, pins: Pins) -> str | None:
+    found = probed(
+        shell, argv=("uv", "python", "find", "--no-project", pins.python)
+    )
     path = found.stdout.decode(errors="replace").strip()
     if found.status != 0 or not path:
         return None

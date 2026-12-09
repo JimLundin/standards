@@ -77,8 +77,8 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         made=FrozenList((made,)),
     )
     context = given(work)
-    assert gate.tools("home", "project") == ()
-    assert gate.unready("home", PINS) is None
+    assert gate.tools("home", project="project") == ()
+    assert gate.unready("home", pins=PINS) is None
     assert gate.toolchain(context) == "chain with 2 pins"
     assert gate.generated(context) is None
     assert not FakeGate(FrozenList()).generated(context)
@@ -118,7 +118,7 @@ def test_a_package_of_a_fake_gate_runs_its_language_on_it() -> None:
 
 def test_a_run_starts_on_the_checkout(work: Path) -> None:
     gate = FakeGate(FrozenList())
-    begun = started(work, gate)
+    begun = started(work, gate=gate)
     assert begun.package == packaged(gate)
     assert begun.selection == Selection()
     assert (begun.project, begun.home) == (
@@ -132,11 +132,15 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
     }
     chosen = Selection("verify")
     assert (
-        started(work, gate, chosen, environment={"LANG": "sv"}).selection
+        started(
+            work, gate=gate, selection=chosen, environment={"LANG": "sv"}
+        ).selection
         == chosen
     )
     assert (
-        started(work, gate, environment={"LANG": "sv"}).environment.get("LANG")
+        started(work, gate=gate, environment={"LANG": "sv"}).environment.get(
+            "LANG"
+        )
         == "sv"
     )
 
@@ -163,12 +167,12 @@ def test_the_fake_tools_print_the_command_and_its_first_path(
 
 
 def test_an_absent_program_is_the_only_one_not_installed() -> None:
-    assert not installed(ABSENT, None)
-    assert installed("pass", None)
+    assert not installed(ABSENT, environment={})
+    assert installed("pass", environment={})
 
 
 def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
-    ran = host(work, 7)
+    ran = host(work, ceiling=7)
     assert ran.interpreter == "/pinned/bin"
     assert (ran.clock(), ran.clock()) == (0.0, 1.0)
     assert ran.ceiling == 7
@@ -181,14 +185,14 @@ def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
 
 
 def test_appending_keeps_what_the_file_held(tmp_path: Path) -> None:
-    write(tmp_path / "a/b.txt", "one\n")
+    write(tmp_path / "a/b.txt", text="one\n")
     appended(tmp_path / "a/b.txt", "two\n")
     assert read(tmp_path / "a/b.txt") == "one\ntwo\n"
     assert read(str(tmp_path / "a/b.txt")) == "one\ntwo\n"
 
 
 def test_a_gated_run_tells_each_unit_and_records_the_passes(work: Path) -> None:
-    found = gated(work, (unit("lint"), unit("bad", FAIL)))
+    found = gated(work, gate=(unit("lint"), unit("bad", command=FAIL)))
     assert found.statuses() == (("lint", ".", "passed"), ("bad", ".", "failed"))
     (lint,) = found.of("lint")
     assert lint.log == str(work / "logs/lint.log")
@@ -204,22 +208,28 @@ def test_a_gated_run_takes_a_gate_a_selection_and_the_environment(
     work: Path,
 ) -> None:
     gate = FakeGate(FrozenList((unit("lint"),)), "rust")
-    found = gated(work, gate, Selection(), 3600, environment={"EXTRA": "given"})
+    found = gated(
+        work,
+        gate=gate,
+        selection=Selection(),
+        ceiling=3600,
+        environment={"EXTRA": "given"},
+    )
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.units
     assert recorded(work) == {lint.key: "rust lint ."}
-    again = gated(work, gate, Selection("verify"))
+    again = gated(work, gate=gate, selection=Selection("verify"))
     assert again.statuses() == (("lint", ".", "recorded"),)
 
 
 def test_units_run_their_check_over_the_project() -> None:
     assert unit("lint") == Unit("lint", "project", PASS)
-    assert unit("bad", FAIL).run == FAIL
+    assert unit("bad", command=FAIL).run == FAIL
 
-    def step(_: Context, _selected: Sequence[str]) -> Verdict:
+    def step(_context: Context, **_: Sequence[str]) -> Verdict:
         return Verdict("passed")
 
-    assert batch("test", step, "a", "b") == Unit(
+    assert batch("test", "a", "b", step=step) == Unit(
         "test", "packages", step, packages=FrozenList(("a", "b"))
     )

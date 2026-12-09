@@ -41,7 +41,7 @@ def library_verdicts(
 
 
 def nextest_verdict(
-    findings: Sequence[Finding], stale: Verdict, *, retried: bool
+    findings: Sequence[Finding], *, stale: Verdict, retried: bool
 ) -> Verdict:
     if stale.status != "passed":
         return replace(stale, findings=FrozenList((*findings, *stale.findings)))

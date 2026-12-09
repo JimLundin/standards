@@ -29,7 +29,7 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
         path: manifest,
     })
     files = files_of(FrozenOrderedDict((file, "a1") for file in texts))
-    formatting = workspace_format(files, manifests(texts))
+    formatting = workspace_format(files, manifests=manifests(texts))
     workspace = FrozenOrderedSet((".",))
     assert FrozenOrderedSet(formatting.scopes) <= workspace
     assert FrozenOrderedSet(formatting.owners.values()) <= workspace

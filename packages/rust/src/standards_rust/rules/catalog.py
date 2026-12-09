@@ -17,7 +17,7 @@ PUBLIC_ITEM: Final = regex(
 
 RUST_RULES: Final = catalog(
     "rust",
-    (
+    entries=(
         Rule(API, "A core library's public API takes and returns only data."),
         Rule(FLAKY, "A test passes on its first run."),
         Rule(BOX, "A core library holds no `Box`, `Rc` or `Arc`."),

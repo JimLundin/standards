@@ -62,7 +62,7 @@ def relative(path: str | None) -> bool:
     )
 
 
-def path_problems(where: str, path: str | None) -> Iterator[str]:
+def path_problems(where: str, *, path: str | None) -> Iterator[str]:
     if not relative(path):
         yield (
             f"{where} has no relative folder in `path`; fix: set `path` to the"
@@ -72,7 +72,7 @@ def path_problems(where: str, path: str | None) -> Iterator[str]:
 
 
 def language_problems(
-    where: str, language: str | None, languages: Sequence[str]
+    where: str, *, language: str | None, languages: Sequence[str]
 ) -> Iterator[str]:
     if language in languages:
         return
@@ -85,7 +85,7 @@ def names(value: Sequence[str] | None) -> bool:
     return found is not None and all(NAME.fullmatch(name) for name in found)
 
 
-def list_problems(where: str, fields: PartFields) -> Iterator[str]:
+def list_problems(where: str, *, fields: PartFields) -> Iterator[str]:
     if not names(fields.get("checks", ())):
         yield (
             f"{where} checks {STRINGS} of lowercase letters, digits and -,"
@@ -94,14 +94,16 @@ def list_problems(where: str, fields: PartFields) -> Iterator[str]:
 
 
 def part_problems(
-    where: str, fields: PartFields, languages: Sequence[str]
+    where: str, *, fields: PartFields, languages: Sequence[str]
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, PART_KEYS):
-        yield unknown_problem(where, unknown, PART_KEY_NAMES)
+    if unknown := unknown_keys(fields, known=PART_KEYS):
+        yield unknown_problem(where, unknown=unknown, known=PART_KEY_NAMES)
         return
-    yield from language_problems(where, fields.get("language"), languages)
-    yield from path_problems(where, fields.get("path"))
-    yield from list_problems(where, fields)
+    yield from language_problems(
+        where, language=fields.get("language"), languages=languages
+    )
+    yield from path_problems(where, path=fields.get("path"))
+    yield from list_problems(where, fields=fields)
 
 
 def parse_part(fields: PartFields) -> Part:
@@ -114,6 +116,7 @@ def parse_part(fields: PartFields) -> Part:
 
 def entry_problems(
     index: int,
+    *,
     fields: PartFields,
     earlier: Sequence[str],
     languages: Sequence[str],
@@ -124,13 +127,13 @@ def entry_problems(
         " declare each folder once"
     )
     return FrozenList((
-        *part_problems(where, fields, languages),
+        *part_problems(where, fields=fields, languages=languages),
         *((repeat,) if fields.get("path") in earlier else ()),
     ))
 
 
 def load(
-    document: PartDocument | Malformed | None, languages: Sequence[str]
+    document: PartDocument | Malformed | None, *, languages: Sequence[str]
 ) -> Parts:
     if isinstance(document, Malformed):
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
@@ -141,7 +144,12 @@ def load(
     )
     paths = FrozenList(str(fields.get("path")) for fields in entries)
     checked = FrozenList(
-        (fields, entry_problems(index, fields, paths[:index], languages))
+        (
+            fields,
+            entry_problems(
+                index, fields=fields, earlier=paths[:index], languages=languages
+            ),
+        )
         for index, fields in enumerate(entries)
     )
     return Parts(
@@ -153,20 +161,20 @@ def load(
 
 
 def coverage(
-    loaded: Parts, paths: Sequence[str], exceptions: Exceptions
+    loaded: Parts, *, paths: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     if loaded.problems:
         return summarized(loaded.problems)
     if not loaded.entries:
-        return summarized(FrozenList(), "No parts declared")
+        return summarized(FrozenList(), passing="No parts declared")
     return part_coverage.checked(
         paths,
-        FrozenList(
+        parts=FrozenList(
             Gated(part.language, part.path)
             for part in loaded.entries
             if not part.checks
         ),
-        exceptions,
+        exceptions=exceptions,
     )
 
 
@@ -176,7 +184,7 @@ RERUN: Final = (
 )
 
 
-def failures(mode: Mode, statuses: Mapping[str, int]) -> FrozenList[str]:
+def failures(mode: Mode, *, statuses: Mapping[str, int]) -> FrozenList[str]:
     failed = FrozenList(path for path, status in statuses.items() if status)
     if not failed:
         return FrozenList()

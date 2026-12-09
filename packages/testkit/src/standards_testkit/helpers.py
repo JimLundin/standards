@@ -47,8 +47,8 @@ class Gated:
 
 def gated(
     language: str,
-    project: Path,
     *checks: str,
+    project: Path,
     mode: str = "run",
     environment: Mapping[str, str] | None = None,
 ) -> Gated:
@@ -60,18 +60,18 @@ def gated(
     output = project.parent / f"{project.name}.gate"
     status = logged(
         SUBPROCESSES,
-        Command(
+        command=Command(
             FrozenList((executable, "-m", "checks", mode)),
             FrozenOrderedDict({**os.environ, **(environment or {})}),
             str(project.parent),
         ),
-        str(output),
+        log=str(output),
     )
     text = output.read_text(encoding="utf-8")
     return Gated(
         status,
         FrozenList(
-            decode_json(line, UnitResult)
+            decode_json(line, schema=UnitResult)
             for line in text.splitlines()
             if line.endswith('"record":"unit"}')
         ),
@@ -79,47 +79,48 @@ def gated(
     )
 
 
-def entry(path: str, rule: str, reason: str = "r") -> str:
+def entry(path: str, *, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
 
 
 def load(text: str | None) -> Exceptions:
     return load_exceptions(
-        optional(decoder.decode_toml, text, ExceptionDocument)
+        optional(decoder.decode_toml, text=text, schema=ExceptionDocument)
     )
 
 
 def load_suites(
     text: str | None,
+    *,
     language: str,
     packages: Sequence[str] | None,
     pinned: Sequence[str] = (),
 ) -> Suites:
     return suites.load(
-        optional(decoder.decode_toml, text, SuiteDocument),
-        language,
-        packages,
-        pinned,
+        optional(decoder.decode_toml, text=text, schema=SuiteDocument),
+        language=language,
+        packages=packages,
+        pinned=pinned,
     )
 
 
-def decode_json[T](text: str, schema: type[T]) -> T:
-    return valid(decoder.decode_json(text, schema))
+def decode_json[T](text: str, *, schema: type[T]) -> T:
+    return valid(decoder.decode_json(text, schema=schema))
 
 
-def decode_jsonc[T](text: str, schema: type[T]) -> T:
-    return valid(decoder.decode_jsonc(text, schema))
+def decode_jsonc[T](text: str, *, schema: type[T]) -> T:
+    return valid(decoder.decode_jsonc(text, schema=schema))
 
 
-def decode_toml[T](text: str, schema: type[T]) -> T:
-    return valid(decoder.decode_toml(text, schema))
+def decode_toml[T](text: str, *, schema: type[T]) -> T:
+    return valid(decoder.decode_toml(text, schema=schema))
 
 
 def manifests(
     texts: Mapping[str, str],
 ) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
     return FrozenOrderedDict(
-        (path, decoder.decode_json(text, PackageManifest))
+        (path, decoder.decode_json(text, schema=PackageManifest))
         for path, text in texts.items()
     )
 
@@ -135,4 +136,4 @@ def lines(outcome: Outcome) -> FrozenList[str]:
 def exception_document(
     text: str | None,
 ) -> ExceptionDocument | Malformed | None:
-    return optional(decoder.decode_toml, text, ExceptionDocument)
+    return optional(decoder.decode_toml, text=text, schema=ExceptionDocument)

@@ -17,16 +17,16 @@ ISSUE: Final = "Found 1 issues"
 
 def test_the_root_part_gates_its_language_everywhere() -> None:
     root = Gated("python", ".")
-    assert gates(root, "tools/run.py")
-    assert not gates(root, "crates/web/index.ts")
-    assert not gates(Gated("python", "app"), "tools/run.py")
+    assert gates(root, path="tools/run.py")
+    assert not gates(root, path="crates/web/index.ts")
+    assert not gates(Gated("python", "app"), path="tools/run.py")
 
 
 def test_an_ungated_source_is_a_parts_finding_at_its_path() -> None:
     found = checked(
         ("tools/run.py", "app/a.py", "README.md"),
-        (Gated("python", "app"),),
-        load(None),
+        parts=(Gated("python", "app"),),
+        exceptions=load(None),
     )
     assert found == Outcome(
         FrozenList((f"tools/run.py: {ADVICE}", "Found 1 issues")),
@@ -38,9 +38,13 @@ def test_an_ungated_source_is_a_parts_finding_at_its_path() -> None:
 def test_an_excepted_source_is_no_finding_and_an_unmatched_entry_is_stale() -> (
     None
 ):
-    excepted = load(entry("tools/run.py", "parts") + entry("app/a.py", "parts"))
+    excepted = load(
+        entry("tools/run.py", rule="parts") + entry("app/a.py", rule="parts")
+    )
     found = checked(
-        ("tools/run.py", "app/a.py"), (Gated("python", "app"),), excepted
+        ("tools/run.py", "app/a.py"),
+        parts=(Gated("python", "app"),),
+        exceptions=excepted,
     )
     assert found == Outcome(
         FrozenList((f"exceptions.toml (app/a.py, parts): {STALE}", ISSUE)),

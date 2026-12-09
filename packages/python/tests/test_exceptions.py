@@ -20,9 +20,15 @@ def test_python_rules_validate_against_their_definitions() -> None:
         "STR002:Class.method",
         "STR009",
     )
-    exceptions = load("".join(entry("src/a.py", rule) for rule in rules))
+    exceptions = load("".join(entry("src/a.py", rule=rule) for rule in rules))
     defined = (RuleKey("for-range-len"),)
-    issues = validate(PYTHON_RULES, exceptions, ("src/a.py",), (), defined)
+    issues = validate(
+        PYTHON_RULES,
+        exceptions=exceptions,
+        files=("src/a.py",),
+        attributes=(),
+        defined=defined,
+    )
     assert issues == (
         Issue(
             "exceptions.toml (src/a.py, no-such-rule)",
@@ -36,8 +42,13 @@ def test_python_rules_validate_against_their_definitions() -> None:
 
 
 def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
-    exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
-    issues = validate(PYTHON_RULES, exceptions, ("src/a.py", "src/b.ts"), ())
+    exceptions = load(entry("src/*", rule="unused") + 'names = ["f"]\n')
+    issues = validate(
+        PYTHON_RULES,
+        exceptions=exceptions,
+        files=("src/a.py", "src/b.ts"),
+        attributes=(),
+    )
     assert issues == (
         Issue(
             "exceptions.toml (src/*, unused)",
@@ -52,9 +63,11 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
 
 
 def test_an_entry_without_names_may_cover_several_manifests() -> None:
-    exceptions = load(entry("*/package.json", "unused"))
+    exceptions = load(entry("*/package.json", rule="unused"))
     files = ("a/package.json", "b/package.json")
-    assert not validate(PYTHON_RULES, exceptions, files, ())
+    assert not validate(
+        PYTHON_RULES, exceptions=exceptions, files=files, attributes=()
+    )
 
 
 @pytest.mark.parametrize(
@@ -88,4 +101,4 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, language).kind(rule) == expected
+    assert required(CATALOGS, key=language).kind(rule) == expected

@@ -167,8 +167,8 @@ def located(entry: PublicEntry) -> PublicSpan | None:
 
 def item_of(
     entry: PublicEntry,
-    owner: str = "",
     *,
+    owner: str = "",
     trait_item: bool = False,
     tuple_field: bool = False,
 ) -> PublicItem | None:
@@ -203,7 +203,7 @@ def field_ids(inner: StructInner) -> tuple[FrozenList[Identifier], bool]:
 
 
 def field_members(
-    index: Mapping[str, PublicEntry], name: str, owned: StructInner
+    index: Mapping[str, PublicEntry], *, name: str, owned: StructInner
 ) -> Iterator[Member]:
     found, tuple_field = field_ids(owned)
     for field in found:
@@ -213,11 +213,11 @@ def field_members(
 
 
 def members(
-    index: Mapping[str, PublicEntry], name: str, inner: PublicInner
+    index: Mapping[str, PublicEntry], *, name: str, inner: PublicInner
 ) -> Iterator[Member]:
     for owned in (inner.struct, inner.union):
         if owned is not None:
-            yield from field_members(index, name, owned)
+            yield from field_members(index, name=name, owned=owned)
     variants = inner.enum.variants if inner.enum is not None else ()
     yield from (Member(variant, name) for variant in variants)
     items = inner.trait.items if inner.trait is not None else ()
@@ -225,7 +225,7 @@ def members(
 
 
 def impl_members(
-    index: Mapping[str, PublicEntry], implementation: ImplInner
+    index: Mapping[str, PublicEntry], *, implementation: ImplInner
 ) -> Iterator[Member]:
     owner = rendered(implementation.get("for"))
     for member in implementation.get("items", ()):
@@ -240,9 +240,9 @@ def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
             continue
         inner = entry.inner
         if inner.impl is not None:
-            yield from impl_members(index, inner.impl)
+            yield from impl_members(index, implementation=inner.impl)
         elif entry.visibility == "public":
-            yield from members(index, entry.name or "", inner)
+            yield from members(index, name=entry.name or "", inner=inner)
 
 
 def exported(entry: PublicEntry) -> bool:
@@ -261,7 +261,7 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     inner = (
         item_of(
             entry,
-            member.owner,
+            owner=member.owner,
             trait_item=member.trait_item,
             tuple_field=member.tuple_field,
         )
@@ -280,16 +280,18 @@ class UnreadDocument:
 
 
 def public_wanted(
-    sources: Sequence[str | None], records: Records
+    sources: Sequence[str | None], *, records: Records
 ) -> FrozenList[Wanted]:
     return FrozenList(
         wanted
         for source in sources
-        for wanted in source_wanted(source, records)
+        for wanted in source_wanted(source, records=records)
     )
 
 
-def source_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
+def source_wanted(
+    source: str | None, *, records: Records
+) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
     envelope = Wanted(RUSTDOC_ENVELOPE, source)
@@ -303,11 +305,15 @@ def source_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
 
 
 def read_public(
-    source: str | None, records: Records
+    source: str | None, *, records: Records
 ) -> FrozenList[PublicItem] | UnreadDocument:
     if source is None:
         return UnreadDocument(None)
-    version = accepted(records, RUSTDOC_ENVELOPE, source).format_version
+    version = accepted(
+        records, schema=RUSTDOC_ENVELOPE, source=source
+    ).format_version
     if version not in FORMATS:
         return UnreadDocument(version)
-    return public_items(accepted(records, PUBLIC_DOCUMENT, source).index)
+    return public_items(
+        accepted(records, schema=PUBLIC_DOCUMENT, source=source).index
+    )

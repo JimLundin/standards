@@ -6,8 +6,12 @@ from checks.base.values import Finding as Reported
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
-    exceptions = load(entry("src/**", "STR001") + entry("src/a.py", "STR001"))
-    issues = stale_exceptions(exceptions.entries, (), ("src/b.py",))
+    exceptions = load(
+        entry("src/**", rule="STR001") + entry("src/a.py", rule="STR001")
+    )
+    issues = stale_exceptions(
+        exceptions.entries, found=(), unchecked=("src/b.py",)
+    )
     assert FrozenList(issue.path for issue in issues) == (
         "exceptions.toml (src/a.py, STR001)",
     )
@@ -15,38 +19,42 @@ def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
 
 def test_a_rule_judges_only_the_exceptions_it_owns() -> None:
     exceptions = load(
-        entry("b.py", "api") + entry("a.py", "api") + entry("c.py", "box")
+        entry("b.py", rule="api")
+        + entry("a.py", rule="api")
+        + entry("c.py", rule="box")
     )
     found = (Finding("a.py", "api"),)
-    issues = stale_exceptions(exceptions.entries, found, rule="api")
+    issues = stale_exceptions(exceptions.entries, found=found, rule="api")
     assert FrozenList(issue.entry for issue in issues) == ("b.py, api",)
 
 
 def test_each_overlapping_exception_can_cover_the_same_finding() -> None:
-    exceptions = load(entry("src/**", "STR001") + entry("src/a.py", "STR001:f"))
+    exceptions = load(
+        entry("src/**", rule="STR001") + entry("src/a.py", rule="STR001:f")
+    )
     assert not stale_exceptions(
-        exceptions.entries, (Finding("src/a.py", "STR001:f"),)
+        exceptions.entries, found=(Finding("src/a.py", "STR001:f"),)
     )
 
 
 def test_each_unused_name_needs_its_own_finding() -> None:
-    exceptions = load(entry("a.py", "unused") + 'names = ["one", "two"]\n')
+    exceptions = load(entry("a.py", rule="unused") + 'names = ["one", "two"]\n')
     issues = stale_exceptions(
-        exceptions.entries, (Finding("a.py", "unused", "two"),)
+        exceptions.entries, found=(Finding("a.py", "unused", "two"),)
     )
     assert len(issues) == 1
     assert "`one`" in next(iter(issues)).message
 
 
 def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
-    exceptions = load(entry("src/b.ts", "api"))
-    stale = stale_exceptions(exceptions.entries, ())
+    exceptions = load(entry("src/b.ts", rule="api"))
+    stale = stale_exceptions(exceptions.entries, found=())
     found = (
         Reported("api", "exports too much", "src/a.ts", 12),
         Reported("api", "has no entry", "src/c.ts"),
         Reported("api", "nowhere"),
     )
-    outcome = reported(found, stale)
+    outcome = reported(found, stale=stale)
     assert outcome.lines == (
         "src/a.ts:12: exports too much",
         "src/c.ts: has no entry",

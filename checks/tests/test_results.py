@@ -48,7 +48,7 @@ def compact(record: UnitResult) -> str:
 
 def test_a_unit_result_is_the_json_line_of_the_decision() -> None:
     assert compact(unit("skipped")) == SKIPPED
-    assert compact(decode_json(SKIPPED, UnitResult)) == SKIPPED
+    assert compact(decode_json(SKIPPED, schema=UnitResult)) == SKIPPED
 
 
 def test_a_finding_keeps_its_place_in_the_line() -> None:
@@ -59,7 +59,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
         '"path":"README.md","line":3},{"rule":"mode",'
         '"message":"not executable","path":null,"line":null}]'
     ) in line
-    assert FrozenList(decode_json(line, UnitResult).findings) == (
+    assert FrozenList(decode_json(line, schema=UnitResult).findings) == (
         finding,
         Finding("mode", "not executable"),
     )
@@ -67,19 +67,22 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
 
 def test_a_field_the_record_does_not_declare_is_an_error() -> None:
     with pytest.raises(InvalidInputError):
-        _ = decode_json(SKIPPED.replace("{", '{"extra":1,', 1), UnitResult)
+        _ = decode_json(
+            SKIPPED.replace("{", '{"extra":1,', 1), schema=UnitResult
+        )
 
 
 def test_the_record_field_marks_a_unit_line() -> None:
     with pytest.raises(InvalidInputError):
         _ = decode_json(
-            SKIPPED.replace('"record":"unit"', '"record":"run"'), UnitResult
+            SKIPPED.replace('"record":"unit"', '"record":"run"'),
+            schema=UnitResult,
         )
 
 
 def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
     ran = replace(unit("passed"), log="/logs/lint.log", seconds=1.5)
-    assert compact(decode_json(compact(ran), UnitResult)) == compact(ran)
+    assert compact(decode_json(compact(ran), schema=UnitResult)) == compact(ran)
     with pytest.raises(
         ValueError, match=r"^a unit that ran has both a log and its seconds$"
     ):
@@ -90,7 +93,8 @@ def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
         _ = replace(unit("passed"), seconds=0.0)
     with pytest.raises(InvalidInputError):
         _ = decode_json(
-            SKIPPED.replace('"seconds":null', '"seconds":1.5'), UnitResult
+            SKIPPED.replace('"seconds":null', '"seconds":1.5'),
+            schema=UnitResult,
         )
 
 
@@ -103,7 +107,8 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
         _ = replace(unit("skipped"), reason=None)
     with pytest.raises(InvalidInputError):
         _ = decode_json(
-            SKIPPED.replace('"cargo-machete not installed"', "null"), UnitResult
+            SKIPPED.replace('"cargo-machete not installed"', "null"),
+            schema=UnitResult,
         )
 
 
@@ -111,10 +116,10 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
     written: list[str] = []
 
-    emit(written.append, RunResult("passed", (), "/logs/run"))
-    emit(written.append, unit("skipped"))
+    emit(written.append, record=RunResult("passed", (), "/logs/run"))
+    emit(written.append, record=unit("skipped"))
     assert written == [line, f"{SKIPPED}\n"]
-    assert decode_json(line, RunResult).record == "run"
+    assert decode_json(line, schema=RunResult).record == "run"
 
 
 @pytest.mark.parametrize(
@@ -131,5 +136,5 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
 def test_the_run_fails_on_a_failed_or_unproven_unit_and_errs_on_an_error(
     statuses: Sequence[Status], errors: Sequence[str], status: str, code: int
 ) -> None:
-    assert run_status(statuses, errors) == status
-    assert exit_code(run_status(statuses, errors)) == code
+    assert run_status(statuses, errors=errors) == status
+    assert exit_code(run_status(statuses, errors=errors)) == code

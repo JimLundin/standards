@@ -34,7 +34,7 @@ def test_the_files_of_a_snapshot_carry_mode_and_blob() -> None:
 
 
 def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
-    plain = labelled({"app.py": "a1"}, (LINT,), Given(suites=""))
+    plain = labelled({"app.py": "a1"}, declared=(LINT,), given=Given(suites=""))
     assert FrozenList(plain) == ("lint .",)
     differing = (
         Given("python", suites=""),
@@ -44,21 +44,32 @@ def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
         Given(pins="NODE=1\n", suites=""),
     )
     for given in differing:
-        assert labelled({"app.py": "a1"}, (LINT,), given) != plain
-    assert labelled({"app.py": "a2"}, (LINT,), Given(suites="")) != plain
+        assert (
+            labelled({"app.py": "a1"}, declared=(LINT,), given=given) != plain
+        )
+    assert (
+        labelled({"app.py": "a2"}, declared=(LINT,), given=Given(suites=""))
+        != plain
+    )
 
 
 def test_exceptions_reach_the_keys_of_the_units_they_cover() -> None:
     unused = Unit("unused", "project", TRUE, side="sources")
     files = {"app.py": "a1", "tests/test_a.py": "a2"}
     mixed = '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
-    assert labelled(files, (unused,), Given("python", suites="")) != labelled(
-        files, (unused,), Given("python", exceptions=mixed, suites="")
+    assert labelled(
+        files, declared=(unused,), given=Given("python", suites="")
+    ) != labelled(
+        files,
+        declared=(unused,),
+        given=Given("python", exceptions=mixed, suites=""),
     )
 
 
 def test_labelled_suites_join_the_units() -> None:
-    found = labelled({"tools/scrub.py": "a1"}, (LINT,), Given(pins="NODE=1\n"))
+    found = labelled(
+        {"tools/scrub.py": "a1"}, declared=(LINT,), given=Given(pins="NODE=1\n")
+    )
     assert "lint ." in found
     assert "suite scrub" in found
 
@@ -69,9 +80,9 @@ def test_labelling_fails_on_key_errors() -> None:
 
     broken = Unit("lint", "project", TRUE, inputs=untaken)
     with pytest.raises(AssertionError):
-        _ = labelled({}, (broken,), Given(suites=""))
+        _ = labelled({}, declared=(broken,), given=Given(suites=""))
 
 
 def test_changed_keys_are_the_units_whose_key_moved() -> None:
     before = {"a": "1", "b": "2", "c": "3"}
-    assert changed_keys(before, {"a": "1", "b": "9"}) == ("b", "c")
+    assert changed_keys(before, after={"a": "1", "b": "9"}) == ("b", "c")

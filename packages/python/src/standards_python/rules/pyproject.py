@@ -109,4 +109,4 @@ def load_pyproject(
 ) -> Pyproject:
     if document is None:
         return Pyproject()
-    return valid(document, path)
+    return valid(document, origin=path)

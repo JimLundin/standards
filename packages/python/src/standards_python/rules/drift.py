@@ -54,55 +54,58 @@ WEAK: Final = FrozenOrderedSet((
 ))
 
 
-def ruff_drift(standard: Ruff, project: Ruff) -> Iterator[Issue]:
+def ruff_drift(standard: Ruff, *, project: Ruff) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.ruff.lint"
     standard_lint = standard.get("lint", {})
     project_lint = project.get("lint", {})
     yield from missing(
         path,
-        f"{key}.select",
-        standard_lint.get("select", []),
-        project_lint.get("select", []),
+        key=f"{key}.select",
+        standard=standard_lint.get("select", []),
+        project=project_lint.get("select", []),
     )
     yield from extra(
         path,
-        f"{key}.ignore",
-        project_lint.get("ignore", []),
-        standard_lint.get("ignore", []),
+        key=f"{key}.ignore",
+        project=project_lint.get("ignore", []),
+        standard=standard_lint.get("ignore", []),
     )
     standard_files = standard_lint.get("per-file-ignores", {})
     for glob, rules in project_lint.get("per-file-ignores", {}).items():
         yield from extra(
             path,
-            f"{key}.per-file-ignores.{glob}",
-            rules,
-            standard_files.get(glob, []),
+            key=f"{key}.per-file-ignores.{glob}",
+            project=rules,
+            standard=standard_files.get(glob, []),
         )
     banned = "flake8-tidy-imports"
     standard_tidy = standard_lint.get(banned, {})
     project_tidy = project_lint.get(banned, {})
     yield from missing(
         path,
-        f"{key}.{banned}.banned-api",
-        FrozenList(standard_tidy.get("banned-api", {})),
-        FrozenList(project_tidy.get("banned-api", {})),
+        key=f"{key}.{banned}.banned-api",
+        standard=FrozenList(standard_tidy.get("banned-api", {})),
+        project=FrozenList(project_tidy.get("banned-api", {})),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
-    yield from present(path, project_lint, hidden, key)
+    yield from present(path, data=project_lint, keys=hidden, prefix=key)
     yield from present(
-        path, project, FrozenList(("exclude", "extend-exclude")), "tool.ruff"
+        path,
+        data=project,
+        keys=FrozenList(("exclude", "extend-exclude")),
+        prefix="tool.ruff",
     )
     if standard.get("preview") is True and project.get("preview") is not True:
         yield drift(
             path,
-            "tool.ruff.preview",
-            "tool.ruff.preview is off",
-            "set it to true",
+            key="tool.ruff.preview",
+            problem="tool.ruff.preview is off",
+            fix="set it to true",
         )
 
 
 def basedpyright_drift(
-    standard: Basedpyright, project: Basedpyright
+    standard: Basedpyright, *, project: Basedpyright
 ) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.basedpyright"
     mode = "typeCheckingMode"
@@ -110,22 +113,24 @@ def basedpyright_drift(
         wanted = standard.get(mode)
         yield drift(
             path,
-            f"{key}.{mode}",
-            f"{key}.{mode} is not `{wanted}`",
-            f"set it to `{wanted}`",
+            key=f"{key}.{mode}",
+            problem=f"{key}.{mode} is not `{wanted}`",
+            fix=f"set it to `{wanted}`",
         )
     yield from (
         drift(
             path,
-            f"{key}.{name}",
-            f"{key}.{name} weakens a check",
-            f"remove {key}.{name}",
+            key=f"{key}.{name}",
+            problem=f"{key}.{name} weakens a check",
+            fix=f"remove {key}.{name}",
         )
         for name, value in project.items()
         if name not in standard
         and (value is False or (isinstance(value, str) and value in WEAK))
     )
-    yield from present(path, project, FrozenList(("exclude", "ignore")), key)
+    yield from present(
+        path, data=project, keys=FrozenList(("exclude", "ignore")), prefix=key
+    )
 
 
 def max_examples(argument: keyword_argument) -> int | None:
@@ -185,13 +190,13 @@ def binds_all(text: str) -> bool:
     )
 
 
-def hides(alias: import_alias, read: Container[str], *, package: bool) -> bool:
+def hides(alias: import_alias, *, read: Container[str], package: bool) -> bool:
     return alias.asname == alias.name or (
         package and alias.asname is not None and alias.asname not in read
     )
 
 
-def hiding_aliases(file: str, text: str) -> Iterator[import_alias]:
+def hiding_aliases(file: str, *, text: str) -> Iterator[import_alias]:
     module = parsed(text)
     read = FrozenOrderedSet(
         node.id
@@ -205,7 +210,7 @@ def hiding_aliases(file: str, text: str) -> Iterator[import_alias]:
         for node in walk(module)
         if isinstance(node, (Import, ImportFrom))
         for alias in node.names
-        if hides(alias, read, package=package)
+        if hides(alias, read=read, package=package)
     )
 
 
@@ -218,20 +223,20 @@ RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
 def unused_drift(
-    snapshot: Snapshot, vulture: Mapping[str, TomlValue] | None
+    snapshot: Snapshot, *, vulture: Mapping[str, TomlValue] | None
 ) -> Iterator[Issue]:
     path = "pyproject.toml"
     if vulture is not None:
         yield refusal(
             path,
-            "tool.vulture would take code out of unused, and vulture never reads it",
-            "remove tool.vulture, or name the items it kept in an `unused` exception",
+            problem="tool.vulture would take code out of unused, and vulture never reads it",
+            fix="remove tool.vulture, or name the items it kept in an `unused` exception",
         )
     yield from (
         refusal(
             file,
-            "__all__ would keep its names out of unused",
-            "remove __all__, or name a library's public items in an `unused` exception",
+            problem="__all__ would keep its names out of unused",
+            fix="remove __all__, or name a library's public items in an `unused` exception",
         )
         for file, text in snapshot.project.items()
         if file.endswith((".py", ".pyw")) and binds_all(text)
@@ -239,12 +244,12 @@ def unused_drift(
     yield from (
         refusal(
             file,
-            f"`{alias.name} as {alias.asname}` would keep {alias.name} out of unused",
-            "import it without `as`, or name a library's public items in an `unused` exception",
+            problem=f"`{alias.name} as {alias.asname}` would keep {alias.name} out of unused",
+            fix="import it without `as`, or name a library's public items in an `unused` exception",
         )
         for file, text in snapshot.project.items()
         if file.endswith((".py", ".pyw"))
-        for alias in hiding_aliases(file, text)
+        for alias in hiding_aliases(file, text=text)
     )
 
 
@@ -252,30 +257,34 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     path = "pyproject.toml"
     standard_path = PYTHON_STANDARD
     standard = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.standards.get(standard_path)),
+        recorded(
+            snapshot,
+            schema=PYPROJECT,
+            source=snapshot.standards.get(standard_path),
+        ),
         path=standard_path,
     ).tool
     project = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.project.get(path))
+        recorded(snapshot, schema=PYPROJECT, source=snapshot.project.get(path))
     ).tool
     if project.ruff:
-        yield from ruff_drift(standard.ruff, project.ruff)
+        yield from ruff_drift(standard.ruff, project=project.ruff)
     if project.basedpyright:
         yield from basedpyright_drift(
-            standard.basedpyright or {}, project.basedpyright
+            standard.basedpyright or {}, project=project.basedpyright
         )
-    yield from unused_drift(snapshot, project.vulture)
+    yield from unused_drift(snapshot, vulture=project.vulture)
     yield from missing(
         path,
-        "tool.pytest.addopts",
-        standard.pytest.addopts,
-        project.pytest.addopts,
+        key="tool.pytest.addopts",
+        standard=standard.pytest.addopts,
+        project=project.pytest.addopts,
     )
     mutmut = project.mutmut
     yield from hidden_settings(
         path,
-        "tool.mutmut",
-        (
+        prefix="tool.mutmut",
+        settings=(
             ("do_not_mutate", mutmut.do_not_mutate),
             ("only_mutate", mutmut.only_mutate),
             ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
@@ -283,16 +292,16 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     )
     yield from missing(
         path,
-        "tool.mutmut.pytest_add_cli_args",
-        standard.mutmut.pytest_add_cli_args,
-        mutmut.pytest_add_cli_args,
+        key="tool.mutmut.pytest_add_cli_args",
+        standard=standard.mutmut.pytest_add_cli_args,
+        project=mutmut.pytest_add_cli_args,
     )
     if layered(standard.importlinter) and not layered(project.importlinter):
         yield drift(
             path,
-            "tool.importlinter.layers",
-            "tool.importlinter lacks an exhaustive layers contract",
-            "add a `layers` contract with `exhaustive = true`",
+            key="tool.importlinter.layers",
+            problem="tool.importlinter lacks an exhaustive layers contract",
+            fix="add a `layers` contract with `exhaustive = true`",
         )
     conftests = FrozenList(
         file for file in snapshot.files if file.endswith("conftest.py")
@@ -306,10 +315,10 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
     )
     yield from intensity(
         next(iter(conftests), "tests/conftest.py"),
-        "hypothesis",
-        "max_examples",
-        hypothesis_profiles(snapshot.standards.get(CONFTEST_STANDARD)),
-        profiles,
+        key="hypothesis",
+        setting="max_examples",
+        standard=hypothesis_profiles(snapshot.standards.get(CONFTEST_STANDARD)),
+        project=profiles,
     )
 
 

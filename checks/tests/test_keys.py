@@ -63,24 +63,33 @@ def python_keys(
     listed = files(PYTHON_FILES)
     return FrozenOrderedDict({
         "format .": derived(
-            "python", "format", units.fingerprint(listed), "0.17.6"
+            "python",
+            check="format",
+            inputs=units.fingerprint(listed),
+            tool="0.17.6",
         ),
-        "lint .": derived("python", "lint", units.fingerprint(listed)),
+        "lint .": derived(
+            "python", check="lint", inputs=units.fingerprint(listed)
+        ),
         "unused .": derived(
             "python",
-            "unused",
-            units.project_inputs(listed, None if paired else "sources", shared),
+            check="unused",
+            inputs=units.project_inputs(
+                listed, side=None if paired else "sources", shared=shared
+            ),
         ),
         "unused-tests .": derived(
             "python",
-            "unused-tests",
-            units.project_inputs(listed, "tests", shared),
+            check="unused-tests",
+            inputs=units.project_inputs(listed, side="tests", shared=shared),
         ),
         "workflows .": derived(
             "python",
-            "workflows",
-            units.read_by_globs(listed, (".github/**", "exceptions.toml")),
-            "1.7.12,0.11.0",
+            check="workflows",
+            inputs=units.read_by_globs(
+                listed, globs=(".github/**", "exceptions.toml")
+            ),
+            tool="1.7.12,0.11.0",
         ),
     })
 
@@ -102,7 +111,12 @@ PYTHON_UNITS: Final = (
 
 def test_project_units_key_their_tools_side_and_paths() -> None:
     found = labelled(
-        keys(facts(), context(PYTHON_FILES), PYTHON_UNITS, NO_SUITES)
+        keys(
+            facts(),
+            context=context(PYTHON_FILES),
+            declared=PYTHON_UNITS,
+            suites=NO_SUITES,
+        )
     )
     assert found == python_keys()
     assert len(FrozenList(found.values())) == len(PYTHON_UNITS)
@@ -111,7 +125,10 @@ def test_project_units_key_their_tools_side_and_paths() -> None:
 
 def test_the_keys_read_the_project_files_without_their_folder() -> None:
     inside = keys(
-        facts(), context(PYTHON_FILES, "part/"), PYTHON_UNITS, NO_SUITES
+        facts(),
+        context=context(PYTHON_FILES, prefix="part/"),
+        declared=PYTHON_UNITS,
+        suites=NO_SUITES,
     )
     assert labelled(inside) == python_keys()
 
@@ -123,29 +140,42 @@ def test_exceptions_pair_the_unused_sides_and_share_named_files() -> None:
     ):
         found = keys(
             facts(exceptions=exceptions),
-            context(PYTHON_FILES),
-            PYTHON_UNITS,
-            NO_SUITES,
+            context=context(PYTHON_FILES),
+            declared=PYTHON_UNITS,
+            suites=NO_SUITES,
         )
         assert labelled(found) == expected
-    plain = keys(facts(), context(PYTHON_FILES), PYTHON_UNITS, NO_SUITES)
+    plain = keys(
+        facts(),
+        context=context(PYTHON_FILES),
+        declared=PYTHON_UNITS,
+        suites=NO_SUITES,
+    )
     mixed = keys(
-        facts(exceptions=MIXED), context(PYTHON_FILES), PYTHON_UNITS, NO_SUITES
+        facts(exceptions=MIXED),
+        context=context(PYTHON_FILES),
+        declared=PYTHON_UNITS,
+        suites=NO_SUITES,
     )
     assert plain.keys.get(("unused", ".")) != mixed.keys.get(("unused", "."))
 
 
 def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
-    loaded = load(READING_SUITES, "python", None)
+    loaded = load(READING_SUITES, language="python", packages=None)
 
     def suite_keys(outside_blob: str) -> FrozenOrderedDict[str, str]:
         found = keys(
-            facts(), context(PYTHON_FILES, "app/", outside_blob), (), loaded
+            facts(),
+            context=context(
+                PYTHON_FILES, prefix="app/", outside_blob=outside_blob
+            ),
+            declared=(),
+            suites=loaded,
         )
         return labelled(found)
 
     before, after = suite_keys("f"), suite_keys("e")
-    assert changed_keys(before, after) == ("suite cases",)
+    assert changed_keys(before, after=after) == ("suite cases",)
 
 
 def base(given: Context) -> str | None:
@@ -170,15 +200,27 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     )
     fed = Unit("format", "project", TRUE, inputs=owned)
     found = labelled(
-        keys(facts(), context(PYTHON_FILES), (versioned, fed), NO_SUITES)
+        keys(
+            facts(),
+            context=context(PYTHON_FILES),
+            declared=(versioned, fed),
+            suites=NO_SUITES,
+        )
     )
     assert found.get("duplication .") == derived(
         "python",
-        "duplication",
-        units.fingerprint(files(PYTHON_FILES)),
-        "jscpd 4 /standards",
+        check="duplication",
+        inputs=units.fingerprint(files(PYTHON_FILES)),
+        tool="jscpd 4 /standards",
     )
-    other = labelled(keys(facts(), context({}), (versioned, fed), NO_SUITES))
+    other = labelled(
+        keys(
+            facts(),
+            context=context({}),
+            declared=(versioned, fed),
+            suites=NO_SUITES,
+        )
+    )
     assert found.get("format .") == other.get("format .")
     assert found.get("duplication .") != other.get("duplication .")
 
@@ -189,7 +231,10 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
         Unit("format", "project", TRUE, inputs=untaken),
     ):
         found = keys(
-            facts(), context(PYTHON_FILES), (unit("lint"), broken), NO_SUITES
+            facts(),
+            context=context(PYTHON_FILES),
+            declared=(unit("lint"), broken),
+            suites=NO_SUITES,
         )
         assert not found.keys
         (error,) = found.errors
@@ -203,11 +248,19 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
 def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     declared = Unit("types", "project", Verdict("skipped", "none"))
     found = keys(
-        facts(), context(PYTHON_FILES), (declared, unit("lint")), NO_SUITES
+        facts(),
+        context=context(PYTHON_FILES),
+        declared=(declared, unit("lint")),
+        suites=NO_SUITES,
     )
     assert FrozenList(labelled(found)) == ("lint .",)
     outside = Context("/work", "/standards", VERSIONS, None, "/logs")
-    assert keys(facts(), outside, (unit("lint"),), NO_SUITES) == Keys()
+    assert (
+        keys(
+            facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
+        )
+        == Keys()
+    )
 
 
 LANGUAGE_NAMES: Final = regex(
@@ -246,10 +299,15 @@ def test_module_units_key_each_module_with_their_tools() -> None:
         packages=FrozenList(("pkg/core.py",)),
     )
     found = labelled(
-        keys(facts(), context(PYTHON_FILES), (mutation,), NO_SUITES)
+        keys(
+            facts(),
+            context=context(PYTHON_FILES),
+            declared=(mutation,),
+            suites=NO_SUITES,
+        )
     )
     inputs = units.module_inputs(
-        files(PYTHON_FILES), ("pkg/core.py",), FrozenOrderedDict()
+        files(PYTHON_FILES), names=("pkg/core.py",), reached=FrozenOrderedDict()
     )
     assert found == {
         "mutation pkg/core.py": units.key(
@@ -259,9 +317,9 @@ def test_module_units_key_each_module_with_their_tools() -> None:
                 "uv 0.13.8",
                 FrozenOrderedDict({"mutation": "0.17.6"}),
             ),
-            "mutation",
-            "pkg/core.py",
-            inputs.get("pkg/core.py", ""),
+            check="mutation",
+            scope="pkg/core.py",
+            inputs=inputs.get("pkg/core.py", ""),
         )
     }
 
@@ -287,14 +345,20 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
     found = labelled(
         keys(
             facts(generated="generated"),
-            context(PYTHON_FILES),
-            (sourced("candidate inputs"), unit("lint")),
-            NO_SUITES,
+            context=context(PYTHON_FILES),
+            declared=(sourced("candidate inputs"), unit("lint")),
+            suites=NO_SUITES,
         )
     )
     whole = units.fingerprint(files(PYTHON_FILES))
     assert found == {
-        "api .": derived("python", "api", whole, "26.13.1", "generated"),
+        "api .": derived(
+            "python",
+            check="api",
+            inputs=whole,
+            tool="26.13.1",
+            generated="generated",
+        ),
         "api @sources": units.key(
             units.Context(
                 "python",
@@ -303,18 +367,25 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
                 FrozenOrderedDict({"api": "26.13.1"}),
                 "generated",
             ),
-            "api",
-            units.SOURCE_CANDIDATE,
-            units.digest(("linux sensitive", "candidate inputs /work")),
+            check="api",
+            scope=units.SOURCE_CANDIDATE,
+            inputs=units.digest(("linux sensitive", "candidate inputs /work")),
         ),
-        "lint .": derived("python", "lint", whole, "", "generated"),
+        "lint .": derived(
+            "python", check="lint", inputs=whole, tool="", generated="generated"
+        ),
     }
 
 
 def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
     None
 ):
-    found = keys(facts(), context(PYTHON_FILES), (sourced(None),), NO_SUITES)
+    found = keys(
+        facts(),
+        context=context(PYTHON_FILES),
+        declared=(sourced(None),),
+        suites=NO_SUITES,
+    )
     assert FrozenList(labelled(found)) == ("api .",)
 
 
@@ -334,13 +405,25 @@ packages = ["client"]
 
 
 def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
-    loaded = load(PACKAGE_SUITES, "rust", FrozenList(PACKAGES), ("NODE",))
+    loaded = load(
+        PACKAGE_SUITES,
+        language="rust",
+        packages=FrozenList(PACKAGES),
+        pinned=("NODE",),
+    )
     declared = (
         Unit("lint", "packages", TRUE, tools=FrozenList(("NODE",))),
         Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
     )
     given = replace(facts("rust"), packages=PACKAGES)
-    found = labelled(keys(given, context(PYTHON_FILES), declared, loaded))
+    found = labelled(
+        keys(
+            given,
+            context=context(PYTHON_FILES),
+            declared=declared,
+            suites=loaded,
+        )
+    )
     plain = units.Context("rust", "tree", "uv 0.13.8")
     linted = units.Context(
         "rust", "tree", "uv 0.13.8", FrozenOrderedDict({"lint": "26.13.1"})
@@ -349,17 +432,26 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     (wasm,) = loaded.entries
     assert found == {
         **{
-            f"lint {name}": units.key(linted, "lint", name, inputs)
+            f"lint {name}": units.key(
+                linted, check="lint", scope=name, inputs=inputs
+            )
             for name, inputs in PACKAGES.items()
         },
-        "core proto": units.key(plain, "core", "proto", "proto inputs"),
+        "core proto": units.key(
+            plain, check="core", scope="proto", inputs="proto inputs"
+        ),
         "suite wasm": units.key(
             plain,
-            "suite tools/wasm.sh",
-            "wasm",
-            units.digest((
-                units.suite_inputs(wasm, listed, PACKAGES, ("NODE=26.13.1",)),
-                units.read_by_globs(listed, ()),
+            check="suite tools/wasm.sh",
+            scope="wasm",
+            inputs=units.digest((
+                units.suite_inputs(
+                    wasm,
+                    files=listed,
+                    packages=PACKAGES,
+                    tools=("NODE=26.13.1",),
+                ),
+                units.read_by_globs(listed, globs=()),
             )),
         ),
     }
@@ -371,7 +463,7 @@ RULE: Final = "packages/python/src/standards_python/rules/rule.py"
 RUNNER: Final = "checks/src/checks/runtime/runner.py"
 TEST: Final = "tests/test_core.py"
 IMPORTS_SHARED: Final = "from checks.base import shared\n"
-OWN_SUITE: Final = load(READING_SUITES, "python", None)
+OWN_SUITE: Final = load(READING_SUITES, language="python", packages=None)
 
 
 def ruled(_: Context) -> str | None:
@@ -392,17 +484,17 @@ def coded(
             (module, blobs.get(module.path, blob))
             for module, blob in standards.items()
         ),
-        FrozenList((Module(TEST, source(TEST), test),)),
-        FrozenOrderedSet((TEST,)),
-        ("checks.runtime.runner",),
+        project=FrozenList((Module(TEST, source(TEST), test),)),
+        tests=FrozenOrderedSet((TEST,)),
+        always=("checks.runtime.runner",),
     )
     rule = Unit("rule", "project", TRUE, inputs=ruled)
     tool = Unit("tool", "project", TRUE)
     found = keys(
         replace(facts(), code=code, gate=FrozenList((ruled.__module__,))),
-        context(PYTHON_FILES),
-        (rule, tool),
-        OWN_SUITE,
+        context=context(PYTHON_FILES),
+        declared=(rule, tool),
+        suites=OWN_SUITE,
     )
     return labelled(found)
 
@@ -411,19 +503,22 @@ def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
     before = coded({})
     everything = ("rule .", "tool .", "suite cases", "suite own")
     assert coded({APART: "edited"}) == before
-    assert changed_keys(before, coded({SHARED: "edited"})) == everything
-    assert changed_keys(before, coded({RULE: "edited"})) == ("rule .", "tool .")
-    assert changed_keys(before, coded({RUNNER: "edited"})) == everything
+    assert changed_keys(before, after=coded({SHARED: "edited"})) == everything
+    assert changed_keys(before, after=coded({RULE: "edited"})) == (
+        "rule .",
+        "tool .",
+    )
+    assert changed_keys(before, after=coded({RUNNER: "edited"})) == everything
 
 
 def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     launching = "import subprocess\n"
     assert changed_keys(
-        coded({}, launching), coded({APART: "edited"}, launching)
+        coded({}, launching), after=coded({APART: "edited"}, launching)
     ) == ("rule .", "tool .", "suite cases", "suite own")
 
 
-def stepped(_: Context, _names: Sequence[str]) -> Verdict:
+def stepped(_context: Context, **_: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 
@@ -513,9 +608,9 @@ def mutation_keys(
             (module, standard.get(module.path, blob))
             for module, blob in standards.items()
         ),
-        FrozenList((Module(TEST, source(TEST), IMPORTS_SHARED),)),
-        FrozenOrderedSet((TEST,)),
-        ("checks.runtime.runner",),
+        project=FrozenList((Module(TEST, source(TEST), IMPORTS_SHARED),)),
+        tests=FrozenOrderedSet((TEST,)),
+        always=("checks.runtime.runner",),
     )
     mutation = Unit(
         "mutation",
@@ -527,25 +622,25 @@ def mutation_keys(
     return labelled(
         keys(
             replace(facts(), code=code),
-            context({**CLI_FILES, **edited}),
-            (mutation, Unit("tool", "project", TRUE)),
-            NO_SUITES,
+            context=context({**CLI_FILES, **edited}),
+            declared=(mutation, Unit("tool", "project", TRUE)),
+            suites=NO_SUITES,
         )
     )
 
 
 def test_a_module_s_key_changes_with_its_imports_and_its_tests_only() -> None:
     before = mutation_keys({}, {})
-    assert changed_keys(before, mutation_keys({CLI: "c2"}, {})) == (
+    assert changed_keys(before, after=mutation_keys({CLI: "c2"}, {})) == (
         f"mutation {MAIN}",
         f"mutation {CLI}",
         "tool .",
     )
     assert changed_keys(
-        before, mutation_keys({"tests/test_cli.py": "t3"}, {})
+        before, after=mutation_keys({"tests/test_cli.py": "t3"}, {})
     ) == (f"mutation {CLI}", f"mutation {CORE}", "tool .")
     assert changed_keys(
-        before, mutation_keys({"pyproject.toml": "p2"}, {})
+        before, after=mutation_keys({"pyproject.toml": "p2"}, {})
     ) == (FrozenList(before))
 
 
@@ -554,17 +649,17 @@ def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
 ):
     before = mutation_keys({}, {})
     edited = mutation_keys({}, {SHARED: "edited"})
-    assert changed_keys(before, edited) == ("tool .",)
-    assert changed_keys(before, mutation_keys({}, {RUNNER: "edited"})) == (
-        FrozenList(before)
-    )
+    assert changed_keys(before, after=edited) == ("tool .",)
+    assert changed_keys(
+        before, after=mutation_keys({}, {RUNNER: "edited"})
+    ) == (FrozenList(before))
 
 
 def test_warming_a_folder_scans_each_python_file_for_the_forked_parts(
     tmp_path: Path,
 ) -> None:
     root = repository(tmp_path)
-    write(root, {"a.py": "a = 1\n", "b.py": "b = 1\n", "c.md": "c = 1\n"})
+    write(root, files={"a.py": "a = 1\n", "b.py": "b = 1\n", "c.md": "c = 1\n"})
     scanned.cache_clear()
     keying.warmed(str(root))
     assert scanned.cache_info().currsize == 2

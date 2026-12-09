@@ -168,7 +168,7 @@ BASELINE: Final = example_files(EXAMPLE) | FrozenOrderedDict(
 
 
 def laid(case: Case) -> FrozenOrderedDict[str, str]:
-    return overlaid(BASELINE, case.files, case.removed)
+    return overlaid(BASELINE, files=case.files, removed=case.removed)
 
 
 def case(
@@ -183,7 +183,7 @@ def case(
         unit,
         FrozenOrderedDict(files),
         FrozenList(findings),
-        recorded(RECORDED, record),
+        recorded(RECORDED, name=record),
         record,
     )
 

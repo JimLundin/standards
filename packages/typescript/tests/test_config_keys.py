@@ -26,16 +26,17 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     tmp_path: Path,
 ) -> None:
     root = repository(tmp_path)
-    write(root, {"package.json": "{}\n", "src/app.ts": ""})
+    write(root, files={"package.json": "{}\n", "src/app.ts": ""})
     tracked(root)
     given = context_of(root)
-    merged = config_keys(LANGUAGE, given, home("throw", "alpha", "beta"))
+    merged = config_keys(
+        LANGUAGE, given=given, standards=home("throw", "alpha", "beta")
+    )
     for branch in (
         home("throw"),
         home("throw", "alpha"),
         home("throw", "beta"),
     ):
-        assert changed_keys(config_keys(LANGUAGE, given, branch), merged) == (
-            "exceptions .",
-            "rules .",
-        )
+        assert changed_keys(
+            config_keys(LANGUAGE, given=given, standards=branch), after=merged
+        ) == ("exceptions .", "rules .")

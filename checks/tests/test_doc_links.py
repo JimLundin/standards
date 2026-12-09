@@ -26,12 +26,16 @@ GUIDE: Final = "# What's new?\n"
 
 
 def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
-    return run(scope_of(required(texts, "index"), prefix), texts)
+    return run(
+        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
+    )
 
 
 def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
-    scope = scope_of(required(texts, "index"), prefix)
-    return FrozenList(dict.fromkeys((*scope.sources, *targets(scope, texts))))
+    scope = scope_of(required(texts, key="index"), prefix=prefix)
+    return FrozenList(
+        dict.fromkeys((*scope.sources, *targets(scope, sources=texts)))
+    )
 
 
 def test_missing_relative_file_and_heading_fail() -> None:

@@ -48,7 +48,7 @@ class Library:
         )
 
 
-def relative(path: str, root: str) -> str:
+def relative(path: str, *, root: str) -> str:
     whole, base = PurePosixPath(normalized(path)), normalized(root)
     if not whole.is_relative_to(base):
         return whole.as_posix()
@@ -179,16 +179,18 @@ class IncompleteMetadataError(InvalidInputError):
         super().__init__(f"Cargo metadata for {package} needs {field}")
 
 
-def source_of(package: CargoPackage, target: Target) -> str:
+def source_of(package: CargoPackage, *, target: Target) -> str:
     if target.source is None:
         raise IncompleteMetadataError(package.name, "a target source path")
     return target.source
 
 
-def library_of(package: CargoPackage, root: str) -> Iterator[Library]:
+def library_of(package: CargoPackage, *, root: str) -> Iterator[Library]:
     for target in filter(is_library, package.targets):
-        source = source_of(package, target)
-        yield Library(package.name, relative(source, root), normalized(source))
+        source = source_of(package, target=target)
+        yield Library(
+            package.name, relative(source, root=root), normalized(source)
+        )
 
 
 def target_kinds(package: CargoPackage) -> FrozenOrderedSet[str]:
@@ -207,7 +209,10 @@ def unpublished_libraries(metadata: CargoMetadata) -> FrozenList[str]:
 
 def package_roots(metadata: CargoMetadata) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (package.name, relative(folder(manifest_of(package)), metadata.root))
+        (
+            package.name,
+            relative(folder(manifest_of(package)), root=metadata.root),
+        )
         for package in metadata.packages
     )
 
@@ -234,7 +239,7 @@ def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
     return FrozenList(
         Package(
             member.name,
-            relative(folder(manifest_of(member)), metadata.root),
+            relative(folder(manifest_of(member)), root=metadata.root),
             FrozenList(
                 name
                 for source in member.dependency_paths
@@ -303,7 +308,7 @@ DETAILED: Final[FrozenOrderedDict[str, Schema[object]]] = FrozenOrderedDict({
 })
 
 
-def cargo_wanted(text: str, records: Records) -> FrozenList[Wanted]:
+def cargo_wanted(text: str, *, records: Records) -> FrozenList[Wanted]:
     reasons = FrozenList(
         Wanted(CARGO_RECORD, line)
         for line in text.splitlines()
@@ -318,26 +323,26 @@ def cargo_wanted(text: str, records: Records) -> FrozenList[Wanted]:
 
 
 def cargo_records(
-    text: str, records: Records
+    text: str, *, records: Records
 ) -> Iterator[Artifact | CompilerMessage]:
     for line in text.splitlines():
         if line.lstrip().startswith("{"):
-            yield from detailed(line, records)
+            yield from detailed(line, records=records)
 
 
 def detailed(
-    line: str, records: Records
+    line: str, *, records: Records
 ) -> Iterator[Artifact | CompilerMessage]:
-    record = decoded(records, CARGO_RECORD, line)
+    record = decoded(records, schema=CARGO_RECORD, source=line)
     if isinstance(record, Malformed):
         return
     if record.reason == "compiler-artifact":
-        yield accepted(records, ARTIFACT, line)
+        yield accepted(records, schema=ARTIFACT, source=line)
     elif record.reason == "compiler-message":
-        yield accepted(records, COMPILER_MESSAGE, line)
+        yield accepted(records, schema=COMPILER_MESSAGE, source=line)
 
 
-def owner(file: str, packages: Sequence[Package]) -> Package | None:
+def owner(file: str, *, packages: Sequence[Package]) -> Package | None:
     owners = FrozenList(
         package
         for package in packages
@@ -346,28 +351,28 @@ def owner(file: str, packages: Sequence[Package]) -> Package | None:
     return max(owners, key=lambda package: len(package.path), default=None)
 
 
-def owned(file: str, packages: Sequence[Package]) -> str:
-    package = owner(file, packages)
+def owned(file: str, *, packages: Sequence[Package]) -> str:
+    package = owner(file, packages=packages)
     return package.name if package else ""
 
 
 def dependencies(
-    names: OrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], *, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,
-        FrozenOrderedDict(
+        edges=FrozenOrderedDict(
             (package.name, package.dependencies) for package in packages
         ),
     )
 
 
 def dependents(
-    names: OrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], *, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,
-        FrozenOrderedDict(
+        edges=FrozenOrderedDict(
             (
                 package.name,
                 FrozenList(

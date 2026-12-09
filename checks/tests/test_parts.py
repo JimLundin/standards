@@ -32,7 +32,10 @@ command = ["pytest"]
 
 
 def parts(text: str | None) -> Parts:
-    loaded = load(optional(decode_toml, text, PartDocument), LANGUAGES)
+    loaded = load(
+        optional(decode_toml, text=text, schema=PartDocument),
+        languages=LANGUAGES,
+    )
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
@@ -83,7 +86,7 @@ def test_a_part_with_problems_is_not_declared() -> None:
 
 
 def test_suites_accept_the_part_table_beside_them() -> None:
-    loaded = load_suites(f"{DECLARED}{SUITE}", "python", None)
+    loaded = load_suites(f"{DECLARED}{SUITE}", language="python", packages=None)
     assert not loaded.problems
     assert [suite.name for suite in loaded.entries] == ["fixtures"]
 
@@ -108,7 +111,7 @@ class Invoked(NamedTuple):
 def invoke(
     folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
 ) -> Invoked:
-    status = commanded(shell(folder, known=KNOWN), arguments)
+    status = commanded(shell(folder, known=KNOWN), given=arguments)
     captured = capsysbinary.readouterr()
     return Invoked(status, captured.out.decode(), captured.err.decode())
 

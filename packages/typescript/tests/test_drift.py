@@ -597,7 +597,7 @@ EXTENDS: Final = (
 
 def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
     outcome = oxlint_validate(
-        OxlintInspection(extends_standard=False), load(None)
+        OxlintInspection(extends_standard=False), exceptions=load(None)
     )
     assert outcome.status == 1
     (line,) = outcome.lines
@@ -605,14 +605,18 @@ def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
 
 
 def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
-    excepted = load(entry("oxlint.config.ts", "drift:extends"))
+    excepted = load(entry("oxlint.config.ts", rule="drift:extends"))
     clean = Outcome(FrozenList(), 0)
     assert (
-        oxlint_validate(OxlintInspection(extends_standard=False), excepted)
+        oxlint_validate(
+            OxlintInspection(extends_standard=False), exceptions=excepted
+        )
         == clean
     )
     assert (
-        oxlint_validate(OxlintInspection(extends_standard=True), load(None))
+        oxlint_validate(
+            OxlintInspection(extends_standard=True), exceptions=load(None)
+        )
         == clean
     )
 
@@ -626,7 +630,7 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
         InvalidInputError,
         match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
     ):
-        _ = oxlint_validate(inspection, load(None))
+        _ = oxlint_validate(inspection, exceptions=load(None))
 
 
 def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
@@ -634,8 +638,8 @@ def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
 ):
     unextended = OxlintInspection(extends_standard=False)
     for exceptions in (
-        entry("oxlint.config.ts", "drift:other"),
-        entry("other.config.ts", "drift:extends"),
+        entry("oxlint.config.ts", rule="drift:other"),
+        entry("other.config.ts", rule="drift:extends"),
     ):
-        outcome = oxlint_validate(unextended, load(exceptions))
+        outcome = oxlint_validate(unextended, exceptions=load(exceptions))
         assert outcome.status == 1

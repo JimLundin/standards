@@ -12,8 +12,10 @@ from tests.texts import flaky_run, mutants_run, nextest_run
 
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
-    listings = {glob: required(texts, path) for glob, path in listed}
-    return flaky_run(required(texts, "junit.xml"), listings, excepted(texts))
+    listings = {glob: required(texts, key=path) for glob, path in listed}
+    return flaky_run(
+        required(texts, key="junit.xml"), listings, excepted(texts)
+    )
 
 
 def junit(*cases: str) -> str:
@@ -66,15 +68,17 @@ def test_a_run_without_a_report_found_nothing() -> None:
 
 def mutated(texts: Mapping[str, str]) -> Outcome:
     ran = mutants_run(
-        required(texts, "mutants.json"),
+        required(texts, key="mutants.json"),
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )
-    return mutation_run(ran, excepted(texts))
+    return mutation_run(ran, exceptions=excepted(texts))
 
 
 def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
-    entries = entry("cases::{first,second}", "flaky") + entry("old_*", "flaky")
+    entries = entry("cases::{first,second}", rule="flaky") + entry(
+        "old_*", rule="flaky"
+    )
     texts = {
         "exceptions.toml": entries,
         "junit.xml": junit(case("cases::first", "flakyFailure")),
@@ -107,7 +111,7 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
 
 def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
     texts = {
-        "exceptions.toml": entry("old_*", "flaky"),
+        "exceptions.toml": entry("old_*", rule="flaky"),
         "junit.xml": junit(),
         "report.json": dumps({
             "rust-suites": {"app": {"status": "skipped", "testcases": {}}}
@@ -125,9 +129,9 @@ def mutation_report(file: str, name: str, summary: str) -> Mapping[str, object]:
 
 def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
     entries = (
-        entry("src/**", "mutation")
-        + entry("src/core.rs", "mutation")
-        + entry("src/other.rs", "mutation")
+        entry("src/**", rule="mutation")
+        + entry("src/core.rs", rule="mutation")
+        + entry("src/other.rs", rule="mutation")
     )
     texts = {
         "exceptions.toml": entries,
@@ -233,7 +237,7 @@ def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
         **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
     }
     texts = {
-        "exceptions.toml": entry("src/core.rs", "mutation"),
+        "exceptions.toml": entry("src/core.rs", rule="mutation"),
         "mutants.json": dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
             for name in summaries
@@ -253,7 +257,7 @@ def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
 
 def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
     texts = {
-        "exceptions.toml": entry("src/lib.rs", "mutation"),
+        "exceptions.toml": entry("src/lib.rs", rule="mutation"),
         "mutants.json": "[]",
     }
     outcome = mutated(texts)
@@ -272,7 +276,7 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
 
 def test_nextest_does_not_use_unrun_matching_tests_as_evidence() -> None:
     texts = {
-        "exceptions.toml": entry("cases::*", "flaky"),
+        "exceptions.toml": entry("cases::*", rule="flaky"),
         "junit.xml": junit(case("cases::first")),
         "report.json": dumps({
             "rust-suites": {
@@ -291,7 +295,7 @@ def test_nextest_does_not_use_unrun_matching_tests_as_evidence() -> None:
 
 def test_mutation_ignores_path_coverage_omitted_by_the_tool_scope() -> None:
     texts = {
-        "exceptions.toml": entry("src/*.rs", "mutation"),
+        "exceptions.toml": entry("src/*.rs", rule="mutation"),
         "mutants.json": "[]",
         "eligible.json": dumps([
             {"file": "src/lib.rs", "name": "omitted", "package": "app"}
@@ -336,7 +340,7 @@ def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
 
 def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
     texts = {
-        "exceptions.toml": entry("core.rs", "mutation"),
+        "exceptions.toml": entry("core.rs", rule="mutation"),
         "mutants.json": dumps([
             {"file": "src/core.rs", "name": "mutant", "package": "app"}
         ]),
@@ -347,13 +351,13 @@ def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
         }),
     }
     assert mutated(texts).status == 0
-    unmatched = texts | {"exceptions.toml": entry("lib.rs", "mutation")}
+    unmatched = texts | {"exceptions.toml": entry("lib.rs", rule="mutation")}
     assert next(reversed(mutated(unmatched).lines)) == "Found 2 issues"
 
 
 def test_a_passed_test_with_output_is_evidence() -> None:
     texts = {
-        "exceptions.toml": entry("cases::first", "flaky"),
+        "exceptions.toml": entry("cases::first", rule="flaky"),
         "junit.xml": junit(case("cases::first", "system-out")),
         "report.json": dumps({
             "rust-suites": {

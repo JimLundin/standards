@@ -30,7 +30,7 @@ def package_filter(selected: Sequence[str]) -> FrozenList[str]:
 
 
 def nextest_argv(
-    cargo: Sequence[str], selected: Sequence[str], config: str
+    cargo: Sequence[str], *, selected: Sequence[str], config: str
 ) -> FrozenList[str]:
     return FrozenList((
         *cargo,
@@ -52,7 +52,7 @@ def nextest_argv(
     ))
 
 
-def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
+def mutation_options(config: str, *, manifest: str | None) -> FrozenList[str]:
     profiled = manifest is not None and MUTANTS_PROFILE.search(manifest)
     return FrozenList((
         "--config",
@@ -62,7 +62,7 @@ def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
 
 
 def mutants_flags(
-    options: Sequence[str], selected: Sequence[str]
+    options: Sequence[str], *, selected: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList((
         *options,
@@ -86,7 +86,7 @@ def program_of(tool: Tool) -> str:
 
 
 def install_fix(
-    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
+    program: str, *, tools: Sequence[Tool], pins: Mapping[str, str]
 ) -> str:
     found = next(
         (
@@ -98,6 +98,4 @@ def install_fix(
     )
     if found is None:
         return f"install {program}"
-    return (
-        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
-    )
+    return f"run {found.install.replace(PLACEHOLDER, required(pins, key=found.pin))}"

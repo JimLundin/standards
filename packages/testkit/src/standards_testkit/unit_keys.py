@@ -88,7 +88,7 @@ class Given:
 
 
 def changed_keys(
-    before: Mapping[str, str], after: Mapping[str, str]
+    before: Mapping[str, str], *, after: Mapping[str, str]
 ) -> FrozenList[str]:
     return FrozenList(
         unit for unit in before if before.get(unit) != after.get(unit)

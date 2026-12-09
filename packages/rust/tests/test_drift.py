@@ -319,4 +319,4 @@ def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
 
 def test_a_project_without_the_standard_s_clippy_toml_bans_no_type() -> None:
     parsed = {"src/lib.rs": rust_source("use serde_json::Value;\n")}
-    assert FrozenList(rust_sources(snapshot({}, {}), parsed)) == ()
+    assert FrozenList(rust_sources(snapshot({}, {}), parsed=parsed)) == ()

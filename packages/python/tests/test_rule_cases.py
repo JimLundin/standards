@@ -61,20 +61,29 @@ def among(project: Project, paths: Sequence[str]) -> Project:
 
 
 def declared(project: Project) -> Manifest:
-    return optional(decode_toml, project.get(PYPROJECT), Pyproject)
+    return optional(decode_toml, text=project.get(PYPROJECT), schema=Pyproject)
 
 
 def immutable(_: Case, project: Project) -> Outcome:
-    return immutability.run(among(project, files(project)), excepted(project))
+    return immutability.run(
+        among(project, files(project)), exceptions=excepted(project)
+    )
 
 
 def pure(_: Case, project: Project) -> Outcome:
     found = among(project, files(project))
-    return purity.run(declared(project), found, excepted(project), ())
+    return purity.run(
+        declared(project),
+        sources=found,
+        exceptions=excepted(project),
+        trusted=(),
+    )
 
 
 def structured(_: Case, project: Project) -> Outcome:
-    return structure.run(among(project, files(project)), excepted(project))
+    return structure.run(
+        among(project, files(project)), exceptions=excepted(project)
+    )
 
 
 def scanned(case: Case, project: Project) -> Outcome:
@@ -85,35 +94,39 @@ def scanned(case: Case, project: Project) -> Outcome:
     )
     return banned.run(
         report,
-        among(project, files(project)),
-        excepted(project),
-        gate.known(ast_grep.wanted(report)),
-        gate.STANDARD_MODULES,
+        sources=among(project, files(project)),
+        exceptions=excepted(project),
+        records=gate.known(ast_grep.wanted(report)),
+        standard=gate.STANDARD_MODULES,
     )
 
 
 def swept(_: Case, project: Project) -> Outcome:
     paths = files(project)
     found = excepted(project)
-    paired = pairs_tests("sources", found.entries, paths)
+    paired = pairs_tests("sources", entries=found.entries, paths=paths)
     reach = unused.Reach(
         FrozenList(),
         python_files(project, "sources") if paired else None,
-        gate.loaded(declared(project), paths),
+        gate.loaded(declared(project), paths=paths),
     )
-    return unused.swept("sources", paths, reach, project, found)
+    return unused.swept(
+        "sources", paths=paths, reach=reach, sources=project, excepted=found
+    )
 
 
 def linted(case: Case, project: Project) -> Outcome:
-    ruff = required(case.recorded, "ruff.json")
-    found = ruff_findings(decode_json(ruff.output, list[RuffFinding]), ROOT)
+    ruff = required(case.recorded, key="ruff.json")
+    found = ruff_findings(
+        decode_json(ruff.output, schema=list[RuffFinding]), root=ROOT
+    )
     assert not excepted(project).entries
-    return lint_outcome(found, ruff.status, Outcome())
+    return lint_outcome(found, status=ruff.status, stale=Outcome())
 
 
 def shared_text(project: Project, path: str) -> str | None:
     if PurePosixPath(path).is_absolute():
-        return read_file("/", path)
+        return read_file("/", path=path)
     return project.get(path)
 
 
@@ -125,10 +138,12 @@ def policed(_: Case, project: Project) -> Outcome:
     )
     found = FrozenOrderedDict(
         (path, text)
-        for path in policy.paths(asked, excepted(project))
+        for path in policy.paths(asked, exceptions=excepted(project))
         if (text := shared_text(project, path)) is not None
     )
-    return policy_judged(asked, gate.STANDARD_POLICY, gate.KINDS, found)
+    return policy_judged(
+        asked, standard=gate.STANDARD_POLICY, kinds=gate.KINDS, found=found
+    )
 
 
 def executable(_: Case, project: Project) -> Outcome:
@@ -136,12 +151,14 @@ def executable(_: Case, project: Project) -> Outcome:
     shebangs = headed((path, text.encode()) for path, text in project.items())
     scripts = FrozenOrderedSet(shebangs)
     modes = Modes(index, scripts, index, scripts, shebangs)
-    return script_mode.checked(modes, excepted(project))
+    return script_mode.checked(modes, exceptions=excepted(project))
 
 
 def covered(_: Case, project: Project) -> Outcome:
     return declared_coverage(
-        FrozenList(project), project.get(SUITES), excepted(project)
+        FrozenList(project),
+        declared=project.get(SUITES),
+        excepted=excepted(project),
     )
 
 
@@ -150,13 +167,15 @@ def budgeted(_: Case, project: Project) -> Outcome:
 
 
 def actionlinted(case: Case, project: Project) -> Outcome:
-    report = required(case.recorded, "actionlint.jsonl").output
-    steps = among(project, matching(FrozenList(project), STEP_FILES))
+    report = required(case.recorded, key="actionlint.jsonl").output
+    steps = among(project, matching(FrozenList(project), globs=STEP_FILES))
     return workflows.run(
         report,
-        steps,
-        excepted(project),
-        schemas.known(schemas.KINDS, workflows.wanted(report, steps)),
+        files=steps,
+        exceptions=excepted(project),
+        records=schemas.known(
+            schemas.KINDS, wanted=workflows.wanted(report, files=steps)
+        ),
     )
 
 
@@ -176,12 +195,16 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return required(JUDGES, case.unit)(case, project)
+    return required(JUDGES, key=case.unit)(case, project)
 
 
 @pytest.mark.parametrize(
     "case", CASES, ids=[case.record or case.name for case in CASES]
 )
 def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
-    found = ran(case, overlaid(EXAMPLE, case.files, case.removed), judged)
+    found = ran(
+        case,
+        project=overlaid(EXAMPLE, files=case.files, removed=case.removed),
+        judge=judged,
+    )
     assert found == case.expected

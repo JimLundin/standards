@@ -34,7 +34,7 @@ def pattern_supported(pattern: str) -> bool:
 
 
 def member_manifests(
-    files: Sequence[File], manifest: PackageManifest | Malformed | None
+    files: Sequence[File], *, manifest: PackageManifest | Malformed | None
 ) -> FrozenList[str]:
     if any(
         file.mode not in {"100644", "100755"}
@@ -61,14 +61,14 @@ def member_manifests(
         for file in files
         if file.path.endswith(f"/{MANIFEST}")
         and any(
-            matches(str(PurePosixPath(file.path).parent), pattern)
+            matches(str(PurePosixPath(file.path).parent), glob=pattern)
             for pattern in patterns
         )
     )
 
 
-def scopes(files: Sequence[File], manifests: Manifests) -> FrozenList[str]:
-    candidates = member_manifests(files, manifests.get(MANIFEST))
+def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
+    candidates = member_manifests(files, manifest=manifests.get(MANIFEST))
     directories = FrozenList(PurePosixPath(path).parent for path in candidates)
     if any(
         part.startswith(".") or part == "node_modules"
@@ -88,14 +88,14 @@ def scopes(files: Sequence[File], manifests: Manifests) -> FrozenList[str]:
     return FrozenList(map(str, directories))
 
 
-def owner(path: str, scopes: Sequence[str]) -> str:
+def owner(path: str, *, scopes: Sequence[str]) -> str:
     return max(
         (scope for scope in scopes if path.startswith(f"{scope}/")), default="."
     )
 
 
 def selected_paths(
-    paths: Sequence[str], owners: Mapping[str, str], selected: Sequence[str]
+    paths: Sequence[str], *, owners: Mapping[str, str], selected: Sequence[str]
 ) -> FrozenList[str]:
     wanted = FrozenOrderedSet(selected)
     if not wanted:
@@ -103,11 +103,11 @@ def selected_paths(
     return FrozenList(
         path
         for path in paths
-        if path not in owners or required(owners, path) in wanted
+        if path not in owners or required(owners, key=path) in wanted
     )
 
 
-def config_flags(configs: Sequence[str], standard: str) -> FrozenList[str]:
+def config_flags(configs: Sequence[str], *, standard: str) -> FrozenList[str]:
     return FrozenList(() if configs else (f"--config={standard}",))
 
 
@@ -122,15 +122,17 @@ class Formatting:
     )
 
 
-def workspace_format(files: Sequence[File], manifests: Manifests) -> Formatting:
-    found = scopes(files, manifests)
+def workspace_format(
+    files: Sequence[File], *, manifests: Manifests
+) -> Formatting:
+    found = scopes(files, manifests=manifests)
     if not found:
         return Formatting()
     scripts = FrozenList(
         file for file in files if independently_formatted(file.path)
     )
     owners = FrozenOrderedDict(
-        (file.path, owner(file.path, found)) for file in scripts
+        (file.path, owner(file.path, scopes=found)) for file in scripts
     )
     common = units.fingerprint(
         FrozenList(file for file in files if file.path not in owners)

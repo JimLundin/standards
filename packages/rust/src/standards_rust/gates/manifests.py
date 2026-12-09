@@ -19,7 +19,8 @@ lazy from standards_rust.rules.cargo import MetadataPayload
 def manifest_at(folder: Path) -> CargoManifest:
     path = folder / MANIFEST
     return valid(
-        decode_toml(path.read_text(encoding="utf-8"), CargoManifest), str(path)
+        decode_toml(path.read_text(encoding="utf-8"), schema=CargoManifest),
+        origin=str(path),
     )
 
 
@@ -34,7 +35,7 @@ def member_at(folder: Path) -> Member:
     )
 
 
-def members(root: Path, manifest: CargoManifest) -> FrozenList[Member]:
+def members(root: Path, *, manifest: CargoManifest) -> FrozenList[Member]:
     return FrozenList(
         member_at(found.parent)
         for pattern in member_patterns(manifest)
@@ -43,14 +44,17 @@ def members(root: Path, manifest: CargoManifest) -> FrozenList[Member]:
 
 
 def described(
-    project: str, environment: Mapping[str, str]
+    project: str, *, environment: Mapping[str, str]
 ) -> MetadataPayload | Malformed | None:
     root = Path(project).absolute()
     target = environment.get("CARGO_TARGET_DIR")
     try:
         manifest = manifest_at(root)
         return metadata(
-            root.as_posix(), manifest, members(root, manifest), target
+            root.as_posix(),
+            manifest=manifest,
+            members=members(root, manifest=manifest),
+            target=target,
         )
     except FileNotFoundError:
         return None

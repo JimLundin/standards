@@ -49,11 +49,11 @@ class Passes:
     keys: FrozenOrderedDict[tuple[str, str], str]
     recorded: FrozenOrderedSet[str]
 
-    def key(self, check: str, scope: str) -> str | None:
+    def key(self, check: str, *, scope: str) -> str | None:
         return self.keys.get((check, scope))
 
-    def holds(self, check: str, scope: str) -> bool:
-        return self.key(check, scope) in self.recorded
+    def holds(self, check: str, *, scope: str) -> bool:
+        return self.key(check, scope=scope) in self.recorded
 
 
 @final
@@ -81,26 +81,26 @@ class Plan:
     errors: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def chosen(selection: Selection, unit: Unit) -> bool:
+def chosen(selection: Selection, *, unit: Unit) -> bool:
     named = selection.checks is None or unit.check in selection.checks
     slow = unit.check in TESTING
     return named and selection.stage in {"all", "slow" if slow else "fast"}
 
 
 def chosen_suites(
-    selection: Selection, suites: Sequence[Suite]
+    selection: Selection, *, suites: Sequence[Suite]
 ) -> FrozenList[Suite]:
     return FrozenList(suites) if selection.stage != "fast" else FrozenList()
 
 
 def chosen_units(
-    selection: Selection, units: Sequence[Unit]
+    selection: Selection, *, units: Sequence[Unit]
 ) -> FrozenList[Unit]:
-    return FrozenList(unit for unit in units if chosen(selection, unit))
+    return FrozenList(unit for unit in units if chosen(selection, unit=unit))
 
 
 def selection_errors(
-    selection: Selection, project: Project, units: Sequence[Unit]
+    selection: Selection, *, project: Project, units: Sequence[Unit]
 ) -> FrozenList[str]:
     offered = FrozenList(unit.check for unit in units)
     return FrozenList((
@@ -116,11 +116,11 @@ def selection_errors(
     ))
 
 
-def known(project: Project, passes: Passes, unit: Unit, scope: str) -> bool:
-    return passes.holds(unit.check, scope) or (
+def known(project: Project, *, passes: Passes, unit: Unit, scope: str) -> bool:
+    return passes.holds(unit.check, scope=scope) or (
         scope == PROJECT
         and unit.sources is not None
-        and passes.holds(unit.check, SOURCE_CANDIDATE)
+        and passes.holds(unit.check, scope=SOURCE_CANDIDATE)
         and unit.sources.available(project.context)
     )
 
@@ -132,7 +132,7 @@ def action(selection: Selection, *, proven: bool) -> Action:
 
 
 def selected(
-    selection: Selection, scopes: Sequence[Scoped]
+    selection: Selection, *, scopes: Sequence[Scoped]
 ) -> FrozenList[str] | None:
     unrecorded = FrozenList(
         scoped.scope for scoped in scopes if scoped.action == "run"
@@ -147,7 +147,7 @@ def declared_status(verdict: Verdict) -> Status:
     return verdict.status
 
 
-def credited(verdict: Verdict, scope: str) -> Verdict:
+def credited(verdict: Verdict, *, scope: str) -> Verdict:
     own = verdict.owned.get(scope)
     if verdict.status == "failed" and scope in verdict.passed:
         return Verdict("passed", findings=own or FrozenList())
@@ -156,6 +156,7 @@ def credited(verdict: Verdict, scope: str) -> Verdict:
 
 def unchanged(
     check: str,
+    *,
     scopes: Sequence[str],
     before: Mapping[tuple[str, str], str],
     after: Mapping[tuple[str, str], str],
@@ -170,13 +171,16 @@ def unchanged(
 
 def recordable(
     check: str,
+    *,
     scopes: Sequence[str],
     before: Mapping[tuple[str, str], str],
     after: Mapping[tuple[str, str], str],
 ) -> FrozenList[tuple[str, str]]:
-    kept = unchanged(check, (*scopes, SOURCE_CANDIDATE), before, after)
+    kept = unchanged(
+        check, scopes=(*scopes, SOURCE_CANDIDATE), before=before, after=after
+    )
     return FrozenList(
-        (place, required(kept, place))
+        (place, required(kept, key=place))
         for scope in scopes
         if scope in kept
         for place in (scope, *FOLLOWING.get(scope, FrozenList()))
@@ -189,7 +193,7 @@ def settled_status(action: Action) -> Status | None:
 
 
 def settled(
-    project: Project, kind: Kind, name: str, scopes: Sequence[Scoped]
+    project: Project, *, kind: Kind, name: str, scopes: Sequence[Scoped]
 ) -> FrozenList[UnitResult]:
     return FrozenList(
         UnitResult(
@@ -211,7 +215,7 @@ def settled(
 
 
 def declared_check(
-    project: Project, unit: Unit, verdict: Verdict
+    project: Project, *, unit: Unit, verdict: Verdict
 ) -> Planned[Unit]:
     result = UnitResult(
         language=project.language,
@@ -235,10 +239,10 @@ def declared_check(
 
 
 def planned_check(
-    selection: Selection, project: Project, passes: Passes, unit: Unit
+    selection: Selection, *, project: Project, passes: Passes, unit: Unit
 ) -> Planned[Unit]:
     if isinstance(unit.run, Verdict):
-        return declared_check(project, unit, unit.run)
+        return declared_check(project, unit=unit, verdict=unit.run)
     names = (
         (PROJECT,)
         if unit.scope == "project"
@@ -247,33 +251,36 @@ def planned_check(
     scopes = FrozenList(
         Scoped(
             scope,
-            passes.key(unit.check, scope),
-            action(selection, proven=known(project, passes, unit, scope)),
+            passes.key(unit.check, scope=scope),
+            action(
+                selection,
+                proven=known(project, passes=passes, unit=unit, scope=scope),
+            ),
         )
         for scope in names
     )
     return Planned(
         unit,
         scopes,
-        settled(project, "check", unit.check, scopes),
-        selected(selection, scopes),
+        settled(project, kind="check", name=unit.check, scopes=scopes),
+        selected(selection, scopes=scopes),
     )
 
 
 def planned_suite(
-    selection: Selection, project: Project, passes: Passes, suite: Suite
+    selection: Selection, *, project: Project, passes: Passes, suite: Suite
 ) -> Planned[Suite]:
     scoped = Scoped(
         suite.name,
-        passes.key(SUITE, suite.name),
-        action(selection, proven=passes.holds(SUITE, suite.name)),
+        passes.key(SUITE, scope=suite.name),
+        action(selection, proven=passes.holds(SUITE, scope=suite.name)),
     )
     scopes = FrozenList((scoped,))
     return Planned(
         suite,
         scopes,
-        settled(project, "suite", suite.name, scopes),
-        selected(selection, scopes),
+        settled(project, kind="suite", name=suite.name, scopes=scopes),
+        selected(selection, scopes=scopes),
     )
 
 
@@ -315,28 +322,29 @@ def unplanned(
 
 def plan(
     selection: Selection,
+    *,
     project: Project,
     units: Sequence[Unit],
     passes: Passes,
 ) -> Plan:
-    errors = selection_errors(selection, project, units)
+    errors = selection_errors(selection, project=project, units=units)
     if errors:
         return Plan(errors=errors)
     checks = FrozenList(
-        planned_check(selection, project, passes, unit)
+        planned_check(selection, project=project, passes=passes, unit=unit)
         for unit in units
-        if chosen(selection, unit)
+        if chosen(selection, unit=unit)
     )
     suites = FrozenList(
-        planned_suite(selection, project, passes, suite)
-        for suite in chosen_suites(selection, project.suites.entries)
+        planned_suite(selection, project=project, passes=passes, suite=suite)
+        for suite in chosen_suites(selection, suites=project.suites.entries)
     )
     if selection.mode == "verify" and (errors := unplanned((*checks, *suites))):
         return Plan(errors=errors)
     return Plan(checks, suites)
 
 
-def handed(unit: Unit, selected: Sequence[str]) -> FrozenList[str]:
+def handed(unit: Unit, *, selected: Sequence[str]) -> FrozenList[str]:
     return FrozenList() if unit.scope == "project" else FrozenList(selected)
 
 

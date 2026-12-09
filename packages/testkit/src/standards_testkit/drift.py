@@ -39,6 +39,7 @@ def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
 
 def bare(
     project: Mapping[str, str],
+    *,
     standards: Mapping[str, str],
     files: Sequence[str] = (),
     resolved: Mapping[str, str] | None = None,
