@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, dropwhile, repeat
 from typing import Final, final
-lazy from collections.abc import Iterable, Iterator
+lazy from collections.abc import Iterator
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
@@ -126,8 +126,9 @@ def varint_after(
             return None
 
 
-def found[T](steps: Iterable[tuple[T, int] | None]) -> Iterator[T]:
-    for step in steps:
+def fields(data: bytes) -> Iterator[Field]:
+    first = field_at(data, 0) if data else None
+    for step in accumulate(repeat(data), field_after, initial=first):
         match step:
             case (value, _):
                 yield value
@@ -135,14 +136,14 @@ def found[T](steps: Iterable[tuple[T, int] | None]) -> Iterator[T]:
                 return
 
 
-def fields(data: bytes) -> Iterator[Field]:
-    first = field_at(data, 0) if data else None
-    return found(accumulate(repeat(data), field_after, initial=first))
-
-
 def packed(data: bytes) -> Iterator[int]:
     first = varint(data, 0) if data else None
-    return found(accumulate(repeat(data), varint_after, initial=first))
+    for step in accumulate(repeat(data), varint_after, initial=first):
+        match step:
+            case (value, _):
+                yield value
+            case None:
+                return
 
 
 def positions(found: Field) -> Iterator[int]:
