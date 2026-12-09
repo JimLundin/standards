@@ -33,6 +33,7 @@ from checks.gates.judging import (
 )
 from checks.gates.shared import (
     SCC,
+    ConfigReads,
     Scan,
     Standard,
     accepted,
@@ -1606,6 +1607,7 @@ def units(context: Context) -> FrozenList[Unit]:
             excepted,
             partial(scanned, rule_scans),
             required(LANGUAGES, "typescript").files,
+            READS,
         ),
         format_unit(context),
         Unit("lint", "project", linted, tools=LINT_TOOLS),
@@ -1618,6 +1620,10 @@ def units(context: Context) -> FrozenList[Unit]:
     ))
 
 
+READS: Final = ConfigReads(
+    FrozenList((f"{CONFIG}/rules/rules/**",)),
+    FrozenList((f"{CONFIG}/rules/**",)),
+)
 LANGUAGE: Final = Package(
     "typescript",
     tools,
@@ -1626,4 +1632,5 @@ LANGUAGE: Final = Package(
     workspace_packages,
     generated_inputs,
     unlocked,
+    config=READS.rules,
 )
