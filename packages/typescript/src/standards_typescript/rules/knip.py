@@ -261,7 +261,7 @@ def covering(
 
 def with_names(
     workspaces: Mapping[str, JsonValue], items: Mapping[str, Sequence[str]]
-) -> dict[str, JsonValue]:
+) -> Mapping[str, JsonValue]:
     return {
         **workspaces,
         **{
@@ -315,7 +315,7 @@ def listed(manifest: PackageManifest) -> FrozenList[str]:
 
 def declared_entries(
     config: KnipFields, manifest: PackageManifest
-) -> dict[str, JsonValue]:
+) -> Mapping[str, JsonValue]:
     workspaces = config.get("workspaces", {})
     root = workspaces.get(ROOT, {})
     return {

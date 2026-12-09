@@ -1,0 +1,96 @@
+id: typeis-predicate
+valid:
+  - |
+    from typing import TypeIs
+
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(row: Row) -> TypeIs[UnpaidRow]:
+        return isinstance(row, UnpaidRow)
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def has_unpaid(rows: list[Row]) -> bool:
+        return isinstance(rows[0], UnpaidRow)
+  - |
+    class Row: ...
+
+    def is_of(row: Row, expected: type) -> bool:
+        return isinstance(row, expected)
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_of(row: Row, expected: type) -> bool:
+        return isinstance(row, (UnpaidRow, expected))
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(rows: list[Row]) -> bool:
+        first = rows[0]
+        return isinstance(first, UnpaidRow)
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(*, row: Row) -> bool:
+        return isinstance(row, UnpaidRow)
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(row: Row, kind: type) -> bool:
+        if kind is UnpaidRow:
+            return isinstance(row, UnpaidRow)
+        return type(row) is kind
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(row: Row | None) -> bool:
+        if row is None:
+            return False
+        return isinstance(row, UnpaidRow)
+  - |
+    def nonempty_string(value: object) -> bool:
+        if value == "":
+            return False
+        return isinstance(value, str)
+  - |
+    def is_string(label: str, *, value: object) -> bool:
+        return isinstance(value, str)
+  - |
+    def is_string(value: object) -> bool:
+        value = str(value)
+        return isinstance(value, str)
+  - |
+    async def is_string(value: object) -> bool:
+        return isinstance(value, str)
+  - |
+    class Reader:
+        def is_string(self, value: object) -> bool:
+            return isinstance(self, str)
+invalid:
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+
+    def is_unpaid(row: Row) -> bool:
+        return isinstance(row, UnpaidRow)
+  - |
+    class Row: ...
+    class UnpaidRow(Row): ...
+    class VoidRow(Row): ...
+
+    def is_open(row: Row) -> bool:
+        return isinstance(row, (UnpaidRow, VoidRow))
+  - |
+    class Reader:
+        def is_string(self, value: object) -> bool:
+            return isinstance(value, str)
+  - |
+    def is_string(value) -> bool:
+        return isinstance(value, models.Text)

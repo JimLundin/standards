@@ -1,0 +1,94 @@
+id: accept-abstract
+valid:
+  - |
+    from collections.abc import Sequence
+
+    def with_tag(tags: Sequence[str] = ()) -> tuple[str, ...]:
+        return (*tags, "reviewed")
+  - |
+    def span(bounds: tuple[int, int]) -> int:
+        return bounds[1] - bounds[0]
+  - |
+    from collections.abc import Mapping
+
+    def counted(index: Mapping[str, tuple[int, ...]]) -> int:
+        return len(index)
+  - |
+    type Rows = tuple[int, ...]
+
+    def total(rows: Rows) -> int:
+        return sum(rows)
+  - |
+    def total(*rows: tuple[int, ...]) -> int:
+        return sum(len(row) for row in rows)
+  - |
+    from ordered.types import OrderedSequence
+
+    def first(rows: OrderedSequence[int]) -> int:
+        return next(iter(rows))
+  - |
+    from typing import override
+
+    class Row(tuple[int, ...]):
+        @override
+        def __add__(self, other: tuple[int, ...]) -> tuple[int, ...]:
+            return (*self, *other)
+invalid:
+  - |
+    def total(prices: list[int]) -> int:
+        return sum(prices)
+  - |
+    def first_key(index: dict) -> str:
+        return next(iter(index))
+  - |
+    def stamp(tags: list[str]):
+        tags.append("reviewed")
+        return tags
+  - |
+    def bump(counts: dict[str, int]):
+        counts["seen"] += 1
+        return counts
+  - |
+    def outer(rows: list[int]) -> int:
+        def helper() -> None:
+            rows.append(0)
+        return len(rows)
+  - |
+    def total(prices: tuple[int, ...]) -> int:
+        return sum(prices)
+  - |
+    def first(rows: tuple) -> object:
+        return rows[0]
+  - |
+    def listed(keys: frozenset[str]) -> str:
+        return ", ".join(sorted(keys))
+  - |
+    from frozendict import frozendict
+
+    def total(prices: frozendict[str, int]) -> int:
+        return sum(prices.values())
+  - |
+    def total(prices: tuple[int, ...] | None) -> int:
+        return sum(prices or ())
+  - |
+    from typing import Annotated
+
+    def counted(seen: Annotated[frozenset[str], "unique"]) -> int:
+        return len(seen)
+  - |
+    def counted(rows: tuple[int, ...] | frozenset[int]) -> int:
+        return len(rows)
+  - |
+    from types import MappingProxyType
+
+    def counted(rows: MappingProxyType[str, int]) -> int:
+        return len(rows)
+  - |
+    class Registry:
+        def __init__(self, seed: list[str]) -> None:
+            self._seed = seed
+  - |
+    from ordered.types import FrozenList
+
+    def first(rows: FrozenList[int]) -> int:
+        return rows.first

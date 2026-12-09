@@ -16,7 +16,12 @@ from checks.base.schema import (
     valid,
 )
 from checks.base.values import normalized, reach
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
@@ -347,7 +352,7 @@ def owned(file: str, packages: Sequence[Package]) -> str:
 
 
 def dependencies(
-    names: FrozenOrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,
@@ -358,7 +363,7 @@ def dependencies(
 
 
 def dependents(
-    names: FrozenOrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,

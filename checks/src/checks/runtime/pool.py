@@ -26,7 +26,7 @@ def held(path: Path) -> FrozenList[int]:
     return FrozenList((descriptor,))
 
 
-def taken(paths: Sequence[Path], wanted: int) -> list[int]:
+def taken(paths: Sequence[Path], wanted: int) -> Sequence[int]:
     found: list[int] = []
     for path in paths:
         if len(found) == wanted:

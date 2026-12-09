@@ -1,0 +1,21 @@
+id: return-concrete
+language: python
+severity: error
+message: "the return type promises a mutable container, so a caller may change what it was handed"
+note: "return a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from `ordered.types`"
+metadata:
+  category: banned
+utils:
+  mutable-name:
+    regex: "^(list|dict|set)$"
+rule:
+  kind: function_definition
+  not: { matches: borrowed-signature }
+  has:
+    field: return_type
+    has:
+      any:
+        - kind: identifier
+          matches: mutable-name
+        - kind: generic_type
+          has: { nthChild: 1, matches: mutable-name }

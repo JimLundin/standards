@@ -6,10 +6,6 @@ import pytest
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from ordered.types import FrozenList
-from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, excepted, lines, load
-lazy from checks.base.sides import Side
-
 from standards_python.rules.vulture import (
     Finding,
     Swept,
@@ -21,6 +17,9 @@ from standards_python.rules.vulture import (
     swept_outcome,
     vulture_paths,
 )
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import entry, excepted, lines, load
+lazy from checks.base.sides import Side
 
 
 def swept(
@@ -347,7 +346,7 @@ def test_sources_pair_with_tests_only_under_an_unused_glob_over_both(
     ],
 )
 def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
-    report: str, other: FrozenList[str] | None, *, paired: bool, status: int
+    report: str, other: Sequence[str] | None, *, paired: bool, status: int
 ) -> None:
     ran = Swept("sources", FrozenList(MIXED), report, other)
     outcome = swept_outcome(ran, {}, load(None), paired=paired)

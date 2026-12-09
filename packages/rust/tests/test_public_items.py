@@ -1,11 +1,10 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import Records, Wanted
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenOrderedDict
-
 from standards_rust.rules.public_items import (
     PublicDocument,
     PublicItem,
@@ -18,7 +17,7 @@ from standards_rust.rules.rustdoc import RUSTDOC_ENVELOPE, RustdocEnvelope
 
 def entry(
     kind: str, details: object, name: str | None = None, **extra: object
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return {
         "crate_id": 0,
         "name": name,
@@ -29,7 +28,7 @@ def entry(
     }
 
 
-def listed(index: Mapping[str, object]) -> list[PublicItem]:
+def listed(index: Mapping[str, object]) -> Sequence[PublicItem]:
     document = decode_json(json.dumps({"index": dict(index)}), PublicDocument)
     assert isinstance(document, PublicDocument)
     return list(public_items(document.index))

@@ -4,7 +4,7 @@ import tempfile
 from functools import partial
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
@@ -608,7 +608,7 @@ def api_of(
 
 def documented(
     context: Context,
-    environ: FrozenOrderedDict[str, str],
+    environ: Mapping[str, str],
     library: str,
     check: str = "api",
 ) -> int:

@@ -1,9 +1,9 @@
 from typing import Final
+lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from ordered.types import FrozenList, FrozenOrderedDict
-
+from ordered.types import FrozenOrderedDict
 from standards_python.rules.python_commands import (
     IMPORTS,
     conftests,
@@ -42,7 +42,7 @@ def test_conftests_are_the_tracked_files_named_conftest() -> None:
     ],
 )
 def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
-    texts: FrozenList[str], *, profiled: bool
+    texts: Sequence[str], *, profiled: bool
 ) -> None:
     full = ("--hypothesis-profile=full",) if profiled else ()
     assert release_arguments(texts) == ("-m", "", *full)

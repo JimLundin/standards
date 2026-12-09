@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Tools
@@ -64,7 +64,7 @@ def context(
 def shell(
     folder: Path,
     tools: Tools = AT_PINS,
-    known: FrozenOrderedDict[str, Callable[[], Package]] | None = None,
+    known: Mapping[str, Callable[[], Package]] | None = None,
     **environment: str,
 ) -> Shell:
     return Shell(

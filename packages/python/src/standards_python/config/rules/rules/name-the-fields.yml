@@ -1,0 +1,21 @@
+id: name-the-fields
+language: python
+severity: error
+message: "three or more values travel as a tuple, so each one is known only by its position"
+note: "name the fields in a frozen `@dataclass` or a `NamedTuple`, and return that"
+metadata:
+  category: banned
+rule:
+  any:
+    - kind: generic_type
+      all:
+        - has: { nthChild: 1, regex: "^(tuple|Tuple)$" }
+        - has:
+            kind: type_parameter
+            has: { nthChild: 3 }
+            not: { has: { kind: type, has: { kind: ellipsis } } }
+    - kind: return_statement
+      has:
+        any: [{ kind: tuple }, { kind: expression_list }]
+        has: { nthChild: 3 }
+        not: { has: { kind: list_splat } }

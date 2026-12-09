@@ -3,9 +3,14 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from shlex import quote
 from typing import Final, final
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from checks.base import ast_grep
 from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
@@ -45,7 +50,7 @@ SHELLS: Final = FrozenOrderedSet((
 
 
 def violations(
-    files: Sequence[File], scripts: FrozenOrderedSet[str]
+    files: Sequence[File], scripts: OrderedSet[str]
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         file.path
@@ -78,7 +83,7 @@ def runs_in_shell(shebang: str) -> bool:
 
 
 def shell_scripts(
-    files: Sequence[File], shebangs: FrozenOrderedDict[str, str]
+    files: Sequence[File], shebangs: Mapping[str, str]
 ) -> FrozenOrderedSet[str]:
     shebanged = FrozenOrderedSet(
         path for path, shebang in shebangs.items() if runs_in_shell(shebang)
@@ -126,7 +131,7 @@ def yaml_files(files: Sequence[File]) -> FrozenOrderedSet[str]:
 
 
 def stale(
-    exceptions: Exceptions, rule: str, paths: FrozenOrderedSet[str]
+    exceptions: Exceptions, rule: str, paths: OrderedSet[str]
 ) -> FrozenList[Issue]:
     return stale_exceptions(
         exceptions.entries,

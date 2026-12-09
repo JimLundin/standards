@@ -1,0 +1,42 @@
+id: rewrap-the-domain-type
+language: python
+severity: error
+message: "arithmetic on a domain value is returned as its bare base type, so the result leaves the domain"
+note: "wrap the result in the domain type: `return Money(total * (1 - rate))`"
+metadata:
+  category: banned
+utils:
+  domain-type:
+    kind: expression_statement
+    has:
+      kind: assignment
+      pattern: $DOMAIN = NewType($NAME, $BASE)
+  domain-parameter:
+    any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
+    all:
+      - any:
+          - has: { nthChild: 1, kind: identifier, pattern: $VALUE }
+          - has: { field: name, pattern: $VALUE }
+      - has: { field: type, pattern: $DOMAIN }
+      - inside: { kind: module, stopBy: end, has: { matches: domain-type } }
+  domain-operand:
+    kind: identifier
+    not: { inside: { kind: attribute } }
+    all:
+      - pattern: $VALUE
+      - inside:
+          kind: function_definition
+          stopBy: end
+          has: { field: parameters, has: { matches: domain-parameter } }
+rule:
+  kind: return_statement
+  all:
+    - has: { kind: binary_operator, pattern: $RESULT }
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has: { field: return_type, pattern: $BASE }
+    - has:
+        kind: binary_operator
+        has: { stopBy: end, matches: domain-operand }
+fix: return $DOMAIN($RESULT)

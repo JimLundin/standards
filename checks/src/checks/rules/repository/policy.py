@@ -65,7 +65,7 @@ def asked(
     configuration: Configuration,
     standards: str,
     files: Sequence[str],
-    resolved: FrozenOrderedDict[str, str] | None,
+    resolved: Mapping[str, str] | None,
     taken: Taken | None,
 ) -> Policy:
     return Policy(

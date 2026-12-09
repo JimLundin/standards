@@ -1,10 +1,9 @@
 from typing import Final
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from checks.base.schema import Malformed
 from checks.base.values import required
-from standards_testkit.worktrees import write
-
 from standards_rust.gates.manifests import described
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -14,6 +13,7 @@ from standards_rust.rules.cargo import (
     StandardsMetadata,
     TargetPayload,
 )
+from standards_testkit.worktrees import write
 
 WORKSPACE: Final = """\
 [workspace]
@@ -65,7 +65,7 @@ def packaged(tmp_path: Path, **environment: str) -> MetadataPayload:
     return found
 
 
-def by_name(found: MetadataPayload) -> dict[str, PackagePayload]:
+def by_name(found: MetadataPayload) -> Mapping[str, PackagePayload]:
     return {package.name: package for package in found.packages}
 
 

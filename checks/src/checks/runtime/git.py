@@ -158,7 +158,7 @@ def entries(index: pygit2.Index) -> FrozenList[Entry]:
 
 
 def staged(
-    index: Iterable[pygit2.IndexEntry], sides: FrozenList[Entry]
+    index: Iterable[pygit2.IndexEntry], sides: Sequence[Entry]
 ) -> FrozenList[Entry]:
     split = FrozenOrderedSet(side.path for side in sides)
     merged = FrozenList(entry(item) for item in index if item.path not in split)

@@ -5,7 +5,7 @@ from functools import partial
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet, OrderedSet
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import required
@@ -49,9 +49,7 @@ class Suites:
     problems: FrozenList[str]
 
 
-def unknown_keys(
-    fields: Mapping[str, object], known: FrozenOrderedSet[str]
-) -> str:
+def unknown_keys(fields: Mapping[str, object], known: OrderedSet[str]) -> str:
     return ", ".join(sorted(key for key in fields if key not in known))
 
 

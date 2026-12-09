@@ -3,10 +3,24 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
+from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
+from checks.base.values import Verdict
+from checks.gates.shared import repository_units
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
+from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
+from checks.plan.units import package_inputs
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes, pool
+from checks.runtime.git import git, repository
+from checks.runtime.package import Package, Run
+from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -27,25 +41,11 @@ from standards_testkit.runner import (
     told,
     write,
 )
-
-from checks.base.git_index import File, project
-from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
-from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import package_inputs
-from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes, pool
-from checks.runtime.git import git, repository
-from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
-from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+
+from tests.test_keys import NAMED
 
 FAIL: Final = Command(FrozenList(("fail",)))
 EDIT: Final = Command(FrozenList(("edit", "app.py")))
@@ -167,7 +167,7 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
     assert calls(work) == ("edit", "pass")
 
 
-def editing(context: Context, selected: FrozenList[str]) -> Verdict:
+def editing(context: Context, selected: Sequence[str]) -> Verdict:
     assert selected == ("a", "b")
     appended(Path(context.project, "a/lib.py"), "# edited\n")
     appended(Path(context.logs, "lint.log"), "wrote the log\n")
@@ -192,7 +192,7 @@ def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
     assert found.status == 0
 
 
-def flaky(context: Context, selected: FrozenList[str]) -> Verdict:
+def flaky(context: Context, selected: Sequence[str]) -> Verdict:
     assert not selected
     assert context.snapshot is not None
     return Verdict("flaky")
@@ -250,7 +250,7 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
     assert not recorded(work)
 
 
-def unselected(_: Context, selected: FrozenList[str]) -> Verdict:
+def unselected(_: Context, selected: Sequence[str]) -> Verdict:
     return Verdict("failed" if selected else "passed")
 
 
@@ -273,7 +273,7 @@ def test_a_package_check_runs_over_the_packages_without_a_pass(
     assert not recorded(work)
 
 
-def remaining(_: Context, selected: FrozenList[str]) -> Verdict:
+def remaining(_: Context, selected: Sequence[str]) -> Verdict:
     rest = FrozenList(selected[1:])
     return Verdict("failed", passed=rest) if rest else Verdict("passed")
 
@@ -849,7 +849,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert mode_run(work, nested).status == 1
 
 
-def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
+def sleeping(context: Context, _: Sequence[str]) -> Verdict:
     argv = FrozenList((sys.executable, "-c", "import time; time.sleep(30)"))
     log = str(Path(context.logs, "slow.log"))
     done = logged(SUBPROCESSES, Command(argv), log)
@@ -914,7 +914,7 @@ class FixtureLanguage:
         return FrozenList((batch("lint", linted),))
 
 
-def linted(_: Context, selected: FrozenList[str]) -> Verdict:
+def linted(_: Context, selected: Sequence[str]) -> Verdict:
     return Verdict("passed" if selected else "failed")
 
 
@@ -989,7 +989,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
 ) -> None:
     given: list[int] = []
 
-    def seen(context: Context, _: FrozenList[str]) -> Verdict:
+    def seen(context: Context, _: Sequence[str]) -> Verdict:
         given.append(context.jobs)
         return Verdict("passed")
 

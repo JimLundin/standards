@@ -5,7 +5,12 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
@@ -313,7 +318,7 @@ def api_input(node: ast.stmt, *, in_class: bool) -> Iterator[ApiInput]:
 
 
 def api_findings(
-    tree: ast.Module, local_ports: FrozenOrderedSet[str]
+    tree: ast.Module, local_ports: OrderedSet[str]
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
     for name, node, annotations in api_inputs(tree.body):

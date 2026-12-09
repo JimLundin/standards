@@ -10,7 +10,12 @@ from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
@@ -195,7 +200,7 @@ def packages_of(placed: Sequence[Placement]) -> FrozenList[Package]:
     )
 
 
-def layer_issues(unknown: FrozenOrderedSet[Unknown]) -> FrozenList[str]:
+def layer_issues(unknown: OrderedSet[Unknown]) -> FrozenList[str]:
     return FrozenList(
         f"{manifest(package.folder)}: {LAYER} is {package.written}; {USE}"
         for package in unknown
@@ -314,7 +319,7 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     ))
 
 
-def import_pattern(group: Sequence[str], message: str) -> dict[str, object]:
+def import_pattern(group: Sequence[str], message: str) -> Mapping[str, object]:
     return {"group": list(group), "caseSensitive": True, "message": message}
 
 

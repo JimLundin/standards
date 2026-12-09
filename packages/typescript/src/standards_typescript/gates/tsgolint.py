@@ -20,7 +20,7 @@ from standards_typescript.rules.tsgolint import (
 )
 
 
-def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
+def read(paths: Sequence[str]) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (path, Path(path).read_bytes().decode().replace("\r\n", "\n"))
         for path in paths

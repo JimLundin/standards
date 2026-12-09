@@ -1,14 +1,13 @@
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from markdown_it.token import Token
-lazy from ordered.types import FrozenList
-
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
+from markdown_it.token import Token
 lazy from checks.base.values import Outcome
+lazy from ordered.types import FrozenList
 
 GLOSSARY: Final = (
     "# Terms\n\n"
@@ -293,7 +292,7 @@ def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
     ],
 )
 def test_svg_labels_are_whole_text_elements(
-    svg: str, found: FrozenList[str]
+    svg: str, found: Sequence[str]
 ) -> None:
     assert checked(COMMAND, inputs(svg=svg)).lines == found
 

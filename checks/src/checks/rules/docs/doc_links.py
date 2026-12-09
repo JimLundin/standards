@@ -9,7 +9,12 @@ from urllib.parse import unquote, urlsplit
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 lazy from markdown_it.token import Token
@@ -170,7 +175,7 @@ def slug(title: str) -> str:
 
 
 def add_anchor(
-    used: FrozenOrderedSet[str], base: str, suffix: int = 0
+    used: OrderedSet[str], base: str, suffix: int = 0
 ) -> FrozenOrderedSet[str]:
     anchor = f"{base}-{suffix}" if suffix else base
     if anchor not in used:
@@ -246,10 +251,7 @@ def path_spans(tokens: Sequence[Token]) -> FrozenList[Span]:
 
 
 def span_resolves(
-    source: str,
-    path: str,
-    paths: FrozenOrderedSet[str],
-    names: FrozenOrderedSet[str],
+    source: str, path: str, paths: OrderedSet[str], names: OrderedSet[str]
 ) -> bool:
     if "/" not in path:
         return path in names
@@ -260,7 +262,7 @@ def span_resolves(
     )
 
 
-def heading_target(link: Link, files: FrozenOrderedSet[str]) -> bool:
+def heading_target(link: Link, files: OrderedSet[str]) -> bool:
     return (
         bool(link.anchor) and link.target in files and is_markdown(link.target)
     )
@@ -269,8 +271,8 @@ def heading_target(link: Link, files: FrozenOrderedSet[str]) -> bool:
 def finding(
     source: str,
     link: Link,
-    paths: FrozenOrderedSet[str],
-    headings: FrozenOrderedDict[str, FrozenOrderedSet[str]],
+    paths: OrderedSet[str],
+    headings: Mapping[str, FrozenOrderedSet[str]],
 ) -> str:
     if link.target not in paths:
         return f"{source}: {link.destination}; fix: link to an existing project path"
@@ -284,7 +286,7 @@ def finding(
 
 
 def span_findings(
-    scope: Scope, texts: Mapping[str, str], paths: FrozenOrderedSet[str]
+    scope: Scope, texts: Mapping[str, str], paths: OrderedSet[str]
 ) -> FrozenList[str]:
     names = FrozenOrderedSet(PurePosixPath(file).name for file in scope.files)
     return FrozenList(

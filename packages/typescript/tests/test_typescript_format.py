@@ -8,8 +8,6 @@ from checks.base.schema import Malformed
 from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import manifests
-lazy from checks.base.package_json import PackageManifest, WorkspacePackages
-
 from standards_typescript.rules.typescript_format import (
     member_manifests,
     owner,
@@ -17,6 +15,7 @@ from standards_typescript.rules.typescript_format import (
     scopes,
     workspace_format,
 )
+lazy from checks.base.package_json import PackageManifest, WorkspacePackages
 
 MEMBERS: Final = ("packages/a/package.json", "packages/b/package.json")
 PATHS: Final = (
@@ -69,7 +68,7 @@ def test_the_members_are_the_manifests_the_workspaces_match(
     ],
 )
 def test_files_formatting_cannot_name_safely_leave_no_members(
-    files: FrozenList[File],
+    files: Sequence[File],
 ) -> None:
     assert member_manifests(files, workspaces(["packages/*"])) == ()
 

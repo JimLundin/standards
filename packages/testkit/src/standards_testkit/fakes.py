@@ -86,5 +86,5 @@ def path_of(path: PurePath | str | None) -> str:
     return str(path or "")
 
 
-def keys_of(found: FrozenList[str] | None) -> FrozenList[str]:
+def keys_of(found: Sequence[str] | None) -> FrozenList[str]:
     return found or FrozenList()

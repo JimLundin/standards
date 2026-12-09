@@ -1,8 +1,7 @@
 import re
+lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import Issue
 from checks.rules.repository.comment_rule import RESHAPE, file_issues, reshaped
@@ -12,6 +11,7 @@ from checks.rules.repository.suppressions import (
     marker_issues,
     used_attributes,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
 
 
 def source(text: str, docstring: int = 0) -> Source:
@@ -47,7 +47,7 @@ def failed(found: Source) -> FrozenList[Issue]:
     ],
 )
 def test_a_licence_header_and_kept_comments_pass(
-    text: str, lines: FrozenList[str]
+    text: str, lines: Sequence[str]
 ) -> None:
     assert FrozenList(issue.path for issue in failed(source(text))) == lines
 

@@ -5,9 +5,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList
+from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
 from standards_testkit.helpers import entry, excepted
 
-from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
 from tests.texts import flaky_run, mutants_run, nextest_run
 
 
@@ -116,7 +116,7 @@ def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
     assert flaky(texts, ("old_*", "report.json")).status == 0
 
 
-def mutation_report(file: str, name: str, summary: str) -> dict[str, object]:
+def mutation_report(file: str, name: str, summary: str) -> Mapping[str, object]:
     return {
         "scenario": {"Mutant": {"file": file, "name": name, "package": "app"}},
         "summary": summary,

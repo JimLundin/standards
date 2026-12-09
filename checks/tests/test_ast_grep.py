@@ -1,21 +1,21 @@
 import json
 from typing import Final
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import entry, load
-
 from checks.base import ast_grep
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.runtime.schemas import KINDS, known
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import entry, load
 
 RULE: Final = "pub-field-private-struct"
 MESSAGE: Final = "a `pub` field on a private struct reaches no further"
 NO_FILES: Final = FrozenList[str]()
 
 
-def fields(**changed: object) -> dict[str, object]:
+def fields(**changed: object) -> Mapping[str, object]:
     return {
         "file": "src/a.rs",
         "range": {"start": {"line": 2, "column": 4}},
@@ -42,9 +42,7 @@ def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
 
 
 def judged(
-    *lines: str,
-    files: FrozenList[str] = NO_FILES,
-    exceptions: str | None = None,
+    *lines: str, files: Sequence[str] = NO_FILES, exceptions: str | None = None
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(

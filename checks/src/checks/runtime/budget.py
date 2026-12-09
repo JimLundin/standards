@@ -12,7 +12,7 @@ from checks.runtime.process import run
 class OverBudgetError(Exception):
     ended: FrozenList[int]
 
-    def __init__(self, ended: FrozenList[int]) -> None:
+    def __init__(self, ended: Sequence[int]) -> None:
         super().__init__(f"over budget; ended {len(ended)} processes")
         self.ended = ended
 

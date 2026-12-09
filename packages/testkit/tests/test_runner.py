@@ -1,5 +1,6 @@
 import os
 from typing import Final
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pygit2
@@ -11,7 +12,6 @@ from checks.plan.selection import Selection
 from checks.plan.units import digest
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
-
 from standards_testkit.fakes import ABSENT, PASS, PINS, installed, unit
 from standards_testkit.runner import (
     FakeGate,
@@ -210,7 +210,7 @@ def test_units_run_their_check_over_the_project() -> None:
     assert unit("lint") == Unit("lint", "project", PASS)
     assert unit("bad", FAIL).run == FAIL
 
-    def step(_: Context, _selected: FrozenList[str]) -> Verdict:
+    def step(_: Context, _selected: Sequence[str]) -> Verdict:
         return Verdict("passed")
 
     assert batch("test", step, "a", "b") == Unit(

@@ -1,13 +1,14 @@
+lazy from collections.abc import Sequence
+
 import pytest
 from ordered.types import FrozenList
-from tree_sitter import Parser
-
 from standards_typescript.rules.policy import (
     TYPESCRIPT,
     node_text,
     parse,
     record_lines,
 )
+from tree_sitter import Parser
 
 
 @pytest.mark.parametrize(
@@ -32,7 +33,7 @@ result.stdout.split("|");
     ],
 )
 def test_only_flags_delimiters_at_file_io(
-    file: str, text: str, expected: FrozenList[int]
+    file: str, text: str, expected: Sequence[int]
 ) -> None:
     assert FrozenList(record_lines(parse(file, text))) == expected
 
@@ -101,8 +102,7 @@ def test_only_flags_delimiters_at_file_io(
         (
             "a.ts",
             (
-                'import {readFileSync as read} from "fs";\n'
-                'read(path).splitn(2, "|");\n'
+                'import {readFileSync as read} from "fs";\nread(path).splitn(2, "|");\n'
             ),
             True,
         ),

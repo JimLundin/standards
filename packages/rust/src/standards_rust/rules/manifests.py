@@ -5,7 +5,12 @@ lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import absolute, normalized, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -76,9 +81,7 @@ def member_patterns(manifest: CargoManifest) -> FrozenList[str]:
     return FrozenList((*own, *workspace_of(manifest).get("members", ())))
 
 
-def discovered(
-    files: FrozenOrderedSet[str], base: str
-) -> Iterator[tuple[str, str]]:
+def discovered(files: OrderedSet[str], base: str) -> Iterator[tuple[str, str]]:
     for path in sorted(files):
         inner = path.removeprefix(f"{base}/")
         name, _, rest = inner.partition("/")

@@ -1,4 +1,5 @@
 from pathlib import Path
+lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.values import Verdict
@@ -7,7 +8,6 @@ from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed, read_pins
 from ordered.types import FrozenList
-
 from standards_testkit.gates import (
     PINS,
     calls,
@@ -28,7 +28,7 @@ def work(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def selected(given: Context, chosen: FrozenList[str]) -> Verdict:
+def selected(given: Context, chosen: Sequence[str]) -> Verdict:
     return Verdict("passed", f"{given.project} {','.join(chosen)}")
 
 

@@ -5,7 +5,12 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from checks.base.schema import closed_record
 
@@ -55,7 +60,7 @@ def posix(path: str) -> str:
     return path.replace("\\", "/")
 
 
-def resolve_part(parts: FrozenList[str], part: str) -> FrozenList[str]:
+def resolve_part(parts: Sequence[str], part: str) -> FrozenList[str]:
     if part == "." or (not part and parts):
         return parts
     if part == ".." and parts and next(reversed(parts)) != "..":
@@ -114,7 +119,7 @@ def text(texts: Mapping[str, str], path: str) -> str:
 
 
 def reach(
-    names: FrozenOrderedSet[str], edges: Mapping[str, Sequence[str]]
+    names: OrderedSet[str], edges: Mapping[str, Sequence[str]]
 ) -> FrozenOrderedSet[str]:
     more = FrozenOrderedSet(
         other

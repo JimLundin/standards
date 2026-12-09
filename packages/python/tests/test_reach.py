@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping
 from checks.base.imports import Module, source
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
-
 from standards_python.rules.reach import Located, located, reached
 
 SOURCES: Final = FrozenList((
@@ -29,7 +28,7 @@ def modules(files: Mapping[str, str]) -> FrozenList[Module]:
     )
 
 
-def reach_of(tests: Mapping[str, str]) -> dict[str, FrozenList[str]]:
+def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     found = reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
     return {path: closure for path, closure in found.items() if path in tests}
 

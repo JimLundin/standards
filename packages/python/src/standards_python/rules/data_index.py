@@ -3,7 +3,12 @@ from itertools import chain, islice
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 type Bindings = Mapping[str, str]
 
@@ -293,7 +298,7 @@ def candidate(node: ast.Subscript, bindings: Bindings) -> bool:
 
 
 def runtime_nodes(
-    node: ast.AST, bindings: Bindings, annotations: FrozenOrderedSet[int]
+    node: ast.AST, bindings: Bindings, annotations: OrderedSet[int]
 ) -> Iterator[ast.Subscript]:
     if isinstance(node, (ast.Module, *LEXICAL_SCOPES)):
         bindings = scoped_bindings(node, bindings)

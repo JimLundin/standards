@@ -169,7 +169,7 @@ def checked_policy(
     standard: Standard,
     kinds: Kinds,
     paths: Sequence[str],
-    resolved: FrozenOrderedDict[str, str] | None = None,
+    resolved: Mapping[str, str] | None = None,
 ) -> Verdict:
     asked = policy.asked(
         standard.configuration,

@@ -1,6 +1,6 @@
 import re
 from typing import Final
-lazy from collections.abc import Iterator, Mapping
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import Exceptions, Issue
 from checks.base.values import matches, required
@@ -13,7 +13,12 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import attribute_lints
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from tree_sitter import Node
 lazy from checks.base.comments import Attribute, Comment, Source
 
@@ -107,7 +112,7 @@ def delimiter(node: SyntaxNode) -> bool:
     )
 
 
-def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(
@@ -177,7 +182,7 @@ def record_lines(source: Source) -> Iterator[int]:
     )
 
 
-def is_safety(block: FrozenList[Comment]) -> bool:
+def is_safety(block: Sequence[Comment]) -> bool:
     first = next(iter(block))
     last = next(reversed(block))
     return bool(SAFETY.match(first.text)) and last.precedes == UNSAFE

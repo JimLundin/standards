@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Final, final
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
@@ -416,7 +417,7 @@ def units(
 
 
 def test_every_finding_belongs_to_a_case(
-    units: FrozenOrderedDict[str, FrozenList[str]],
+    units: Mapping[str, FrozenList[str]],
 ) -> None:
     assert FrozenList(units) == FrozenList(CASES)
     cases = tuple(f"{name}/src/" for name in CASES)
@@ -430,7 +431,7 @@ def test_every_finding_belongs_to_a_case(
 
 @pytest.mark.parametrize(("name", "case"), CASES.items())
 def test_the_profile_reports_each_case_only_in_its_failing_file(
-    name: str, case: Case, units: FrozenOrderedDict[str, FrozenList[str]]
+    name: str, case: Case, units: Mapping[str, FrozenList[str]]
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")

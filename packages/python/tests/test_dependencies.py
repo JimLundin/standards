@@ -1,8 +1,8 @@
 from typing import Final
+lazy from collections.abc import Sequence
 
 from checks.base.git_index import Entry, Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
-
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
@@ -14,6 +14,7 @@ from standards_python.rules.dependencies import (
     python_entries,
     requirement,
 )
+
 from tests.texts import (
     dependency_roots,
     entry_points,
@@ -119,7 +120,7 @@ def snapshot(prefix: str) -> Snapshot:
     )
 
 
-def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+def paths(entries: Sequence[Entry]) -> FrozenList[str]:
     return FrozenList(entry.path for entry in entries)
 
 

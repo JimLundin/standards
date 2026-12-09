@@ -1,9 +1,10 @@
+lazy from collections.abc import Sequence
+
 import pytest
 from ordered.types import FrozenList
-from tree_sitter import Node
-
 from standards_rust.rules.policy import bound_path, record_lines
 from standards_rust.rules.sources import named_children, parse
+from tree_sitter import Node
 
 
 @pytest.mark.parametrize(
@@ -29,7 +30,7 @@ fn data() {
     ],
 )
 def test_only_flags_delimiters_at_file_io(
-    file: str, text: str, expected: FrozenList[int]
+    file: str, text: str, expected: Sequence[int]
 ) -> None:
     assert FrozenList(record_lines(parse(file, text))) == expected
 
@@ -56,16 +57,14 @@ def test_only_flags_delimiters_at_file_io(
         (
             "a.rs",
             (
-                "use std::fs::write;\n"
-                'fn f() { write(path, &fields.join("|")); }\n'
+                'use std::fs::write;\nfn f() { write(path, &fields.join("|")); }\n'
             ),
             True,
         ),
         (
             "a.rs",
             (
-                "use std::fs::write;\n"
-                'fn f() { write(path, &mut (fields.join("|"))); }\n'
+                'use std::fs::write;\nfn f() { write(path, &mut (fields.join("|"))); }\n'
             ),
             True,
         ),
@@ -115,8 +114,7 @@ def test_only_flags_delimiters_at_file_io(
         (
             "a.rs",
             (
-                "use std::fs::write;\n"
-                'fn f() { write(path, text, &fields.join("|")); }\n'
+                'use std::fs::write;\nfn f() { write(path, text, &fields.join("|")); }\n'
             ),
             False,
         ),

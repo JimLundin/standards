@@ -15,7 +15,12 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import marker_issues
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from tree_sitter import Language, Node, Parser
 lazy from checks.base.comments import Kind
 lazy from checks.base.exceptions import Exceptions
@@ -129,7 +134,7 @@ def delimiter(node: SyntaxNode) -> bool:
     return node.type == "string" and node_text(node)[1:-1] in DELIMITERS
 
 
-def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(

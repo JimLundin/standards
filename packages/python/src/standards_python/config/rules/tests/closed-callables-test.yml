@@ -1,0 +1,62 @@
+id: closed-callables
+valid:
+  - |
+    from collections.abc import Callable
+
+    def read(callback: Callable[[int], str]) -> None:
+        pass
+  - |
+    from collections.abc import Callable
+
+    def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]: ...
+  - |
+    from collections.abc import Callable
+
+    def prefixed(fn: Callable[[int], str]) -> Callable[[int], str]:
+        def wrapped(value: int) -> str:
+            return f"result: {fn(value)}"
+        return wrapped
+  - |
+    from collections.abc import Callable
+    from typing import ParamSpec, TypeVar
+
+    P = ParamSpec("P")
+    R = TypeVar("R")
+
+    def timed(fn: Callable[P, R]) -> Callable[P, R]: ...
+  - |
+    from collections.abc import Callable
+invalid:
+  - |
+    from collections.abc import Callable
+
+    def read(callback: Callable) -> None:
+        pass
+  - |
+    from collections.abc import Callable
+
+    def timed(fn: Callable[..., object]) -> Callable[..., object]: ...
+  - |
+    from collections.abc import Callable
+
+    def timed(fn: Callable[[int], str]) -> Callable[..., str]: ...
+  - |
+    from collections.abc import Callable
+
+    def timed[**P](fn: Callable[..., str]) -> Callable[..., str]: ...
+  - |
+    from collections.abc import Callable
+    from typing import Any
+
+
+    def f(g: Callable[..., Any]) -> None:
+        g()
+  - |
+    import typing
+
+    def f(g: typing.Callable[..., int]) -> None:
+        g()
+  - |
+    from collections.abc import Callable
+
+    type Handler = Callable[..., None]

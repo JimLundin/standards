@@ -2,10 +2,7 @@ import re
 from dataclasses import replace
 from functools import partial
 from typing import Final
-lazy from collections.abc import Container, Iterator, Mapping
-
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, lines, load
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
@@ -34,6 +31,8 @@ from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import marker_issues
 from checks.runtime import schemas
 from checks.runtime.package import Readers
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import entry, lines, load
 lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"
@@ -140,7 +139,7 @@ def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
 
 
 def checked(
-    texts: Mapping[str, str], files: FrozenList[str] | None = None
+    texts: Mapping[str, str], files: Sequence[str] | None = None
 ) -> FrozenList[str]:
     listed = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(run(Policy(FAKE, STD, files or listed), texts))

@@ -107,7 +107,7 @@ def merged_bans(
     ))
 
 
-def ban_settings(bans: Sequence[ClippyBan]) -> list[TomlValue]:
+def ban_settings(bans: Sequence[ClippyBan]) -> Sequence[TomlValue]:
     return [item.setting() for item in bans]
 
 

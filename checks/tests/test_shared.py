@@ -2,19 +2,10 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.gates import PINS, context, faked, log, printed
-from standards_testkit.helpers import STANDARDS, entry, load_suites
-from standards_testkit.keyed import NO_SUITES, labelled
-from standards_testkit.planned import facts
-from standards_testkit.unit_keys import changed_keys
-from standards_testkit.verdicts import ran
-from standards_testkit.worktrees import repository, tracked, write
-
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.values import Outcome, Verdict, required
@@ -39,6 +30,19 @@ from checks.plan.selection import (
 from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
+from standards_testkit.gates import PINS, context, faked, log, printed
+from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.keyed import NO_SUITES, labelled
+from standards_testkit.planned import facts
+from standards_testkit.unit_keys import changed_keys
+from standards_testkit.verdicts import ran
+from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Unit
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
@@ -64,7 +68,7 @@ def root(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
+def unpoliced(_: Context, _selected: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 
@@ -76,7 +80,7 @@ def repository_unit(check: str, given: Context) -> Unit:
     )
 
 
-def unscanned(_: Context, _selected: FrozenList[str]) -> Verdict:
+def unscanned(_: Context, _selected: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 
@@ -796,7 +800,7 @@ SELECTIONS: Final = FrozenOrderedDict({
 
 
 def part_scopes(
-    root: Path, part: str, recorded: FrozenOrderedSet[str]
+    root: Path, part: str, recorded: OrderedSet[str]
 ) -> FrozenList[Scoped]:
     given = context(root / part)
     selection = required(SELECTIONS, part)
@@ -823,7 +827,7 @@ def checked_out(root: Path, *edits: Mapping[str, str]) -> FrozenOrderedSet[str]:
     )
 
 
-def unproven(root: Path, recorded: FrozenOrderedSet[str]) -> FrozenList[str]:
+def unproven(root: Path, recorded: OrderedSet[str]) -> FrozenList[str]:
     return FrozenList(
         part
         for part in SELECTIONS

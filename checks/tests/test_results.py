@@ -1,11 +1,9 @@
 import json
 from dataclasses import asdict, replace
 from typing import Final
+lazy from collections.abc import Sequence
 
 import pytest
-from standards_testkit.helpers import decode_json
-lazy from ordered.types import FrozenList
-
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.plan.results import (
@@ -16,6 +14,7 @@ from checks.plan.results import (
     run_status,
 )
 from checks.runtime.stream import emit
+from standards_testkit.helpers import decode_json
 
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
@@ -132,10 +131,7 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     ],
 )
 def test_the_run_fails_on_a_failed_or_unproven_unit_and_errs_on_an_error(
-    statuses: FrozenList[Status],
-    errors: FrozenList[str],
-    status: str,
-    code: int,
+    statuses: Sequence[Status], errors: Sequence[str], status: str, code: int
 ) -> None:
     assert run_status(statuses, errors) == status
     assert exit_code(run_status(statuses, errors)) == code

@@ -1,0 +1,24 @@
+id: closed-callables
+language: python
+severity: error
+message: "a `Callable` annotation leaves its parameters open, so a call through it is not checked"
+note: "spell the parameters, `Callable[[int], str]`, or carry them through a `ParamSpec`: `def decorate[**P, R](f: Callable[P, R]) -> Callable[P, R]`"
+metadata:
+  category: banned
+utils:
+  callable-name:
+    regex: "^((collections[.]abc|typing)[.])?Callable$"
+rule:
+  kind: type
+  has:
+    any:
+      - any: [{ kind: identifier }, { kind: attribute }]
+        matches: callable-name
+      - kind: generic_type
+        all:
+          - has: { nthChild: 1, matches: callable-name }
+          - has: { kind: type_parameter, has: { nthChild: 1, kind: type, has: { kind: ellipsis } } }
+      - kind: subscript
+        all:
+          - has: { field: value, matches: callable-name }
+          - has: { field: subscript, nthChild: 2, kind: ellipsis }

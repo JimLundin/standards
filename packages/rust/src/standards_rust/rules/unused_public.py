@@ -164,8 +164,8 @@ def implementing_packages(
 
 def workspace(
     documents: Sequence[Document],
-    roots: FrozenOrderedDict[str, str],
-    texts: FrozenOrderedDict[str, str],
+    roots: Mapping[str, str],
+    texts: Mapping[str, str],
 ) -> Workspace:
     symbols = FrozenOrderedDict(
         (occurrence.symbol, found)

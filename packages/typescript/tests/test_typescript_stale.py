@@ -1,6 +1,6 @@
 import json
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.mutation import Tally
@@ -8,8 +8,6 @@ from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
-lazy from checks.base.package_json import Manifests
-
 from standards_typescript.rules import (
     typescript_layers,
     typescript_mutation,
@@ -21,8 +19,10 @@ from standards_typescript.rules.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-from tests.texts import audit, lint_audit, mutation_run, stale_knip
+lazy from checks.base.package_json import Manifests
 lazy from standards_typescript.rules.typescript_stale import LintAudit
+
+from tests.texts import audit, lint_audit, mutation_run, stale_knip
 
 PATH: Final = "src/a.ts"
 GLOB: Final = "src/*.ts"
@@ -375,7 +375,7 @@ def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
     [((), ("src/y.ts",)), ((EXCEPTIONS,), ()), ((None,), ())],
 )
 def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
-    paths: FrozenList[str | None], passed: FrozenList[str]
+    paths: Sequence[str | None], passed: Sequence[str]
 ) -> None:
     scores = {"src/x.ts": Tally(killed=3, survived=1), "src/y.ts": Tally(4, 1)}
     findings = FrozenList(Finding("stale", "x", path) for path in paths)

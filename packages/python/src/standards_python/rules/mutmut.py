@@ -11,7 +11,12 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from standards_python.rules.python_source import stale_entries, stale_finding
 
@@ -153,7 +158,7 @@ class MutmutRun:
 
 
 def module_results(
-    path: str, codes: Mapping[str, int | None], reworded: FrozenOrderedSet[str]
+    path: str, codes: Mapping[str, int | None], reworded: OrderedSet[str]
 ) -> FrozenList[MutmutResult]:
     return FrozenList(
         MutmutResult(key, status_of(code), path, reworded=key in reworded)
