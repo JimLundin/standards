@@ -16,8 +16,8 @@ from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.cases import ran
-from standards_testkit.recorded import overlaid
 from standards_testkit.helpers import STANDARDS, excepted
+from standards_testkit.recorded import overlaid
 lazy from standards_testkit.catalogued import Case
 
 from standards_python.gates import python as gate
