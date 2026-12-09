@@ -1,4 +1,4 @@
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
@@ -6,31 +6,31 @@ from checks.base.values import Finding, Outcome, relative
 from ordered.types import FrozenList, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
 
-FAILURES = FrozenOrderedSet(("failure", "error"))
-REPORTED = FrozenOrderedSet(("error", "warning"))
-DIAGNOSTICS = "generalDiagnostics"
+FAILURES: Final = FrozenOrderedSet(("failure", "error"))
+REPORTED: Final = FrozenOrderedSet(("error", "warning"))
+DIAGNOSTICS: Final = "generalDiagnostics"
 
 
-class Location(TypedDict):
+class Location(TypedDict, extra_items=JsonValue):
     row: int
 
 
-class RuffFinding(TypedDict):
+class RuffFinding(TypedDict, extra_items=JsonValue):
     code: str | None
     message: str
     filename: str
     location: Location | None
 
 
-class Position(TypedDict):
+class Position(TypedDict, extra_items=JsonValue):
     line: int
 
 
-class Span(TypedDict):
+class Span(TypedDict, extra_items=JsonValue):
     start: Position
 
 
-class Diagnostic(TypedDict):
+class Diagnostic(TypedDict, extra_items=JsonValue):
     file: str
     severity: str
     message: str

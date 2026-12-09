@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -15,7 +17,7 @@ from checks.rules.repository.run_steps import (
 from checks.runtime.decoder import decode_yaml
 from tests.texts import workflows_run as run
 
-PATH = ".github/workflows/ci.yml"
+PATH: Final = ".github/workflows/ci.yml"
 
 
 def named(line: str, end: str) -> str:
@@ -149,7 +151,7 @@ def test_a_file_that_is_no_workflow_has_no_steps() -> None:
     assert not findings(PATH, StepFile())
 
 
-WORKFLOW = """\
+WORKFLOW: Final = """\
 on: push
 jobs:
   build:

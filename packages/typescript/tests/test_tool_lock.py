@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -11,10 +12,10 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-PINS = FrozenOrderedDict(
+PINS: Final = FrozenOrderedDict(
     (name, f"1.{index}.0") for index, name in enumerate(LOCKED.values())
 )
-PINNED = FrozenOrderedDict(
+PINNED: Final = FrozenOrderedDict(
     (package, required(PINS, name)) for package, name in LOCKED.items()
 )
 

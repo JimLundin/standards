@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -20,7 +21,7 @@ from standards_testkit.keyed import (
 )
 from standards_testkit.planned import facts
 
-BLOB = "a1" + "0" * 38
+BLOB: Final = "a1" + "0" * 38
 
 
 def test_a_snapshot_tracks_each_file_under_its_prefix() -> None:

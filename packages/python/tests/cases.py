@@ -1,13 +1,14 @@
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.recordings import recorded
 
-CORE = "src/tally/core.py"
-SHELL = "src/tally/shell.py"
-HEAD = """\
+CORE: Final = "src/tally/core.py"
+SHELL: Final = "src/tally/shell.py"
+HEAD: Final = """\
 from ordered.types import FrozenList, FrozenOrderedDict
 
 
@@ -25,29 +26,29 @@ def counts(text: str) -> FrozenOrderedDict[str, int]:
 def report(text: str) -> str:
     return "".join(f"{word} {count}\\n" for word, count in counts(text).items())
 """
-MUTABLE_PARAMETER = """
+MUTABLE_PARAMETER: Final = """
 
 
 def longest(found: list[str]) -> str:
     return max(found, key=len)
 """
-IMMUTABLE_PARAMETER = """
+IMMUTABLE_PARAMETER: Final = """
 
 
 def longest(found: FrozenList[str]) -> str:
     return max(found, key=len)
 """
-EFFECT_IMPORT = """\
+EFFECT_IMPORT: Final = """\
 import os
 
 """
-WRAPPER = """
+WRAPPER: Final = """
 
 
 def tallied(text: str) -> FrozenOrderedDict[str, int]:
     return counts(text)
 """
-RANGE_LEN = """
+RANGE_LEN: Final = """
 
 
 def numbered(text: str) -> FrozenList[str]:
@@ -57,7 +58,7 @@ def numbered(text: str) -> FrozenList[str]:
         lines += (f"{index} {found[index]}",)
     return lines
 """
-ENUMERATED = """
+ENUMERATED: Final = """
 
 
 def numbered(text: str) -> FrozenList[str]:
@@ -65,20 +66,20 @@ def numbered(text: str) -> FrozenList[str]:
         f"{index} {word}" for index, word in enumerate(words(text))
     )
 """
-CLOCK = """
+CLOCK: Final = """
 from datetime import datetime
 
 
 def stamped() -> str:
     return datetime.now().isoformat()
 """
-UNCALLED = """
+UNCALLED: Final = """
 
 
 def longest(text: str) -> str:
     return max(words(text), key=len)
 """
-CALLED = """\
+CALLED: Final = """\
 import sys
 
 from tally.core import longest, report
@@ -88,62 +89,62 @@ def main() -> None:
     text = sys.stdin.read()
     _ = sys.stdout.write(report(text) + longest(text))
 """
-UNUSED_IMPORT = """\
+UNUSED_IMPORT: Final = """\
 import sys
 
 """
-COMMENTED = """\
+COMMENTED: Final = """\
 # counts words
 
 """
-DELIMITED_READ = """\
+DELIMITED_READ: Final = """\
 from pathlib import Path
 
 """
-SPLIT_READ = """
+SPLIT_READ: Final = """
 
 
 def fields(path: Path) -> FrozenList[str]:
     return FrozenList(path.read_text().split(","))
 """
-LINES_READ = """
+LINES_READ: Final = """
 
 
 def fields(path: Path) -> FrozenList[str]:
     return FrozenList(path.read_text().splitlines())
 """
-SCRIPT = "run.py"
-SHEBANG = """\
+SCRIPT: Final = "run.py"
+SHEBANG: Final = """\
 #!/usr/bin/env python3
 """
-SHELL_FILE = "build.sh"
-ECHO = """\
+SHELL_FILE: Final = "build.sh"
+ECHO: Final = """\
 echo built
 """
-YAML_FILE = "config.yml"
-SETTING = """\
+YAML_FILE: Final = "config.yml"
+SETTING: Final = """\
 name: tally
 """
-PARTS = "checks.toml"
-RESEARCH = "docs/research/engines.md"
-FINDINGS = """\
+PARTS: Final = "checks.toml"
+RESEARCH: Final = "docs/research/engines.md"
+FINDINGS: Final = """\
 # Engines
 
 Findings that belong in a research issue.
 """
-TESTS = ("tests/conftest.py", "tests/test_core.py")
-SOURCES_PART = """\
+TESTS: Final = ("tests/conftest.py", "tests/test_core.py")
+SOURCES_PART: Final = """\
 [[part]]
 language = "python"
 path = "src"
 """
-PROJECT_PART = """\
+PROJECT_PART: Final = """\
 [[part]]
 language = "python"
 path = "."
 """
-WORKFLOW = ".github/workflows/ci.yml"
-TWO_COMMANDS = """\
+WORKFLOW: Final = ".github/workflows/ci.yml"
+TWO_COMMANDS: Final = """\
 on: push
 permissions: {}
 jobs:
@@ -152,7 +153,7 @@ jobs:
     steps:
       - run: echo a; echo b
 """
-ONE_COMMAND = """\
+ONE_COMMAND: Final = """\
 on: push
 permissions: {}
 jobs:
@@ -161,8 +162,8 @@ jobs:
     steps:
       - run: uv run --locked python -m pytest
 """
-PYPROJECT = "pyproject.toml"
-TALLY = """\
+PYPROJECT: Final = "pyproject.toml"
+TALLY: Final = """\
 [project]
 name = "tally"
 version = "0.1.0"
@@ -203,7 +204,7 @@ markers = ["slow: runs only in the full profile"]
 source_paths = ["src/"]
 pytest_add_cli_args = ["--hypothesis-profile=mutation"]
 """
-TALLY_SHELL = """\
+TALLY_SHELL: Final = """\
 import sys
 
 from tally.core import report
@@ -212,7 +213,7 @@ from tally.core import report
 def main() -> None:
     _ = sys.stdout.write(report(sys.stdin.read()))
 """
-CONFTEST = """\
+CONFTEST: Final = """\
 from hypothesis import settings
 
 settings.register_profile("fast", max_examples=10)
@@ -221,11 +222,11 @@ settings.register_profile(
     "mutation", max_examples=10, deadline=None, derandomize=True
 )
 """
-PROFILE = "--hypothesis-profile=fast"
-ADDOPTS = f"drift:tool.pytest.addopts:{PROFILE}"
+PROFILE: Final = "--hypothesis-profile=fast"
+ADDOPTS: Final = f"drift:tool.pytest.addopts:{PROFILE}"
 
 
-EXAMPLE = FrozenOrderedDict({
+EXAMPLE: Final = FrozenOrderedDict({
     PYPROJECT: TALLY,
     "src/tally/__init__.py": "",
     "src/tally/__main__.py": "from tally.shell import main\n\nmain()\n",
@@ -240,8 +241,8 @@ def without_profile() -> str:
     return TALLY.replace(f'"{PROFILE}", ', "")
 
 
-RECORDED = Path(__file__).parent / "recorded"
-SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
+RECORDED: Final = Path(__file__).parent / "recorded"
+SCANS: Final = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
 
 
 def case(
@@ -261,7 +262,7 @@ def case(
     )
 
 
-CASES = FrozenList((
+CASES: Final = FrozenList((
     case(
         "IMM002",
         "immutability",

@@ -1,0 +1,9 @@
+id: exception-class
+language: python
+rule:
+  kind: class_definition
+  has:
+    field: superclasses
+    has:
+      any: [{ kind: identifier }, { kind: attribute }]
+      regex: "(^|[.])(BaseException|[A-Za-z0-9_]*(Error|Exception|Warning))$"

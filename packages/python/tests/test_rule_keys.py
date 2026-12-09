@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
@@ -13,14 +14,16 @@ from standards_testkit.unit_keys import changed_keys
 
 from standards_python.gates.python import RULES, Sides, rule_unit
 
-FOLDERS = ("checks", "packages/python")
-IMMUTABILITY = "packages/python/src/standards_python/rules/immutability.py"
-STRUCTURE = "packages/python/src/standards_python/rules/structure.py"
-GATE = "packages/python/src/standards_python/gates/python.py"
-SOURCED = "packages/python/src/standards_python/gates/sourced.py"
-FILES = FrozenOrderedDict({"src/tally/core.py": "a1"})
-CHECKED = ("immutability", "structure")
-CHECKED_KEYS = ("immutability .", "structure .")
+FOLDERS: Final = ("checks", "packages/python")
+IMMUTABILITY: Final = (
+    "packages/python/src/standards_python/rules/immutability.py"
+)
+STRUCTURE: Final = "packages/python/src/standards_python/rules/structure.py"
+GATE: Final = "packages/python/src/standards_python/gates/python.py"
+SOURCED: Final = "packages/python/src/standards_python/gates/sourced.py"
+FILES: Final = FrozenOrderedDict({"src/tally/core.py": "a1"})
+CHECKED: Final = ("immutability", "structure")
+CHECKED_KEYS: Final = ("immutability .", "structure .")
 
 
 def modules() -> FrozenList[Module]:

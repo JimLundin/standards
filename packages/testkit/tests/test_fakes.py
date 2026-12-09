@@ -1,4 +1,5 @@
 from pathlib import PurePath
+from typing import Final
 
 from checks.plan.selection import Selection
 from ordered.types import FrozenList
@@ -6,7 +7,7 @@ from ordered.types import FrozenList
 from standards_testkit.contexts import logs_of
 from standards_testkit.fakes import chosen, edited, keys_of, path_of
 
-WORK = PurePath("/t/work")
+WORK: Final = PurePath("/t/work")
 
 
 def test_a_missing_path_reads_as_the_working_folder() -> None:

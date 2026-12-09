@@ -1,6 +1,7 @@
 import re
 from dataclasses import replace
 from functools import partial
+from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -35,8 +36,8 @@ from checks.runtime import schemas
 from checks.runtime.package import Readers
 lazy from checks.base.exceptions import Exceptions
 
-STD = "/standards"
-TOOLS = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
+STD: Final = "/standards"
+TOOLS: Final = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
 
 
 def numbered(text: str, prefix: str) -> Iterator[tuple[int, str]]:
@@ -109,7 +110,7 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
     return FrozenList()
 
 
-RULES = catalog(
+RULES: Final = catalog(
     "fake",
     (
         Family("rules", "No banned shapes.", re.compile(r"[a-z-]+")),
@@ -117,17 +118,17 @@ RULES = catalog(
     ),
     defined,
 )
-FAKE = Configuration(
+FAKE: Final = Configuration(
     FrozenList((".src",)),
     FrozenList(("tool.cfg",)),
     FrozenList(("tool.cfg",)),
     RULES,
     "rules",
 )
-STANDARD = Standard(
+STANDARD: Final = Standard(
     FAKE, drifted, nothing_wanted, Readers(parse, findings, suppressions)
 )
-SHARED = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
+SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 
 
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:

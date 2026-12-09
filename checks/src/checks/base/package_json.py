@@ -1,21 +1,21 @@
 from collections.abc import Mapping
-from typing import TypedDict
+from typing import Final, TypedDict
 lazy from collections.abc import Sequence
 
 from checks.base.schema import JsonValue, Malformed, Recoverable, Schema, valid
 
-MANIFEST = "package.json"
+MANIFEST: Final = "package.json"
 
 
-class WorkspacePackages(TypedDict, total=False):
+class WorkspacePackages(TypedDict, total=False, extra_items=JsonValue):
     packages: Sequence[str]
 
 
-class PackageStandards(TypedDict, total=False):
+class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
     layer: JsonValue
 
 
-class PackageManifest(TypedDict, total=False):
+class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
     name: Recoverable[str]
     standards: Recoverable[PackageStandards]
     version: str
@@ -27,7 +27,7 @@ class PackageManifest(TypedDict, total=False):
 
 type Manifests = Mapping[str, PackageManifest | Malformed]
 
-PACKAGE_MANIFEST: Schema[PackageManifest] = Schema("PackageManifest")
+PACKAGE_MANIFEST: Final[Schema[PackageManifest]] = Schema("PackageManifest")
 
 
 def load_package_json(

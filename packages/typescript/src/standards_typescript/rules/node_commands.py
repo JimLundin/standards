@@ -1,8 +1,9 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
-NPX = FrozenList(("npx", "--no-install"))
+NPX: Final = FrozenList(("npx", "--no-install"))
 
 
 def vitest_argv(config: str, report: str) -> FrozenList[str]:

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from itertools import count
 from pathlib import Path
+from typing import final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
@@ -33,6 +34,7 @@ from standards_testkit.helpers import decode_json
 from standards_testkit.worktrees import held
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FakeGate:
     declared: FrozenList[Unit]

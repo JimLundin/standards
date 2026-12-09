@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.base.comments import Attribute
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
@@ -10,7 +12,7 @@ from standards_rust.gates.rust import STANDARD_POLICY
 from standards_rust.rules.policy import suppressions
 from standards_rust.rules.sources import parse
 
-ALLOW = (
+ALLOW: Final = (
     " silences a lint; fix: change the code so the lint passes, or, if it"
     " can't apply, `#[expect]` it with an exception for the lint and its"
     " reason"
@@ -43,7 +45,7 @@ def test_rust_attributes() -> None:
     )
 
 
-RUST = """#[expect(clippy::a, clippy::b, reason = "x")]
+RUST: Final = """#[expect(clippy::a, clippy::b, reason = "x")]
 fn f() {}
 #[allow(dead_code)]
 #[mutants::skip]

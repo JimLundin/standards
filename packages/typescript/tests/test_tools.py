@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ lazy from checks.base.sides import Language
 
 from standards_typescript.gates import typescript
 
-FIXTURE = (
+FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"
 ).as_posix()
 
@@ -28,7 +29,7 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     assert all(tool.version and tool.install for tool in declared)
 
 
-STRYKER = (
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 

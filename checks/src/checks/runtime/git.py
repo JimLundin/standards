@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 lazy from collections.abc import Iterable, Sequence
 
 import pygit2
@@ -17,16 +17,21 @@ type Sides = tuple[
     pygit2.IndexEntry | None, pygit2.IndexEntry | None, pygit2.IndexEntry | None
 ]
 
-NAME = "standards"
-EMAIL = "checks@standards.invalid"
-IDENTITY = FrozenList(("-c", f"user.name={NAME}", "-c", f"user.email={EMAIL}"))
-OID = re.compile(r"[0-9a-f]{40}")
-UNWRITABLE = (pygit2.GitError, OSError)
-FORCE = True
-SWAP_ATTEMPTS = 100
-PENDING = "refs/notes/pending/"
-SHEBANG = b"#!/"
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+NAME: Final = "standards"
+EMAIL: Final = "checks@standards.invalid"
+IDENTITY: Final = FrozenList((
+    "-c",
+    f"user.name={NAME}",
+    "-c",
+    f"user.email={EMAIL}",
+))
+OID: Final = re.compile(r"[0-9a-f]{40}")
+UNWRITABLE: Final = (pygit2.GitError, OSError)
+FORCE: Final = True
+SWAP_ATTEMPTS: Final = 100
+PENDING: Final = "refs/notes/pending/"
+SHEBANG: Final = b"#!/"
+EMPTY_TREE: Final = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 def git(directory: str, *arguments: str) -> ProcessResult:

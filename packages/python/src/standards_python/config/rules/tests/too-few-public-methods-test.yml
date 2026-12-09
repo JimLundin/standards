@@ -1,0 +1,40 @@
+id: too-few-public-methods
+valid:
+  - |
+    def render(root: str, rows: Sequence[str]) -> bytes:
+        return "\n".join(rows).encode()
+  - |
+    class Journal:
+        def __init__(self) -> None:
+            self._entries: tuple[str, ...] = ()
+
+        def append(self, entry: str) -> None:
+            self._entries += (entry,)
+
+        def entries(self) -> tuple[str, ...]:
+            return self._entries
+  - |
+    class Renderer:
+        def render(self) -> bytes: ...
+  - |
+    class Journal:
+        def __init__(self) -> None:
+            self.entries = ()
+invalid:
+  - |
+    class Exporter:
+        def __init__(self, root: str) -> None:
+            self._root = root
+
+        def render(self) -> bytes:
+            return self._root.encode()
+  - |
+    class Exporter:
+        limit = 3
+
+        def __init__(self, root: str) -> None:
+            self._root = root
+
+        @property
+        def size(self) -> int:
+            return len(self._root)

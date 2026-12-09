@@ -3,6 +3,7 @@ import re
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -37,7 +38,7 @@ from standards_typescript.gates.typescript import (
     units,
 )
 
-NODE = """\
+NODE: Final = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
 case "$*" in
@@ -82,7 +83,7 @@ case "$*" in
 *--print-config*) printf '%s' "$PRINTED"; exit "${PRINT_STATUS:-0}" ;;
 esac
 """
-ORDER = (
+ORDER: Final = (
     "exceptions",
     "rules",
     "workflows",
@@ -101,7 +102,7 @@ ORDER = (
     "duplication",
     "volume",
 )
-WORKSPACE = FrozenOrderedDict({
+WORKSPACE: Final = FrozenOrderedDict({
     "package.json": json.dumps({"name": "root", "workspaces": ["packages/*"]}),
     "packages/a/package.json": json.dumps({"name": "a"}),
     "packages/a/src/x.ts": "export const x = 1;\n",
@@ -109,14 +110,14 @@ WORKSPACE = FrozenOrderedDict({
     "package-lock.json": "{}\n",
     "README.md": "# Read me\n",
 })
-UNFORMATTED = "packages/a/src/x.ts\n"
-COMPILED = """\
+UNFORMATTED: Final = "packages/a/src/x.ts\n"
+COMPILED: Final = """\
 src/y.ts(3,7): warning TS377136: `effect/Path#Path` is an unstable API.
 src/y.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
 error TS5083: Cannot read file 'missing.json'.
 """
-CLEAN = '{"diagnostics": []}'
-LINTED = json.dumps({
+CLEAN: Final = '{"diagnostics": []}'
+LINTED: Final = json.dumps({
     "diagnostics": [
         {
             "message": "Unexpected use of '&'.",
@@ -134,8 +135,8 @@ LINTED = json.dumps({
         },
     ]
 })
-NO_ISSUES = '{"issues": []}'
-KNIP_REPORT = json.dumps({
+NO_ISSUES: Final = '{"issues": []}'
+KNIP_REPORT: Final = json.dumps({
     "issues": [
         {
             "file": "src/a.ts",
@@ -151,23 +152,23 @@ KNIP_REPORT = json.dumps({
         {"file": "./src/dead.ts", "files": [{"name": "src/dead.ts"}]},
     ]
 })
-UNUSED_FINDINGS = FrozenList((
+UNUSED_FINDINGS: Final = FrozenList((
     Finding("knip/exports", "unused export `lower`", "src/a.ts", 3),
     Finding("knip/exports", "unused export `shapes.Shape`", "src/a.ts", 5),
     Finding("knip/duplicates", "duplicate export `a, b`", "src/a.ts", 1),
     Finding("knip/binaries", "unlisted binary `wasm-pack`", "package.json"),
     Finding("knip/files", "unused file `src/dead.ts`", "src/dead.ts"),
 ))
-HINTS_REPORTER = (
+HINTS_REPORTER: Final = (
     STANDARDS / "packages/typescript/config/knip-hints.config.mjs"
 ).as_posix()
-HINTS = json.dumps([
+HINTS: Final = json.dumps([
     {"type": "ignoreBinaries", "identifier": "cargo", "workspace": "."},
     {"type": "ignoreDependencies", "identifier": "cargo", "workspace": "."},
 ])
 
-OXLINT_NAME = "oxlint.config.ts"
-OXLINT_CONFIG = (
+OXLINT_NAME: Final = "oxlint.config.ts"
+OXLINT_CONFIG: Final = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
 
@@ -983,7 +984,7 @@ def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
     assert (project in generated.read_text(encoding="utf-8")) is kept
 
 
-NPX = """\
+NPX: Final = """\
 #!/bin/sh
 printf 'npx %s\\n' "$*" >>"$CALLS"
 case "$*" in
@@ -1010,7 +1011,7 @@ case "$*" in
 	exit "${STRYKER_STATUS:-0}" ;;
 esac
 """
-VITEST_REPORT = """{
+VITEST_REPORT: Final = """{
   "numTotalTests": 3,
   "success": false,
   "testResults": [
@@ -1052,7 +1053,7 @@ VITEST_REPORT = """{
     }
   ]
 }"""
-TEST_FINDINGS = FrozenList((
+TEST_FINDINGS: Final = FrozenList((
     Finding(
         "vitest",
         "greet names the guest: AssertionError: expected 'Hi' to be 'Hello'",
@@ -1395,7 +1396,7 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
     assert '...["!src/a.ts"]]' in audit
 
 
-UVX = """\
+UVX: Final = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
 exit 0

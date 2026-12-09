@@ -1,6 +1,7 @@
 import re
+from typing import Final
 
-TYPESCRIPT = re.compile(
+TYPESCRIPT: Final = re.compile(
     r"^language: *typescript *$", re.IGNORECASE | re.MULTILINE
 )
 

@@ -1,4 +1,5 @@
 import json
+from typing import Final
 
 import pytest
 from checks.base.values import Outcome
@@ -10,12 +11,12 @@ from standards_testkit.helpers import entry, lines, load
 from standards_typescript.rules.drift import TYPESCRIPT
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-UNTRACKED = (
+STD: Final = "C:/standards"
+UNTRACKED: Final = (
     "path matches no tracked file; fix: point the path at a tracked file,"
     " or remove the entry"
 )
-STALE = "matches no drift; fix: remove the entry"
+STALE: Final = "matches no drift; fix: remove the entry"
 
 
 def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
@@ -33,7 +34,7 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
     )
 
 
-RESOLVED = FrozenOrderedDict({
+RESOLVED: Final = FrozenOrderedDict({
     "oxlint.config.ts": "/logs/project.json",
     "packages/typescript/config/oxlint.config.ts": "/logs/standard.json",
 })
@@ -80,7 +81,7 @@ def test_policy_ignores_attributes_outside_rust() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
-KNIP_FILES = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
+KNIP_FILES: Final = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
 
 
 def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
@@ -126,7 +127,7 @@ def test_a_knip_entry_with_a_wildcard_fails_exceptions_naming_it() -> None:
     )
 
 
-DEAD_ENTRY = (
+DEAD_ENTRY: Final = (
     "knip.json: entry lacks `!` on `src/dead.ts`, which takes files out"
     " of the dead-code checks; fix: end it in `!`"
 )
@@ -228,7 +229,7 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
     assert "src/a.ts" in first
 
 
-MANIFESTS = ("package.json", "packages/web/package.json")
+MANIFESTS: Final = ("package.json", "packages/web/package.json")
 
 
 def named_findings(path: str, names: str) -> FrozenList[str]:

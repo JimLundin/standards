@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -23,14 +24,14 @@ from standards_typescript.rules.typescript_config import (
 )
 from tests.texts import KINDS
 
-snapshot = Snapshots(KINDS, typescript_wanted)
+snapshot: Final = Snapshots(KINDS, typescript_wanted)
 
 
-STANDARD_OXLINT_SOURCE = """import cloudflare from "@cloudflare/oxlint-config";
+STANDARD_OXLINT_SOURCE: Final = """import cloudflare from "@cloudflare/oxlint-config";
 
 export default defineConfig({ extends: [cloudflare] });
 """
-EXTENDING = """import standard from "#standards/oxlint";
+EXTENDING: Final = """import standard from "#standards/oxlint";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
@@ -38,13 +39,13 @@ export default defineConfig({
 	rules: { "react/jsx-max-depth": "error" },
 });
 """
-OX_PLUGINS = ("typescript", "react", "jsx-a11y")
-OX_RESTRICTED_GLOBALS = FrozenList((
+OX_PLUGINS: Final = ("typescript", "react", "jsx-a11y")
+OX_RESTRICTED_GLOBALS: Final = FrozenList((
     "deny",
     {"name": "process", "message": "ambient"},
     {"name": "fetch", "message": "boundary"},
 ))
-OX_RULES = FrozenOrderedDict({
+OX_RULES: Final = FrozenOrderedDict({
     "no-bitwise": "deny",
     "no-console": "warn",
     "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
@@ -57,7 +58,7 @@ OX_RULES = FrozenOrderedDict({
         {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
     ],
 })
-OX_OVERRIDES = FrozenList((
+OX_OVERRIDES: Final = FrozenList((
     {
         "files": ["**/*.test.ts"],
         "env": None,
@@ -66,7 +67,7 @@ OX_OVERRIDES = FrozenList((
         "rules": {"no-magic-numbers": "allow"},
     },
 ))
-STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
+STANDARD_OXLINT: Final[Mapping[str, object]] = FrozenOrderedDict({
     "plugins": OX_PLUGINS,
     "categories": {"correctness": "deny", "style": "deny"},
     "rules": dict(OX_RULES),
@@ -74,11 +75,13 @@ STANDARD_OXLINT: Mapping[str, object] = FrozenOrderedDict({
     "options": {"typeAware": True, "respectEslintDisableDirectives": False},
     "ignorePatterns": [],
 })
-STANDARD_TSCONFIG = json.dumps({
+STANDARD_TSCONFIG: Final = json.dumps({
     "compilerOptions": {"strict": True, "noImplicitAny": True, "target": "x"}
 })
-STANDARD_STRYKER = json.dumps({"mutate": ["src/**", "!src/**/*.test.ts"]})
-TYPESCRIPT_STANDARDS = FrozenOrderedDict({
+STANDARD_STRYKER: Final = json.dumps({
+    "mutate": ["src/**", "!src/**/*.test.ts"]
+})
+TYPESCRIPT_STANDARDS: Final = FrozenOrderedDict({
     "packages/typescript/config/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "packages/typescript/config/tsconfig.base.json": STANDARD_TSCONFIG,
     "packages/typescript/config/stryker.config.json": STANDARD_STRYKER,
@@ -90,11 +93,11 @@ TYPESCRIPT_STANDARDS = FrozenOrderedDict({
         "} as const;\n"
     ),
 })
-KEPT_RUNS = (
+KEPT_RUNS: Final = (
     "fast: { runs: 10 }, full: { runs: 1000 }, mutation: { runs: 10, seed: 42 }"
 )
-OXLINT = "oxlint.config.ts"
-NOT_EXTENDED = (
+OXLINT: Final = "oxlint.config.ts"
+NOT_EXTENDED: Final = (
     OXLINT,
     "extends",
     (
@@ -577,7 +580,7 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
         )
 
 
-EXTENDS = (
+EXTENDS: Final = (
     "oxlint.config.ts: oxlint.config.ts doesn't extend the standard's; fix:"
 )
 

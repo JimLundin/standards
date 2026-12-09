@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -8,8 +9,8 @@ from standards_testkit.helpers import entry, lines
 from standards_typescript.rules.drift import TYPESCRIPT
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-RESHAPE = (
+STD: Final = "C:/standards"
+RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"
@@ -35,7 +36,7 @@ def test_a_biome_ignore_suppresses_nothing_so_it_is_reported_as_a_comment() -> (
     assert checked({"a.ts": text}) == failed("a.ts:2")
 
 
-DIRECTIVE = "triple-slash directive; fix: name it in `compilerOptions.types` in tsconfig.json"
+DIRECTIVE: Final = "triple-slash directive; fix: name it in `compilerOptions.types` in tsconfig.json"
 
 
 def test_a_triple_slash_directive_fails_naming_compiler_options_types() -> None:
