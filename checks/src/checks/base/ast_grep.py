@@ -1,9 +1,10 @@
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
@@ -62,6 +63,66 @@ class Scanned:
 
 
 AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
+CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Rules:
+    configs: FrozenOrderedDict[str, str]
+    reads: FrozenOrderedDict[str, FrozenList[str]]
+
+
+def case_of(rule: PurePosixPath) -> str:
+    return (rule.parent.parent / "tests" / f"{rule.stem}-test.yml").as_posix()
+
+
+def rules(paths: Sequence[str]) -> Rules:
+    pure = FrozenList(PurePosixPath(path) for path in paths)
+    folders = FrozenOrderedDict(
+        (path.parent, path.as_posix()) for path in pure if path.name in CONFIGS
+    )
+    found = FrozenList(
+        (path, required(folders, path.parent.parent))
+        for path in pure
+        if path.suffix == ".yml"
+        and path.parent.name == "rules"
+        and path.parent.parent in folders
+    )
+    cases = FrozenOrderedDict((rule, case_of(rule)) for rule, _ in found)
+    named = FrozenOrderedSet((
+        *(rule.as_posix() for rule, _ in found),
+        *cases.values(),
+    ))
+    shared = FrozenOrderedDict(
+        (
+            config,
+            FrozenList(
+                path.as_posix()
+                for path in pure
+                if path.as_posix() not in named and path.is_relative_to(folder)
+            ),
+        )
+        for folder, config in folders.items()
+    )
+    present = FrozenOrderedSet(paths)
+    return Rules(
+        FrozenOrderedDict((rule.as_posix(), config) for rule, config in found),
+        FrozenOrderedDict(
+            (
+                rule.as_posix(),
+                FrozenList((
+                    *(
+                        case
+                        for case in (required(cases, rule),)
+                        if case in present
+                    ),
+                    *required(shared, config),
+                )),
+            )
+            for rule, config in found
+        ),
+    )
 
 
 def fixed(message: str, note: str | None) -> str:

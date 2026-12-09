@@ -8,11 +8,12 @@ from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import STANDARDS
-from standards_testkit.keyed import NO_SUITES, context, labelled
+from standards_testkit.keyed import NO_SUITES, context, files, labelled
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 
 from standards_python.gates.python import RULES, Sides, rule_unit
+from standards_python.gates.workspace import python_inputs
 
 FOLDERS: Final = ("checks", "packages/python")
 IMMUTABILITY: Final = (
@@ -69,3 +70,21 @@ def test_a_rule_s_key_holds_its_adapter_and_not_the_gate() -> None:
     before = rule_keys()
     assert rule_keys(GATE) == before
     assert changed_keys(before, rule_keys(SOURCED)) == CHECKED_KEYS
+
+
+def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
+    None
+):
+    read = FrozenOrderedDict({
+        "src/tally/core.py": "a1",
+        "src/tally/shell.pyw": "a2",
+        "pyproject.toml": "a3",
+        "exceptions.toml": "a4",
+    })
+    unread = FrozenOrderedDict({
+        "rules/new.yml": "b1",
+        "docs/pyproject.toml": "b2",
+    })
+    before = python_inputs(context({**read, **unread}))
+    assert before == units.fingerprint(files(read))
+    assert python_inputs(context({**read, "rules/new.yml": "b3"})) == before

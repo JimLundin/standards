@@ -7,6 +7,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
+from checks.base import ast_grep
 from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -104,7 +105,6 @@ GITHUB_YAML: Final = FrozenList((
     "action.yml",
     "action.yaml",
 ))
-AST_GREP_CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
 YAML_ADVICE: Final = (
     "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML, a"
     f" `{YAML_CONFIG}` exception with its reason"
@@ -113,15 +113,15 @@ YAML_ADVICE: Final = (
 
 def yaml_files(files: Sequence[File]) -> FrozenOrderedSet[str]:
     paths = FrozenList(PurePosixPath(file.path) for file in files)
-    ast_grep = FrozenOrderedSet(
-        path.parent for path in paths if path.name in AST_GREP_CONFIGS
+    configs = FrozenOrderedSet(
+        path.parent for path in paths if path.name in ast_grep.CONFIGS
     )
     return FrozenOrderedSet(
         path.as_posix()
         for path in paths
         if path.suffix in YAML_SUFFIXES
         and not any(fnmatchcase(path.as_posix(), glob) for glob in GITHUB_YAML)
-        and ast_grep.isdisjoint(path.parents)
+        and configs.isdisjoint(path.parents)
     )
 
 
@@ -135,12 +135,29 @@ def stale(
     )
 
 
-def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
+@final
+@dataclass(frozen=True, slots=True)
+class Flagged:
+    staged: FrozenOrderedSet[str]
+    unstaged: FrozenOrderedSet[str]
+    shells: FrozenOrderedSet[str]
+    yamls: FrozenOrderedSet[str]
+
+
+def flagged(modes: Modes) -> Flagged:
     tracked = FrozenOrderedSet(file.path for file in modes.index)
-    staged = violations(modes.index, modes.scripts)
-    unstaged = violations(modes.worktree, modes.worktree_scripts) & tracked
-    shells = shell_scripts(modes.index, modes.shebangs)
-    yamls = yaml_files(modes.index)
+    return Flagged(
+        violations(modes.index, modes.scripts),
+        violations(modes.worktree, modes.worktree_scripts) & tracked,
+        shell_scripts(modes.index, modes.shebangs),
+        yaml_files(modes.index),
+    )
+
+
+def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
+    found = flagged(modes)
+    staged, unstaged = found.staged, found.unstaged
+    shells, yamls = found.shells, found.yamls
     return reported(
         FrozenList((
             *(

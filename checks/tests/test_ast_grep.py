@@ -2,7 +2,7 @@ import json
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import entry, load
 
 from checks.base import ast_grep
@@ -143,3 +143,47 @@ def test_a_malformed_record_reports_its_line_and_field(
     message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
     with pytest.raises(InvalidInputError, match=message):
         _ = parsed(record(), line)
+
+
+def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
+    found = ast_grep.rules((
+        "sgconfig.yml",
+        "rules/top.yml",
+        "tests/top-test.yml",
+        "py/sgconfig.yaml",
+        "py/rules/bare.yml",
+        "py/rules/dotted.name.yml",
+        "py/rules/notes.md",
+        "py/rules/deep/inner.yml",
+        "py/tests/dotted.name-test.yml",
+        "py/tests/orphan-test.yml",
+        "py/utils/shared.yml",
+        "loose/rules/free.yml",
+    ))
+    shared = (
+        "py/sgconfig.yaml",
+        "py/rules/notes.md",
+        "py/rules/deep/inner.yml",
+        "py/tests/orphan-test.yml",
+        "py/utils/shared.yml",
+    )
+    assert found == ast_grep.Rules(
+        FrozenOrderedDict({
+            "rules/top.yml": "sgconfig.yml",
+            "py/rules/bare.yml": "py/sgconfig.yaml",
+            "py/rules/dotted.name.yml": "py/sgconfig.yaml",
+        }),
+        FrozenOrderedDict({
+            "rules/top.yml": FrozenList((
+                "tests/top-test.yml",
+                "sgconfig.yml",
+                *shared,
+                "loose/rules/free.yml",
+            )),
+            "py/rules/bare.yml": FrozenList(shared),
+            "py/rules/dotted.name.yml": FrozenList((
+                "py/tests/dotted.name-test.yml",
+                *shared,
+            )),
+        }),
+    )

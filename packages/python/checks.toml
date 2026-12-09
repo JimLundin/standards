@@ -1,14 +1,4 @@
 [[check]]
-name = "python-rules"
-command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "src/standards_python/config/rules/sgconfig.yml", "--skip-snapshot-tests"]
-tools = ["AST_GREP"]
-
-[[check]]
-name = "python-rules-core"
-command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "src/standards_python/config/rules-core/sgconfig.yml", "--skip-snapshot-tests"]
-tools = ["AST_GREP"]
-
-[[check]]
 name = "python-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py"]
 reads = ["packages/testkit/**"]
