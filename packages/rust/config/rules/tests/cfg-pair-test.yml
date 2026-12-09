@@ -1,0 +1,19 @@
+id: cfg-pair
+valid:
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix } #[cfg(not(unix))] fn socket() -> Socket { Socket::Tcp }"
+  - "mod paired { #[cfg(unix)] fn socket() -> Option<u8> { Some(1) } #[cfg(not(unix))] fn socket() -> Option<u8> { None } }"
+  - "struct Port(u8); impl Port { #[cfg(unix)] fn socket(&self) -> Option<u8> { Some(self.0) } } impl Port { #[cfg(not(unix))] fn socket(&self) -> Option<u8> { None } }"
+  - "#[cfg(unix)] impl Port { fn value(&self) -> u8 { self.0 } } #[cfg(not(unix))] impl Port { fn value(&self) -> u8 { self.0 } }"
+  - "#[cfg(unix)] impl<T> Port<T> { fn read(&self) -> &T { &self.value } } #[cfg(not(unix))] impl<U> self::Port<U> { fn read(&self) -> &U { &self.value } }"
+  - "#[cfg(unix)] impl<'a> syn::visit::Visit<'a> for Visitor {} #[cfg(not(unix))] impl<'b> syn::visit::Visit<'b> for self::Visitor {}"
+  - "#[cfg(unix)] use std::os::unix::fs::PermissionsExt; #[cfg(not(unix))] use std::path::Path;"
+  - "#[cfg(not(target_family = \"wasm\"))] mod native {}"
+  - "#[cfg(test)] pub(crate) use paired_test::check_version;"
+  - "#[cfg(test)] fn fixture() {}"
+invalid:
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix } #[cfg(not(unix))] fn listen() -> Socket { Socket::Tcp }"
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix } fn socket_name() {}"
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix } fn other() { socket(); }"
+  - "#[cfg(unix)] impl Port { fn value(&self) -> u8 { self.0 } } #[cfg(not(unix))] impl Socket { fn value(&self) -> u8 { self.0 } }"
+  - "#[cfg(unix)] use std::os::unix::fs::PermissionsExt;"
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix } #[cfg(not(unix))] use socket::socket;"

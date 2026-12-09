@@ -1,0 +1,19 @@
+id: value-parser
+language: rust
+severity: error
+message: "this clap argument lists its accepted values as strings in `value_parser = [...]`"
+note: "derive `clap::ValueEnum` on an enum with one variant per value, give the field that enum's type and write `#[arg(value_enum)]`"
+rule:
+  kind: attribute_item
+  has:
+    kind: attribute
+    all:
+      - has: { nthChild: 1, regex: ^(arg|clap)$ }
+      - has:
+          field: arguments
+          has:
+            kind: token_tree
+            regex: ^\[
+            follows:
+              regex: ^=$
+              follows: { regex: ^value_parser$ }

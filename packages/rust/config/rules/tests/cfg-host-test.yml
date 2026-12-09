@@ -1,0 +1,15 @@
+id: cfg-host
+valid:
+  - "#![cfg(unix)] fn replay() {}"
+  - "#[cfg(unix)] fn socket() -> Socket { Socket::Unix }"
+  - "#[cfg(unix)] use std::os::unix::fs::PermissionsExt;"
+  - "#[cfg(not(target_family = \"wasm\"))] mod native {}"
+  - "#[cfg(unix)] impl Port { fn value(&self) -> u8 { self.0 } }"
+  - "impl Port { #[cfg(unix)] #[inline] fn socket(&self) -> Option<u8> { Some(self.0) } }"
+  - "#[cfg(test)] struct Fixture;"
+invalid:
+  - "fn send(frame: Frame) -> Result<(), Lost> { #[cfg(unix)] let socket = frame.socket(); Ok(()) }"
+  - "#[cfg(unix)] struct Socket(u8);"
+  - "struct Port { #[cfg(unix)] path: PathBuf }"
+  - "fn pick(kind: Kind) -> u8 { match kind { #[cfg(unix)] Kind::Unix => 1, Kind::Tcp => 2 } }"
+  - "mod wire { #![cfg(unix)] fn send() {} }"

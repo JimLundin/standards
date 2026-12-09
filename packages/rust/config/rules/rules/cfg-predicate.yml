@@ -1,0 +1,13 @@
+id: cfg-predicate
+language: rust
+severity: error
+message: "this `cfg` builds the code only under a predicate other than `test`"
+note: "build the same code on every target and in every build; a project that must split by platform lists each predicate it uses, such as `unix` and its `not`, in an `exceptions.toml` entry's `names`"
+rule:
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
+  has:
+    kind: attribute
+    has: { nthChild: 1, regex: ^cfg$ }
+    not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }

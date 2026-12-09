@@ -1,0 +1,9 @@
+id: include-str
+valid:
+  - "pub const PINS: &str = include_str!(\"pins.toml\");"
+  - "const SCHEMA: &str = std::include_str!(\"schema.json\");"
+invalid:
+  - "fn embedded() -> External { include_str!(\"pins.toml\") }"
+  - "const DYNAMIC: &str = include_str!(concat!(\"pins\", \".toml\"));"
+  - "static PINS: &str = include_str!(\"pins.toml\");"
+  - "const PINS: &str = include_str!(\"pins.toml\").trim_end();"
