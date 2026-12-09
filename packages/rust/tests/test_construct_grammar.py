@@ -1,14 +1,17 @@
-from typing import Final, NotRequired, TypedDict
-lazy from collections.abc import Sequence
+from typing import Final
+lazy from collections.abc import Iterator
 
 import tree_sitter_rust
-from checks.base.schema import JsonValue, Malformed
+from checks.base.exceptions import RuleDefinition, RuleMatcher
+from checks.base.schema import Malformed
 from checks.runtime.decoder import decode_yaml
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import STANDARDS
 from tree_sitter import Language
 
 RULES: Final = STANDARDS / "packages/rust/config/rules/rules"
+BARE: Final = FrozenOrderedSet(("kind",))
+UNION: Final = FrozenOrderedSet(("any",))
 
 ALLOWED: Final = FrozenOrderedSet((
     "abstract_type",
@@ -101,6 +104,7 @@ ALLOWED: Final = FrozenOrderedSet((
 
 PARTS: Final = FrozenOrderedSet((
     "arguments",
+    "associated_type",
     "closure_parameters",
     "crate",
     "declaration_list",
@@ -112,6 +116,7 @@ PARTS: Final = FrozenOrderedSet((
     "field_initializer_list",
     "fragment_specifier",
     "function_modifiers",
+    "function_signature_item",
     "label",
     "let_condition",
     "macro_rule",
@@ -149,72 +154,6 @@ COMMENTS: Final = FrozenOrderedSet((
     "outer_doc_comment_marker",
 ))
 
-DENIED: Final = FrozenOrderedDict({
-    "associated_type": (
-        "construct-item-trait-type",
-        "construct-item-foreign-type",
-    ),
-    "bracketed_type": (
-        "construct-expr-path-qualified",
-        "construct-type-path-qualified",
-    ),
-    "const_block": ("construct-expr-const-block", "construct-pat-const"),
-    "const_parameter": ("construct-generics-const-param",),
-    "continue_expression": ("construct-expr-continue",),
-    "dynamic_type": ("dyn",),
-    "extern_crate_declaration": ("construct-item-extern-crate",),
-    "for_lifetimes": ("construct-generics-hrtb",),
-    "foreign_mod_item": ("construct-item-foreign-mod",),
-    "function_signature_item": (
-        "construct-item-trait-fn",
-        "construct-item-foreign-fn",
-    ),
-    "gen_block": ("construct-unknown-expr",),
-    "higher_ranked_trait_bound": ("construct-generics-hrtb",),
-    "index_expression": ("construct-expr-index",),
-    "let_chain": ("construct-expr-let",),
-    "macro_definition": ("construct-item-macro-rules",),
-    "never_type": ("construct-type-never",),
-    "pointer_type": ("construct-type-ptr",),
-    "ref_pattern": ("construct-pat-ident-ref", "shared-pattern"),
-    "return_expression": ("construct-expr-return",),
-    "static_item": (
-        "construct-item-static",
-        "construct-item-static-mut",
-        "construct-item-foreign-static",
-    ),
-    "trait_item": ("construct-item-trait",),
-    "try_block": ("construct-expr-try-block",),
-    "type_binding": ("construct-generics-assoc-binding",),
-    "type_cast_expression": ("construct-expr-cast",),
-    "type_item": (
-        "construct-item-type",
-        "construct-item-impl-type",
-        "construct-item-trait-type",
-    ),
-    "union_item": ("construct-item-union",),
-    "unsafe_block": ("construct-expr-unsafe",),
-    "use_as_clause": ("construct-item-use-rename",),
-    "use_wildcard": ("construct-item-use-glob",),
-    "variadic_parameter": ("construct-item-fn-variadic",),
-    "where_clause": ("construct-generics-where",),
-    "while_expression": ("construct-expr-while", "construct-expr-while-let"),
-    "yield_expression": ("construct-expr-yield",),
-})
-
-
-class Alternative(TypedDict, extra_items=JsonValue):
-    kind: NotRequired[str]
-
-
-class Matcher(TypedDict, extra_items=JsonValue):
-    kind: NotRequired[str]
-    any: NotRequired[Sequence[Alternative]]
-
-
-class RuleFile(TypedDict, extra_items=JsonValue):
-    rule: Matcher
-
 
 def grammar_kinds() -> FrozenOrderedSet[str]:
     rust = Language(tree_sitter_rust.language())
@@ -226,41 +165,63 @@ def grammar_kinds() -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(sorted(kind for kind in named if kind is not None))
 
 
-def matched_kinds(rule: str) -> FrozenOrderedSet[str]:
-    decoded = decode_yaml((RULES / f"{rule}.yml").read_text(), RuleFile)
-    assert not isinstance(decoded, Malformed), decoded.message
-    matcher = decoded.get("rule")
-    return FrozenOrderedSet((
-        *(kind for kind in (matcher.get("kind"),) if kind is not None),
-        *(
-            kind
-            for alternative in matcher.get("any", ())
-            for kind in (alternative.get("kind"),)
-            if kind is not None
-        ),
-    ))
+def matchers() -> FrozenList[RuleMatcher]:
+    decoded = FrozenList(
+        decode_yaml(path.read_text(), RuleDefinition)
+        for path in sorted(RULES.glob("*.yml"))
+    )
+    assert [found for found in decoded if isinstance(found, Malformed)] == []
+    return FrozenList(
+        found.get("rule", RuleMatcher())
+        for found in decoded
+        if not isinstance(found, Malformed)
+    )
+
+
+def reported(matcher: RuleMatcher) -> Iterator[str]:
+    yield from (kind for kind in (matcher.get("kind"),) if kind is not None)
+    for nested in (*matcher.get("any", ()), *matcher.get("all", ())):
+        yield from reported(nested)
+
+
+def whole(matcher: RuleMatcher) -> Iterator[str]:
+    if FrozenOrderedSet(matcher) == BARE:
+        yield from reported(matcher)
+    if FrozenOrderedSet(matcher) == UNION:
+        for nested in matcher.get("any", ()):
+            yield from whole(nested)
+
+
+def denied() -> FrozenOrderedSet[str]:
+    classified = FrozenOrderedSet((*ALLOWED, *PARTS, *COMMENTS))
+    return FrozenOrderedSet(
+        kind
+        for matcher in matchers()
+        for kind in reported(matcher)
+        if kind not in classified
+    )
 
 
 def test_every_grammar_kind_is_allowed_or_denied() -> None:
-    classified = (*ALLOWED, *PARTS, *COMMENTS, *DENIED)
+    classified = (*ALLOWED, *PARTS, *COMMENTS, *denied())
     assert [kind for kind in grammar_kinds() if kind not in classified] == []
 
 
 def test_every_classified_kind_is_in_the_grammar() -> None:
     kinds = grammar_kinds()
-    classified = (*ALLOWED, *PARTS, *COMMENTS, *DENIED)
+    classified = (*ALLOWED, *PARTS, *COMMENTS, *denied())
     assert [kind for kind in classified if kind not in kinds] == []
 
 
 def test_a_kind_has_one_class() -> None:
-    classified = FrozenList((*ALLOWED, *PARTS, *COMMENTS, *DENIED))
+    classified = FrozenList((*ALLOWED, *PARTS, *COMMENTS))
     assert len(FrozenOrderedSet(classified)) == len(classified)
 
 
-def test_each_denied_kind_is_matched_by_its_rules() -> None:
+def test_no_rule_denies_an_allowed_kind() -> None:
     assert [
-        (kind, rule)
-        for kind, rules in DENIED.items()
-        for rule in rules
-        if kind not in matched_kinds(rule)
+        kind
+        for matcher in matchers()
+        for kind in whole(matcher)
+        if kind in ALLOWED
     ] == []
