@@ -20,6 +20,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.forks import concurrently
 from checks.runtime.package import Package, Run
 from checks.runtime.pins import (
     RUNTIME,
@@ -35,10 +36,12 @@ from checks.runtime.runner import run as run_part
 from checks.runtime.shell import Shell
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
+lazy from checks.runtime.forks import Task
 lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES: Final = "standards.languages"
+ROOT: Final = "."
 
 
 class EntryPoint(Protocol):
@@ -104,7 +107,7 @@ def blocked(
     project = str(Path(shell.folder, part.path))
     message = unready(found, shell, pins, project) if mode == "run" else None
     if message is not None:
-        complain((f"{part.path}: {message}",))
+        _ = shell.tell(f"{part.path}: {message}\n")
     return message is not None
 
 
@@ -130,7 +133,7 @@ def checked(part: Part, selection: Selection, shell: Shell, pins: Pins) -> int:
     try:
         found = required(shell.languages, part.language)()
     except InvalidInputError as error:
-        complain((f"{part.path}: {error}",))
+        _ = shell.tell(f"{part.path}: {error}\n")
         return 2
     return launched(found, part, selection, shell, pins)
 
@@ -185,17 +188,36 @@ def every(shell: Shell, mode: Mode, given: Sequence[str]) -> int:
     return all_checked(shell, mode, parts) if parts is not None else 2
 
 
+def part_checked(
+    mode: Mode, stage: Stage, pins: Pins, part: Part, shell: Shell
+) -> int:
+    selection = Selection(mode, part.checks or None, stage)
+    return checked(part, selection, shell, pins)
+
+
+def tasks_of(
+    mode: Mode, stage: Stage, pins: Pins, parts: Sequence[Part]
+) -> FrozenList[tuple[str, Task]]:
+    return FrozenList(
+        (part.path, partial(part_checked, mode, stage, pins, part))
+        for part in parts
+    )
+
+
 def stage_checked(
     mode: Mode, stage: Stage, parts: Sequence[Part], shell: Shell, pins: Pins
 ) -> FrozenOrderedDict[str, int]:
+    others = FrozenList(part for part in parts if part.path != ROOT)
+    roots = FrozenList(part for part in parts if part.path == ROOT)
+    statuses = FrozenOrderedDict(
+        done
+        for group in (others, roots)
+        for done in concurrently(
+            tasks_of(mode, stage, pins, group), shell
+        ).items()
+    )
     return FrozenOrderedDict(
-        (
-            part.path,
-            checked(
-                part, Selection(mode, part.checks or None, stage), shell, pins
-            ),
-        )
-        for part in parts
+        (part.path, required(statuses, part.path)) for part in parts
     )
 
 
