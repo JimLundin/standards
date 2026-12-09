@@ -380,13 +380,14 @@ def unread(found: Lookup, run: Run) -> FrozenList[str]:
     )
 
 
-def stored(session: Session, state: State) -> Failure | None:
+def stored(session: Session) -> Failure | None:
     repo = session.repo
-    return notes.push(repo) if state.written and repo else None
+    running = session.run.selection.mode == "run"
+    return notes.push(repo) if running and repo else None
 
 
 def finished(session: Session, state: State) -> int:
-    complained(session.host, stored(session, state), f"{UNSTORED}: ")
+    complained(session.host, stored(session), f"{UNSTORED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
