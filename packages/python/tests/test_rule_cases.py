@@ -88,6 +88,7 @@ def scanned(case: Case, project: Project) -> Outcome:
         among(project, files(project)),
         excepted(project),
         gate.known(ast_grep.wanted(report)),
+        gate.STANDARD_MODULES,
     )
 
 

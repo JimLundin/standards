@@ -6,6 +6,7 @@ from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from posixpath import basename, relpath
+from sys import stdlib_module_names
 from typing import Final, final
 
 from checks.base import ast_grep
@@ -646,6 +647,8 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     ))
 
 
+STANDARD_MODULES: Final = FrozenList(sorted(stdlib_module_names))
+
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(partial(sourced, immutability.run)),
     "purity": Rule(pure, inputs=purity_inputs),
@@ -685,6 +688,7 @@ def scanned(
             texts(context.project, files),
             exceptions_at(context.project),
             known(ast_grep.wanted(report)),
+            STANDARD_MODULES,
         ),
     )
 

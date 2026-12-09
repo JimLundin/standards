@@ -5,7 +5,7 @@ from re import Match
 from re import compile as regex
 from shlex import join
 from typing import Final, TypedDict, final
-lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -210,7 +210,14 @@ def load(
                     packages,
                     pinned,
                 ),
-                *repeated_name(index, fields, islice(entries, index)),
+                *repeated_name(
+                    index,
+                    fields,
+                    FrozenList(
+                        str(entry.get("name"))
+                        for entry in islice(entries, index)
+                    ),
+                ),
             )),
         )
         for index, fields in enumerate(entries)
@@ -227,9 +234,9 @@ def load(
 
 
 def repeated_name(
-    index: int, fields: SuiteFields, earlier: Iterable[SuiteFields]
+    index: int, fields: SuiteFields, earlier: Sequence[str]
 ) -> Iterator[str]:
-    if fields.get("name") in (str(entry.get("name")) for entry in earlier):
+    if fields.get("name") in earlier:
         yield (
             f"{SUITES}: check {index + 1} repeats the name"
             f" `{fields.get('name')}`; fix: give each check its own name"

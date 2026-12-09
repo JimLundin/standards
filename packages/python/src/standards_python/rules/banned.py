@@ -1,4 +1,4 @@
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep
 from checks.base.exceptions import RULES, Exceptions
@@ -27,6 +27,7 @@ def run(
     sources: Mapping[str, str],
     exceptions: Exceptions,
     records: Records,
+    standard: Sequence[str],
 ) -> Outcome:
     files = FrozenList(sources)
     found = FrozenList((
@@ -34,7 +35,7 @@ def run(
             (match.path, finding(match))
             for match in ast_grep.at_threshold(ast_grep.parsed(report, records))
         ),
-        *module_reaches(sources),
+        *module_reaches(sources, standard),
     ))
     evidence = FrozenList(
         ExceptionFinding(path, judged.key()) for path, judged in found

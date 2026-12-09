@@ -1,8 +1,6 @@
 from ast import Attribute, Import, Module, parse, walk
-from sys import stdlib_module_names
 from typing import Final
-lazy from collections.abc import Iterator, Mapping
-lazy from collections.abc import Set as AbstractSet
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import RULES
 from checks.base.imports import source
@@ -23,16 +21,17 @@ LIVE_SLOTS: Final = FrozenOrderedSet((
 
 
 def plain_modules(
-    statement: Import, owned: AbstractSet[str]
+    statement: Import, owned: Container[str]
 ) -> Iterator[tuple[str, str]]:
     for alias in statement.names:
         local, module = imported_module(alias)
-        if module.partition(".")[0] in owned:
+        top, _, _ = module.partition(".")
+        if top in owned:
             yield local, module
 
 
 def module_names(
-    tree: Module, owned: AbstractSet[str]
+    tree: Module, owned: Container[str]
 ) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         bound
@@ -61,17 +60,19 @@ def prefixes(module: str) -> Iterator[str]:
 
 
 def reached_module(
-    node: Attribute, names: Mapping[str, str], modules: AbstractSet[str]
+    node: Attribute, names: Mapping[str, str], modules: Container[str]
 ) -> str | None:
     base, _, rest = (dotted(node.value) or "").partition(".")
-    if (module := names.get(base)) is None:
-        return None
-    found = f"{module}.{rest}" if rest else module
-    return found if found in modules else None
+    match names.get(base):
+        case str() as module:
+            found = f"{module}.{rest}" if rest else module
+            return found if found in modules else None
+        case _:
+            return None
 
 
 def reaches(
-    tree: Module, names: Mapping[str, str], modules: AbstractSet[str]
+    tree: Module, names: Mapping[str, str], modules: Container[str]
 ) -> Iterator[Finding]:
     for node in walk(tree):
         match node:
@@ -86,7 +87,7 @@ def reaches(
 
 
 def module_findings(
-    path: str, text: str, owned: AbstractSet[str]
+    path: str, text: str, owned: Container[str]
 ) -> Iterator[Finding]:
     tree = parse(text, filename=path)
     names = module_names(tree, owned)
@@ -103,13 +104,15 @@ def module_findings(
     yield from reaches(tree, names, known)
 
 
+def package_of(path: str) -> str:
+    package, _, _ = source(path).module.partition(".")
+    return package
+
+
 def module_reaches(
-    sources: Mapping[str, str],
+    sources: Mapping[str, str], standard: Sequence[str]
 ) -> FrozenList[tuple[str, Finding]]:
-    owned = FrozenOrderedSet((
-        *stdlib_module_names,
-        *(source(path).module.partition(".")[0] for path in sources),
-    ))
+    owned = FrozenOrderedSet((*standard, *map(package_of, sources)))
     return FrozenList(
         (path, finding)
         for path, text in sources.items()

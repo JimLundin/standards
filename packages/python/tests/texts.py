@@ -51,6 +51,7 @@ def banned_run(
         FrozenOrderedDict((path, "") for path in files),
         exceptions,
         known(ast_grep.wanted(report)),
+        python_gate.STANDARD_MODULES,
     )
 
 

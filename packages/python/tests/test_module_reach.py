@@ -1,9 +1,11 @@
 from textwrap import dedent
 from typing import Final
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from standards_python.gates.python import STANDARD_MODULES
 from standards_python.rules.module_reach import module_reaches
 
 OWN: Final = "src/housestyle/shell/names.py"
@@ -14,7 +16,7 @@ def reached(code: str) -> FrozenList[tuple[int, str]]:
     sources = FrozenOrderedDict({OWN: "", CHECKED: dedent(code)})
     return FrozenList(
         (finding.line, finding.message)
-        for path, finding in module_reaches(sources)
+        for path, finding in module_reaches(sources, STANDARD_MODULES)
         if path == CHECKED
     )
 
@@ -62,7 +64,7 @@ def told(module: str, name: str) -> str:
     ],
 )
 def test_a_name_reached_through_a_module_is_reported_where_it_is_used(
-    code: str, expected: tuple[tuple[int, str], ...]
+    code: str, expected: Sequence[tuple[int, str]]
 ) -> None:
     assert reached(code) == expected
 
