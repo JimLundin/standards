@@ -1,0 +1,26 @@
+id: guard-fallback
+language: rust
+severity: error
+message: "this guarded arm has no later unguarded arm with its pattern, `_` or a binding, so the case where the guard fails is not written out"
+note: "end the guarded cases with an unguarded arm whose pattern is `_`, a binding or the guarded pattern itself, `Some(seq) if seq > last => Label::New, _ => Label::Old`"
+rule:
+  all:
+    - kind: match_arm
+      has:
+        field: pattern
+        kind: match_pattern
+        all:
+          - has: { field: condition, pattern: $GUARD }
+          - has: { nthChild: 1, pattern: $PATTERN }
+    - not:
+        precedes:
+          stopBy: end
+          kind: match_arm
+          has:
+            field: pattern
+            kind: match_pattern
+            all:
+              - not: { has: { field: condition, pattern: $LATER } }
+              - any:
+                  - regex: ^(_|[a-z_][a-z0-9_]*)$
+                  - has: { nthChild: 1, pattern: $PATTERN }

@@ -1,0 +1,357 @@
+id: fn-lines
+valid:
+  - |
+    fn forty(input: Input) -> Output {
+        let step_0 = input.step(0);
+        let step_1 = input.step(1);
+        let step_2 = input.step(2);
+        let step_3 = input.step(3);
+        let step_4 = input.step(4);
+        let step_5 = input.step(5);
+        let step_6 = input.step(6);
+        let step_7 = input.step(7);
+        let step_8 = input.step(8);
+        let step_9 = input.step(9);
+        let step_10 = input.step(10);
+        let step_11 = input.step(11);
+        let step_12 = input.step(12);
+        let step_13 = input.step(13);
+        let step_14 = input.step(14);
+        let step_15 = input.step(15);
+        let step_16 = input.step(16);
+        let step_17 = input.step(17);
+        let step_18 = input.step(18);
+        let step_19 = input.step(19);
+        let step_20 = input.step(20);
+        let step_21 = input.step(21);
+        let step_22 = input.step(22);
+        let step_23 = input.step(23);
+        let step_24 = input.step(24);
+        let step_25 = input.step(25);
+        let step_26 = input.step(26);
+        let step_27 = input.step(27);
+        let step_28 = input.step(28);
+        let step_29 = input.step(29);
+        let step_30 = input.step(30);
+        let step_31 = input.step(31);
+        let step_32 = input.step(32);
+        let step_33 = input.step(33);
+        let step_34 = input.step(34);
+        let step_35 = input.step(35);
+        let step_36 = input.step(36);
+        Output::from(input)
+    }
+  - |
+    fn dispatch(step: Step) -> Outcome {
+        match step {
+            Step::Kind0(fields) => handle_0(fields),
+            Step::Kind1(fields) => handle_1(fields),
+            Step::Kind2(fields) => handle_2(fields),
+            Step::Kind3(fields) => handle_3(fields),
+            Step::Kind4(fields) => handle_4(fields),
+            Step::Kind5(fields) => handle_5(fields),
+            Step::Kind6(fields) => handle_6(fields),
+            Step::Kind7(fields) => handle_7(fields),
+            Step::Kind8(fields) => handle_8(fields),
+            Step::Kind9(fields) => handle_9(fields),
+            Step::Kind10(fields) => handle_10(fields),
+            Step::Kind11(fields) => handle_11(fields),
+            Step::Kind12(fields) => handle_12(fields),
+            Step::Kind13(fields) => handle_13(fields),
+            Step::Kind14(fields) => handle_14(fields),
+            Step::Kind15(fields) => handle_15(fields),
+            Step::Kind16(fields) => handle_16(fields),
+            Step::Kind17(fields) => handle_17(fields),
+            Step::Kind18(fields) => handle_18(fields),
+            Step::Kind19(fields) => handle_19(fields),
+            Step::Kind20(fields) => handle_20(fields),
+            Step::Kind21(fields) => handle_21(fields),
+            Step::Kind22(fields) => handle_22(fields),
+            Step::Kind23(fields) => handle_23(fields),
+            Step::Kind24(fields) => handle_24(fields),
+            Step::Kind25(fields) => handle_25(fields),
+            Step::Kind26(fields) => handle_26(fields),
+            Step::Kind27(fields) => handle_27(fields),
+            Step::Kind28(fields) => handle_28(fields),
+            Step::Kind29(fields) => handle_29(fields),
+            Step::Kind30(fields) => handle_30(fields),
+            Step::Kind31(fields) => handle_31(fields),
+            Step::Kind32(fields) => handle_32(fields),
+            Step::Kind33(fields) => handle_33(fields),
+            Step::Kind34(fields) => handle_34(fields),
+            Step::Kind35(fields) => handle_35(fields),
+            Step::Kind36(fields) => handle_36(fields),
+            Step::Kind37(fields) => handle_37(fields),
+            Step::Kind38(fields) => handle_38(fields),
+            Step::Kind39(fields) => handle_39(fields),
+        }
+    }
+  - |
+    fn dispatch(step: Step) -> Outcome {
+        match step {
+            Step::Kind0(fields) => { handle_0(fields) },
+            Step::Kind1(fields) => { handle_1(fields) },
+            Step::Kind2(fields) => { handle_2(fields) },
+            Step::Kind3(fields) => { handle_3(fields) },
+            Step::Kind4(fields) => { handle_4(fields) },
+            Step::Kind5(fields) => { handle_5(fields) },
+            Step::Kind6(fields) => { handle_6(fields) },
+            Step::Kind7(fields) => { handle_7(fields) },
+            Step::Kind8(fields) => { handle_8(fields) },
+            Step::Kind9(fields) => { handle_9(fields) },
+            Step::Kind10(fields) => { handle_10(fields) },
+            Step::Kind11(fields) => { handle_11(fields) },
+            Step::Kind12(fields) => { handle_12(fields) },
+            Step::Kind13(fields) => { handle_13(fields) },
+            Step::Kind14(fields) => { handle_14(fields) },
+            Step::Kind15(fields) => { handle_15(fields) },
+            Step::Kind16(fields) => { handle_16(fields) },
+            Step::Kind17(fields) => { handle_17(fields) },
+            Step::Kind18(fields) => { handle_18(fields) },
+            Step::Kind19(fields) => { handle_19(fields) },
+            Step::Kind20(fields) => { handle_20(fields) },
+            Step::Kind21(fields) => { handle_21(fields) },
+            Step::Kind22(fields) => { handle_22(fields) },
+            Step::Kind23(fields) => { handle_23(fields) },
+            Step::Kind24(fields) => { handle_24(fields) },
+            Step::Kind25(fields) => { handle_25(fields) },
+            Step::Kind26(fields) => { handle_26(fields) },
+            Step::Kind27(fields) => { handle_27(fields) },
+            Step::Kind28(fields) => { handle_28(fields) },
+            Step::Kind29(fields) => { handle_29(fields) },
+            Step::Kind30(fields) => { handle_30(fields) },
+            Step::Kind31(fields) => { handle_31(fields) },
+            Step::Kind32(fields) => { handle_32(fields) },
+            Step::Kind33(fields) => { handle_33(fields) },
+            Step::Kind34(fields) => { handle_34(fields) },
+            Step::Kind35(fields) => { handle_35(fields) },
+            Step::Kind36(fields) => { handle_36(fields) },
+            Step::Kind37(fields) => { handle_37(fields) },
+            Step::Kind38(fields) => { handle_38(fields) },
+            Step::Kind39(fields) => { handle_39(fields) },
+        }
+    }
+  - |
+    async fn wait(inbox: Inbox) -> Outcome {
+        tokio::select! {
+            Some(msg) = inbox.recv_0() => on_0(msg),
+            Some(msg) = inbox.recv_1() => on_1(msg),
+            Some(msg) = inbox.recv_2() => on_2(msg),
+            Some(msg) = inbox.recv_3() => on_3(msg),
+            Some(msg) = inbox.recv_4() => on_4(msg),
+            Some(msg) = inbox.recv_5() => on_5(msg),
+            Some(msg) = inbox.recv_6() => on_6(msg),
+            Some(msg) = inbox.recv_7() => on_7(msg),
+            Some(msg) = inbox.recv_8() => on_8(msg),
+            Some(msg) = inbox.recv_9() => on_9(msg),
+            Some(msg) = inbox.recv_10() => on_10(msg),
+            Some(msg) = inbox.recv_11() => on_11(msg),
+            Some(msg) = inbox.recv_12() => on_12(msg),
+            Some(msg) = inbox.recv_13() => on_13(msg),
+            Some(msg) = inbox.recv_14() => on_14(msg),
+            Some(msg) = inbox.recv_15() => on_15(msg),
+            Some(msg) = inbox.recv_16() => on_16(msg),
+            Some(msg) = inbox.recv_17() => on_17(msg),
+            Some(msg) = inbox.recv_18() => on_18(msg),
+            Some(msg) = inbox.recv_19() => on_19(msg),
+            Some(msg) = inbox.recv_20() => on_20(msg),
+            Some(msg) = inbox.recv_21() => on_21(msg),
+            Some(msg) = inbox.recv_22() => on_22(msg),
+            Some(msg) = inbox.recv_23() => on_23(msg),
+            Some(msg) = inbox.recv_24() => on_24(msg),
+            Some(msg) = inbox.recv_25() => on_25(msg),
+            Some(msg) = inbox.recv_26() => on_26(msg),
+            Some(msg) = inbox.recv_27() => on_27(msg),
+            Some(msg) = inbox.recv_28() => on_28(msg),
+            Some(msg) = inbox.recv_29() => on_29(msg),
+            Some(msg) = inbox.recv_30() => on_30(msg),
+            Some(msg) = inbox.recv_31() => on_31(msg),
+            Some(msg) = inbox.recv_32() => on_32(msg),
+            Some(msg) = inbox.recv_33() => on_33(msg),
+            Some(msg) = inbox.recv_34() => on_34(msg),
+            Some(msg) = inbox.recv_35() => on_35(msg),
+            Some(msg) = inbox.recv_36() => on_36(msg),
+            Some(msg) = inbox.recv_37() => on_37(msg),
+            Some(msg) = inbox.recv_38() => on_38(msg),
+            Some(msg) = inbox.recv_39() => on_39(msg),
+        }
+    }
+invalid:
+  - |
+    fn forty_one(input: Input) -> Output {
+        let step_0 = input.step(0);
+        let step_1 = input.step(1);
+        let step_2 = input.step(2);
+        let step_3 = input.step(3);
+        let step_4 = input.step(4);
+        let step_5 = input.step(5);
+        let step_6 = input.step(6);
+        let step_7 = input.step(7);
+        let step_8 = input.step(8);
+        let step_9 = input.step(9);
+        let step_10 = input.step(10);
+        let step_11 = input.step(11);
+        let step_12 = input.step(12);
+        let step_13 = input.step(13);
+        let step_14 = input.step(14);
+        let step_15 = input.step(15);
+        let step_16 = input.step(16);
+        let step_17 = input.step(17);
+        let step_18 = input.step(18);
+        let step_19 = input.step(19);
+        let step_20 = input.step(20);
+        let step_21 = input.step(21);
+        let step_22 = input.step(22);
+        let step_23 = input.step(23);
+        let step_24 = input.step(24);
+        let step_25 = input.step(25);
+        let step_26 = input.step(26);
+        let step_27 = input.step(27);
+        let step_28 = input.step(28);
+        let step_29 = input.step(29);
+        let step_30 = input.step(30);
+        let step_31 = input.step(31);
+        let step_32 = input.step(32);
+        let step_33 = input.step(33);
+        let step_34 = input.step(34);
+        let step_35 = input.step(35);
+        let step_36 = input.step(36);
+        let step_37 = input.step(37);
+        Output::from(input)
+    }
+  - |
+    fn dispatch(step: Step) -> Outcome {
+        match step {
+            Step::Kind0(fields) => { log(0); handle_0(fields) },
+            Step::Kind1(fields) => { log(1); handle_1(fields) },
+            Step::Kind2(fields) => { log(2); handle_2(fields) },
+            Step::Kind3(fields) => { log(3); handle_3(fields) },
+            Step::Kind4(fields) => { log(4); handle_4(fields) },
+            Step::Kind5(fields) => { log(5); handle_5(fields) },
+            Step::Kind6(fields) => { log(6); handle_6(fields) },
+            Step::Kind7(fields) => { log(7); handle_7(fields) },
+            Step::Kind8(fields) => { log(8); handle_8(fields) },
+            Step::Kind9(fields) => { log(9); handle_9(fields) },
+            Step::Kind10(fields) => { log(10); handle_10(fields) },
+            Step::Kind11(fields) => { log(11); handle_11(fields) },
+            Step::Kind12(fields) => { log(12); handle_12(fields) },
+            Step::Kind13(fields) => { log(13); handle_13(fields) },
+            Step::Kind14(fields) => { log(14); handle_14(fields) },
+            Step::Kind15(fields) => { log(15); handle_15(fields) },
+            Step::Kind16(fields) => { log(16); handle_16(fields) },
+            Step::Kind17(fields) => { log(17); handle_17(fields) },
+            Step::Kind18(fields) => { log(18); handle_18(fields) },
+            Step::Kind19(fields) => { log(19); handle_19(fields) },
+            Step::Kind20(fields) => { log(20); handle_20(fields) },
+            Step::Kind21(fields) => { log(21); handle_21(fields) },
+            Step::Kind22(fields) => { log(22); handle_22(fields) },
+            Step::Kind23(fields) => { log(23); handle_23(fields) },
+            Step::Kind24(fields) => { log(24); handle_24(fields) },
+            Step::Kind25(fields) => { log(25); handle_25(fields) },
+            Step::Kind26(fields) => { log(26); handle_26(fields) },
+            Step::Kind27(fields) => { log(27); handle_27(fields) },
+            Step::Kind28(fields) => { log(28); handle_28(fields) },
+            Step::Kind29(fields) => { log(29); handle_29(fields) },
+            Step::Kind30(fields) => { log(30); handle_30(fields) },
+            Step::Kind31(fields) => { log(31); handle_31(fields) },
+            Step::Kind32(fields) => { log(32); handle_32(fields) },
+            Step::Kind33(fields) => { log(33); handle_33(fields) },
+            Step::Kind34(fields) => { log(34); handle_34(fields) },
+            Step::Kind35(fields) => { log(35); handle_35(fields) },
+            Step::Kind36(fields) => { log(36); handle_36(fields) },
+            Step::Kind37(fields) => { log(37); handle_37(fields) },
+            Step::Kind38(fields) => { log(38); handle_38(fields) },
+            Step::Kind39(fields) => { log(39); handle_39(fields) },
+        }
+    }
+  - |
+    async fn wait(inbox: Inbox) -> Outcome {
+        tokio::select! {
+            Some(msg) = inbox.recv_0() => { log(0); on_0(msg) },
+            Some(msg) = inbox.recv_1() => { log(1); on_1(msg) },
+            Some(msg) = inbox.recv_2() => { log(2); on_2(msg) },
+            Some(msg) = inbox.recv_3() => { log(3); on_3(msg) },
+            Some(msg) = inbox.recv_4() => { log(4); on_4(msg) },
+            Some(msg) = inbox.recv_5() => { log(5); on_5(msg) },
+            Some(msg) = inbox.recv_6() => { log(6); on_6(msg) },
+            Some(msg) = inbox.recv_7() => { log(7); on_7(msg) },
+            Some(msg) = inbox.recv_8() => { log(8); on_8(msg) },
+            Some(msg) = inbox.recv_9() => { log(9); on_9(msg) },
+            Some(msg) = inbox.recv_10() => { log(10); on_10(msg) },
+            Some(msg) = inbox.recv_11() => { log(11); on_11(msg) },
+            Some(msg) = inbox.recv_12() => { log(12); on_12(msg) },
+            Some(msg) = inbox.recv_13() => { log(13); on_13(msg) },
+            Some(msg) = inbox.recv_14() => { log(14); on_14(msg) },
+            Some(msg) = inbox.recv_15() => { log(15); on_15(msg) },
+            Some(msg) = inbox.recv_16() => { log(16); on_16(msg) },
+            Some(msg) = inbox.recv_17() => { log(17); on_17(msg) },
+            Some(msg) = inbox.recv_18() => { log(18); on_18(msg) },
+            Some(msg) = inbox.recv_19() => { log(19); on_19(msg) },
+            Some(msg) = inbox.recv_20() => { log(20); on_20(msg) },
+            Some(msg) = inbox.recv_21() => { log(21); on_21(msg) },
+            Some(msg) = inbox.recv_22() => { log(22); on_22(msg) },
+            Some(msg) = inbox.recv_23() => { log(23); on_23(msg) },
+            Some(msg) = inbox.recv_24() => { log(24); on_24(msg) },
+            Some(msg) = inbox.recv_25() => { log(25); on_25(msg) },
+            Some(msg) = inbox.recv_26() => { log(26); on_26(msg) },
+            Some(msg) = inbox.recv_27() => { log(27); on_27(msg) },
+            Some(msg) = inbox.recv_28() => { log(28); on_28(msg) },
+            Some(msg) = inbox.recv_29() => { log(29); on_29(msg) },
+            Some(msg) = inbox.recv_30() => { log(30); on_30(msg) },
+            Some(msg) = inbox.recv_31() => { log(31); on_31(msg) },
+            Some(msg) = inbox.recv_32() => { log(32); on_32(msg) },
+            Some(msg) = inbox.recv_33() => { log(33); on_33(msg) },
+            Some(msg) = inbox.recv_34() => { log(34); on_34(msg) },
+            Some(msg) = inbox.recv_35() => { log(35); on_35(msg) },
+            Some(msg) = inbox.recv_36() => { log(36); on_36(msg) },
+            Some(msg) = inbox.recv_37() => { log(37); on_37(msg) },
+            Some(msg) = inbox.recv_38() => { log(38); on_38(msg) },
+            Some(msg) = inbox.recv_39() => { log(39); on_39(msg) },
+        }
+    }
+  - |
+    fn twice(step: Step) -> Outcome {
+        prepare(&step);
+        match step {
+            Step::Kind0(fields) => handle_0(fields),
+            Step::Kind1(fields) => handle_1(fields),
+            Step::Kind2(fields) => handle_2(fields),
+            Step::Kind3(fields) => handle_3(fields),
+            Step::Kind4(fields) => handle_4(fields),
+            Step::Kind5(fields) => handle_5(fields),
+            Step::Kind6(fields) => handle_6(fields),
+            Step::Kind7(fields) => handle_7(fields),
+            Step::Kind8(fields) => handle_8(fields),
+            Step::Kind9(fields) => handle_9(fields),
+            Step::Kind10(fields) => handle_10(fields),
+            Step::Kind11(fields) => handle_11(fields),
+            Step::Kind12(fields) => handle_12(fields),
+            Step::Kind13(fields) => handle_13(fields),
+            Step::Kind14(fields) => handle_14(fields),
+            Step::Kind15(fields) => handle_15(fields),
+            Step::Kind16(fields) => handle_16(fields),
+            Step::Kind17(fields) => handle_17(fields),
+            Step::Kind18(fields) => handle_18(fields),
+            Step::Kind19(fields) => handle_19(fields),
+            Step::Kind20(fields) => handle_20(fields),
+            Step::Kind21(fields) => handle_21(fields),
+            Step::Kind22(fields) => handle_22(fields),
+            Step::Kind23(fields) => handle_23(fields),
+            Step::Kind24(fields) => handle_24(fields),
+            Step::Kind25(fields) => handle_25(fields),
+            Step::Kind26(fields) => handle_26(fields),
+            Step::Kind27(fields) => handle_27(fields),
+            Step::Kind28(fields) => handle_28(fields),
+            Step::Kind29(fields) => handle_29(fields),
+            Step::Kind30(fields) => handle_30(fields),
+            Step::Kind31(fields) => handle_31(fields),
+            Step::Kind32(fields) => handle_32(fields),
+            Step::Kind33(fields) => handle_33(fields),
+            Step::Kind34(fields) => handle_34(fields),
+            Step::Kind35(fields) => handle_35(fields),
+            Step::Kind36(fields) => handle_36(fields),
+            Step::Kind37(fields) => handle_37(fields),
+            Step::Kind38(fields) => handle_38(fields),
+            Step::Kind39(fields) => handle_39(fields),
+        }
+    }

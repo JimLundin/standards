@@ -1,0 +1,32 @@
+id: guard-bound
+language: rust
+severity: error
+message: "this guard reads no name its arm's pattern binds"
+note: "test the condition in an `if` around the `match` or inside the arm, or bind the value it tests in the pattern, `Some(seq) if seq > last`"
+utils:
+  bound-name:
+    all:
+      - kind: identifier
+        pattern: $NAME
+      - inside:
+          kind: match_pattern
+          stopBy: end
+          has:
+            nthChild: 1
+            not: { inside: { kind: match_pattern, field: condition } }
+            any:
+              - { kind: identifier, pattern: $NAME }
+              - has:
+                  stopBy: end
+                  any:
+                    - { kind: identifier, pattern: $NAME }
+                    - { kind: shorthand_field_identifier, pattern: $NAME }
+rule:
+  kind: match_pattern
+  has: { field: condition, pattern: $GUARD }
+  not:
+    has:
+      field: condition
+      any:
+        - matches: bound-name
+        - has: { stopBy: end, matches: bound-name }

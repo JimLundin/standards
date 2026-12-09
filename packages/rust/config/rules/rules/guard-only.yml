@@ -1,0 +1,17 @@
+id: guard-only
+language: rust
+severity: error
+message: "this `match` names no case in its patterns and only tests its guards"
+note: "write an `if cond { a } else { b }`, or a `match` on the value whose patterns name its cases"
+rule:
+  kind: match_expression
+  has:
+    kind: match_block
+    all:
+      - has: { kind: match_arm, has: { field: pattern, has: { field: condition, pattern: $GUARD } } }
+      - not:
+          has:
+            kind: match_arm
+            has:
+              kind: match_pattern
+              not: { regex: '^(_|[a-z_][a-z0-9_]*)(\s+if\s[\s\S]*)?$' }
