@@ -1,0 +1,16 @@
+id: predicate-name
+language: rust
+severity: error
+message: "this fn returns `bool` under a name that doesn't ask a question"
+note: "name a predicate fn with `is_`, `has_`, `can_` or `should_` and the question it answers, such as `is_empty`"
+rule:
+  any:
+    - kind: function_item
+    - kind: function_signature_item
+  has: { field: return_type, regex: ^bool$ }
+  not:
+    any:
+      - has: { field: name, regex: ^(is|has|can|should)(_|$) }
+      - inside:
+          kind: declaration_list
+          inside: { kind: impl_item, has: { field: trait, pattern: $TRAIT } }
