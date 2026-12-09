@@ -490,9 +490,7 @@ def pytested(
 
 @stopping
 def measured(context: Context, _: Sequence[str]) -> Verdict:
-    pytested(
-        context, "test", ("coverage", "run", "-m"), thorough(context)
-    )
+    pytested(context, "test", ("coverage", "run", "-m"), thorough(context))
     status = executed(
         context, "test", (*UV_RUN, "python", "-m", "coverage", "report")
     )
@@ -502,9 +500,7 @@ def measured(context: Context, _: Sequence[str]) -> Verdict:
 def tests(context: Context) -> FrozenList[Unit]:
     if not locked(context):
         return FrozenList((Unit("test", "project", NO_LOCK),))
-    return FrozenList((
-        Unit("test", "project", measured),
-    ))
+    return FrozenList((Unit("test", "project", measured),))
 
 
 def survived(
@@ -860,12 +856,7 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, found.files),
         ),
-        Unit(
-            "format",
-            "project",
-            formatted,
-            tools=FrozenList(("RUFF",)),
-        ),
+        Unit("format", "project", formatted, tools=FrozenList(("RUFF",))),
         Unit(
             "lint",
             "project",

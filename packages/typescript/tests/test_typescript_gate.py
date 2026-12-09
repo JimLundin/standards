@@ -75,7 +75,7 @@ case "$*" in
 	printf '%s' "$OXLINT_AUDIT"
 	exit "${OXLINT_AUDIT_STATUS:-0}" ;;
 *oxlint.config.mjs*--format=json*)
-	printf '%s\\n' "${OXLINT_TSGOLINT_PATH:-} ${STANDARDS_TSGOLINT:-}" >>"$CALLS.env"
+	printf '%s\\n' "${OXLINT_TSGOLINT_PATH:-}" >>"$CALLS.env"
 	printf '%s' "$OXLINT"
 	exit "${OXLINT_STATUS:-0}" ;;
 *--format=json*) printf '{"diagnostics": []}' ;;
@@ -104,7 +104,6 @@ ORDER = (
     "entry",
     "unused-members",
     "test",
-    "test-release",
     "mutation",
     "duplication",
     "volume",
@@ -250,31 +249,13 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "entry": ("TS_MEASURE",),
         "unused-members": ("TS_MEASURE",),
         "test": ("VITEST", "EFFECT"),
-        "test-release": ("VITEST", "EFFECT"),
         "mutation": ("STRYKER", "VITEST", "EFFECT"),
         "volume": ("SCC",),
-    }
-    tiers = {found.check: (found.tier, found.last) for found in declared}
-    assert {
-        check: required(tiers, check)
-        for check in (
-            "unused",
-            "unused-tests",
-            "unused-members",
-            "test",
-            "test-release",
-        )
-    } == {
-        "unused": ("commit", "release"),
-        "unused-members": ("release", "release"),
-        "unused-tests": ("step", "release"),
-        "test": ("step", "step"),
-        "test-release": ("release", "release"),
     }
     (root / "tsconfig.json").unlink()
     (root / "package.json").unlink()
     names = FrozenList(found.check for found in units(context(root)))
-    for check in ("types", "unused", "unused-tests", "test", "test-release"):
+    for check in ("types", "unused", "unused-tests", "test"):
         assert check not in names
     assert "mutation" in names
 
@@ -636,7 +617,7 @@ def test_lint_reports_the_problems_in_oxlint_json(
     assert "README.md" not in linted
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     assert "typeAware: false" in generated.read_text(encoding="utf-8")
-    assert lint_env(tools) == ("/tools/tsgolint ",)
+    assert lint_env(tools) == ("/tools/tsgolint",)
     assert FrozenList(tools_folder(str(STANDARDS)).iterdir()) == ()
 
 
@@ -658,7 +639,13 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
     launcher = script(TSGOLINT)
     assert launcher is not None
-    assert lint_env(tools) == (f"{launcher} /tools/tsgolint",)
+    wrapper = tools.parent / "logs/tsgolint"
+    settings = tools.parent / "logs/tsgolint.json"
+    assert lint_env(tools) == (wrapper.as_posix(),)
+    assert wrapper.read_text(encoding="utf-8") == (
+        f"#!/usr/bin/env -S {launcher} {settings.as_posix()}\n"
+    )
+    assert '"binary": "/tools/tsgolint"' in settings.read_text(encoding="utf-8")
     assert (tools.parent / "logs/tsconfig.json").is_file()
     assert not any(
         path.name.startswith(TSGOLINT) for path in tools.parent.rglob("*")
@@ -1349,12 +1336,10 @@ def npx_calls(project: Path) -> FrozenList[str]:
     )
 
 
-@pytest.mark.parametrize(
-    ("check", "mode"), [("test", "fast"), ("test-release", "full")]
-)
 def test_the_tests_report_the_failures_in_vitest_json(
-    npx: Path, monkeypatch: pytest.MonkeyPatch, check: str, mode: str
+    npx: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    check = "test"
     root = npx.resolve().as_posix()
     monkeypatch.setenv("VITEST_REPORT", VITEST_REPORT.replace("{root}", root))
     monkeypatch.setenv("VITEST_STATUS", "1")
@@ -1365,7 +1350,7 @@ def test_the_tests_report_the_failures_in_vitest_json(
         (
             "--no-install vitest run"
             " --config=node_modules/.cache/standards/vitest.config.ts"
-            f" --mode {mode} --reporter=verbose --reporter=json"
+            " --mode full --reporter=verbose --reporter=json"
             f" --outputFile.json={report} --includeTaskLocation"
         ),
     )
@@ -1426,11 +1411,7 @@ def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
     removed = npx / "node_modules"
     for path in sorted(removed.rglob("*"), reverse=True):
         _ = path.unlink() if path.is_file() else path.rmdir()
-    expected = {
-        "test": NO_VITEST,
-        "test-release": NO_VITEST,
-        "mutation": NO_STRYKER,
-    }
+    expected = {"test": NO_VITEST, "mutation": NO_STRYKER}
     for check, skipped in expected.items():
         assert ran(context(npx), check, FrozenList()) == skipped
         assert skipped.status == "skipped"

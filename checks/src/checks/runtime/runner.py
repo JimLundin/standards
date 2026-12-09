@@ -7,12 +7,7 @@ lazy from collections.abc import Callable, Iterator, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import Verdict
-from checks.plan.budget import (
-    CEILING,
-    budget_of,
-    lasted_after,
-    over_budget,
-)
+from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, program_path
 from checks.plan.results import (
     PASSING,
@@ -421,10 +416,8 @@ def verified(session: Session, state: State) -> int:
         _ = session.host.tell(f"{error}\n")
     for result in results:
         if result.status == "unproven":
-            _ = session.host.tell(
-                f"no pass for {result.unit} in {result.scope}"
-                f" at key {result.key}\n"
-            )
+            where = f"{result.unit} in {result.scope}"
+            _ = session.host.tell(f"no pass for {where} at key {result.key}\n")
     checked = replace(state, errors=planned.errors)
     return finished(session, reported(session, checked, results))
 

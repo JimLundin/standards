@@ -188,6 +188,4 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
 
 
 def batch(check: str, step: Callable[..., Verdict], *packages: str) -> Unit:
-    return Unit(
-        check, "packages", step, packages=FrozenList(packages)
-    )
+    return Unit(check, "packages", step, packages=FrozenList(packages))

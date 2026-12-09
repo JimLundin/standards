@@ -2,14 +2,14 @@ import os
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import decode_json, entry
+from standards_testkit.helpers import entry
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -18,7 +18,6 @@ from standards_testkit.runner import (
     checkout,
     fake_runner,
     gated,
-    gone,
     host,
     read,
     recorded,
@@ -29,7 +28,7 @@ from standards_testkit.runner import (
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict, required
+from checks.base.values import Verdict
 from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
@@ -145,9 +144,7 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
     )
     assert recorded(work) == {formatted.key: "python format ."}
     verified = gated(
-        work,
-        (unit("lint", EDIT), unit("format")),
-        Selection("verify"),
+        work, (unit("lint", EDIT), unit("format")), Selection("verify")
     )
     assert verified.statuses() == (
         ("lint", ".", "unproven"),
@@ -305,15 +302,9 @@ def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
     assert not (work / "logs/types.log").exists()
 
 
-def test_only_the_chosen_units_of_the_tier_run(work: Path) -> None:
-    units = (
-        unit("format"),
-        unit("lint"),
-        Unit("mutation", "project", FAIL),
-    )
-    found = gated(
-        work, units, Selection(checks=FrozenList(("lint",)))
-    )
+def test_only_the_chosen_units_run(work: Path) -> None:
+    units = (unit("format"), unit("lint"), Unit("mutation", "project", FAIL))
+    found = gated(work, units, Selection(checks=FrozenList(("lint",))))
     assert found.statuses() == (("lint", ".", "passed"),)
 
 
@@ -652,13 +643,6 @@ def workspace() -> FakeGate:
     )
 
 
-def missing(found: Told) -> FrozenList[str]:
-    return FrozenList(
-        line.removeprefix("no pass for ").partition(" at key ")[0]
-        for line in found.stderr.splitlines()
-    )
-
-
 def test_verify_names_each_check_without_a_pass_and_runs_nothing(
     work: Path,
 ) -> None:
@@ -668,7 +652,7 @@ def test_verify_names_each_check_without_a_pass_and_runs_nothing(
     assert first.status == 1
     assert not calls(work)
     assert not recorded(work)
-    assert missing(first) == (
+    assert first.missing() == (
         "format in .",
         "lint in a",
         "lint in b",
@@ -678,10 +662,10 @@ def test_verify_names_each_check_without_a_pass_and_runs_nothing(
     _ = gated(work, gate)
     again = gated(work, gate, PLAN)
     assert again.status == 1
-    assert missing(again) == ("lint in a", "test in .")
+    assert again.missing() == ("lint in a", "test in .")
     write(work / "project/b/lib.py", "B = 2\n")
     changed = gated(work, gate, PLAN)
-    assert missing(changed) == (
+    assert changed.missing() == (
         "format in .",
         "lint in a",
         "lint in b",

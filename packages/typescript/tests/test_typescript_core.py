@@ -43,21 +43,9 @@ def test_the_standard_oxfmt_config_applies_only_without_a_project_one() -> None:
     assert config_flags((".oxfmtrc.json",), "/s/.oxfmtrc.json") == ()
 
 
-def test_vitest_runs_fast_but_full_for_the_release() -> None:
+def test_vitest_runs_every_case_under_the_full_mode() -> None:
     assert NPX == ("npx", "--no-install")
-    assert vitest_argv("", "test", "/logs/test.json") == (
-        "npx",
-        "--no-install",
-        "vitest",
-        "run",
-        "--mode",
-        "fast",
-        "--reporter=verbose",
-        "--reporter=json",
-        "--outputFile.json=/logs/test.json",
-        "--includeTaskLocation",
-    )
-    assert vitest_argv(".cache/vitest.config.ts", "test-release", "r.json") == (
+    assert vitest_argv(".cache/vitest.config.ts", "r.json") == (
         "npx",
         "--no-install",
         "vitest",

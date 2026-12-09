@@ -71,12 +71,7 @@ def verdicts(
         write(project, files)
         _ = git(str(project), "init", "-q")
         _ = git(str(project), "add", "-A")
-        run = gated(
-            "python",
-            project,
-            "workflows",
-            environment={"PATH": path},
-        )
+        run = gated("python", project, "workflows", environment={"PATH": path})
         (result,) = run.units
         issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
         found.append((checkout, (result.status, issues)))

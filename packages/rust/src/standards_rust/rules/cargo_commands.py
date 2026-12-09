@@ -7,6 +7,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.plan.tools import Tool
 
 PROPTEST = "PROPTEST_CASES"
+PROPTEST_CASES = FrozenOrderedDict({PROPTEST: "1024"})
 LIBRARY = "lib.rs"
 SOURCES = "src"
 NEXTEST = "nextest"
@@ -19,16 +20,6 @@ def wraps_sccache(environment: FrozenOrderedDict[str, str]) -> bool:
     return not (environment.get("RUSTC_WRAPPER") or incremental)
 
 
-def proptest_cases(
-    config: bytes, *, release: bool
-) -> FrozenOrderedDict[str, str]:
-    if release:
-        return FrozenOrderedDict({PROPTEST: "1024"})
-    if PROPTEST.encode() in config:
-        return FrozenOrderedDict()
-    return FrozenOrderedDict({PROPTEST: "16"})
-
-
 def package_filter(selected: Sequence[str]) -> FrozenList[str]:
     if not selected:
         return FrozenList()
@@ -37,7 +28,7 @@ def package_filter(selected: Sequence[str]) -> FrozenList[str]:
 
 
 def nextest_argv(
-    cargo: Sequence[str], selected: Sequence[str], config: str, *, release: bool
+    cargo: Sequence[str], selected: Sequence[str], config: str
 ) -> FrozenList[str]:
     return FrozenList((
         *cargo,
@@ -54,7 +45,8 @@ def nextest_argv(
         f"standards:{config}",
         "--final-status-level",
         "flaky",
-        *(("--run-ignored", "all") if release else ()),
+        "--run-ignored",
+        "all",
     ))
 
 

@@ -441,5 +441,3 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     assert failed.diagnostic.startswith(told)
     assert failed.diagnostic.endswith("and the repository exists.")
     assert failed.diagnostic.count(told) == 2
-
-

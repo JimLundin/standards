@@ -119,17 +119,17 @@ def test_a_package_of_a_fake_gate_runs_its_language_on_it() -> None:
     )
 
 
-def test_a_run_starts_on_the_checkout_at_the_commit_tier(work: Path) -> None:
+def test_a_run_starts_on_the_checkout(work: Path) -> None:
     gate = FakeGate(FrozenList())
     begun = started(work, gate)
     assert begun.package == packaged(gate)
-    assert begun.selection == Selection("commit")
+    assert begun.selection == Selection()
     assert (begun.project, begun.home) == (
         str(work / "project"),
         str(work / "home"),
     )
     assert (begun.pins, begun.logs) == (PINS, str(work / "logs"))
-    chosen = Selection("step", "verify")
+    chosen = Selection("verify")
     assert started(work, gate, chosen).selection == chosen
 
 
@@ -201,23 +201,16 @@ def test_a_gated_run_takes_a_gate_a_selection_and_the_environment(
     work: Path,
 ) -> None:
     gate = FakeGate(FrozenList((unit("lint"),)), "rust")
-    found = gated(work, gate, Selection("commit"), 3600, EXTRA="given")
+    found = gated(work, gate, Selection(), 3600, EXTRA="given")
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.units
     assert recorded(work) == {lint.key: "rust lint ."}
-    again = gated(work, gate, Selection("commit", "verify"))
+    again = gated(work, gate, Selection("verify"))
     assert again.statuses() == (("lint", ".", "recorded"),)
 
 
-def test_a_gated_run_budgets_an_hour_by_default(work: Path) -> None:
-    found = gated(work, (unit("lint"),), Selection("step"))
-    assert found.stderr.startswith(
-        "plan: lint run; no recorded duration; budget 1h 00m\n"
-    )
-
-
-def test_units_run_their_check_at_commit() -> None:
+def test_units_run_their_check_over_the_project() -> None:
     assert unit("lint") == Unit("lint", "project", PASS)
     assert unit("bad", FAIL).run == FAIL
 

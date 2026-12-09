@@ -33,7 +33,6 @@ from standards_testkit.unit_keys import (
 )
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
-lazy from checks.plan.results import Tier
 
 from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import (
@@ -59,7 +58,6 @@ def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
 @dataclass(frozen=True, slots=True)
 class Given:
     language: Language = "rust"
-    tier: Tier = "commit"
     standards: str = "tree"
     toolchain: str = "cargo 1.95.0-nightly"
     generated: str = ""
@@ -87,7 +85,6 @@ def labelled(
     )
     facts = Facts(
         given.language,
-        given.tier,
         given.standards,
         given.toolchain,
         given.generated,
@@ -135,9 +132,7 @@ def rust_units(
             for check in projects
         ),
         Unit("lint", "packages", TRUE, tools=FrozenList(("LINT",))),
-        Unit(
-            "test", "packages", TRUE, tools=FrozenList(("NEXTEST",))
-        ),
+        Unit("test", "packages", TRUE, tools=FrozenList(("NEXTEST",))),
     ))
 
 
@@ -160,9 +155,8 @@ def edited(*paths: str) -> FrozenOrderedDict[str, str]:
     )
 
 
-def rerun(*paths: str, tier: Tier = "commit") -> FrozenList[str]:
-    given = Given(tier=tier)
-    return changed_keys(keyed(given=given), keyed(edited(*paths), given=given))
+def rerun(*paths: str) -> FrozenList[str]:
+    return changed_keys(keyed(), keyed(edited(*paths)))
 
 
 PROJECT_UNITS = ("exceptions .", "format .")
@@ -175,10 +169,11 @@ def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
         *PACKAGE_UNITS,
         "suite scrub",
         "suite wasm",
+        "suite browser",
     )
 
 
-def test_a_tier_runs_the_suites_its_triggers_name() -> None:
+def test_each_declared_check_runs_its_command() -> None:
     names = FrozenList(("proto", "client", "home", "app"))
     pins = pins_of(PINS)
     loaded = load_suites(SUITES, "rust", names, FrozenList(pins))
@@ -186,7 +181,6 @@ def test_a_tier_runs_the_suites_its_triggers_name() -> None:
     assert FrozenList(
         (suite.name, "\t".join(suites.argv(suite, pins)))
         for suite in loaded.entries
-        if suites.active(suite, "step")
     ) == (
         ("scrub", "tools/scrub.py\t--check"),
         ("wasm", "tools/wasm.sh"),
@@ -218,6 +212,7 @@ def test_changing_a_crate_reruns_it_and_its_dependents() -> None:
         "test client",
         "test app",
         "suite wasm",
+        "suite browser",
     )
     assert rerun("crates/client/README.md") == rerun("crates/client/src/lib.rs")
 
@@ -240,6 +235,7 @@ def test_files_outside_every_package_rerun_every_package() -> None:
         *PROJECT_UNITS,
         *PACKAGE_UNITS,
         "suite wasm",
+        "suite browser",
     )
     assert rerun("Cargo.toml") == rerun("rust-toolchain.toml")
     assert rerun("Cargo.lock") == rerun("rust-toolchain.toml")
@@ -258,13 +254,8 @@ def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
     projects = ("exceptions", "format", "shell-share")
-    given = Given(tier="step")
-    before = keyed(
-        {**FILES, "CLAUDE.md": "doc"}, given=given, projects=projects
-    )
-    after = keyed(
-        {**edited(path), "CLAUDE.md": "doc"}, given=given, projects=projects
-    )
+    before = keyed({**FILES, "CLAUDE.md": "doc"}, projects=projects)
+    after = keyed({**edited(path), "CLAUDE.md": "doc"}, projects=projects)
     assert changed_keys(before, after) == ("exceptions .", "suite browser")
 
 
@@ -301,7 +292,7 @@ def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
 def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
     None
 ):
-    assert rerun("crates/app/web/data.json", tier="step") == (
+    assert rerun("crates/app/web/data.json") == (
         *PROJECT_UNITS,
         "lint app",
         "test app",
@@ -312,7 +303,7 @@ def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
 def test_a_shared_fixture_remains_a_rust_input_even_when_a_suite_reads_it() -> (
     None
 ):
-    assert rerun("fixtures/replay.json", tier="step") == (
+    assert rerun("fixtures/replay.json") == (
         *PROJECT_UNITS,
         *PACKAGE_UNITS,
         "suite wasm",
@@ -347,24 +338,12 @@ def test_a_manifest_reruns_its_crate_and_its_dependents() -> None:
     )
 
 
-def test_a_suite_follows_its_triggers_at_the_tier() -> None:
-    assert "suite browser" in rerun("crates/app/src/main.rs", tier="step")
-    assert "suite browser" not in rerun("crates/home/src/lib.rs", tier="step")
-    assert "suite browser" in rerun("crates/home/src/lib.rs", tier="release")
-    assert "suite browser" in rerun("README.md", tier="release")
-
-
 def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
     keys = keyed()
     newer = keyed(given=Given(toolchain="cargo 1.96.0-nightly"))
     assert changed_keys(keys, newer) == tuple(keys)
     changed = keyed(given=Given(standards="other"))
     assert changed_keys(keys, changed) == tuple(keys)
-
-
-def test_a_key_does_not_depend_on_the_tier() -> None:
-    commit, step = keyed(), keyed(given=Given(tier="step"))
-    assert all(step.get(unit) == key for unit, key in commit.items())
 
 
 def test_keys_hash_the_language_check_scope_and_inputs() -> None:
@@ -418,17 +397,17 @@ def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
 
 def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
     scenario = "crates/app/tests-e2e/scenarios/hosts.ts"
-    assert "suite browser" in rerun(scenario, tier="step")
+    assert "suite browser" in rerun(scenario)
     for read in ("tools/e2e.sh", "crates/proto/src/lib.rs", "Cargo.lock"):
-        assert "suite browser" in rerun(read, tier="step")
-    assert "suite browser" not in rerun("crates/home/src/lib.rs", tier="step")
-    assert "suite browser" not in rerun("README.md", tier="step")
+        assert "suite browser" in rerun(read)
+    assert "suite browser" not in rerun("crates/home/src/lib.rs")
+    assert "suite browser" not in rerun("README.md")
 
 
 def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (unit.removeprefix("suite "), unit_key)
-        for unit, unit_key in keyed(given=Given(tier="step", pins=pins)).items()
+        for unit, unit_key in keyed(given=Given(pins=pins)).items()
         if unit.startswith("suite ")
     )
 

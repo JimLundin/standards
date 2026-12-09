@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import Finding, required
@@ -62,25 +62,19 @@ class Fixtures:
     template: Path
 
     def check(
-        self,
-        tier: str,
-        tree: str = COMPLIANT,
-        files: Mapping[str, str] = NO_FILES,
-        *,
-        unit: str = "",
+        self, checks: Sequence[str], files: Mapping[str, str] = NO_FILES
     ) -> Checked:
-        flags = (f"--checks={unit}",) if unit else ()
-        return self.run(tier, self.project(tree, files), *flags)
+        return self.run(self.project(COMPLIANT, files), *checks)
 
-    def run(self, tier: str, project: Path, *flags: str) -> Checked:
-        return checked(self.gate(tier, project, *flags))
+    def run(self, project: Path, *checks: str) -> Checked:
+        return checked(self.gate(project, *checks))
 
-    def gate(self, tier: str, project: Path, *flags: str) -> Gated:
+    def gate(self, project: Path, *checks: str, mode: str = "run") -> Gated:
         return gated(
             "typescript",
             project,
-            tier,
-            *flags,
+            *checks,
+            mode=mode,
             environment={"XDG_CACHE_HOME": str(self.root / "cache")},
         )
 
@@ -294,14 +288,14 @@ it.effect("checks the cases of a mode of the standard", () =>
   }),
 );
 """
-FAST_RUNS = FrozenOrderedDict({
-    "packages/core/src/runs.test.ts": RUNS.replace("{fast}", "10").replace(
+FULL_RUNS = FrozenOrderedDict({
+    "packages/core/src/runs.test.ts": RUNS.replace("{fast}", "1000").replace(
         "{slow}", "1000"
     )
 })
 
 
-COMMIT_UNITS = FrozenList((
+STATIC_CHECKS = FrozenList((
     "exceptions",
     "rules",
     "workflows",
@@ -320,10 +314,10 @@ COMMIT_UNITS = FrozenList((
     "entry",
 ))
 
-STEP_UNITS = FrozenList((
-    *COMMIT_UNITS[:12],
+TESTED_CHECKS = FrozenList((
+    *STATIC_CHECKS[:12],
     "unused-tests",
-    *COMMIT_UNITS[12:],
+    *STATIC_CHECKS[12:],
     "test",
 ))
 
@@ -335,40 +329,42 @@ def assert_workflows_only_skipped(run: Checked) -> None:
     }
 
 
-def test_the_compliant_tree_passes_commit_with_workflows_skipped(
+def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
     fixtures: Fixtures,
 ) -> None:
-    run = fixtures.check("commit")
+    run = fixtures.check(STATIC_CHECKS)
     assert_workflows_only_skipped(run)
-    assert FrozenList(run.units) == COMMIT_UNITS
+    assert FrozenList(run.units) == STATIC_CHECKS
 
 
-def assert_fast(test: Verdict) -> None:
-    assert "checks 10 cases" in test.findings
-    assert "1 skipped" in tally(test)
-    assert "Coverage report" not in test.findings
+def assert_full(test: Verdict) -> None:
+    assert "checks 1000 cases when slow" in test.findings
+    assert "skipped" not in tally(test)
+    assert "Coverage report from v8" in test.findings
 
 
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shared = Fixtures(tmp_path, fixtures.template)
-    first = shared.project(COMPLIANT, FAST_RUNS)
-    second = shared.project(COMPLIANT, FAST_RUNS)
+    first = shared.project(COMPLIANT, FULL_RUNS)
+    second = shared.project(COMPLIANT, FULL_RUNS)
     with ThreadPoolExecutor(max_workers=2) as pool:
         runs = (
-            pool.submit(shared.run, "step", first, "--no-cache"),
-            pool.submit(shared.run, "step", second, "--no-cache"),
+            pool.submit(shared.run, first, *TESTED_CHECKS),
+            pool.submit(shared.run, second, *TESTED_CHECKS),
         )
         for run in runs:
             cold = run.result()
             assert_workflows_only_skipped(cold)
-            assert FrozenList(cold.units) == STEP_UNITS
-            assert_fast(required(cold.units, "test"))
+            assert FrozenList(cold.units) == TESTED_CHECKS
+            assert_full(required(cold.units, "test"))
 
     lock = TYPESCRIPT / "tools" / "package-lock.json"
     digest = sha256(lock.read_bytes()).hexdigest()[:16]
-    (install,) = (tmp_path / "cache" / "typescript-tools").iterdir()
+    (install,) = (
+        tmp_path / "cache" / "standards" / "typescript-tools"
+    ).iterdir()
     assert install.name == digest
     assert FrozenOrderedSet(
         path.name for path in install.iterdir()
@@ -380,8 +376,8 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
         blocked.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
-    selection = "--checks=format,types,unused,unused-tests"
-    warm = shared.run("step", first, selection, "--no-cache")
+    _ = git(first, "update-ref", "-d", "refs/notes/checks")
+    warm = shared.run(first, "format", "types", "unused", "unused-tests")
     assert warm.status == 0, warm.failing()
     assert FrozenList(warm.units) == (
         "format",
@@ -391,7 +387,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     )
 
 
-def test_the_compliant_tree_passes_release_with_full_tests_and_mutation(
+def test_the_compliant_tree_passes_the_full_tests_and_mutation(
     fixtures: Fixtures,
 ) -> None:
     project = fixtures.project(
@@ -405,13 +401,10 @@ def test_the_compliant_tree_passes_release_with_full_tests_and_mutation(
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
-    run = fixtures.run("release", project, "--checks=test-release,mutation")
+    run = fixtures.run(project, "test", "mutation")
     assert run.status == 0, run.failing()
-    assert FrozenList(run.units) == ("test-release", "mutation")
-    test = required(run.units, "test-release")
-    assert "checks 1000 cases when slow" in test.findings
-    assert "skipped" not in tally(test)
-    assert "Coverage report from v8" in test.findings
+    assert FrozenList(run.units) == ("test", "mutation")
+    assert_full(required(run.units, "test"))
     mutation = required(run.units, "mutation")
     assert "vitest test runner" in mutation.findings
     assert "counted mutants killed) passes" in mutation.findings
@@ -464,10 +457,10 @@ BREAKS = FrozenOrderedDict({
 })
 
 
-def test_a_tree_breaking_each_commit_unit_fails_each_naming_its_file(
+def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
     fixtures: Fixtures,
 ) -> None:
-    run = fixtures.check("commit", files=BREAKS)
+    run = fixtures.check(STATIC_CHECKS, BREAKS)
     assert run.status == 1
     for unit, path in BROKEN.items():
         verdict = required(run.units, unit)
@@ -488,18 +481,17 @@ describe(greet, () => {
 HELPER = "packages/core/test/named.ts"
 
 
-def test_a_tree_failing_a_test_and_unused_tests_fails_step(
+def test_a_tree_failing_a_test_and_unused_tests_fails_both(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check(
-        "step",
-        files={
+        ("unused-tests", "test"),
+        {
             **OWN_VITEST,
-            **FAST_RUNS,
+            **FULL_RUNS,
             "packages/core/src/failing.test.ts": FAILING_TEST,
             HELPER: 'export const named = "Ada";\n',
         },
-        unit="unused-tests,test",
     )
     assert run.status == 1
     unused_tests = required(run.units, "unused-tests")
@@ -508,10 +500,9 @@ def test_a_tree_failing_a_test_and_unused_tests_fails_step(
     test = required(run.units, "test")
     assert test.outcome == "FAIL"
     assert "packages/core/src/failing.test.ts" in test.findings
-    assert_fast(test)
 
 
-def test_an_uncovered_file_and_a_stale_exception_fail_release_mutation(
+def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     fixtures: Fixtures,
 ) -> None:
     uncovered = "packages/core/src/uncovered.ts"
@@ -528,7 +519,7 @@ def test_an_uncovered_file_and_a_stale_exception_fail_release_mutation(
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
-    run = fixtures.run("release", project, "--checks=mutation")
+    run = fixtures.run(project, "mutation")
     assert run.status == 1
     mutation = required(run.units, "mutation")
     assert mutation.outcome == "FAIL", mutation.findings
@@ -543,8 +534,8 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
     fixtures: Fixtures,
 ) -> None:
     project = fixtures.project(COMPLIANT, NO_FILES)
-    flags = ("--checks=format,lint,api",)
-    baseline = fixtures.run("commit", project, *flags)
+    flags = ("format", "lint", "api")
+    baseline = fixtures.run(project, *flags)
     assert baseline.status == 0, baseline.failing()
 
     broken = "packages/core/src/broken.ts"
@@ -552,10 +543,10 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
         "export let broken = (f: (n: number) => number): number =>  f(1)\n",
         newline="\n",
     )
-    untracked = fixtures.run("commit", project, *flags)
+    untracked = fixtures.run(project, *flags)
     _ = git(project, "add", "-A")
     _ = git(project, "commit", "-qm", "Commit the broken file")
-    committed = fixtures.run("commit", project, *flags)
+    committed = fixtures.run(project, *flags)
 
     for run in (untracked, committed):
         assert run.status == 1
@@ -611,26 +602,24 @@ def test_measurement_does_not_record_a_changed_source_snapshot(
         newline="\n",
     )
     wrapper.chmod(0o755)
-    flags = (f"--checks={','.join(MEASURES)}",)
     with monkeypatch.context() as context:
         context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
         context.setenv("FIXTURE_MEASURE", compiler)
         context.setenv("FIXTURE_LATE_SOURCE", CALLBACK)
-        _ = gate.gate("commit", project, *flags)
+        _ = gate.gate(project, *MEASURES)
     assert (project / added).is_file()
-    verified = gate.run("step", project, *flags, "--verify")
+    verified = gate.gate(project, *MEASURES, mode="verify")
+    assert verified.status == 1
     for unit in MEASURES:
-        verdict = required(verified.units, unit)
-        assert verdict.outcome == "FAIL", (unit, verdict)
-        assert "no recorded pass" in verdict.summary
-    rerun = gate.run("commit", project, "--checks=api")
+        assert f"no pass for {unit} in . at key " in verified.output
+    rerun = gate.run(project, "api")
     assert added in required(rerun.units, "api").findings
     (project / added).unlink()
     with monkeypatch.context() as context:
         context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
         context.setenv("FIXTURE_MEASURE", compiler)
         context.setenv("FIXTURE_LATE_SOURCE", CALLBACK)
-        changed = gate.run("commit", project, *flags)
+        changed = gate.run(project, *MEASURES)
     for unit in MEASURES:
         verdict = required(changed.units, unit)
         assert verdict.outcome == "FAIL", (unit, verdict)

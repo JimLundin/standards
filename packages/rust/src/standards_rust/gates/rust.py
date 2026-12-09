@@ -95,6 +95,7 @@ from standards_rust.rules.cargo_commands import (
     MUTATED,
     NEXTEST,
     PROPTEST,
+    PROPTEST_CASES,
     install_fix,
     library_file,
     mutants_flags,
@@ -761,15 +762,6 @@ def judged(
     return outcome_of(context, check, checked, selected, completed=True)
 
 
-def proptest_cases(
-    context: Context, *, release: bool
-) -> FrozenOrderedDict[str, str]:
-    config = Path(context.project, ".cargo", "config.toml")
-    return cargo_commands.proptest_cases(
-        config.read_bytes() if config.is_file() else b"", release=release
-    )
-
-
 def nextest_settings(context: Context, junit: Path) -> Path:
     overrides = nextest_config(exceptions_at(context.project))
     config = Path(context.logs, "nextest.toml")
@@ -872,9 +864,7 @@ def unpassed(
 
 
 @stopping
-def nextested(
-    check: str, context: Context, selected: Sequence[str], *, release: bool
-) -> Verdict:
+def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
     installed(context, TESTER)
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
@@ -888,11 +878,11 @@ def nextested(
     status = started(
         appended(
             cargo_commands.nextest_argv(
-                cargo_of(context), selected, config.as_posix(), release=release
+                cargo_of(context), selected, config.as_posix()
             ),
             context.project,
             log_of(context, check),
-            environment(**proptest_cases(context, release=release)),
+            environment(**PROPTEST_CASES),
         ),
         NO_CARGO,
     )
@@ -908,7 +898,7 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
         (*cargo_of(context), "test", "--doc", "--quiet"),
         context.project,
         log_of(context, "doctest"),
-        environment(**proptest_cases(context, release=True)),
+        environment(**PROPTEST_CASES),
     )
     return exited(status, NO_CARGO)
 
@@ -948,7 +938,7 @@ def tests(context: Context) -> FrozenList[Unit]:
         Unit(
             "test",
             "packages",
-            partial(nextested, "test", release=True),
+            partial(nextested, "test"),
             version=runner_version,
         ),
         *doctests(context),
@@ -957,9 +947,7 @@ def tests(context: Context) -> FrozenList[Unit]:
 
 def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
-        (Unit("doctest", "project", doctested),)
-        if has_library(context)
-        else ()
+        (Unit("doctest", "project", doctested),) if has_library(context) else ()
     )
 
 
@@ -1271,10 +1259,7 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(scanned, rule_scans),
         ),
         Unit(
-            "format",
-            "project",
-            formatting(context),
-            inputs=suite_scoped_inputs,
+            "format", "project", formatting(context), inputs=suite_scoped_inputs
         ),
         Unit("lint", "packages", linted),
         *libraries_units(layers(context)),
@@ -1292,10 +1277,5 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 LANGUAGE = Package(
-    "rust",
-    tools,
-    units,
-    toolchain,
-    workspace_packages,
-    suite_packages=True,
+    "rust", tools, units, toolchain, workspace_packages, suite_packages=True
 )

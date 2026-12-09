@@ -1,7 +1,6 @@
 from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
@@ -52,9 +51,7 @@ def unit(check: str) -> Unit:
 
 
 def batch(check: str, *packages: str) -> Unit:
-    return Unit(
-        check, "packages", TRUE, packages=FrozenList(packages)
-    )
+    return Unit(check, "packages", TRUE, packages=FrozenList(packages))
 
 
 def suite(name: str) -> Suite:
@@ -186,8 +183,10 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
 ):
     arguments = replace(VERIFY, checks=FrozenList(("nope",)))
     assert planned(arguments, (), passes({})).errors == (
-        "the part names the check nope, which rust has none of; fix: name"
-        " one of ",
+        (
+            "the part names the check nope, which rust has none of; fix: name"
+            " one of "
+        ),
     )
 
 
@@ -421,10 +420,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
     proof = passes(
         {("types", "."): "k1", ("types", "@sources"): "k2"}, ("k1", "k2")
     )
-    for arguments in (
-        COMMIT,
-        VERIFY,
-    ):
+    for arguments in (COMMIT, VERIFY):
         found = planned(arguments, units, proof)
         assert actions(found) == (("types", ".", None, "declared"),)
         assert running(found) == ()
@@ -434,11 +430,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
 
 
 def declared(verdict: Verdict) -> UnitResult:
-    found = planned(
-        COMMIT,
-        (Unit("types", "project", verdict),),
-        passes({}),
-    )
+    found = planned(COMMIT, (Unit("types", "project", verdict),), passes({}))
     (only,) = results(found)
     return only
 
@@ -472,9 +464,7 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         FrozenList((entry,)),
         FrozenList(),
     )
-    facts = Facts(
-        "python", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None
-    )
+    facts = Facts("python", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None)
     declared = (unit("format"), unit("lint"))
     keys_found = derive(
         facts,

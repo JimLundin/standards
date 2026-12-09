@@ -136,11 +136,7 @@ def test_a_package_that_does_not_compile_fails_with_its_dependents() -> None:
 
 
 def test_failing_tests_fail_only_their_package() -> None:
-    for check in ("test", "test-release"):
-        assert attributed(check, "1", evidence(tests=NEXTEST)) == (
-            "proto",
-            "app",
-        )
+    assert attributed("test", "1", evidence(tests=NEXTEST)) == ("proto", "app")
 
 
 def test_a_test_run_without_a_report_records_nothing() -> None:

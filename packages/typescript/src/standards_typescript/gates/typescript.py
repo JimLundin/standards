@@ -58,6 +58,7 @@ from checks.gates.shared import (
     volume,
 )
 from checks.plan.declaration import Rule, Sources, Unit
+from checks.plan.suites import SUITES, SuiteDocument
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
@@ -71,7 +72,6 @@ from checks.plan.verdicts import (
 )
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.plan.suites import SUITES, SuiteDocument
 from checks.runtime.decoder import (
     decode_json,
     decode_jsonc,
@@ -303,9 +303,7 @@ PROJECT_TOOLS = FrozenOrderedDict({
     )),
     "@stryker-mutator/core": FrozenList((
         installed(
-            "STRYKER",
-            f"{manifest('@stryker-mutator/core')}.version",
-            STRYKER,
+            "STRYKER", f"{manifest('@stryker-mutator/core')}.version", STRYKER
         ),
     )),
 })
@@ -1823,9 +1821,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 def generated_inputs(context: Context) -> str | None:
-    found = optional(
-        decode_toml, read(context.project, SUITES), SuiteDocument
-    )
+    found = optional(decode_toml, read(context.project, SUITES), SuiteDocument)
     match found:
         case {"generated": str() as given} if given:
             return generated_key(context.project, given)

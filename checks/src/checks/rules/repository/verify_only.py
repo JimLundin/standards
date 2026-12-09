@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import Malformed
-from checks.rules.repository.run_steps import Job, StepFile
+lazy from checks.rules.repository.run_steps import Job, StepFile
 
 RULE = "workflows/verify-only"
 SKIPPED = "workflows/skipped-check"

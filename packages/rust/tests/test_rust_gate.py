@@ -104,7 +104,6 @@ ORDER = (
     "shell",
     "shell-share",
     "test",
-    "test-release",
     "doctest",
     "mutation",
     "unused-dependencies",
@@ -249,16 +248,14 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         "shell-share": "project",
         "rules": "project",
         "test": "packages",
-        "test-release": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[18:], "project"),
+        **dict.fromkeys(ORDER[17:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
     assert unit(given, "shell").packages == ()
-    assert all(found.tier == "commit" for found in declared[:14])
     assert not any(
         found.tools for found in declared if found.check in ORDER[8:12]
     )
@@ -266,7 +263,6 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         assert unit(given, check).tools == ("RUST_DECISIONS",)
     assert unit(given, "shell-share").inputs is unit(given, "format").inputs
     assert unit(given, "rules").tools == ("AST_GREP",)
-    assert all(found.tier == "release" for found in declared[16:])
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
     assert unit(given, "volume").tools == ("SCC",)
@@ -538,7 +534,7 @@ def test_lint_uses_the_clippy_config_the_project_keeps(tools: Path) -> None:
 
 def core_folder(project: Path) -> Path:
     checkout = hashlib.sha256(project.resolve().as_posix().encode()).hexdigest()
-    return project.parent / "cache/clippy" / checkout / "core"
+    return project.parent / "cache/standards/clippy" / checkout / "core"
 
 
 def test_core_builds_the_libraries_for_the_no_std_target(tools: Path) -> None:
@@ -938,14 +934,13 @@ def nextest(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tools
 
 
-def run_call(given: Context, check: str, *extra: str) -> str:
+def run_call(given: Context, *extra: str) -> str:
     return " ".join((
         f"{TOOLCHAIN} nextest run --workspace",
         *extra,
         "--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass",
         f"--tool-config-file standards:{Path(given.logs, 'nextest.toml')}",
-        "--final-status-level flaky",
-        *(("--run-ignored all",) if check == "test-release" else ()),
+        "--final-status-level flaky --run-ignored all",
     ))
 
 
@@ -954,15 +949,11 @@ def test_the_test_units_run_nextest_and_skip_without_it(
 ) -> None:
     monkeypatch.delenv("PROPTEST_CASES", raising=False)
     given = context(tools)
-    stepped_unit, released = unit(given, "test"), unit(given, "test-release")
-    assert (stepped_unit.tier, stepped_unit.last) == ("step", "step")
-    assert (released.tier, released.last) == ("release", "release")
-    for found in (stepped_unit, released):
-        assert found.version is not None
-        assert found.version(given) == f"nextest {required(PINS, 'NEXTEST')}"
+    version = unit(given, "test").version
+    assert version is not None
+    assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     assert "doctest" in checks_of(given)
     assert ran(given, "test", ("core", "app")) == NO_NEXTEST
-    assert ran(given, "test-release", ("core",)) == NO_NEXTEST
     assert not recorded(tools, "calls")
     step = stepped(given, "test")
     monkeypatch.setenv("PATH", str(tools / "nowhere"))
@@ -977,13 +968,8 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version is not None
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
-    assert (doctest.tier, doctest.scope) == ("release", "project")
-    assert checks_of(given)[14:18] == (
-        "test",
-        "test-release",
-        "doctest",
-        "mutation",
-    )
+    assert doctest.scope == "project"
+    assert checks_of(given)[14:17] == ("test", "doctest", "mutation")
     _ = (nextest / "core/src/lib.rs").rename(nextest / "core/lib.rs")
     write(nextest, {"target/debug/src/lib.rs": NO_STD})
     assert "doctest" not in checks_of(given)
@@ -1012,20 +998,15 @@ def test_nextest_runs_the_selected_packages_with_the_standard_config(
     monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
     assert ran(given, "test", ("core", "app")) == Verdict("passed")
     expression = "-E package(=core) | package(=app)"
-    assert last_call(nextest) == run_call(given, "test", expression)
-    assert recorded(nextest, "proptests") == ("16",)
+    assert last_call(nextest) == run_call(given, expression)
+    assert recorded(nextest, "proptests") == ("1024",)
     report = Path(given.logs, "test.junit.xml").as_posix()
     assert recorded(nextest, "configs") == (
         "[profile.default.junit]",
         f'path = "{report}"',
     )
-    assert ran(given, "test-release", ("core",)) == Verdict("passed")
-    assert last_call(nextest) == run_call(
-        given, "test-release", "-E package(=core)"
-    )
-    assert recorded(nextest, "proptests") == ("1024",)
-    assert ran(given, "test-release") == Verdict("passed")
-    assert last_call(nextest) == run_call(given, "test-release")
+    assert ran(given, "test") == Verdict("passed")
+    assert last_call(nextest) == run_call(given)
     step = stepped(given, "test")
     monkeypatch.setenv("PATH", str(nextest / "nowhere"))
     assert step(given, FrozenList(("core",))) == NO_CARGO
@@ -1559,7 +1540,6 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     ]
     *_, last = verdict.findings
     assert "uses are unknown" in last.message
-    assert unit(context(root), "unused-public").tier == "release"
 
 
 UVX = """\

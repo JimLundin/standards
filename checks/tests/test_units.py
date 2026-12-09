@@ -25,10 +25,7 @@ def test_suite_problems_are_reported() -> None:
 
 
 def test_a_project_without_packages_has_only_project_units() -> None:
-    declared = (
-        Unit("lint", "project", TRUE),
-        Unit("test", "packages", TRUE),
-    )
+    declared = (Unit("lint", "project", TRUE), Unit("test", "packages", TRUE))
     given = Given("python", "s", "uv", suites="")
     assert tuple(labelled(FILES, declared, given)) == ("lint .",)
 

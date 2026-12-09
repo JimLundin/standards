@@ -1,10 +1,10 @@
 import os
 import sys
-lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
 from checks import cli
+from checks.plan.parts import Part
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -25,9 +25,7 @@ from standards_testkit.recordings import (
 from standards_testkit.worktrees import repository, write
 
 VERSIONS = read_pins(STANDARDS).versions
-RUN = (
-    '{"tier":"commit","status":"passed","errors":[],"logs":"/l","record":"run"}'
-)
+RUN = '{"status":"passed","errors":[],"logs":"/l","record":"run"}'
 CASE = Case(
     "F401",
     "lint",
@@ -87,21 +85,20 @@ def test_watching_keeps_the_status_for_each_file_a_launch_names() -> None:
 def test_the_gate_runs_in_process_and_gives_its_logs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    seen: list[FrozenList[str]] = []
+    seen: list[Part] = []
 
-    def gate(argv: Sequence[str]) -> int:
-        seen.append(FrozenList(argv))
+    def checked(part: Part, mode: str, *_given: object) -> int:
+        seen.append(part)
+        assert mode == "run"
         os.chdir(tmp_path)
         _ = sys.stdout.write(f"{RUN}\n")
         return 0
 
-    monkeypatch.setattr(cli, "gate", gate)
+    monkeypatch.setattr(cli, "checked", checked)
     here = Path.cwd()
 
-    assert gated("python")(tmp_path, "step", "lint") == "/l"
-    assert seen == [
-        ("python", "step", "--checks=lint", "--no-cache", str(tmp_path))
-    ]
+    assert gated("python")(tmp_path, "lint") == "/l"
+    assert seen == [Part("python", str(tmp_path), FrozenList(("lint",)))]
     assert Path.cwd() == here
 
 
@@ -120,11 +117,11 @@ TOOLS = Tools()
 
 
 def logging(tmp_path: Path, edit: str = "") -> Gate:
-    def gate(project: Path, tier: str, unit: str) -> str:
+    def gate(project: Path, unit: str) -> str:
         logs = tmp_path / "logs"
         logs.mkdir(exist_ok=True)
         _ = TOOLS.run(
-            FrozenList((f"{project}/src/a.py", tier, unit)), f"{logs}/ruff.json"
+            FrozenList((f"{project}/src/a.py", unit)), f"{logs}/ruff.json"
         )
         write(project, {edit: "changed\n"} if edit else {})
         return str(logs)
@@ -142,7 +139,6 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
         work,
         {"ruff.json": ("RUFF",), "absent.json": ("OXLINT",)},
         (Launcher(TOOLS, "run", tool),),
-        {"lint": "step"},
         prepared.append,
     )
 
@@ -157,9 +153,7 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     assert prepared == [tmp_path / "s/unused-import/project"]
     assert decoded((work / "unused-import.json").read_text()) == Recording(
         FrozenOrderedDict({"RUFF": VERSIONS.get("RUFF", "")}),
-        FrozenOrderedDict({
-            "ruff.json": Output(1, "/project/src/a.py step lint")
-        }),
+        FrozenOrderedDict({"ruff.json": Output(1, "/project/src/a.py lint")}),
     )
 
 

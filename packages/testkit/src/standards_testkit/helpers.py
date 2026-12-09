@@ -49,10 +49,9 @@ def gated(
     environment: Mapping[str, str] | None = None,
 ) -> Gated:
     named = ", ".join(f'"{check}"' for check in checks)
+    declared = f'language = "{language}"\npath = "{project.name}"\n'
     _ = (project.parent / suites.SUITES).write_text(
-        f'[[part]]\nlanguage = "{language}"\npath = "{project.name}"\n'
-        f"checks = [{named}]\n",
-        encoding="utf-8",
+        f"[[part]]\n{declared}checks = [{named}]\n", encoding="utf-8"
     )
     output = project.parent / f"{project.name}.gate"
     status = logged(

@@ -1,9 +1,7 @@
 import sys
-from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
-lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -85,8 +83,10 @@ def test_an_entry_point_that_is_no_package_stops_the_gate(
     monkeypatch.setattr("checks.cli.entry_points", partial(points, point))
     assert ran(project, "run", 'path = "."') == 2
     assert capsys.readouterr().err.startswith(
-        ".: checks.gates.shared:SCC is no language package; fix:"
-        " register a Package under standards.languages\n"
+        (
+            ".: checks.gates.shared:SCC is no language package; fix:"
+            " register a Package under standards.languages\n"
+        )
     )
 
 
@@ -200,8 +200,10 @@ def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
     pin = required(read_pins(STANDARDS).versions, "UV")
     assert ran(Path.cwd(), "run", 'path = "."') == 2
     assert capsys.readouterr().err.startswith(
-        f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
-        f" install it with: uv self update {pin}\n"
+        (
+            f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
+            f" install it with: uv self update {pin}\n"
+        )
     )
 
 
@@ -325,5 +327,3 @@ def test_the_runtime_probes_each_tool_for_its_version() -> None:
         ("uv", "--version"),
         ("uv", "run", "--no-project", "-q", "python", "-V"),
     )
-
-

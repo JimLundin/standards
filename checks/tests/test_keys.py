@@ -332,9 +332,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     loaded = load(PACKAGE_SUITES, "rust", FrozenList(PACKAGES), ("NODE",))
     declared = (
         Unit("lint", "packages", TRUE, tools=FrozenList(("NODE",))),
-        Unit(
-            "core", "packages", TRUE, packages=FrozenList(("proto",))
-        ),
+        Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
     )
     given = replace(facts("rust"), packages=PACKAGES)
     found = labelled(keys(given, context(PYTHON_FILES), declared, loaded))
@@ -471,7 +469,5 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         sources.inputs,
     ]
     assert list(callables(Unit("rule", "project", TRUE))) == []
-    verdict = Unit(
-        "rule", "project", Verdict("skipped"), inputs=ruled
-    )
+    verdict = Unit("rule", "project", Verdict("skipped"), inputs=ruled)
     assert list(callables(verdict)) == [ruled]

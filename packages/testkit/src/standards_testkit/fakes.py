@@ -34,6 +34,12 @@ class Told:
             (told.unit, told.scope, told.status) for told in self.units
         )
 
+    def missing(self) -> FrozenList[str]:
+        return FrozenList(
+            line.removeprefix("no pass for ").partition(" at key ")[0]
+            for line in self.stderr.splitlines()
+        )
+
 
 def installed(program: str, _: object) -> bool:
     return program != ABSENT

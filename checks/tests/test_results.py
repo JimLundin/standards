@@ -106,10 +106,7 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
 
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
-    line = (
-        '{"status":"passed","errors":[],"logs":"/logs/run",'
-        '"record":"run"}\n'
-    )
+    line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
     written = ()
 
     def write(text: str) -> None:

@@ -310,9 +310,7 @@ def plan(
         planned_suite(selection, project, passes, suite)
         for suite in project.suites.entries
     )
-    if selection.mode == "verify" and (
-        errors := unplanned((*checks, *suites))
-    ):
+    if selection.mode == "verify" and (errors := unplanned((*checks, *suites))):
         return Plan(errors=errors)
     return Plan(checks, suites)
 

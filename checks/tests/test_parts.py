@@ -1,5 +1,4 @@
 import io
-import json
 import sys
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
@@ -10,12 +9,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import STANDARDS, load_suites
 
 from checks.cli import main
-from checks.plan.parts import (
-    Part,
-    PartDocument,
-    Parts,
-    load,
-)
+from checks.plan.parts import Part, PartDocument, Parts, load
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.process import run as spawned
 from tests.test_gate import register
@@ -94,10 +88,6 @@ def test_suites_accept_the_part_table_beside_them() -> None:
     loaded = load_suites(f"{DECLARED}{SUITE}", "python", None)
     assert not loaded.problems
     assert [suite.name for suite in loaded.entries] == ["fixtures"]
-
-
-def command_line(part: Part, tier: str) -> str:
-    return " ".join(("checks gate", *gate_command(part, tier)))
 
 
 def declared() -> Parts:
@@ -210,8 +200,6 @@ def test_load_words_each_problem_in_full(
 
 def test_load_declares_no_parts_from_malformed_toml() -> None:
     assert parts("[[part]").entries == FrozenList()
-
-
 
 
 def test_run_names_a_part_that_is_not_declared(

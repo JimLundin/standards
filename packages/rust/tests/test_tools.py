@@ -1,13 +1,12 @@
 lazy from pathlib import Path
 
-from checks.cli import gate_tools, package_of
+from checks.cli import package_of
 from checks.plan.tools import Tool
-from checks.runtime.pins import Pins, read_pins
+from checks.runtime.pins import RUNTIME, Pins, read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
-lazy from checks.plan.results import Tier
 
 from standards_rust.gates import rust
 from standards_rust.rules.cargo_commands import install_fix, program_of
@@ -58,13 +57,9 @@ def test_a_tool_without_a_pin_or_a_declaration_is_installed_by_name() -> None:
 PROJECT = STANDARDS.as_posix()
 
 
-def pins_checked(
-    language: Language, tier: Tier, project: str = PROJECT
-) -> FrozenList[str]:
-    return FrozenList(
-        tool.pin
-        for tool in gate_tools(package_of(language), tier, STANDARDS, project)
-    )
+def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
+    declared = package_of(language).tools(STANDARDS.as_posix(), project)
+    return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
@@ -74,19 +69,14 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     assert all(tool.version and tool.install for tool in declared)
 
 
-def test_the_gate_checks_the_pins_its_tier_runs() -> None:
-    commit_rust = (
+def test_the_run_checks_the_pins_of_every_tool() -> None:
+    assert pins_checked("rust") == (
         "UV",
         "PYTHON",
         "RUST",
         "NEXTEST",
         "SCCACHE",
         "RUST_DECISIONS",
-    )
-    assert pins_checked("rust", "commit") == commit_rust
-    assert pins_checked("rust", "step") == commit_rust
-    assert pins_checked("rust", "release") == (
-        *commit_rust,
         "CARGO_MUTANTS",
         "CARGO_MACHETE",
         "SCC",
@@ -97,7 +87,7 @@ def test_a_project_with_its_own_toolchain_needs_no_rust_pin(
     tmp_path: Path,
 ) -> None:
     write(tmp_path, {"rust-toolchain.toml": ""})
-    assert "RUST" not in pins_checked("rust", "commit", tmp_path.as_posix())
+    assert "RUST" not in pins_checked("rust", tmp_path.as_posix())
 
 
 RUSTUP = (

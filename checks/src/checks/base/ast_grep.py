@@ -5,11 +5,11 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.exceptions import Exceptions
 from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
+lazy from checks.base.exceptions import Exceptions
 
 
 @dataclass(frozen=True, slots=True)

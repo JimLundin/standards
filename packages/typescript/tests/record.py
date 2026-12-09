@@ -54,7 +54,6 @@ LAUNCHERS = FrozenList((
     Launcher(gate, "appended", appended),
     Launcher(shared, "captured", captured),
 ))
-TIERS = FrozenOrderedDict({"unused-tests": "step", "unused-members": "release"})
 
 
 def installed(scratch: Path) -> Path:
@@ -90,7 +89,7 @@ def preparing(modules: Path) -> Callable[[Path], None]:
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="recorded."))
     recorder = Recorder(
-        laid, RECORDED, OUTPUTS, LAUNCHERS, TIERS, preparing(installed(scratch))
+        laid, RECORDED, OUTPUTS, LAUNCHERS, preparing(installed(scratch))
     )
     cases = FrozenList(
         case

@@ -44,7 +44,7 @@ UNQUOTED = (
 GLOSSARY = """\
 # Glossary
 
-**Gate**: the checks a tier runs.
+**Run**: the checks a part runs.
 _Avoid_: pipeline
 """
 PASSED = "All checks passed\n"
@@ -146,10 +146,7 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
     write(root, {".github/dependabot.yml": ""})
     unit = workflow(context(root))
     assert unit.run == Verdict("skipped", "no workflows in .github/workflows")
-    assert (unit.check, unit.scope) == (
-        "workflows",
-        "project",
-    )
+    assert (unit.check, unit.scope) == ("workflows", "project")
     assert unit.tools == ("ACTIONLINT", "SHELLCHECK")
     assert unit.paths == (
         ".github/**",
@@ -280,10 +277,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     )
     given = context(root)
     unit = repository_unit("doc-links", given)
-    assert (unit.check, unit.scope) == (
-        "doc-links",
-        "project",
-    )
+    assert (unit.check, unit.scope) == ("doc-links", "project")
     assert (unit.tools, unit.paths) == ((), ())
     assert tool(given, unit) == NOTHING_ADDED
     assert ran(unit, given) == Verdict("failed")
@@ -346,14 +340,14 @@ def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
 
 
 def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
-    write(root, {"GLOSSARY.md": GLOSSARY, "README.md": "Run the pipeline.\n"})
+    write(root, {"GLOSSARY.md": GLOSSARY, "README.md": "Start the pipeline.\n"})
     given = context(root)
     unit = repository_unit("glossary", given)
     assert unit.check == "glossary"
     assert tool(given, unit) == NOTHING_ADDED
     assert ran(unit, given) == Verdict("failed")
     assert log(given, "glossary").splitlines() == [
-        'README.md:1: "pipeline"; fix: use "Gate"',
+        'README.md:1: "pipeline"; fix: use "Run"',
         "Found 1 issues",
     ]
     assert ran(repository_unit("doc-links", given), given) == Verdict("passed")
@@ -508,10 +502,7 @@ def test_duplication_runs_over_the_whole_project(root: Path) -> None:
 
 def test_volume_counts_the_sources() -> None:
     unit = volume("py,pyw")
-    assert (unit.check, unit.scope) == (
-        "volume",
-        "project",
-    )
+    assert (unit.check, unit.scope) == ("volume", "project")
     assert unit.tools == ("SCC",)
     assert unit.run == Command(
         FrozenList((
