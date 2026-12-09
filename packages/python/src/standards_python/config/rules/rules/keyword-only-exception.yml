@@ -1,0 +1,47 @@
+id: keyword-only-exception
+language: python
+severity: error
+message: an exception class builds itself by hand or carries fields without a message
+note: "declare it `@dataclass(slots=True, kw_only=True)` with typed fields, drop `__init__`, and write a `__str__` that builds the message from the fields"
+utils:
+  method:
+    any:
+      - kind: function_definition
+      - kind: decorated_definition
+        has: { field: definition, kind: function_definition }
+  keyword-record:
+    kind: decorated_definition
+    has:
+      kind: decorator
+      has:
+        kind: call
+        all:
+          - has: { field: function, matches: dataclass-name }
+          - has: { field: arguments, matches: slots-flag }
+          - has: { field: arguments, matches: kw-only-flag }
+  field:
+    kind: expression_statement
+    has: { kind: assignment, has: { field: type, kind: type } }
+  messaged:
+    kind: class_definition
+    has:
+      field: body
+      has: { matches: method, regex: "def __str__[(]" }
+rule:
+  all:
+    - matches: exception-class
+    - has: { field: superclasses, has: { nthChild: 1, pattern: $BASE } }
+    - any:
+        - not: { inside: { matches: keyword-record } }
+        - has: { field: body, has: { matches: method, regex: "def __init__[(]" } }
+        - all:
+            - has: { field: body, has: { matches: field } }
+            - not: { matches: messaged }
+            - not:
+                inside:
+                  kind: module
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    matches: messaged
+                    has: { field: name, pattern: $BASE }

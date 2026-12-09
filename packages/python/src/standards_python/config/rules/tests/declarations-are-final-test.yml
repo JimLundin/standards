@@ -1,0 +1,88 @@
+id: declarations-are-final
+valid:
+  - |
+    from typing import Final
+
+    LIMIT: Final = 3
+  - |
+    from typing import Final
+
+    LIMIT: Final[int] = 3
+  - |
+    def doubled(value: int) -> int:
+        result = value * 2
+        return result
+  - |
+    if enabled():
+        LIMIT = 3
+    else:
+        LIMIT = 4
+  - |
+    from typing import NewType, ParamSpec, TypeVar, TypeVarTuple
+
+    UserId = NewType("UserId", int)
+    Item = TypeVar("Item")
+    Params = ParamSpec("Params")
+    Items = TypeVarTuple("Items")
+  - |
+    from typing import TypeAlias
+
+    Pair: TypeAlias = tuple[int, int]
+  - |
+    from typing import final
+
+    @final
+    class Invoice:
+        def total(self) -> int:
+            return 0
+  - |
+    from abc import ABC, abstractmethod
+
+    class Renderer(ABC):
+        @abstractmethod
+        def render(self) -> str: ...
+  - |
+    from abc import ABCMeta
+
+    class Extension(metaclass=ABCMeta):
+        pass
+  - |
+    from enum import StrEnum, auto
+
+    class Status(StrEnum):
+        OPEN = auto()
+  - |
+    from typing import final
+
+    class OrdersError(Exception):
+        pass
+
+    @final
+    class MissingOrderError(OrdersError):
+        pass
+  - |
+    from typing import Protocol, TypedDict, NamedTuple
+
+    class Renderer(Protocol):
+        def render(self) -> str: ...
+
+    class Row(TypedDict, closed=True):
+        amount: int
+
+    class Point(NamedTuple):
+        x: int
+invalid:
+  - |
+    LIMIT = 3
+  - |
+    LIMIT: int = 3
+  - |
+    class Invoice:
+        def total(self) -> int:
+            return 0
+  - |
+    import typing
+
+    @typing.no_type_check
+    class Invoice:
+        pass

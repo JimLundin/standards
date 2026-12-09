@@ -1,0 +1,8 @@
+id: structural-base
+language: python
+rule:
+  any:
+    - any: [{ kind: identifier }, { kind: attribute }]
+      regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|TypedDict|NamedTuple|Enum|StrEnum|IntEnum|Flag|ABC|object|BaseException|[A-Za-z0-9_]*(Error|Exception|Warning))$"
+    - kind: subscript
+      has: { field: value, regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*Protocol$" }

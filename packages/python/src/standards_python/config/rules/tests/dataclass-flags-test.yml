@@ -1,0 +1,93 @@
+id: dataclass-flags
+valid:
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Consignment:
+        order_id: str
+        carrier: str
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True, kw_only=True)
+    class ShipmentDelayedError(Exception):
+        order_id: str
+  - |
+    from typing import dataclass_transform
+
+    @dataclass_transform(frozen_default=True, kw_only_default=True)
+    def record(cls):
+        return cls
+  - |
+    from dataclasses import dataclass
+
+    def record(cls):
+        return dataclass(frozen=True, slots=True, kw_only=True)(cls)
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    def describe(value):
+        return value
+invalid:
+  - |
+    from dataclasses import dataclass
+
+    @dataclass
+    class Consignment:
+        order_id: str
+        carrier: str
+  - |
+    import dataclasses
+
+    @dataclasses.dataclass(frozen=True)
+    class Consignment:
+        order_id: str
+  - |
+    from dataclasses import dataclass
+
+    @dataclass()
+    class A:
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=False, slots=True, kw_only=True)
+    class A:
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True)
+    class A:
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(frozen="yes", slots=True, kw_only=True)
+    class A:
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(kw_only=True)
+    class ShipmentDelayedError(OrdersError):
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass
+    class ShipmentDelayedError(Exception):
+        order_id: str
+  - |
+    from typing import dataclass_transform
+
+    @dataclass_transform(frozen_default=True)
+    def record(cls):
+        return cls
+  - |
+    from dataclasses import dataclass
+
+    def record(cls):
+        return dataclass(frozen=True, kw_only=True)(cls)

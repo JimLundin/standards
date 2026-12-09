@@ -1,0 +1,67 @@
+id: structural-inheritance
+valid:
+  - |
+    from typing import Protocol
+
+    class Renderer(Protocol):
+        root: str
+
+        def render(self) -> bytes: ...
+  - |
+    class OrdersError(Exception):
+        pass
+
+    class OrderNotFoundError(OrdersError):
+        pass
+  - |
+    from enum import StrEnum
+
+    class Status(StrEnum):
+        OPEN = auto()
+  - |
+    import typing
+
+    class Reader[T](typing.Protocol[T], metaclass=Registry):
+        def read(self) -> T: ...
+  - |
+    class Plain:
+        pass
+invalid:
+  - |
+    class BaseExporter:
+        def __init__(self, root: str) -> None:
+            self._root = root
+
+    class CsvExporter(BaseExporter):
+        def render(self) -> bytes: ...
+  - |
+    from pylint.checkers import BaseChecker
+
+    class HouseChecker(BaseChecker):
+        name = "house"
+  - |
+    class CsvExporter(make_base()):
+        def render(self) -> bytes: ...
+  - |
+    class Weird(dict):
+        pass
+  - |
+    from typing import Generic, TypeVar
+
+    T = TypeVar("T")
+
+    class Base(Generic[T]):
+        def read(self) -> T: ...
+  - |
+    class CsvExporter(Matcher, Exception):
+        pass
+  - |
+    from typing import Protocol
+
+    class Renderer(Protocol):
+        root: str
+
+        def render(self) -> bytes: ...
+
+    class CsvRenderer(Renderer):
+        def render(self) -> bytes: ...

@@ -1,0 +1,21 @@
+id: strenum-auto
+language: python
+severity: error
+message: a StrEnum member spells out its value, so its name and its value can drift apart
+note: "name the member for the value it stands for and assign `auto()`"
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, kind: identifier }
+    - has: { field: right, not: { any: [{ pattern: auto() }, { pattern: enum.auto() }] } }
+  inside:
+    kind: expression_statement
+    inside:
+      kind: block
+      inside:
+        kind: class_definition
+        has:
+          field: superclasses
+          has:
+            any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^(enum[.])?StrEnum$"

@@ -1,0 +1,60 @@
+id: declarations-are-final
+language: python
+severity: error
+message: a module-level name or a concrete class is left open, so code elsewhere can rebind it or subclass it
+note: "annotate the module-level name `Final` and decorate the class `@final`"
+utils:
+  final-name:
+    any: [{ kind: identifier }, { kind: attribute }]
+    regex: "^(typing[.])?(Final|final)$"
+  open-base:
+    any:
+      - any: [{ kind: identifier }, { kind: attribute }]
+        regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|ABC|TypedDict|NamedTuple|Enum|StrEnum|IntEnum|Flag|IntFlag)$"
+      - kind: subscript
+        has: { field: value, regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*Protocol$" }
+      - kind: keyword_argument
+        all:
+          - has: { field: name, regex: "^metaclass$" }
+          - has: { field: value, regex: "ABCMeta$" }
+  declaration-call:
+    kind: call
+    has: { field: function, regex: "^((typing|typing_extensions)[.])?(NewType|TypeVar|ParamSpec|TypeVarTuple)$" }
+  module-value:
+    kind: assignment
+    inside: { kind: expression_statement, inside: { kind: module } }
+    all:
+      - has: { field: left, kind: identifier, pattern: $NAME }
+      - has: { field: right, pattern: $VALUE }
+    not:
+      any:
+        - has: { field: type, kind: type }
+        - has: { field: right, matches: declaration-call }
+  open-class:
+    kind: class_definition
+    not:
+      any:
+        - matches: exception-class
+        - has: { field: superclasses, has: { matches: open-base } }
+        - inside:
+            kind: decorated_definition
+            has: { kind: decorator, has: { matches: final-name } }
+rule:
+  pattern: $DECLARATION
+  any:
+    - matches: module-value
+    - kind: assignment
+      inside: { kind: expression_statement, inside: { kind: module } }
+      has:
+        field: type
+        kind: type
+        not: { regex: "^(typing[.])?(Final|TypeAlias)(\\[|$)" }
+    - matches: open-class
+rewriters:
+  - id: unannotated
+    rule: { matches: module-value }
+    fix: "$NAME: Final = $VALUE"
+transform:
+  FINAL:
+    rewrite: { rewriters: [unannotated], source: $DECLARATION }
+fix: $FINAL

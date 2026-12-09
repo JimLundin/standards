@@ -1,0 +1,5 @@
+id: dataclass-name
+language: python
+rule:
+  any: [{ kind: identifier }, { kind: attribute }]
+  regex: "^(dataclasses[.])?dataclass$"

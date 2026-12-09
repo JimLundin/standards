@@ -1,0 +1,26 @@
+id: closed-typeddict
+valid:
+  - |
+    from typing import TypedDict
+
+    class RowPayload(TypedDict, closed=True):
+        amount: int
+  - |
+    from typing import TypedDict
+
+    class RowPayload(TypedDict, extra_items=int):
+        amount: int
+  - |
+    class RowPayload(BasePayload):
+        amount: int
+invalid:
+  - |
+    from typing import TypedDict
+
+    class RowPayload(TypedDict):
+        amount: int
+  - |
+    import typing
+
+    class RowPayload(typing.TypedDict, total=False):
+        amount: int

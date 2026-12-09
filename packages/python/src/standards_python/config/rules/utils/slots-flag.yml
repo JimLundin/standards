@@ -1,0 +1,9 @@
+id: slots-flag
+language: python
+rule:
+  kind: argument_list
+  has:
+    kind: keyword_argument
+    all:
+      - has: { field: name, regex: "^slots$" }
+      - has: { field: value, kind: "true" }

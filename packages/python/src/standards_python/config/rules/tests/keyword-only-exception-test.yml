@@ -1,0 +1,66 @@
+id: keyword-only-exception
+valid:
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True, kw_only=True)
+    class OrdersError(Exception):
+        pass
+
+    @dataclass(slots=True, kw_only=True)
+    class ShipmentDelayedError(OrdersError):
+        order_id: str
+
+        def __str__(self) -> str:
+            return f"order {self.order_id} is late"
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True, kw_only=True)
+    class OrdersError(Exception):
+        order_id: str
+
+        def __str__(self) -> str:
+            return f"order {self.order_id} failed"
+
+    @dataclass(slots=True, kw_only=True)
+    class ShipmentDelayedError(OrdersError):
+        days: int
+  - |
+    class Journal:
+        def __init__(self) -> None:
+            self.entries = ()
+invalid:
+  - |
+    class ShipmentDelayedError(Exception):
+        def __init__(self, message: str, *, order_id: str) -> None:
+            super().__init__(message)
+            self.order_id = order_id
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True, kw_only=True)
+    class ShipmentDelayedError(Exception):
+        order_id: str
+
+        def __init__(self, order_id: str) -> None:
+            self.order_id = order_id
+
+        def __str__(self) -> str:
+            return f"order {self.order_id} is late"
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(slots=True, kw_only=True)
+    class ShipmentDelayedError(Exception):
+        order_id: str
+  - |
+    class OrdersError(Exception):
+        pass
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(kw_only=True)
+    class ShipmentDelayedError(Exception):
+        def __str__(self) -> str:
+            return "late"

@@ -1,0 +1,82 @@
+id: dataclass-flags
+language: python
+severity: error
+message: a dataclass misses frozen, slots or kw_only, so it can change, gain attributes or take fields by position
+note: "declare it `@dataclass(frozen=True, slots=True, kw_only=True)`, an exception class `@dataclass(slots=True, kw_only=True)`, and a `dataclass_transform` with `frozen_default=True, kw_only_default=True`"
+utils:
+  exception-decorator:
+    kind: decorator
+    inside:
+      kind: decorated_definition
+      has: { field: definition, matches: exception-class }
+  record-decorator:
+    kind: decorator
+    inside:
+      kind: decorated_definition
+      has: { field: definition, kind: class_definition }
+    any:
+      - has: { matches: dataclass-name }
+      - has:
+          kind: call
+          has: { field: function, matches: dataclass-name }
+          any:
+            - not: { has: { field: arguments, matches: slots-flag } }
+            - not: { has: { field: arguments, matches: kw-only-flag } }
+            - all:
+                - not: { has: { field: arguments, matches: frozen-flag } }
+                - not: { inside: { matches: exception-decorator } }
+rule:
+  pattern: $DECORATOR
+  any:
+    - matches: record-decorator
+    - kind: call
+      has: { field: function, regex: "^((typing|typing_extensions)[.])?dataclass_transform$" }
+      any:
+        - not: { has: { field: arguments, matches: frozen-default-flag } }
+        - not: { has: { field: arguments, matches: kw-only-default-flag } }
+    - kind: call
+      any:
+        - inside: { kind: return_statement }
+        - inside: { kind: call, field: function, inside: { kind: return_statement } }
+      has: { field: function, matches: dataclass-name }
+      not: { has: { field: arguments, matches: slots-flag } }
+rewriters:
+  - id: bare-exception
+    rule:
+      matches: dataclass-name
+      pattern: $NAME
+      inside: { kind: decorator, matches: exception-decorator }
+    fix: $NAME(slots=True, kw_only=True)
+  - id: bare
+    rule:
+      matches: dataclass-name
+      pattern: $NAME
+      inside: { kind: decorator }
+    fix: $NAME(frozen=True, slots=True, kw_only=True)
+  - id: called-exception
+    rule:
+      pattern: $NAME($$$ARGS)
+      has: { field: function, matches: dataclass-name }
+      inside: { kind: decorator, matches: exception-decorator }
+      not: { has: { field: arguments, has: { kind: keyword_argument, regex: "^(slots|kw_only)=" } } }
+    fix: $NAME(slots=True, kw_only=True, $$$ARGS)
+  - id: called
+    rule:
+      pattern: $NAME($$$ARGS)
+      has: { field: function, matches: dataclass-name }
+      inside: { kind: decorator }
+      not: { has: { field: arguments, has: { kind: keyword_argument, regex: "^(frozen|slots|kw_only)=" } } }
+    fix: $NAME(frozen=True, slots=True, kw_only=True, $$$ARGS)
+  - id: called-frozen
+    rule:
+      pattern: $NAME($$$ARGS)
+      all:
+        - has: { field: function, matches: dataclass-name }
+        - has: { field: arguments, matches: frozen-flag }
+      inside: { kind: decorator }
+      not: { has: { field: arguments, has: { kind: keyword_argument, regex: "^(slots|kw_only)=" } } }
+    fix: $NAME($$$ARGS, slots=True, kw_only=True)
+transform:
+  FLAGGED:
+    rewrite: { rewriters: [bare-exception, bare, called-exception, called, called-frozen], source: $DECORATOR }
+fix: $FLAGGED
