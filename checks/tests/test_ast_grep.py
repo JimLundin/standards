@@ -11,7 +11,7 @@ from standards_runtime.collections import (
 from standards_testkit.helpers import entry, load
 
 from checks.base import ast_grep
-from checks.base.schema import InvalidInputError
+from checks.base.schema import EMPTY_MAPPING, InvalidInputError
 from checks.base.values import Finding
 from checks.runtime.schemas import KINDS, known
 
@@ -21,24 +21,32 @@ NO_FILES: Final = FrozenList[str]()
 
 
 def fields(**changed: object) -> Mapping[str, object]:
-    return {
-        "file": "src/a.rs",
-        "range": {"start": {"line": 2, "column": 4}},
-        "ruleId": RULE,
-        "severity": "error",
-        "note": None,
-        "message": MESSAGE,
-    } | changed
+    return (
+        FrozenOrderedDict({
+            "file": "src/a.rs",
+            "range": FrozenOrderedDict({
+                "start": FrozenOrderedDict({"line": 2, "column": 4})
+            }),
+            "ruleId": RULE,
+            "severity": "error",
+            "note": None,
+            "message": MESSAGE,
+        })
+        | changed
+    )
 
 
 def record(**changed: object) -> str:
-    return dumps(fields(**changed))
+    return dumps(fields(**changed), default=dict)
 
 
 def without(key: str) -> str:
-    return dumps({
-        name: value for name, value in fields().items() if name != key
-    })
+    return dumps(
+        FrozenOrderedDict({
+            name: value for name, value in fields().items() if name != key
+        }),
+        default=dict,
+    )
 
 
 def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
@@ -75,7 +83,9 @@ def test_a_match_without_a_note_keeps_its_message() -> None:
 
 def test_a_match_reads_its_place_rule_and_file_count() -> None:
     found = parsed(
-        record(file="src\\a.rs", metadata={"min_file_count": 2}),
+        record(
+            file="src\\a.rs", metadata=FrozenOrderedDict({"min_file_count": 2})
+        ),
         without("metadata"),
     )
     assert found == (
@@ -157,16 +167,19 @@ def test_an_exception_without_a_match_is_stale() -> None:
 
 @pytest.mark.parametrize(
     ("line", "field"),
-    [
+    FrozenList((
         (without("ruleId"), "ruleId"),
         (without("file"), "file"),
         (without("message"), "message"),
         (without("range"), "range"),
-        (record(range={}), "range"),
-        (record(metadata={"min_file_count": "2"}), "metadata"),
+        (record(range=EMPTY_MAPPING), "range"),
+        (
+            record(metadata=FrozenOrderedDict({"min_file_count": "2"})),
+            "metadata",
+        ),
         ("[1]", ""),
         ("{", ""),
-    ],
+    )),
 )
 def test_a_malformed_record_reports_its_line_and_field(
     line: str, field: str

@@ -2,7 +2,8 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from markdown_it.token import Token
+from markdown_it import MarkdownIt
+from standards_runtime.collections import FrozenOrderedDict
 lazy from standards_runtime.collections import FrozenList
 
 from checks.base.values import required
@@ -38,13 +39,13 @@ def checked(prefix: str, texts: Mapping[str, str]) -> Outcome:
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
-    return {
+    return FrozenOrderedDict({
         "index": INDEX,
         "GLOSSARY.md": GLOSSARY,
         "docs/guide.md": markdown,
         "docs/figure.svg": svg,
         "other/README.md": "The factory.",
-    }
+    })
 
 
 def test_project_glossary_and_scoped_docs_are_inputs() -> None:
@@ -122,7 +123,7 @@ def test_svg_locations_follow_multiline_tags() -> None:
 
 
 def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
-    repository = {
+    repository = FrozenOrderedDict({
         "index": INDEX + "100644 f 0\tREADME.md\0",
         "GLOSSARY.md": GLOSSARY,
         "README.md": "# Factory",
@@ -130,7 +131,7 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
         "docs/figure.svg": "<svg/>",
         "other/README.md": "# Factory",
         "other/GLOSSARY.md": "# Other",
-    }
+    })
     index = required(repository, key="index")
     part = scope_of(index, prefix=COMMAND, parts=("", COMMAND))
     assert run(part, texts=repository).lines == (
@@ -165,17 +166,17 @@ TERMS: Final = (
 def flagged(
     markdown: str, glossary: str = TERMS, name: str = "doc.md"
 ) -> FrozenList[str]:
-    texts = {
+    texts = FrozenOrderedDict({
         "index": f"100644 a 0\tGLOSSARY.md\x00100644 b 0\t{name}\x00",
         "GLOSSARY.md": glossary,
         name: markdown,
-    }
+    })
     return checked("", texts).lines
 
 
 @pytest.mark.parametrize(
     ("markdown", "line"),
-    [
+    FrozenList((
         ("a\nUse `one\ntwo` and factory.", 3),
         ('[a\nb](x.md\n"t") factory', 3),
         ('[a  \nb](x.md\n"t") factory', 3),
@@ -183,7 +184,7 @@ def flagged(
         ("`a\nb` c\nfactory", 3),
         ("a  \nfactory", 2),
         ("a\n<b\nc>factory", 3),
-    ],
+    )),
 )
 def test_lines_follow_breaks_and_code_links_and_html_that_span_lines(
     markdown: str, line: int
@@ -194,7 +195,9 @@ def test_lines_follow_breaks_and_code_links_and_html_that_span_lines(
     )
 
 
-@pytest.mark.parametrize("markdown", ["the`x`factory", "the![i](p.png)factory"])
+@pytest.mark.parametrize(
+    "markdown", FrozenList(("the`x`factory", "the![i](p.png)factory"))
+)
 def test_code_and_images_hide_their_text_but_still_end_a_word(
     markdown: str,
 ) -> None:
@@ -205,7 +208,8 @@ def test_code_and_images_hide_their_text_but_still_end_a_word(
 
 
 @pytest.mark.parametrize(
-    "markdown", ["<https://example.com/factory>", "<factory@example.com>"]
+    "markdown",
+    FrozenList(("<https://example.com/factory>", "<factory@example.com>")),
 )
 def test_an_autolink_shows_only_its_destination_and_is_skipped(
     markdown: str,
@@ -257,7 +261,7 @@ def test_an_avoid_line_outside_the_glossary_is_checked() -> None:
 
 def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
     index = "100644 b 0\tdocs/guide.md\x00"
-    texts = {"index": index, "docs/guide.md": "x"}
+    texts = FrozenOrderedDict({"index": index, "docs/guide.md": "x"})
     assert documents(scope_of(index, prefix="")) == ()
     assert checked("", texts).lines == ("All checks passed",)
     assert flagged("A factory.", "## Core\n") == ("All checks passed",)
@@ -265,7 +269,7 @@ def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
 
 @pytest.mark.parametrize(
     ("svg", "found"),
-    [
+    FrozenList((
         (
             (
                 '<s:svg xmlns:s="http://www.w3.org/2000/svg">'
@@ -292,7 +296,7 @@ def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
                 "Found 1 issues",
             ),
         ),
-    ],
+    )),
 )
 def test_svg_labels_are_whole_text_elements(
     svg: str, found: Sequence[str]
@@ -301,20 +305,9 @@ def test_svg_labels_are_whole_text_elements(
 
 
 def test_only_the_text_an_autolink_opens_is_hidden() -> None:
-    def link(markup: str, text: str) -> FrozenList[Token]:
-        return FrozenList((
-            Token("link_open", "a", 1, markup=markup),
-            Token("text", "", 0, content=text),
-            Token("link_close", "a", -1, markup=markup),
-        ))
-
-    children = [
-        Token("text", "", 0, content="see "),
-        *link("autolink", "https://example.com"),
-        Token("text", "", 0, content=" or "),
-        *link("", "factory"),
-    ]
-    inline = Token("inline", "", 0, children=children)
+    (inline,) = MarkdownIt().parseInline(
+        "see <https://example.com> or [factory](factory)"
+    )
     assert FrozenList(markdown_parts(inline, start=3)) == (
         (3, "see "),
         (3, "\x00"),

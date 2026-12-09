@@ -54,33 +54,45 @@ MACHINE_TOOL: Final = (
 )
 
 
+def verdict(
+    project: Path, *, files: Mapping[str, str], path: str
+) -> tuple[str, int]:
+    write(project, files=files)
+    _ = git(
+        FrozenOrderedDict({"PATH": path}), "init", "-q", directory=str(project)
+    )
+    _ = git(
+        FrozenOrderedDict({"PATH": path}), "add", "-A", directory=str(project)
+    )
+    run = gated(
+        "python",
+        "workflows",
+        project=project,
+        environment=FrozenOrderedDict({"PATH": path}),
+    )
+    (result,) = run.units
+    issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
+    return result.status, issues
+
+
 def verdicts(
     tmp_path: Path, projects: Mapping[str, Mapping[str, str]]
 ) -> FrozenOrderedDict[str, tuple[str, int]]:
     write(
         tmp_path,
-        files={
+        files=FrozenOrderedDict({
             "bin/uvx": UVX_ON_THE_MACHINE,
             "bin/shellcheck": MACHINE_TOOL,
             "bin/pyflakes": MACHINE_TOOL,
-        },
+        }),
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
     path = f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), key='PATH')}"
-    found: list[tuple[str, tuple[str, int]]] = []
-    for checkout, files in projects.items():
-        project = tmp_path / checkout
-        write(project, files=files)
-        _ = git({"PATH": path}, "init", "-q", directory=str(project))
-        _ = git({"PATH": path}, "add", "-A", directory=str(project))
-        run = gated(
-            "python", "workflows", project=project, environment={"PATH": path}
-        )
-        (result,) = run.units
-        issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
-        found.append((checkout, (result.status, issues)))
-    return FrozenOrderedDict(found)
+    return FrozenOrderedDict(
+        (checkout, verdict(tmp_path / checkout, files=files, path=path))
+        for checkout, files in projects.items()
+    )
 
 
 def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
@@ -89,30 +101,30 @@ def test_the_pinned_tools_check_workflows_whatever_the_machine_has(
     workflow = ".github/workflows/ci.yml"
     assert verdicts(
         tmp_path,
-        {
-            "job": {workflow: RUNNER_IN_JOB_ENV},
-            "step": {
+        FrozenOrderedDict({
+            "job": FrozenOrderedDict({workflow: RUNNER_IN_JOB_ENV}),
+            "step": FrozenOrderedDict({
                 workflow: RUNNER_IN_STEP_ENV,
                 "exceptions.toml": entry(workflow, rule="workflows/run"),
-            },
-            "inline": {workflow: RUNNER_IN_STEP_ENV},
-            "relaxed": {
+            }),
+            "inline": FrozenOrderedDict({workflow: RUNNER_IN_STEP_ENV}),
+            "relaxed": FrozenOrderedDict({
                 workflow: RUNNER_IN_JOB_ENV,
                 ".github/actionlint.yaml": IGNORING_EVERY_ERROR,
-            },
-            "unquoted": {workflow: UNQUOTED},
-            "excepted": {
+            }),
+            "unquoted": FrozenOrderedDict({workflow: UNQUOTED}),
+            "excepted": FrozenOrderedDict({
                 workflow: UNQUOTED,
                 "exceptions.toml": entry(
                     workflow, rule="workflows/shellcheck/SC2086"
                 ),
-            },
-        },
-    ) == {
+            }),
+        }),
+    ) == FrozenOrderedDict({
         "job": ("failed", 1),
         "step": ("passed", 0),
         "inline": ("failed", 1),
         "relaxed": ("failed", 1),
         "unquoted": ("failed", 1),
         "excepted": ("passed", 0),
-    }
+    })

@@ -82,7 +82,11 @@ def output(
     environment = FrozenOrderedDict({
         "PATH": defpath,
         "GIT_CONFIG_GLOBAL": devnull,
-        **({"GIT_INDEX_FILE": str(index)} if index else {}),
+        **(
+            FrozenOrderedDict({"GIT_INDEX_FILE": str(index)})
+            if index
+            else FrozenOrderedDict()
+        ),
     })
     argv = FrozenList(("git", "-C", str(directory), *arguments))
     done = started(Invocation(argv=argv, cwd=str(directory), env=environment))
@@ -252,7 +256,7 @@ def assert_agrees_with_git(
     return taken
 
 
-@pytest.mark.parametrize("folder", ["", "project", "project/src"])
+@pytest.mark.parametrize("folder", FrozenList(("", "project", "project/src")))
 def test_a_dirty_worktree_gives_the_listing_and_tree_git_gives(
     oracle: Oracle, root: Path, folder: str
 ) -> None:

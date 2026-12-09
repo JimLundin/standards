@@ -53,7 +53,7 @@ def test_posix_and_absolute() -> None:
 
 @pytest.mark.parametrize(
     ("path", "expected"),
-    [
+    FrozenList((
         ("a/./b", "a/b"),
         ("a/b/../c", "a/c"),
         ("/a/../../b", "/b"),
@@ -63,7 +63,7 @@ def test_posix_and_absolute() -> None:
         ("C:\\x\\..\\y", "C:/y"),
         ("./a", "a"),
         ("", ""),
-    ],
+    )),
 )
 def test_normalized(path: str, expected: str) -> None:
     assert normalized(path) == expected
@@ -86,8 +86,8 @@ def test_summarized() -> None:
 
 
 def test_text_of_a_file_not_read_is_empty() -> None:
-    assert text({"a": "x"}, path="a") == "x"
-    assert not text({"a": "x"}, path="b")
+    assert text(FrozenOrderedDict({"a": "x"}), path="a") == "x"
+    assert not text(FrozenOrderedDict({"a": "x"}), path="b")
 
 
 def test_normalized_keeps_leading_parents() -> None:
@@ -97,12 +97,12 @@ def test_normalized_keeps_leading_parents() -> None:
 
 @pytest.mark.parametrize(
     ("path", "found"),
-    [
+    FrozenList((
         ("/work/app/a.py", "app/a.py"),
         ("app/./b/../a.py", "app/a.py"),
         ("C:\\work\\a.py", "C:/work/a.py"),
         ("/elsewhere/a.py", "/elsewhere/a.py"),
-    ],
+    )),
 )
 def test_a_path_is_made_relative_to_its_directory(
     path: str, found: str
@@ -111,15 +111,15 @@ def test_a_path_is_made_relative_to_its_directory(
 
 
 def test_a_required_key_gives_its_value_even_when_the_value_is_none() -> None:
-    assert required({"a": None}, key="a") is None
-    assert required({"a": 1}, key="a") == 1
+    assert required(FrozenOrderedDict({"a": None}), key="a") is None
+    assert required(FrozenOrderedDict({"a": 1}), key="a") == 1
     with pytest.raises(KeyError) as missing:
-        _ = required({"a": 1}, key="b")
+        _ = required(FrozenOrderedDict({"a": 1}), key="b")
     assert missing.value.args == ("b",)
 
 
 def test_reach_follows_edges_and_stops_at_names_without_any() -> None:
-    edges = {"a": ("b",), "b": ("c", "a")}
+    edges = FrozenOrderedDict({"a": ("b",), "b": ("c", "a")})
     reached = reach(FrozenOrderedSet(("a",)), edges=edges)
     assert reached == FrozenOrderedSet(("a", "b", "c"))
     assert reach(FrozenOrderedSet(("z",)), edges=edges) == FrozenOrderedSet((

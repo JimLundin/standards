@@ -55,7 +55,7 @@ def level(value: Lint) -> LintLevel:
 
 
 def priority(value: Lint) -> int:
-    return value.get("priority", 0) if isinstance(value, dict) else 0
+    return value.get("priority", 0) if isinstance(value, Mapping) else 0
 
 
 def overridden(lints: Mapping[str, Lint], *, value: Lint) -> bool:

@@ -175,7 +175,7 @@ def proptest_cases(document: CargoConfig | Malformed) -> int | None:
     config = valid(document)
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
-    value = setting.get("value") if isinstance(setting, dict) else setting
+    value = setting.get("value") if isinstance(setting, Mapping) else setting
     if value is None:
         return None
     if isinstance(value, int):

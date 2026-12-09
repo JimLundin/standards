@@ -220,7 +220,7 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     other = labelled(
         keys(
             facts(),
-            context=context({}),
+            context=context(FrozenOrderedDict()),
             declared=(versioned, fed),
             suites=NO_SUITES,
         )
@@ -323,7 +323,7 @@ def test_module_units_key_each_module_with_their_tools() -> None:
     inputs = units.module_inputs(
         files(PYTHON_FILES), names=("pkg/core.py",), reached=FrozenOrderedDict()
     )
-    assert found == {
+    assert found == FrozenOrderedDict({
         "mutation pkg/core.py": units.key(
             units.Context(
                 language="python",
@@ -335,7 +335,7 @@ def test_module_units_key_each_module_with_their_tools() -> None:
             scope="pkg/core.py",
             inputs=inputs.get("pkg/core.py", ""),
         )
-    }
+    })
 
 
 def sourced(inputs: str | None) -> Unit:
@@ -365,7 +365,7 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
         )
     )
     whole = units.fingerprint(files(PYTHON_FILES))
-    assert found == {
+    assert found == FrozenOrderedDict({
         "api .": derived(
             "python",
             check="api",
@@ -388,7 +388,7 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
         "lint .": derived(
             "python", check="lint", inputs=whole, tool="", generated="generated"
         ),
-    }
+    })
 
 
 def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
@@ -459,7 +459,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     )
     listed = files(PYTHON_FILES)
     (wasm,) = loaded.entries
-    assert found == {
+    assert found == FrozenOrderedDict({
         **{
             f"lint {name}": units.key(
                 linted, check="lint", scope=name, inputs=inputs
@@ -483,7 +483,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
                 units.read_by_globs(listed, globs=()),
             )),
         ),
-    }
+    })
 
 
 SHARED: Final = "checks/src/checks/base/shared.py"
@@ -541,21 +541,27 @@ def coded(
 
 
 def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
-    before = coded({})
+    before = coded(FrozenOrderedDict())
     everything = ("rule .", "tool .", "suite cases", "suite own")
-    assert coded({APART: "edited"}) == before
-    assert changed_keys(before, after=coded({SHARED: "edited"})) == everything
-    assert changed_keys(before, after=coded({RULE: "edited"})) == (
-        "rule .",
-        "tool .",
+    assert coded(FrozenOrderedDict({APART: "edited"})) == before
+    assert (
+        changed_keys(before, after=coded(FrozenOrderedDict({SHARED: "edited"})))
+        == everything
     )
-    assert changed_keys(before, after=coded({RUNNER: "edited"})) == everything
+    assert changed_keys(
+        before, after=coded(FrozenOrderedDict({RULE: "edited"}))
+    ) == ("rule .", "tool .")
+    assert (
+        changed_keys(before, after=coded(FrozenOrderedDict({RUNNER: "edited"})))
+        == everything
+    )
 
 
 def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     launching = "import subprocess\n"
     assert changed_keys(
-        coded({}, launching), after=coded({APART: "edited"}, launching)
+        coded(FrozenOrderedDict(), launching),
+        after=coded(FrozenOrderedDict({APART: "edited"}), launching),
     ) == ("rule .", "tool .", "suite cases", "suite own")
 
 
@@ -682,7 +688,7 @@ def mutation_keys(
     return labelled(
         keys(
             replace(facts(), code=code),
-            context=context({**CLI_FILES, **edited}),
+            context=context(FrozenOrderedDict({**CLI_FILES, **edited})),
             declared=(mutation, Unit(check="tool", scope="project", run=TRUE)),
             suites=NO_SUITES,
         )
@@ -690,28 +696,40 @@ def mutation_keys(
 
 
 def test_a_module_s_key_changes_with_its_imports_and_its_tests_only() -> None:
-    before = mutation_keys({}, {})
-    assert changed_keys(before, after=mutation_keys({CLI: "c2"}, {})) == (
-        f"mutation {MAIN}",
-        f"mutation {CLI}",
-        "tool .",
-    )
+    before = mutation_keys(FrozenOrderedDict(), FrozenOrderedDict())
     assert changed_keys(
-        before, after=mutation_keys({"tests/test_cli.py": "t3"}, {})
+        before,
+        after=mutation_keys(
+            FrozenOrderedDict({CLI: "c2"}), FrozenOrderedDict()
+        ),
+    ) == (f"mutation {MAIN}", f"mutation {CLI}", "tool .")
+    assert changed_keys(
+        before,
+        after=mutation_keys(
+            FrozenOrderedDict({"tests/test_cli.py": "t3"}), FrozenOrderedDict()
+        ),
     ) == (f"mutation {CLI}", f"mutation {CORE}", "tool .")
     assert changed_keys(
-        before, after=mutation_keys({"pyproject.toml": "p2"}, {})
+        before,
+        after=mutation_keys(
+            FrozenOrderedDict({"pyproject.toml": "p2"}), FrozenOrderedDict()
+        ),
     ) == (FrozenList(before))
 
 
 def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
     None
 ):
-    before = mutation_keys({}, {})
-    edited = mutation_keys({}, {SHARED: "edited"})
+    before = mutation_keys(FrozenOrderedDict(), FrozenOrderedDict())
+    edited = mutation_keys(
+        FrozenOrderedDict(), FrozenOrderedDict({SHARED: "edited"})
+    )
     assert changed_keys(before, after=edited) == ("tool .",)
     assert changed_keys(
-        before, after=mutation_keys({}, {RUNNER: "edited"})
+        before,
+        after=mutation_keys(
+            FrozenOrderedDict(), FrozenOrderedDict({RUNNER: "edited"})
+        ),
     ) == (FrozenList(before))
 
 
@@ -719,7 +737,14 @@ def test_warming_a_folder_scans_each_python_file_for_the_forked_parts(
     tmp_path: Path,
 ) -> None:
     root = repository(tmp_path)
-    write(root, files={"a.py": "a = 1\n", "b.py": "b = 1\n", "c.md": "c = 1\n"})
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "a.py": "a = 1\n",
+            "b.py": "b = 1\n",
+            "c.md": "c = 1\n",
+        }),
+    )
     scanned.cache_clear()
     keying.warmed(str(root))
     assert scanned.cache_info().currsize == 2

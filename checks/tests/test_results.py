@@ -5,6 +5,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from standards_runtime.collections import FrozenList
+from standards_testkit.fakes import Spy
 from standards_testkit.helpers import decode_json
 
 from checks.base.schema import InvalidInputError
@@ -118,27 +119,27 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
-    written: list[str] = []
+    written = Spy[str]()
 
     emit(
-        written.append,
+        written.record,
         record=RunResult(status="passed", errors=(), logs="/logs/run"),
     )
-    emit(written.append, record=unit("skipped"))
-    assert written == [line, f"{SKIPPED}\n"]
+    emit(written.record, record=unit("skipped"))
+    assert written.seen == (line, f"{SKIPPED}\n")
     assert decode_json(line, schema=RunResult).record == "run"
 
 
 @pytest.mark.parametrize(
     ("statuses", "errors", "status", "code"),
-    [
+    FrozenList((
         ((), (), "passed", 0),
         (("passed", "flaky", "recorded", "skipped"), (), "passed", 0),
         (("passed", "failed"), (), "failed", 1),
         (("unproven", "recorded"), (), "failed", 1),
         (("passed",), ("no such check",), "error", 2),
         (("failed",), ("no such check",), "error", 2),
-    ],
+    )),
 )
 def test_the_run_fails_on_a_failed_or_unproven_unit_and_errs_on_an_error(
     statuses: Sequence[Status], errors: Sequence[str], status: str, code: int

@@ -61,7 +61,7 @@ def test_load_without_a_file_or_parts_declares_none() -> None:
 
 @pytest.mark.parametrize(
     ("text", "problem"),
-    [
+    FrozenList((
         ('[[part]]\nlanguage = "go"\npath = "a"', "no known language"),
         ('[[part]]\nlanguage = "rust"', "no relative folder"),
         ('[[part]]\nlanguage = "rust"\npath = "/a"', "no relative folder"),
@@ -77,7 +77,7 @@ def test_load_without_a_file_or_parts_declares_none() -> None:
             "repeats the path `a`",
         ),
         ("[[part]", "correct the TOML"),
-    ],
+    )),
 )
 def test_load_names_each_problem(text: str, problem: str) -> None:
     (found,) = parts(text).problems
@@ -159,29 +159,34 @@ UNKNOWN: Final = (
 
 @pytest.mark.parametrize(
     ("text", "problems"),
-    [
+    FrozenList((
         (
             "[[part]]\npath = 'a\\b'\nlanguage = \"rust\"",
-            [f"checks.toml: part 1 {FOLDER}"],
+            FrozenList((f"checks.toml: part 1 {FOLDER}",)),
         ),
         (
             '[[part]]\nlanguage = "go"\npath = "a"',
-            [f"checks.toml: part 1 {LANGUAGE}"],
+            FrozenList((f"checks.toml: part 1 {LANGUAGE}",)),
         ),
         (
             BAD_LISTS,
-            [f'checks.toml: part 1 checks {LIST} `checks = ["doc-links"]`'],
+            FrozenList((
+                f'checks.toml: part 1 checks {LIST} `checks = ["doc-links"]`',
+            )),
         ),
-        ('[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"', [UNKNOWN]),
-        (REPEATED, [f"checks.toml: part 3 {LANGUAGE}", REPEATS]),
+        (
+            '[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"',
+            FrozenList((UNKNOWN,)),
+        ),
+        (REPEATED, FrozenList((f"checks.toml: part 3 {LANGUAGE}", REPEATS))),
         (
             TWO_BAD,
-            [
+            FrozenList((
                 f"checks.toml: part 1 {LANGUAGE}",
                 f"checks.toml: part 2 {FOLDER}",
-            ],
+            )),
         ),
-    ],
+    )),
 )
 def test_load_words_each_problem_in_full(
     text: str, problems: Sequence[str]

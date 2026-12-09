@@ -42,6 +42,11 @@ valid:
     def merged(base: Mapping[str, int], names: Sequence[str]) -> Mapping[str, int]:
         return FrozenOrderedDict({**base, **{name: 1 for name in names}})
   - "listed = FrozenList((*[1, 2], 3))"
+  - |
+    def checked(rows: Mapping[str, Sequence[int]]) -> None:
+        assert rows == FrozenOrderedDict({"one": [1, 2]})
+        assert rows != FrozenOrderedDict({"two": [row for row in range(2)]})
+        assert counted([1, 2]) == Counted(rows=[1, 2])
 invalid:
   - "listed = [1, 2]"
   - "mapped = {'one': 1}"
@@ -64,3 +69,6 @@ invalid:
     def checked(names: Set[str]) -> None:
         assert names == {"one"}
   - "nested = FrozenList(([1],))"
+  - |
+    def checked(rows: Sequence[int]) -> None:
+        assert rows == (lambda: [1, 2])()

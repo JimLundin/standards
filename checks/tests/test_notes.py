@@ -150,7 +150,9 @@ def test_recording_starts_no_git_process(origin: Path) -> None:
     assert notes.push(project, environment=UNFOUND) is None
 
 
-@pytest.mark.parametrize("key", ["1" * 64, "1" * 39, "g" * 40, "HEAD", ""])
+@pytest.mark.parametrize(
+    "key", FrozenList(("1" * 64, "1" * 39, "g" * 40, "HEAD", ""))
+)
 def test_a_key_that_is_no_object_id_is_not_recorded(
     origin: Path, key: str
 ) -> None:

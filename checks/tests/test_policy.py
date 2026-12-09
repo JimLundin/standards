@@ -159,7 +159,7 @@ SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 
 
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
-    shared = {**SHARED, **texts}
+    shared = FrozenOrderedDict({**SHARED, **texts})
     held = schemas.staged(
         schemas.KINDS, want=partial(standard_wanted, policy, STANDARD, shared)
     )
@@ -221,18 +221,18 @@ def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() 
 def test_a_clean_project_passes() -> None:
     assert run(
         Policy(configuration=FAKE, standards=STD, files=FrozenList(("a.src",))),
-        {"a.src": "x\n"},
+        FrozenOrderedDict({"a.src": "x\n"}),
     ) == (Outcome(lines=FrozenList(("All checks passed",)), status=0))
 
 
 def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": "[[exception]]\npath = 'x'\n"
         + entry("gone/**", rule="comment")
         + entry("tool.cfg", rule="drift:other"),
         "tool.cfg": "weak",
         "a.src": "# allow it\n\n# note\nsplit(',')\n",
-    }
+    })
     outcome = run(
         Policy(
             configuration=FAKE,
@@ -286,26 +286,26 @@ def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
 
 
 def test_exceptions_cover_findings_by_path_and_fail_when_stale() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("a.src", rule="comment")
         + entry("b.src", rule="record-format")
         + entry("tool.cfg", rule="drift:setting"),
         "tool.cfg": "weak",
         "a.src": "# note\n",
         "b.src": "x\n",
-    }
+    })
     assert checked(texts) == (stale("b.src", "record-format"), "Found 1 issues")
 
 
 def test_an_exception_for_a_source_that_does_not_parse_is_not_stale() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("*.src", rule="comment"),
         "a.src": "broken\n",
-    }
+    })
     assert checked(texts, files=FrozenList(("a.src", "c.src"))) == (
         "All checks passed",
     )
-    assert checked({**texts, "a.src": "x\n"}) == (
+    assert checked(FrozenOrderedDict({**texts, "a.src": "x\n"})) == (
         stale("*.src", "comment"),
         "Found 1 issues",
     )
@@ -314,7 +314,10 @@ def test_an_exception_for_a_source_that_does_not_parse_is_not_stale() -> None:
 def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
     probe = "a1F2"
     tag = f"[DEBUG-{probe}]"
-    texts = {"a.src": f"x [DEBUG-123]\ny {tag}\n", "README.md": tag}
+    texts = FrozenOrderedDict({
+        "a.src": f"x [DEBUG-123]\ny {tag}\n",
+        "README.md": tag,
+    })
     assert checked(texts) == (
         f"a.src:2: leftover debug tag {tag}; fix: remove the temporary instrumentation",
         "Found 1 issues",
@@ -322,13 +325,19 @@ def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
 
 
 def test_a_rule_exception_needs_its_definition() -> None:
-    texts = {"exceptions.toml": entry("a.src", rule="tidy"), "a.src": "x\n"}
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("a.src", rule="tidy"),
+        "a.src": "x\n",
+    })
     unknown = (
         "exceptions.toml (a.src, tidy): unknown rule for fake; fix: name a"
         " rule the fake checks print, or remove the entry"
     )
     assert checked(texts) == (unknown, "Found 1 issues")
-    defined_texts = {**texts, f"{STD}/rules/tidy.yml": "id: tidy\n"}
+    defined_texts = FrozenOrderedDict({
+        **texts,
+        f"{STD}/rules/tidy.yml": "id: tidy\n",
+    })
     assert run(
         Policy(configuration=FAKE, standards=STD, files=FrozenList(("a.src",))),
         defined_texts,
@@ -336,12 +345,12 @@ def test_a_rule_exception_needs_its_definition() -> None:
 
 
 def test_an_attribute_exception_needs_an_expect_of_its_lint() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("a.src", rule="lint::a"),
         "a.src": "expect(lint::a)\n",
-    }
+    })
     assert checked(texts) == ("All checks passed",)
-    assert checked({**texts, "a.src": "x\n"}) == (
+    assert checked(FrozenOrderedDict({**texts, "a.src": "x\n"})) == (
         (
             "exceptions.toml (a.src, lint::a): no matching #[expect] attribute;"
             " fix: remove the entry"
@@ -378,12 +387,12 @@ def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
 def test_a_snapshot_holds_the_texts_the_policy_reads_and_the_records() -> None:
     files = FrozenList(("a.src",))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json", "x": "/none"})
-    texts = {
+    texts = FrozenOrderedDict({
         "a.src": "x\n",
         "tool.cfg": "p",
         f"{STD}/tool.cfg": "s",
         "/logs/lint.json": "[]",
-    }
+    })
     records = FrozenOrderedDict({
         Wanted(schema=EXCEPTION_DOCUMENT, text=""): object()
     })

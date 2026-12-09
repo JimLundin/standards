@@ -1,6 +1,6 @@
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import EMPTY_MAPPING, InvalidInputError
 from checks.base.values import absolute, normalized, required
@@ -259,7 +259,7 @@ def published(
     value = package.get("publish", True)
     chosen = (
         shared_package(workspace).get("publish", True)
-        if isinstance(value, dict)
+        if isinstance(value, Mapping)
         else value
     )
     if chosen is True:

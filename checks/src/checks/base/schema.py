@@ -28,8 +28,8 @@ type TomlValue = (
     | datetime
     | date
     | time
-    | list[TomlValue]
-    | dict[str, TomlValue]
+    | Sequence[TomlValue]
+    | Mapping[str, TomlValue]
 )
 
 
@@ -67,7 +67,7 @@ type Records = FrozenOrderedDict[Wanted, object]
 
 
 def is_mapping(value: object) -> TypeIs[Mapping[object, object]]:
-    return isinstance(value, dict)
+    return isinstance(value, Mapping)
 
 
 def is_schema_sequence(value: object) -> TypeIs[Sequence[object]]:

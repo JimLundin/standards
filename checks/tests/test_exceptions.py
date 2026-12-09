@@ -1,3 +1,4 @@
+from json import dumps
 from typing import Final
 
 import pytest
@@ -16,6 +17,7 @@ from checks.base.exceptions import (
     Exceptions,
     Issue,
     PythonExceptionKey,
+    RuleDefinition,
     RuleKey,
     StructureKey,
     defines_rule,
@@ -25,7 +27,7 @@ from checks.base.exceptions import (
 from checks.base.exceptions import parse_entry as parse_fields
 from checks.base.schema import TomlValue, valid
 from checks.base.values import required
-from checks.runtime.decoder import validate as validate_payload
+from checks.runtime.decoder import decode_json
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
 
@@ -41,7 +43,7 @@ def exceptions_for(excepted: str) -> Exceptions:
 
 @pytest.mark.parametrize(
     ("excepted", "rule", "path"),
-    [
+    FrozenList((
         ("E501", "E501", "src/a/b.py"),
         ("PUR001", "PUR001:attrs.x", "src/a.py"),
         ("PUR003", "PUR003", "src/a.py"),
@@ -52,7 +54,7 @@ def exceptions_for(excepted: str) -> Exceptions:
         ("STR002", "STR002:Class.method", "src/a.py"),
         ("STR002:Class.method", "STR002:Class.method", "src/a.py"),
         ("for-range-len", "for-range-len", "src/a.py"),
-    ],
+    )),
 )
 def test_an_exception_covers_its_rule_in_matching_paths(
     excepted: str, rule: str, path: str
@@ -62,7 +64,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
 
 @pytest.mark.parametrize(
     ("excepted", "rule", "path"),
-    [
+    FrozenList((
         ("E501", "E502", "src/a/b.py"),
         ("E501", "E501", "tests/a.py"),
         ("drift:tool", "drift:tool.ruff", "src/a.py"),
@@ -76,7 +78,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
         ("STR002:f", "STR002:f.inner", "src/a.py"),
         ("STR002:f", "STR001:f", "src/a.py"),
         ("STR002:f", "STR002", "src/a.py"),
-    ],
+    )),
 )
 def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
@@ -86,7 +88,10 @@ def test_an_exception_leaves_other_rules_and_paths(
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
     document = valid(
-        validate_payload({"exception": [fields]}, schema=ExceptionDocument)
+        decode_json(
+            dumps(FrozenOrderedDict({"exception": (fields,)}), default=dict),
+            schema=ExceptionDocument,
+        )
     )
     return parse_fields(
         index, entry=next(iter(document.get("exception", ())), None)
@@ -94,20 +99,24 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
 
 
 def test_parse_entry_strips_fields() -> None:
-    fields: TomlValue = {"path": " src/** ", "rule": " E501", "reason": "long "}
+    fields: TomlValue = FrozenOrderedDict({
+        "path": " src/** ",
+        "rule": " E501",
+        "reason": "long ",
+    })
     assert parse_entry(0, fields) == Ok(
         value=ExceptionEntry(path="src/**", rule="E501", reason="long")
     )
 
 
 def test_parse_entry_rejects_unknown_keys_in_order() -> None:
-    fields: TomlValue = {
+    fields: TomlValue = FrozenOrderedDict({
         "path": "a",
         "rule": "b",
         "reason": "c",
         "zeta": 1,
         "alpha": 2,
-    }
+    })
     issue = Issue(
         path="exceptions.toml",
         message=(
@@ -120,12 +129,12 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
 
 
 def test_an_unused_exception_keeps_the_names_it_covers() -> None:
-    fields: TomlValue = {
+    fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
         "rule": "unused",
         "reason": "r",
-        "names": [" Mapping.keys", "Mapping.values"],
-    }
+        "names": FrozenList((" Mapping.keys", "Mapping.values")),
+    })
     assert parse_entry(0, fields) == Ok(
         value=ExceptionEntry(
             path="a.py",
@@ -137,15 +146,21 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
 
 
 @pytest.mark.parametrize(
-    "names", [[], ["Mapping.keys", " "], ["Mapping.keys", 1], "Mapping.keys"]
+    "names",
+    FrozenList((
+        FrozenList(),
+        FrozenList(("Mapping.keys", " ")),
+        FrozenList(("Mapping.keys", 1)),
+        "Mapping.keys",
+    )),
 )
 def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
-    fields: TomlValue = {
+    fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
         "rule": "unused",
         "reason": "r",
         "names": names,
-    }
+    })
     issue = Issue(
         path="exceptions.toml",
         message=(
@@ -159,12 +174,12 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
 
 
 def test_only_an_unused_exception_takes_names() -> None:
-    fields: TomlValue = {
+    fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
         "rule": "E501",
         "reason": "r",
-        "names": ["f"],
-    }
+        "names": FrozenList(("f",)),
+    })
     issue = Issue(
         path="exceptions.toml",
         message=(
@@ -178,12 +193,12 @@ def test_only_an_unused_exception_takes_names() -> None:
 
 @pytest.mark.parametrize(
     "fields",
-    [
-        {"path": "a", "rule": "b"},
-        {"path": "a", "rule": "b", "reason": " "},
-        {"path": "a", "rule": 1, "reason": "c"},
+    FrozenList((
+        FrozenOrderedDict({"path": "a", "rule": "b"}),
+        FrozenOrderedDict({"path": "a", "rule": "b", "reason": " "}),
+        FrozenOrderedDict({"path": "a", "rule": 1, "reason": "c"}),
         "not a table",
-    ],
+    )),
 )
 def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
     issue = Issue(path="exceptions.toml", message=f"exception 1 {NEEDS}")
@@ -250,7 +265,8 @@ def test_a_rule_excepted_twice_is_shaped_wrong() -> None:
 
 
 @pytest.mark.parametrize(
-    ("language", "rule", "expected"), [("go", "lint/eslint/no-bitwise", "")]
+    ("language", "rule", "expected"),
+    FrozenList((("go", "lint/eslint/no-bitwise", ""),)),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
     assert required(CATALOGS, key=language).kind(rule) == expected
@@ -258,13 +274,13 @@ def test_kind(language: str, rule: str, expected: str) -> None:
 
 @pytest.mark.parametrize(
     ("text", "key"),
-    [
+    FrozenList((
         ("STR001", StructureKey(code="STR001")),
         ("STR001:A.method", StructureKey(code="STR001", qualifier="A.method")),
         ("STR002", StructureKey(code="STR002")),
         ("STR002:A.method", StructureKey(code="STR002", qualifier="A.method")),
         ("for-range-len", RuleKey(rule_id="for-range-len")),
-    ],
+    )),
 )
 def test_python_exception_keys_round_trip(
     text: str, key: PythonExceptionKey
@@ -445,8 +461,10 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule({"id": "tidy"}, key=RuleKey(rule_id="tidy"))
-    assert not defines_rule({"id": "other"}, key=RuleKey(rule_id="tidy"))
+    assert defines_rule(RuleDefinition(id="tidy"), key=RuleKey(rule_id="tidy"))
+    assert not defines_rule(
+        RuleDefinition(id="other"), key=RuleKey(rule_id="tidy")
+    )
 
 
 def test_names_over_one_python_file_are_valid() -> None:

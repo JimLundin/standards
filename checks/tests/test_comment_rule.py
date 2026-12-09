@@ -39,7 +39,7 @@ def failed(found: Source) -> FrozenList[Issue]:
 
 @pytest.mark.parametrize(
     ("text", "lines"),
-    [
+    FrozenList((
         ("# Copyright 2026 A\n# more\nx\n", ()),
         ("\n#!/bin/sh\n# Copyright 2026 A\n", ("a:3",)),
         ("#!/bin/sh\n# SPDX-License-Identifier: MIT\nx\n", ()),
@@ -48,7 +48,7 @@ def failed(found: Source) -> FrozenList[Issue]:
         ("# Copyright 2026 A\nx  # tail\n", ("a:2",)),
         ("# plain\n# header\nx\n", ("a:1", "a:2")),
         ("# keep\n# drop\n", ("a:2",)),
-    ],
+    )),
 )
 def test_a_licence_header_and_kept_comments_pass(
     text: str, lines: Sequence[str]

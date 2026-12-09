@@ -1,5 +1,6 @@
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository import workflows
 from checks.runtime import schemas
 lazy from checks.base.exceptions import Exceptions
@@ -18,7 +19,7 @@ def staged(want: schemas.Want) -> Records:
 def workflows_run(
     errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
 ) -> Outcome:
-    given = files or {}
+    given = files or EMPTY_MAPPING
     return workflows.run(
         errors,
         files=given,

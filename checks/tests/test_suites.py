@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites
 
@@ -87,7 +87,7 @@ CHECK: Final = '[[check]]\nname = "a"\n'
 
 @pytest.mark.parametrize(
     ("text", "problem"),
-    [
+    FrozenList((
         (
             "[other]\n",
             "unknown table `other`; fix: remove it, or make it a [[check]]",
@@ -126,7 +126,7 @@ CHECK: Final = '[[check]]\nname = "a"\n'
             f'{CHECK}command = ["b"]\ntools = ["NODE", "GHOST"]\n',
             "check 1 names no pinned tool `GHOST`; fix: pin `GHOST` in tools.env, or remove it from `tools`",
         ),
-    ],
+    )),
 )
 def test_load_reports_each_problem(text: str, problem: str) -> None:
     loaded = load(text, "rust", PACKAGES, PINNED)
@@ -205,7 +205,7 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
     loaded = load(PINNING, "rust", PACKAGES, PINNED)
     assert loaded.problems == ()
     (suite,) = loaded.entries
-    pins = {"DX": "0.7.10", "NODE": "26.13.1", "OTHER": "1"}
+    pins = FrozenOrderedDict({"DX": "0.7.10", "NODE": "26.13.1", "OTHER": "1"})
     assert argv(suite, pins=pins) == (
         "fetch",
         "--from",

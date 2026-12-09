@@ -22,6 +22,7 @@ utils:
     inside:
       kind: comparison_operator
       has: { regex: "^(==|!=)$" }
+      stopBy: { kind: lambda }
   needle:
     precedes: { regex: "^(in|not in)$" }
     inside: { kind: comparison_operator }

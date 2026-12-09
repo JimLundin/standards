@@ -9,6 +9,7 @@ lazy from collections.abc import Callable
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.fakes import Spy
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
@@ -89,7 +90,7 @@ def ran(
             project,
             tools=tools,
             known=known,
-            environment={"UV_PYTHON": "unset"},
+            environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
         ),
         mode=mode,
         given=(),
@@ -203,14 +204,14 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     assert_lines_name_the_fix(decode_json(closing, schema=RunResult).errors)
 
 
-def counting() -> tuple[Tools, list[FrozenList[str]]]:
-    seen: list[FrozenList[str]] = []
+def counting() -> tuple[Tools, Spy[FrozenList[str]]]:
+    seen = Spy[FrozenList[str]]()
 
     def counted(invocation: Invocation) -> Finished:
         program, *_ = invocation.argv
         if program != "git":
             return placed(invocation)
-        seen.append(invocation.argv)
+        seen.record(invocation.argv)
         return SUBPROCESSES.run(invocation)
 
     return faked(counted), seen
@@ -247,14 +248,14 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
         )
         == 0
     )
-    assert seen == [
+    assert seen.seen == tuple(
         ("git", *IDENTITY, *called)
         for called in (
             ("fetch", "origin", notes.REFSPEC),
             ("ls-remote", "--exit-code", "origin", notes.REF),
             ("push", "origin", notes.REF),
         )
-    ]
+    )
     assert not capsys.readouterr().err
     listed = git(GIT, "notes", "--ref=checks", "list", directory=origin)
     assert len(listed.stdout.splitlines()) == 2
@@ -264,21 +265,25 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
     link = tmp_path / "bin/python3"
     link.parent.mkdir()
     link.symlink_to(Path(executable))
-    seen: list[FrozenList[str]] = []
+    seen = Spy[FrozenList[str]]()
 
     def finding(invocation: Invocation) -> Finished:
-        seen.append(invocation.argv)
+        seen.record(invocation.argv)
         return Finished(status=0, stdout=f"{link}\n".encode())
 
     pins = read_pins(STANDARDS)
     found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
     assert found == str(Path(executable).resolve().parent)
-    assert seen == [("uv", "python", "find", "--no-project", pins.python)]
+    assert seen.seen == (("uv", "python", "find", "--no-project", pins.python),)
 
 
 @pytest.mark.parametrize(
     "tools",
-    [faked(printed("no such python", status=2)), faked(printed()), NO_TOOLS],
+    FrozenList((
+        faked(printed("no such python", status=2)),
+        faked(printed()),
+        NO_TOOLS,
+    )),
 )
 def test_a_pinned_python_uv_does_not_find_is_none(
     tmp_path: Path, tools: Tools
@@ -371,7 +376,11 @@ def test_a_tool_that_cannot_start_or_fails_is_not_installed(
 
 
 def versioned(invocation: Invocation) -> Finished:
-    printed = {"python": "Python 3.15.2", "node": "v22.0.0", "uv": "uv 0.1.0"}
+    printed = FrozenOrderedDict({
+        "python": "Python 3.15.2",
+        "node": "v22.0.0",
+        "uv": "uv 0.1.0",
+    })
     program, *_ = invocation.argv
     found = printed.get(program)
     return (

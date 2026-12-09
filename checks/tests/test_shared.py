@@ -131,13 +131,13 @@ def test_the_glob_filter_lists_project_paths_as_a_case_pattern_does(
 ) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "part/.github/workflows/ci.yml": "",
             "part/.github/workflows/deep/release.yaml": "",
             "part/.github/workflows/notes.md": "",
             "part/.github/dependabot.yml": "",
             ".github/workflows/outside.yml": "",
-        },
+        }),
     )
     taken = worktree(str(root / "part"))
     globs = (".github/workflows/*.yml", ".github/workflows/*.yaml")
@@ -153,10 +153,15 @@ def test_the_ignored_files_of_a_project_are_named_from_its_folder(
     root: Path,
 ) -> None:
     write(
-        root, files={"part/kept.log": "", "other/kept.log": "", "top.log": ""}
+        root,
+        files=FrozenOrderedDict({
+            "part/kept.log": "",
+            "other/kept.log": "",
+            "top.log": "",
+        }),
     )
     tracked(root)
-    write(root, files={".gitignore": "*.log\n"})
+    write(root, files=FrozenOrderedDict({".gitignore": "*.log\n"}))
     whole = worktree(str(root))
     part = worktree(str(root / "part"))
     assert whole is not None
@@ -172,7 +177,7 @@ def test_the_ignored_files_of_a_project_are_named_from_its_folder(
 def test_a_project_without_workflows_skips_the_workflows_unit(
     root: Path,
 ) -> None:
-    write(root, files={".github/dependabot.yml": ""})
+    write(root, files=FrozenOrderedDict({".github/dependabot.yml": ""}))
     unit = workflow(context(root))
     assert unit.run == Verdict(
         status="skipped", reason="no workflows in .github/workflows"
@@ -190,7 +195,7 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
 
 @pytest.fixture
 def uvx(root: Path) -> Path:
-    write(root, files={WORKFLOW: "on: push\n"})
+    write(root, files=FrozenOrderedDict({WORKFLOW: "on: push\n"}))
     return root
 
 
@@ -246,18 +251,18 @@ def test_workflows_reports_what_actionlint_found(uvx: Path) -> None:
 def test_workflows_passes_a_finding_the_project_excepts(uvx: Path) -> None:
     write(
         uvx,
-        files={
+        files=FrozenOrderedDict({
             "exceptions.toml": entry(
                 WORKFLOW, rule="workflows/shellcheck/SC2086"
             )
-        },
+        }),
     )
     given = linting(uvx, UNQUOTED, 1)
     assert ran(workflow(given), given=given) == Verdict(status="passed")
 
 
 @pytest.mark.parametrize(
-    ("status", "errors"), [(1, ""), (2, ""), (2, UNQUOTED)]
+    ("status", "errors"), FrozenList(((1, ""), (2, ""), (2, UNQUOTED)))
 )
 def test_workflows_fails_when_actionlint_fails_without_findings(
     uvx: Path, status: int, errors: str
@@ -295,12 +300,12 @@ def test_workflows_is_skipped_on_a_machine_without_uvx(uvx: Path) -> None:
 def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "README.md": (
                 "[a](docs/other.md#title) [b](docs/other.md#nope) [c](gone.md)\n"
             ),
             "docs/other.md": "# Title\n",
-        },
+        }),
     )
     given = context(root)
     unit = repository_unit("doc-links", given)
@@ -319,10 +324,10 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
 ) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "README.md": "[gone](gone.md)\n",
             "part/README.md": "[up](../README.md) [gone](gone.md)\n",
-        },
+        }),
     )
     given = context(root / "part")
     unit = repository_unit("doc-links", given)
@@ -332,20 +337,23 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
         "Found 1 issues",
     ]
     key = read(given, unit)
-    write(root, files={"README.md": "changed\n"})
+    write(root, files=FrozenOrderedDict({"README.md": "changed\n"}))
     assert read(context(root / "part"), unit) == key
-    write(root, files={"part/README.md": "[up](../README.md)\n"})
+    write(
+        root,
+        files=FrozenOrderedDict({"part/README.md": "[up](../README.md)\n"}),
+    )
     assert read(context(root / "part"), unit) != key
 
 
 def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "NOTES.md": "Outside the part.\n",
             "part/README.md": "Part.\n",
             "part/docs/guide.md": "Guide.\n",
-        },
+        }),
     )
     given = context(root / "part")
     assert (
@@ -365,7 +373,10 @@ def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
 def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
     write(
         root,
-        files={"GLOSSARY.md": GLOSSARY, "README.md": "Start the pipeline.\n"},
+        files=FrozenOrderedDict({
+            "GLOSSARY.md": GLOSSARY,
+            "README.md": "Start the pipeline.\n",
+        }),
     )
     given = context(root)
     unit = repository_unit("glossary", given)
@@ -384,7 +395,10 @@ def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
 def test_the_document_and_mode_units_need_a_git_worktree(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path / "work", files={"README.md": "[gone](gone.md)\n"})
+    write(
+        tmp_path / "work",
+        files=FrozenOrderedDict({"README.md": "[gone](gone.md)\n"}),
+    )
     given = replace(context(tmp_path / "work"), snapshot=None)
     skipped = Verdict(status="skipped", reason="no Git worktree")
     for unit in (
@@ -403,7 +417,13 @@ def test_the_document_and_mode_units_need_a_git_worktree(
 
 
 def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
-    write(root, files={"run.py": SCRIPT, "notes.txt": "#! not a script\n"})
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "run.py": SCRIPT,
+            "notes.txt": "#! not a script\n",
+        }),
+    )
     tracked(root)
     given = context(root)
     unit = repository_unit("mode", given)
@@ -420,7 +440,13 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
 def test_mode_passes_rust_inner_attributes_and_executable_scripts(
     root: Path,
 ) -> None:
-    write(root, files={"src/lib.rs": "#![no_std]\n", "run.py": SCRIPT})
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "src/lib.rs": "#![no_std]\n",
+            "run.py": SCRIPT,
+        }),
+    )
     (root / "run.py").chmod(0o755)
     tracked(root)
     given = context(root)
@@ -431,7 +457,7 @@ def test_mode_passes_rust_inner_attributes_and_executable_scripts(
 
 
 def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
-    write(root, files={"run.py": SCRIPT, "part/app.py": ""})
+    write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     tracked(root)
     before = context(root / "part")
     (root / "run.py").chmod(0o755)
@@ -445,9 +471,14 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
 
 
 def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
-    write(root, files={"run.py": "echo hello\n", "new.py": ""})
+    write(
+        root, files=FrozenOrderedDict({"run.py": "echo hello\n", "new.py": ""})
+    )
     tracked(root)
-    write(root, files={"run.py": SCRIPT, "untracked.py": SCRIPT})
+    write(
+        root,
+        files=FrozenOrderedDict({"run.py": SCRIPT, "untracked.py": SCRIPT}),
+    )
     given = context(root)
     assert ran(repository_unit("mode", given), given=given).status == "failed"
     finding, summary = log(given, check="mode").splitlines()
@@ -459,11 +490,14 @@ def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
 def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     root: Path,
 ) -> None:
-    write(root, files={"run.py": SCRIPT, "later.py": "echo hello\n"})
+    write(
+        root,
+        files=FrozenOrderedDict({"run.py": SCRIPT, "later.py": "echo hello\n"}),
+    )
     (root / "run.py").chmod(0o755)
     tracked(root)
     (root / "run.py").chmod(0o644)
-    write(root, files={"later.py": SCRIPT})
+    write(root, files=FrozenOrderedDict({"later.py": SCRIPT}))
     given = context(root)
     unit = repository_unit("mode", given)
     assert ran(unit, given=given).status == "failed"
@@ -477,17 +511,22 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
 
 
 def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
-    write(root, files={"run.py": SCRIPT, "part/app.py": ""})
+    write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     tracked(root)
     given = context(root / "part")
     unit = repository_unit("mode", given)
     bare = read(given, unit)
-    write(root, files={"exceptions.toml": entry("run.py", rule="mode")})
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "exceptions.toml": entry("run.py", rule="mode")
+        }),
+    )
     excepted = context(root / "part")
     assert ran(unit, given=excepted) == Verdict(status="passed")
     assert log(excepted, check="mode") == PASSED
     assert read(excepted, unit) != bare
-    write(root, files={"exceptions.toml": "[[exception]]\n"})
+    write(root, files=FrozenOrderedDict({"exceptions.toml": "[[exception]]\n"}))
     assert ran(unit, given=context(root / "part")).status == "failed"
     *_, finding, summary = log(given, check="mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
@@ -495,7 +534,7 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
 
 
 def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
-    write(root, files={"run.py": SCRIPT, "part/app.py": ""})
+    write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
     given = context(root / "part")
     assert ran(repository_unit("mode", given), given=given) == Verdict(
@@ -582,14 +621,18 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
 def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(
     root: Path,
 ) -> None:
-    shells = {
+    shells = FrozenOrderedDict({
         "tools/build.sh": "echo built\n",
         "tools/run": "#!/usr/bin/env -S bash -eu\necho ran\n",
         "tools/old": "#!/bin/sh\n",
-    }
+    })
     write(
         root,
-        files={**shells, "tools/app": SCRIPT, "notes.txt": "see build.sh\n"},
+        files=FrozenOrderedDict({
+            **shells,
+            "tools/app": SCRIPT,
+            "notes.txt": "see build.sh\n",
+        }),
     )
     for name in ("run", "old", "app"):
         (root / "tools" / name).chmod(0o755)
@@ -606,10 +649,12 @@ def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(
 
 
 def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
-    write(root, files={"tools/build.sh": "echo built\n"})
+    write(root, files=FrozenOrderedDict({"tools/build.sh": "echo built\n"}))
     write(
         root,
-        files={"exceptions.toml": entry("tools/build.sh", rule="shell-script")},
+        files=FrozenOrderedDict({
+            "exceptions.toml": entry("tools/build.sh", rule="shell-script")
+        }),
     )
     tracked(root)
     given = context(root)
@@ -626,15 +671,18 @@ def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
 def test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml(
     root: Path,
 ) -> None:
-    allowed = {
+    allowed = FrozenOrderedDict({
         ".github/workflows/gate.yml": "on: push\n",
         ".github/actions/build/action.yaml": "runs: {}\n",
         "lint/sgconfig.yml": "ruleDirs: [rules]\n",
         "lint/rules/rule.yml": "id: rule\n",
         "lint/tests/rule-test.yml": "id: rule\n",
-    }
-    found = {"config.yml": "a: 1\n", "deploy/compose.yaml": "b: 2\n"}
-    write(root, files={**allowed, **found})
+    })
+    found = FrozenOrderedDict({
+        "config.yml": "a: 1\n",
+        "deploy/compose.yaml": "b: 2\n",
+    })
+    write(root, files=FrozenOrderedDict({**allowed, **found}))
     tracked(root)
     given = context(root)
     assert ran(repository_unit("mode", given), given=given).status == "failed"
@@ -648,10 +696,12 @@ def test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml(
 
 
 def test_mode_passes_yaml_the_repository_excepts(root: Path) -> None:
-    write(root, files={"compose.yaml": "services: {}\n"})
+    write(root, files=FrozenOrderedDict({"compose.yaml": "services: {}\n"}))
     write(
         root,
-        files={"exceptions.toml": entry("compose.yaml", rule="yaml-config")},
+        files=FrozenOrderedDict({
+            "exceptions.toml": entry("compose.yaml", rule="yaml-config")
+        }),
     )
     tracked(root)
     given = context(root)
@@ -684,14 +734,19 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     uvx: Path,
 ) -> None:
     (uvx / WORKFLOW).unlink()
-    write(uvx, files={ACTION: SCRIPTED})
+    write(uvx, files=FrozenOrderedDict({ACTION: SCRIPTED}))
     given = linting(uvx)
     assert ran(workflow(given), given=given).status == "failed"
     first, second, summary = log(given, check="workflows").splitlines()
     assert first.startswith(f"{ACTION}: step 1 uses `for`, `;` [workflows/run]")
     assert second.startswith(f"{ACTION}: step 2 uses `shell: python`")
     assert summary == "Found 2 issues"
-    write(uvx, files={"exceptions.toml": entry(ACTION, rule="workflows/run")})
+    write(
+        uvx,
+        files=FrozenOrderedDict({
+            "exceptions.toml": entry(ACTION, rule="workflows/run")
+        }),
+    )
     excepted = linting(uvx)
     assert ran(workflow(excepted), given=excepted) == Verdict(status="passed")
 
@@ -723,7 +778,7 @@ SOURCES: Final = FrozenOrderedDict({
 def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     root: Path,
 ) -> None:
-    write(root, files={**SOURCES, "checks.toml": PARTS})
+    write(root, files=FrozenOrderedDict({**SOURCES, "checks.toml": PARTS}))
     tracked(root)
     given = context(root)
     unit = repository_unit("parts", given)
@@ -745,7 +800,11 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     )
     write(
         root,
-        files={**SOURCES, "checks.toml": PARTS, "exceptions.toml": excepted},
+        files=FrozenOrderedDict({
+            **SOURCES,
+            "checks.toml": PARTS,
+            "exceptions.toml": excepted,
+        }),
     )
     tracked(root)
     given = context(root)
@@ -755,9 +814,9 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     assert log(given, check="parts") == PASSED
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "exceptions.toml": excepted + entry("app/main.py", rule="parts")
-        },
+        }),
     )
     (root.parent / "stale").mkdir()
     stale = context(root, logs=root.parent / "stale")
@@ -781,7 +840,9 @@ def test_parts_passes_a_project_that_declares_no_parts(root: Path) -> None:
 def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     write(
         root,
-        files={"checks.toml": '[[part]]\nlanguage = "cobol"\npath = "."\n'},
+        files=FrozenOrderedDict({
+            "checks.toml": '[[part]]\nlanguage = "cobol"\npath = "."\n'
+        }),
     )
     tracked(root)
     given = context(root)
@@ -790,7 +851,7 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     )
     problem, _ = log(given, check="parts").splitlines()
     assert "has no known language" in problem
-    write(root, files={"checks.toml": PARTS})
+    write(root, files=FrozenOrderedDict({"checks.toml": PARTS}))
     _ = (root / "exceptions.toml").write_bytes(b"\xff")
     (root.parent / "broken").mkdir()
     broken = context(root, logs=root.parent / "broken")
@@ -803,14 +864,14 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
 def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
     root: Path,
 ) -> None:
-    write(root, files={**SOURCES, "checks.toml": PARTS})
+    write(root, files=FrozenOrderedDict({**SOURCES, "checks.toml": PARTS}))
     tracked(root)
     before = context(root)
     unit = repository_unit("parts", before)
-    write(root, files={"app/more.py": "", "notes.txt": ""})
+    write(root, files=FrozenOrderedDict({"app/more.py": "", "notes.txt": ""}))
     tracked(root)
     assert read(context(root), unit) == read(before, unit)
-    write(root, files={"app/web.rs": ""})
+    write(root, files=FrozenOrderedDict({"app/web.rs": ""}))
     tracked(root)
     after = context(root)
     assert read(after, unit) != read(before, unit)
@@ -952,7 +1013,7 @@ def tree_keys(
 ) -> FrozenOrderedDict[str, FrozenOrderedDict[str, str]]:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "checks.toml": "".join(
                 f'[[part]]\nlanguage = "python"\npath = "{tree}"\n'
                 for tree in trees
@@ -962,7 +1023,7 @@ def tree_keys(
                 for tree, files in trees.items()
                 for path, text in files.items()
             },
-        },
+        }),
     )
     tracked(root)
     suites = load_suites(APPLIED, language="python", packages=None)
@@ -1000,12 +1061,12 @@ def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(
 ) -> None:
     found = tree_keys(
         root,
-        {
+        FrozenOrderedDict({
             "main": ruled("bool"),
             "alpha": ruled("bool", "alpha"),
             "beta": ruled("bool", "beta"),
             "merged": ruled("bool", "alpha", "beta"),
-        },
+        }),
     )
     merged = required(found, key="merged")
     assert FrozenList(
@@ -1029,15 +1090,21 @@ def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
     alpha = f"rule-cases {rule}"
     found = tree_keys(
         root,
-        {
+        FrozenOrderedDict({
             "before": ruled("alpha", "beta"),
-            "rule": {**ruled("alpha", "beta"), rule: "id: alpha\n"},
-            "case": {**ruled("alpha", "beta"), case: "id: alpha\n"},
-            "config": {
+            "rule": FrozenOrderedDict({
+                **ruled("alpha", "beta"),
+                rule: "id: alpha\n",
+            }),
+            "case": FrozenOrderedDict({
+                **ruled("alpha", "beta"),
+                case: "id: alpha\n",
+            }),
+            "config": FrozenOrderedDict({
                 **ruled("alpha", "beta"),
                 "config/rules/sgconfig.yml": "ruleDirs: []\n",
-            },
-        },
+            }),
+        }),
     )
     before = required(found, key="before")
     for edited in ("rule", "case"):
@@ -1054,7 +1121,12 @@ def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
 
 def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
     write(
-        root, files={"run.py": SCRIPT, "go.sh": "echo\n", "notes.yml": "a: 1\n"}
+        root,
+        files=FrozenOrderedDict({
+            "run.py": SCRIPT,
+            "go.sh": "echo\n",
+            "notes.yml": "a: 1\n",
+        }),
     )
     tracked(root)
     given = context(root)
@@ -1075,7 +1147,7 @@ def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
         "yaml notes.yml",
     ))
     assert read(given, unit) == flagged
-    write(root, files={"plain.txt": "text\n"})
+    write(root, files=FrozenOrderedDict({"plain.txt": "text\n"}))
     tracked(root)
     assert read(context(root), unit) == flagged
 
@@ -1089,13 +1161,13 @@ def rule_tested(invocation: Invocation) -> Finished:
 def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "a/sgconfig.yml": RULES_CONFIG,
             "a/rules/x.y.yml": "",
             "a/rules/w.yml": "",
             "b/sgconfig.yml": RULES_CONFIG,
             "b/rules/z.yml": "",
-        },
+        }),
     )
     tracked(root)
     given = context(root, tools=faked(rule_tested))
@@ -1130,7 +1202,7 @@ def test_a_nested_part_s_rule_folder_leaves_the_outer_part_s_keys(
 ) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "checks.toml": (
                 '[[part]]\nlanguage = "python"\npath = "outer"\n\n'
                 '[[part]]\nlanguage = "typescript"\npath = "outer/inner"\n'
@@ -1138,7 +1210,7 @@ def test_a_nested_part_s_rule_folder_leaves_the_outer_part_s_keys(
             "outer/inner/sgconfig.yml": RULES_CONFIG,
             "outer/inner/rules/a.yml": "id: a\n",
             "outer/inner/tests/a-test.yml": "id: a\n",
-        },
+        }),
     )
     tracked(root)
     assert claimed(context(root / "outer")) == FrozenOrderedSet((

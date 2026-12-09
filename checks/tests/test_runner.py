@@ -13,7 +13,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
+from standards_testkit.fakes import ABSENT, PASS, PINS, Spy, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry
 from standards_testkit.runner import (
@@ -68,12 +68,12 @@ def work(tmp_path: Path) -> Path:
     return checkout(tmp_path)
 
 
-def watched(work: Path) -> tuple[Tools, list[Invocation]]:
+def watched(work: Path) -> tuple[Tools, Spy[Invocation]]:
     tools = fake_tools(work / "logs")
-    seen: list[Invocation] = []
+    seen = Spy[Invocation]()
 
     def keeping(given: Invocation) -> Finished:
-        seen.append(given)
+        seen.record(given)
         return tools.run(given)
 
     return Tools(run=keeping, locate=tools.locate), seen
@@ -109,7 +109,7 @@ def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
     )
     assert found.status == 1
     assert not found.stderr
-    assert recorded(work) == {passing.key: "python format ."}
+    assert recorded(work) == FrozenOrderedDict({passing.key: "python format ."})
 
 
 def test_a_recorded_pass_is_not_run_again(work: Path) -> None:
@@ -131,21 +131,23 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
     )
     gate = FakeGate(declared=FrozenList((unit("lint", command=command),)))
     begun = started(
-        work, gate=gate, environment={"HOME": "/home/me", "LANG": "sv"}
+        work,
+        gate=gate,
+        environment=FrozenOrderedDict({"HOME": "/home/me", "LANG": "sv"}),
     )
     tools, seen = watched(work)
     status = run(replace(begun, tools=tools), host=host(work))
     assert status == 0
-    (given,) = seen
+    (given,) = seen.seen
     assert given.argv == ("pass", "--quiet")
     assert given.cwd == str(work / "project/a")
-    assert given.env == {
+    assert given.env == FrozenOrderedDict({
         "PATH": "/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
         "HOME": "/home/me",
         "LANG": "C",
         "EXTRA": "more",
-    }
+    })
     assert read(work / "logs/lint.log") == "pass --quiet\n/usr/bin\nmore\n"
 
 
@@ -159,7 +161,9 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
         ("lint", ".", "passed"),
         ("format", ".", "passed"),
     )
-    assert recorded(work) == {formatted.key: "python format ."}
+    assert recorded(work) == FrozenOrderedDict({
+        formatted.key: "python format ."
+    })
     verified = gated(
         work,
         gate=(unit("lint", command=EDIT), unit("format")),
@@ -197,7 +201,7 @@ def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
     )
     assert (first.log, first.seconds) == (second.log, second.seconds)
     assert read(first.log) == "wrote the log\n"
-    assert recorded(work) == {second.key: "python lint b"}
+    assert recorded(work) == FrozenOrderedDict({second.key: "python lint b"})
     assert found.status == 0
 
 
@@ -216,7 +220,7 @@ def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
     assert result.status == "flaky"
     assert (result.log, result.seconds) == (str(work / "logs/test.log"), 1.0)
     assert (found.status, found.run.status) == (0, "passed")
-    assert recorded(work) == {result.key: "python test ."}
+    assert recorded(work) == FrozenOrderedDict({result.key: "python test ."})
 
 
 def test_a_missing_tool_fails_the_check(work: Path) -> None:
@@ -444,7 +448,9 @@ def test_a_declared_check_is_keyed_and_recorded(work: Path) -> None:
     found = gated(work, gate=())
     (scrub,) = found.units
     assert scrub.status == "passed"
-    assert recorded(work) == {scrub.key: "python suite scrub"}
+    assert recorded(work) == FrozenOrderedDict({
+        scrub.key: "python suite scrub"
+    })
     assert gated(work, gate=(), selection=Selection()).statuses() == (
         ("scrub", "scrub", "recorded"),
     )
@@ -519,7 +525,9 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     write(work / "project/checks.toml", text=SUITE)
     gate = FakeGate(declared=FrozenList((unit("lint"),)))
     begun = started(
-        work, gate=gate, environment={"NODE": "0.0.1", "LANG": "sv"}
+        work,
+        gate=gate,
+        environment=FrozenOrderedDict({"NODE": "0.0.1", "LANG": "sv"}),
     )
     tools, seen = watched(work)
     assert run(replace(begun, tools=tools), host=host(work)) == 0
@@ -532,19 +540,19 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     )
     assert scrub.log == str(work / "logs/scrub.log")
     assert read(scrub.log) == "scrub --check --at=26.13.1\n/pinned/bin\n\n"
-    _, suite = seen
+    _, suite = seen.seen
     assert suite.cwd == str(work / "project")
-    assert suite.env == {
+    assert suite.env == FrozenOrderedDict({
         "PATH": f"/pinned/bin{pathsep}/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
         "NODE": "26.13.1",
         "LANG": "sv",
         "PYTHON": "3.15.2",
-    }
-    assert recorded(work) == {
+    })
+    assert recorded(work) == FrozenOrderedDict({
         lint.key: "python lint .",
         scrub.key: "python suite scrub",
-    }
+    })
     again = gated(work, gate=(unit("lint"),))
     assert again.statuses() == (
         ("lint", ".", "recorded"),
@@ -578,10 +586,10 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
             '["scrub"', '["tools/scrub"'
         ),
     )
-    asked: list[tuple[str, str]] = []
+    asked = Spy[tuple[str, str]]()
 
     def asking(program: str, environment: Mapping[str, str]) -> str:
-        asked.append((program, environment.get("PATH", "")))
+        asked.record((program, environment.get("PATH", "")))
         return program
 
     local = Command(argv=FrozenList(("bin/pass",)), cwd="a")
@@ -595,11 +603,11 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
         ("local", "local", "passed"),
     )
     suite_path = f"/pinned/bin{pathsep}/usr/bin"
-    assert asked == [
+    assert asked.seen == (
         (str(work / "project/a/bin/pass"), "/usr/bin"),
         ("scrub", suite_path),
         (str(work / "project/tools/scrub"), suite_path),
-    ]
+    )
 
 
 def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
@@ -1077,10 +1085,10 @@ def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
 def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
     work: Path,
 ) -> None:
-    given: list[int] = []
+    given = Spy[int]()
 
     def seen(context: Context, **_: Sequence[str]) -> Verdict:
-        given.append(context.jobs)
+        given.record(context.jobs)
         return Verdict(status="passed")
 
     units = (
@@ -1088,7 +1096,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
         Unit(check="lint", scope="project", run=seen),
     )
     assert gated(work, gate=units).status == 0
-    assert given == [pool.cores(), 1]
+    assert given.seen == (pool.cores(), 1)
     slots = work / "cache/standards/slots"
     assert len(FrozenList(slots.iterdir())) == pool.cores()
     with pool.granted(slots):
@@ -1098,4 +1106,4 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
             ).status
             == 0
         )
-    assert given == [pool.cores(), 1, 1]
+    assert given.seen == (pool.cores(), 1, 1)
