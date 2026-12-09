@@ -127,8 +127,8 @@ def context_of(run: Run) -> Context:
         run.pins,
         worktree(run.project),
         run.logs,
-        run.tools,
-        run.environment,
+        tools=run.tools,
+        environment=run.environment,
     )
 
 

@@ -56,8 +56,8 @@ def context(
         PINS,
         worktree(str(project)),
         str(kept),
-        tools,
-        FrozenOrderedDict(environment),
+        tools=tools,
+        environment=FrozenOrderedDict(environment),
     )
 
 

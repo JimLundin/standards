@@ -57,6 +57,7 @@ class Context:
     pins: FrozenOrderedDict[str, str]
     snapshot: Snapshot | None
     logs: str
+    jobs: int = 1
     tools: Tools = NO_TOOLS
     environment: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
@@ -110,3 +111,4 @@ class Unit:
     packages: FrozenList[str] = field(default_factory=FrozenList)
     sources: Sources | None = None
     reached: Reach | None = None
+    parallel: bool = False

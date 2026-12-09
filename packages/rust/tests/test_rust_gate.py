@@ -842,7 +842,7 @@ def run_call(given: Context, *extra: str) -> str:
         *extra,
         "--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass",
         f"--tool-config-file standards:{Path(given.logs, 'nextest.toml')}",
-        "--final-status-level flaky --run-ignored all",
+        "--final-status-level flaky --run-ignored all --test-threads 1",
     ))
 
 
@@ -880,7 +880,10 @@ def test_doctest_runs_the_documentation_tests_with_the_release_cases(
     nextest: Cargo,
 ) -> None:
     assert nextest.ran("doctest") == Verdict("passed")
-    assert nextest.last_call() == f"{TOOLCHAIN} test --doc --quiet"
+    assert (
+        nextest.last_call()
+        == f"{TOOLCHAIN} test --doc --quiet -- --test-threads=1"
+    )
     assert nextest.proptests() == ("1024",)
     assert replace(nextest, doctest=101).ran("doctest") == Verdict("failed")
     assert replace(nextest, missing=("cargo",)).ran("doctest") == NO_CARGO
@@ -1065,7 +1068,7 @@ def test_mutation_runs_cargo_mutants(release: Cargo) -> None:
     options, output = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
-        " --profile test --test-tool nextest"
+        " --profile test --test-tool nextest --jobs 1"
     )
     assert Path(output).parent == Path(release.context().logs)
     assert release.proptests() == ("32",)
@@ -1096,12 +1099,12 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = release.ran("mutation")
     options, _ = mutants_call(release)
     assert options == (
-        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
+        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest --jobs 1"
     )
     write(release.root, {".cargo/mutants.toml": ""})
     _ = release.ran("mutation")
     options, _ = mutants_call(release)
-    assert options == f"{TOOLCHAIN} mutants --test-tool nextest"
+    assert options == f"{TOOLCHAIN} mutants --test-tool nextest --jobs 1"
 
 
 def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_start(
