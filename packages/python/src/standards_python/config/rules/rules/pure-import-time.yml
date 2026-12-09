@@ -1,0 +1,44 @@
+id: pure-import-time
+language: python
+severity: error
+message: "this call runs when the module is imported, so importing it acts or does I/O"
+note: "move the call into a function the entry point calls, or under `if __name__ == \"__main__\":`"
+metadata:
+  category: banned
+ignores:
+  - "**/conftest.py"
+  - "conftest.py"
+utils:
+  deferred:
+    any:
+      - kind: block
+        inside:
+          kind: function_definition
+          field: body
+      - inside:
+          kind: lambda
+          field: body
+      - inside:
+          kind: generator_expression
+          field: body
+      - kind: block
+        inside:
+          kind: if_statement
+          field: consequence
+          has:
+            field: condition
+            regex: "^__name__\\s*==\\s*[\"']__main__[\"']$"
+rule:
+  kind: call
+  any:
+    - inside:
+        kind: expression_statement
+    - has:
+        field: function
+        regex: "(^|[.])(open|input|getenv|connect|socket|urlopen|read_text|read_bytes|write_text|write_bytes)$"
+  not:
+    any:
+      - matches: deferred
+      - inside:
+          stopBy: end
+          matches: deferred

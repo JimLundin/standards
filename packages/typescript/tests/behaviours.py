@@ -15,7 +15,7 @@ from tests.cases import BASELINE, EXAMPLE, RECORDED
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = (EXAMPLE / "packages/core/src/index.ts").read_text()
+INDEX: Final = required(BASELINE, "packages/core/src/index.ts")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -101,7 +101,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = (EXAMPLE / "knip.json").read_text()
+KNIP: Final = required(BASELINE, "knip.json")
 
 
 def exporting_every_source() -> str:
@@ -1163,9 +1163,9 @@ export default { rules: different.extends[0].rules };
         "own-subpaths",
         "lint",
         {
-            CORE_MANIFEST: (EXAMPLE / CORE_MANIFEST)
-            .read_text()
-            .replace(EXPORTED, EXPORTED + IMPORTS),
+            CORE_MANIFEST: required(BASELINE, CORE_MANIFEST).replace(
+                EXPORTED, EXPORTED + IMPORTS
+            ),
             "packages/core/src/internal/greet.ts": (
                 "export const greet = (name: string): string => `Hi, ${name}`;\n"
             ),

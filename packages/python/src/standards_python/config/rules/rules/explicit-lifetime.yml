@@ -1,0 +1,12 @@
+id: explicit-lifetime
+language: python
+severity: error
+message: "`__del__` releases a resource whenever the collector gets to it, if it ever does"
+note: "release the resource in a context manager, `with`, or a `try`/`finally` that owns it"
+metadata:
+  category: banned
+rule:
+  kind: function_definition
+  has:
+    field: name
+    regex: "^__del__$"

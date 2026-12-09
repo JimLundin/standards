@@ -1,0 +1,36 @@
+id: static-imports
+valid:
+  - "import math"
+  - |
+    from pathlib import Path
+    import math
+  - |
+    def read():
+        if fast:
+            import math
+  - |
+    class Loader:
+        try:
+            import math
+        except ImportError:
+            pass
+invalid:
+  - |
+    if fast:
+        import math
+  - |
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
+  - |
+    with suppressed(ImportError):
+        from fast import parse
+  - |
+    if TYPE_CHECKING:
+        from collections.abc import Sequence
+  - |
+    if fast:
+        pass
+    else:
+        from slow import parse

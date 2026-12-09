@@ -1,0 +1,38 @@
+id: no-reflection
+valid:
+  - |
+    def read(value):
+        return value.name
+  - |
+    class Value(Base):
+        def __init__(self):
+            super().__init__()
+  - |
+    def read(value):
+        return value._private
+  - |
+    if __name__ == "__main__":
+        main()
+  - |
+    def described(value):
+        return type(value).__name__
+  - |
+    def located(module):
+        return (module.__file__, module.__path__, module.__module__)
+  - |
+    class Listed(tuple):
+        def __repr__(self):
+            return f"Listed({super().__repr__()})"
+invalid:
+  - |
+    def read(value):
+        return value.__mro__
+  - |
+    def advanced(lines):
+        return iter(lines).__next__
+  - |
+    def documented(value):
+        return value.__doc__
+  - |
+    def read(value):
+        return value.__class__

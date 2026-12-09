@@ -1,0 +1,23 @@
+id: static-imports
+language: python
+severity: error
+message: "an import under a module-level `if`, `try` or `with` makes what the module depends on decided at run time"
+note: "import unconditionally at the top of the module, and pass a dependency that varies in as a parameter"
+metadata:
+  category: banned
+rule:
+  any:
+    - kind: import_statement
+    - kind: import_from_statement
+  inside:
+    stopBy: end
+    any:
+      - kind: if_statement
+      - kind: try_statement
+      - kind: with_statement
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: function_definition
+        - kind: class_definition

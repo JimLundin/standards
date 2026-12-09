@@ -1,0 +1,15 @@
+id: explicit-lifetime
+valid:
+  - |
+    class Value:
+        def __init__(self):
+            pass
+  - |
+    class Value:
+        def __exit__(self, *raised):
+            self.handle.close()
+invalid:
+  - |
+    class Value:
+        def __del__(self):
+            pass

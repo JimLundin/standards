@@ -1,4 +1,5 @@
 import tokenize
+from functools import partial
 lazy from collections.abc import Iterator, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -8,9 +9,8 @@ from standards_python.rules.mutmut import Lexeme, diff_side, rewords
 
 def tokens(text: str) -> Iterator[tokenize.TokenInfo]:
     try:
-        yield from tokenize.generate_tokens(
-            iter(text.splitlines(keepends=True)).__next__
-        )
+        lines = iter(text.splitlines(keepends=True))
+        yield from tokenize.generate_tokens(partial(next, lines, ""))
     except tokenize.TokenError:
         return
 

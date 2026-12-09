@@ -1,0 +1,34 @@
+id: classes-are-named
+valid:
+  - |
+    def named(node):
+        return CONTAINERS[type(node)]
+  - |
+    def alike(left, right):
+        return type(left) is type(right)
+  - |
+    def described(value):
+        return f"got {type(value).__name__}"
+  - |
+    class Held:
+        def doubled(self):
+            return Held(self.total * 2)
+  - |
+    def kind(value):
+        return type(value)
+invalid:
+  - |
+    class Held:
+        def doubled(self):
+            return type(self)(self.total * 2)
+  - |
+    class Held:
+        def doubled(self):
+            return self.__class__(self.total * 2)
+  - |
+    class Held:
+        def become(self, other):
+            self.__class__ = other
+  - |
+    def become(target, other):
+        target.__class__ = other

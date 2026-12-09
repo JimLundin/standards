@@ -1,0 +1,40 @@
+id: static-builtins
+language: python
+severity: error
+message: "`compile` and `__import__` build code or pick a module at run time"
+note: "write the code in the source and import the module with an `import` statement"
+metadata:
+  category: banned
+utils:
+  dynamic-builtin:
+    regex: "^(compile|__import__)$"
+rule:
+  any:
+    - kind: call
+      has:
+        field: function
+        kind: identifier
+        matches: dynamic-builtin
+        pattern: $BUILTIN
+      not:
+        inside:
+          stopBy: end
+          kind: function_definition
+          has:
+            field: parameters
+            has:
+              stopBy: end
+              kind: identifier
+              pattern: $BUILTIN
+    - kind: attribute
+      regex: "^builtins[.](compile|__import__)$"
+    - kind: import_from_statement
+      all:
+        - has:
+            field: module_name
+            regex: "^builtins$"
+        - has:
+            field: name
+            stopBy: end
+            kind: identifier
+            matches: dynamic-builtin

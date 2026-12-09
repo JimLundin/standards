@@ -1,0 +1,24 @@
+id: classes-are-named
+language: python
+severity: error
+message: "a class called through a lookup of a value's class, or swapped onto an object, is one the reader can't name"
+note: "call the class by its name, `Held(...)`"
+metadata:
+  category: banned
+rule:
+  any:
+    - pattern: type($VALUE)($$$ARGUMENTS)
+    - kind: call
+      has:
+        field: function
+        kind: attribute
+        has:
+          field: attribute
+          regex: "^__class__$"
+    - kind: assignment
+      has:
+        field: left
+        kind: attribute
+        has:
+          field: attribute
+          regex: "^__class__$"

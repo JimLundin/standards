@@ -1,0 +1,63 @@
+id: pure-import-time
+valid:
+  - |
+    def register():
+        pass
+    if __name__ == '__main__':
+        register()
+  - |
+    def register():
+        pass
+    def main():
+        register()
+  - |
+    def main() -> int:
+        return 0
+
+
+    if __name__ == "__main__":
+        raise SystemExit(main())
+  - |
+    try:
+        def load():
+            return open("settings")
+    except Exception:
+        pass
+  - "load = lambda: open('settings')"
+  - "stream = (open('settings') for item in rows)"
+  - "PATTERN: Final = re.compile('[a-z]+')"
+  - |
+    class Settings:
+        def read(self):
+            return self.path.read_text()
+invalid:
+  - |
+    def register():
+        pass
+    register()
+  - |
+    from pathlib import Path
+    from typing import Final
+
+    path = Path("settings.toml")
+    SETTINGS: Final = path.read_text(encoding="utf-8")
+  - |
+    class Settings:
+        text = open("settings")
+  - |
+    def load(text=open("settings")):
+        return text
+  - |
+    @open("settings")
+    def load(): pass
+  - |
+    if __name__ != "__main__":
+        text = open("settings")
+  - |
+    if __name__ == "__main__":
+        pass
+    else:
+        open("settings")
+  - "load = lambda text=open('settings'): text"
+  - "stream = (item for item in open('settings'))"
+  - "HOME: Final = os.getenv('HOME')"
