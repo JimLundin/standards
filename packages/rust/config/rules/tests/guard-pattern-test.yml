@@ -1,0 +1,19 @@
+id: guard-pattern
+valid:
+  - "fn write(item: Option<Item>) -> Label { match item { Some(item) if matches!(item.kind(), Kind::Write) => Label::Write, Some(_) | None => Label::Other } }"
+  - "fn changed(current: Status, next: Status) -> Change { match current { current if current != next => Change::Yes, _ => Change::No } }"
+  - "fn constants(value: u8, expected: u8) -> Option<u8> { match value { n @ bounds::LOW..=bounds::HIGH if n == expected => Some(n), _ => None } }"
+  - "fn slice_guard(bytes: &[u8], expected: u8) -> Option<Vec<u8>> { match bytes { [n @ 1..=3, remaining @ ..] if n == &expected => Some(remaining.to_vec()), _ => None } }"
+  - "fn suffix_guard(bytes: &[u8], marker: u8) -> Option<Vec<u8>> { match bytes { [0x01, middle @ .., last] if last == &marker => Some(middle.to_vec()), _ => None } }"
+  - "fn ratio(value: Option<f64>) -> Label { match value { Some(r) if r < 1.0 => Label::Low, _ => Label::High } }"
+  - "fn name(value: Option<String>) -> Label { match value { Some(name) if name == \"root\" => Label::Root, _ => Label::User } }"
+  - "fn first(seq: Option<Seq>) -> Label { match seq { Some(seq) if seq.index() == 0 => Label::First, _ => Label::Other } }"
+  - "fn first(seq: Option<Seq>) -> Label { match seq { Some(0) => Label::First, _ => Label::Other } }"
+invalid:
+  - "fn write(item: Option<Item>) -> Label { match item { Some(Item::Request { kind, .. }) if matches!(kind, Kind::Write) => Label::Write, Some(_) | None => Label::Other } }"
+  - "fn first(seq: Option<Seq>) -> Label { match seq { Some(seq) if seq == Seq(0) => Label::First, Some(_) | None => Label::Other } }"
+  - "fn first(seq: Option<u64>) -> Label { match seq { Some(seq) if seq == 0 => Label::First, _ => Label::Other } }"
+  - "fn under(seq: Option<u64>) -> Label { match seq { Some(seq) if LIMIT > seq => Label::Under, _ => Label::Over } }"
+  - "fn done(state: Option<State>) -> Label { match state { Some(state) if state != State::Done => Label::Open, _ => Label::Done } }"
+  - "fn live(session: Option<Session>) -> Label { match session { Some(session) if matches!(session.live, Live::On) => Label::Live, _ => Label::Idle } }"
+  - "fn lower(value: Option<char>, digits: u8) -> Label { match value { Some(c) if digits > 0 && c == 'a' => Label::A, _ => Label::Other } }"
