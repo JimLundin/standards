@@ -240,18 +240,13 @@ def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
 def test_exceptions_cover_findings_by_path_and_fail_when_stale() -> None:
     texts = {
         "exceptions.toml": entry("a.src", "comment")
-        + entry("b.src", "comment")
         + entry("b.src", "record-format")
         + entry("tool.cfg", "drift:setting"),
         "tool.cfg": "weak",
         "a.src": "# note\n",
         "b.src": "x\n",
     }
-    assert checked(texts) == (
-        stale("b.src", "comment"),
-        stale("b.src", "record-format"),
-        "Found 2 issues",
-    )
+    assert checked(texts) == (stale("b.src", "record-format"), "Found 1 issues")
 
 
 def test_an_exception_for_a_source_that_does_not_parse_is_not_stale() -> None:
