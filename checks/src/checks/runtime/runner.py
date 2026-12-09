@@ -412,21 +412,21 @@ def surveyed(session: Session, state: State) -> Plan:
 
 def verified(session: Session, state: State) -> int:
     planned = surveyed(session, state)
-    for error in planned.errors:
-        _ = session.host.tell(f"{error}\n")
-    unproven = FrozenList(
+    results = FrozenList(
         result
         for unit in (*planned.checks, *planned.suites)
         for result in unit.results
-        if result.status == "unproven"
     )
-    for result in unproven:
-        _ = session.host.tell(
-            f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
-        )
-    return exit_code(
-        run_status(FrozenList(r.status for r in unproven), planned.errors)
-    )
+    for error in planned.errors:
+        _ = session.host.tell(f"{error}\n")
+    for result in results:
+        if result.status == "unproven":
+            _ = session.host.tell(
+                f"no pass for {result.unit} in {result.scope}"
+                f" at key {result.key}\n"
+            )
+    checked = replace(state, errors=planned.errors)
+    return finished(session, reported(session, checked, results))
 
 
 def carried(session: Session, state: State) -> State:

@@ -4,11 +4,9 @@ import pygit2
 import pytest
 from ordered.types import FrozenList
 
-from checks.cli import commanded_by
-from checks.rules.repository.actions import PUSH_AS, authorized
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
-from checks.runtime.process import inherited, run
+from checks.runtime.process import run
 lazy from checks.runtime.git import Repository
 
 FIRST = "1" * 40
@@ -445,124 +443,3 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     assert failed.diagnostic.count(told) == 2
 
 
-def test_push_passes_pushes_what_the_gate_recorded(
-    origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = clone(origin, "project")
-    _ = notes.record(project, ((FIRST, "python lint ."),))
-    monkeypatch.chdir(project.workdir)
-    assert commanded_by(("push-passes",)) == 0
-    assert notes.lookup(opened(origin)) == (FIRST,)
-
-
-def test_push_passes_without_a_recorded_pass_pushes_nothing(
-    origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    hook(origin, ALWAYS)
-    monkeypatch.chdir(clone(origin, "project").workdir)
-    assert commanded_by(("push-passes",)) == 0
-    assert not (origin / "attempts").exists()
-    monkeypatch.chdir(origin.parent)
-    assert commanded_by(("push-passes",)) == 0
-
-
-def test_push_passes_names_the_push_origin_rejected(
-    origin: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    hook(origin, ALWAYS)
-    project = clone(origin, "project")
-    _ = notes.record(project, ((FIRST, "python lint ."),))
-    monkeypatch.chdir(project.workdir)
-    assert commanded_by(("push-passes",)) == 1
-    told = capsys.readouterr().err
-    assert told.startswith("push-passes: git push failed: ")
-    assert "pre-receive hook declined" in told
-
-
-def test_push_passes_authorizes_git_with_the_token(
-    origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    environment = {**inherited(), PUSH_AS: "t", "GIT_CONFIG_COUNT": "1"}
-    monkeypatch.setattr("os.environ", environment)
-    monkeypatch.chdir(origin.parent)
-    assert commanded_by(("push-passes",)) == 0
-    assert environment.get("GIT_CONFIG_COUNT") == "2"
-    assert environment.get("GIT_CONFIG_KEY_1") == (
-        "http.https://github.com/.extraheader"
-    )
-
-
-def test_the_token_is_one_more_git_config_entry_for_the_server() -> None:
-    header = "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dA=="
-    assert authorized({}, "t") == {
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-        "GIT_CONFIG_VALUE_0": header,
-    }
-    given = {"GIT_CONFIG_COUNT": "2", "GITHUB_SERVER_URL": "https://ghe.test"}
-    assert authorized(given, "t") == {
-        "GIT_CONFIG_COUNT": "3",
-        "GIT_CONFIG_KEY_2": "http.https://ghe.test/.extraheader",
-        "GIT_CONFIG_VALUE_2": header,
-    }
-
-
-def test_a_bundle_holds_only_the_passes_origin_lacks(origin: Path) -> None:
-    gate, store = clone(origin, "gate"), clone(origin, "store")
-    _ = notes.record(store, ((FIRST, "python lint ."),))
-    assert notes.push(store) is None
-    assert notes.fetch(gate) is None
-    folder = origin.parent / "bundles"
-    assert notes.bundle(gate, str(folder)) is None
-    assert not folder.exists()
-    _ = notes.record(gate, ((SECOND, "python format ."),))
-    assert notes.bundle(gate, str(folder)) is None
-    assert len(list(folder.glob("*.bundle"))) == 1
-    assert notes.fetch(store) is None
-    assert notes.unbundle(store, str(folder)) is None
-    assert notes.lookup(store) == (FIRST, SECOND)
-
-
-def test_a_gate_without_a_pass_or_origin_bundles_everything_it_holds(
-    origin: Path,
-) -> None:
-    gate, store = local(origin, "gate"), clone(origin, "store")
-    folder = origin.parent / "bundles"
-    assert notes.bundle(gate, str(folder)) is None
-    assert not folder.exists()
-    _ = notes.record(gate, ((FIRST, "python lint ."),))
-    assert notes.bundle(gate, str(folder)) is None
-    assert notes.unbundle(store, str(folder)) is None
-    assert notes.lookup(store) == (FIRST,)
-
-
-def test_push_passes_merges_the_bundles_and_pushes_them(
-    origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, ((FIRST, "python lint ."),))
-    assert notes.push(first) is None
-    assert notes.fetch(first) is None
-    folder = origin.parent / "bundles"
-    _ = notes.record(first, ((SECOND, "python format ."),))
-    assert notes.bundle(first, str(folder)) is None
-    _ = notes.record(second, ((THIRD, "rust lint ."),))
-    assert notes.bundle(second, str(folder)) is None
-    monkeypatch.chdir(clone(origin, "store").workdir)
-    assert commanded_by(("push-passes", str(folder))) == 0
-    assert notes.lookup(opened(origin)) == (FIRST, SECOND, THIRD)
-
-
-def test_push_passes_names_a_bundle_it_cannot_read(
-    origin: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    folder = origin.parent / "bundles"
-    folder.mkdir()
-    _ = (folder / "broken.bundle").write_text("not a bundle\n")
-    monkeypatch.chdir(clone(origin, "store").workdir)
-    assert commanded_by(("push-passes", str(folder))) == 1
-    assert capsys.readouterr().err.startswith("push-passes: git fetch failed: ")

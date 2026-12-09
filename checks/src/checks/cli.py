@@ -88,7 +88,11 @@ def unready(found: Package, home: Path, pins: Pins, project: str) -> str | None:
 
 
 def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
-    found = package_of(part.language)
+    try:
+        found = package_of(part.language)
+    except InvalidInputError as error:
+        complain((f"{part.path}: {error}",))
+        return 2
     with chdir(part.path):
         project = str(Path.cwd())
         if mode == "run" and (message := unready(found, home, pins, project)):

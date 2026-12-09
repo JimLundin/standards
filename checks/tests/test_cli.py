@@ -38,7 +38,7 @@ def test_module_exits_with_the_status(
     capsysbinary: pytest.CaptureFixture[bytes],
 ) -> None:
     _ = (project / "checks.toml").write_text("[[part]]\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["checks", "parts"])
+    monkeypatch.setattr(sys, "argv", ["checks", "verify"])
     with pytest.raises(SystemExit) as exit_info:
         _ = runpy.run_module("checks", run_name="__main__")
     assert exit_info.value.code == 2
