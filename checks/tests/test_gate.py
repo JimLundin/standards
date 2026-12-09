@@ -36,10 +36,6 @@ lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
 LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
-MEASURE = (
-    "npm ci --prefix /s/packages/typescript/config/measure"
-    " && npm install -g /s/packages/typescript/config/measure"
-)
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )

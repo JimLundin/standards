@@ -1,9 +1,5 @@
 {
   "outputs": {
-    "measure.jsonl": {
-      "status": 0,
-      "text": "{\"decisions\":0,\"function\":\"config\",\"layer\":\"core\",\"line\":2,\"path\":\"lint-settings.mjs\",\"root\":\".\"}\n{\"character\":2,\"kind\":\"object\",\"layer\":\"core\",\"line\":3,\"member\":\"config.extends\",\"path\":\"lint-settings.mjs\",\"root\":\".\"}\n{\"character\":2,\"kind\":\"object\",\"layer\":\"core\",\"line\":4,\"member\":\"config.jsPlugins\",\"path\":\"lint-settings.mjs\",\"root\":\".\"}\n{\"character\":2,\"kind\":\"object\",\"layer\":\"core\",\"line\":5,\"member\":\"config.overrides\",\"path\":\"lint-settings.mjs\",\"root\":\".\"}\n{\"character\":2,\"kind\":\"object\",\"layer\":\"core\",\"line\":9,\"member\":\"config.ignorePatterns\",\"path\":\"lint-settings.mjs\",\"root\":\".\"}\n{\"decisions\":0,\"function\":\"default\",\"layer\":\"core\",\"line\":1,\"path\":\"local-lint.mjs\",\"root\":\".\"}\n{\"api\":\"reaches a function type, `(context: any) => { Program: (node: any) => any; }`\",\"export\":\"default\",\"layer\":\"core\",\"line\":1,\"path\":\"local-lint.mjs\",\"root\":\".\"}\n{\"decisions\":0,\"function\":\"visible\",\"layer\":\"core\",\"line\":1,\"path\":\"packages/core/src/ignored.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"Greeting\",\"layer\":\"core\",\"line\":3,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"GreetingJson\",\"layer\":\"core\",\"line\":7,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"greet\",\"layer\":\"core\",\"line\":9,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"visible\",\"layer\":\"core\",\"line\":1,\"path\":\"packages/core/src/ordinary.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"visible\",\"layer\":\"core\",\"line\":1,\"path\":\"packages/core/src/selected.ts\",\"root\":\"packages/core\"}\n{\"entry\":\"runMain\",\"layer\":\"shell\",\"line\":5,\"path\":\"packages/shell/main.ts\",\"root\":\"packages/shell\",\"start\":156}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"shell\",\"line\":4,\"path\":\"packages/shell/src/greeting.ts\",\"root\":\"packages/shell\"}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/greeting.ts\",\"root\":\"packages/ui\"}\n{\"entry\":\"createRoot\",\"layer\":\"ui\",\"line\":5,\"path\":\"packages/ui/src/main.tsx\",\"provider\":true,\"root\":\"packages/ui\",\"start\":144}\n{\"decisions\":0,\"function\":\"runtime\",\"layer\":\"ui\",\"line\":4,\"path\":\"packages/ui/src/runtime.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"Welcome\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/welcome.tsx\",\"root\":\"packages/ui\"}\n"
-    },
     "oxlint-imports.json": {
       "status": 0,
       "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 15,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.068726637\n            }\n            "
@@ -18,7 +14,6 @@
     "EFFECT_TSGO": "0.73.4",
     "OXLINT": "1.95.0",
     "OXLINT_TSGOLINT": "7.0.2008",
-    "TS_MEASURE": "0.4.12",
     "TYPESCRIPT": "7.0.2"
   }
 }

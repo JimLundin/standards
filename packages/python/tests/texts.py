@@ -8,13 +8,11 @@ from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
-lazy from checks.rules.repository import shell
 lazy from checks.rules.repository.policy import Policy
 lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
 from standards_python.rules import banned, dependencies, purity
-from standards_python.rules import shell as python_shell
 from standards_python.rules import tool_config as python_tool_config
 from standards_python.rules import tool_output as python_output
 from standards_python.rules.pyproject import Pyproject
@@ -48,24 +46,6 @@ def banned_run(
     report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
     return banned.run(report, files, exceptions, known(ast_grep.wanted(report)))
-
-
-def python_records(
-    text: str | None, sources: Mapping[str, str]
-) -> FrozenList[shell.Function | shell.Failure]:
-    return python_shell.records(pyproject(text), sources)
-
-
-def python_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
-) -> Outcome:
-    return python_shell.run(pyproject(text), sources, exceptions)
-
-
-def python_share_run(
-    text: str | None, sources: Mapping[str, str], exceptions: Exceptions
-) -> Outcome:
-    return python_shell.share_run(pyproject(text), sources, exceptions)
 
 
 def purity_run(

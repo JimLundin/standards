@@ -1,4 +1,3 @@
-import json
 import os
 import re
 import shutil
@@ -11,7 +10,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import Finding, required
-from checks.gates.shared import CHANGED
 from checks.runtime.git import git as run_git
 from checks.runtime.process import run as started
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -31,7 +29,7 @@ OUTCOMES = FrozenOrderedDict({
     "unproven": "FAIL",
 })
 NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
-MEASURES = FrozenList(("api", "shell", "shell-share", "entry"))
+
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -308,18 +306,9 @@ STATIC_CHECKS = FrozenList((
     "lint",
     "types",
     "unused",
-    "api",
-    "shell",
-    "shell-share",
-    "entry",
 ))
 
-TESTED_CHECKS = FrozenList((
-    *STATIC_CHECKS[:12],
-    "unused-tests",
-    *STATIC_CHECKS[12:],
-    "test",
-))
+TESTED_CHECKS = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
 
 
 def assert_workflows_only_skipped(run: Checked) -> None:
@@ -415,9 +404,6 @@ BROKEN = FrozenOrderedDict({
     "lint": "packages/core/src/masked.ts",
     "types": "packages/core/src/mistyped.ts",
     "unused": "packages/core/src/casing.ts",
-    "api": "packages/core/src/promised.ts",
-    "shell": "packages/shell/src/route.ts",
-    "entry": "packages/shell/again.ts",
     "exceptions": "packages/core/src/suppressed.ts",
 })
 BREAKS = FrozenOrderedDict({
@@ -433,23 +419,6 @@ BREAKS = FrozenOrderedDict({
     "packages/core/src/mistyped.ts": 'export const count: number = "one";\n',
     "packages/core/src/casing.ts": (
         "export const lower = (text: string): string => text.toLowerCase();\n"
-    ),
-    "packages/core/src/promised.ts": (
-        "export const promised = (): Promise<number> => Promise.resolve(1);\n"
-    ),
-    "packages/shell/src/route.ts": (
-        "export const route = (path: string, verbose: boolean): string => {\n"
-        '\tif (path === "") {\n'
-        '\t\treturn "root";\n'
-        "\t}\n"
-        '\treturn verbose && path.length > 1 ? path : "short";\n'
-        "};\n"
-    ),
-    "packages/shell/again.ts": (
-        'import { Effect } from "effect";\n'
-        'import { NodeRuntime } from "@effect/platform-node";\n'
-        "\n"
-        "NodeRuntime.runMain(Effect.void);\n"
     ),
     "packages/core/src/suppressed.ts": (
         "/* eslint-disable */\nexport const suppressed = 1;\n"
@@ -534,7 +503,7 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
     fixtures: Fixtures,
 ) -> None:
     project = fixtures.project(COMPLIANT, NO_FILES)
-    flags = ("format", "lint", "api")
+    flags = ("format", "lint")
     baseline = fixtures.run(project, *flags)
     assert baseline.status == 0, baseline.failing()
 
@@ -550,77 +519,7 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
 
     for run in (untracked, committed):
         assert run.status == 1
-        for unit in ("format", "lint", "api"):
+        for unit in ("format", "lint"):
             verdict = required(run.units, unit)
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings
-
-
-CALLBACK = (
-    "export const applied = (f: (n: number) => number): number => f(1);\n"
-)
-
-
-def test_measurement_does_not_record_a_changed_source_snapshot(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "project"
-    (project / "src").mkdir(parents=True)
-    _ = git(project, "init", "-q")
-    _ = (project / "tsconfig.json").write_text(
-        json.dumps({
-            "compilerOptions": {
-                "types": [],
-                "module": "esnext",
-                "noResolve": True,
-                "libReplacement": False,
-            },
-            "files": ["src/app.ts"],
-        }),
-        newline="\n",
-    )
-    _ = (project / "src/app.ts").write_text(
-        "export const data = 1;\n", newline="\n"
-    )
-    _ = (project / "witness.test.ts").write_text(
-        "export const witness = 1;\n", newline="\n"
-    )
-    gate = Fixtures(tmp_path, project)
-    compiler = shutil.which("typescript-measure")
-    assert compiler is not None
-    added = "src/late.ts"
-    wrapper = tmp_path / "typescript-measure"
-    _ = wrapper.write_text(
-        "\n".join((
-            "#!/bin/sh",
-            'if [ "$1" != --version ]; then',
-            f'    printf "%s" "$FIXTURE_LATE_SOURCE" >{added}',
-            "fi",
-            'exec "$FIXTURE_MEASURE" "$@"',
-            "",
-        )),
-        newline="\n",
-    )
-    wrapper.chmod(0o755)
-    with monkeypatch.context() as context:
-        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
-        context.setenv("FIXTURE_MEASURE", compiler)
-        context.setenv("FIXTURE_LATE_SOURCE", CALLBACK)
-        _ = gate.gate(project, *MEASURES)
-    assert (project / added).is_file()
-    verified = gate.gate(project, *MEASURES, mode="verify")
-    assert verified.status == 1
-    for unit in MEASURES:
-        assert f"no pass for {unit} in . at key " in verified.output
-    rerun = gate.run(project, "api")
-    assert added in required(rerun.units, "api").findings
-    (project / added).unlink()
-    with monkeypatch.context() as context:
-        context.setenv("PATH", str(tmp_path), prepend=os.pathsep)
-        context.setenv("FIXTURE_MEASURE", compiler)
-        context.setenv("FIXTURE_LATE_SOURCE", CALLBACK)
-        changed = gate.run(project, *MEASURES)
-    for unit in MEASURES:
-        verdict = required(changed.units, unit)
-        assert verdict.outcome == "FAIL", (unit, verdict)
-        assert CHANGED in verdict.findings, (unit, verdict)

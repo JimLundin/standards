@@ -4,7 +4,7 @@ from typing import Annotated, TypeIs
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
-from pydantic import BeforeValidator, ConfigDict, Field, RootModel, with_config
+from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
 
 closed_record = with_config(ConfigDict(extra="forbid"))
@@ -41,10 +41,6 @@ type Recoverable[T] = Annotated[
     T | Annotated[None, BeforeValidator(invalid_toml_value)],
     Field(union_mode="left_to_right"),
 ]
-
-
-class JsonRoot[T](RootModel[T]):
-    pass
 
 
 @dataclass(frozen=True, slots=True)
