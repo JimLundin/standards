@@ -5,7 +5,11 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
-from standards_runtime.collections import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from standards_runtime.records import record
 
 
