@@ -892,7 +892,7 @@ def linted(_: Context, selected: FrozenList[str]) -> Verdict:
 def mode(context: Context) -> Unit:
     return next(
         unit
-        for unit in repository_units(context, linted, linted)
+        for unit in repository_units(context, linted, linted, ())
         if unit.check == "mode"
     )
 

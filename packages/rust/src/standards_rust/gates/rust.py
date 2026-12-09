@@ -9,6 +9,7 @@ lazy from collections.abc import Callable, Sequence
 from checks.base.exceptions import FLAKY, Exceptions
 from checks.base.git_index import listed, project
 from checks.base.schema import InvalidInputError, Records, valid
+from checks.base.sides import LANGUAGES
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
@@ -1257,6 +1258,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, rule_scans),
+            required(LANGUAGES, "rust").files,
         ),
         Unit(
             "format", "project", formatting(context), inputs=suite_scoped_inputs

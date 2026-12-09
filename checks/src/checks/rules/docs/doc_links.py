@@ -1,4 +1,3 @@
-import hashlib
 import re
 from dataclasses import dataclass
 from functools import reduce
@@ -11,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 from markdown_it import MarkdownIt, rules_inline
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.git_index import listing, records
+from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
 
 if TYPE_CHECKING:
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
     from markdown_it.rules_inline import StateInline
     from markdown_it.token import Token
 
-    from checks.base.git_index import Snapshot
     from checks.base.values import Outcome
 
 
@@ -43,7 +41,23 @@ class Span:
 class Scope:
     prefix: str
     files: FrozenOrderedSet[str]
-    sources: FrozenList[str]
+    parts: FrozenList[str]
+
+    def owns(self, path: str) -> bool:
+        holders = FrozenList(
+            part for part in self.parts if path.startswith(part)
+        )
+        return not holders or max(holders, key=len) == self.prefix
+
+    @property
+    def sources(self) -> FrozenList[str]:
+        return FrozenList(
+            path
+            for path in self.files
+            if path.startswith(self.prefix)
+            and self.owns(path)
+            and is_markdown(path)
+        )
 
     def links(self, texts: Mapping[str, str]) -> FrozenList[tuple[str, Link]]:
         return FrozenList(
@@ -54,12 +68,9 @@ class Scope:
         )
 
 
-def scope_of(index: str, prefix: str) -> Scope:
+def scope_of(index: str, prefix: str, parts: Sequence[str] = ()) -> Scope:
     files = FrozenOrderedSet(file.path for file in listing(index))
-    sources = FrozenList(
-        path for path in files if path.startswith(prefix) and is_markdown(path)
-    )
-    return Scope(prefix, files, sources)
+    return Scope(prefix, files, FrozenList(parts))
 
 
 def is_markdown(path: str) -> bool:
@@ -311,12 +322,3 @@ def findings(scope: Scope, texts: Mapping[str, str]) -> FrozenList[str]:
             )
         )
     ) + span_findings(scope, texts, paths)
-
-
-def links_version(taken: Snapshot | None) -> str | None:
-    if taken is None:
-        return None
-    if not taken.prefix:
-        return ""
-    digest = hashlib.sha256(records(taken.worktree)).hexdigest()
-    return f"{taken.prefix}:{digest}"

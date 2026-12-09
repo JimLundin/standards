@@ -1,4 +1,3 @@
-import hashlib
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 lazy from collections.abc import Sequence
@@ -18,11 +17,6 @@ lazy from checks.base.values import Outcome
 class Gated:
     language: str
     path: str
-
-
-def coverage_version(paths: Sequence[str]) -> str:
-    listed = "".join(f"{path}\0" for path in paths)
-    return hashlib.sha256(listed.encode(errors="surrogateescape")).hexdigest()
 
 
 def gates(part: Gated, path: str) -> bool:

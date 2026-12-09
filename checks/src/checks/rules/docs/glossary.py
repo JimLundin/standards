@@ -80,20 +80,21 @@ def glossary_path(
     )
 
 
-def sources(files: FrozenOrderedSet[str], glossary: str) -> FrozenList[str]:
+def sources(scope: Scope, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
-        for path in files
-        if (is_markdown(path) or path.lower().endswith(".svg"))
-        and glossary_path(PurePosixPath(path).parent, files) == glossary
+        for path in scope.files
+        if scope.owns(path)
+        and (is_markdown(path) or path.lower().endswith(".svg"))
+        and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
     )
 
 
 def documents(scope: Scope) -> FrozenList[str]:
     glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
-    return (
-        sources(scope.files, glossary) if glossary is not None else FrozenList()
-    )
+    if glossary is None:
+        return FrozenList()
+    return FrozenList(FrozenOrderedSet((glossary, *sources(scope, glossary))))
 
 
 def glossary_lines(
@@ -285,7 +286,7 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope.files, glossary_pathname)
+                for path in sources(scope, glossary_pathname)
                 for finding in document_findings(
                     str(PurePosixPath(path).relative_to(project, walk_up=True)),
                     text(texts, path),

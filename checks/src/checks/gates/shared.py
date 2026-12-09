@@ -1,7 +1,7 @@
 import hashlib
 from dataclasses import dataclass
 from functools import partial, wraps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -33,6 +33,7 @@ from checks.plan.parts import PartDocument, coverage
 from checks.plan.parts import load as load_parts
 from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
+from checks.plan.units import digest, fingerprint, read_by_globs
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -43,22 +44,10 @@ from checks.plan.verdicts import (
 )
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
-from checks.rules.repository import (
-    markdown,
-    part_coverage,
-    policy,
-    script_mode,
-    workflows,
-)
+from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.git import (
-    blob_name,
-    scripts,
-    shebangs,
-    tracks_modes,
-    worktree,
-)
+from checks.runtime.git import scripts, shebangs, tracks_modes, worktree
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
@@ -285,17 +274,66 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def parts_of(folder: str) -> FrozenList[str]:
+    loaded = load_parts(
+        optional(decode_toml, read(folder, SUITES), PartDocument),
+        FrozenList(LANGUAGES),
+    )
+    return FrozenList(part.path for part in loaded.entries)
+
+
+def scoped(taken: Snapshot) -> Scope:
+    index = records(taken.worktree).decode(errors="surrogateescape")
+    return scope_of(
+        index,
+        taken.prefix,
+        FrozenList(
+            "" if path == "." else f"{path}/" for path in parts_of(taken.root)
+        ),
+    )
+
+
+def owned(scope: Scope, entries: Sequence[Entry]) -> FrozenList[Entry]:
+    return FrozenList(entry for entry in entries if scope.owns(entry.path))
+
+
+def link_texts(root: str, scope: Scope) -> FrozenOrderedDict[str, str]:
+    sources = texts(root, scope.sources)
+    return sources | texts(root, doc_links.targets(scope, sources))
+
+
+def owned_key(
+    reads: Callable[[Scope], Sequence[str]], context: Context
+) -> str | None:
+    taken = context.snapshot
+    if taken is None:
+        return None
+    scope = scoped(taken)
+    paths = FrozenOrderedSet(reads(scope))
+    return fingerprint(
+        files(
+            FrozenList(entry for entry in taken.worktree if entry.path in paths)
+        )
+    )
+
+
 def links_key(context: Context) -> str | None:
-    return doc_links.links_version(context.snapshot)
+    taken = context.snapshot
+    if taken is None:
+        return None
+    scope = scoped(taken)
+    return digest((
+        owned_key(markdown_files, context) or "",
+        *doc_links.findings(scope, link_texts(taken.root, scope)),
+    ))
+
+
+def markdown_files(scope: Scope) -> FrozenList[str]:
+    return scope.sources
 
 
 def linked(root: str, scope: Scope) -> Outcome:
-    sources = texts(root, scope.sources)
-    return summarized(
-        doc_links.findings(
-            scope, sources | texts(root, doc_links.targets(scope, sources))
-        )
-    )
+    return summarized(doc_links.findings(scope, link_texts(root, scope)))
 
 
 def budgeted(root: str, scope: Scope) -> Outcome:
@@ -320,9 +358,7 @@ def documented(
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    index = records(taken.worktree).decode(errors="surrogateescape")
-    scope = scope_of(index, taken.prefix)
-    return ruled(context, check, partial(judge, taken.root, scope))
+    return ruled(context, check, partial(judge, taken.root, scoped(taken)))
 
 
 def tracked(taken: Snapshot) -> FrozenList[Entry]:
@@ -331,15 +367,14 @@ def tracked(taken: Snapshot) -> FrozenList[Entry]:
 
 def mode_key(context: Context) -> str | None:
     taken = context.snapshot
-    return (
-        script_mode.mode_version(
-            records(taken.index),
-            records(tracked(taken)),
-            blob_name(str(Path(taken.root, EXCEPTIONS))),
-        )
-        if taken is not None
-        else None
-    )
+    if taken is None:
+        return None
+    scope = scoped(taken)
+    return digest((
+        fingerprint(files(owned(scope, taken.index))),
+        fingerprint(files(owned(scope, tracked(taken)))),
+        read_by_globs(files(taken.worktree), (EXCEPTIONS,)),
+    ))
 
 
 def files(entries: Sequence[Entry]) -> FrozenList[File]:
@@ -352,10 +387,12 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    worktree = tracked(taken)
-    staged = shebangs(taken.root, taken.index)
+    scope = scoped(taken)
+    index = owned(scope, taken.index)
+    worktree = owned(scope, tracked(taken))
+    staged = shebangs(taken.root, index)
     modes = Modes(
-        files(taken.index),
+        files(index),
         FrozenOrderedSet(staged),
         files(worktree),
         scripts(taken.root, worktree),
@@ -369,16 +406,37 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
 
 
 def project_paths(taken: Snapshot) -> FrozenList[str]:
-    return FrozenList(entry.path for entry in project(taken))
+    return FrozenList(
+        entry.path
+        for entry in project(taken)
+        if language_of(entry.path) is not None
+    )
+
+
+def holder(folders: Sequence[str], path: str) -> str:
+    return max(
+        (
+            folder
+            for folder in folders
+            if PurePosixPath(path).is_relative_to(folder)
+        ),
+        key=len,
+        default=path,
+    )
 
 
 def parts_key(context: Context) -> str | None:
     taken = context.snapshot
-    return (
-        part_coverage.coverage_version(project_paths(taken))
-        if taken is not None
-        else None
-    )
+    if taken is None:
+        return None
+    folders = parts_of(context.project)
+    return digest((
+        read_by_globs(files(project(taken)), (EXCEPTIONS, SUITES)),
+        *FrozenOrderedSet(
+            f"{language_of(path)} {holder(folders, path)}"
+            for path in project_paths(taken)
+        ),
+    ))
 
 
 def declared_coverage(
@@ -614,29 +672,38 @@ def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
 
 
 def repository_units(
-    context: Context, policy: Step, scan: Step
+    context: Context, policy: Step, scan: Step, rules: Sequence[str]
 ) -> FrozenList[Unit]:
-    worktree_checks = FrozenOrderedDict[
-        str, tuple[Step, Fingerprint, tuple[str, ...]]
-    ]({
-        "doc-links": (partial(documented, "doc-links", linked), links_key, ()),
-        "glossary": (partial(documented, "glossary", defined), links_key, ()),
-        "markdown": (partial(documented, "markdown", budgeted), links_key, ()),
-        "mode": (executable, mode_key, (EXCEPTIONS,)),
-        "parts": (covered, parts_key, (EXCEPTIONS, SUITES)),
+    worktree_checks = FrozenOrderedDict[str, tuple[Step, Fingerprint]]({
+        "doc-links": (partial(documented, "doc-links", linked), links_key),
+        "glossary": (
+            partial(documented, "glossary", defined),
+            partial(owned_key, glossary.documents),
+        ),
+        "markdown": (
+            partial(documented, "markdown", budgeted),
+            partial(owned_key, markdown_files),
+        ),
+        "mode": (executable, mode_key),
+        "parts": (covered, parts_key),
     })
     return FrozenList((
         Unit("exceptions", "project", policy),
-        Unit(RULES, "project", scan, tools=FrozenList(("AST_GREP",))),
+        Unit(
+            RULES,
+            "project",
+            scan,
+            tools=FrozenList(("AST_GREP",)),
+            paths=FrozenList((*rules, EXCEPTIONS)),
+        ),
         workflow(context),
         *(
             Unit(
                 check,
                 "project",
                 step if context.snapshot is not None else NO_WORKTREE,
-                version=version,
-                paths=FrozenList(paths),
+                inputs=inputs,
             )
-            for check, (step, version, paths) in worktree_checks.items()
+            for check, (step, inputs) in worktree_checks.items()
         ),
     ))

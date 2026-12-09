@@ -1,11 +1,14 @@
 from dataclasses import replace
 from pathlib import Path
+lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.keyed import NO_SUITES
+from standards_testkit.planned import facts
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 
@@ -21,6 +24,15 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Context
+from checks.plan.keys import keys
+from checks.plan.selection import (
+    Passes,
+    Project,
+    Scoped,
+    Selection,
+    chosen_units,
+    plan,
+)
 from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
@@ -63,7 +75,7 @@ def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
 def repository_unit(check: str, given: Context) -> Unit:
     return next(
         unit
-        for unit in repository_units(given, unpoliced, unscanned)
+        for unit in repository_units(given, unpoliced, unscanned, ())
         if unit.check == check
     )
 
@@ -75,7 +87,7 @@ def unscanned(_: Context, _selected: FrozenList[str]) -> Verdict:
 def test_the_core_lists_the_repository_units_after_the_policy(
     tmp_path: Path,
 ) -> None:
-    declared = repository_units(context(tmp_path), unpoliced, unscanned)
+    declared = repository_units(context(tmp_path), unpoliced, unscanned, ())
     assert tuple(unit.check for unit in declared) == (
         "exceptions",
         "rules",
@@ -89,7 +101,11 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     first, scan, *_ = declared
     assert first == Unit("exceptions", "project", unpoliced)
     assert scan == Unit(
-        "rules", "project", unscanned, tools=FrozenList(("AST_GREP",))
+        "rules",
+        "project",
+        unscanned,
+        tools=FrozenList(("AST_GREP",)),
+        paths=FrozenList(("exceptions.toml",)),
     )
     assert all(unit.scope == "project" for unit in declared)
 
@@ -97,6 +113,11 @@ def test_the_core_lists_the_repository_units_after_the_policy(
 def tool(given: Context, unit: Unit) -> str | None:
     assert unit.version is not None
     return unit.version(given)
+
+
+def read(given: Context, unit: Unit) -> str | None:
+    assert unit.inputs is not None
+    return unit.inputs(given)
 
 
 def test_the_glob_filter_lists_project_paths_as_a_case_pattern_does(
@@ -278,8 +299,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     given = context(root)
     unit = repository_unit("doc-links", given)
     assert (unit.check, unit.scope) == ("doc-links", "project")
-    assert (unit.tools, unit.paths) == ((), ())
-    assert tool(given, unit) == NOTHING_ADDED
+    assert (unit.tools, unit.paths, unit.version) == ((), (), None)
     assert ran(unit, given) == Verdict("failed")
     assert log(given, "doc-links").splitlines() == [
         "README.md: docs/other.md#nope; fix: use an existing heading anchor",
@@ -305,16 +325,11 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
         "README.md: gone.md; fix: link to an existing project path",
         "Found 1 issues",
     ]
-    key = tool(given, unit)
-    assert key is not None
-    prefix, _, listing = key.partition(":")
-    assert prefix == "part/"
-    assert len(listing) == len("0" * 64)
+    key = read(given, unit)
     write(root, {"README.md": "changed\n"})
-    assert tool(context(root / "part"), unit) != key
-    assert (
-        tool(context(root / "part"), repository_unit("glossary", given)) != key
-    )
+    assert read(context(root / "part"), unit) == key
+    write(root, {"part/README.md": "[up](../README.md)\n"})
+    assert read(context(root / "part"), unit) != key
 
 
 def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
@@ -344,7 +359,6 @@ def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
     given = context(root)
     unit = repository_unit("glossary", given)
     assert unit.check == "glossary"
-    assert tool(given, unit) == NOTHING_ADDED
     assert ran(unit, given) == Verdict("failed")
     assert log(given, "glossary").splitlines() == [
         'README.md:1: "pipeline"; fix: use "Run"',
@@ -366,7 +380,7 @@ def test_the_document_and_mode_units_need_a_git_worktree(
         repository_unit("mode", given),
     ):
         assert unit.run == skipped
-        assert tool(given, unit) is None
+        assert read(given, unit) is None
     within = context(tmp_path / "work")
     for unit in (
         repository_unit("doc-links", within),
@@ -381,7 +395,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     given = context(root)
     unit = repository_unit("mode", given)
     assert (unit.check, unit.scope) == ("mode", "project")
-    assert (unit.tools, unit.paths) == ((), ("exceptions.toml",))
+    assert (unit.tools, unit.paths) == ((), ())
     assert ran(unit, given).status == "failed"
     finding, summary = log(given, "mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
@@ -412,7 +426,7 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     finding, _ = log(given, "mode").splitlines()
     assert "chmod +x" not in finding
     assert "`git update-index --chmod=+x -- run.py`" in finding
-    assert tool(given, unit) != tool(before, unit)
+    assert read(given, unit) != read(before, unit)
 
 
 def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
@@ -438,15 +452,13 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     given = context(root)
     unit = repository_unit("mode", given)
     assert ran(unit, given).status == "failed"
-    tracking = tool(given, unit)
+    tracking = read(given, unit)
     pygit2.Repository(str(root)).config.set_multivar(
         "core.filemode", "^", "false"
     )
     untracking = context(root)
     assert ran(unit, untracking) == Verdict("passed")
-    assert tool(untracking, unit) != tracking
-    empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    assert (tool(untracking, unit) or "").split(":")[1:] == [empty, "missing"]
+    assert read(untracking, unit) != tracking
 
 
 def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
@@ -454,15 +466,12 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     tracked(root)
     given = context(root / "part")
     unit = repository_unit("mode", given)
-    bare = tool(given, unit)
+    bare = read(given, unit)
     write(root, {"exceptions.toml": entry("run.py", "mode")})
     excepted = context(root / "part")
     assert ran(unit, excepted) == Verdict("passed")
     assert log(excepted, "mode") == PASSED
-    blob = pygit2.hashfile(str(root / "exceptions.toml"))
-    key = tool(excepted, unit) or ""
-    assert key.endswith(f":{blob}")
-    assert key != bare
+    assert read(excepted, unit) != bare
     write(root, {"exceptions.toml": "[[exception]]\n"})
     assert ran(unit, context(root / "part")).status == "failed"
     *_, finding, summary = log(given, "mode").splitlines()
@@ -689,7 +698,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     given = context(root)
     unit = repository_unit("parts", given)
     assert (unit.check, unit.scope) == ("parts", "project")
-    assert unit.paths == ("exceptions.toml", "checks.toml")
+    assert unit.paths == ()
     assert ran(unit, given).status == "failed"
     web, run, summary = log(given, "parts").splitlines()
     assert web.startswith("crates/web/index.ts: is typescript source that no")
@@ -740,19 +749,111 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     assert log(broken, "parts").startswith("parts: ")
 
 
-def test_parts_keys_the_tracked_paths(root: Path) -> None:
+def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
+    root: Path,
+) -> None:
     write(root, {**SOURCES, "checks.toml": PARTS})
     tracked(root)
     before = context(root)
     unit = repository_unit("parts", before)
-    write(root, {"tools/more.py": ""})
+    write(root, {"app/more.py": "", "notes.txt": ""})
+    tracked(root)
+    assert read(context(root), unit) == read(before, unit)
+    write(root, {"app/web.rs": ""})
     tracked(root)
     after = context(root)
-    assert tool(after, unit) != tool(before, unit)
-    assert tool(context(root), unit) == tool(after, unit)
+    assert read(after, unit) != read(before, unit)
     bare = replace(after, snapshot=None)
     assert repository_unit("parts", bare).run == Verdict(
         "skipped", "no Git worktree"
     )
-    assert tool(bare, unit) is None
+    assert read(bare, unit) is None
     assert ran(unit, bare) == Verdict("skipped", "no Git worktree")
+
+
+ROOT_CHECKS = FrozenList(("doc-links", "glossary", "markdown", "mode", "parts"))
+BRANCHED_PARTS = """\
+[[part]]
+language = "python"
+path = "a"
+
+[[part]]
+language = "python"
+path = "b"
+
+[[part]]
+language = "python"
+path = "."
+checks = ["doc-links", "glossary", "markdown", "mode", "parts"]
+"""
+BRANCH_BASE = FrozenOrderedDict({
+    "checks.toml": BRANCHED_PARTS,
+    "GLOSSARY.md": GLOSSARY,
+    "README.md": "[a](a/README.md) [b](b/README.md#b)\n",
+    "tools/run": SCRIPT,
+    "a/README.md": "# A\n",
+    "a/app.py": "",
+    "b/README.md": "# B\n",
+    "b/lib.py": "",
+})
+BRANCH_A = FrozenOrderedDict({
+    "a/README.md": "# A\n\nA run.\n",
+    "a/app.py": "A = 1\n",
+    "a/new.py": "",
+})
+BRANCH_B = FrozenOrderedDict({
+    "b/README.md": "# B\n\nB run.\n",
+    "b/lib.py": "B = 1\n",
+})
+SELECTIONS = FrozenOrderedDict({
+    "a": Selection("verify"),
+    "b": Selection("verify"),
+    ".": Selection("verify", ROOT_CHECKS),
+})
+
+
+def part_scopes(
+    root: Path, part: str, recorded: FrozenOrderedSet[str]
+) -> FrozenList[Scoped]:
+    given = context(root / part)
+    selection = required(SELECTIONS, part)
+    units = chosen_units(
+        selection, repository_units(given, unpoliced, unscanned, ("**/*.py",))
+    )
+    found = Passes(keys(facts(), given, units, NO_SUITES).keys, recorded)
+    project = Project("python", FrozenList(), NO_SUITES, given)
+    return FrozenList(
+        scoped
+        for planned in plan(selection, project, units, found).checks
+        for scoped in planned.scopes
+    )
+
+
+def checked_out(root: Path, *edits: Mapping[str, str]) -> FrozenOrderedSet[str]:
+    for files in (BRANCH_BASE, *edits):
+        write(root, files)
+    tracked(root)
+    return FrozenOrderedSet(
+        scoped.key or ""
+        for part in SELECTIONS
+        for scoped in part_scopes(root, part, FrozenOrderedSet())
+    )
+
+
+def unproven(root: Path, recorded: FrozenOrderedSet[str]) -> FrozenList[str]:
+    return FrozenList(
+        part
+        for part in SELECTIONS
+        for scoped in part_scopes(root, part, recorded)
+        if scoped.action == "unproven"
+    )
+
+
+def test_merging_branches_that_touch_different_parts_keeps_every_pass(
+    root: Path,
+) -> None:
+    second = checked_out(root, BRANCH_B)
+    first = checked_out(root, BRANCH_A)
+    _ = checked_out(root, BRANCH_A, BRANCH_B)
+    assert unproven(root, first | second) == ()
+    assert FrozenOrderedSet(unproven(root, first)) == FrozenOrderedSet(("b",))

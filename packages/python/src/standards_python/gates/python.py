@@ -11,7 +11,7 @@ from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import InvalidInputError, JsonValue, valid
-from checks.base.sides import language_of, side_of
+from checks.base.sides import LANGUAGES, language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.judging import (
     exceptions_at,
@@ -855,6 +855,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, found.files),
+            (*required(LANGUAGES, "python").files, PYPROJECT),
         ),
         Unit("format", "project", formatted, tools=FrozenList(("RUFF",))),
         Unit(
