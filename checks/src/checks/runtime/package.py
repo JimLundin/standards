@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import final
 lazy from collections.abc import Callable, Iterable, Mapping
 
@@ -35,6 +35,7 @@ class Package:
         lambda _standards, _pins: None
     )
     suite_packages: bool = False
+    config: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @final

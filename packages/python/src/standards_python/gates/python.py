@@ -25,6 +25,7 @@ from checks.gates.judging import (
 from checks.gates.shared import (
     NO_UVX,
     SCC,
+    ConfigReads,
     Scan,
     Standard,
     ast_grep_report,
@@ -95,10 +96,12 @@ from standards_python.rules.dependencies import (
     python_entries,
 )
 from standards_python.rules.drift import (
+    CONFIG,
     PYTHON,
     PYTHON_STANDARD,
     RULES_CONFIG,
     RULES_CORE_CONFIG,
+    RULES_FOLDER,
     python_drift,
     python_wanted,
 )
@@ -145,6 +148,15 @@ KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(pyproject.PYPROJECT, Pyproject),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
+PACKAGE: Final = "packages/python/src/standards_python"
+PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
+READS: Final = ConfigReads(
+    FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
+    FrozenList((
+        f"{PACKAGE}/{CONFIG}/rules/**",
+        f"{PACKAGE}/{CONFIG}/rules-core/**",
+    )),
+)
 STANDARD_POLICY: Final = Standard(
     replace(PYTHON, home=HOME),
     python_drift,
@@ -433,6 +445,7 @@ def types(context: Context, files: Sequence[str]) -> Unit:
         "project",
         partial(typed, files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
+        config=PROFILE,
     )
 
 
@@ -858,13 +871,21 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, found.files),
             (*required(LANGUAGES, "python").files, PYPROJECT),
+            READS,
         ),
-        Unit("format", "project", formatted, tools=FrozenList(("RUFF",))),
+        Unit(
+            "format",
+            "project",
+            formatted,
+            tools=FrozenList(("RUFF",)),
+            config=PROFILE,
+        ),
         Unit(
             "lint",
             "project",
             partial(linted, found.files),
             tools=FrozenList(("RUFF",)),
+            config=PROFILE,
         ),
         types(context, found.files),
         *tests(context),
@@ -878,5 +899,10 @@ def units(context: Context) -> FrozenList[Unit]:
 
 
 LANGUAGE: Final = Package(
-    "python", tools, units, toolchain, generated=workspace_lock
+    "python",
+    tools,
+    units,
+    toolchain,
+    generated=workspace_lock,
+    config=FrozenList((f"{PACKAGE}/{CONFIG}/**",)),
 )

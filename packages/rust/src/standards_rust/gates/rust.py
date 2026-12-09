@@ -14,6 +14,7 @@ from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
     SCC,
+    ConfigReads,
     Scan,
     Standard,
     duplication,
@@ -1137,6 +1138,7 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, rule_scans),
             required(LANGUAGES, "rust").files,
+            READS,
         ),
         Unit(
             "format", "project", formatting(context), inputs=suite_scoped_inputs
@@ -1155,6 +1157,16 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(found.packages)
 
 
+READS: Final = ConfigReads(
+    FrozenList((f"{CONFIG}/rules/rules/**",)),
+    FrozenList((f"{CONFIG}/rules/**",)),
+)
 LANGUAGE: Final = Package(
-    "rust", tools, units, toolchain, workspace_packages, suite_packages=True
+    "rust",
+    tools,
+    units,
+    toolchain,
+    workspace_packages,
+    suite_packages=True,
+    config=READS.rules,
 )
