@@ -22,3 +22,17 @@ _Avoid_: interface, DTO, API types
 **View model**:
 The data a core function computes for a component to render, so that the component holds no logic of its own.
 _Avoid_: presenter, props mapper
+
+**Rule**: A statement code must meet, such as a ruff code or an ast-grep rule id. An exception names the rule it waives.
+
+**Check**: A named step that a language runs over a part, such as `lint` or `test`. It judges one or more rules.
+_Avoid_: unit, suite
+
+**Part**: A folder that `checks.toml` declares with its language and, if it names them, the checks it runs.
+
+**Pass**: A Git note recording that a check passed over a scope, keyed by the digest of the inputs it read.
+
+**Run**: `checks run [PART...]` runs each check of the parts that has no pass at its key, and records a pass for each that passes.
+_Avoid_: gate, tier
+
+**Verify**: `checks verify` runs nothing and fails, naming each check that has no pass at its key.
