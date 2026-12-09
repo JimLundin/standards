@@ -14,9 +14,9 @@ from standards_runtime.records import record
 from checks.base.git_index import (
     Entry,
     Snapshot,
+    path_bytes,
     project,
     project_entries,
-    records,
 )
 from checks.plan.declaration import Invocation
 from checks.runtime.git import scripts, snapshot, tracks_modes
@@ -217,6 +217,19 @@ def paths(entries: Sequence[Entry]) -> FrozenList[str]:
 
 def at(entries: Sequence[Entry], path: str) -> Entry:
     return next(entry for entry in entries if entry.path == path)
+
+
+def records(entries: Sequence[Entry]) -> bytes:
+    return b"".join(
+        b"%s %s %d\t%s\0"
+        % (
+            entry.mode.encode(),
+            entry.blob.encode(),
+            entry.stage,
+            path_bytes(entry.path),
+        )
+        for entry in entries
+    )
 
 
 def ignored_in_project(taken: Snapshot) -> FrozenList[str]:

@@ -1,11 +1,10 @@
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from markdown_it.token import Token
 from standards_runtime.collections import FrozenList
 
-from checks.base.values import required
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
     SPAN_FIX,
@@ -17,22 +16,18 @@ from checks.rules.docs.doc_links import (
 )
 lazy from checks.base.values import Outcome
 
-INDEX: Final = (
-    "100644 a 0\tREADME.md\0"
-    "100644 b 0\tdocs/guide.md\0"
-    "100644 c 0\tdocs/image.png\0"
-)
+FILES: Final = ("README.md", "docs/guide.md", "docs/image.png")
 GUIDE: Final = "# What's new?\n"
 
 
-def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
-    return run(
-        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
-    )
+def checked(
+    texts: Mapping[str, str], prefix: str = "", *, files: Sequence[str] = FILES
+) -> Outcome:
+    return run(scope_of(files, prefix=prefix), texts=texts)
 
 
 def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
-    scope = scope_of(required(texts, key="index"), prefix=prefix)
+    scope = scope_of(FILES, prefix=prefix)
     return FrozenList(
         dict.fromkeys((*scope.sources, *targets(scope, sources=texts)))
     )
@@ -40,7 +35,6 @@ def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
 
 def test_missing_relative_file_and_heading_fail() -> None:
     texts = {
-        "index": INDEX,
         "README.md": "[gone](docs/gone.md) [old](docs/guide.md#old)",
         "docs/guide.md": GUIDE,
     }
@@ -56,7 +50,6 @@ def test_missing_relative_file_and_heading_fail() -> None:
 
 def test_relative_files_directories_and_heading_anchors_resolve() -> None:
     texts = {
-        "index": INDEX,
         "README.md": (
             "[guide](docs/guide.md#whats-new) [docs](docs/) "
             "![image](docs/image.png) [web](https://example.org/missing)"
@@ -67,14 +60,13 @@ def test_relative_files_directories_and_heading_anchors_resolve() -> None:
         ),
     }
 
-    assert read({"index": INDEX}) == ("README.md", "docs/guide.md")
+    assert read({}) == ("README.md", "docs/guide.md")
     assert read(texts) == ("README.md", "docs/guide.md")
     assert checked(texts).status == 0
 
 
 def test_titles_encoded_paths_unicode_and_duplicate_headings_resolve() -> None:
     texts = {
-        "index": INDEX + "100644 d 0\tdocs/other guide.md\0",
         "README.md": (
             '[duplicate](docs/other%20guide.md#caf%C3%A9-1 "Title")\n'
             "[image](docs/image.png#asset)\n"
@@ -84,12 +76,11 @@ def test_titles_encoded_paths_unicode_and_duplicate_headings_resolve() -> None:
         "docs/other guide.md": "# Café\n\nCafé\n====\n",
     }
 
-    assert checked(texts).status == 0
+    assert checked(texts, files=(*FILES, "docs/other guide.md")).status == 0
 
 
 def test_a_heading_inside_a_code_example_does_not_resolve() -> None:
     texts = {
-        "index": INDEX,
         "README.md": "[guide](docs/guide.md#example)",
         "docs/guide.md": "```markdown\n# Example\n```\n",
     }
@@ -101,7 +92,6 @@ def test_nested_projects_can_link_to_ancestors_without_checking_their_links() ->
     None
 ):
     texts = {
-        "index": INDEX,
         "docs/guide.md": "[up](../README.md#here)",
         "README.md": "# Here\n\n[ignored](missing.md)",
     }
@@ -112,11 +102,10 @@ def test_nested_projects_can_link_to_ancestors_without_checking_their_links() ->
 
 def test_a_missing_image_and_a_missing_heading_of_the_same_file_fail() -> None:
     texts = {
-        "index": INDEX,
         "README.md": (
             "# Here\n\n![gone](docs/gone.png) [here](#here) [there](#there)"
             " [root](/absent.md) [top](./)"
-        ),
+        )
     }
     assert checked(texts).lines == (
         "README.md: docs/gone.png; fix: link to an existing project path",
@@ -126,11 +115,8 @@ def test_a_missing_image_and_a_missing_heading_of_the_same_file_fail() -> None:
 
 
 def test_a_markdown_extension_file_is_a_source() -> None:
-    texts = {
-        "index": "100644 a 0\tdocs/a.markdown\0",
-        "docs/a.markdown": "[gone](gone.md)",
-    }
-    assert checked(texts).lines == (
+    texts = {"docs/a.markdown": "[gone](gone.md)"}
+    assert checked(texts, files=("docs/a.markdown",)).lines == (
         "docs/a.markdown: gone.md; fix: link to an existing project path",
         "Found 1 issues",
     )
@@ -157,7 +143,7 @@ def test_heading_anchors_keep_inline_text_marks_and_numbers() -> None:
         "dup-1-1",
     )
     links = " ".join(f"[x](#{anchor})" for anchor in anchors)
-    texts = {"index": INDEX, "README.md": f"{headings}\n{links} [x](#dup-3)"}
+    texts = {"README.md": f"{headings}\n{links} [x](#dup-3)"}
     assert checked(texts).lines == (
         "README.md: #dup-3; fix: use an existing heading anchor",
         "Found 1 issues",
@@ -181,8 +167,7 @@ def test_a_source_break_is_a_bare_token_that_nests_nothing() -> None:
 
 def test_a_code_span_naming_a_renamed_file_fails_on_its_line() -> None:
     texts = {
-        "index": INDEX,
-        "README.md": "# Files\n\nSee `docs/guide.md` and\n`docs/old.md:12-40`.\n",
+        "README.md": "# Files\n\nSee `docs/guide.md` and\n`docs/old.md:12-40`.\n"
     }
     assert checked(texts).lines == (
         f"README.md:4: `docs/old.md:12-40`; {SPAN_FIX}",
@@ -196,10 +181,7 @@ ROOTED: Final = "`docs/image.png` `image.png` `guide.md` `./guide.md:3`"
 def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (
     None
 ):
-    texts = {
-        "index": INDEX,
-        "docs/guide.md": f"{ROOTED}\n`../README.md` `docs/` `README.md`",
-    }
+    texts = {"docs/guide.md": f"{ROOTED}\n`../README.md` `docs/` `README.md`"}
     assert checked(texts).status == 0
 
 
@@ -220,12 +202,12 @@ def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (
 def test_globs_flags_urls_placeholders_and_rule_ids_are_not_paths(
     span: str,
 ) -> None:
-    texts = {"index": INDEX, "README.md": f"`{span}`"}
+    texts = {"README.md": f"`{span}`"}
     assert checked(texts).status == 0
 
 
 def test_a_code_span_in_a_fenced_block_is_not_read() -> None:
-    texts = {"index": INDEX, "README.md": "```md\n`docs/gone.md`\n```\n"}
+    texts = {"README.md": "```md\n`docs/gone.md`\n```\n"}
     assert checked(texts).status == 0
 
 
@@ -233,7 +215,7 @@ def test_a_code_span_in_a_fenced_block_is_not_read() -> None:
     "span", ["docs/gone", "gone.md", "docs/X", "docs/gone/"]
 )
 def test_a_missing_folder_path_or_bare_file_name_fails(span: str) -> None:
-    texts = {"index": INDEX, "README.md": f"`{span}`"}
+    texts = {"README.md": f"`{span}`"}
     assert checked(texts).lines == (
         f"README.md:1: `{span}`; {SPAN_FIX}",
         "Found 1 issues",
@@ -241,7 +223,7 @@ def test_a_missing_folder_path_or_bare_file_name_fails(span: str) -> None:
 
 
 def test_a_bare_word_with_a_trailing_slash_is_not_a_path() -> None:
-    texts = {"index": INDEX, "README.md": "`gone/`"}
+    texts = {"README.md": "`gone/`"}
     assert checked(texts).status == 0
 
 
@@ -256,11 +238,7 @@ def test_a_bare_word_with_a_trailing_slash_is_not_a_path() -> None:
     ],
 )
 def test_a_code_span_is_reported_on_the_line_it_sits_on(before: str) -> None:
-    texts = {
-        "index": INDEX,
-        "README.md": f"{before}`docs/gone.md`\n",
-        "docs/guide.md": GUIDE,
-    }
+    texts = {"README.md": f"{before}`docs/gone.md`\n", "docs/guide.md": GUIDE}
     assert checked(texts).lines == (
         f"README.md:4: `docs/gone.md`; {SPAN_FIX}",
         "Found 1 issues",
@@ -268,7 +246,7 @@ def test_a_code_span_is_reported_on_the_line_it_sits_on(before: str) -> None:
 
 
 def test_a_part_gate_reports_a_code_span_under_its_own_path() -> None:
-    texts = {"index": INDEX, "docs/guide.md": "`gone.md`"}
+    texts = {"docs/guide.md": "`gone.md`"}
     assert checked(texts, "docs/").lines == (
         f"guide.md:1: `gone.md`; {SPAN_FIX}",
         "Found 1 issues",

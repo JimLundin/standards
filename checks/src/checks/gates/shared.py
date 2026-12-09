@@ -15,7 +15,7 @@ from standards_runtime.records import record
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
-from checks.base.git_index import File, listed, project, records
+from checks.base.git_index import File, listed, project
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES, language_of
 from checks.base.values import Outcome, Verdict, required, summarized
@@ -328,9 +328,8 @@ def parts_of(folder: str) -> FrozenList[str]:
 
 
 def scoped(taken: Snapshot) -> Scope:
-    index = records(taken.worktree).decode(errors="surrogateescape")
     return scope_of(
-        index,
+        FrozenList(entry.path for entry in taken.worktree),
         prefix=taken.prefix,
         parts=FrozenList(
             "" if path == "." else f"{path}/" for path in parts_of(taken.root)

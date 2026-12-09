@@ -19,7 +19,6 @@ lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 lazy from markdown_it.token import Token
 
-from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
 lazy from checks.base.values import Outcome
 
@@ -71,9 +70,12 @@ class Scope:
         )
 
 
-def scope_of(index: str, *, prefix: str, parts: Sequence[str] = ()) -> Scope:
-    files = FrozenOrderedSet(file.path for file in listing(index))
-    return Scope(prefix=prefix, files=files, parts=FrozenList(parts))
+def scope_of(
+    files: Sequence[str], *, prefix: str, parts: Sequence[str] = ()
+) -> Scope:
+    return Scope(
+        prefix=prefix, files=FrozenOrderedSet(files), parts=FrozenList(parts)
+    )
 
 
 def is_markdown(path: str) -> bool:

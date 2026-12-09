@@ -2,7 +2,6 @@ from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -13,7 +12,7 @@ from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
-from checks.base.git_index import File, parse_record
+from checks.base.git_index import File
 from checks.plan import units
 from checks.plan.declaration import Rule, Unit
 from checks.plan.suites import Suite
@@ -57,18 +56,6 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
     direct, first, second = map(generated, ("", "first", "second"))
     assert changed_keys(direct, after=first) == ("lint .", "test .")
     assert changed_keys(first, after=second) == ("lint .", "test .")
-
-
-def test_a_record_s_path_may_hold_a_tab() -> None:
-    assert parse_record("100644 abc 0\ta\tb") == File(
-        path="a\tb", blob="100644 abc"
-    )
-
-
-@pytest.mark.parametrize("record", ["100644 abc 0", "100644 abc 0\t"])
-def test_a_record_requires_a_path(record: str) -> None:
-    with pytest.raises(ValueError, match=r"^Git index record has no path$"):
-        _ = parse_record(record)
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:

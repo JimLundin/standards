@@ -5,7 +5,6 @@ import pytest
 from markdown_it.token import Token
 lazy from standards_runtime.collections import FrozenList
 
-from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
 lazy from checks.base.values import Outcome
@@ -21,25 +20,24 @@ GLOSSARY: Final = (
     "**Factory reset**:\n"
     "Restores the defaults.\n"
 )
-INDEX: Final = (
-    "100644 a 0\tGLOSSARY.md\0"
-    "100644 b 0\tdocs/guide.md\0"
-    "100644 c 0\tdocs/figure.svg\0"
-    "100644 d 0\tother/README.md\0"
-    "100644 e 0\tother/GLOSSARY.md\0"
+FILES: Final = (
+    "GLOSSARY.md",
+    "docs/guide.md",
+    "docs/figure.svg",
+    "other/README.md",
+    "other/GLOSSARY.md",
 )
 COMMAND: Final = "docs/"
 
 
-def checked(prefix: str, texts: Mapping[str, str]) -> Outcome:
-    return run(
-        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
-    )
+def checked(
+    prefix: str, texts: Mapping[str, str], *, files: Sequence[str] = FILES
+) -> Outcome:
+    return run(scope_of(files, prefix=prefix), texts=texts)
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
     return {
-        "index": INDEX,
         "GLOSSARY.md": GLOSSARY,
         "docs/guide.md": markdown,
         "docs/figure.svg": svg,
@@ -48,8 +46,8 @@ def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
 
 
 def test_project_glossary_and_scoped_docs_are_inputs() -> None:
-    assert documents(scope_of("", prefix=COMMAND)) == ()
-    assert documents(scope_of(INDEX, prefix=COMMAND)) == (
+    assert documents(scope_of((), prefix=COMMAND)) == ()
+    assert documents(scope_of(FILES, prefix=COMMAND)) == (
         "GLOSSARY.md",
         "docs/guide.md",
         "docs/figure.svg",
@@ -123,7 +121,6 @@ def test_svg_locations_follow_multiline_tags() -> None:
 
 def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
     repository = {
-        "index": INDEX + "100644 f 0\tREADME.md\0",
         "GLOSSARY.md": GLOSSARY,
         "README.md": "# Factory",
         "docs/guide.md": "# Factory",
@@ -131,13 +128,13 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
         "other/README.md": "# Factory",
         "other/GLOSSARY.md": "# Other",
     }
-    index = required(repository, key="index")
-    part = scope_of(index, prefix=COMMAND, parts=("", COMMAND))
+    files = (*FILES, "README.md")
+    part = scope_of(files, prefix=COMMAND, parts=("", COMMAND))
     assert run(part, texts=repository).lines == (
         'guide.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
-    root = scope_of(index, prefix="", parts=("", COMMAND))
+    root = scope_of(files, prefix="", parts=("", COMMAND))
     assert run(root, texts=repository).lines == (
         'README.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
@@ -165,12 +162,8 @@ TERMS: Final = (
 def flagged(
     markdown: str, glossary: str = TERMS, name: str = "doc.md"
 ) -> FrozenList[str]:
-    texts = {
-        "index": f"100644 a 0\tGLOSSARY.md\x00100644 b 0\t{name}\x00",
-        "GLOSSARY.md": glossary,
-        name: markdown,
-    }
-    return checked("", texts).lines
+    texts = {"GLOSSARY.md": glossary, name: markdown}
+    return checked("", texts, files=("GLOSSARY.md", name)).lines
 
 
 @pytest.mark.parametrize(
@@ -256,10 +249,10 @@ def test_an_avoid_line_outside_the_glossary_is_checked() -> None:
 
 
 def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
-    index = "100644 b 0\tdocs/guide.md\x00"
-    texts = {"index": index, "docs/guide.md": "x"}
-    assert documents(scope_of(index, prefix="")) == ()
-    assert checked("", texts).lines == ("All checks passed",)
+    files = ("docs/guide.md",)
+    texts = {"docs/guide.md": "x"}
+    assert documents(scope_of(files, prefix="")) == ()
+    assert checked("", texts, files=files).lines == ("All checks passed",)
     assert flagged("A factory.", "## Core\n") == ("All checks passed",)
 
 
