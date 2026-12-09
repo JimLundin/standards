@@ -8,6 +8,15 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import (
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.gates import AT_PINS, faked, printed, shell
+from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.runner import FakeGate, packaged
+
 from checks.base.values import Verdict, required
 from checks.cli import every, loaded
 from checks.plan.declaration import (
@@ -21,6 +30,7 @@ from checks.plan.declaration import (
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes
 from checks.runtime.git import IDENTITY, git, resolved
 from checks.runtime.pins import (
     RUNTIME,
@@ -32,14 +42,6 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import (
-    assert_lines_name_the_fix,
-    assert_names_the_fix,
-)
-from standards_testkit.gates import AT_PINS, faked, printed, shell
-from standards_testkit.helpers import STANDARDS, decode_json
-from standards_testkit.runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
@@ -166,12 +168,17 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     assert_lines_name_the_fix(decode_json(closing, RunResult).errors)
 
 
-def counted(seen: list[str], invocation: Invocation) -> Finished:
-    program, *arguments = invocation.argv
-    if program != "git":
-        return placed(invocation)
-    seen.append(arguments[len(IDENTITY)])
-    return SUBPROCESSES.run(invocation)
+def counting() -> tuple[Tools, list[FrozenList[str]]]:
+    seen: list[FrozenList[str]] = []
+
+    def counted(invocation: Invocation) -> Finished:
+        program, *_ = invocation.argv
+        if program != "git":
+            return placed(invocation)
+        seen.append(invocation.argv)
+        return SUBPROCESSES.run(invocation)
+
+    return faked(counted), seen
 
 
 def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
@@ -190,10 +197,16 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
         part.format("a") + part.format("b"), encoding="utf-8"
     )
     known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
-    seen: list[str] = []
-    tools = faked(partial(counted, seen))
+    tools, seen = counting()
     assert every(shell(project, tools, known, **GIT), "run", ()) == 0
-    assert seen == ["fetch", "ls-remote", "push"]
+    assert seen == [
+        ("git", *IDENTITY, *called)
+        for called in (
+            ("fetch", "origin", notes.REFSPEC),
+            ("ls-remote", "--exit-code", "origin", notes.REF),
+            ("push", "origin", notes.REF),
+        )
+    ]
     assert not capsys.readouterr().err
     listed = git(GIT, origin, "notes", "--ref=checks", "list")
     assert len(listed.stdout.splitlines()) == 2
