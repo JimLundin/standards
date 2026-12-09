@@ -1,0 +1,62 @@
+id: guard-pattern
+language: rust
+severity: error
+message: "this guard tests a bound name against a fixed value, which the arm's pattern can match itself"
+note: "write the value in the pattern, `Some(0)` for `Some(seq) if seq == 0`, `Some(..LIMIT)` for `Some(n) if n < LIMIT`, `Some(Kind::Write)` for `Some(kind) if matches!(kind, Kind::Write)`"
+utils:
+  bound-name:
+    all:
+      - kind: identifier
+        pattern: $NAME
+      - inside:
+          kind: match_pattern
+          stopBy: end
+          has:
+            nthChild: 1
+            not: { inside: { kind: match_pattern, field: condition } }
+            any:
+              - { kind: identifier, pattern: $NAME }
+              - has:
+                  stopBy: end
+                  any:
+                    - { kind: identifier, pattern: $NAME }
+                    - { kind: shorthand_field_identifier, pattern: $NAME }
+  fixed-value:
+    any:
+      - kind: integer_literal
+      - kind: char_literal
+      - kind: boolean_literal
+      - kind: unary_expression
+        regex: ^-
+        has: { kind: integer_literal }
+      - kind: identifier
+        regex: ^[A-Z]
+      - kind: scoped_identifier
+        has: { field: name, regex: '^[A-Z]' }
+      - kind: reference_expression
+        has: { field: value, matches: fixed-value }
+      - kind: call_expression
+        regex: '^([A-Za-z_]\w*::)*[A-Z]\w*\((\s*(-?[0-9]\w*|''[^'']*''|[A-Z][\w:]*)\s*,?)*\)$'
+  fixed-test:
+    any:
+      - kind: binary_expression
+        has: { field: operator, regex: '^(==|!=|<|<=|>|>=)$' }
+        any:
+          - all:
+              - has: { field: left, matches: bound-name }
+              - has: { field: right, matches: fixed-value }
+          - all:
+              - has: { field: left, matches: fixed-value }
+              - has: { field: right, matches: bound-name }
+      - kind: macro_invocation
+        regex: '^matches!\(\s*\*?[a-z_]\w*(\s*\.\s*\w+)*\s*,'
+        has:
+          kind: token_tree
+          has: { nthChild: 1, matches: bound-name }
+rule:
+  kind: match_pattern
+  has:
+    field: condition
+    any:
+      - matches: fixed-test
+      - has: { stopBy: end, matches: fixed-test }

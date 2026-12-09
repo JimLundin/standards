@@ -1,0 +1,12 @@
+id: field-position
+valid:
+  - "fn fresh(seen: Seq, head: Seq) -> Freshness { match seen.cmp(&head) { Ordering::Less => Freshness::Behind, Ordering::Equal | Ordering::Greater => Freshness::Current } }"
+  - "impl HostSeq { fn next(self) -> HostSeq { HostSeq(self.0 + 1) } }"
+  - "impl Display for HostSeq { fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { write!(f, \"{}\", self.0) } }"
+  - "fn name(host: &Host) -> &str { host.name.as_str() }"
+invalid:
+  - "impl Mark { fn after(self, other: Mark) -> Ordering { self.0.cmp(&other.0) } }"
+  - "fn order(a: Mark, b: &Mark, c: Count) -> Ordering { a.0.cmp(&b.0).then(c.0.cmp(&a.0)) }"
+  - "fn first(pair: (u8, u8)) -> u8 { pair.0 }"
+  - "impl Hosts { fn first(&self) -> Host { self.pair.1 } }"
+  - "fn count(seq: HostSeq) -> u64 { seq.0 }"
