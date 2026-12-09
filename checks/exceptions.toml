@@ -1,4 +1,0 @@
-[[exception]]
-path = "src/checks/runtime/process.py"
-rule = "mutation"
-reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
