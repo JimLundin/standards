@@ -1,0 +1,117 @@
+id: bind-in-the-test
+valid:
+  - |
+    def written(rows):
+        if found := parse(rows):
+            print(found)
+  - |
+    def written(rows):
+        if (found := parse(rows)) == 0:
+            print(found)
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found is None:
+            print("none")
+        return found
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found is None:
+            raise ValueError
+        return len(rows)
+  - |
+    def written(rows, flag):
+        found = parse(rows)
+        if flag and found is not None:
+            print(found)
+  - |
+    def written(rows, flag):
+        found = parse(rows)
+        if (found.total if flag else 0) > 10:
+            print(found)
+  - |
+    def written(rows):
+        found = parse(rows)
+        if [row for row in rows if row == found]:
+            print(found)
+  - |
+    def written(rows, other):
+        found = other
+        if found is not None:
+            print(found)
+  - |
+    def written(rows):
+        found = 0
+        if found:
+            print(found)
+  - |
+    def written(rows):
+        found: str | None = parse(rows)
+        if found is not None:
+            print(found)
+  - |
+    def written(rows, path):
+        if path:
+            print(path)
+        else:
+            found = parse(rows)
+            if found is not None:
+                print(found)
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found is not None:
+            print(found)
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found is None:
+            print("none")
+        else:
+            print(found)
+  - |
+    def written(rows, path):
+        found = parse(rows)
+        if found is None:
+            print(path)
+        elif found:
+            print(found)
+  - |
+    def written(rows, path):
+        found = parse(rows, path, strict=True, empty=False, encoding="utf-8")
+        if found is not None and found.startswith("x"):
+            print(found)
+invalid:
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found:
+            print(found)
+  - |
+    def written(rows):
+        found = parse(rows)
+        if found:
+            print("found")
+        else:
+            print(found)
+  - |
+    def written(rows, path):
+        found = parse(rows)
+        if found:
+            print(path)
+        elif found.total:
+            print(found)
+  - |
+    def written(rows):
+        if (found := parse(rows)) is not None:
+            print(found)
+  - |
+    def written(rows):
+        if (found := parse(rows)) is None:
+            return None
+        return found
+  - |
+    def written(rows, path):
+        if path and (found := parse(rows)) is not None:
+            print(found)

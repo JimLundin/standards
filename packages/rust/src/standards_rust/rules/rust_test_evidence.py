@@ -267,9 +267,7 @@ def failing_packages(scores: Mapping[str, Tally]) -> FrozenOrderedSet[str]:
     )
 
 
-def mutation_run(
-    ran: MutantsRun, unchecked: Sequence[str], exceptions: Exceptions
-) -> Outcome:
+def mutation_run(ran: MutantsRun, exceptions: Exceptions) -> Outcome:
     discovered = valid(ran.mutants)
     report = (
         valid(ran.outcomes) if ran.outcomes is not None else MutationReport(())
@@ -304,7 +302,6 @@ def mutation_run(
         item for item, summary in counted if summary == "MissedMutant"
     )
     uncertain = (
-        *unchecked,
         *(posix(item.file) for item in omitted),
         *(
             posix(item.file)

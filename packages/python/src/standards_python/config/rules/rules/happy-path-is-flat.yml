@@ -1,0 +1,43 @@
+id: happy-path-is-flat
+language: python
+severity: error
+message: "The last `if` of a function or loop body wraps the work the body is for"
+note: "Invert the test into a guard that leaves with `return` or `continue`, and write the work after it at the body's indent"
+metadata:
+  category: banned
+utils:
+  exit:
+    any:
+    - kind: return_statement
+    - kind: raise_statement
+    - kind: continue_statement
+    - kind: break_statement
+rule:
+  kind: if_statement
+  nthChild:
+    position: 1
+    reverse: true
+  inside:
+    kind: block
+    inside:
+      field: body
+      any:
+      - kind: function_definition
+      - kind: for_statement
+      - kind: while_statement
+  not:
+    has:
+      field: alternative
+      regex: "."
+  has:
+    field: consequence
+    kind: block
+    all:
+    - has:
+        nthChild: 2
+    - has:
+        nthChild:
+          position: 1
+          reverse: true
+        not:
+          matches: exit

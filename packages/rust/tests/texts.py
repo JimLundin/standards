@@ -1,7 +1,6 @@
 from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import valid
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
@@ -9,7 +8,6 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
-lazy from checks.rules.repository import shell
 lazy from checks.rules.repository.policy import Policy
 
 from standards_rust.gates import rust as rust_gate
@@ -21,7 +19,6 @@ from standards_rust.rules import (
     rust_layers,
     rust_test_evidence,
 )
-from standards_rust.rules import shell as cargo_shell
 from standards_rust.rules import tool_output as rust_output
 from standards_rust.rules.cargo import (
     Artifact,
@@ -63,31 +60,6 @@ def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = rust_gate.STANDARD_POLICY
     held = staged(partial(standard_wanted, asked, standard, texts))
     return standard_run(asked, standard, texts, held)
-
-
-def decisions_known(text: str | None) -> Records:
-    return known(cargo_shell.wanted(text))
-
-
-def measured_of(metadata_text: str, measures: str) -> cargo_shell.Measured:
-    return cargo_shell.Measured(
-        metadata(metadata_text), measures, decisions_known(measures)
-    )
-
-
-def shell_measured(
-    line: str, roots: Mapping[str, bool], root: str
-) -> shell.Function | shell.Failure:
-    return cargo_shell.measured(
-        valid(decode_json(line, cargo_shell.DecisionRecord)), roots, root
-    )
-
-
-def shell_records(
-    lines: Sequence[str], found: CargoMetadata
-) -> FrozenList[shell.Function | shell.Failure]:
-    text = "\n".join(lines)
-    return cargo_shell.records(text, found, decisions_known(text))
 
 
 def clippy_config(text: str) -> ClippyConfig:

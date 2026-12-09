@@ -109,13 +109,16 @@ def regex_annotation(node: ast.expr | None, bindings: Bindings) -> str:
 
 
 def bound_targets(node: ast.expr, value: str) -> Iterator[tuple[str, str]]:
-    if isinstance(node, ast.Name):
-        yield node.id, value
-    elif isinstance(node, ast.Tuple | ast.List):
-        for element in node.elts:
-            yield from bound_targets(element, "")
-    elif isinstance(node, ast.Starred):
-        yield from bound_targets(node.value, "")
+    match node:
+        case ast.Name():
+            yield node.id, value
+        case ast.Tuple() | ast.List():
+            for element in node.elts:
+                yield from bound_targets(element, "")
+        case ast.Starred():
+            yield from bound_targets(node.value, "")
+        case _:
+            pass
 
 
 def imported_module(alias: ast.alias) -> tuple[str, str]:
@@ -134,17 +137,20 @@ def assigned_value(node: ast.expr, bindings: Bindings) -> str:
 
 
 def declarations(node: ast.AST) -> Iterator[tuple[str, str]]:
-    if isinstance(node, ast.Import):
-        yield from (imported_module(alias) for alias in node.names)
-    elif isinstance(node, ast.ImportFrom):
-        yield from (
-            (alias.asname or alias.name, f"{node.module}.{alias.name}")
-            for alias in node.names
-        )
-    elif isinstance(node, ast.ClassDef):
-        yield node.name, "class"
-    elif isinstance(node, ast.TypeAlias):
-        yield from bound_targets(node.name, "class")
+    match node:
+        case ast.Import():
+            yield from (imported_module(alias) for alias in node.names)
+        case ast.ImportFrom():
+            yield from (
+                (alias.asname or alias.name, f"{node.module}.{alias.name}")
+                for alias in node.names
+            )
+        case ast.ClassDef():
+            yield node.name, "class"
+        case ast.TypeAlias():
+            yield from bound_targets(node.name, "class")
+        case _:
+            pass
 
 
 def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
@@ -241,14 +247,17 @@ def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
 
 
 def type_contexts(node: ast.AST, bindings: Bindings) -> Iterator[ast.expr]:
-    if isinstance(node, ast.ClassDef):
-        yield from node.bases
-    elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Subscript):
-        yield node.value
-    elif isinstance(node, ast.AnnAssign):
-        yield from alias_values(node, bindings)
-    elif isinstance(node, ast.Call):
-        yield from call_type_contexts(node, bindings)
+    match node:
+        case ast.ClassDef():
+            yield from node.bases
+        case ast.Assign(value=ast.Subscript() as value):
+            yield value
+        case ast.AnnAssign():
+            yield from alias_values(node, bindings)
+        case ast.Call():
+            yield from call_type_contexts(node, bindings)
+        case _:
+            pass
 
 
 def alias_values(node: ast.AnnAssign, bindings: Bindings) -> Iterator[ast.expr]:
@@ -285,8 +294,7 @@ def runtime_nodes(
 ) -> Iterator[ast.Subscript]:
     if isinstance(node, ast.Module | LEXICAL_SCOPES):
         bindings = scoped_bindings(node, bindings)
-    contexts = FrozenList(type_contexts(node, bindings))
-    if contexts:
+    if contexts := FrozenList(type_contexts(node, bindings)):
         annotations |= FrozenOrderedSet(
             id(part)
             for context in contexts

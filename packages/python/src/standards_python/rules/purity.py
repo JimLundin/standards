@@ -7,7 +7,11 @@ from checks.base.values import within
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.schema import Malformed
 
-from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.pyproject import (
+    ImportContract,
+    Pyproject,
+    load_pyproject,
+)
 from standards_python.rules.python_source import (
     Finding,
     completed,
@@ -37,6 +41,7 @@ PURE_MODULES = FrozenOrderedSet((
     "dataclasses",
     "datetime",
     "decimal",
+    "defusedxml",
     "difflib",
     "enum",
     "fnmatch",
@@ -125,14 +130,37 @@ ONLY_DATA = (
 )
 
 
-def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+def layer_contracts(
+    pyproject: Pyproject | Malformed | None,
+) -> FrozenList[ImportContract]:
     contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
+        contract for contract in contracts if contract.type == "layers"
+    )
+
+
+def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+    return FrozenList(
         f"{container}.{found.group()}"
-        for contract in contracts
-        if contract.type == "layers"
+        for contract in layer_contracts(pyproject)
         for container in contract.containers
         for found in LAYER.finditer(next(reversed(contract.layers), ""))
+    )
+
+
+def shell_paths(
+    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+) -> FrozenList[str]:
+    cores = core_modules(pyproject)
+    containers = FrozenList(
+        container
+        for contract in layer_contracts(pyproject)
+        for container in contract.containers
+    )
+    return FrozenList(
+        path
+        for path in paths
+        if within(source(path).module, containers) and in_shell(path, cores)
     )
 
 
@@ -230,13 +258,16 @@ def names(annotation: ast.expr | None) -> Iterator[str]:
 
 
 def node_names(node: ast.AST) -> Iterator[str]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        for parsed in unquoted(node.value):
-            yield from names(parsed)
-    elif isinstance(node, ast.Name):
-        yield node.id
-    elif isinstance(node, ast.Attribute):
-        yield node.attr
+    match node:
+        case ast.Constant(value=str() as text):
+            for parsed in unquoted(text):
+                yield from names(parsed)
+        case ast.Name():
+            yield node.id
+        case ast.Attribute():
+            yield node.attr
+        case _:
+            pass
 
 
 def is_public(name: str) -> bool:

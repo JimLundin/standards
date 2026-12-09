@@ -112,22 +112,21 @@ def callables(unit: Unit) -> Iterator[object]:
         for found in (unit.version, unit.inputs, unit.reached)
         if found is not None
     )
-    if unit.sources is not None:
-        yield unit.sources.available
-        yield unit.sources.proven
-        yield unit.sources.inputs
+    if unit.sources is None:
+        return
+    yield unit.sources.available
+    yield unit.sources.proven
+    yield unit.sources.inputs
 
 
-def keying(
-    facts: Facts, tools: Mapping[str, str], names: Sequence[str] = ()
-) -> units.Context:
+def keying(facts: Facts, tools: Mapping[str, str], code: str) -> units.Context:
     return units.Context(
         facts.language,
         facts.standards,
         facts.toolchain,
         tools,
         facts.generated,
-        units.code_inputs(facts.code, names),
+        code,
     )
 
 
@@ -135,7 +134,11 @@ def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
         FrozenOrderedDict({unit.check: tool} if tool else {}),
-        FrozenList(code_modules(facts, unit)),
+        units.code_inputs(
+            facts.code,
+            FrozenList(code_modules(facts, unit)),
+            facts.code.runner if unit.scope == "modules" else facts.code.always,
+        ),
     )
 
 
@@ -223,7 +226,7 @@ def keys_of(
             return package_keys(facts, unit, tool)
         case "modules":
             return module_keys(facts, context, unit, tool, found)
-        case "project":
+        case _:
             return project_keys(facts, context, unit, found, tool)
 
 
@@ -234,7 +237,11 @@ def suite_keys(
         (
             (SUITE, suite.name),
             units.key(
-                keying(facts, FrozenOrderedDict()),
+                keying(
+                    facts,
+                    FrozenOrderedDict(),
+                    units.code_inputs(facts.code, (), facts.code.always),
+                ),
                 f"{SUITE} {line(suite)}",
                 suite.name,
                 units.digest((
@@ -273,8 +280,9 @@ def keys(
         for unit in declared
         if not isinstance(unit.run, Verdict)
     )
-    errors = FrozenList(unkeyed(unit) for unit, keyed in taken if keyed is None)
-    if errors:
+    if errors := FrozenList(
+        unkeyed(unit) for unit, keyed in taken if keyed is None
+    ):
         return Keys(errors=errors)
     return Keys(
         FrozenOrderedDict((

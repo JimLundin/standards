@@ -20,7 +20,6 @@ from checks.base.values import matches, within
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES = "names"
-SHELL = "shell"
 FLAKY = "flaky"
 MUTATION = "mutation"
 COMMENT = "comment"
@@ -38,7 +37,6 @@ RULES = "rules"
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
 NAMED = FrozenOrderedSet((
-    SHELL,
     FLAKY,
     MUTATION,
     COMMENT,
@@ -206,10 +204,9 @@ def parse_entry(
 ) -> ExceptionEntry | Issue:
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
-    unknown = sorted(
+    if unknown := sorted(
         key for key in fields if key not in FIELDS and key != NAMES
-    )
-    if unknown:
+    ):
         keys = ", ".join(unknown)
         return Issue(
             EXCEPTIONS,
@@ -274,7 +271,23 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         for key in data
         if key != "exception"
     )
-    return Exceptions(entries, problems + unknown)
+    return Exceptions(entries, problems + unknown + repeated(entries))
+
+
+def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
+    rules = FrozenList(entry.rule for entry in entries)
+    return FrozenList(
+        Issue(
+            EXCEPTIONS,
+            (
+                f"rule `{rule}` has {rules.count(rule)} exceptions, so the rule"
+                " is shaped wrong; fix: reshape the rule or the code until it"
+                " needs at most one"
+            ),
+        )
+        for rule in dict.fromkeys(rules)
+        if rules.count(rule) > 1
+    )
 
 
 def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:

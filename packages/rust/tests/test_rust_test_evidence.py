@@ -63,13 +63,13 @@ def test_a_run_without_a_report_found_nothing() -> None:
     assert nextest_run(junit(case("passes"))) == NextestRun()
 
 
-def mutated(texts: Mapping[str, str], *unchecked: str) -> Outcome:
+def mutated(texts: Mapping[str, str]) -> Outcome:
     ran = mutants_run(
         required(texts, "mutants.json"),
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )
-    return mutation_run(ran, unchecked, excepted(texts))
+    return mutation_run(ran, excepted(texts))
 
 
 def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
@@ -197,17 +197,20 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
 
 
 def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
-    names = ("missed", "a", "b", "c", "d", "unviable")
-    summaries = ("MissedMutant", *("CaughtMutant",) * 4, "Unviable")
+    summaries = {
+        "missed": "MissedMutant",
+        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+        "unviable": "Unviable",
+    }
     texts = {
         "mutants.json": json.dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
-            for name in names
+            for name in summaries
         ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
-                for name, summary in zip(names, summaries, strict=True)
+                for name, summary in summaries.items()
             ]
         }),
     }
@@ -222,19 +225,20 @@ def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
 
 
 def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
-    names = ("missed", "a", "b", "c", "d")
+    summaries = {
+        "missed": "MissedMutant",
+        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+    }
     texts = {
         "exceptions.toml": entry("src/core.rs", "mutation"),
         "mutants.json": json.dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
-            for name in names
+            for name in summaries
         ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
-                for name, summary in zip(
-                    names, ("MissedMutant", *("CaughtMutant",) * 4), strict=True
-                )
+                for name, summary in summaries.items()
             ]
         }),
     }
@@ -245,9 +249,11 @@ def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
 
 
 def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
-    entries = entry("src/lib.rs", "mutation") + entry("src/main.rs", "mutation")
-    texts = {"exceptions.toml": entries, "mutants.json": "[]"}
-    outcome = mutated(texts, "src/main.rs")
+    texts = {
+        "exceptions.toml": entry("src/lib.rs", "mutation"),
+        "mutants.json": "[]",
+    }
+    outcome = mutated(texts)
     first, summary = outcome.lines
     assert "exceptions.toml (src/lib.rs, mutation)" in first
     assert summary == "Found 1 issues"
@@ -256,7 +262,7 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
             {"file": "src/lib.rs", "name": "mutant", "package": "app"}
         ])
     }
-    outcome = mutated(texts, "src/main.rs")
+    outcome = mutated(texts)
     assert outcome.status == 1
     assert all("exceptions.toml" not in line for line in outcome.lines)
 

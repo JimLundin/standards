@@ -298,9 +298,3 @@ def tracks_modes(root: str) -> bool:
         return pygit2.Repository(root).config.get_bool("core.filemode")
     except KeyError:
         return True
-
-
-def blob_name(path: str) -> str | None:
-    if not Path(path).is_file():
-        return None
-    return str(pygit2.hashfile(path))

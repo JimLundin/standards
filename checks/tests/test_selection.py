@@ -26,6 +26,7 @@ from checks.plan.selection import (
     unchanged,
 )
 from checks.plan.suites import Suite, Suites
+lazy from checks.plan.selection import Stage
 
 MEMBERS = FrozenList(("proto", "client", "app"))
 COMMIT = Selection()
@@ -184,8 +185,7 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
     arguments = replace(VERIFY, checks=FrozenList(("nope",)))
     assert planned(arguments, (), passes({})).errors == (
         (
-            "the part names the check nope, which rust has none of; fix: name"
-            " one of "
+            "the part names the check nope, which rust has none of; fix: name one of "
         ),
     )
 
@@ -499,6 +499,26 @@ def test_the_chosen_units_are_the_named_checks() -> None:
     named = Selection(checks=FrozenList(("format", "types")))
     assert chosen_units(named, units) == (types, format_)
     assert chosen_units(COMMIT, ()) == ()
+
+
+def stage_running(stage: Stage) -> FrozenList[str]:
+    units = (unit("rules"), unit("test"), unit("lint"), unit("mutation"))
+    found = planned(
+        Selection(stage=stage), units, passes({}), project(suite("cases"))
+    )
+    return FrozenList(name for name, _ in running(found))
+
+
+def test_the_fast_stage_runs_what_the_slow_stage_leaves() -> None:
+    assert stage_running("fast") == ("rules", "lint")
+    assert stage_running("slow") == ("test", "mutation", "cases")
+    assert stage_running("all") == (
+        "rules",
+        "test",
+        "lint",
+        "mutation",
+        "cases",
+    )
 
 
 def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:

@@ -5,13 +5,8 @@ from checks.base.schema import Malformed, Schema, TomlValue, valid
 from ordered.types import FrozenOrderedDict
 from pydantic import BaseModel, Field
 
-
-class BannedApiEntry(TypedDict):
-    msg: str
-
-
 TidyImports = TypedDict(
-    "TidyImports", {"banned-api": Mapping[str, BannedApiEntry]}, total=False
+    "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
 )
 RuffLint = TypedDict(
     "RuffLint",

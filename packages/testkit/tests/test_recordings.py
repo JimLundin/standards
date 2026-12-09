@@ -5,6 +5,7 @@ lazy from pathlib import Path
 import pytest
 from checks import cli
 from checks.plan.parts import Part
+from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -87,9 +88,9 @@ def test_the_gate_runs_in_process_and_gives_its_logs(
 ) -> None:
     seen: list[Part] = []
 
-    def checked(part: Part, mode: str, *_given: object) -> int:
+    def checked(part: Part, selection: Selection, *_given: object) -> int:
         seen.append(part)
-        assert mode == "run"
+        assert selection == Selection()
         os.chdir(tmp_path)
         _ = sys.stdout.write(f"{RUN}\n")
         return 0

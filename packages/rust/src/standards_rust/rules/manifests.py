@@ -165,8 +165,7 @@ def declared(name: str, member: Member, kind: str) -> Iterator[Target]:
 
 def build_script(member: Member) -> Iterator[Target]:
     build = package_of(member.manifest).get("build", BUILD in member.files)
-    script = BUILD if build is True else build
-    if script:
+    if script := BUILD if build is True else build:
         yield "build-script-build", script, FrozenList(("custom-build",))
 
 

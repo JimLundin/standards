@@ -51,6 +51,7 @@ class Code:
         default_factory=FrozenOrderedDict[str, FrozenList[str]]
     )
     always: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet[str])
+    runner: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet[str])
 
 
 def digest(fields: Sequence[str]) -> str:
@@ -121,10 +122,10 @@ def code(
         for module in project
         if module.path in tests
     )
-    starts = FrozenOrderedSet((
-        *(module.path for module in project),
-        *(path for name in always if (path := names.get(name)) is not None),
-    ))
+    runner = FrozenOrderedSet(
+        path for name in always if (path := names.get(name)) is not None
+    )
+    starts = FrozenOrderedSet((*(module.path for module in project), *runner))
     return Code(
         FrozenOrderedDict(
             (module.path, blob) for module, blob in standards.items()
@@ -134,16 +135,19 @@ def code(
         FrozenOrderedSet(module.path for module in standards)
         if unbounded
         else reach(starts, imports),
+        reach(runner, imports),
     )
 
 
-def code_inputs(code: Code, names: Sequence[str]) -> str:
+def code_inputs(
+    code: Code, names: Sequence[str], always: FrozenOrderedSet[str]
+) -> str:
     if not code.modules:
         return ""
     roots = FrozenOrderedSet(
         path for name in names if (path := code.names.get(name)) is not None
     )
-    reached = reach(code.always | roots, code.imports)
+    reached = reach(always | roots, code.imports)
     return digest(
         FrozenList(
             f"{blob} {path}"
@@ -264,8 +268,11 @@ def module_inputs(
                     FrozenList(
                         file
                         for file in files
-                        if file.path not in modules
-                        and path in reached.get(file.path, ())
+                        if file.path in reached.get(path, ())
+                        or (
+                            file.path not in modules
+                            and path in reached.get(file.path, ())
+                        )
                     )
                 ),
             )),

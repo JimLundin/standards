@@ -36,10 +36,6 @@ lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
 LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
-MEASURE = (
-    "npm ci --prefix /s/packages/typescript/config/measure"
-    " && npm install -g /s/packages/typescript/config/measure"
-)
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
@@ -122,7 +118,8 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     assert ran(project, "run", 'path = "part"', checks) == 0
     captured = capsys.readouterr()
     assert not captured.err
-    first, second, last = captured.out.splitlines()
+    first, second, closing, last = captured.out.splitlines()
+    assert decode_json(last, RunResult).status == "passed"
     lint = decode_json(first, UnitResult)
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.seconds is not None
@@ -130,8 +127,26 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
         f"{project / 'part'} {read_pins(STANDARDS).python}\n"
     )
     assert decode_json(second, UnitResult).status == "skipped"
-    closing = decode_json(last, RunResult)
-    assert closing == RunResult("passed", [], str(Path(lint.log or "").parent))
+    assert decode_json(closing, RunResult) == RunResult(
+        "passed", [], str(Path(lint.log or "").parent)
+    )
+
+
+def test_a_failed_fast_check_stops_the_run_before_any_test(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    declare(
+        monkeypatch,
+        Unit("test", "project", Command(ABSENT)),
+        Unit("mutation", "modules", Command(ABSENT)),
+        Unit("rules", "project", Verdict("failed", "a finding", "fix it")),
+    )
+    assert ran(project, "run", 'path = "."') == 1
+    first, last = capsys.readouterr().out.splitlines()
+    assert decode_json(first, UnitResult).unit == "rules"
+    assert decode_json(last, RunResult).status == "failed"
 
 
 def test_run_fails_a_missing_tool_and_verify_names_the_check(

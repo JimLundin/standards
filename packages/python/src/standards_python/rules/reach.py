@@ -56,12 +56,14 @@ def reached(
     testing = FrozenOrderedSet(tests)
     shared = FrozenOrderedSet(path for path in tests if conftest(path))
     closures = FrozenOrderedDict(
-        (test, reach(FrozenOrderedSet((test,)) | shared, edges))
-        for test in tests
-        if not conftest(test)
+        (start, reach(FrozenOrderedSet((start,)) | shared, edges))
+        for start in tests
+        if not conftest(start)
+    ) | FrozenOrderedDict(
+        (start, reach(FrozenOrderedSet((start,)), edges)) for start in sources
     )
     return FrozenOrderedDict(
-        (test, FrozenList(path for path in sources if path in closure))
-        for test, closure in closures.items()
+        (start, FrozenList(path for path in sources if path in closure))
+        for start, closure in closures.items()
         if not unbounded(closure, testing, found)
     )
