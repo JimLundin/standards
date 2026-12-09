@@ -42,15 +42,3 @@ invalid:
         async for patch in patches:
             result.update(patch)
         return result
-  - |
-    def merged(patches):
-        acc = {}
-        for patch in patches:
-            acc |= patch
-        return acc
-  - |
-    def merged(patches):
-        acc = dict()
-        for patch in patches:
-            acc = acc | patch
-        return acc

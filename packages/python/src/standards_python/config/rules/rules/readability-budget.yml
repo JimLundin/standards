@@ -1,8 +1,8 @@
 id: readability-budget
 language: python
 severity: error
-message: "a comprehension with more than two `for`s or two conditions holds more than a reader can follow"
-note: "name the idea: move the conditions into a named predicate, or a loop into a named function"
+message: "this comprehension holds more than two `for`s or more than two conditions, past what one reading takes in"
+note: "name the idea: move the conditions into a predicate, `if is_selectable(cell, player=player)`, or a nested stream into a function of its own"
 metadata:
   category: banned
 utils:
@@ -26,7 +26,7 @@ rule:
         has: { matches: three-facts }
       - kind: if_clause
         nthChild: { position: 2, ofRule: { kind: if_clause } }
-        any:
-          - has: { kind: boolean_operator }
-          - follows: { kind: if_clause, has: { kind: boolean_operator } }
-          - precedes: { kind: if_clause, has: { kind: boolean_operator } }
+        follows: { stopBy: end, kind: if_clause, has: { kind: boolean_operator } }
+      - kind: if_clause
+        has: { kind: boolean_operator }
+        follows: { stopBy: end, kind: if_clause }

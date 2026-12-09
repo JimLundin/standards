@@ -1,0 +1,99 @@
+id: yield-the-stream
+language: python
+severity: error
+message: "this loop only fills a list bound above it, in a shape no comprehension says, so it is a generator"
+note: "`yield` each value from the loop and let the reader freeze what it needs: `tuple(events(payloads))`"
+metadata:
+  category: banned
+utils:
+  growth:
+    kind: call
+    any: [{ pattern: $B.append($$$) }, { pattern: $B.extend($$$) }]
+    inside: { kind: expression_statement }
+  grown:
+    kind: identifier
+    inside:
+      kind: attribute
+      field: object
+      inside: { field: function, matches: growth }
+  outside:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $N } }
+      - inside:
+          stopBy: end
+          kind: for_statement
+          follows:
+            stopBy: end
+            kind: expression_statement
+            has: { kind: assignment, has: { field: left, pattern: $N } }
+  fresh-binding:
+    kind: assignment
+    has:
+      field: left
+      any: [{ kind: identifier }, { kind: pattern_list }, { kind: tuple_pattern }]
+      not:
+        has:
+          stopBy: end
+          any:
+            - kind: attribute
+            - kind: subscript
+            - kind: identifier
+              pattern: $N
+              matches: outside
+  only-fills:
+    kind: expression_statement
+    any:
+      - has: { matches: growth }
+      - has: { matches: fresh-binding }
+  other-statement:
+    any:
+      - kind: expression_statement
+        not: { matches: only-fills }
+      - kind: return_statement
+      - kind: delete_statement
+      - kind: global_statement
+      - kind: nonlocal_statement
+      - kind: assert_statement
+      - kind: function_definition
+      - kind: class_definition
+  filtered:
+    kind: block
+    has:
+      nthChild: 1
+      any:
+        - kind: expression_statement
+          has: { matches: growth }
+        - kind: if_statement
+          not: { has: { field: alternative, pattern: $ALT } }
+          has:
+            field: consequence
+            has: { nthChild: 1, kind: expression_statement, has: { matches: growth } }
+            not: { has: { nthChild: 2, pattern: $THIRD } }
+    not: { has: { nthChild: 2, pattern: $SECOND } }
+rule:
+  kind: for_statement
+  not:
+    any:
+      - matches: comprehension-loop
+      - all:
+          - has: { field: left, kind: identifier }
+          - has: { field: body, matches: filtered }
+  all:
+    - has: { field: body, has: { stopBy: end, matches: growth } }
+    - follows:
+        stopBy: end
+        kind: expression_statement
+        has:
+          kind: assignment
+          all:
+            - has: { field: left, kind: identifier, pattern: $B }
+            - has: { field: right, kind: list }
+    - not: { has: { stopBy: end, kind: identifier, pattern: $B, not: { matches: grown } } }
+    - not: { has: { stopBy: end, matches: other-statement } }
+    - inside:
+        stopBy: end
+        kind: function_definition
+        not: { has: { stopBy: end, kind: yield } }

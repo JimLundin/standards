@@ -1,20 +1,27 @@
 id: flattening-unpacking
 language: python
 severity: error
-message: "a second `for` that only yields each item of the first flattens the rows by hand"
-note: "unpack each row in one `for`: `[*row for row in rows]`"
+message: "a second `for` that only takes each item back out of each row is one level of flattening"
+note: "unpack each row in one clause: `[*row for row in rows]`"
 metadata:
   category: banned
 rule:
+  pattern: $FLAT
+  any:
+    - kind: list_comprehension
+    - kind: set_comprehension
+    - kind: generator_expression
   all:
-    - pattern: $FLAT
-    - any:
-        - pattern: "[$X for $ROW in $ROWS for $X in $ROW]"
-        - pattern: "{$X for $ROW in $ROWS for $X in $ROW}"
-        - pattern: "($X for $ROW in $ROWS for $X in $ROW)"
-constraints:
-  X: { kind: identifier }
-  ROW: { kind: identifier }
+    - has: { nthChild: 2, kind: for_in_clause, has: { field: left, kind: identifier, pattern: $ROW } }
+    - has: { nthChild: 2, has: { field: right, pattern: $ROWS } }
+    - has:
+        nthChild: 3
+        kind: for_in_clause
+        all:
+          - has: { field: left, kind: identifier, pattern: $ITEM }
+          - has: { field: right, kind: identifier, pattern: $ROW }
+    - has: { field: body, kind: identifier, pattern: $ITEM }
+    - not: { has: { nthChild: 4, pattern: $MORE } }
 transform:
   OPEN: { substring: { source: $FLAT, endChar: 1 } }
   CLOSE: { substring: { source: $FLAT, startChar: -1 } }

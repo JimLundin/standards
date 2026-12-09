@@ -1,0 +1,105 @@
+id: fold-the-accumulator
+valid:
+  - |
+    def last_of(rows):
+        found = ""
+        for row in rows:
+            found = row.strip()
+        return found
+  - |
+    def named(rows, first):
+        label = first.name
+        for row in rows:
+            label = row.name
+            yield label
+  - |
+    def walked(rows, columns):
+        for cell in rows:
+            yield cell.value
+        for cell in columns:
+            yield cell.value
+  - |
+    def cleaned(rows):
+        for row in rows:
+            text = row.strip()
+            text = text.lower()
+            yield text
+  - |
+    def counted(rows):
+        total = 0
+        total += len(rows)
+        return total
+  - |
+    def stripped(rows):
+        row = None
+        for row in rows:
+            row = row.strip()
+        return row
+  - |
+    def tallied(rows):
+        cells = {}
+        for row in rows:
+            cells[row.key] = cells[row.key] + 1
+        return cells
+  - |
+    def total_of(rows):
+        return sum(rows)
+invalid:
+  - |
+    def total_of(rows):
+        total = 0
+        for row in rows:
+            total += row
+        return total
+  - |
+    def total_of(rows):
+        total = 0
+        for row in rows:
+            total = total + row
+        return total
+  - |
+    def grown(rows):
+        seen = ()
+        for row in rows:
+            seen = with_row(seen, row=row)
+        return seen
+  - |
+    def drained(rows):
+        left = len(rows)
+        while left:
+            left = left - 1
+        return left
+  - |
+    def narrowed(board, squares):
+        outcome = Narrowed(board=board)
+        for square in squares:
+            match outcome:
+                case Narrowed(board=narrower):
+                    outcome = eliminated(narrower, square=square)
+                case _:
+                    return outcome
+        return outcome
+  - |
+    def stem(name, parts):
+        base = name
+        for _ in parts:
+            base, _, _ = base.rpartition(".")
+        return base
+  - |
+    def split(rows):
+        head, tail = 0, ()
+        for row in rows:
+            head, tail = row, (*tail, head)
+        return tail
+  - |
+    def f(items):
+        count = 0
+        for _item in items:
+            count += 1
+        return count
+  - |
+    def f(items):
+        text = ""
+        for item in items:
+            text += f"{item},"
+        return text

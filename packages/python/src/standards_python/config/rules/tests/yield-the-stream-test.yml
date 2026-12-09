@@ -1,0 +1,75 @@
+id: yield-the-stream
+valid:
+  - |
+    def rendered(self, headers):
+        parts: list[bytes] = []
+        for name, value in headers:
+            key, self.last = name.encode(), value.encode()
+            parts.append(key)
+        return b"".join(parts)
+  - |
+    def rendered(headers, value):
+        parts: list[bytes] = []
+        for name in headers:
+            key, value = name.split("=")
+            parts.append(key.encode())
+        return b"".join(parts)
+  - |
+    def events(payloads):
+        for payload in payloads:
+            try:
+                yield parse_event(payload)
+            except UnknownEventError:
+                continue
+  - |
+    def amounts(rows):
+        found: list[int] = []
+        for line in rows:
+            value = try_parse(line)
+            if value is None:
+                continue
+            found.append(value)
+        return tuple(found)
+  - |
+    def amounts(rows):
+        found: list[int] = []
+        for row in rows:
+            found.append(row.value)
+        return tuple(found)
+  - |
+    def logged(rows):
+        found: list[int] = []
+        for row in rows:
+            try:
+                found.append(parse(row))
+            except ValueError:
+                log(row)
+        return tuple(found)
+  - |
+    def unique(rows):
+        found: list[int] = []
+        for row in rows:
+            try:
+                if row in found:
+                    continue
+            except TypeError:
+                continue
+            found.append(row)
+        return tuple(found)
+invalid:
+  - |
+    def events(payloads):
+        found: list[object] = []
+        for payload in payloads:
+            try:
+                found.append(parse_event(payload))
+            except UnknownEventError:
+                continue
+        return tuple(found)
+  - |
+    def rendered(headers):
+        parts: list[bytes] = []
+        for name, value in headers:
+            key, val = name.encode(), value.encode()
+            parts.extend([key, val])
+        return b"".join(parts)

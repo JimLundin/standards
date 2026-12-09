@@ -5,7 +5,7 @@ its resources folder of rules. Upstream is not tracked.
 
 Changes from the release: each rule is in a file of its own, named for its
 id, and the rule tests in tests/ are the standards' own. So are the messages
-of conditional-same-target-subscript-assign, manual-str-join,
+of conditional-same-target-subscript-assign,
 repetitive-list-append-elif, manual-dict-counter-if-else,
 manual-set-union-loop, verbose-missing-remove-loop and
 init-populate-iterate-dict, rewritten to advice the standard allows, and the
@@ -15,7 +15,8 @@ and no metadata.weight, since neither decides whether a rule gates.
 
 Dropped since they were copied: consecutive-append-calls,
 set-add-loop and dict-from-pairs-loop, which Ruff reads as FURB113, FURB142
-and PERF403; wrap-raise-fstring, which Ruff reads as EM102; and
+and PERF403; manual-sum-loop, manual-count-loop and manual-str-join,
+whose cases fold-the-accumulator reports; wrap-raise-fstring, which Ruff reads as EM102; and
 is-true-false-strict and isinstance-bool-exclusion, whose advice is wrong
 for strictly typed parsed data.
 

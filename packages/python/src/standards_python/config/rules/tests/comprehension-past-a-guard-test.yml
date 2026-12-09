@@ -1,0 +1,82 @@
+id: comprehension-past-a-guard
+valid:
+  - |
+    def amounts(rows):
+        found: list[int] = []
+        for row in rows:
+            found.append(row.value)
+        return tuple(found)
+  - |
+    def amounts(rows):
+        return (
+            value
+            for line in rows
+            if (value := try_parse(line)) is not None
+        )
+  - |
+    def labels(rows):
+        return ("paid" if is_paid(entry) else "due" for entry in rows)
+  - |
+    def events(payloads):
+        found: list[object] = []
+        for payload in payloads:
+            try:
+                found.append(parse_event(payload))
+            except UnknownEventError:
+                continue
+        return tuple(found)
+  - |
+    def unique(rows):
+        found: list[int] = []
+        for row in rows:
+            if row in found:
+                continue
+            found.append(row)
+        return tuple(found)
+  - |
+    def running(rows, total):
+        found: list[int] = []
+        for row in rows:
+            total = total + row
+            found.append(total)
+        return tuple(found)
+invalid:
+  - |
+    def amounts(rows):
+        found: list[int] = []
+        for line in rows:
+            value = try_parse(line)
+            if value is None:
+                continue
+            found.append(value)
+        return tuple(found)
+  - |
+    def labels(rows):
+        found: list[str] = []
+        for entry in rows:
+            if is_paid(entry):
+                found.append("paid")
+            else:
+                found.append("due")
+        return tuple(found)
+  - |
+    def multi_items(pairs):
+        found: list[tuple[str, str]] = []
+        for key, values in pairs:
+            found.extend([(key, value) for value in values])
+        return tuple(found)
+  - |
+    def indexed(rows):
+        found = {}
+        for row in rows:
+            key = row.name.lower()
+            found[key] = row
+        return found
+  - |
+    def amounts(rows):
+        found = []
+        for line in rows:
+            value = try_parse(line)
+            if value is not None:
+                found.append(value)
+        return found

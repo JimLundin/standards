@@ -1,0 +1,59 @@
+id: fold-the-accumulator
+language: python
+severity: error
+message: "this loop carries a value bound above it from one pass to the next, which is a fold"
+note: "name the fold: `sum`, `math.prod`, `min`, `max`, `any`, `all`, `str.join`, a union or unpacking, or `functools.reduce` over a generator"
+metadata:
+  category: banned
+utils:
+  carrying-loop:
+    any:
+      - kind: for_statement
+      - kind: while_statement
+    all:
+      - not: { has: { field: left, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
+      - follows:
+          stopBy: end
+          kind: expression_statement
+          has:
+            kind: assignment
+            has: { field: left, any: [{ pattern: $X }, { has: { kind: identifier, pattern: $X } }] }
+  in-a-carrying-loop:
+    inside:
+      stopBy:
+        any: [{ kind: function_definition }, { kind: lambda }, { kind: class_definition }]
+      matches: carrying-loop
+  target-name:
+    kind: identifier
+    pattern: $X
+    any:
+      - inside: { kind: assignment, field: left }
+      - inside:
+          any: [{ kind: pattern_list }, { kind: tuple_pattern }, { kind: list_pattern }]
+          inside: { kind: assignment, field: left }
+  reads-or-narrows:
+    any:
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, kind: identifier, pattern: $X } }] }
+      - inside:
+          stopBy: end
+          kind: match_statement
+          has: { field: subject, pattern: $X }
+rule:
+  kind: expression_statement
+  any:
+    - has:
+        kind: augmented_assignment
+        all:
+          - has: { field: left, kind: identifier, pattern: $X }
+          - matches: in-a-carrying-loop
+    - has:
+        kind: assignment
+        has:
+          stopBy: end
+          all:
+            - matches: target-name
+            - matches: reads-or-narrows
+            - matches: in-a-carrying-loop
