@@ -1,19 +1,4 @@
 [[exception]]
-path = "oxlint-inspection.config.mjs"
-rule = "lint/import/no-nodejs-modules"
-reason = "shell-effect: the helper only writes the evaluated Oxlint settings to the file the drift unit reads, and oxlint-settings.config.mjs computes them"
-
-[[exception]]
-path = "oxlint-run.config.mjs"
-rule = "lint/import/no-nodejs-modules"
-reason = "shell-effect: the Oxlint launcher only reads its arguments, registers Node's module hooks and runs Oxlint, and oxlint-resolution.config.mjs decides how each specifier resolves"
-
-[[exception]]
-path = "stryker-scope.config.mjs"
-rule = "lint/import/no-nodejs-modules"
-reason = "shell-effect: the Stryker reporter loads Stryker's plugin API through Node's module resolution and writes the mutated files' paths for the stale exception check"
-
-[[exception]]
 path = "knip-hints.mjs"
 rule = "lint/import/no-default-export"
 reason = "loading-convention: knip loads a custom reporter from its module's default export"

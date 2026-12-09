@@ -1561,7 +1561,9 @@ def test_mutation_audits_an_exception_against_every_mutant(
         " --logLevel info --fileLogLevel off"
     )
     scope = npx / "node_modules/.cache/standards/stryker-scope.config.mjs"
-    standard = STANDARDS / "packages/typescript/config/stryker-scope.config.mjs"
+    standard = (
+        STANDARDS / "packages/typescript/config/shell/stryker-scope.config.mjs"
+    )
     assert scope.read_bytes() == standard.read_bytes()
     report = (npx.parent / "logs/stryker-audit.json").as_posix()
     config = generated_config(npx, "stryker.audit.mjs")
