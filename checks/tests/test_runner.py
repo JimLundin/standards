@@ -599,9 +599,7 @@ def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
     assert f"\n{UNSTORED}: git push failed: " in again.stderr
 
 
-def test_a_failed_run_pushes_the_passes_recorded_before_it(
-    work: Path,
-) -> None:
+def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:
     first = gated(work, (unit("lint"),))
     assert first.status == 0
     _ = pygit2.init_repository(str(work / "origin.git"), bare=True)
