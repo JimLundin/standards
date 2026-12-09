@@ -224,7 +224,7 @@ def declared_check(
         fix=verdict.fix,
         log=None,
         seconds=None,
-        findings=tuple(verdict.findings),
+        findings=FrozenList(verdict.findings),
     )
     return Planned(
         unit,

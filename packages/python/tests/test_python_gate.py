@@ -198,7 +198,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         },
     )
     declared = units(context(root))
-    assert tuple(found.check for found in declared) == STATIC
+    assert FrozenList(found.check for found in declared) == STATIC
     sides = {found.check: found.side for found in declared if found.side}
     assert sides == {"unused": "sources", "unused-tests": "tests"}
     tools = {found.check: found.tools for found in declared if found.tools}
@@ -671,8 +671,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
     assert calls(root, "uv") == (
         "run --frozen -q python -c import os; os.fork",
         (
-            "run --frozen -q mutmut run --max-children 1"
-            " app.core.x_* app.core.x\u01c1*"
+            "run --frozen -q mutmut run --max-children 1 app.core.x_* app.core.x\u01c1*"
         ),
         f"run --frozen -q python -c {MUTMUT_DIFFS} src/app/core.py",
     )

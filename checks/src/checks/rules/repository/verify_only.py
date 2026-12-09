@@ -72,7 +72,7 @@ def ran(path: str, file: StepFile) -> FrozenList[str]:
 def placeholders(path: str, file: StepFile) -> FrozenList[str]:
     every = events(file)
     jobs = file.get("jobs", {})
-    checks = tuple(
+    checks = FrozenList(
         f"{job.get('name', name)} / "
         for name, job in jobs.items()
         if runs(job, VERIFY)

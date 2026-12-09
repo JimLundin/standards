@@ -173,7 +173,7 @@ UNKNOWN: Final = (
 def test_load_words_each_problem_in_full(
     text: str, problems: Sequence[str]
 ) -> None:
-    assert list(parts(text).problems) == problems
+    assert FrozenList(parts(text).problems) == FrozenList(problems)
 
 
 def test_load_declares_no_parts_from_malformed_toml() -> None:
@@ -187,6 +187,5 @@ def test_run_names_a_part_that_is_not_declared(
     status, out, err = invoke(tmp_path, capsysbinary, "run", "gone")
     assert (status, out) == (2, "")
     assert err == (
-        "checks run: gone is no part of checks.toml; fix: name one of"
-        " checks, .\n"
+        "checks run: gone is no part of checks.toml; fix: name one of checks, .\n"
     )

@@ -37,7 +37,7 @@ def bare(
     resolved: Mapping[str, str] | None = None,
 ) -> Snapshot:
     return Snapshot(
-        FrozenList(files or tuple(project)),
+        FrozenList(files or FrozenList(project)),
         FrozenOrderedDict(project),
         FrozenOrderedDict(standards),
         FrozenOrderedDict(resolved or {}),

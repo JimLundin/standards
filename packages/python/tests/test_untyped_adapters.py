@@ -93,7 +93,7 @@ typed = Adapter(dict[str, list[int]])
         Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
     )
     assert outcome.status == 1
-    assert tuple(
+    assert FrozenList(
         line_number
         for _, line_number, _ in (
             line.split(":", maxsplit=2) for line in outcome.lines[:-1]
@@ -130,7 +130,7 @@ reader = Reader(Settings)
     outcome = run(
         Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
     )
-    assert tuple(
+    assert FrozenList(
         location
         for location, _, _ in (
             line.partition(": [") for line in outcome.lines[:-1]

@@ -588,7 +588,7 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     assert not found.stderr
     origin = repository(str(work / "origin.git"))
     assert origin is not None
-    assert notes.lookup(origin) == tuple(recorded(work))
+    assert notes.lookup(origin) == FrozenList(recorded(work))
     gate = FakeGate(FrozenList((unit("lint"),)))
     there = replace(started(work, gate), project=str(cloned(work)))
     assert synced_run(there, host(work)) == 0
@@ -624,7 +624,7 @@ def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:
     assert not found.stderr
     origin = repository(str(work / "origin.git"))
     assert origin is not None
-    assert notes.lookup(origin) == tuple(recorded(work))
+    assert notes.lookup(origin) == FrozenList(recorded(work))
 
 
 def test_a_logged_command_writes_both_streams_to_its_log(
@@ -1000,7 +1000,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
     assert gated(work, units).status == 0
     assert given == [pool.cores(), 1]
     slots = work / "cache/standards/slots"
-    assert len(list(slots.iterdir())) == pool.cores()
+    assert len(FrozenList(slots.iterdir())) == pool.cores()
     with pool.granted(slots):
         assert gated(work, (Unit("format", "project", seen),)).status == 0
     assert given == [pool.cores(), 1, 1]

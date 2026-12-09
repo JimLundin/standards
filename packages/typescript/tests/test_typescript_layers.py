@@ -317,7 +317,7 @@ def test_only_a_ui_package_bans_browser_globals() -> None:
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": {
                 "no-restricted-globals": [
                     "error",
@@ -340,7 +340,7 @@ def test_only_a_ui_package_bans_browser_globals() -> None:
         },
         {
             "files": ["packages/app/src/main.tsx"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "localStorage"),
         },
     )
@@ -482,7 +482,7 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
         ],
         "patterns": [
             {
-                "group": list(CORE_GROUP),
+                "group": [*CORE_GROUP],
                 "caseSensitive": True,
                 "message": CORE_MESSAGE,
                 "allowTypeImports": True,
@@ -713,12 +713,12 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     assert ui_bans(typescript_layers.ui_overrides(placements)) == (
         {
             "files": ["packages/app/**"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "document", "localStorage"),
         },
         {
             "files": ["packages/app/src/main.tsx"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "localStorage"),
         },
     )

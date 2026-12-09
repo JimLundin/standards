@@ -313,7 +313,7 @@ def test_only_the_text_an_autolink_opens_is_hidden() -> None:
         *link("", "factory"),
     ]
     inline = Token("inline", "", 0, children=children)
-    assert tuple(markdown_parts(inline, 3)) == (
+    assert FrozenList(markdown_parts(inline, 3)) == (
         (3, "see "),
         (3, "\x00"),
         (3, " or "),

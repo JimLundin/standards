@@ -96,7 +96,7 @@ def test_used_attributes() -> None:
         "a.rs": RUST,
         "b.py": '#[expect(clippy::c, reason = "x")]',
     })
-    assert tuple(used_attributes(sources_of(STANDARD_POLICY, texts))) == (
+    assert FrozenList(used_attributes(sources_of(STANDARD_POLICY, texts))) == (
         ("a.rs", "clippy::a"),
         ("a.rs", "clippy::b"),
     )

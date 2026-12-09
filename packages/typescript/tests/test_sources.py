@@ -59,7 +59,7 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
     texts = FrozenOrderedDict({
         "a.ts": 'const a = "// eslint-disable";\n// eslint-disable\n'
     })
-    assert tuple(
+    assert FrozenList(
         suppressions(sources_of(STANDARD_POLICY, texts), load(None))
     ) == (
         Issue(

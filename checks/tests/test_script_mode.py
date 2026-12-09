@@ -28,7 +28,7 @@ def test_a_shell_script_is_named_by_the_first_word_its_shebang_runs() -> None:
         "python": "#!/usr/bin/env python3 sh",
         "bare": "#!",
     })
-    assert tuple(path for path, _, _ in found) == ("spaced", "env")
+    assert FrozenList(path for path, _, _ in found) == ("spaced", "env")
 
 
 def test_a_mode_exception_for_an_executable_script_is_stale() -> None:

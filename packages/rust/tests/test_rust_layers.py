@@ -24,7 +24,7 @@ def package(
         "name": name,
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
-        "targets": [{"kind": list(kinds)}],
+        "targets": [{"kind": FrozenList(kinds)}],
         "metadata": {"standards": {"layer": layer}}
         if layer is not None
         else None,

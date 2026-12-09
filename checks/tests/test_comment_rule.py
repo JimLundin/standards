@@ -99,4 +99,7 @@ def test_used_attributes_are_the_lints_each_expect_names() -> None:
         Attribute(2, "allow", "(c)"),
     ))
     sources = FrozenOrderedDict({"a.rs": Source("", FrozenList(), attributes)})
-    assert tuple(used_attributes(sources)) == (("a.rs", "a"), ("a.rs", "b"))
+    assert FrozenList(used_attributes(sources)) == (
+        ("a.rs", "a"),
+        ("a.rs", "b"),
+    )

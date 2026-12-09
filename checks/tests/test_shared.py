@@ -84,7 +84,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     tmp_path: Path,
 ) -> None:
     declared = repository_units(context(tmp_path), unpoliced, unscanned, ())
-    assert tuple(unit.check for unit in declared) == (
+    assert FrozenList(unit.check for unit in declared) == (
         "exceptions",
         "rules",
         "workflows",

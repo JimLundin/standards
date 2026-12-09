@@ -1,0 +1,40 @@
+id: replace-the-record
+language: python
+severity: error
+message: a write to an attribute of something other than the method's own object changes a record that others hold
+note: "build a new record with `replace(record, field=value)`"
+metadata:
+  category: banned
+utils:
+  written:
+    any:
+      - inside: { kind: assignment, field: left }
+      - inside: { kind: augmented_assignment, field: left }
+      - inside: { kind: delete_statement }
+      - inside:
+          kind: pattern_list
+          inside: { kind: assignment, field: left }
+      - inside:
+          kind: expression_list
+          inside: { kind: delete_statement }
+  in-a-class:
+    inside: { kind: block, inside: { kind: class_definition } }
+  instance-method:
+    kind: function_definition
+    has:
+      field: parameters
+      has: { nthChild: 1, pattern: $SUBJECT }
+    any:
+      - matches: in-a-class
+      - inside:
+          kind: decorated_definition
+          matches: in-a-class
+          not:
+            has: { kind: decorator, regex: "^@(staticmethod|classmethod)$" }
+rule:
+  kind: attribute
+  matches: written
+  not:
+    all:
+      - has: { field: object, kind: identifier, pattern: $SUBJECT }
+      - inside: { stopBy: end, matches: instance-method }

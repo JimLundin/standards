@@ -88,7 +88,7 @@ def typescript_comments(root: Node) -> Iterator[Comment]:
 
 
 def typescript_syntax(file: str, text: str) -> SyntaxNode:
-    grammar = TYPESCRIPT if file.endswith(tuple(WITHOUT_JSX)) else TSX
+    grammar = TYPESCRIPT if file.endswith(FrozenList(WITHOUT_JSX)) else TSX
     return Parser(grammar).parse(text.encode()).root_node
 
 

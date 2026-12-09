@@ -163,7 +163,7 @@ def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
                 yield line, "\x00"
             case _:
                 if token.type == SOURCE_BREAK:
-                    line += len(token.content)
+                    line += 1
 
 
 def markdown_labels(
@@ -188,13 +188,16 @@ def markdown_labels(
 
 @final
 class SvgTarget:
-    __slots__: tuple[str, ...] = ("labels", "line", "open_tags", "parts")
+    __slots__: Sequence[str] = ("labels", "line", "open_tags", "parts")
 
     def __init__(self) -> None:
         self.line = 1
         self.open_tags: list[str] = []
         self.parts: list[tuple[int, str]] = []
         self.labels: list[Label] = []
+
+    def at_line(self, number: int) -> None:
+        self.line = number
 
     def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
@@ -217,7 +220,7 @@ def svg_labels(source: str) -> FrozenList[Label]:
     target = SvgTarget()
     parser = DefusedXMLParser(target=target)
     for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        target.line = number
+        target.at_line(number)
         parser.feed(chunk)
         parser.flush()
     _ = parser.close()

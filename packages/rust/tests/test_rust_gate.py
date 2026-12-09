@@ -351,7 +351,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
 ) -> None:
     given = cargo.context()
     declared = units(given)
-    assert tuple(found.check for found in declared) == ORDER
+    assert FrozenList(found.check for found in declared) == ORDER
     scopes = {found.check: found.scope for found in declared}
     assert scopes == {
         **dict.fromkeys(ORDER[:9], "project"),
@@ -413,7 +413,7 @@ def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
     root: Path,
 ) -> None:
     before = LANGUAGE.packages(context(root))
-    assert tuple(before) == ("core", "app")
+    assert FrozenList(before) == ("core", "app")
     write(root, {"app/src/main.rs": "fn main() { }\n"})
     app = LANGUAGE.packages(context(root))
     assert required(app, "core") == required(before, "core")
@@ -445,8 +445,7 @@ def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
         root,
         {
             "checks.toml": (
-                '[[check]]\nname = "docs"\ncommand = ["true"]\n'
-                'owns = ["docs/**"]\n'
+                '[[check]]\nname = "docs"\ncommand = ["true"]\nowns = ["docs/**"]\n'
             ),
             "docs/a.txt": "a\n",
         },
@@ -1338,8 +1337,7 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
         root,
         {
             "Cargo.toml": (
-                '[workspace]\nmembers = ["lib_a", "app", "published"]\n'
-                'resolver = "3"\n'
+                '[workspace]\nmembers = ["lib_a", "app", "published"]\nresolver = "3"\n'
             ),
             "lib_a/Cargo.toml": (
                 f'[package]\nname = "lib_a"\n{edition}publish = false\n'

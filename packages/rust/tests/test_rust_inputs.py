@@ -122,4 +122,4 @@ def test_an_unread_link_leaves_the_suite_files() -> None:
         File("links/data", blob("120000")),
     )
     found = suite_files(files, METADATA, PACKAGES, ("**/*.rs",), READS)
-    assert tuple(found) == ("crates/core/tests/flow.rs",)
+    assert FrozenList(found) == ("crates/core/tests/flow.rs",)

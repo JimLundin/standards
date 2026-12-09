@@ -278,7 +278,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         root, {"tsconfig.json": "{}\n", "package.json": "{}\n", "src/a.ts": ""}
     )
     declared = units(context(root))
-    assert tuple(found.check for found in declared) == ORDER
+    assert FrozenList(found.check for found in declared) == ORDER
     tools = {found.check: found.tools for found in declared if found.tools}
     assert tools == {
         "workflows": ("ACTIONLINT", "SHELLCHECK"),

@@ -58,7 +58,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
         '"path":"README.md","line":3},{"rule":"mode",'
         '"message":"not executable","path":null,"line":null}]'
     ) in line
-    assert tuple(decode_json(line, UnitResult).findings) == (
+    assert FrozenList(decode_json(line, UnitResult).findings) == (
         finding,
         Finding("mode", "not executable"),
     )

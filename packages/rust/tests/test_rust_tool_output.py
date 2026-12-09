@@ -49,7 +49,7 @@ def record(
             "level": level,
             "message": text,
             "code": {"code": code} if code else None,
-            "spans": list(spans),
+            "spans": FrozenList(spans),
             "rendered": rendered,
         },
     })

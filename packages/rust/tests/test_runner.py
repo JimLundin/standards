@@ -65,7 +65,7 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     assert not proto.findings
     assert (proto.reason, proto.fix) == (None, None)
     assert (client.reason, client.fix) == ("2 tests failed", "fix them")
-    assert tuple(client.findings) == (
+    assert FrozenList(client.findings) == (
         Finding("test", "client::wire tests::encodes failed"),
     )
     assert recorded(work) == {

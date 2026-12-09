@@ -3,6 +3,7 @@ lazy from pathlib import Path
 
 from checks.base.schema import Malformed
 from checks.base.values import required
+from ordered.types import FrozenList
 from standards_testkit.worktrees import write
 
 from standards_rust.gates.manifests import described
@@ -189,7 +190,7 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
     )
     root = tmp_path.as_posix()
     packages = by_name(packaged(tmp_path))
-    assert tuple(packages) == ("my-app", "shared", "tool")
+    assert FrozenList(packages) == ("my-app", "shared", "tool")
     app = required(packages, "my-app")
     assert app.metadata == PackageMetadata(StandardsMetadata("shell"))
     assert app.publish == ()
@@ -208,5 +209,5 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
     )
     shared = required(packages, "shared")
     assert shared.metadata == PackageMetadata(StandardsMetadata(None))
-    assert tuple(shared.publish or ()) == ("mine",)
+    assert FrozenList(shared.publish or ()) == ("mine",)
     assert required(packages, "tool").publish == ()

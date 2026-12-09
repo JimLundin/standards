@@ -261,7 +261,12 @@ def entry_of(
 
 
 def resolved(path: str, *arguments: object) -> object:
-    angle = {"angle_bracketed": {"args": list(arguments), "constraints": []}}
+    angle = {
+        "angle_bracketed": {
+            "args": FrozenList(arguments),
+            "constraints": FrozenList(),
+        }
+    }
     return {"resolved_path": {"path": path, "id": 9, "args": angle}}
 
 
@@ -313,7 +318,7 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(json.dumps({"index": dict(RUSTDOC)}), PublicDocument)
+    document = decode_json(json.dumps({"index": {**RUSTDOC}}), PublicDocument)
     assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)
