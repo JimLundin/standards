@@ -4,6 +4,7 @@ lazy from pathlib import Path
 from checks.cli import checked
 from checks.gates.shared import SCC
 from checks.plan.parts import Part
+from checks.plan.selection import Selection
 from checks.runtime import pins as runtime_pins
 from checks.runtime.pins import read_pins
 from checks.runtime.process import run
@@ -48,5 +49,8 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
 
     monkeypatch.setattr(runtime_pins, "run", probe)
     monkeypatch.setattr("checks.cli.standards", lambda: home)
-    assert checked(Part("python", "."), "verify", home, read_pins(home)) == 2
+    assert (
+        checked(Part("python", "."), Selection("verify"), home, read_pins(home))
+        == 2
+    )
     assert "KNIP" not in capsys.readouterr().err

@@ -164,10 +164,11 @@ def reached(
         and (None in required(resolved, path) or dynamic(syntax))
     )
     closures = FrozenOrderedDict(
-        (test, reach(FrozenOrderedSet((test,)), edges)) for test in tests
+        (start, reach(FrozenOrderedSet((start,)), edges))
+        for start in (*tests, *sources)
     )
     return FrozenOrderedDict(
-        (test, FrozenList(path for path in sources if path in closure))
-        for test, closure in closures.items()
+        (start, FrozenList(path for path in sources if path in closure))
+        for start, closure in closures.items()
         if not closure & unbounded
     )

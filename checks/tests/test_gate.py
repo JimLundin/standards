@@ -122,7 +122,8 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     assert ran(project, "run", 'path = "part"', checks) == 0
     captured = capsys.readouterr()
     assert not captured.err
-    first, second, last = captured.out.splitlines()
+    first, second, closing, last = captured.out.splitlines()
+    assert decode_json(last, RunResult).status == "passed"
     lint = decode_json(first, UnitResult)
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.seconds is not None
@@ -130,8 +131,9 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
         f"{project / 'part'} {read_pins(STANDARDS).python}\n"
     )
     assert decode_json(second, UnitResult).status == "skipped"
-    closing = decode_json(last, RunResult)
-    assert closing == RunResult("passed", [], str(Path(lint.log or "").parent))
+    assert decode_json(closing, RunResult) == RunResult(
+        "passed", [], str(Path(lint.log or "").parent)
+    )
 
 
 def test_run_fails_a_missing_tool_and_verify_names_the_check(

@@ -306,7 +306,9 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
     )
     assert declared.reached is not None
     assert declared.reached(context(root)) == {
-        "packages/a/src/x.test.ts": ("packages/a/src/x.ts",)
+        "packages/a/src/x.test.ts": ("packages/a/src/x.ts",),
+        "packages/a/src/x.ts": ("packages/a/src/x.ts",),
+        "src/y.ts": ("src/y.ts",),
     }
     assert declared.reached(replace(context(root), snapshot=None)) is None
     write(root, {"stryker.config.mjs": "export default {};\n"})

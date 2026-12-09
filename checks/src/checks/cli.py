@@ -16,7 +16,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.schema import InvalidInputError, valid
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
-from checks.plan.selection import Selection
+from checks.plan.selection import Selection, staged
 from checks.plan.suites import SUITES
 from checks.runtime import process
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -94,14 +94,14 @@ def blocked(
 
 
 def launched(
-    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+    found: Package, part: Part, selection: Selection, home: Path, pins: Pins
 ) -> int:
     with chdir(part.path):
-        if blocked(found, part, mode, home, pins):
+        if blocked(found, part, selection.mode, home, pins):
             return 2
         started = Run(
             package=found,
-            selection=Selection(mode, part.checks or None),
+            selection=selection,
             project=str(Path.cwd()),
             home=str(home),
             pins=pins.versions,
@@ -110,13 +110,13 @@ def launched(
         return run_part(started, host(pins))
 
 
-def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
+def checked(part: Part, selection: Selection, home: Path, pins: Pins) -> int:
     try:
         found = package_of(part.language)
     except InvalidInputError as error:
         complain((f"{part.path}: {error}",))
         return 2
-    return launched(found, part, mode, home, pins)
+    return launched(found, part, selection, home, pins)
 
 
 def read_parts() -> Parts | None:
@@ -172,7 +172,15 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
+    statuses = staged(
+        mode,
+        lambda stage: FrozenList(
+            checked(
+                part, Selection(mode, part.checks or None, stage), home, pins
+            )
+            for part in parts
+        ),
+    )
     complain(failures(mode, parts, statuses))
     return max(statuses, default=0)
 

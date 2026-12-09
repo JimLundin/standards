@@ -483,7 +483,9 @@ SCRIPTS = FrozenOrderedDict({
 SOURCES = FrozenList(("src/a.ts", "src/b.ts", "src/c.ts", "core/src/d.ts"))
 
 
-def test_a_test_reaches_the_scripts_its_static_imports_resolve_to() -> None:
+def test_a_test_or_script_reaches_the_scripts_its_static_imports_resolve_to() -> (
+    None
+):
     tests = FrozenList(path for path in SCRIPTS if "test" in path)
     found = typescript_reach.reached(SCRIPTS, MANIFESTS, SOURCES, tests)
     assert found == {
@@ -491,6 +493,10 @@ def test_a_test_reaches_the_scripts_its_static_imports_resolve_to() -> None:
         "src/a.test.ts": ("src/a.ts", "src/b.ts"),
         "src/b.test.ts": ("src/b.ts",),
         "src/c.test.ts": ("src/c.ts", "core/src/d.ts"),
+        "src/a.ts": ("src/a.ts", "src/b.ts"),
+        "src/b.ts": ("src/b.ts",),
+        "src/c.ts": ("src/c.ts", "core/src/d.ts"),
+        "core/src/d.ts": ("core/src/d.ts",),
     }
 
 

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from functools import partial
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -7,7 +8,7 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import NO_SUITES, TRUE
 
 from checks.base.git_index import Entry, Snapshot
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Verdict, required
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
@@ -23,9 +24,11 @@ from checks.plan.selection import (
     plan,
     recordable,
     run_scopes,
+    staged,
     unchanged,
 )
 from checks.plan.suites import Suite, Suites
+lazy from checks.plan.selection import Stage
 
 MEMBERS = FrozenList(("proto", "client", "app"))
 COMMIT = Selection()
@@ -184,8 +187,7 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
     arguments = replace(VERIFY, checks=FrozenList(("nope",)))
     assert planned(arguments, (), passes({})).errors == (
         (
-            "the part names the check nope, which rust has none of; fix: name"
-            " one of "
+            "the part names the check nope, which rust has none of; fix: name one of "
         ),
     )
 
@@ -499,6 +501,40 @@ def test_the_chosen_units_are_the_named_checks() -> None:
     named = Selection(checks=FrozenList(("format", "types")))
     assert chosen_units(named, units) == (types, format_)
     assert chosen_units(COMMIT, ()) == ()
+
+
+def statuses(
+    by_stage: Mapping[str, tuple[int, ...]], stage: Stage
+) -> FrozenList[int]:
+    return FrozenList(required(by_stage, stage))
+
+
+def stage_running(stage: Stage) -> FrozenList[str]:
+    units = (unit("rules"), unit("test"), unit("lint"), unit("mutation"))
+    found = planned(
+        Selection(stage=stage), units, passes({}), project(suite("cases"))
+    )
+    return FrozenList(name for name, _ in running(found))
+
+
+def test_the_fast_stage_runs_what_the_slow_stage_leaves() -> None:
+    assert stage_running("fast") == ("rules", "lint")
+    assert stage_running("slow") == ("test", "mutation", "cases")
+    assert stage_running("all") == (
+        "rules",
+        "test",
+        "lint",
+        "mutation",
+        "cases",
+    )
+
+
+def test_a_run_stops_after_the_fast_stage_that_fails() -> None:
+    failing = FrozenOrderedDict({"fast": (0, 1), "slow": (0, 2), "all": (0, 3)})
+    passing = FrozenOrderedDict({"fast": (0, 0), "slow": (0, 2), "all": (0, 3)})
+    assert staged("run", partial(statuses, failing)) == (0, 1)
+    assert staged("run", partial(statuses, passing)) == (0, 2)
+    assert staged("verify", partial(statuses, failing)) == (0, 3)
 
 
 def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:

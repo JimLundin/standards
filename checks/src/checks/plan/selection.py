@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field, replace
 from typing import Literal
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -12,8 +12,14 @@ from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 
 type Mode = Literal["run", "verify"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
+type Stage = Literal["fast", "slow", "all"]
 
 SUITE = "suite"
+TESTING = FrozenOrderedSet(("test", "doctest", "mutation"))
+STAGES: FrozenOrderedDict[Mode, FrozenList[Stage]] = FrozenOrderedDict({
+    "run": FrozenList(("fast", "slow")),
+    "verify": FrozenList(("all",)),
+})
 SETTLED: FrozenList[Status] = FrozenList(("recorded", "unproven"))
 FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
@@ -24,6 +30,7 @@ FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
 class Selection:
     mode: Mode = "run"
     checks: FrozenList[str] | None = None
+    stage: Stage = "all"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +76,26 @@ class Plan:
 
 
 def chosen(selection: Selection, unit: Unit) -> bool:
-    return selection.checks is None or unit.check in selection.checks
+    named = selection.checks is None or unit.check in selection.checks
+    slow = unit.check in TESTING
+    return named and selection.stage in {"all", "slow" if slow else "fast"}
+
+
+def chosen_suites(
+    selection: Selection, suites: Sequence[Suite]
+) -> FrozenList[Suite]:
+    return FrozenList(suites) if selection.stage != "fast" else FrozenList()
+
+
+def staged(
+    mode: Mode, run: Callable[[Stage], FrozenList[int]]
+) -> FrozenList[int]:
+    statuses = FrozenList[int]()
+    for stage in required(STAGES, mode):
+        statuses = run(stage)
+        if any(statuses):
+            return statuses
+    return statuses
 
 
 def chosen_units(
@@ -308,7 +334,7 @@ def plan(
     )
     suites = FrozenList(
         planned_suite(selection, project, passes, suite)
-        for suite in project.suites.entries
+        for suite in chosen_suites(selection, project.suites.entries)
     )
     if selection.mode == "verify" and (errors := unplanned((*checks, *suites))):
         return Plan(errors=errors)

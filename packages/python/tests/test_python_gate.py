@@ -1087,7 +1087,7 @@ def test_a_failed_ast_grep_reports_no_stale_exception(
     assert "matches no finding" not in log(given, "rules")
 
 
-def test_mutation_maps_each_test_to_the_modules_it_reaches(
+def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(
@@ -1115,6 +1115,9 @@ def test_mutation_maps_each_test_to_the_modules_it_reaches(
     assert reach(given) == {
         "tests/test_core.py": ("src/app/__init__.py", "src/app/core.py"),
         "tests/test_kit.py": ("src/app/__init__.py", "src/app/shell.py"),
+        "src/app/__init__.py": ("src/app/__init__.py",),
+        "src/app/core.py": ("src/app/core.py",),
+        "src/app/shell.py": ("src/app/shell.py",),
     }
     assert reach(replace(given, snapshot=None)) is None
 

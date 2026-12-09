@@ -471,3 +471,87 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
     assert list(callables(Unit("rule", "project", TRUE))) == []
     verdict = Unit("rule", "project", Verdict("skipped"), inputs=ruled)
     assert list(callables(verdict)) == [ruled]
+
+
+CLI = "src/pkg/cli.py"
+MAIN = "src/pkg/__main__.py"
+CORE = "src/pkg/core.py"
+CLI_FILES = FrozenOrderedDict({
+    "pyproject.toml": "p1",
+    MAIN: "m1",
+    CLI: "c1",
+    CORE: "k1",
+    "tests/test_cli.py": "t1",
+    "tests/test_core.py": "t2",
+})
+
+
+def closures(_: Context) -> Mapping[str, FrozenList[str]]:
+    return FrozenOrderedDict({
+        MAIN: FrozenList((MAIN, CLI, CORE)),
+        CLI: FrozenList((CLI, CORE)),
+        CORE: FrozenList((CORE,)),
+        "tests/test_cli.py": FrozenList((CLI, CORE)),
+        "tests/test_core.py": FrozenList((CORE,)),
+    })
+
+
+def mutation_keys(
+    edited: Mapping[str, str], standard: Mapping[str, str] = FrozenOrderedDict()
+) -> FrozenOrderedDict[str, str]:
+    standards = FrozenOrderedDict({
+        Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
+        Module(SHARED, source("src/checks/base/shared.py"), ""): "s",
+    })
+    code = units.code(
+        FrozenOrderedDict(
+            (module, standard.get(module.path, blob))
+            for module, blob in standards.items()
+        ),
+        FrozenList((Module(TEST, source(TEST), IMPORTS_SHARED),)),
+        FrozenOrderedSet((TEST,)),
+        ("checks.runtime.runner",),
+    )
+    mutation = Unit(
+        "mutation",
+        "modules",
+        TRUE,
+        packages=FrozenList((MAIN, CLI, CORE)),
+        reached=closures,
+    )
+    return labelled(
+        keys(
+            replace(facts(), code=code),
+            context({**CLI_FILES, **edited}),
+            (mutation, Unit("tool", "project", TRUE)),
+            NO_SUITES,
+        )
+    )
+
+
+def test_a_module_s_key_changes_with_its_imports_and_its_tests_only() -> None:
+    before = mutation_keys({})
+    assert changed_keys(before, mutation_keys({CLI: "c2"})) == (
+        f"mutation {MAIN}",
+        f"mutation {CLI}",
+        "tool .",
+    )
+    assert changed_keys(before, mutation_keys({"tests/test_cli.py": "t3"})) == (
+        f"mutation {CLI}",
+        f"mutation {CORE}",
+        "tool .",
+    )
+    assert changed_keys(before, mutation_keys({"pyproject.toml": "p2"})) == (
+        tuple(before)
+    )
+
+
+def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
+    None
+):
+    before = mutation_keys({})
+    edited = mutation_keys({}, {SHARED: "edited"})
+    assert changed_keys(before, edited) == ("tool .",)
+    assert changed_keys(before, mutation_keys({}, {RUNNER: "edited"})) == (
+        tuple(before)
+    )
