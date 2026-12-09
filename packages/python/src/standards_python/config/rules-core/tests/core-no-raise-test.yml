@@ -1,0 +1,26 @@
+id: core-no-raise
+valid:
+  - |
+    from standards_runtime.results import Err, Ok, Result
+
+
+    def compute(text: str) -> Result[int, str]:
+        if not text.isdecimal():
+            return Err(error="input")
+        return Ok(value=int(text))
+  - |
+    def compute() -> str:
+        return "failure"
+invalid:
+  - |
+    def compute():
+        raise ValueError('input')
+  - |
+    def compute():
+        raise ValueError('failure')
+  - |
+    def compute(text: str) -> int:
+        try:
+            return int(text)
+        except ValueError:
+            raise

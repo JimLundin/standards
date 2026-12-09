@@ -1,0 +1,9 @@
+id: core-no-while
+language: python
+severity: error
+message: the core loops with `while`, so nothing bounds how many times the loop runs
+note: iterate over a finite collection with `for`, or fold the steps with `functools.reduce`
+metadata:
+  category: banned
+rule:
+  kind: while_statement

@@ -178,32 +178,6 @@ def test_relative_imports_from_a_package() -> None:
 
 
 @pytest.mark.parametrize(
-    "name",
-    [
-        "open",
-        "input",
-        "eval",
-        "exec",
-        "compile",
-        "__import__",
-        "breakpoint",
-        "exit",
-        "quit",
-        "help",
-        "globals",
-    ],
-)
-def test_effect_builtins(name: str) -> None:
-    assert findings(f"x = {name}\n") == (
-        f"1:5: PUR002 the core uses the builtin `{name}`; fix: call it in the shell and pass its result into the core",
-    )
-
-
-def test_assigning_a_builtin_name_is_not_a_use() -> None:
-    assert findings("open = 1\nprint(x)\n") == ()
-
-
-@pytest.mark.parametrize(
     ("code", "taken"),
     [
         ("def f(x: Callable[[], int]) -> None: ...\n", "Callable"),
@@ -303,15 +277,16 @@ def test_async_anywhere_in_the_core() -> None:
 
 
 def test_findings_sort_by_position() -> None:
-    code = "x = open\nimport os\n"
+    code = "async def f() -> None: ...\nimport os\n"
     assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(code))
-    ) == ("PUR002", "PUR001")
+    ) == ("PUR003", "PUR001")
 
 
 IMPURE: Final = (
-    "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
+    "import attrs\nimport attrs.x\nimport attrsx\nimport os\n"
+    "async def f() -> None: ...\n"
 )
 API: Final = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 
@@ -350,7 +325,7 @@ def test_no_exceptions_file_covers_nothing() -> None:
         ("src/app/core/*.py", "PUR001:attrs.x", ("attrs", "attrsx", "os")),
         ("src/app/core/*.py", "PUR001", ()),
         ("other.py", "PUR001:attrs", ("attrs", "attrs.x", "attrsx", "os")),
-        ("src/**", "PUR002:attrs", ("attrs", "attrs.x", "attrsx", "os")),
+        ("src/**", "PUR003:attrs", ("attrs", "attrs.x", "attrsx", "os")),
     ],
 )
 def test_a_module_exception_covers_the_module_and_its_submodules(
@@ -375,10 +350,10 @@ def test_a_bare_rule_covers_its_findings_in_matching_paths(
 
 
 def test_a_bare_rule_leaves_other_rules() -> None:
-    assert codes(IMPURE, entry("src/**", rule="PUR002")) == ("PUR001",) * 4
-    assert codes(IMPURE, entry("src/**", rule="PUR002:open")) == (
+    assert codes(IMPURE, entry("src/**", rule="PUR003")) == ("PUR001",) * 4
+    assert codes(IMPURE, entry("src/**", rule="PUR003:g")) == (
         *("PUR001",) * 4,
-        "PUR002",
+        "PUR003",
     )
 
 

@@ -9,7 +9,6 @@ from ast import (
     If,
     Import,
     ImportFrom,
-    Load,
     Module,
     Name,
     TypeVar,
@@ -112,19 +111,6 @@ PURE_NAMES: Final = FrozenOrderedSet((
     "tokenize.TokenError",
     "tokenize.generate_tokens",
 ))
-EFFECT_BUILTINS: Final = FrozenOrderedSet((
-    "__import__",
-    "breakpoint",
-    "compile",
-    "eval",
-    "exec",
-    "exit",
-    "globals",
-    "help",
-    "input",
-    "open",
-    "quit",
-))
 EFFECT_TYPES: Final = FrozenOrderedSet((
     "AsyncGenerator",
     "AsyncIterable",
@@ -144,7 +130,6 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
 LAYER: Final = regex(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
-SHELL_EFFECT: Final = "call it in the shell and pass its result into the core"
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"
@@ -257,23 +242,6 @@ def import_findings(
         for found in imported(tree, origin=origin)
         if (found.statement.lineno, found.statement.col_offset) not in typed
         and not pure_import(found.module, members=found.members, pure=pure)
-    )
-
-
-def effect_builtin(node: Name) -> bool:
-    return isinstance(node.ctx, Load) and node.id in EFFECT_BUILTINS
-
-
-def builtin_findings(tree: Module) -> Iterator[Finding]:
-    yield from (
-        Finding(
-            line=node.lineno,
-            column=node.col_offset,
-            code="PUR002",
-            message=f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
-        )
-        for node in walk(tree)
-        if isinstance(node, Name) and effect_builtin(node)
     )
 
 
@@ -433,7 +401,6 @@ def check(
             path,
             FrozenList((
                 *import_findings(tree, origin=source(path), pure=pure),
-                *builtin_findings(tree),
                 *api_findings(tree, local_ports=local_ports),
             )),
         )

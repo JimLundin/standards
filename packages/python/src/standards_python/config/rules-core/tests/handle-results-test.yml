@@ -1,0 +1,29 @@
+id: handle-results
+valid:
+  - |
+    def compute():
+        return compute()
+  - |
+    from standards_runtime.results import Err, Ok
+
+
+    def compute():
+        match parsed():
+            case Ok(value=value):
+                return value
+            case Err(error=error):
+                return error
+  - |
+    def compute():
+        _ = 1
+  - |
+    def compute():
+        first, _ = pair()
+        return first
+invalid:
+  - |
+    def compute():
+        _ = compute()
+  - |
+    def compute():
+        _ = parser.close()

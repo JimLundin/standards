@@ -202,9 +202,9 @@ def is_homogeneous_tuple(node: expr) -> bool:
     )
 
 
-def membership_sets(tree: Module) -> FrozenOrderedSet[int]:
+def membership_sets(tree: Module) -> FrozenOrderedSet[expr]:
     return FrozenOrderedSet(
-        id(right)
+        right
         for node in walk(tree)
         if isinstance(node, Compare)
         for right in compress(
@@ -229,7 +229,7 @@ def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
     rule = HASH_ORDERED_SET
     tested = membership_sets(tree)
     for node in walk(tree):
-        if not isinstance(node, expr) or id(node) in tested:
+        if not isinstance(node, expr) or node in tested:
             continue
         built = built_set(node)
         if not built:
@@ -316,7 +316,7 @@ def is_field_lookup(node: AST, *, receiver: str) -> bool:
             return False
 
 
-def own_lookups(owner: ClassDef) -> Iterator[int]:
+def own_lookups(owner: ClassDef) -> Iterator[AST]:
     for method in owner.body:
         match method:
             case FunctionDef(
@@ -324,7 +324,7 @@ def own_lookups(owner: ClassDef) -> Iterator[int]:
                 args=signature_arguments(args=[receiver, *_]),
             ):
                 yield from (
-                    id(node)
+                    node
                     for node in walk(method)
                     if is_field_lookup(node, receiver=receiver.arg)
                 )
@@ -350,7 +350,7 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
         for node in subscriptions(
             tree, annotations=FrozenList(every_annotation(tree))
         )
-        if id(node) not in own
+        if node not in own
     )
 
 

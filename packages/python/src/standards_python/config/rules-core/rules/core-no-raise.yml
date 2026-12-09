@@ -1,0 +1,9 @@
+id: core-no-raise
+language: python
+severity: error
+message: the core raises, so a caller can't see from the signature that the function fails
+note: return `Err(error=...)` from `standards_runtime.results` and declare a `Result` return type
+metadata:
+  category: banned
+rule:
+  kind: raise_statement
