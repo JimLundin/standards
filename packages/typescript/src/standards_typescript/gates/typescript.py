@@ -1,7 +1,5 @@
 import json
 import os
-import platform
-import sys
 import tempfile
 from dataclasses import asdict, dataclass, replace
 from fnmatch import fnmatchcase
@@ -11,7 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Literal
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
-from checks.base.exceptions import MUTATION, UNUSED, Exceptions
+from checks.base.exceptions import MUTATION, UNUSED
 from checks.base.git_index import listed, project, project_entries
 from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.package_json import (
@@ -19,14 +17,8 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import (
-    InvalidInputError,
-    JsonValue,
-    Malformed,
-    Records,
-    valid,
-)
-from checks.base.sides import language_of, side_of
+from checks.base.schema import InvalidInputError, Malformed, Records, valid
+from checks.base.sides import side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import (
     applied,
@@ -42,22 +34,16 @@ from checks.gates.shared import (
     Scan,
     Standard,
     accepted,
-    began,
-    cached,
     checked_policy,
-    drifted,
     duplication,
     files,
     into,
-    moved,
-    remeasured,
     repository_units,
     scanned,
     stopping,
-    unchanged,
     volume,
 )
-from checks.plan.declaration import Rule, Sources, Unit
+from checks.plan.declaration import Unit
 from checks.plan.suites import SUITES, SuiteDocument
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint
@@ -72,12 +58,7 @@ from checks.plan.verdicts import (
 )
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import (
-    decode_json,
-    decode_jsonc,
-    decode_toml,
-    optional,
-)
+from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import (
     appended,
@@ -101,18 +82,12 @@ from standards_typescript.rules import (
     policy,
     reports,
     tool_output,
-    typescript_api,
-    typescript_entry,
     typescript_format,
     typescript_layers,
-    typescript_measure,
     typescript_mutation,
     typescript_reach,
     typescript_stale,
-    unused_members,
 )
-from standards_typescript.rules import shell as typescript_shell
-from standards_typescript.rules.catalog import UNUSED_MEMBERS
 from standards_typescript.rules.drift import (
     CONFIG,
     TSCONFIG,
@@ -124,7 +99,6 @@ from standards_typescript.rules.drift import (
 from standards_typescript.rules.knip import KNIP_FIELDS, KnipFields, KnipHint
 from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerReport, VitestReport
-from standards_typescript.rules.source_candidate import source_candidate
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
     OxlintRead,
@@ -134,7 +108,6 @@ from standards_typescript.rules.tool_config import (
     oxlint_config,
     oxlint_inspected,
     oxlint_paths,
-    oxlint_wanted,
     stryker_config,
     stryker_config_of,
 )
@@ -158,10 +131,6 @@ from standards_typescript.rules.typescript_format import (
     workspace_format,
 )
 from standards_typescript.rules.typescript_layers import Mapped
-from standards_typescript.rules.typescript_measure import (
-    MEASUREMENT,
-    Measurement,
-)
 from standards_typescript.rules.typescript_stale import (
     Audit,
     KnipReport,
@@ -172,7 +141,6 @@ from standards_typescript.rules.typescript_stale import (
 
 KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(KNIP_FIELDS, KnipFields),
-    schemas.declared(MEASUREMENT, Measurement),
     schemas.declared(OXLINT_INSPECTION, OxlintInspection),
     schemas.declared(OXLINT_SETTINGS, OxlintConfig),
     schemas.declared(PACKAGE_MANIFEST, PackageManifest),
@@ -203,7 +171,7 @@ TOOLS = f"{CONFIG}/tools"
 MANIFEST = PACKAGE
 LOCK = "package-lock.json"
 STANDARD = CONFIG
-OWN_PARTS = ("fixtures/", "measure/")
+OWN_PARTS = ("fixtures/",)
 LOCKS = FrozenOrderedSet((
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -245,13 +213,8 @@ RESOLVE_TSGOLINT = (
     "require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}"
     '/tsgolint${process.platform === "win32" ? ".exe" : ""}`)'
 )
-MEASURE = "measure.jsonl"
-MEASURED_STATUS = f"{MEASURE}.status"
-SIDES = "measure-sides"
-WITNESS = "tests.outside-program"
-WORKSPACE_CONFIGS = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
-PRUNED = FrozenOrderedSet((".git", "node_modules"))
-MEASURE_TOOLS = FrozenList(("TS_MEASURE",))
+
+
 STRYKER_CONFIGS = FrozenList(
     f"{prefix}.{kind}.{extension}"
     for prefix in ("stryker", ".stryker")
@@ -309,11 +272,6 @@ PROJECT_TOOLS = FrozenOrderedDict({
 })
 
 
-def measure_install(standards: str) -> str:
-    measure = f"{standards}/{CONFIG}/measure"
-    return f"npm ci --prefix {measure} && npm install -g {measure}"
-
-
 def declared_packages(project: str) -> FrozenList[str]:
     try:
         found = load_package_json(
@@ -337,17 +295,12 @@ def project_tools(project: str) -> FrozenList[Tool]:
     )
 
 
-def tools(standards: str, project: str) -> FrozenList[Tool]:
+def tools(_standards: str, project: str) -> FrozenList[Tool]:
     return FrozenList((
         Tool(
             "NODE",
             FrozenList(("node", "--version")),
             "nvm install {}, or another way to put Node {} on PATH",
-        ),
-        Tool(
-            "TS_MEASURE",
-            FrozenList(("typescript-measure", "--version")),
-            measure_install(standards),
         ),
         *project_tools(project),
         SCC,
@@ -463,19 +416,6 @@ def config_key(context: Context) -> str | None:
     except OSError:
         return None
     return sha256(listing.encode()).hexdigest()
-
-
-def candidate_inputs(context: Context) -> str | None:
-    taken = context.snapshot
-    if taken is None:
-        return None
-    try:
-        config = optional(
-            decode_jsonc, read(context.project, COMPILER), dict[str, JsonValue]
-        )
-    except InvalidInputError:
-        return None
-    return source_candidate(files(project(taken)), config)
 
 
 def format_inputs(context: Context) -> str | None:
@@ -847,111 +787,6 @@ def layer_map(context: Context, check: str, scripts: Sequence[str]) -> Path:
     return layers
 
 
-def workspace_configs(root: Path, folder: str) -> FrozenList[str]:
-    with os.scandir(root / folder) as found:
-        entries = FrozenList(found)
-    return FrozenList(
-        name
-        for entry in entries
-        if entry.name not in PRUNED
-        for name in (
-            workspace_configs(root, f"{folder}/{entry.name}")
-            if entry.is_dir(follow_symlinks=False)
-            else (f"{folder}/{entry.name}",)
-            if entry.name.lower() in WORKSPACE_CONFIGS
-            else ()
-        )
-    )
-
-
-def source_workspace(context: Context) -> bool:
-    try:
-        found = workspace_configs(Path(context.project), ".")
-    except OSError:
-        return False
-    return found == (f"./{COMPILER}",)
-
-
-def tested_paths(context: Context) -> FrozenList[str]:
-    return FrozenList(
-        path
-        for path in project_paths(context)
-        if language_of(path) == "typescript" and side_of(path) == "tests"
-    )
-
-
-def nul_joined(paths: Sequence[str]) -> bytes:
-    return b"".join(os.fsencode(path) + b"\0" for path in paths)
-
-
-def proof(context: Context) -> FrozenList[str]:
-    folder = Path(context.logs, SIDES)
-    tests = tested_paths(context)
-    if not tests or not source_workspace(context):
-        return FrozenList()
-    folder.mkdir(exist_ok=True)
-    _ = (folder / "listed").write_bytes(nul_joined(project_paths(context)))
-    listing = folder / "tests"
-    _ = listing.write_bytes(nul_joined(tests))
-    return FrozenList((listing.as_posix(),))
-
-
-def proven(context: Context) -> bool:
-    since = began(context)
-    stamped = Path(context.logs, MEASURED_STATUS)
-    return (
-        Path(context.logs, SIDES, WITNESS).is_file()
-        and cached(stamped, since) == 0
-        and not drifted(context, since)
-        and source_workspace(context)
-    )
-
-
-def sources(context: Context) -> Sources | None:
-    root = Path(context.project)
-    if not (root / COMPILER).is_file():
-        return None
-    case = "insensitive" if (root / COMPILER.upper()).exists() else "sensitive"
-    host = f"{sys.platform}-{platform.machine()}:{case}"
-    return Sources(host, source_workspace, proven, candidate_inputs)
-
-
-def measure_argv(context: Context, layers: Path) -> FrozenList[str]:
-    Path(context.logs, SIDES, WITNESS).unlink(missing_ok=True)
-    return FrozenList((
-        "typescript-measure",
-        ".",
-        layers.as_posix(),
-        *proof(context),
-    ))
-
-
-def measured(context: Context, check: str, scripts: Sequence[str]) -> Path:
-    since = began(context)
-    unchanged(context, check, drift=drifted(context, since))
-    layers = layer_map(context, check, scripts)
-    records = Path(context.logs, MEASURE)
-    status = remeasured(
-        context, records, since, partial(measure_argv, context, layers)
-    )
-    shown(context, check, Path(f"{records}.stderr"))
-    missing = Verdict(
-        "skipped",
-        "typescript-measure not installed",
-        measure_install(context.standards),
-    )
-    failing(context, check, records, failed=started(status, missing) != 0)
-    unchanged(context, check, drift=moved(context, since))
-    return records
-
-
-def ui_mounts(context: Context, scripts: Sequence[str]) -> str:
-    ui = accepted(context, "lint", partial(layered, context, scripts, ui=True))
-    if not ui.lines:
-        return ""
-    return measured(context, "lint", scripts).as_posix()
-
-
 def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
@@ -1020,7 +855,6 @@ def configured_oxlint(
     read = OxlintRead(
         found,
         manifests_at(context.project, typescript_layers.manifests(setup.files)),
-        known(oxlint_wanted(setup, found)),
     )
     return oxlint_config(
         setup, read, exceptions_at(context.project), audit=audit
@@ -1181,14 +1015,12 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
     context = oxlint.context
     tsgolint = tsgolint_binary(oxlint)
     typed = Path(context.project, COMPILER).is_file()
-    mounts = ui_mounts(context, scripts) if typed else ""
     folder = Path(context.project) if project_oxlint(context) else oxlint.run
     setup = OxlintSetup(
         (folder / OXLINT).as_posix(),
         context.project,
         (oxlint.run / OXLINT).as_posix(),
         FrozenList(scripts),
-        mounts,
         untyped=not typed,
     )
     configs = lint_configs(context, setup)
@@ -1425,76 +1257,6 @@ def unused_units(context: Context) -> FrozenList[Unit]:
         Unit("unused", "project", unused, tools=knip_tools),
         Unit("unused-tests", "project", unused_tests, tools=knip_tools),
     ))
-
-
-def manifest_paths(context: Context) -> FrozenList[str]:
-    return FrozenList(
-        path
-        for path in project_paths(context)
-        if PurePosixPath(path).name == MANIFEST
-    )
-
-
-type MeasureJudge = Callable[[Context, str, Records], Outcome]
-
-
-def against_exceptions(
-    judge: Callable[[str, Exceptions, Records], Outcome],
-    context: Context,
-    measures: str,
-    lines: Records,
-) -> Outcome:
-    return judge(measures, exceptions_at(context.project), lines)
-
-
-def entry_points(context: Context, measures: str, lines: Records) -> Outcome:
-    found = manifests_at(context.project, manifest_paths(context))
-    return typescript_entry.run(measures, found, lines)
-
-
-RULES = FrozenOrderedDict[str, Rule[MeasureJudge]]({
-    "api": Rule(partial(against_exceptions, typescript_api.run)),
-    "shell": Rule(partial(against_exceptions, typescript_shell.typescript_run)),
-    "shell-share": Rule(
-        partial(against_exceptions, typescript_shell.typescript_share_run)
-    ),
-    "entry": Rule(entry_points),
-    UNUSED_MEMBERS: Rule(partial(against_exceptions, unused_members.run)),
-})
-
-
-def measure_outcome(
-    context: Context, judge: MeasureJudge, records: Path
-) -> Outcome:
-    measures = read_or_empty(context.project, records.as_posix())
-    return judge(context, measures, known(typescript_measure.wanted(measures)))
-
-
-@stopping
-def judged(
-    check: str, judge: MeasureJudge, context: Context, _: Sequence[str]
-) -> Verdict:
-    since = began(context)
-    records = measured(context, check, script_paths(context))
-    found = settled(
-        applied(
-            context, check, partial(measure_outcome, context, judge, records)
-        )
-    )
-    unchanged(context, check, drift=moved(context, since))
-    return combined(context, check, (found,))
-
-
-def rule_unit(
-    check: str, row: Rule[MeasureJudge], candidate: Sources | None
-) -> Unit:
-    return Unit(
-        check,
-        row.scope,
-        partial(judged, check, row.judge),
-        tools=MEASURE_TOOLS,
-        sources=candidate,
-    )
 
 
 def root(context: Context) -> str:
@@ -1826,14 +1588,12 @@ def generated_inputs(context: Context) -> str | None:
 
 
 def units(context: Context) -> FrozenList[Unit]:
-    candidate = sources(context)
     return FrozenList((
         *repository_units(context, excepted, partial(scanned, rule_scans)),
         format_unit(context),
         Unit("lint", "project", linted, tools=LINT_TOOLS),
         *types(context),
         *unused_units(context),
-        *(rule_unit(check, row, candidate) for check, row in RULES.items()),
         *test_units(context),
         *mutation_units(context),
         duplication(context, "typescript,javascript,css"),

@@ -620,119 +620,6 @@ TITLED = """export const titled = (): string =>
 """
 
 
-ROUTED = """export const route = (path: string, verbose: boolean): string => {
-	if (path === "") {
-		return "root";
-	}
-	return verbose && path.length > 1 ? path : "short";
-};
-"""
-
-
-BADGED = """import { Option } from "effect";
-import type { ReactElement } from "react";
-
-interface Counted {
-	readonly count: number;
-	readonly label: Option.Option<string>;
-}
-
-export const Badge = (props: Counted): ReactElement => (
-	<p>
-		{props.count > 0 ? <b>{props.count}</b> : <i>none</i>}
-		{props.count > 9 && <span>many</span>}
-		{Option.match(props.label, { onNone: () => "", onSome: (label) => label })}
-	</p>
-);
-"""
-
-
-THICK = FrozenOrderedDict({
-    "packages/shell/src/route.ts": ROUTED,
-    "packages/ui/src/badge.tsx": BADGED,
-})
-
-
-def shell_exceptions(*paths: str) -> str:
-    return "".join(
-        f'[[exception]]\npath = "{path}"\nrule = "shell"\nreason = "a fixture"\n'
-        for path in paths
-    )
-
-
-def branching(name: str, count: int) -> str:
-    return "".join(
-        f"export const {name}{index} = (value: number): number =>\n\tvalue > {index} ? (value > {index + 1} ? 1 : 2) : 3;\n"
-        for index in range(count)
-    )
-
-
-SHARED = FrozenOrderedDict({
-    "packages/core/src/branches.ts": branching("core", 7),
-    "packages/shell/src/branches.ts": branching("shell", 2),
-    "packages/ui/src/branches.ts": branching("ui", 1),
-})
-
-
-RUN_AGAIN = """import { Effect } from "effect";
-import { NodeRuntime } from "@effect/platform-node";
-
-NodeRuntime.runMain(Effect.void);
-"""
-
-
-MOUNT_AGAIN = """import { RegistryProvider } from "@effect/atom-react";
-import { Welcome } from "./welcome.tsx";
-import { createRoot } from "react-dom/client";
-
-createRoot(document.body).render(
-\t<RegistryProvider>
-\t\t<Welcome />
-\t</RegistryProvider>,
-);
-"""
-
-
-UNDATA = FrozenOrderedDict({
-    "packages/core/src/payload.ts": (
-        "export interface Payload {\n"
-        "\treadonly bytes: Uint8Array;\n"
-        "\treadonly cause: Error;\n"
-        "}\n"
-    ),
-    "packages/core/src/callback.ts": (
-        "export const applied = (f: (n: number) => number): number => f(1);\n"
-    ),
-    "packages/core/src/promised.ts": (
-        "export const promised = (): Promise<number> => Promise.resolve(1);\n"
-    ),
-    "packages/core/src/effect.ts": (
-        'import { Effect } from "effect";\n\n'
-        "export const one = (): Effect.Effect<number> => Effect.succeed(1);\n"
-    ),
-    "packages/core/src/iterated.ts": (
-        "export const counted = (values: Iterable<number>): number =>\n"
-        "\t[...values].length;\n"
-    ),
-    "packages/core/src/runner.ts": (
-        "class Runner {\n"
-        "\trun(): number {\n"
-        "\t\treturn 1;\n"
-        "\t}\n"
-        "}\n\n"
-        "type Ran = Runner;\n\n"
-        "export const runner = (ran: Ran): Ran => ran;\n"
-    ),
-})
-
-
-def api_exceptions(*paths: str) -> str:
-    return "".join(
-        f'[[exception]]\npath = "{path}"\nrule = "api"\nreason = "a fixture"\n'
-        for path in paths
-    )
-
-
 def behaviour(
     name: str, unit: str, files: Mapping[str, str], removed: Sequence[str] = ()
 ) -> tuple[str, Case]:
@@ -823,28 +710,6 @@ UI_EVERYWHERE = FrozenOrderedDict(
 TITLED_PATHS = FrozenList(
     f"packages/{layer}/src/titled.ts" for layer in ("core", "shell")
 )
-MAIN = "packages/ui/src/main.tsx"
-EMPTY_PROVIDER = """import { RegistryProvider as Provider } from "@effect/atom-react";
-import { createRoot as mount } from "react-dom/client";
-
-mount(globalThis.document.body).render(<Provider />);
-"""
-MOUNT_DOCUMENT = FrozenOrderedDict({
-    MAIN: MOUNT_AGAIN.replace(
-        "document.body", "Date.now() ? document.body : globalThis.document.body"
-    )
-    + "\nexport const size = globalThis.localStorage.length;\n",
-    "packages/ui/src/other.ts": (
-        "export const body = document.body ?? globalThis.document.body;\n"
-    ),
-})
-CREATE_ELEMENT = """import { RegistryProvider as Provider } from "@effect/atom-react";
-import { Welcome } from "./welcome.tsx";
-import { createElement as element } from "react";
-import { createRoot as mount } from "react-dom/client";
-
-mount(globalThis.document.body).render(element(Provider, {}, element(Welcome)));
-"""
 INDEXED_SOURCE = "packages/core/src/indexed.ts"
 COMPILER_OPTIONS = FrozenOrderedDict({
     "tsconfig.json": """{
@@ -973,8 +838,6 @@ TABBED_PATH = "packages/core/src/tabbed.ts"
 CORE_MANIFEST = "packages/core/package.json"
 MISTYPED_PATH = "packages/core/src/mistyped.ts"
 FLOATING_PATH = "packages/shell/src/floating.ts"
-SHELL_MAIN = "packages/shell/main.ts"
-UI_AGAIN = "packages/ui/src/again.tsx"
 
 
 BEHAVIOURS = FrozenOrderedDict((
@@ -1312,65 +1175,6 @@ export default { rules: different.extends[0].rules };
             **dict.fromkeys(TITLED_PATHS, TITLED),
             "packages/shell/src/hooked.ts": 'export { useEffect } from "react";\n',
         },
-    ),
-    behaviour("thick", "shell", THICK),
-    behaviour(
-        "thick-excepted",
-        "shell",
-        {**THICK, "exceptions.toml": shell_exceptions(*THICK)},
-    ),
-    behaviour("shared-shell", "shell", SHARED),
-    behaviour("shared", "shell-share", SHARED),
-    behaviour(
-        "shared-excepted",
-        "shell-share",
-        {**SHARED, "exceptions.toml": shell_exceptions("package.json")},
-    ),
-    behaviour(
-        "run-main-again", "entry", {"packages/shell/again.ts": RUN_AGAIN}
-    ),
-    behaviour("create-root-again", "entry", {UI_AGAIN: MOUNT_AGAIN}),
-    behaviour("no-run-main", "entry", {SHELL_MAIN: "export {};\n"}),
-    behaviour("no-create-root", "entry", {MAIN: "export {};\n"}),
-    behaviour(
-        "same-line-starts",
-        "entry",
-        {
-            SHELL_MAIN: RUN_AGAIN.rstrip()
-            + " NodeRuntime.runMain(Effect.void);\n"
-        },
-    ),
-    behaviour(
-        "shell-library",
-        "entry",
-        {
-            SHELL_MAIN: "export {};\n",
-            "packages/shell/package.json": (
-                '{"name": "@fixture/shell", "type": "module", '
-                '"standards": {"layer": "shell", "library": true}}\n'
-            ),
-        },
-    ),
-    behaviour(
-        "no-provider",
-        "entry",
-        {
-            MAIN: MOUNT_AGAIN.replace("<RegistryProvider>", "<>").replace(
-                "</RegistryProvider>", "</>"
-            )
-        },
-    ),
-    behaviour("empty-provider-entry", "entry", {MAIN: EMPTY_PROVIDER}),
-    behaviour("empty-provider-lint", "lint", {MAIN: EMPTY_PROVIDER}),
-    behaviour("mount-document-entry", "entry", MOUNT_DOCUMENT),
-    behaviour("mount-document-lint", "lint", MOUNT_DOCUMENT),
-    behaviour("create-element-entry", "entry", {MAIN: CREATE_ELEMENT}),
-    behaviour("create-element-lint", "lint", {MAIN: CREATE_ELEMENT}),
-    behaviour("undata", "api", UNDATA),
-    behaviour(
-        "undata-excepted",
-        "api",
-        {**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)},
     ),
     behaviour(
         "purity-live",

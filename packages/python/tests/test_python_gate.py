@@ -99,8 +99,6 @@ STATIC = (
     "test",
     "immutability",
     "purity",
-    "shell",
-    "shell-share",
     "structure",
     "unused",
     "unused-tests",
@@ -162,12 +160,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     declared = units(context(root))
     assert tuple(found.check for found in declared) == STATIC
     sides = {found.check: found.side for found in declared if found.side}
-    assert sides == {
-        "shell": "sources",
-        "shell-share": "sources",
-        "unused": "sources",
-        "unused-tests": "tests",
-    }
+    assert sides == {"unused": "sources", "unused-tests": "tests"}
     tools = {found.check: found.tools for found in declared if found.tools}
     assert tools == {
         "workflows": ("ACTIONLINT", "SHELLCHECK"),
@@ -824,43 +817,6 @@ def test_mutation_leaves_the_shell_unmutated(
     assert run.endswith(shell_last)
     write(tools, {"pyproject.toml": "[tool.importlinter\n"})
     assert ran(context(tools), "mutation") == Verdict("failed")
-
-
-def test_the_shell_units_judge_the_decisions_outside_the_core(
-    root: Path,
-) -> None:
-    thick = "def run(a, b, c):\n    return a or b or c if c else a and b\n"
-    write(
-        root,
-        {
-            "pyproject.toml": LAYERS,
-            "src/app/shell/cli.py": thick,
-            "src/app/core/model.py": "def f(a):\n    return a or 1\n" * 20,
-            "tests/test_app.py": thick,
-        },
-    )
-    given = context(root)
-    assert ran(given, "shell").status == "failed"
-    assert "the shell function `run` makes 3 decisions" in log(given, "shell")
-    assert ran(given, "shell-share") == Verdict("passed")
-    assert "shell makes 3 of 23 decisions" in log(given, "shell-share")
-    write(root, {"exceptions.toml": entry("src/app/shell/cli.py", "shell")})
-    assert ran(given, "shell") == Verdict("passed")
-    write(root, {"pyproject.toml": ""})
-    assert ran(given, "shell") == Verdict(
-        "failed",
-        findings=FrozenList((
-            Finding(
-                "stale-exception",
-                (
-                    "(src/app/shell/cli.py, shell) matches no finding; fix:"
-                    " remove the entry"
-                ),
-                "exceptions.toml",
-            ),
-        )),
-    )
-    assert "matches no finding" in log(given, "shell")
 
 
 def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(

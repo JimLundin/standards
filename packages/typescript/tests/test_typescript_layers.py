@@ -162,7 +162,7 @@ def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
         "/std/oxlint.config.ts", "/work", files=FrozenList(files)
     )
-    return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
+    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
 
 
 def overrides(
@@ -698,21 +698,12 @@ def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
     }
 
 
-def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
+def test_a_ui_package_is_held_to_every_browser_ban() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
     placements = typescript_layers.placed(files, manifests(SPLIT)).placements
-    mount = "packages/app/main.tsx"
     package = {
         "files": ["packages/app/**"],
         "excludeFiles": list(TOOLING),
         "rules": browser_bans("window", "document", "localStorage"),
     }
     assert ui_bans(typescript_layers.ui_overrides(placements)) == (package,)
-    assert ui_bans(typescript_layers.ui_overrides(placements, (mount,))) == (
-        package,
-        {
-            "files": [mount],
-            "excludeFiles": list(TOOLING),
-            "rules": browser_bans("window", "localStorage"),
-        },
-    )

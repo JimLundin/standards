@@ -26,31 +26,6 @@ def counts(text: str) -> FrozenOrderedDict[str, int]:
 def report(text: str) -> str:
     return "".join(f"{word} {count}\\n" for word, count in counts(text).items())
 """
-THREE_DECISIONS = """\
-import sys
-
-from tally.core import report
-
-
-def main() -> None:
-    text = sys.stdin.read()
-    if text.startswith("a"):
-        if text.endswith("b"):
-            if "c" in text:
-                _ = sys.stdout.write(report(text))
-"""
-TWO_DECISIONS = """\
-import sys
-
-from tally.core import report
-
-
-def main() -> None:
-    text = sys.stdin.read()
-    if text.startswith("a"):
-        if text.endswith("b"):
-            _ = sys.stdout.write(report(text))
-"""
 MUTABLE_PARAMETER = """
 
 
@@ -220,8 +195,6 @@ def case(
 
 
 CASES = FrozenList((
-    case("shell", "shell", {SHELL: THREE_DECISIONS}, Found("shell", SHELL, 6)),
-    case("shell", "shell", {SHELL: TWO_DECISIONS}),
     case(
         "IMM002",
         "immutability",

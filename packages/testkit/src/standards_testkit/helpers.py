@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
 from checks.base.package_json import PackageManifest
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import Malformed, valid
 from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
@@ -131,7 +131,3 @@ def exception_document(
     text: str | None,
 ) -> ExceptionDocument | Malformed | None:
     return optional(decoder.decode_toml, text, ExceptionDocument)
-
-
-def tsconfig(text: str | None) -> Mapping[str, JsonValue] | Malformed | None:
-    return optional(decoder.decode_jsonc, text, dict[str, JsonValue])

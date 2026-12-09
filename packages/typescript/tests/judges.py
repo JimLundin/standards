@@ -4,7 +4,6 @@ lazy from collections.abc import Callable, Mapping
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
-from checks.base.package_json import PackageManifest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome, required
 from checks.gates.judging import read as read_file
@@ -14,23 +13,12 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Records
 lazy from standards_testkit.catalogued import Case, Recorded
 
 from standards_typescript.gates import typescript as gate
-from standards_typescript.rules import (
-    knip,
-    tool_output,
-    typescript_api,
-    typescript_measure,
-    typescript_stale,
-    unused_members,
-)
-from standards_typescript.rules import shell as typescript_shell
+from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
 from standards_typescript.rules.typescript_config import OxlintInspection
-from standards_typescript.rules.typescript_entry import run as entry_run
 from standards_typescript.rules.typescript_stale import (
     Audit,
     KnipReport,
@@ -42,14 +30,7 @@ from tests.cases import SCANS
 
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
-type Measure = Callable[[str, Exceptions, Records], Outcome]
 
-MEASURES = FrozenOrderedDict[str, Measure]({
-    "api": typescript_api.run,
-    "shell": typescript_shell.typescript_run,
-    "shell-share": typescript_shell.typescript_share_run,
-    "unused-members": unused_members.run,
-})
 INSPECTION = "oxlint.inspection.json"
 RESOLVED = FrozenOrderedDict({
     gate.OXLINT: "oxlint.project.json",
@@ -69,28 +50,6 @@ def output(case: Case, name: str) -> Recorded:
 def text(case: Case, name: str) -> str:
     found = case.recorded.get(name)
     return found.output if found else ""
-
-
-def measures(case: Case, project: Project) -> Outcome:
-    records = output(case, gate.MEASURE).output
-    judge = required(MEASURES, case.unit)
-    return judge(
-        records,
-        excepted(project),
-        gate.known(typescript_measure.wanted(records)),
-    )
-
-
-def entered(case: Case, project: Project) -> Outcome:
-    records = output(case, gate.MEASURE).output
-    manifests = FrozenOrderedDict(
-        (path, decode_json(found, PackageManifest))
-        for path, found in project.items()
-        if PurePosixPath(path).name == gate.MANIFEST
-    )
-    return entry_run(
-        records, manifests, gate.known(typescript_measure.wanted(records))
-    )
 
 
 def audit(case: Case, report: str, scope: str) -> Audit:
@@ -231,17 +190,12 @@ def policed(case: Case, project: Project) -> Outcome:
 
 
 JUDGES = FrozenOrderedDict[str, Judge]({
-    "api": measures,
-    "entry": entered,
     "exceptions": policed,
     "format": formatted,
     "lint": linted,
-    "shell": measures,
-    "shell-share": measures,
     "rules": scanned,
     "types": typed,
     "unused": unused,
-    "unused-members": measures,
     "unused-tests": unused_tests,
 })
 

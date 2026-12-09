@@ -2,38 +2,30 @@ import json
 import os
 import tempfile
 from functools import partial
-from itertools import starmap
 from pathlib import Path
 lazy from collections.abc import Callable, Sequence
 
-from checks.base.exceptions import FLAKY, Exceptions
+from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
 from checks.base.schema import InvalidInputError, Records, valid
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
-    MEASURED,
     SCC,
     Scan,
     Standard,
-    began,
-    drifted,
     duplication,
     files,
     logged_text,
-    moved,
     policed,
-    remeasured,
     repository_units,
     scanned,
     sha256,
     stopping,
-    unchanged,
     volume,
     written_in,
 )
-from checks.plan import verdicts
-from checks.plan.declaration import Command, Rule, Unit
+from checks.plan.declaration import Command, Unit
 from checks.plan.suites import SUITES, SuiteDocument, load
 from checks.plan.tools import Tool
 from checks.plan.units import project_inputs
@@ -47,7 +39,6 @@ from checks.plan.verdicts import (
     started,
     succeeded,
 )
-from checks.rules.repository.shell import exclusions
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -58,7 +49,6 @@ from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
-lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
 lazy from checks.runtime.schemas import Kinds
 
@@ -71,7 +61,6 @@ from standards_rust.rules import (
     scip,
     unused_public,
 )
-from standards_rust.rules import shell as rust_shell
 from standards_rust.rules.attribution import (
     Evidence,
     analysis_findings,
@@ -112,7 +101,6 @@ from standards_rust.rules.clippy import (
 from standards_rust.rules.drift import (
     CLIPPY_STANDARD,
     CONFIG,
-    MEASURE,
     RUST,
     rust_drift,
     rust_sources,
@@ -158,7 +146,6 @@ from standards_rust.rules.rustdoc import (
     RustdocEnvelope,
     RustdocPayload,
 )
-from standards_rust.rules.shell import DECISION_RECORD, DecisionRecord
 from standards_rust.rules.sources import parse
 from standards_rust.rules.tool_output import (
     clippy_findings,
@@ -181,7 +168,6 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(CARGO_RECORD, CargoRecord),
     schemas.declared(CLIPPY, ClippyPayload),
     schemas.declared(COMPILER_MESSAGE, CompilerMessage),
-    schemas.declared(DECISION_RECORD, DecisionRecord),
     schemas.declared(MUTANTS_CONFIG, MutantsConfig),
     schemas.declared(NEXTEST_CONFIG, NextestConfig),
     schemas.declared(OBJECT_PAYLOAD, ObjectPayload),
@@ -232,14 +218,9 @@ FLAGS = FrozenOrderedDict({
 NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
 INDEX = "index.scip"
 INDEX_SETTINGS = '{"cfg": {"setTest": false}}\n'
-DECIDER = "rust-decisions"
-DECISIONS = "decisions.jsonl"
-SHELL_FILES = "shell-files.json"
-PENDING = "shell-files-pending.json"
 MUTANTS = "cargo-mutants"
 MACHETE = "cargo-machete"
 TESTER = f"cargo-{NEXTEST}"
-UNREAD_SHELL = Verdict("failed", "could not read the shell files")
 PASSED = Verdict("passed")
 RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
 
@@ -252,7 +233,7 @@ def cargo(pin: str, command: str) -> Tool:
     )
 
 
-def tools(standards: str, project: str) -> FrozenList[Tool]:
+def tools(_standards: str, project: str) -> FrozenList[Tool]:
     owned = any(Path(project, name).exists() for name in TOOLCHAINS)
     return FrozenList((
         *(() if owned else (RUST_TOOLCHAIN,)),
@@ -261,11 +242,6 @@ def tools(standards: str, project: str) -> FrozenList[Tool]:
             "SCCACHE",
             FrozenList(("sccache", "--version")),
             "cargo install --locked sccache@{}",
-        ),
-        Tool(
-            "RUST_DECISIONS",
-            FrozenList(("rust-decisions", "--version")),
-            f"cargo install --locked --path {standards}/{MEASURE}",
         ),
         cargo("CARGO_MUTANTS", "mutants"),
         cargo("CARGO_MACHETE", "machete"),
@@ -692,76 +668,6 @@ def api_outcome(
     return batch_failed(context, "api", checked, selected, undocumented)
 
 
-def decider_argv(context: Context) -> FrozenList[str]:
-    return FrozenList((DECIDER, *rust_shell.targets(metadata_of(context))))
-
-
-def measure(context: Context, check: str, since: Trees | None) -> int:
-    records = Path(context.logs, DECISIONS)
-    status = remeasured(context, records, since, partial(decider_argv, context))
-    with Path(log_of(context, check)).open("ab") as log:
-        _ = log.write(Path(f"{records}.stderr").read_bytes())
-        if status:
-            _ = log.write(records.read_bytes())
-    return status
-
-
-def shell_measured(context: Context) -> rust_shell.Measured:
-    root = context.project
-    measures = read(root, Path(context.logs, DECISIONS).as_posix())
-    return rust_shell.Measured(
-        described(root), measures, known(rust_shell.wanted(measures))
-    )
-
-
-@stopping
-def decided(
-    context: Context, check: str, rule: Callable[[], Outcome]
-) -> Verdict:
-    since = began(context)
-    unchanged(context, check, drift=drifted(context, since))
-    try:
-        status = measure(context, check, since)
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
-    succeeded(status, FAILED)
-    checked = ruled(context, check, rule)
-    unchanged(context, check, drift=moved(context, since))
-    return checked
-
-
-type MeasuredJudge = Callable[[rust_shell.Measured, Exceptions, str], Outcome]
-
-
-def shared_shell(
-    measured: rust_shell.Measured, exceptions: Exceptions, _: str
-) -> Outcome:
-    return rust_shell.share_run(measured, exceptions)
-
-
-@stopping
-def judged(
-    check: str, judge: MeasuredJudge, context: Context, selected: Sequence[str]
-) -> Verdict:
-    installed(context, DECIDER)
-    pending = Path(context.logs, PENDING)
-    pending.unlink(missing_ok=True)
-    checked = decided(
-        context,
-        check,
-        lambda: judge(
-            shell_measured(context),
-            exceptions_at(context.project),
-            pending.as_posix(),
-        ),
-    )
-    if checked == MEASURED:
-        return checked
-    if pending.is_file():
-        _ = pending.replace(Path(context.logs, SHELL_FILES))
-    return outcome_of(context, check, checked, selected, completed=True)
-
-
 def nextest_settings(context: Context, junit: Path) -> Path:
     overrides = nextest_config(exceptions_at(context.project))
     config = Path(context.logs, "nextest.toml")
@@ -971,27 +877,7 @@ def mutation_options(context: Context) -> FrozenList[str]:
     )
 
 
-def shell_files(context: Context) -> Path:
-    found = Path(context.logs, SHELL_FILES)
-    if not found.is_file() and present(DECIDER, inherited()):
-        _ = judged("shell", rust_shell.run, context, FrozenList())
-    return found
-
-
-def shell_exclusions(context: Context) -> FrozenList[str] | None:
-    found = shell_files(context)
-    return exclusions(
-        optional(
-            decode_json,
-            logged_text(str(found)) if found.is_file() else None,
-            Sequence[str],
-        )
-    )
-
-
-def mutation_outcome(
-    context: Context, report: Path, eligible: Path, excluded: Sequence[str]
-) -> Outcome:
+def mutation_outcome(context: Context, report: Path, eligible: Path) -> Outcome:
     root = context.project
     return mutation_run(
         MutantsRun(
@@ -1008,17 +894,13 @@ def mutation_outcome(
                 decode_json, read(root, eligible.as_posix()), Sequence[Mutant]
             ),
         ),
-        excluded,
         exceptions_at(root),
     )
 
 
 @stopping
 def mutants_run(
-    context: Context,
-    options: Sequence[str],
-    excluded: Sequence[str],
-    selected: Sequence[str],
+    context: Context, options: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     log = log_of(context, "mutation")
     output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
@@ -1062,7 +944,7 @@ def mutants_run(
     checked = ruled(
         context,
         "mutation",
-        partial(mutation_outcome, context, report, eligible, excluded),
+        partial(mutation_outcome, context, report, eligible),
     )
     return outcome_of(context, "mutation", checked, selected, completed=True)
 
@@ -1070,14 +952,11 @@ def mutants_run(
 @stopping
 def mutated(context: Context, selected: Sequence[str]) -> Verdict:
     installed(context, MUTANTS, TESTER)
-    excluded = verdicts.present(shell_exclusions(context), UNREAD_SHELL)
     try:
         options = mutation_options(context)
     except InvalidInputError as error:
         return undecoded(context, "mutation", error)
-    return mutants_run(
-        context, mutants_flags(options, excluded, selected), excluded, selected
-    )
+    return mutants_run(context, mutants_flags(options, selected), selected)
 
 
 @stopping
@@ -1235,22 +1114,6 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
     ))
 
 
-RULES = FrozenOrderedDict[str, Rule[MeasuredJudge]]({
-    "shell": Rule(rust_shell.run, scope="packages"),
-    "shell-share": Rule(shared_shell, inputs=suite_scoped_inputs),
-})
-
-
-def rule_unit(check: str, row: Rule[MeasuredJudge]) -> Unit:
-    return Unit(
-        check,
-        row.scope,
-        partial(judged, check, row.judge),
-        tools=FrozenList(("RUST_DECISIONS",)),
-        inputs=row.inputs,
-    )
-
-
 def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         *repository_units(
@@ -1263,7 +1126,6 @@ def units(context: Context) -> FrozenList[Unit]:
         ),
         Unit("lint", "packages", linted),
         *libraries_units(layers(context)),
-        *starmap(rule_unit, RULES.items()),
         *tests(context),
         *releases(context),
     ))

@@ -1,7 +1,7 @@
 import re
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
-from checks.base.exceptions import FLAKY, SHELL
+from checks.base.exceptions import FLAKY
 
 from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
 
@@ -16,9 +16,6 @@ RUST_RULES = catalog(
     "rust",
     (
         Rule(API, "A core library's public API takes and returns only data."),
-        Rule(
-            SHELL, "Shell functions stay simple and a small share of the code."
-        ),
         Rule(FLAKY, "A test passes on its first run."),
         Rule(BOX, "A core library holds no `Box`, `Rc` or `Arc`."),
         Rule(

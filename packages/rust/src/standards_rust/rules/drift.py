@@ -148,7 +148,6 @@ def clippy_drift(
 
 
 CONFIG = "packages/rust/config"
-MEASURE = "packages/rust/measure"
 CARGO_FRAGMENT = f"{CONFIG}/Cargo.fragment.toml"
 CLIPPY_STANDARD = f"{CONFIG}/clippy.toml"
 MUTANTS = ".cargo/mutants.toml"

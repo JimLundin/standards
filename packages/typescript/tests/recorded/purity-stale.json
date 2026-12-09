@@ -1,9 +1,5 @@
 {
   "outputs": {
-    "measure.jsonl": {
-      "status": 0,
-      "text": "{\"decisions\":0,\"function\":\"Greeting\",\"layer\":\"core\",\"line\":3,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"GreetingJson\",\"layer\":\"core\",\"line\":7,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"greet\",\"layer\":\"core\",\"line\":9,\"path\":\"packages/core/src/index.ts\",\"root\":\"packages/core\"}\n{\"decisions\":0,\"function\":\"version\",\"layer\":\"core\",\"line\":1,\"path\":\"packages/core/src/purity.ts\",\"root\":\"packages/core\"}\n{\"entry\":\"runMain\",\"layer\":\"shell\",\"line\":5,\"path\":\"packages/shell/main.ts\",\"root\":\"packages/shell\",\"start\":156}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"shell\",\"line\":4,\"path\":\"packages/shell/src/greeting.ts\",\"root\":\"packages/shell\"}\n{\"decisions\":0,\"function\":\"greeting\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/greeting.ts\",\"root\":\"packages/ui\"}\n{\"entry\":\"createRoot\",\"layer\":\"ui\",\"line\":5,\"path\":\"packages/ui/src/main.tsx\",\"provider\":true,\"root\":\"packages/ui\",\"start\":144}\n{\"decisions\":0,\"function\":\"runtime\",\"layer\":\"ui\",\"line\":4,\"path\":\"packages/ui/src/runtime.ts\",\"root\":\"packages/ui\"}\n{\"decisions\":0,\"function\":\"Welcome\",\"layer\":\"ui\",\"line\":6,\"path\":\"packages/ui/src/welcome.tsx\",\"root\":\"packages/ui\"}\n"
-    },
     "oxlint-audit-files": {
       "status": 0,
       "text": "packages/core/src/index.test.ts\npackages/core/src/index.ts\npackages/core/src/purity.ts\npackages/shell/main.ts\npackages/shell/src/greeting.test.ts\npackages/shell/src/greeting.ts\npackages/ui/src/greeting.test.ts\npackages/ui/src/greeting.ts\npackages/ui/src/main.tsx\npackages/ui/src/runtime.ts\npackages/ui/src/welcome.tsx\n"
@@ -34,7 +30,6 @@
     "EFFECT_TSGO": "0.73.4",
     "OXLINT": "1.95.0",
     "OXLINT_TSGOLINT": "7.0.2008",
-    "TS_MEASURE": "0.4.12",
     "TYPESCRIPT": "7.0.2"
   }
 }

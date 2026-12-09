@@ -67,7 +67,6 @@ from standards_python.gates.sourced import (
     Manifest,
     SourceJudge,
     checked,
-    manifested,
     pyproject_at,
     sourced,
 )
@@ -79,7 +78,6 @@ from standards_python.rules import (
     purity,
     pyproject,
 )
-from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
     called_side,
@@ -641,21 +639,15 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
 RULES: FrozenOrderedDict[str, Rule[SourceJudge]] = FrozenOrderedDict({
     "immutability": Rule(partial(sourced, immutability.run)),
     "purity": Rule(pure, inputs=purity_inputs),
-    "shell": Rule(partial(manifested, python_shell.run), side="sources"),
-    "shell-share": Rule(
-        partial(manifested, python_shell.share_run), side="sources"
-    ),
     "structure": Rule(partial(sourced, structure_rule.run)),
 })
 
 
 def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
-    files = found.sources if row.side == "sources" else found.files
     return Unit(
         check,
         row.scope,
-        partial(checked, check, row.judge, files),
-        side=row.side,
+        partial(checked, check, row.judge, found.files),
         inputs=row.inputs,
     )
 

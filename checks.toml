@@ -27,16 +27,8 @@ language = "python"
 path = "packages/typescript"
 
 [[part]]
-language = "rust"
-path = "packages/rust/measure"
-
-[[part]]
 language = "typescript"
 path = "packages/typescript/config"
-
-[[part]]
-language = "typescript"
-path = "packages/typescript/config/measure"
 
 [[part]]
 language = "python"

@@ -20,14 +20,7 @@ from standards_typescript.rules.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-from tests.texts import (
-    audit,
-    lint_audit,
-    mutation_run,
-    stale_knip,
-    typescript_run,
-    typescript_share_run,
-)
+from tests.texts import audit, lint_audit, mutation_run, stale_knip
 lazy from standards_typescript.rules.typescript_stale import LintAudit
 
 PATH = "src/a.ts"
@@ -64,14 +57,6 @@ def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
         FrozenList((PATH,)),
     )
     return typescript_mutation.mutation(ran, excepted(texts))
-
-
-def shell(texts: Mapping[str, str]) -> tuple[Outcome, Outcome]:
-    measures, exceptions = required(texts, MAIN), load(texts.get(EXCEPTIONS))
-    return (
-        typescript_run(measures, exceptions),
-        typescript_share_run(measures, exceptions),
-    )
 
 
 def oxlint_report(*diagnostics: Mapping[str, str]) -> str:
@@ -185,55 +170,6 @@ def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate
         {**texts, MAIN_FILES: json.dumps([f"/project/{PATH}"])}, "/project"
     )
     assert done.status == 1
-
-
-def shell_record(path: str, decisions: int, layer: str = "shell") -> str:
-    return json.dumps({
-        "path": path,
-        "layer": layer,
-        "root": ".",
-        "function": "run",
-        "line": 1,
-        "decisions": decisions,
-    })
-
-
-def test_shell_share_owns_a_glob_covering_both_the_manifest_and_sources() -> (
-    None
-):
-    texts = {EXCEPTIONS: entry("**", "shell"), MAIN: shell_record(PATH, 3)}
-    assert all(outcome.status == 0 for outcome in shell(texts))
-    file, stale = shell({**texts, MAIN: shell_record(PATH, 1)})
-    assert file.status == 0
-    assert stale.status == 1
-    assert "exceptions.toml (**, shell)" in next(iter(stale.lines))
-
-
-def test_shell_file_and_manifest_exceptions_stay_live_until_their_finding_goes() -> (
-    None
-):
-    texts = {
-        EXCEPTIONS: entry(GLOB, "shell") + entry("package.json", "shell"),
-        MAIN: shell_record(PATH, 20),
-    }
-    assert all(outcome.status == 0 for outcome in shell(texts))
-    file, share = shell({**texts, MAIN: shell_record(PATH, 1)})
-    assert file.status == share.status == 1
-    assert "exceptions.toml (src/*.ts, shell)" in next(iter(file.lines))
-    assert "exceptions.toml (package.json, shell)" in next(iter(share.lines))
-
-
-def test_an_unmeasured_file_leaves_shell_share_liveness_unknown() -> None:
-    texts = {
-        EXCEPTIONS: entry(GLOB, "shell") + entry("package.json", "shell"),
-        MAIN: json.dumps({
-            "path": PATH,
-            "root": ".",
-            "layer": "shell",
-            "error": "out of program",
-        }),
-    }
-    assert all(outcome.status == 0 for outcome in shell(texts))
 
 
 def test_untyped_lint_leaves_a_type_aware_exception_unjudged() -> None:

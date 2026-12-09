@@ -15,7 +15,6 @@ from checks.base.values import (
     reach,
     relative,
     required,
-    stamped_status,
     summarized,
     text,
 )
@@ -98,28 +97,6 @@ def test_a_path_is_made_relative_to_its_directory(
     path: str, found: str
 ) -> None:
     assert relative(path, "/work/") == found
-
-
-@pytest.mark.parametrize(
-    ("stamp", "status"),
-    [
-        ("3\nproject\nstandards\n", 3),
-        ("0\nproject\nstandards", 0),
-        ("3\nproject\nother\n", None),
-        ("3\nproject\n", None),
-        ("3\nproject\nstandards\nmore\n", None),
-        ("", None),
-    ],
-)
-def test_a_stamp_gives_its_status_only_for_the_trees_it_measured(
-    stamp: str, status: int | None
-) -> None:
-    assert stamped_status(stamp, ("project", "standards")) == status
-
-
-def test_an_empty_stamp_has_no_status_even_for_no_trees() -> None:
-    assert stamped_status("", ()) is None
-    assert stamped_status("4\n", ()) == 4
 
 
 def test_a_required_key_gives_its_value_even_when_the_value_is_none() -> None:

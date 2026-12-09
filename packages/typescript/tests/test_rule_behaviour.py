@@ -17,7 +17,6 @@ from tests.behaviours import (
     INDEXED_SOURCE,
     KINDS_OF_RULE,
     LOCAL_ROOT,
-    MAIN,
     NODE_IMPORTS,
     PRIVATE_PATH,
     PURITY,
@@ -28,12 +27,10 @@ from tests.behaviours import (
     TAGGED_PATH,
     TEST_CALLS,
     TESTED_PATH,
-    THICK,
     TOGGLED_PATH,
     UI_BANS,
     UI_EVERYWHERE,
     UI_EXTRA,
-    UNDATA,
     UNEXCEPTED,
 )
 from tests.cases import laid
@@ -538,141 +535,6 @@ def test_the_bans_of_every_layer_still_fail_lint_in_the_ui() -> None:
 def test_a_core_or_shell_file_is_not_held_to_the_ui_bans() -> None:
     found = outcome("titled")
     assert passes(found), shown(found)
-
-
-def test_a_thick_shell_function_or_component_fails_shell_unless_excepted() -> (
-    None
-):
-    found = outcome("thick")
-    text = shown(found)
-    assert not passes(found)
-    assert len(found.findings) == 2
-    for path in THICK:
-        assert path in text, path
-    assert "`route` makes 3 decisions (limit 2)" in text
-    assert "`Badge` makes 3 decisions (limit 2)" in text
-    assert passes(outcome("thick-excepted", "exceptions"))
-    assert passes(outcome("thick-excepted"))
-
-
-def test_a_shell_and_ui_over_a_quarter_of_the_decisions_fail_shell_share() -> (
-    None
-):
-    assert passes(outcome("shared-shell"))
-    found = outcome("shared")
-    assert not passes(found)
-    assert "package.json: the shell makes 6 of 20 decisions" in shown(found)
-    assert passes(outcome("shared-excepted", "exceptions"))
-    excepted = outcome("shared-excepted")
-    assert passes(excepted)
-    assert "shell makes 6 of 20 decisions" in shown(excepted)
-
-
-@pytest.mark.parametrize(
-    ("name", "path", "first"),
-    [
-        (
-            "run-main-again",
-            "packages/shell/again.ts",
-            "packages/shell/main.ts:5: packages/shell calls NodeRuntime.runMain 2 times",
-        ),
-        (
-            "create-root-again",
-            "packages/ui/src/again.tsx",
-            "packages/ui/src/main.tsx:5: packages/ui calls createRoot 2 times",
-        ),
-    ],
-)
-def test_a_second_entry_point_fails_entry_naming_each(
-    name: str, path: str, first: str
-) -> None:
-    found = outcome(name)
-    text = shown(found)
-    assert not passes(found)
-    assert first in text
-    assert f"{path}:" in text
-
-
-@pytest.mark.parametrize(
-    ("name", "diagnostic"),
-    [
-        ("no-run-main", "packages/shell requires one NodeRuntime.runMain"),
-        ("no-create-root", "packages/ui requires one createRoot"),
-    ],
-)
-def test_an_application_requires_an_entry_point(
-    name: str, diagnostic: str
-) -> None:
-    found = outcome(name)
-    assert not passes(found)
-    assert diagnostic in shown(found)
-
-
-def test_two_runtime_starts_on_the_same_line_count_separately() -> None:
-    found = outcome("same-line-starts")
-    assert not passes(found)
-    assert "calls NodeRuntime.runMain 2 times" in shown(found)
-
-
-def test_a_shell_library_does_not_require_a_runtime() -> None:
-    assert passes(outcome("shell-library"))
-
-
-def test_a_react_root_must_render_the_registry_provider() -> None:
-    found = outcome("no-provider")
-    assert not passes(found)
-    assert "render RegistryProvider" in shown(found)
-
-
-def test_an_empty_registry_provider_cannot_enable_document() -> None:
-    entry = outcome("empty-provider-entry")
-    assert not passes(entry)
-    assert "render RegistryProvider" in shown(entry)
-    lint = outcome("empty-provider-lint")
-    assert not passes(lint)
-    assert any(
-        MAIN in line
-        and "document" in line
-        and "eslint(no-restricted-properties)" in line
-        for line in lint.lines
-    )
-
-
-def test_only_the_mount_file_may_read_document() -> None:
-    assert passes(outcome("mount-document-entry"))
-    lint = outcome("mount-document-lint")
-    assert not passes(lint)
-    restricted = FrozenList(
-        line for line in lint.lines if "eslint(no-restricted-" in line
-    )
-    assert len(restricted) == 4
-    assert any(MAIN in line and "Date" in line for line in restricted)
-    assert any(MAIN in line and "localStorage" in line for line in restricted)
-    other = "packages/ui/src/other.ts"
-    assert sum(other in line and "document" in line for line in restricted) == 2
-
-
-def test_a_root_can_render_the_registry_provider_with_create_element() -> None:
-    assert passes(outcome("create-element-entry"))
-    lint = outcome("create-element-lint")
-    assert passes(lint), shown(lint)
-
-
-def test_a_core_export_that_takes_more_than_data_fails_api_unless_excepted() -> (
-    None
-):
-    found = outcome("undata")
-    text = shown(found)
-    assert not passes(found)
-    assert len(found.findings) == 7
-    for path in UNDATA:
-        assert path in text, path
-    assert "`promised` reaches `Promise`" in text
-    assert "`one` reaches `Effect.Effect`" in text
-    assert "`Payload` reaches `Uint8Array`" in text
-    assert "`Payload` reaches `Error`" in text
-    assert passes(outcome("undata-excepted", "exceptions"))
-    assert passes(outcome("undata-excepted"))
 
 
 def test_lint_reports_a_purity_exception_after_its_import_is_removed() -> None:

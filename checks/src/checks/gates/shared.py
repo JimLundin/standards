@@ -11,13 +11,7 @@ from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project, records
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES, language_of
-from checks.base.values import (
-    Outcome,
-    Verdict,
-    required,
-    stamped_status,
-    summarized,
-)
+from checks.base.values import Outcome, Verdict, required, summarized
 from checks.gates.judging import (
     Judge,
     applied,
@@ -52,13 +46,7 @@ from checks.rules.repository import (
 )
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.git import (
-    blob_name,
-    scripts,
-    shebangs,
-    tracks_modes,
-    worktree,
-)
+from checks.runtime.git import blob_name, scripts, shebangs, tracks_modes
 from checks.runtime.process import captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
@@ -96,9 +84,7 @@ FETCHED = FrozenOrderedDict({
     "shellcheck": "SHELLCHECK",
 })
 ERRORS_AS_JSON = "{{range $err := .}}{{json $err}}\\n{{end}}"
-CHANGED = "measurement inputs changed since the check began"
-RERUN = "rerun the check"
-MEASURED = Verdict("failed", CHANGED, RERUN)
+
 UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
@@ -453,63 +439,10 @@ def volume(extensions: str) -> Unit:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class Trees:
-    project: str | None
-    standards: str | None
-
-
 def logged_text(path: str) -> str:
     found = Path(path)
     return (
         found.read_bytes().decode(errors="replace") if found.is_file() else ""
-    )
-
-
-def tree(directory: str) -> str | None:
-    taken = worktree(directory)
-    return taken.tree if taken else None
-
-
-def trees(context: Context) -> Trees:
-    return Trees(tree(context.project), tree(context.standards))
-
-
-def began(context: Context) -> Trees | None:
-    return trees(context) if context.snapshot else None
-
-
-def drifted(context: Context, since: Trees | None) -> bool:
-    taken = context.snapshot
-    return (
-        taken is not None and since is not None and since.project != taken.tree
-    )
-
-
-def moved(context: Context, since: Trees | None) -> bool:
-    return since is not None and trees(context) != since
-
-
-def changed(context: Context, check: str) -> Verdict:
-    with Path(log_of(context, check)).open("ab") as log:
-        _ = log.write(f"error: {CHANGED}; {RERUN}\n".encode())
-    return MEASURED
-
-
-def unchanged(context: Context, check: str, *, drift: bool) -> None:
-    if drift:
-        raise StoppedError(changed(context, check))
-
-
-def named(since: Trees) -> FrozenList[str]:
-    return FrozenList((str(since.project), str(since.standards)))
-
-
-def cached(stamped: Path, since: Trees | None) -> int | None:
-    return (
-        stamped_status(logged_text(str(stamped)), named(since))
-        if since is not None
-        else None
     )
 
 
@@ -588,24 +521,6 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
             known(KINDS, ast_grep.wanted(report)),
         ),
     )
-
-
-def remeasured(
-    context: Context,
-    records: Path,
-    since: Trees | None,
-    measure: Callable[[], Sequence[str]],
-) -> int:
-    stamped = Path(f"{records}.status")
-    if (kept := cached(stamped, since)) is not None:
-        return kept
-    status = captured(
-        measure(), context.project, str(records), f"{records}.stderr"
-    )
-    if since is not None:
-        lines = (str(status), *named(since))
-        _ = stamped.write_bytes("".join(f"{line}\n" for line in lines).encode())
-    return status
 
 
 def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:

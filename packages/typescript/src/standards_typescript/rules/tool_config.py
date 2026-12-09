@@ -5,26 +5,14 @@ from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    valid,
-)
-from checks.base.values import Outcome, absolute, text
+from checks.base.schema import JsonValue, Malformed, Schema, valid
+from checks.base.values import Outcome, absolute
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.package_json import Manifests
 
-from standards_typescript.rules import typescript_entry, typescript_layers
+from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.catalog import oxlint_rule
 from standards_typescript.rules.typescript_layers import Mapped
-from standards_typescript.rules.typescript_measure import (
-    entries,
-    records,
-    wanted,
-)
 
 OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
 
@@ -92,7 +80,6 @@ class OxlintSetup:
     cwd: str
     standard: str = ""
     files: FrozenList[str] = field(default_factory=FrozenList)
-    mounts: str = ""
     untyped: bool = False
 
     def imports(self) -> str:
@@ -105,11 +92,7 @@ class OxlintSetup:
 
 
 def oxlint_paths(setup: OxlintSetup) -> FrozenList[str]:
-    return FrozenList((
-        *((setup.mounts,) if setup.mounts else ()),
-        *typescript_layers.manifests(setup.files),
-        *setup.files,
-    ))
+    return FrozenList((*typescript_layers.manifests(setup.files), *setup.files))
 
 
 def oxlint_inspected(setup: OxlintSetup, inspection: str) -> Outcome:
@@ -120,13 +103,6 @@ def oxlint_inspected(setup: OxlintSetup, inspection: str) -> Outcome:
 class OxlintRead:
     texts: Mapping[str, str]
     manifests: Manifests
-    measured: Records
-
-
-def oxlint_wanted(
-    setup: OxlintSetup, texts: Mapping[str, str]
-) -> FrozenList[Wanted]:
-    return wanted(text(texts, setup.mounts))
 
 
 def oxlint_config(
@@ -148,9 +124,6 @@ def oxlint_config(
     placed = typescript_layers.placed(setup.files, read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
-    mounts = typescript_entry.mounts(
-        entries(records(text(texts, setup.mounts), read.measured))
-    )
     overrides = "".join(oxlint_override(entry) for entry in exceptions.entries)
     source = (
         f"{imports}\n"
@@ -165,7 +138,7 @@ def oxlint_config(
     })
     layer = typescript_layers.import_overrides(
         placed.placements, exceptions, texts
-    ) + typescript_layers.ui_overrides(placed.placements, mounts)
+    ) + typescript_layers.ui_overrides(placed.placements)
     if layer:
         configs |= {
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (

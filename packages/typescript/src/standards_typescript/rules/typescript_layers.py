@@ -357,14 +357,11 @@ def imports(rule: object) -> str:
     return json.dumps({IMPORT_RULE: ["error", rule]})
 
 
-def ui_bans(*, mount: bool = False) -> str:
-    browser = FrozenList(
-        name for name in BROWSER if not mount or name != "document"
-    )
+def ui_bans() -> str:
     return json.dumps({
         GLOBAL_RULE: [
             "error",
-            *({"message": IN_BROWSER, "name": name} for name in browser),
+            *({"message": IN_BROWSER, "name": name} for name in BROWSER),
         ],
         PROPERTY_RULE: [
             "error",
@@ -374,7 +371,7 @@ def ui_bans(*, mount: bool = False) -> str:
                     "object": "globalThis",
                     "property": name,
                 }
-                for name in browser
+                for name in BROWSER
             ),
         ],
     })
@@ -583,9 +580,5 @@ def in_ui(placed: Sequence[Placement], rules: str) -> str:
     )
 
 
-def ui_overrides(
-    placed: Sequence[Placement], mounts: Sequence[str] = ()
-) -> str:
-    return in_ui(placed, ui_bans()) + (
-        scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
-    )
+def ui_overrides(placed: Sequence[Placement]) -> str:
+    return in_ui(placed, ui_bans())

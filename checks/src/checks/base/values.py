@@ -92,13 +92,6 @@ def listing(lines: Sequence[str]) -> Outcome:
     return Outcome(FrozenList(line for line in lines if line))
 
 
-def stamped_status(stamp: str, measured: Sequence[str]) -> int | None:
-    lines = FrozenList(stamp.splitlines())
-    if not lines or lines[1:] != FrozenList(measured):
-        return None
-    return int(next(iter(lines)))
-
-
 @dataclass(frozen=True, slots=True)
 class Missing:
     pass
