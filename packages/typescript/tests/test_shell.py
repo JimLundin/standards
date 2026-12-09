@@ -224,15 +224,14 @@ CASES = (
 def test_typescript_records_get_the_verdicts_of_the_core_shell_rule(
     shell_counts: Sequence[int], core_counts: Sequence[int]
 ) -> None:
-    layers = tuple(
-        "ui" if line % 2 else "shell" for line in range(len(shell_counts))
+    shell = tuple(
+        (line, n, "ui" if line % 2 else "shell")
+        for line, n in enumerate(shell_counts)
     )
     typescript_lines = (
         *(
             typescript(layer, f"packages/{layer}/src/s{line}.rs", line, n)
-            for (line, n), layer in zip(
-                enumerate(shell_counts), layers, strict=True
-            )
+            for line, n, layer in shell
         ),
         *(
             typescript("core", "packages/core/src/lib.rs", line, n)
@@ -249,9 +248,7 @@ def test_typescript_records_get_the_verdicts_of_the_core_shell_rule(
                 in_shell=True,
                 role=Role.COMPONENT if layer == "ui" else Role.SHELL_FUNCTION,
             )
-            for (line, n), layer in zip(
-                enumerate(shell_counts), layers, strict=True
-            )
+            for line, n, layer in shell
         ),
         *(
             Function(

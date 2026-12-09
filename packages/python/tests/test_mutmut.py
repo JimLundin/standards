@@ -220,14 +220,13 @@ def test_a_dotted_directory_stays_in_the_mutant_name() -> None:
 
 def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
     texts = {"exceptions.toml": entry("src/app/shell.py", "mutation")}
-    paths = ("src/app/shell.py", "src/app/core.py")
+    keys = {
+        "src/app/shell.py": "app.shell.x__mutmut_1",
+        "src/app/core.py": "app.core.z__mutmut_3",
+    }
+    paths = tuple(keys)
     metadata = {
-        f"mutants/{path}.meta": meta({key: 0})
-        for path, key in zip(
-            paths,
-            ("app.shell.x__mutmut_1", "app.core.z__mutmut_3"),
-            strict=True,
-        )
+        f"mutants/{path}.meta": meta({key: 0}) for path, key in keys.items()
     }
     judged = judge_mutmut(mutmut_run("", metadata), paths, excepted(texts))
     assert passing_modules(judged, paths) == ("src/app/shell.py",)

@@ -172,9 +172,11 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
-    complain(failures(mode, parts, statuses))
-    return max(statuses, default=0)
+    statuses = FrozenOrderedDict(
+        (part.path, checked(part, mode, home, pins)) for part in parts
+    )
+    complain(failures(mode, statuses))
+    return max(statuses.values(), default=0)
 
 
 def parser() -> ArgumentParser:

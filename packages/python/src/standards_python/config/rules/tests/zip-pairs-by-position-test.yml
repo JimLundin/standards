@@ -1,0 +1,14 @@
+id: zip-pairs-by-position
+valid:
+  - |
+    for point in points:
+        f(point.x, point.y)
+  - |
+    for name, value in scores.items():
+        f(name, value)
+  - "archive.zip(path)"
+invalid:
+  - |
+    for x, y in zip(xs, ys):
+        f(x, y)
+  - "pairs = dict(zip(names, values, strict=True))"

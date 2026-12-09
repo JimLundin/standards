@@ -953,16 +953,14 @@ def ui_mounts(context: Context, scripts: Sequence[str]) -> str:
 def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
-    scope = FrozenList((
-        Path(context.logs, "compiler-files.txt"),
-        Path(context.logs, "compiler-resolved.json"),
-    ))
-    for output, flag in zip(
-        scope, ("--listFilesOnly", "--showConfig"), strict=True
-    ):
+    scope = FrozenOrderedDict({
+        "--listFilesOnly": Path(context.logs, "compiler-files.txt"),
+        "--showConfig": Path(context.logs, "compiler-resolved.json"),
+    })
+    for flag, output in scope.items():
         status = started(oxlint.reported(output, (*compiler, flag)), NO_NODE)
         failing(context, oxlint.check, output, failed=status != 0)
-    return FrozenList(path.as_posix() for path in scope)
+    return FrozenList(path.as_posix() for path in scope.values())
 
 
 def launcher_of(context: Context, launch: Launch, program: str) -> str:
@@ -1354,16 +1352,14 @@ class Knip:
     def audited(self) -> Outcome | Verdict:
         if not audit_globs(self.context, self.check, UNUSED):
             return Outcome()
-        reports = FrozenList(
-            Path(self.context.logs, name)
-            for name in ("knip-audit.json", "knip-tests-audit.json")
-        )
-        for report, config, flags in zip(
-            reports,
-            ("production", "tests"),
-            (("--production",), ()),
-            strict=True,
-        ):
+        audits = FrozenOrderedDict({
+            Path(self.context.logs, "knip-audit.json"): (
+                "production",
+                ("--production",),
+            ),
+            Path(self.context.logs, "knip-tests-audit.json"): ("tests", ()),
+        })
+        for report, (config, flags) in audits.items():
             _ = self.ran(report, config, (*flags, "--no-exit-code"), audit=True)
         root = self.context.project
         return applied(
@@ -1374,7 +1370,7 @@ class Knip:
                     decode_json(
                         read_or_empty(root, report.as_posix()), KnipReport
                     )
-                    for report in reports
+                    for report in audits
                 ),
                 exceptions_at(root),
             ),

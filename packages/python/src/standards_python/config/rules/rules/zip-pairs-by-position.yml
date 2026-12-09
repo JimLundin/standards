@@ -1,0 +1,8 @@
+id: zip-pairs-by-position
+language: python
+severity: error
+message: "`zip` pairs values by position - keep them together in one sequence of records, or iterate a mapping's `.items()`"
+metadata:
+  category: banned
+rule:
+  pattern: zip($$$)
