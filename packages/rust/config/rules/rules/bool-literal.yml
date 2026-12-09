@@ -1,0 +1,9 @@
+id: bool-literal
+language: rust
+severity: error
+message: "`true` or `false` stands here as a bare flag"
+note: "name it as a `const` initializer, `const CLOSED: bool = false;`, and pass the constant; or name the states in an enum of ours"
+rule:
+  kind: boolean_literal
+  not:
+    inside: { kind: const_item, field: value }

@@ -1,0 +1,16 @@
+id: bool-position
+valid:
+  - "fn is_live(session: &Session) -> bool { matches!(session.live, Live::On) }"
+  - "const CLOSED: bool = false;"
+  - "impl Flags { const ON: bool = true; }"
+  - "trait Empty { fn is_empty(&self) -> bool; }"
+  - "struct Session { live: Live }"
+invalid:
+  - "struct Session { live: bool }"
+  - "#[derive(Parser)] struct Args { #[arg(long)] verbose: bool }"
+  - "#[derive(Serialize, Deserialize)] pub struct Reply { pub is_error: bool }"
+  - "#[derive(Serialize)] #[serde(untagged)] pub enum Message { Failure { is_error: bool } }"
+  - "fn verbosity(verbose: bool) -> Verbosity { Verbosity::from_flag(verbose) }"
+  - "fn predicate(value: bool) -> bool { value }"
+  - "fn watch_live(live: watch::Receiver<bool>) -> Watcher { Watcher::new(live) }"
+  - "fn ready(a: Seq, b: Seq) { let same: bool = a.is_after(b); }"

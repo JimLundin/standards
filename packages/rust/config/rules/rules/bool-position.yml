@@ -1,0 +1,13 @@
+id: bool-position
+language: rust
+severity: error
+message: "`bool` is a type here, where it leaves the state it holds unnamed"
+note: name the states in an enum of ours; `bool` stays only as a predicate fn's return type or a `const`'s type
+rule:
+  kind: primitive_type
+  regex: ^bool$
+  not:
+    any:
+      - inside: { kind: function_item, field: return_type }
+      - inside: { kind: function_signature_item, field: return_type }
+      - inside: { kind: const_item, field: type }

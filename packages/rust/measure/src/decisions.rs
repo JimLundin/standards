@@ -7,7 +7,7 @@ use syn::visit::{self, Visit};
 use syn::{
     Attribute, BinOp, Block, Expr, ExprBinary, ExprForLoop, ExprIf, ExprMatch,
     ExprWhile, File, Ident, ImplItemFn, Item, ItemFn, ItemImpl, ItemMod, Local,
-    Macro, PatGuard, Stmt, Token, TraitItemFn,
+    LocalInit, Macro, PatGuard, Stmt, Token, TraitItemFn,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -107,7 +107,9 @@ impl<'ast> Visit<'ast> for Counter {
     }
 
     fn visit_expr_match(&mut self, expr: &'ast ExprMatch) {
-        self.0 += usize::from(expr.arms.len() > 1);
+        if expr.arms.len() > 1 {
+            self.0 += 1;
+        }
         visit::visit_expr_match(self, expr);
     }
 
@@ -127,12 +129,12 @@ impl<'ast> Visit<'ast> for Counter {
     }
 
     fn visit_local(&mut self, local: &'ast Local) {
-        self.0 += usize::from(
-            local
-                .init
-                .as_ref()
-                .is_some_and(|init| init.diverge.is_some()),
-        );
+        if let Some(LocalInit {
+            diverge: Some(_), ..
+        }) = &local.init
+        {
+            self.0 += 1;
+        }
         visit::visit_local(self, local);
     }
 
@@ -198,9 +200,11 @@ fn in_group(group: &Group) -> usize {
 }
 
 fn statements(group: &Group) -> Option<Vec<Stmt>> {
-    (group.delimiter() == Delimiter::Brace)
-        .then(|| Block::parse_within.parse2(group.stream()).ok())
-        .flatten()
+    if group.delimiter() == Delimiter::Brace {
+        Block::parse_within.parse2(group.stream()).ok()
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
