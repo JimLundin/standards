@@ -128,8 +128,7 @@ def suite_problems(
     packages: Sequence[str] | None,
     pinned: Sequence[str],
 ) -> Iterator[str]:
-    unknown = unknown_keys(fields, SUITE_KEYS)
-    if unknown:
+    if unknown := unknown_keys(fields, SUITE_KEYS):
         yield unknown_problem(where, unknown, SUITE_KEY_NAMES)
         return
     name, command = fields.get("name"), fields.get("command")

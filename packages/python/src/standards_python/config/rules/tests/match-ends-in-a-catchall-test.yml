@@ -1,0 +1,43 @@
+id: match-ends-in-a-catchall
+valid:
+  - |
+    def named(found):
+        match found:
+            case Rejected():
+                return "no"
+            case _:
+                assert_never(found)
+  - |
+    def named(found):
+        match found:
+            case Rejected():
+                return "no"
+            case other:
+                return repr(other)
+  - |
+    def contexts(text):
+        match statement(text):
+            case ast.Expr(value=node) | node:
+                return node
+invalid:
+  - |
+    def named(found):
+        match found:
+            case Rejected():
+                return "no"
+            case Approved():
+                return "yes"
+  - |
+    def named(found):
+        match found:
+            case Rejected():
+                return "no"
+            case _ if found.loud:
+                return "yes"
+  - |
+    def named(found):
+        match found:
+            case Rejected():
+                return "no"
+            case Approved():
+                assert_never(found)

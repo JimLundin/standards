@@ -1,0 +1,39 @@
+id: bind-the-match-subject
+language: python
+severity: error
+message: "A name bound directly above a `match` and read nowhere after it belongs in the match's head"
+note: "Write the value in the head: `match parse(raw):` when no arm reads it, `match (parsed := parse(raw)):` when one does"
+metadata:
+  category: banned
+rule:
+  kind: match_statement
+  all:
+  - has:
+      field: subject
+      kind: identifier
+      pattern: $N
+  - follows:
+      kind: expression_statement
+      has:
+        kind: assignment
+        not:
+          has:
+            field: type
+            kind: type
+        has:
+          field: left
+          kind: identifier
+          pattern: $N
+  - inside:
+      kind: block
+      inside:
+        kind: function_definition
+        field: body
+  - not:
+      precedes:
+        stopBy: end
+        regex: "."
+        has:
+          stopBy: end
+          kind: identifier
+          pattern: $N
