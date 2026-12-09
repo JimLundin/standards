@@ -401,6 +401,27 @@ def test_element_access_for_typed_and_shadowed_receivers(
     )
 
 
+def test_a_container_looks_up_its_own_field_in_getitem() -> None:
+    source = "class Box:\n    def __getitem__(self, key):\n        return self._items[key]\n"
+    assert findings(source) == ()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "class Box:\n    def __getitem__(self, key):\n        return other._items[key]\n",
+        "class Box:\n    def __getitem__(self, key):\n        return key[0]\n",
+        "class Box:\n    def __getitem__(self, key):\n        return self.x.y[key]\n",
+        "class Box:\n    def lookup(self, key):\n        return self._items[key]\n",
+        "def __getitem__(self, key):\n    return self._items[key]\n",
+    ],
+)
+def test_other_subscripts_near_getitem_are_raw_element_access(
+    source: str,
+) -> None:
+    assert sum("IMM007" in line for line in findings(source)) == 1
+
+
 def test_completed_immutability_reports_stale_exceptions() -> None:
     found = findings("value = ()\n", entry("*.py", "IMM003"))
     assert any("exceptions.toml (*.py, IMM003)" in line for line in found)

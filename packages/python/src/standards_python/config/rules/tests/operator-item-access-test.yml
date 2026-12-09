@@ -1,0 +1,18 @@
+id: operator-item-access
+valid:
+  - "value = box.first"
+  - "first, second = pair"
+  - |
+    for row in rows:
+        f(row)
+  - "value = archive.getitem(key)"
+  - "rows.sort(key=lambda row: row.name)"
+invalid:
+  - |
+    from operator import getitem
+    value = getitem(items, key)
+  - "value = operator.getitem(items, key)"
+  - "first = itemgetter(0)"
+  - "from operator import itemgetter"
+  - "rows.sort(key=operator.itemgetter(1))"
+  - "values = map(getitem, rows, keys)"
