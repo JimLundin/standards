@@ -1,4 +1,0 @@
-[[exception]]
-path = "knip-hints.mjs"
-rule = "lint/import/no-default-export"
-reason = "loading-convention: knip loads a custom reporter from its module's default export"
