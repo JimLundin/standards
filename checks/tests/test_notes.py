@@ -1,3 +1,4 @@
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pygit2
@@ -566,3 +567,15 @@ def test_push_passes_names_a_bundle_it_cannot_read(
     monkeypatch.chdir(clone(origin, "store").workdir)
     assert commanded_by(("push-passes", str(folder))) == 1
     assert capsys.readouterr().err.startswith("push-passes: git fetch failed: ")
+
+
+def writer(directory: str, start: int) -> None:
+    passes = ((f"{start + n:040x}", "python lint .") for n in range(MANY))
+    _ = notes.record(opened(directory), passes)
+
+
+def test_two_runs_writing_at_once_keep_every_pass(origin: Path) -> None:
+    project = local(origin, "project")
+    with ProcessPoolExecutor(max_workers=FAN) as pool:
+        _ = FrozenList(pool.map(writer, (project.workdir,) * FAN, (0, MANY)))
+    assert len(notes.lookup(project) or ()) == FAN * MANY
