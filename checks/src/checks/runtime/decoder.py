@@ -1,11 +1,12 @@
 from functools import cache
+from re import Pattern
 from re import compile as regex
 from tomllib import TOMLDecodeError, loads
-from typing import Final, Protocol, final
-lazy from collections.abc import Callable, Sequence
+from typing import Final, Protocol
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from pydantic import TypeAdapter, ValidationError
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source
@@ -88,24 +89,33 @@ def decode_toml[T](text: str, *, schema: type[T]) -> T | Malformed:
     return validate(contents, schema=schema)
 
 
+type Resolvers = Mapping[str, Sequence[tuple[str, Pattern[str]]]]
+
+
 type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
 
 
-def _core_bool(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> bool | str:
-    scalar = loader.construct_scalar(node)
-    if CORE_BOOL.match(scalar):
-        return loader.construct_yaml_bool(node)
-    return scalar
+def _core_loader(implicit: Resolvers) -> type[yaml.SafeLoader]:
+    resolvers = FrozenOrderedDict(
+        (
+            first,
+            FrozenList(
+                (tag, CORE_BOOL if tag == BOOL else pattern)
+                for tag, pattern in found
+            ),
+        )
+        for first, found in implicit.items()
+    )
+    return type(
+        "CoreLoader",
+        (yaml.SafeLoader,),
+        dict.fromkeys(("yaml_implicit_resolvers",), resolvers),
+    )
 
 
 @cache
 def _yaml_loader() -> type[yaml.SafeLoader]:
-    @final
-    class CoreLoader(yaml.SafeLoader):
-        __slots__: Sequence[str] = ()
-
-    CoreLoader.add_constructor(BOOL, _core_bool)
-    return CoreLoader
+    return _core_loader(yaml.SafeLoader.yaml_implicit_resolvers)
 
 
 def _yaml_contents(load: YamlLoad, *, text: str) -> object:

@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
+from itertools import chain, islice
 from os import O_CREAT, O_RDWR, close, process_cpu_count
 from os import open as open_descriptor
 from time import sleep
@@ -28,12 +29,9 @@ def held(path: Path) -> FrozenList[int]:
 
 
 def taken(paths: Sequence[Path], *, wanted: int) -> Sequence[int]:
-    found = FrozenList[int]()
-    for path in paths:
-        if len(found) == wanted:
-            break
-        found += held(path)
-    return found
+    return FrozenList(
+        islice(chain.from_iterable(held(path) for path in paths), wanted)
+    )
 
 
 @contextmanager

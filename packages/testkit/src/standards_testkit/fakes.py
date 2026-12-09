@@ -22,13 +22,16 @@ PASS: Final = Command(argv=FrozenList(("pass",)))
 
 @final
 class Spy[T]:
-    __slots__: Sequence[str] = ("seen",)
+    __slots__: Sequence[str] = ("recorded",)
 
     def __init__(self) -> None:
-        self.seen = FrozenList[T]()
+        self.recorded = FrozenList[T]()
 
     def record(self, item: T) -> None:
-        self.seen += (item,)
+        self.recorded += (item,)
+
+    def seen(self) -> FrozenList[T]:
+        return self.recorded
 
 
 class Status(NamedTuple):

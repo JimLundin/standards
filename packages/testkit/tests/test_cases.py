@@ -173,7 +173,7 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
 
     found = ran(FAILING, project=project, judge=judge)
 
-    assert seen.seen == ((FAILING, project),)
+    assert seen.seen() == ((FAILING, project),)
     assert found == Ran(
         statuses=FrozenList(("failed",)),
         findings=FrozenList((

@@ -42,7 +42,8 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
         "b": 3,
         "c": UNFINISHED,
     })
-    first, told, second, other, crash = seen.seen
+    *lines, crash = seen.seen()
+    first, told, second, other = lines
     assert told == "a told\n"
     assert other == "b told\n"
     assert first.startswith("a ")
@@ -58,4 +59,4 @@ def test_one_task_runs_in_this_process(tmp_path: Path) -> None:
     assert concurrently(
         (("a", partial(telling, "a", 1)),), shell=given
     ) == FrozenOrderedDict({"a": 1})
-    assert seen.seen == (f"a {getpid()}\n", "a told\n", "a done\n")
+    assert seen.seen() == (f"a {getpid()}\n", "a told\n", "a done\n")

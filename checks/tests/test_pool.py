@@ -18,7 +18,7 @@ def test_two_runs_started_together_share_a_pool_of_two(tmp_path: Path) -> None:
 
         with granted(tmp_path, wanted=None, size=2, pause=waited) as second:
             assert second == 2
-    assert seen.seen == ((2, PAUSE),)
+    assert seen.seen() == ((2, PAUSE),)
 
 
 def test_a_run_takes_the_free_slots_it_wants_and_waits_for_one(
@@ -28,7 +28,7 @@ def test_a_run_takes_the_free_slots_it_wants_and_waits_for_one(
 
     def waited(seconds: float) -> None:
         pauses.record(seconds)
-        if len(pauses.seen) == 2:
+        if len(pauses.seen()) == 2:
             raise TimeoutError
 
     with (
@@ -41,7 +41,7 @@ def test_a_run_takes_the_free_slots_it_wants_and_waits_for_one(
             granted(tmp_path, wanted=1, size=3, pause=waited),
         ):
             pass
-    assert pauses.seen == (PAUSE, PAUSE)
+    assert pauses.seen() == (PAUSE, PAUSE)
     assert sorted(path.name for path in tmp_path.iterdir()) == ["0", "1", "2"]
     with granted(tmp_path, wanted=5, size=3) as again:
         assert again == 3

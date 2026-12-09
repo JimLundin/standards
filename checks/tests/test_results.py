@@ -126,7 +126,7 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
         record=RunResult(status="passed", errors=(), logs="/logs/run"),
     )
     emit(written.record, record=unit("skipped"))
-    assert written.seen == (line, f"{SKIPPED}\n")
+    assert written.seen() == (line, f"{SKIPPED}\n")
     assert decode_json(line, schema=RunResult).record == "run"
 
 

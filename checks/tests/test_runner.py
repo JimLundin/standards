@@ -138,7 +138,7 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
     tools, seen = watched(work)
     status = run(replace(begun, tools=tools), host=host(work))
     assert status == 0
-    (given,) = seen.seen
+    (given,) = seen.seen()
     assert given.argv == ("pass", "--quiet")
     assert given.cwd == str(work / "project/a")
     assert given.env == FrozenOrderedDict({
@@ -540,7 +540,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     )
     assert scrub.log == str(work / "logs/scrub.log")
     assert read(scrub.log) == "scrub --check --at=26.13.1\n/pinned/bin\n\n"
-    _, suite = seen.seen
+    _, suite = seen.seen()
     assert suite.cwd == str(work / "project")
     assert suite.env == FrozenOrderedDict({
         "PATH": f"/pinned/bin{pathsep}/usr/bin",
@@ -603,7 +603,7 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
         ("local", "local", "passed"),
     )
     suite_path = f"/pinned/bin{pathsep}/usr/bin"
-    assert asked.seen == (
+    assert asked.seen() == (
         (str(work / "project/a/bin/pass"), "/usr/bin"),
         ("scrub", suite_path),
         (str(work / "project/tools/scrub"), suite_path),
@@ -1096,7 +1096,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
         Unit(check="lint", scope="project", run=seen),
     )
     assert gated(work, gate=units).status == 0
-    assert given.seen == (pool.cores(), 1)
+    assert given.seen() == (pool.cores(), 1)
     slots = work / "cache/standards/slots"
     assert len(FrozenList(slots.iterdir())) == pool.cores()
     with pool.granted(slots):
@@ -1106,4 +1106,4 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
             ).status
             == 0
         )
-    assert given.seen == (pool.cores(), 1, 1)
+    assert given.seen() == (pool.cores(), 1, 1)

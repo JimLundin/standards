@@ -159,7 +159,7 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     )
 
     assert names == ("unused-import",)
-    assert prepared.seen == (tmp_path / "s/unused-import/project",)
+    assert prepared.seen() == (tmp_path / "s/unused-import/project",)
     assert decoded((work / "unused-import.json").read_text()) == Recording(
         tools=FrozenOrderedDict({"RUFF": VERSIONS.get("RUFF", "")}),
         outputs=FrozenOrderedDict({

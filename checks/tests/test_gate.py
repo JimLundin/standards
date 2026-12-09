@@ -248,7 +248,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
         )
         == 0
     )
-    assert seen.seen == tuple(
+    assert seen.seen() == FrozenList(
         ("git", *IDENTITY, *called)
         for called in (
             ("fetch", "origin", notes.REFSPEC),
@@ -274,7 +274,9 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
     pins = read_pins(STANDARDS)
     found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
     assert found == str(Path(executable).resolve().parent)
-    assert seen.seen == (("uv", "python", "find", "--no-project", pins.python),)
+    assert seen.seen() == (
+        ("uv", "python", "find", "--no-project", pins.python),
+    )
 
 
 @pytest.mark.parametrize(
