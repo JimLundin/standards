@@ -84,7 +84,6 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "operator",
     "standards_runtime",
     "pydantic",
-    "random",
     "re",
     "shlex",
     "statistics",

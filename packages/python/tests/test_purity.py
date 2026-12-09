@@ -154,6 +154,7 @@ def test_pure_imports(code: str) -> None:
         ("from xml.parsers import expat, other\n", "xml.parsers"),
         ("import xml.parsers\n", "xml.parsers"),
         ("import markdown_itx\n", "markdown_itx"),
+        ("from random import choice\n", "random"),
     ],
 )
 def test_impure_imports(code: str, module: str) -> None:
