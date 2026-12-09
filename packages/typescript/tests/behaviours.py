@@ -710,6 +710,27 @@ UI_EVERYWHERE = FrozenOrderedDict(
 TITLED_PATHS = FrozenList(
     f"packages/{layer}/src/titled.ts" for layer in ("core", "shell")
 )
+MAIN = "packages/ui/src/main.tsx"
+MOUNT_AGAIN = """import { RegistryProvider } from "@effect/atom-react";
+import { Welcome } from "./welcome.tsx";
+import { createRoot } from "react-dom/client";
+
+createRoot(document.body).render(
+\t<RegistryProvider>
+\t\t<Welcome />
+\t</RegistryProvider>,
+);
+"""
+
+MOUNT_DOCUMENT = FrozenOrderedDict({
+    MAIN: MOUNT_AGAIN.replace(
+        "document.body", "Date.now() ? document.body : globalThis.document.body"
+    )
+    + "\nexport const size = globalThis.localStorage.length;\n",
+    "packages/ui/src/other.ts": (
+        "export const body = document.body ?? globalThis.document.body;\n"
+    ),
+})
 INDEXED_SOURCE = "packages/core/src/indexed.ts"
 COMPILER_OPTIONS = FrozenOrderedDict({
     "tsconfig.json": """{
@@ -1176,6 +1197,7 @@ export default { rules: different.extends[0].rules };
             "packages/shell/src/hooked.ts": 'export { useEffect } from "react";\n',
         },
     ),
+    behaviour("mount-document-lint", "lint", MOUNT_DOCUMENT),
     behaviour(
         "purity-live",
         "lint",

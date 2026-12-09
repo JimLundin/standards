@@ -17,6 +17,7 @@ from tests.behaviours import (
     INDEXED_SOURCE,
     KINDS_OF_RULE,
     LOCAL_ROOT,
+    MAIN,
     NODE_IMPORTS,
     PRIVATE_PATH,
     PURITY,
@@ -535,6 +536,19 @@ def test_the_bans_of_every_layer_still_fail_lint_in_the_ui() -> None:
 def test_a_core_or_shell_file_is_not_held_to_the_ui_bans() -> None:
     found = outcome("titled")
     assert passes(found), shown(found)
+
+
+def test_only_the_mount_file_may_read_document() -> None:
+    lint = outcome("mount-document-lint")
+    assert not passes(lint)
+    restricted = FrozenList(
+        line for line in lint.lines if "eslint(no-restricted-" in line
+    )
+    assert len(restricted) == 4
+    assert any(MAIN in line and "Date" in line for line in restricted)
+    assert any(MAIN in line and "localStorage" in line for line in restricted)
+    other = "packages/ui/src/other.ts"
+    assert sum(other in line and "document" in line for line in restricted) == 2
 
 
 def test_lint_reports_a_purity_exception_after_its_import_is_removed() -> None:

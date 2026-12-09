@@ -1,6 +1,5 @@
 lazy from collections.abc import Callable, Mapping, Sequence
 
-
 from checks.rules.repository import workflows
 from checks.runtime import schemas
 lazy from checks.base.exceptions import Exceptions
