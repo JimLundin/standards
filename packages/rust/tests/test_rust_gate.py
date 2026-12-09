@@ -494,7 +494,7 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
 ) -> None:
     given = context(root)
     found = lints(given)
-    assert found[:8] == (
+    assert found[:10] == (
         "-D",
         "warnings",
         "-D",
@@ -502,13 +502,15 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
         "-D",
         "unreachable_pub",
         "-D",
+        "unused_results",
+        "-D",
         "clippy::all",
     )
     assert found[-4:] == (
         "-A",
-        "clippy::missing_errors_doc",
-        "-A",
         "clippy::missing_panics_doc",
+        "-A",
+        "clippy::must_use_candidate",
     )
     assert len(found) % 2 == 0
     write(root, {"Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"})
@@ -1186,7 +1188,6 @@ categories = ["development-tools"]
 publish = false
 """
 RUST_LIBRARY: Final = """\
-#[must_use]
 pub const fn answer() -> i32 {
     7
 }

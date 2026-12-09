@@ -1,7 +1,7 @@
 id: construct-derive
 language: rust
 severity: error
-message: "a derive outside `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd` and `Ord`"
+message: "a derive outside `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` and `Default`, serde's `Serialize` and `Deserialize`, and thiserror's `Error`"
 note: "derive only those traits, and write any other behaviour as a function of ours"
 rule:
   kind: attribute
@@ -10,4 +10,9 @@ rule:
     kind: token_tree
     has:
       kind: identifier
-      not: { regex: '^(Debug|Clone|Copy|PartialEq|Eq|Hash|PartialOrd|Ord)$' }
+      not:
+        any:
+          - regex: '^(Debug|Clone|Copy|PartialEq|Eq|Hash|PartialOrd|Ord|Default|Serialize|Deserialize|Error)$'
+          - all:
+              - regex: '^(serde|thiserror)$'
+              - precedes: { regex: '^::$' }

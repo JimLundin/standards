@@ -2,7 +2,7 @@ id: closure
 language: rust
 severity: error
 message: "this closure is neither passed to a method, nor an argument of `Closure::new`, `unfold`, `ask`, a Dioxus hook or the receiver drain, nor bound by a `let` whose every use is a call of it"
-note: "pass the closure straight to an adapter such as `map`, or bind it with `let row = |value| ..;` and only call it, as `row(value)`, or pass it to an adapter; write a named fn for anything stored, returned or captured, and list another library call under `names` in an `exceptions.toml` entry"
+note: "pass the closure straight to an adapter such as `map`, or bind it with `let row = |value| ..;` and only call it, as `row(value)`, or pass it to an adapter; write a named fn for anything stored, returned or captured, and list a fn that makes another library call under `names` in an `exceptions.toml` entry, by its dotted item path such as `Store.load`"
 utils:
   method-call:
     kind: call_expression

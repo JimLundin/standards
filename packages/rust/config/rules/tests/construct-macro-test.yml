@@ -9,10 +9,14 @@ valid:
   - "#[test] fn constants_are_evaluated() { assert_eq!(ACTIVE.value(), 7); assert_ne!(IDLE, 1); }"
   - "#[cfg(test)] mod tests { fn check() { assert_eq!(IDLE, 0); } }"
   - "#[tokio::test(flavor = \"multi_thread\")] async fn connects() { assert_eq!(connect().await, Done); }"
+  - 'fn log(name: &str) { tracing::info!("{name}"); }'
+  - 'fn log(name: &str) { trace!("{name}"); debug!("{name}"); info!("{name}"); warn!("{name}"); error!("{name}"); }'
+  - 'fn opened(name: &str) -> Span { span!(Level::INFO, "open", name) }'
+  - 'fn failed(cause: &LoadError) { tracing::error!(%cause, "load failed"); }'
 invalid:
   - 'const fn panic_instead_of_error() -> Code { panic!("missing code") }'
   - "fn view() -> Element { rsx! { div {} } }"
   - "fn check() { assert_eq!(IDLE, 0); }"
   - "#[test] fn holds() { assert!(IDLE == 0); }"
   - "fn hits(t: &Type) -> Vec<Hit> { vec![mark(t)] }"
-  - 'fn log(name: &str) { tracing::info!("{name}"); }'
+  - 'fn log(name: &str) { tracing::event!(Level::INFO, "{name}"); }'

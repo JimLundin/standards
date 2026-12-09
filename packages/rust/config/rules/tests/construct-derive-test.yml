@@ -2,7 +2,13 @@ id: construct-derive
 valid:
   - "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)] struct Seq(u64);"
   - "#[test] fn constants_are_evaluated() { assert_eq!(IDLE, 0); }"
-invalid:
   - "#[derive(Debug, Default)] struct Config { port: u16 }"
-  - "#[derive(Debug, serde::Deserialize)] struct Config { port: u16 }"
-  - "#[derive(thiserror::Error, Debug)] enum Lost { Read }"
+  - "#[derive(Serialize, Deserialize)] struct Config { port: u16 }"
+  - "#[derive(Debug, serde::Serialize, serde::Deserialize)] struct Config { port: u16 }"
+  - "#[derive(Debug, Error)] enum LoadError { Read }"
+  - "#[derive(thiserror::Error, Debug)] enum LoadError { Read }"
+invalid:
+  - "#[derive(Debug, clap::Parser)] struct Args { port: u16 }"
+  - "#[derive(Debug, Parser)] struct Args { port: u16 }"
+  - "#[derive(strum::Display)] enum Mode { Active }"
+  - "#[derive(serde::Display)] enum Mode { Active }"

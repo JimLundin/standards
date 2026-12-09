@@ -2,7 +2,7 @@ id: cfg-predicate
 language: rust
 severity: error
 message: "this `cfg` builds the code only under a predicate other than `test`"
-note: "build the same code on every target and in every build; a project that must split by platform lists each predicate it uses, such as `unix` and its `not`, in an `exceptions.toml` entry's `names`"
+note: "build the same code on every target and in every build; a project that must split by platform lists each item it splits, by its dotted item path such as `Listener.socket`, in an `exceptions.toml` entry's `names`"
 rule:
   any:
     - kind: attribute_item

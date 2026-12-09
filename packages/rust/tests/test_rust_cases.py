@@ -38,7 +38,7 @@ CASES: Final = FrozenOrderedDict({
     "pub": Case(
         FrozenOrderedDict({
             "src/lib.rs": (
-                "mod fail;\nmod pass;\n\n#[must_use]\n"
+                "mod fail;\nmod pass;\n\n"
                 "pub const fn seen(seq: u64) -> u64 {\n"
                 "    pass::seen(seq) + fail::seen(seq)\n}\n"
             ),
@@ -51,14 +51,12 @@ CASES: Final = FrozenOrderedDict({
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub const fn sizes(name: &str, other: &str) -> usize {\n"
                 "    let first = name.len();\n"
                 "    let second = other.len();\n"
                 "    first + second\n}\n"
             ),
             "src/fail.rs": (
-                "#[must_use]\n"
                 "pub const fn sizes(name: &str, other: &str) -> usize {\n"
                 "    let size = name.len();\n"
                 "    let first = size;\n"
@@ -66,7 +64,7 @@ CASES: Final = FrozenOrderedDict({
                 "    first + size\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:5: clippy::shadow_unrelated",)),
+        FrozenList(("src/fail.rs:4: clippy::shadow_unrelated",)),
     ),
     "catch-all": Case(
         FrozenOrderedDict({
@@ -75,7 +73,7 @@ CASES: Final = FrozenOrderedDict({
                 "    Red,\n    Amber,\n    Green,\n}\n"
             ),
             "src/pass.rs": (
-                "use crate::Light;\n\n#[must_use]\n"
+                "use crate::Light;\n\n"
                 "pub const fn wait(light: &Light) -> u8 {\n"
                 "    match light {\n"
                 "        Light::Red => 3,\n"
@@ -84,7 +82,7 @@ CASES: Final = FrozenOrderedDict({
                 "    }\n}\n"
             ),
             "src/fail.rs": (
-                "use crate::Light;\n\n#[must_use]\n"
+                "use crate::Light;\n\n"
                 "pub const fn wait(light: &Light) -> u8 {\n"
                 "    match light {\n"
                 "        Light::Red => 3,\n"
@@ -92,7 +90,7 @@ CASES: Final = FrozenOrderedDict({
                 "    }\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:7: clippy::wildcard_enum_match_arm",)),
+        FrozenList(("src/fail.rs:6: clippy::wildcard_enum_match_arm",)),
     ),
     "discard": Case(
         FrozenOrderedDict({
@@ -108,13 +106,15 @@ CASES: Final = FrozenOrderedDict({
                 '    writeln!(text, "done").ok();\n}\n'
             ),
         }),
-        FrozenList(("src/fail.rs:4: clippy::unused_result_ok",)),
+        FrozenList((
+            "src/fail.rs:4: clippy::unused_result_ok",
+            "src/fail.rs:4: unused_results",
+        )),
     ),
     "choose": Case(
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub fn sized(size: Option<u8>) -> u32 {\n"
                 "    match size {\n"
                 "        Some(value) => u32::from(value),\n"
@@ -122,7 +122,6 @@ CASES: Final = FrozenOrderedDict({
                 "    }\n}\n"
             ),
             "src/fail.rs": (
-                "#[must_use]\n"
                 "pub fn sized(size: Option<u8>, parsed: Result<u8, u8>) -> Vec<u32> {\n"
                 "    let small = u32::from(size.is_some_and(|value| value < 2));\n"
                 "    vec![\n"
@@ -142,10 +141,11 @@ CASES: Final = FrozenOrderedDict({
             ),
         }),
         FrozenList((
-            "src/fail.rs:3: clippy::disallowed_methods",
+            "src/fail.rs:2: clippy::disallowed_methods",
+            "src/fail.rs:4: clippy::disallowed_methods",
             "src/fail.rs:5: clippy::disallowed_methods",
             "src/fail.rs:6: clippy::disallowed_methods",
-            "src/fail.rs:7: clippy::disallowed_methods",
+            "src/fail.rs:8: clippy::disallowed_methods",
             "src/fail.rs:9: clippy::disallowed_methods",
             "src/fail.rs:10: clippy::disallowed_methods",
             "src/fail.rs:11: clippy::disallowed_methods",
@@ -153,7 +153,6 @@ CASES: Final = FrozenOrderedDict({
             "src/fail.rs:13: clippy::disallowed_methods",
             "src/fail.rs:14: clippy::disallowed_methods",
             "src/fail.rs:15: clippy::disallowed_methods",
-            "src/fail.rs:16: clippy::disallowed_methods",
         )),
     ),
     "for": Case(
@@ -189,7 +188,6 @@ CASES: Final = FrozenOrderedDict({
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub const fn head(bytes: &[u8]) -> &[u8] {\n"
                 "    match bytes.split_at_checked(2) {\n"
                 "        Some((head, _)) => head,\n"
@@ -197,10 +195,8 @@ CASES: Final = FrozenOrderedDict({
                 "    }\n}\n"
             ),
             "src/fail.rs": (
-                "#[must_use]\n"
                 "pub const fn head(bytes: &[u8]) -> &[u8] {\n"
                 "    bytes.split_at(2).0\n}\n\n"
-                "#[must_use]\n"
                 "pub const fn word(text: &str) -> &str {\n"
                 "    text.split_at(2).0\n}\n\n"
                 "pub const fn clear(bytes: &mut [u8]) -> &mut [u8] {\n"
@@ -208,34 +204,31 @@ CASES: Final = FrozenOrderedDict({
             ),
         }),
         FrozenList((
-            "src/fail.rs:3: clippy::disallowed_methods",
-            "src/fail.rs:8: clippy::disallowed_methods",
-            "src/fail.rs:12: clippy::disallowed_methods",
+            "src/fail.rs:2: clippy::disallowed_methods",
+            "src/fail.rs:6: clippy::disallowed_methods",
+            "src/fail.rs:10: clippy::disallowed_methods",
         )),
     ),
     "readers": Case(
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub fn kind(message: &[u8]) -> Option<u16> {\n"
                 "    let (kind, _) = message.split_at_checked(2)?;\n"
                 "    Some(u16::from_be_bytes(kind.try_into().ok()?))\n}\n"
             ),
             "src/fail.rs": (
                 "use bytes::Buf;\n\n"
-                "#[must_use]\n"
                 "pub fn kind(message: &[u8]) -> Option<u16> {\n"
                 "    let mut header = message;\n"
                 "    header.try_get_u16().ok()\n}\n\n"
-                "#[must_use]\n"
                 "pub fn len(mut header: &[u8]) -> u16 {\n"
                 "    header.get_u16_le()\n}\n"
             ),
         }),
         FrozenList((
             "src/fail.rs:1: clippy::disallowed_types",
-            "src/fail.rs:11: clippy::disallowed_methods",
+            "src/fail.rs:9: clippy::disallowed_methods",
         )),
         'bytes = "1"\n',
     ),
@@ -272,14 +265,12 @@ CASES: Final = FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "use std::collections::BTreeSet;\n\n"
-                "#[must_use]\n"
                 "pub const fn names() -> BTreeSet<u8> {\n"
                 "    BTreeSet::new()\n}\n"
             ),
             "src/fail.rs": (
                 "use std::collections::*;\n"
                 "use std::io::prelude::*;\n\n"
-                "#[must_use]\n"
                 "pub const fn names() -> BTreeSet<u8> {\n"
                 "    BTreeSet::new()\n}\n\n"
                 "pub fn flush(out: &mut impl Write) -> std::io::Result<()> {\n"
@@ -295,7 +286,6 @@ CASES: Final = FrozenOrderedDict({
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub fn first(rows: &[Vec<u8>]) -> u8 {\n"
                 "    for row in rows {\n"
                 "        if let Some(cell) = row.first() {\n"
@@ -305,7 +295,6 @@ CASES: Final = FrozenOrderedDict({
                 "    0\n}\n"
             ),
             "src/fail.rs": (
-                "#[must_use]\n"
                 "pub fn first(rows: &[Vec<u8>]) -> u8 {\n"
                 "    for row in rows {\n"
                 "        for cell in row {\n"
@@ -317,18 +306,16 @@ CASES: Final = FrozenOrderedDict({
                 "    0\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:5: clippy::excessive_nesting",)),
+        FrozenList(("src/fail.rs:4: clippy::excessive_nesting",)),
     ),
     "params": Case(
         FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
-                "#[must_use]\n"
                 "pub fn sum(first: u8, second: u8, third: u8, fourth: u8) -> u32 {\n"
                 "    [first, second, third, fourth].into_iter().map(u32::from).sum()\n}\n"
             ),
             "src/fail.rs": (
-                "#[must_use]\n"
                 "pub fn sum(\n"
                 "    first: u8,\n    second: u8,\n    third: u8,\n    fourth: u8,\n    fifth: u8,\n"
                 ") -> u32 {\n"
@@ -336,7 +323,7 @@ CASES: Final = FrozenOrderedDict({
                 "        .into_iter()\n        .map(u32::from)\n        .sum()\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:2: clippy::too_many_arguments",)),
+        FrozenList(("src/fail.rs:1: clippy::too_many_arguments",)),
     ),
     "bool": Case(
         FrozenOrderedDict({
@@ -344,20 +331,18 @@ CASES: Final = FrozenOrderedDict({
             "src/pass.rs": (
                 "pub enum Liveness {\n    Live,\n    Ended,\n}\n\n"
                 "pub struct Session {\n    pub live: Liveness,\n}\n\n"
-                "#[must_use]\n"
                 "pub const fn watched(live: Vec<bool>) -> Vec<bool> {\n"
                 "    live\n}\n"
             ),
             "src/fail.rs": (
                 "pub struct Session {\n    pub live: bool,\n}\n\n"
-                "#[must_use]\n"
                 "pub const fn verbosity(verbose: bool) -> u8 {\n"
                 "    if verbose { 2 } else { 1 }\n}\n"
             ),
         }),
         FrozenList((
             "src/fail.rs:1: clippy::struct_excessive_bools",
-            "src/fail.rs:6: clippy::fn_params_excessive_bools",
+            "src/fail.rs:5: clippy::fn_params_excessive_bools",
         )),
     ),
 })
