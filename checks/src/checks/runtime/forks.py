@@ -1,5 +1,7 @@
 import os
+import sys
 import tempfile
+import traceback
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import batched
@@ -33,6 +35,8 @@ def ended(task: Task, shell: Shell, forked: Forked) -> Never:
             replace(shell, write=forked.output.write, tell=forked.errors.write)
         )
     finally:
+        if (error := sys.exception()) is not None:
+            traceback.print_exception(error, file=forked.errors)
         forked.output.flush()
         forked.errors.flush()
         os._exit(status)

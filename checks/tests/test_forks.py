@@ -36,13 +36,15 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
         ("c", broken),
     )
     assert concurrently(tasks, given) == {"a": 0, "b": 3, "c": UNFINISHED}
-    first, told, second, other = seen
+    first, told, second, other, crash = seen
     assert told == "a told\n"
     assert other == "b told\n"
     assert first.startswith("a ")
     assert first.endswith("\na done\n")
     assert second.startswith("b ")
     assert f" {os.getpid()}\n" not in first + second
+    assert crash.startswith("Traceback")
+    assert crash.endswith(f"ValueError: {tmp_path} broke\n")
 
 
 def test_one_task_runs_in_this_process(tmp_path: Path) -> None:
