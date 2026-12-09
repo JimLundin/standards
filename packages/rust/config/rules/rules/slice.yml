@@ -1,0 +1,33 @@
+id: slice
+language: rust
+severity: error
+message: a slice type stands here, where it is stored, boxed or handed out mutably
+note: "keep `&[T]` to a parameter, a `const` or a shared returned view such as `Option<&[T]>`; store a `Vec<T>`, or an array `[T; N]` when the count matters"
+utils:
+  returned:
+    any:
+      - inside: { kind: function_item, field: return_type }
+      - inside: { kind: function_signature_item, field: return_type }
+  shared-view:
+    kind: reference_type
+    not:
+      has: { kind: mutable_specifier }
+    any:
+      - matches: returned
+      - inside:
+          kind: type_arguments
+          inside:
+            kind: generic_type
+            has: { field: type, regex: ^(Option|Result)$ }
+            matches: returned
+rule:
+  kind: array_type
+  not:
+    any:
+      - has: { field: length, pattern: $LENGTH }
+      - inside:
+          kind: reference_type
+          any:
+            - inside: { kind: parameter, field: type }
+            - inside: { kind: const_item, field: type }
+            - matches: shared-view
