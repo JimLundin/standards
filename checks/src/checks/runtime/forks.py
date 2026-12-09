@@ -35,7 +35,7 @@ def ended(task: Task, shell: Shell, forked: Forked) -> Never:
             replace(shell, write=forked.output.write, tell=forked.errors.write)
         )
     finally:
-        if (error := sys.exception()) is not None:
+        if error := sys.exception():
             traceback.print_exception(error, file=forked.errors)
         forked.output.flush()
         forked.errors.flush()

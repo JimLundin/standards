@@ -36,7 +36,8 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
         ("c", broken),
     )
     assert concurrently(tasks, given) == {"a": 0, "b": 3, "c": UNFINISHED}
-    first, told, second, other, crash = seen
+    crash = seen.pop()
+    first, told, second, other = seen
     assert told == "a told\n"
     assert other == "b told\n"
     assert first.startswith("a ")
