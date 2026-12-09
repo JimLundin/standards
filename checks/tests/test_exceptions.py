@@ -222,6 +222,19 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     assert_each_names_the_fix(exceptions.problems)
 
 
+def test_a_rule_excepted_twice_is_shaped_wrong() -> None:
+    once = entry("a.py", "unused", "x") + "names = ['f', 'g']\n"
+    assert load(once + entry("b.py", "E501", "y")).problems == ()
+    (problem,) = load(once + entry("b.py", "unused", "z")).problems
+    assert problem == Issue(
+        "exceptions.toml",
+        (
+            "rule `unused` has 2 exceptions, so the rule is shaped wrong; fix:"
+            " reshape the rule or the code until it needs at most one"
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     ("language", "rule", "expected"), [("go", "lint/eslint/no-bitwise", "")]
 )

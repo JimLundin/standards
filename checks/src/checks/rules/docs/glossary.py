@@ -2,9 +2,11 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from xml.parsers import expat
+from xml.parsers.expat import ErrorString
 
+from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.values import summarized, text
@@ -187,18 +189,18 @@ def markdown_labels(
 
 
 def svg_labels(source: str) -> FrozenList[Label]:
-    parser = expat.ParserCreate(namespace_separator=" ")
     depth = 0
+    line = 1
     parts: list[tuple[int, str]] = []
     labels: list[Label] = []
 
-    def open_element(name: str, _attributes: Mapping[str, str]) -> None:
+    def start(tag: str, _attributes: Mapping[str, str]) -> None:
         nonlocal depth
-        _, _, local = name.rpartition(" ")
+        _, _, local = tag.rpartition("}")
         if depth or local in SVG_LABELS:
             depth += 1
 
-    def close_element(_name: str) -> None:
+    def end(_tag: str) -> None:
         nonlocal depth
         if depth:
             depth -= 1
@@ -206,15 +208,18 @@ def svg_labels(source: str) -> FrozenList[Label]:
                 labels.append(label_at(parts))
                 parts.clear()
 
-    def characters(content: str) -> None:
+    def data(content: str) -> None:
         if depth:
-            parts.append((parser.CurrentLineNumber, content))
+            parts.append((line, content))
 
-    parser.StartElementHandler = open_element
-    parser.EndElementHandler = close_element
-    parser.CharacterDataHandler = characters
-    final_chunk = True
-    _ = parser.Parse(source, final_chunk)
+    parser = DefusedXMLParser(
+        target=SimpleNamespace(start=start, end=end, data=data)
+    )
+    for number, chunk in enumerate(source.splitlines(keepends=True), 1):
+        line = number
+        parser.feed(chunk)
+        parser.flush()
+    _ = parser.close()
     return FrozenList(labels)
 
 
@@ -261,9 +266,9 @@ def document_findings(
             if tokens or is_markdown(path)
             else svg_labels(source)
         )
-    except expat.ExpatError as error:
-        reason = expat.ErrorString(error.code)
-        yield f"{path}:{error.lineno}: invalid SVG XML ({reason})"
+    except ParseError as error:
+        line, _ = error.position
+        yield f"{path}:{line}: invalid SVG XML ({ErrorString(error.code)})"
         return
     for label in labels:
         yield from findings(path, label, glossary, protections)

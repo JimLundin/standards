@@ -12,8 +12,8 @@ interface Reader {
 
 const resolved = (handle: NodeHandle): Node | undefined => handle.resolve();
 
-const declares = (declarations: ReadonlySet<Node | undefined>, node: Node | undefined): boolean =>
-  [node, node?.parent].some((candidate) => declarations.has(candidate));
+const declares = (declarations: ReadonlyArray<Node | undefined>, node: Node | undefined): boolean =>
+  [node, node?.parent].some((candidate) => declarations.includes(candidate));
 
 const referencesOf = (
   { checker, file, relative }: Reader,
@@ -21,7 +21,7 @@ const referencesOf = (
 ): ReadonlyArray<string> => {
   const name = getTouchingPropertyName(file, start);
   const entries = checker.getReferencedSymbolsForNode(name, start);
-  const declarations = new Set([name, ...entries.map(({ definition }) => resolved(definition))]);
+  const declarations = [name, ...entries.map(({ definition }) => resolved(definition))];
   return [
     ...new Set(
       entries

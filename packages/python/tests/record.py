@@ -7,7 +7,7 @@ lazy from collections.abc import Sequence
 from checks.gates import shared
 from checks.runtime.process import captured
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.cases import laid
+from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import Launcher, Recorder, gated, record
 lazy from standards_testkit.catalogued import Case
 
@@ -24,7 +24,7 @@ LAUNCHERS = FrozenList((Launcher(shared, "captured", captured),))
 
 
 def example(case: Case) -> FrozenOrderedDict[str, str]:
-    return laid(EXAMPLE, case)
+    return overlaid(EXAMPLE, case.files, case.removed)
 
 
 def main(chosen: Sequence[str]) -> int:

@@ -261,7 +261,8 @@ STRYKER_CONFIGS = FrozenList(
 STRYKER_FALLBACK = f"{knip.CACHE}/stryker-fallback.json"
 STRYKER_CORE = "node_modules/@stryker-mutator/core"
 STRYKER_SCOPE = "stryker-scope.config.mjs"
-KNIP_HINTS = "knip-hints.mjs"
+SHELL = "shell"
+KNIP_HINTS = "knip-hints.config.mjs"
 HINTS_SUFFIX = ".hints.json"
 STRYKER_TOOLS = FrozenList(("STRYKER", "VITEST", "EFFECT"))
 NO_STRYKER = Verdict(
@@ -653,12 +654,9 @@ def oxlint_folder(context: Context, tools: Path) -> Path:
     run = Path(tempfile.mkdtemp(prefix="run.", dir=tools))
     source = standard_folder(context)
     _ = (run / MANIFEST).write_bytes(b'{"type": "module"}\n')
-    for name in (
-        OXLINT,
-        "oxlint-inspection.config.mjs",
-        "oxlint-settings.config.mjs",
-    ):
-        _ = (run / name).write_bytes((source / name).read_bytes())
+    _ = (run / OXLINT).write_bytes((source / OXLINT).read_bytes())
+    for name in ("oxlint-inspection.config.mjs", "oxlint-settings.config.mjs"):
+        _ = (run / name).write_bytes((source / SHELL / name).read_bytes())
     return run
 
 
@@ -673,7 +671,7 @@ class Oxlint:
         return FrozenList((
             "node",
             (
-                standard_folder(self.context) / "oxlint-run.config.mjs"
+                standard_folder(self.context) / SHELL / "oxlint-run.config.mjs"
             ).as_posix(),
             (self.run / OXLINT).as_posix(),
             (self.tools / "node_modules/oxlint/bin/oxlint").as_posix(),
@@ -1612,7 +1610,7 @@ class Stryker:
         report = Path(context.logs, "stryker-audit.json")
         scope = Path(f"{report}.files.json")
         scope.unlink(missing_ok=True)
-        source = standard_folder(context) / STRYKER_SCOPE
+        source = standard_folder(context) / SHELL / STRYKER_SCOPE
         _ = Path(context.project, knip.CACHE, STRYKER_SCOPE).write_bytes(
             source.read_bytes()
         )
