@@ -46,10 +46,13 @@ lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
-FAIL = Command(FrozenList(("fail",)))
-EDIT = Command(FrozenList(("edit", "app.py")))
-GIT = FrozenOrderedDict({"PATH": os.defpath, "GIT_CONFIG_GLOBAL": os.devnull})
-SUITE = """\
+FAIL: Final = Command(FrozenList(("fail",)))
+EDIT: Final = Command(FrozenList(("edit", "app.py")))
+GIT: Final = FrozenOrderedDict({
+    "PATH": os.defpath,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+})
+SUITE: Final = """\
 [[check]]
 name = "scrub"
 command = ["scrub", "--check", "--at=$NODE"]
@@ -62,14 +65,15 @@ def work(tmp_path: Path) -> Path:
     return checkout(tmp_path)
 
 
-def watched(work: Path, seen: list[Invocation]) -> Tools:
+def watched(work: Path) -> tuple[Tools, list[Invocation]]:
     tools = fake_tools(work / "logs")
+    seen: list[Invocation] = []
 
     def keeping(given: Invocation) -> Finished:
         seen.append(given)
         return tools.run(given)
 
-    return Tools(keeping, tools.locate)
+    return Tools(keeping, tools.locate), seen
 
 
 def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
@@ -120,10 +124,10 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
         FrozenOrderedDict({"EXTRA": "more", "LANG": "C"}),
         "a",
     )
-    seen: list[Invocation] = []
     gate = FakeGate(FrozenList((unit("lint", command),)))
     begun = started(work, gate, HOME="/home/me", LANG="sv")
-    status = run(replace(begun, tools=watched(work, seen)), host(work))
+    tools, seen = watched(work)
+    status = run(replace(begun, tools=tools), host(work))
     assert status == 0
     (given,) = seen
     assert given.argv == ("pass", "--quiet")
@@ -467,10 +471,10 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     work: Path,
 ) -> None:
     write(work / "project/checks.toml", SUITE)
-    seen: list[Invocation] = []
     gate = FakeGate(FrozenList((unit("lint"),)))
     begun = started(work, gate, NODE="0.0.1", LANG="sv")
-    assert run(replace(begun, tools=watched(work, seen)), host(work)) == 0
+    tools, seen = watched(work)
+    assert run(replace(begun, tools=tools), host(work)) == 0
     lint, scrub = told(work, 0).units
     assert (scrub.kind, scrub.unit, scrub.scope, scrub.status) == (
         "suite",

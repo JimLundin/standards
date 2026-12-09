@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Callable
 
 from checks.cli import languages
@@ -37,7 +38,9 @@ def printed(text: str = "", status: int = 0) -> Faked:
     return lambda _: Finished(status, stderr=text.encode())
 
 
-AT_PINS = faked(printed(" ".join(read_pins(STANDARDS).versions.values())))
+AT_PINS: Final = faked(
+    printed(" ".join(read_pins(STANDARDS).versions.values()))
+)
 
 
 def context(
@@ -69,7 +72,7 @@ def shell(
         environment=FrozenOrderedDict(environment),
         tools=tools,
         home=STANDARDS,
-        languages=languages() if known is None else known,
+        languages=known if known is not None else languages(),
         clock=lambda: 0.0,
         write=sys.stdout.write,
         tell=sys.stderr.write,

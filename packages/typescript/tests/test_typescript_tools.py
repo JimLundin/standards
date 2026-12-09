@@ -1,7 +1,8 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import Final, TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -16,8 +17,9 @@ from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import PINS
+from standards_testkit.gates import CALLS, PINS, calls
 from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.runner import appended
 from standards_testkit.worktrees import write
 
 from standards_typescript.gates.typescript import (
@@ -35,21 +37,21 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT = required(PINS, "OXFMT")
-KNIP = required(PINS, "KNIP")
-SOURCE = STANDARDS / TOOLS
+OXFMT: Final = required(PINS, "OXFMT")
+KNIP: Final = required(PINS, "KNIP")
+SOURCE: Final = STANDARDS / TOOLS
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Npm:
     status: int = 0
     raced: Path | None = None
-    calls: list[str] = field(default_factory=list)
 
-    def run(self, invocation: Invocation) -> Finished:
+    def run(self, record: Path, invocation: Invocation) -> Finished:
         _, *argv = invocation.argv
-        self.calls.append(" ".join(argv))
-        prefix = argv[argv.index("--prefix") + 1]
+        appended(record, f"{' '.join(argv)}\n")
+        _, _, prefix, *_ = argv
         for folder in (Path(prefix), *filter(None, (self.raced,))):
             (folder / "node_modules").mkdir(parents=True, exist_ok=True)
         return Finished(self.status, f"npm said {self.status}\n".encode())
@@ -57,7 +59,9 @@ class Npm:
     def at(self, home: Path, cache: Path, *missing: str) -> Context:
         found = gates.context(
             cache.parent,
-            tools=gates.faked(self.run, *missing),
+            tools=gates.faked(
+                partial(self.run, cache.parent / CALLS), *missing
+            ),
             XDG_CACHE_HOME=str(cache),
         )
         return replace(found, standards=str(home))
@@ -179,7 +183,7 @@ def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
     log = tmp_path / "npm.log"
     assert installed_tools(given, str(log)) == folder
     assert installed_tools(given, str(log)) == folder
-    (call,) = npm.calls
+    (call,) = calls(tmp_path / "cache")
     _, _, prefix, *_ = call.split()
     assert call == f"ci --prefix {prefix} --no-audit --no-fund --loglevel=error"
     assert Path(prefix).parent == folder.parent
@@ -201,7 +205,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     assert installed_tools(given, str(log)) == Verdict(
         "failed", f"npm ci of {TOOLS} failed"
     )
-    assert npm.calls
+    assert calls(tmp_path / "cache")
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
     assert not list(tools_folder(given).parent.iterdir())
 
@@ -213,7 +217,7 @@ def test_an_install_another_run_finished_first_is_used(
     npm = Npm(raced=folder)
     given = npm.at(home, tmp_path / "cache")
     assert installed_tools(given, str(tmp_path / "log")) == folder
-    assert npm.calls
+    assert calls(tmp_path / "cache")
     assert list(folder.iterdir()) == [folder / "node_modules"]
     assert list(folder.parent.iterdir()) == [folder]
 
@@ -238,7 +242,7 @@ def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
         _ = installed_tools(
             npm.at(home, tmp_path / "blocked"), str(tmp_path / "log")
         )
-    assert not npm.calls
+    assert not calls(tmp_path / "cache")
 
 
 def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(

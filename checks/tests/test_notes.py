@@ -20,17 +20,17 @@ REJECT: Final = """\
 echo attempt >>"$GIT_DIR/attempts"
 [ "$(wc -l <"$GIT_DIR/attempts")" -gt {rejections} ]
 """
-ALWAYS = 99
-MANY = 300
-SPREAD = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
-SPACE = 2**160
-FAN = 2
-ENVIRONMENT = FrozenOrderedDict({
+ALWAYS: Final = 99
+MANY: Final = 300
+SPREAD: Final = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
+SPACE: Final = 2**160
+FAN: Final = 2
+ENVIRONMENT: Final = FrozenOrderedDict({
     "PATH": os.defpath,
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
 })
-UNFOUND = FrozenOrderedDict({"PATH": ""})
+UNFOUND: Final = FrozenOrderedDict({"PATH": ""})
 
 
 def git(directory: str | Path, *arguments: str) -> str:

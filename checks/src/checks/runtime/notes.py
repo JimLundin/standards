@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
 from ordered.types import FrozenList

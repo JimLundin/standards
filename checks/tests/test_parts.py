@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
@@ -118,7 +119,7 @@ def test_run_and_verify_refuse_a_declaration_with_problems(
         assert "no known language" in err
 
 
-FOLDER = (
+FOLDER: Final = (
     "has no relative folder in `path`; fix: set `path` to the folder of the"
     ' part from the root, such as `path = "checks"`, or `"."` for the root'
 )

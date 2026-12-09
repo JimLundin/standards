@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2

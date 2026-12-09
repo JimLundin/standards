@@ -2,8 +2,9 @@ import hashlib
 import json
 import os
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from pathlib import Path
-from typing import Final
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -13,7 +14,7 @@ from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.gates import PINS, context, faked, log
+from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -40,11 +41,11 @@ def cargo_installed(program: str, pin: str) -> Verdict:
     return uninstalled(program, install)
 
 
-NO_NEXTEST = cargo_installed("cargo-nextest", "NEXTEST")
-TESTERS = ("cargo-nextest", "cargo-mutants", "cargo-machete")
-UNSTARTED = "[Errno 2] No such file or directory: 'cargo'\n"
-WOBBLY = "core tests::wobbly"
-LISTED_WOBBLY = json.dumps({
+NO_NEXTEST: Final = cargo_installed("cargo-nextest", "NEXTEST")
+TESTERS: Final = ("cargo-nextest", "cargo-mutants", "cargo-machete")
+UNSTARTED: Final = "[Errno 2] No such file or directory: 'cargo'\n"
+WOBBLY: Final = "core tests::wobbly"
+LISTED_WOBBLY: Final = json.dumps({
     "rust-suites": {
         "core": {
             "status": "listed",
@@ -54,8 +55,8 @@ LISTED_WOBBLY = json.dumps({
         }
     }
 })
-NO_STD = "#![no_std]\n"
-ORDER = (
+NO_STD: Final = "#![no_std]\n"
+ORDER: Final = (
     "exceptions",
     "rules",
     "workflows",
@@ -78,6 +79,7 @@ ORDER = (
 )
 
 
+WATCHED: Final = ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR", "PROPTEST_CASES")
 RUST: Final = required(PINS, "RUST")
 TOOLCHAIN: Final = f"+{RUST}"
 SHELL: Final = '[package.metadata.standards]\nlayer = "shell"\n'
@@ -114,10 +116,28 @@ def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
             return step(given, FrozenList(selected))
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class Call:
+    program: str
+    words: FrozenList[str]
+    wrapper: str
+    clippy_config: str
+    proptest_cases: str
+
+
+def recorded(line: str) -> Call:
+    watched, argv = line.split("\x1f")
+    program, *words = argv.split("\t")
+    wrapper, config, cases = watched.split("\t")
+    return Call(program, FrozenList(words), wrapper, config, cases)
+
+
+@final
 @dataclass(frozen=True, slots=True)
 class Cargo:
     root: Path
-    missing: tuple[str, ...] = TESTERS
+    missing: Sequence[str] = TESTERS
     environment: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
@@ -140,7 +160,6 @@ class Cargo:
     machete: int = 0
     probed: str = ""
     probe: int = 0
-    calls: list[Invocation] = field(default_factory=list)
 
     def context(self) -> Context:
         return context(
@@ -152,7 +171,7 @@ class Cargo:
         )
 
     def ran(self, check: str, selected: Sequence[str] = ()) -> Verdict:
-        self.calls.clear()
+        (self.root.parent / CALLS).unlink(missing_ok=True)
         return ran(self.context(), check, selected)
 
     def log(self, check: str) -> str:
@@ -162,14 +181,18 @@ class Cargo:
         program, *words = invocation.argv
         if program in self.missing or (self.broken and program == "cargo"):
             return finished(invocation, NOT_STARTED, err=UNSTARTED)
-        self.calls.append(invocation)
-        if program == "uvx":
-            return finished(invocation, self.probe, self.probed)
-        if program != "cargo":
-            return Finished(0)
-        return self.cargo(
-            invocation, [word for word in words if not word.startswith("+")]
-        )
+        with (self.root.parent / CALLS).open("a", encoding="utf-8") as record:
+            watched = (invocation.env.get(name, "none") for name in WATCHED)
+            argv = "\t".join(invocation.argv)
+            _ = record.write("\t".join(watched) + f"\x1f{argv}\n")
+        match program:
+            case "uvx":
+                return finished(invocation, self.probe, self.probed)
+            case "cargo":
+                kept = [word for word in words if not word.startswith("+")]
+                return self.cargo(invocation, kept)
+            case _:
+                return Finished(0)
 
     def cargo(self, invocation: Invocation, words: Sequence[str]) -> Finished:
         match words:
@@ -190,7 +213,8 @@ class Cargo:
                 return Finished(self.doctest)
 
     def tested(self, invocation: Invocation, words: Sequence[str]) -> Finished:
-        if words[1] == "list":
+        _, mode, *_ = words
+        if mode == "list":
             return finished(invocation, self.listing, self.listed)
         if self.junit is not None:
             _ = junit_path(words).write_text(self.junit, "utf-8")
@@ -199,37 +223,40 @@ class Cargo:
     def mutated(self, invocation: Invocation, words: Sequence[str]) -> Finished:
         if "--list" in words:
             return finished(invocation, 0, self.eligible)
-        report = Path(words[words.index("--output") + 1]) / "mutants.out"
+        (output,) = (
+            path for flag, path in pairwise(words) if flag == "--output"
+        )
+        report = Path(output) / "mutants.out"
         report.mkdir(parents=True)
         _ = (report / "mutants.json").write_text(self.mutants, "utf-8")
         if self.outcomes is not None:
             _ = (report / "outcomes.json").write_text(self.outcomes, "utf-8")
         return Finished(self.mutation)
 
+    def calls(self) -> FrozenList[Call]:
+        return FrozenList(recorded(line) for line in calls(self.root))
+
     def called(self, program: str = "cargo") -> FrozenList[str]:
         return FrozenList(
-            " ".join(call.argv[1:])
-            for call in self.calls
-            if call.argv[0] == program
+            " ".join(call.words)
+            for call in self.calls()
+            if call.program == program
         )
 
     def environments(self) -> FrozenList[str]:
         return FrozenList(
-            " ".join(
-                call.env.get(name, "none")
-                for name in ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR")
-            )
-            for call in self.calls
-            if call.argv[0] == "cargo"
+            f"{call.wrapper} {call.clippy_config}"
+            for call in self.calls()
+            if call.program == "cargo"
         )
 
     def proptests(self) -> FrozenList[str]:
         return FrozenList(
-            call.env.get("PROPTEST_CASES", "none")
-            for call in self.calls
-            if call.argv[0] == "cargo"
-            and "--list" not in call.argv
-            and {"run", "test", "mutants"} & set(call.argv)
+            call.proptest_cases
+            for call in self.calls()
+            if call.program == "cargo"
+            and "--list" not in call.words
+            and any(word in call.words for word in ("run", "test", "mutants"))
         )
 
     def last_call(self) -> str:
@@ -376,7 +403,7 @@ def test_the_toolchain_is_the_rust_pin_unless_the_project_keeps_its_own(
     assert LANGUAGE.toolchain(given) == f"RUST={RUST}"
     write(cargo.root, {"rust-toolchain.toml": ""})
     assert not LANGUAGE.toolchain(given)
-    assert not cargo.calls
+    assert not cargo.calls()
     generated = LANGUAGE.generated(given)
     assert generated is not None
     assert not generated

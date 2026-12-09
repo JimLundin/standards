@@ -131,7 +131,7 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
     }
     chosen = Selection("verify")
     assert started(work, gate, chosen, LANG="sv").selection == chosen
-    assert started(work, gate, LANG="sv").environment["LANG"] == "sv"
+    assert started(work, gate, LANG="sv").environment.get("LANG") == "sv"
 
 
 def invocation(work: Path, *argv: str, **env: str) -> Invocation:

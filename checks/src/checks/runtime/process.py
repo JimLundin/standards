@@ -2,6 +2,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -76,7 +77,7 @@ def located(program: str, environment: Mapping[str, str]) -> str | None:
     return shutil.which(program, path=environment.get("PATH"))
 
 
-SUBPROCESSES = Tools(started, located)
+SUBPROCESSES: Final = Tools(started, located)
 
 
 def script(name: str) -> str | None:
@@ -102,7 +103,7 @@ def invoked(
     return context.tools.run(
         Invocation(
             FrozenList(argv),
-            context.project if cwd is None else cwd,
+            cwd if cwd is not None else context.project,
             context.environment | FrozenOrderedDict(env or {}),
             merged=merged,
         )

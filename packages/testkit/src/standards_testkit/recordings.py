@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2

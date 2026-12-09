@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, final
 
 import pytest
 from checks.base.values import required
@@ -32,6 +33,7 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     assert all(tool.version and tool.install for tool in declared)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Versioned:
     version: str
@@ -57,7 +59,7 @@ def probed(project: Path, pin: str) -> str:
     return unpinned(shell, probes, read_pins(STANDARDS), STANDARDS) or ""
 
 
-STRYKER = (
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 

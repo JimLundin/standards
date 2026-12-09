@@ -4,6 +4,7 @@ from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
@@ -51,12 +52,15 @@ LANGUAGES: Final[FrozenList[Language]] = FrozenList((
 STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
-ABSENT = FrozenList(("no-such-program-of-checks",))
-TOOLS = faked(AT_PINS.run, *ABSENT)
-GIT = FrozenOrderedDict({"PATH": os.defpath, "GIT_CONFIG_GLOBAL": os.devnull})
+ABSENT: Final = FrozenList(("no-such-program-of-checks",))
+TOOLS: Final = faked(AT_PINS.run, *ABSENT)
+GIT: Final = FrozenOrderedDict({
+    "PATH": os.defpath,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+})
 type Known = FrozenOrderedDict[str, Callable[[], Package]]
 
-KNOWN: Known = FrozenOrderedDict(
+KNOWN: Final[Known] = FrozenOrderedDict(
     (language, partial(packaged, FakeGate(FrozenList(), language)))
     for language in LANGUAGES
 )
@@ -187,7 +191,7 @@ def test_a_pinned_python_uv_does_not_find_is_none(
     assert interpreter(shell(tmp_path, tools), read_pins(STANDARDS)) is None
 
 
-OLD = faked(printed("uv 0.0.1 (old)\nmore\n"))
+OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
 
 
 def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(

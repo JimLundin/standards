@@ -2,10 +2,11 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
+from functools import partial
 from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
-from typing import Final
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -22,8 +23,9 @@ from checks.plan.declaration import (
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import PINS, context
+from standards_testkit.gates import CALLS, PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
+from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -43,7 +45,7 @@ from standards_typescript.gates.typescript import (
     units,
 )
 
-ORDER = (
+ORDER: Final = (
     "exceptions",
     "rules",
     "workflows",
@@ -131,7 +133,7 @@ OXLINT_NAME: Final = "oxlint.config.ts"
 OXLINT_CONFIG: Final = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
-REPLIES = (
+REPLIES: Final = (
     ("*require.resolve*", "resolve"),
     ("*--debug=files*", "files"),
     ("*--rules*", "rules"),
@@ -146,7 +148,7 @@ REPLIES = (
     ("*effect-tsgo*", "tsgo"),
     ("*--print-config*", "printed"),
 )
-DEFAULTS = FrozenOrderedDict({
+DEFAULTS: Final = FrozenOrderedDict({
     "resolve": "/tools/tsgolint\n",
     "rules": "[]",
     "json": CLEAN,
@@ -158,17 +160,18 @@ DEFAULTS = FrozenOrderedDict({
     "knip-audit": NO_ISSUES,
     "knip-hints": "[]",
 })
-KNIP_CONFIGS = FrozenOrderedDict({
+KNIP_CONFIGS: Final = FrozenOrderedDict({
     "knip.json": "knip",
     "knip-tests.json": "knip-tests",
 })
-STRYKER_REPORT = re.compile(r'jsonReporter: \{ fileName: "([^"]*)"')
+STRYKER_REPORT: Final = re.compile(r'jsonReporter: \{ fileName: "([^"]*)"')
 
 
 def after(argv: Sequence[str], flag: str) -> FrozenList[str]:
     return FrozenList(value for given, value in pairwise(argv) if given == flag)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Node:
     texts: Mapping[str, str] = field(
@@ -177,14 +180,12 @@ class Node:
     statuses: Mapping[str, int] = field(
         default_factory=FrozenOrderedDict[str, int]
     )
-    calls: list[str] = field(default_factory=list)
-    linted: list[str] = field(default_factory=list)
 
     def text(self, key: str) -> str:
         return self.texts.get(key, DEFAULTS.get(key, ""))
 
     def said(self, key: str, printed: str | None = None) -> Finished:
-        told = self.text(key) if printed is None else printed
+        told = printed if printed is not None else self.text(key)
         return Finished(self.statuses.get(key, 0), told.encode())
 
     def wrote(self, path: str, key: str) -> None:
@@ -192,8 +193,8 @@ class Node:
             _ = Path(path).write_text(text, encoding="utf-8")
 
     def knip(self, argv: Sequence[str]) -> Finished:
-        (report, hints) = (
-            output.partition("=")[2] for output in after(argv, "--output-file")
+        (_, _, report), (_, _, hints) = (
+            output.partition("=") for output in after(argv, "--output-file")
         )
         (config,) = after(argv, "--config")
         self.wrote(report, KNIP_CONFIGS.get(Path(config).name, "knip-audit"))
@@ -209,7 +210,7 @@ class Node:
             )
             self.wrote(report, "vitest")
             return self.said("vitest", "vitest printed\n")
-        config = argv[3]
+        (config,) = after(argv, "run")
         text = Path(cwd, config).read_text(encoding="utf-8")
         report = next(STRYKER_REPORT.finditer(text)).group(1)
         if "audit" in config:
@@ -219,13 +220,13 @@ class Node:
         self.wrote(report, "stryker")
         return self.said("stryker", "stryker printed\n")
 
-    def run(self, invocation: Invocation) -> Finished:
+    def run(self, folder: Path, invocation: Invocation) -> Finished:
         program, *argv = invocation.argv
-        self.calls.append(" ".join(invocation.argv))
+        appended(folder / CALLS, f"{' '.join(invocation.argv)}\n")
         joined = " ".join(argv)
         if program == "npx":
             return self.npx(invocation.cwd, argv)
-        if program == "uvx":
+        elif program == "uvx":
             return Finished(0)
         if "knip.js" in joined:
             return self.knip(argv)
@@ -234,12 +235,13 @@ class Node:
             "",
         )
         if key == "oxlint":
-            self.linted.append(invocation.env.get(TSGOLINT_PATH, ""))
+            linted = invocation.env.get(TSGOLINT_PATH, "")
+            appended(folder / "linted", f"{linted}\n")
         return self.said(key)
 
 
 def given(project: Path, node: Node | None = None) -> Context:
-    found = (node or Node()).run
+    found = partial((node or Node()).run, project.parent)
     return nowhere(project, gates.faked(found))
 
 
@@ -374,7 +376,7 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     assert verdict.status == "failed"
     (finding,) = verdict.findings
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
-    (call,) = node.calls
+    (call,) = calls(tools)
     standard = (
         STANDARDS / "packages/typescript/config/.oxfmtrc.json"
     ).as_posix()
@@ -398,7 +400,7 @@ def test_format_keeps_a_project_config_and_checks_every_file(
     write(tools, {**WORKSPACE, ".oxfmtrc.jsonc": "{}\n"})
     node = Node()
     assert ran(given(tools, node), "format", FrozenList()) == Verdict("passed")
-    (call,) = node.calls
+    (call,) = calls(tools)
     assert "--config=" not in call
     assert "src/y.ts" in call.split()
 
@@ -408,7 +410,7 @@ def test_format_passes_without_files_and_skips_without_node(
 ) -> None:
     node = Node()
     assert ran(given(tools, node), "format", FrozenList()) == Verdict("passed")
-    assert not node.calls
+    assert not calls(tools)
     write(tools, {"a.ts": ""})
     assert ran(nowhere(tools), "format", FrozenList()) == NO_NODE
 
@@ -429,7 +431,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
             Finding("TS5083", "Cannot read file 'missing.json'."),
         )),
     )
-    (call,) = node.calls
+    (call,) = calls(tools)
     config = tools.parent / "logs/tsconfig.json"
     assert call.endswith(
         f" tsc@{required(PINS, 'TYPESCRIPT')} -p {config.as_posix()}"
@@ -475,7 +477,7 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     node = Node({"printed": "oxlint said no\n"}, {"printed": 1})
     verdict = ran(given(tools, node), "exceptions", FrozenList())
     assert verdict == Verdict("failed")
-    (printed,) = node.calls
+    (printed,) = calls(tools)
     found = re.search(r" (\S+) (\S+) --config=\1 --print-config$", printed)
     assert found is not None
     virtual, generated = found.groups()
@@ -488,11 +490,11 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     assert FrozenList(folder.iterdir()) == ()
     node = Node({"printed": "{}\n"})
     _ = ran(given(tools, node), "exceptions", FrozenList())
-    prepared, standard = node.calls
+    _, prepared, standard = calls(tools)
     assert prepared.endswith(" --print-config")
-    _, _, run, _, *flags = standard.split(" ")
-    assert flags == ["", "", "--print-config", "-c", run]
-    assert run.endswith("/oxlint.config.ts")
+    run = re.fullmatch(r"\S+ \S+ (\S+) \S+   --print-config -c \1", standard)
+    assert run is not None
+    assert run.group(1).endswith("/oxlint.config.ts")
     assert FrozenList(folder.iterdir()) == ()
 
 
@@ -528,10 +530,13 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
     tools: Path,
 ) -> None:
     node = Node()
-    own = given(STANDARDS / "packages/typescript/config", node)
+    own = nowhere(
+        STANDARDS / "packages/typescript/config",
+        gates.faked(partial(node.run, tools.parent)),
+    )
     own = replace(own, logs=str(tools.parent / "logs"))
     assert ran(own, "exceptions", FrozenList()) == Verdict("passed")
-    assert not node.calls
+    assert not calls(tools)
 
 
 def test_the_standards_own_check_leaves_out_their_parts() -> None:
@@ -583,7 +588,7 @@ def test_lint_passes_a_project_without_scripts_without_node(
     write(tools, {"README.md": "# Read me\n"})
     node = Node()
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
-    assert not node.calls
+    assert not calls(tools)
 
 
 def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
@@ -609,14 +614,14 @@ def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
     )
     assert "src/broken.ts: Parse error [Warning/oxlint]" in log
     (linted,) = (
-        call for call in node.calls if "oxlint.config.mjs --config" in call
+        call for call in calls(tools) if "oxlint.config.mjs --config" in call
     )
     assert "--format=json src/masked.ts" in linted
     assert "--untyped" not in linted
     assert "README.md" not in linted
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     assert "typeAware: false" in generated.read_text(encoding="utf-8")
-    assert node.linted == ["/tools/tsgolint"]
+    assert gates.recorded(tools, "linted") == ("/tools/tsgolint",)
     assert FrozenList(tools_folder(given(tools)).iterdir()) == ()
 
 
@@ -639,7 +644,7 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
     wrapper = tools.parent / "logs/tsgolint"
     settings = tools.parent / "logs/tsgolint.json"
-    assert node.linted == [wrapper.as_posix()]
+    assert gates.recorded(tools, "linted") == (wrapper.as_posix(),)
     assert wrapper.read_text(encoding="utf-8") == f"#!{TSGOLINT}\n"
     assert '"binary": "/tools/tsgolint"' in settings.read_text(encoding="utf-8")
     assert (tools.parent / "logs/tsconfig.json").is_file()
@@ -661,7 +666,7 @@ def test_type_aware_lint_scopes_the_root_program_for_tsgolint(
     )
     node = Node()
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
-    scoped = FrozenList(call for call in node.calls if "effect-tsgo" in call)
+    scoped = FrozenList(call for call in calls(tools) if "effect-tsgo" in call)
     assert FrozenList(flag for *_, flag in map(str.split, scoped)) == (
         "--listFilesOnly",
         "--showConfig",
@@ -691,8 +696,8 @@ def ends(call: str, *argv: str) -> bool:
     return call.endswith(f" {' '.join(argv)}")
 
 
-def knip_calls(node: Node) -> FrozenList[str]:
-    return FrozenList(call for call in node.calls if "knip.js" in call)
+def knip_calls(project: Path) -> FrozenList[str]:
+    return FrozenList(call for call in calls(project) if "knip.js" in call)
 
 
 def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
@@ -701,7 +706,7 @@ def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
     node = Node({"knip": KNIP_REPORT, "knip-text": printed}, {"knip": 1})
     verdict = ran(given(tools, node), "unused", FrozenList())
     assert verdict == Verdict("failed", findings=UNUSED_FINDINGS)
-    (call,) = knip_calls(node)
+    (call,) = knip_calls(tools)
     report = (tools.parent / "logs/knip.json").as_posix()
     assert ends(
         call,
@@ -806,7 +811,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
     assert verdict == Verdict(
         "failed", findings=FrozenList((*UNUSED_FINDINGS, stale))
     )
-    (call,) = knip_calls(node)
+    (call,) = knip_calls(tools)
     assert "--production" not in call
     assert call.endswith(
         " --config node_modules/.cache/standards/knip-tests.json"
@@ -839,7 +844,7 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert "src/*.ts, unused" in finding.message
-    tests, production, audit = knip_calls(node)
+    tests, production, audit = knip_calls(tools)
     assert tests.endswith("knip-tests.json")
     logs = (tools.parent / "logs").as_posix()
     assert ends(
@@ -937,7 +942,7 @@ def test_lint_reports_the_layer_imports_the_import_config_finds(
     node = Node({"oxlint-imports": imported}, {"oxlint-imports": 1})
     verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict == Verdict("failed", findings=FrozenList((restricted,)))
-    main, imports = (call for call in node.calls if " --format=json " in call)
+    main, imports = (call for call in calls(tools) if " --format=json " in call)
     assert main.endswith(" --format=json packages/core/src/a.ts")
     assert imports.endswith(
         " --format=json --no-error-on-unmatched-pattern packages/core/src/a.ts"
@@ -978,7 +983,7 @@ def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
     assert (project in generated.read_text(encoding="utf-8")) is kept
 
 
-VITEST_REPORT = """{
+VITEST_REPORT: Final = """{
   "numTotalTests": 3,
   "success": false,
   "testResults": [
@@ -1069,10 +1074,10 @@ def npx(tools: Path) -> Path:
     return tools
 
 
-def npx_calls(node: Node) -> FrozenList[str]:
+def npx_calls(project: Path) -> FrozenList[str]:
     return FrozenList(
         call.removeprefix("npx ")
-        for call in node.calls
+        for call in calls(project)
         if call.startswith("npx ")
     )
 
@@ -1085,7 +1090,7 @@ def test_the_tests_report_the_failures_in_vitest_json(npx: Path) -> None:
     verdict = ran(given(npx, node), check, FrozenList())
     assert verdict == Verdict("failed", findings=TEST_FINDINGS)
     report = (npx.parent / f"logs/{check}.json").as_posix()
-    assert npx_calls(node) == (
+    assert npx_calls(npx) == (
         (
             "--no-install vitest run"
             " --config=node_modules/.cache/standards/vitest.config.ts"
@@ -1113,7 +1118,7 @@ def test_the_tests_run_on_a_vitest_config_the_project_keeps(
     write(npx, {kept: "export default {};\n"})
     node = Node()
     assert ran(given(npx, node), "test", FrozenList()) == Verdict("passed")
-    (call,) = npx_calls(node)
+    (call,) = npx_calls(npx)
     assert "--config" not in call
     assert not (npx / "node_modules/.cache/standards").exists()
 
@@ -1139,7 +1144,7 @@ def test_mutation_is_declared_skipped_without_a_package_manifest(
     assert unit(given(npx, node), "mutation").run == NO_MANIFEST
     assert NO_MANIFEST.status == "skipped"
     assert NO_MANIFEST.fix is None
-    assert not npx_calls(node)
+    assert not npx_calls(npx)
 
 
 def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
@@ -1154,7 +1159,7 @@ def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
         assert ran(given(npx, node), check, FrozenList()) == skipped
         assert skipped.status == "skipped"
         assert_names_the_fix(f"{skipped.reason}; fix: {skipped.fix}")
-    assert not npx_calls(node)
+    assert not npx_calls(npx)
     write(
         npx,
         {
@@ -1213,7 +1218,7 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         }),
     )
     report = (npx.parent / "logs/stryker.json").as_posix()
-    call, _ = npx_calls(node)
+    call, _ = npx_calls(npx)
     assert call == (
         "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
     )
@@ -1271,7 +1276,7 @@ def test_mutation_fails_without_a_report_and_audits_nothing(
     write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
     node = Node({"stryker": reported}, {"stryker": status})
     assert ran(given(npx, node), "mutation", FrozenList()) == Verdict("failed")
-    assert len(npx_calls(node)) == 1
+    assert len(npx_calls(npx)) == 1
     node = Node({"stryker": "not json"})
     verdict = ran(given(npx, node), "mutation", FrozenList())
     assert verdict.status == "failed"
@@ -1292,7 +1297,7 @@ def test_mutation_audits_an_exception_against_every_mutant(
         "stryker-scope": '["src/a.ts"]',
     })
     verdict = ran(given(npx, node), "mutation", FrozenList())
-    _, audit = npx_calls(node)
+    _, audit = npx_calls(npx)
     assert audit == (
         "--no-install stryker run node_modules/.cache/standards/stryker.audit.mjs"
         " --logLevel info --fileLogLevel off"
@@ -1350,7 +1355,7 @@ def test_rule_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
     node = Node()
     context = given(tools, node)
     assert ran(context, "rules", FrozenList()) == Verdict("passed")
-    scripts, tsx = node.calls
+    scripts, tsx = calls(tools)
     standard = STANDARDS / "packages/typescript/config/rules"
     twins = Path(context.logs, "rules-tsx")
     assert f"--config {(standard / 'sgconfig.yml').as_posix()} " in scripts

@@ -38,9 +38,9 @@ from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
 
-SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
-WORKFLOW = ".github/workflows/ci.yml"
-UNQUOTED = (
+SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
+WORKFLOW: Final = ".github/workflows/ci.yml"
+UNQUOTED: Final = (
     '{"message":"shellcheck reported issue in this script: SC2086:info:1:6:'
     ' Double quote to prevent globbing","filepath":".github/workflows/ci.yml",'
     '"line":6,"column":9,"kind":"shellcheck"}\n'
@@ -178,9 +178,9 @@ def uvx(root: Path) -> Path:
 def uvx_run(
     errors: str, lint: int, fetch: int, invocation: Invocation
 ) -> Finished:
-    _, *arguments = invocation.argv
-    told = f"{' '.join(arguments)}\n".encode()
-    if arguments[-1] == "--version":
+    _, *arguments, last = invocation.argv
+    told = f"{' '.join((*arguments, last))}\n".encode()
+    if last == "--version":
         return Finished(fetch, stderr=told)
     return Finished(lint, errors.encode(), told)
 

@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Final
 
 import pytest
 from checks.base.values import Verdict

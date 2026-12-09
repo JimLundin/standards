@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Final
 
 import pytest
 from checks.plan.declaration import Finished, Invocation, Tools
@@ -23,8 +24,8 @@ from standards_testkit.recordings import (
 )
 from standards_testkit.worktrees import repository, write
 
-VERSIONS = read_pins(STANDARDS).versions
-CASE = Case(
+VERSIONS: Final = read_pins(STANDARDS).versions
+CASE: Final = Case(
     "F401",
     "lint",
     FrozenOrderedDict({"src/a.py": "import os\n"}),

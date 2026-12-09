@@ -2,8 +2,9 @@ import json
 import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
-from typing import Final
+from typing import Final, final
 
 import pytest
 from checks.base.schema import JsonValue
@@ -34,9 +35,9 @@ from standards_python.gates.python import (
 )
 from standards_python.rules.drift import PYTHON_STANDARD
 
-JUNIT_AT = "--junitxml="
-MISSING = FrozenList(("uv", "uvx"))
-JUNIT = """\
+JUNIT_AT: Final = "--junitxml="
+MISSING: Final = FrozenList(("uv", "uvx"))
+JUNIT: Final = """\
 <?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest">
 <testcase classname="tests.test_a" name="test_passes" file="tests/test_a.py" line="0"/>
@@ -82,6 +83,7 @@ STATIC: Final = (
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Fake:
     status: int = 0
@@ -99,43 +101,48 @@ class Fake:
     meta: tuple[str, str] | None = None
     workspace: str = ""
     missing: FrozenList[str] = field(default_factory=FrozenList)
-    seen: list[FrozenList[str]] = field(default_factory=list)
 
-    def run(self, invocation: Invocation) -> Finished:
+    def run(self, project: Path, invocation: Invocation) -> Finished:
         program, *arguments = invocation.argv
         if program in self.missing:
             return Finished(NOT_STARTED)
-        self.seen.append(invocation.argv)
+        with (project.parent / gates.CALLS).open("a", encoding="utf-8") as seen:
+            _ = seen.write(f"{json.dumps(invocation.argv)}\n")
         given = " ".join(arguments)
-        if program == "uvx":
-            return self.uvx(given)
-        return self.uv(Path(invocation.cwd), given, arguments)
-
-    def uvx(self, given: str) -> Finished:
-        if "--show-files" in given:
-            return Finished(self.status, f"{self.shown}\n".encode())
-        if "E501" in given:
-            return Finished(self.status, self.found.encode())
-        probed = self.status if self.probe_status is None else self.probe_status
-        return Finished(probed, self.probed.encode())
-
-    def uv(self, cwd: Path, given: str, arguments: list[str]) -> Finished:
-        if "sys.executable" in given:
-            return Finished(0, b"/usr/bin/python3\n")
-        if "os.fork" in given:
-            return Finished(self.fork_status)
-        if "mutmut run" in given or "do_not_mutate" in given:
-            return self.mutated(cwd)
-        if "coverage report" in given:
-            return Finished(self.report_status)
-        if arguments[:1] == ["workspace"]:
-            return Finished(0, self.workspace.encode())
         reports = (found for found in arguments if found.startswith(JUNIT_AT))
         if (path := next(reports, None)) and self.report is not None:
             _ = Path(path.removeprefix(JUNIT_AT)).write_text(
                 self.report, encoding="utf-8"
             )
-        return Finished(self.test_status)
+        if program == "uvx":
+            return self.uvx(given)
+        return self.uv(Path(invocation.cwd), given)
+
+    def uvx(self, given: str) -> Finished:
+        match given:
+            case _ if "--show-files" in given:
+                return Finished(self.status, f"{self.shown}\n".encode())
+            case _ if "E501" in given:
+                return Finished(self.status, self.found.encode())
+            case _ if self.probe_status is not None:
+                return Finished(self.probe_status, self.probed.encode())
+            case _:
+                return Finished(self.status, self.probed.encode())
+
+    def uv(self, cwd: Path, given: str) -> Finished:
+        match given:
+            case _ if "sys.executable" in given:
+                return Finished(0, b"/usr/bin/python3\n")
+            case _ if "os.fork" in given:
+                return Finished(self.fork_status)
+            case _ if "mutmut run" in given or "do_not_mutate" in given:
+                return self.mutated(cwd)
+            case _ if "coverage report" in given:
+                return Finished(self.report_status)
+            case _ if given.startswith("workspace"):
+                return Finished(0, self.workspace.encode())
+            case _:
+                return Finished(self.test_status)
 
     def mutated(self, cwd: Path) -> Finished:
         if self.mutants is not None:
@@ -153,17 +160,15 @@ def root(tmp_path: Path) -> Path:
 
 
 def faked(project: Path, fake: Fake) -> Context:
-    return context(project, tools=gates.faked(fake.run))
+    return context(project, tools=gates.faked(partial(fake.run, project)))
 
 
-def calls(fake: Fake, program: str = "uvx") -> FrozenList[str]:
+def calls(project: Path, program: str = "uvx") -> FrozenList[str]:
+    seen = gates.recorded(project, gates.CALLS)
+    argvs = (decode_json(line, tuple[str, ...]) for line in seen)
     return FrozenList(
-        " ".join(argv[1:]) for argv in fake.seen if argv[0] == program
+        " ".join(args) for name, *args in argvs if name == program
     )
-
-
-def uv_calls(fake: Fake) -> FrozenList[str]:
-    return calls(fake, "uv")
 
 
 def unit(given: Context, check: str) -> Unit:
@@ -296,7 +301,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     write(root, {"a.py": ""})
     fake = Fake()
     assert ran(faked(root, fake), "format") == Verdict("passed")
-    (call,) = calls(fake)
+    (call,) = calls(root)
     standard = f"{HOME}/{PYTHON_STANDARD}"
     ruff = f"-q ruff@{required(PINS, 'RUFF')}"
     excepted = "lint.extend-per-file-ignores"
@@ -331,7 +336,7 @@ def test_lint_reports_the_findings_of_ruff(root: Path) -> None:
         "failed",
         findings=FrozenList((Finding("E501", "Line too long", "a.py", 3),)),
     )
-    (call,) = calls(fake)
+    (call,) = calls(root)
     assert " check --config lint.extend-per-file-ignores" in call
     assert call.endswith(" --output-format=json .")
     assert "a.py:3: E501 Line too long" in log(given, "lint")
@@ -345,7 +350,7 @@ def test_lint_reports_an_exception_no_ruff_finding_needs(root: Path) -> None:
     (stale,) = verdict.findings
     assert (stale.rule, stale.path) == ("ruff", "exceptions.toml")
     assert "matches no finding" in stale.message
-    assert len(calls(fake)) == 3
+    assert len(calls(root)) == 3
     found = replace(fake, probed=ruff(root / "a.py", "E501", 1))
     assert ran(faked(root, found), "lint") == Verdict("passed")
 
@@ -393,7 +398,7 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
             Finding("reportArgumentType", "wrong", "src/a.py", 5),
         )),
     )
-    (call,) = calls(fake)
+    (call,) = calls(root)
     assert call == (
         f"-q basedpyright@{required(PINS, 'BASEDPYRIGHT')} --project"
         f" {Path(given.logs).as_posix()} --pythonpath /usr/bin/python3"
@@ -416,7 +421,7 @@ def test_types_reads_a_config_the_project_keeps(root: Path) -> None:
     )
     fake = Fake(probed='{"generalDiagnostics": []}')
     assert ran(faked(root, fake), "types") == Verdict("passed")
-    (call,) = calls(fake)
+    (call,) = calls(root)
     assert " --project pyproject.toml " in call
 
 
@@ -428,7 +433,7 @@ def test_types_skips_without_uv_and_fails_when_its_environment_does(
     assert ran(failing, "types") == Verdict("failed")
     fake = Fake(missing=FrozenList(("uv",)))
     assert ran(faked(root, fake), "types") == NO_UV
-    assert not calls(fake)
+    assert not calls(root)
 
 
 def test_the_python_rules_run_in_process_and_report_findings(
@@ -492,7 +497,7 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     assert verdict.findings == (
         Finding("for-range-len", "use enumerate", "a.py", 1),
     )
-    (call,) = calls(fake)
+    (call,) = calls(root)
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
@@ -510,7 +515,7 @@ def test_banned_runs_the_core_rules_over_the_core_alone(root: Path) -> None:
     )
     fake = Fake()
     assert ran(faked(root, fake), "rules") == Verdict("passed")
-    everything, core = calls(fake)
+    everything, core = calls(root)
     assert everything.endswith("-- src/app/core.py src/app/shell.py")
     config = Path(HOME, "config/rules-core/sgconfig.yml").as_posix()
     assert f"--config {config} " in core
@@ -596,7 +601,7 @@ def test_test_reports_the_failures_of_the_junit_report(root: Path) -> None:
     fake = Fake(report=JUNIT, test_status=1)
     given = faked(root, fake)
     assert ran(given, "test") == FAILED
-    (call,) = uv_calls(fake)
+    (call,) = calls(root, "uv")
     report = Path(given.logs, "test.xml").as_posix()
     assert call == (
         "run --frozen -q python -m coverage run -m pytest -q -m "
@@ -623,7 +628,7 @@ def test_test_measures_coverage_under_the_full_profile(root: Path) -> None:
     fake = Fake()
     given = faked(root, fake)
     assert ran(given, "test") == Verdict("passed")
-    measure, report = uv_calls(fake)
+    measure, report = calls(root, "uv")
     junit = Path(given.logs, "test.xml").as_posix()
     assert measure == (
         "run --frozen -q python -m coverage run -m pytest -q -m "
@@ -645,7 +650,7 @@ def test_test_reports_failures_without_a_coverage_report(root: Path) -> None:
     )
     fake = Fake(report=JUNIT, test_status=1)
     assert ran(faked(root, fake), "test") == FAILED
-    (measure,) = uv_calls(fake)
+    (measure,) = calls(root, "uv")
     assert " -m  --junitxml=" in measure
 
 
@@ -663,7 +668,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
         owned=FrozenOrderedDict({"src/app/core.py": FrozenList((survivor,))}),
     )
     assert not (root / "mutants/old").exists()
-    assert uv_calls(fake) == (
+    assert calls(root, "uv") == (
         "run --frozen -q python -c import os; os.fork",
         "run --frozen -q mutmut run app.core.x_* app.core.x\u01c1*",
         f"run --frozen -q python -c {MUTMUT_DIFFS} src/app/core.py",
@@ -786,7 +791,7 @@ def test_mutation_leaves_the_shell_unmutated(root: Path) -> None:
             "src/app/core/model.py",
         ),
     )
-    _, run, _ = uv_calls(fake)
+    _, run, _ = calls(root, "uv")
     assert run.startswith("run --frozen -q python -c import sys; ")
     shell_last = (
         "src/app/__main__.py src/app/shell/[[]io].py -- app.__main__.x_*"
