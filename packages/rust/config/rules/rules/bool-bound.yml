@@ -1,0 +1,51 @@
+id: bool-bound
+language: rust
+severity: error
+message: a boolean expression is bound, passed or returned here, outside a condition or a predicate
+note: "use it only as an `if` condition, a match guard, or the body of a predicate closure or fn; name the result in an enum of ours if it must travel"
+utils:
+  operator:
+    any:
+      - kind: binary_expression
+        has: { field: operator, regex: ^(==|!=|<|<=|>|>=|&&|\|\|)$ }
+      - kind: unary_expression
+        regex: ^!
+  predicate-call:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: ^((is|has|can|should)_\w+|contains\w*|starts_with|ends_with|any|all|exists|eq|ne|lt|le|gt|ge)$ }
+        - kind: identifier
+          regex: ^(is|has|can|should)_\w+$
+        - kind: scoped_identifier
+          has: { field: name, regex: ^(is|has|can|should)_\w+$ }
+  boolean:
+    any:
+      - matches: operator
+      - matches: predicate-call
+      - kind: macro_invocation
+        has: { field: macro, regex: ^matches$ }
+  predicate-body:
+    kind: block
+    inside:
+      field: body
+      any:
+        - kind: closure_expression
+        - kind: function_item
+          has: { field: return_type, regex: ^bool$ }
+rule:
+  matches: boolean
+  not:
+    any:
+      - inside:
+          stopBy: { not: { kind: parenthesized_expression } }
+          matches: operator
+      - inside: { kind: if_expression, field: condition }
+      - inside: { kind: let_chain }
+      - inside: { kind: match_pattern, field: condition }
+      - inside: { kind: closure_expression, field: body }
+      - all:
+          - nthChild: { position: 1, reverse: true }
+          - inside: { matches: predicate-body }
