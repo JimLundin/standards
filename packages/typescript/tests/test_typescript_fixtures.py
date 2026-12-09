@@ -481,7 +481,7 @@ describe(greet, () => {
 HELPER = "packages/core/test/named.ts"
 
 
-def test_a_tree_failing_a_test_and_unused_tests_fails_both(
+def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
     fixtures: Fixtures,
 ) -> None:
     run = fixtures.check(
@@ -497,9 +497,7 @@ def test_a_tree_failing_a_test_and_unused_tests_fails_both(
     unused_tests = required(run.units, "unused-tests")
     assert unused_tests.outcome == "FAIL"
     assert HELPER in unused_tests.findings
-    test = required(run.units, "test")
-    assert test.outcome == "FAIL"
-    assert "packages/core/src/failing.test.ts" in test.findings
+    assert "test" not in run.units
 
 
 def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
