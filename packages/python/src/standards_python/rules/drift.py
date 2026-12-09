@@ -328,7 +328,7 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
 
 def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(PYPROJECT, source)
+        Wanted(schema=PYPROJECT, text=source)
         for source in (
             snapshot.standards.get(PYTHON_STANDARD),
             snapshot.project.get("pyproject.toml"),
@@ -338,9 +338,9 @@ def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
 
 
 PYTHON: Final = Configuration(
-    FrozenList((".py", ".pyw")),
-    FrozenList(("pyproject.toml",)),
-    FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
-    PYTHON_RULES,
-    RULES_FOLDER,
+    extensions=FrozenList((".py", ".pyw")),
+    project=FrozenList(("pyproject.toml",)),
+    standards=FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
+    rules=PYTHON_RULES,
+    rule_folder=RULES_FOLDER,
 )

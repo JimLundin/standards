@@ -30,7 +30,9 @@ segments: Final = st.lists(
 
 
 def test_defaults_are_empty() -> None:
-    assert Outcome() == Outcome(FrozenList(), 0, FrozenOrderedDict())
+    assert Outcome() == Outcome(
+        lines=FrozenList(), status=0, writes=FrozenOrderedDict()
+    )
 
 
 def test_matches_uses_full_path_globs() -> None:
@@ -75,9 +77,11 @@ def test_normalized_is_idempotent_and_drops_dots(parts: Sequence[str]) -> None:
 
 
 def test_summarized() -> None:
-    assert summarized(()) == Outcome(FrozenList(("All checks passed",)), 0)
+    assert summarized(()) == Outcome(
+        lines=FrozenList(("All checks passed",)), status=0
+    )
     assert summarized(("a", "b")) == Outcome(
-        FrozenList(("a", "b", "Found 2 issues")), 1
+        lines=FrozenList(("a", "b", "Found 2 issues")), status=1
     )
 
 
@@ -124,4 +128,4 @@ def test_reach_follows_edges_and_stops_at_names_without_any() -> None:
 
 
 def test_a_listing_keeps_the_lines_that_hold_text() -> None:
-    assert listing(("a", "", "b")) == Outcome(FrozenList(("a", "b")))
+    assert listing(("a", "", "b")) == Outcome(lines=FrozenList(("a", "b")))

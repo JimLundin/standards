@@ -12,7 +12,7 @@ from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
 from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
-snapshot: Final = Snapshots(KINDS, rust_wanted)
+snapshot: Final = Snapshots(kinds=KINDS, want=rust_wanted)
 
 
 STANDARD_CARGO: Final = """
@@ -134,13 +134,13 @@ def test_rust_nextest_retries_are_drift(config: str) -> None:
     )
     assert found == (
         Issue(
-            ".config/nextest.toml",
-            (
+            path=".config/nextest.toml",
+            message=(
                 "retries hide failing tests; fix: remove them and make each test"
                 " deterministic, or, if one can't be, a `flaky` exception naming"
                 " it with its reason"
             ),
-            "drift:nextest.retries",
+            rule="drift:nextest.retries",
         ),
     )
     assert_each_names_the_fix(found)

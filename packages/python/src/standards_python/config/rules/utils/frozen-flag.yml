@@ -1,9 +1,0 @@
-id: frozen-flag
-language: python
-rule:
-  kind: argument_list
-  has:
-    kind: keyword_argument
-    all:
-      - has: { field: name, regex: "^frozen$" }
-      - has: { field: value, kind: "true" }

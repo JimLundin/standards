@@ -24,7 +24,14 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
         "exceptions.toml": entry("src/a.ts", rule="lint/eslint/no-bitwise")
         + entry("gone/*.ts", rule="lint/typescript/no-floating-promises")
     }
-    outcome = run(Policy(TYPESCRIPT, STD, FrozenList(("src/a.ts",))), texts)
+    outcome = run(
+        Policy(
+            configuration=TYPESCRIPT,
+            standards=STD,
+            files=FrozenList(("src/a.ts",)),
+        ),
+        texts,
+    )
     assert lines(outcome) == (
         (
             "exceptions.toml (gone/*.ts, lint/typescript/no-floating-promises):"
@@ -41,7 +48,12 @@ RESOLVED: Final = FrozenOrderedDict({
 
 
 def test_paths_list_the_resolved_configs() -> None:
-    policy = Policy(TYPESCRIPT, STD, FrozenList(("a.ts",)), RESOLVED)
+    policy = Policy(
+        configuration=TYPESCRIPT,
+        standards=STD,
+        files=FrozenList(("a.ts",)),
+        resolved=RESOLVED,
+    )
     found = paths(policy, exceptions=load(None))
     assert found[-2:] == ("/logs/project.json", "/logs/standard.json")
     assert "a.ts" in found
@@ -56,7 +68,15 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
         "/logs/project.json": '{"rules": {"no-bitwise": "warn"}}',
         "/logs/standard.json": '{"rules": {"no-bitwise": "deny"}}',
     }
-    outcome = run(Policy(TYPESCRIPT, STD, FrozenList(), RESOLVED), texts)
+    outcome = run(
+        Policy(
+            configuration=TYPESCRIPT,
+            standards=STD,
+            files=FrozenList(),
+            resolved=RESOLVED,
+        ),
+        texts,
+    )
     first_line, *_ = lines(outcome)
     assert first_line == (
         "oxlint.config.ts: rules.eslint/no-bitwise is `warn`, weaker than"
@@ -67,7 +87,12 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
 
 def test_a_resolved_config_s_file_may_hold_an_equals_sign() -> None:
     resolved = FrozenOrderedDict({"oxlint.config.ts": "/logs/a=b.json"})
-    policy = Policy(TYPESCRIPT, STD, FrozenList(), resolved)
+    policy = Policy(
+        configuration=TYPESCRIPT,
+        standards=STD,
+        files=FrozenList(),
+        resolved=resolved,
+    )
     *_, last_path = paths(policy, exceptions=load(None))
     assert last_path == "/logs/a=b.json"
 
@@ -77,8 +102,15 @@ def test_policy_ignores_attributes_outside_rust() -> None:
         "exceptions.toml": entry("a.ts", rule="lint/style/noVar"),
         "a.ts": '#[expect(clippy::a, reason = "x")]\n',
     }
-    outcome = run(Policy(TYPESCRIPT, STD, FrozenList(("a.ts",))), texts)
-    assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
+    outcome = run(
+        Policy(
+            configuration=TYPESCRIPT, standards=STD, files=FrozenList(("a.ts",))
+        ),
+        texts,
+    )
+    assert outcome == Outcome(
+        lines=FrozenList(("All checks passed",)), status=0
+    )
 
 
 KNIP_FILES: Final = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
@@ -86,7 +118,16 @@ KNIP_FILES: Final = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
 
 def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
     texts = {"knip.json": dumps(config), "exceptions.toml": exceptions}
-    return lines(run(Policy(TYPESCRIPT, STD, FrozenList(KNIP_FILES)), texts))
+    return lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT,
+                standards=STD,
+                files=FrozenList(KNIP_FILES),
+            ),
+            texts,
+        )
+    )
 
 
 def test_a_knip_negation_fails_exceptions_naming_its_key_and_pattern() -> None:
@@ -173,7 +214,14 @@ def test_a_knip_entry_naming_no_listed_file_fails_exceptions_naming_it() -> (
 def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
     texts = {"knip.json": "{}", "exceptions.toml": ""}
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
-    found = lines(run(Policy(TYPESCRIPT, STD, FrozenList(files)), texts))
+    found = lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT, standards=STD, files=FrozenList(files)
+            ),
+            texts,
+        )
+    )
     first, _ = found
     assert first.startswith("pnpm-workspace.yaml: declares pnpm workspaces")
 
@@ -227,7 +275,16 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
     texts = {
         "exceptions.toml": entry("src/*", rule="unused") + 'names = ["kept"]\n'
     }
-    found = lines(run(Policy(TYPESCRIPT, STD, FrozenList(KNIP_FILES)), texts))
+    found = lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT,
+                standards=STD,
+                files=FrozenList(KNIP_FILES),
+            ),
+            texts,
+        )
+    )
     first, *_ = found
     assert first.startswith("exceptions.toml (src/*, unused): names items")
     assert "src/a.ts" in first
@@ -240,7 +297,16 @@ def named_findings(path: str, names: str) -> FrozenList[str]:
     texts = {
         "exceptions.toml": entry(path, rule="unused") + f"names = {names}\n"
     }
-    return lines(run(Policy(TYPESCRIPT, STD, FrozenList(MANIFESTS)), texts))
+    return lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT,
+                standards=STD,
+                files=FrozenList(MANIFESTS),
+            ),
+            texts,
+        )
+    )
 
 
 def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
@@ -272,7 +338,9 @@ def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
 
 def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
     files = FrozenList(("src/dead.ts",))
-    policy = Policy(TYPESCRIPT, STD, files, ignored=files)
+    policy = Policy(
+        configuration=TYPESCRIPT, standards=STD, files=files, ignored=files
+    )
     outcome = run(policy, {"src/dead.ts": "export const a = 1;\n"})
     assert lines(outcome) == (
         (
@@ -306,7 +374,14 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
         "exceptions.toml": entry("**", rule="drift:pnpm-workspace.yaml"),
     }
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
-    found = lines(run(Policy(TYPESCRIPT, STD, FrozenList(files)), texts))
+    found = lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT, standards=STD, files=FrozenList(files)
+            ),
+            texts,
+        )
+    )
     first, second, _ = found
     assert first == (
         f"exceptions.toml (**, drift:pnpm-workspace.yaml): {STALE}"
@@ -317,7 +392,9 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
 @pytest.mark.parametrize("rule", ["comment", "record-format"])
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
     outcome = run(
-        Policy(TYPESCRIPT, STD, FrozenList(("a.ts",))),
+        Policy(
+            configuration=TYPESCRIPT, standards=STD, files=FrozenList(("a.ts",))
+        ),
         {
             "exceptions.toml": entry("a.ts", rule=rule),
             "a.ts": "export const x = 1;",

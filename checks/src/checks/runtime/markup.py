@@ -21,9 +21,9 @@ class Element(Protocol):
 
 def xml_element(element: Element) -> XmlElement:
     return XmlElement(
-        element.tag,
-        FrozenOrderedDict(element.attrib),
-        FrozenList(xml_element(child) for child in element),
+        tag=element.tag,
+        attributes=FrozenOrderedDict(element.attrib),
+        children=FrozenList(xml_element(child) for child in element),
     )
 
 

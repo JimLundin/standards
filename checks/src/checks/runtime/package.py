@@ -1,8 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
@@ -56,7 +57,7 @@ def always_ready(_standards: str, **_: Unpack[Pinned]) -> None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Readers:
     parse: Parse
     findings: Findings
@@ -64,7 +65,7 @@ class Readers:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Package:
     language: str
     tools: ToolsOf
@@ -80,7 +81,7 @@ class Package:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Run:
     package: Package
     selection: Selection

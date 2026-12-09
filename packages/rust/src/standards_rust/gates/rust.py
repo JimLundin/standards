@@ -179,7 +179,12 @@ KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(RUSTDOC_PAYLOAD, kind=RustdocPayload),
 ))
 STANDARD_POLICY: Final = Standard(
-    RUST, rust_drift, rust_wanted, Readers(parse, rust_sources, suppressions)
+    configuration=RUST,
+    drift=rust_drift,
+    wanted=rust_wanted,
+    readers=Readers(
+        parse=parse, findings=rust_sources, suppressions=suppressions
+    ),
 )
 
 NO_EXTRA: Final = FrozenOrderedDict[str, str]()
@@ -200,9 +205,15 @@ TOOLCHAINS: Final = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
 RUST_PIN: Final = "RUST"
 COMPONENTS: Final = "clippy,rustfmt,rust-analyzer"
 RUST_TOOLCHAIN: Final = Tool(
-    RUST_PIN,
-    FrozenList(("rustup", "which", "--toolchain", "{}", "rust-analyzer")),
-    f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
+    pin=RUST_PIN,
+    version=FrozenList((
+        "rustup",
+        "which",
+        "--toolchain",
+        "{}",
+        "rust-analyzer",
+    )),
+    install=f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
 )
 CLIPPY_CONFIGS: Final = FrozenList(("clippy.toml", ".clippy.toml"))
 RUSTFMT_CONFIGS: Final = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
@@ -220,21 +231,23 @@ FLAGS: Final = FrozenOrderedDict({
     "deny": "-D",
     "forbid": "-F",
 })
-NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
+NO_CARGO: Final = Verdict(
+    status="skipped", reason="cargo not installed", fix="install cargo"
+)
 INDEX: Final = "index.scip"
 INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
 MUTANTS: Final = "cargo-mutants"
 MACHETE: Final = "cargo-machete"
 TESTER: Final = f"cargo-{NEXTEST}"
-PASSED: Final = Verdict("passed")
+PASSED: Final = Verdict(status="passed")
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
 
 
 def cargo(pin: str, *, command: str) -> Tool:
     return Tool(
-        pin,
-        FrozenList(("cargo", command, "--version")),
-        f"cargo install --locked cargo-{command}@{{}}",
+        pin=pin,
+        version=FrozenList(("cargo", command, "--version")),
+        install=f"cargo install --locked cargo-{command}@{{}}",
     )
 
 
@@ -244,9 +257,9 @@ def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
         *(() if owned else (RUST_TOOLCHAIN,)),
         cargo("NEXTEST", command="nextest"),
         Tool(
-            "SCCACHE",
-            FrozenList(("sccache", "--version")),
-            "cargo install --locked sccache@{}",
+            pin="SCCACHE",
+            version=FrozenList(("sccache", "--version")),
+            install="cargo install --locked sccache@{}",
         ),
         cargo("CARGO_MUTANTS", command="mutants"),
         cargo("CARGO_MACHETE", command="machete"),
@@ -266,7 +279,7 @@ def uninstalled(context: Context, *, program: str) -> Verdict:
         tools=tools(context.standards, project=context.project),
         pins=context.pins,
     )
-    return Verdict("skipped", f"{program} not installed", fix)
+    return Verdict(status="skipped", reason=f"{program} not installed", fix=fix)
 
 
 def installed(context: Context, *programs: str) -> None:
@@ -369,7 +382,9 @@ def formatting(context: Context) -> Command:
             Path(context.standards, CONFIG, "rustfmt.toml").as_posix(),
         )
     )
-    return Command(FrozenList((*cargo_of(context), "fmt", "--check", *options)))
+    return Command(
+        argv=FrozenList((*cargo_of(context), "fmt", "--check", *options))
+    )
 
 
 def declares_lints(context: Context) -> bool:
@@ -473,11 +488,11 @@ def credited(
         return FrozenList()
     built = logged_text(str(Path(context.logs, f"{check}.jsonl")))
     evidence = Evidence(
-        built,
-        cargo_known(built),
-        analysis_findings(checked),
-        junit_report(context, check=check),
-        FrozenList(undocumented),
+        built=built,
+        records=cargo_known(built),
+        findings=analysis_findings(checked),
+        tests=junit_report(context, check=check),
+        undocumented=FrozenList(undocumented),
     )
     return passed(
         check,
@@ -529,7 +544,7 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     return outcome_of(
         context,
         check="lint",
-        checked=Verdict("passed", findings=found),
+        checked=Verdict(status="passed", findings=found),
         selected=selected,
         completed=status == 0,
     )
@@ -544,7 +559,7 @@ def batch_failed(
     undocumented: Sequence[str] = (),
 ) -> Verdict:
     return Verdict(
-        "failed",
+        status="failed",
         findings=checked.findings,
         passed=credited(
             context,
@@ -577,7 +592,7 @@ def targeted(log: str, *, status: int) -> None:
         with Path(log).open("ab") as written:
             _ = written.write(f"{fix}\n".encode())
         missing = f"the {CORE_TARGET} target {UNINSTALLED}"
-        raise StoppedError(Verdict("failed", missing, fix))
+        raise StoppedError(Verdict(status="failed", reason=missing, fix=fix))
 
 
 @stopping
@@ -642,7 +657,10 @@ def core_outcome(
     metadata = metadata_of(context)
     diagnostics = read(root, path=messages.as_posix())
     ran = rust_core.CoreRun(
-        metadata, diagnostics, completed, cargo_known(diagnostics)
+        metadata=metadata,
+        diagnostics=diagnostics,
+        completed=completed,
+        records=cargo_known(diagnostics),
     )
     sources = texts(root, paths=rust_core.sources_of(metadata, files=tracked))
     return rust_core.run(
@@ -716,7 +734,7 @@ def apis(
         return outcome_of(
             context,
             check="api",
-            checked=Verdict("failed"),
+            checked=Verdict(status="failed"),
             selected=selected,
             completed=False,
         )
@@ -797,7 +815,7 @@ def listed_flaky(
             log=log_of(context, name=check),
             env=environment(context),
         ):
-            return Verdict("failed")
+            return Verdict(status="failed")
     return ruled(
         context, check=check, judge=partial(flaked, context, junit, reports)
     )
@@ -857,7 +875,7 @@ def unpassed(
     if status:
         raise StoppedError(
             Verdict(
-                "failed",
+                status="failed",
                 findings=run.findings,
                 passed=credited(context, check=check, selected=selected),
             )
@@ -952,9 +970,9 @@ def has_library(context: Context) -> bool:
 def tests(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
-            "test",
-            "packages",
-            partial(nextested, check="test"),
+            check="test",
+            scope="packages",
+            run=partial(nextested, check="test"),
             version=runner_version,
             parallel=True,
         ),
@@ -964,7 +982,7 @@ def tests(context: Context) -> FrozenList[Unit]:
 
 def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
-        (Unit("doctest", "project", doctested, parallel=True),)
+        (Unit(check="doctest", scope="project", run=doctested, parallel=True),)
         if has_library(context)
         else ()
     )
@@ -972,7 +990,7 @@ def doctests(context: Context) -> FrozenList[Unit]:
 
 def unstarted(log: str) -> Verdict:
     *_, error = ("", *logged_text(log).splitlines())
-    return Verdict("failed", error or None)
+    return Verdict(status="failed", reason=error or None)
 
 
 def ran(status: int, *, log: str) -> int:
@@ -994,16 +1012,16 @@ def mutation_outcome(context: Context, report: Path, eligible: Path) -> Outcome:
     root = context.project
     return mutation_run(
         MutantsRun(
-            decode_json(
+            mutants=decode_json(
                 read(root, path=(report / "mutants.json").as_posix()) or "",
                 schema=Sequence[Mutant],
             ),
-            optional(
+            outcomes=optional(
                 decode_json,
                 text=read(root, path=(report / "outcomes.json").as_posix()),
                 schema=MutationReport,
             ),
-            optional(
+            eligible=optional(
                 decode_json,
                 text=read(root, path=eligible.as_posix()),
                 schema=Sequence[Mutant],
@@ -1094,25 +1112,25 @@ def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
         appended(context, argv=(*cargo_of(context), "machete"), log=log),
         log=log,
     )
-    return Verdict("passed" if status == 0 else "failed")
+    return Verdict(status="passed" if status == 0 else "failed")
 
 
 def releases(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
-            "mutation",
-            "packages",
-            mutated,
+            check="mutation",
+            scope="packages",
+            run=mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
             parallel=True,
         ),
         Unit(
-            "unused-dependencies",
-            "project",
-            unused_dependencies,
+            check="unused-dependencies",
+            scope="project",
+            run=unused_dependencies,
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Unit(UNUSED_PUBLIC, "project", unused_public_items),
+        Unit(check=UNUSED_PUBLIC, scope="project", run=unused_public_items),
         duplication(context, formats="rust"),
         volume("rs"),
     ))
@@ -1190,7 +1208,9 @@ def public_of(
         ),
         libraries=FrozenList(
             unused_public.Library(
-                name, roots.get(name, ""), read_public(source, records=records)
+                package=name,
+                root=roots.get(name, ""),
+                items=read_public(source, records=records),
             )
             for name, source in sources.items()
         ),
@@ -1235,7 +1255,7 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
         "api": partial(apis, libraries=libraries),
     })
     return FrozenList(
-        Unit(check, "packages", run, packages=libraries)
+        Unit(check=check, scope="packages", run=run, packages=libraries)
         for check, run in (steps | library_verdicts(layered)).items()
     )
 
@@ -1243,8 +1263,8 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
 def rule_scans(context: Context) -> FrozenList[Scan]:
     return FrozenList((
         Scan(
-            Path(context.standards, RULES_CONFIG).as_posix(),
-            written_in(context, language="rust"),
+            config=Path(context.standards, RULES_CONFIG).as_posix(),
+            files=written_in(context, language="rust"),
         ),
     ))
 
@@ -1259,9 +1279,12 @@ def units(context: Context) -> FrozenList[Unit]:
             reads=READS,
         ),
         Unit(
-            "format", "project", formatting(context), inputs=suite_scoped_inputs
+            check="format",
+            scope="project",
+            run=formatting(context),
+            inputs=suite_scoped_inputs,
         ),
-        Unit("lint", "packages", linted),
+        Unit(check="lint", scope="packages", run=linted),
         *libraries_units(layers(context)),
         *tests(context),
         *releases(context),
@@ -1276,15 +1299,15 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 READS: Final = ConfigReads(
-    FrozenList((f"{CONFIG}/rules/rules/**",)),
-    FrozenList((f"{CONFIG}/rules/**",)),
+    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
+    rules=FrozenList((f"{CONFIG}/rules/**",)),
 )
 LANGUAGE: Final = Package(
-    "rust",
-    tools,
-    units,
-    toolchain,
-    workspace_packages,
+    language="rust",
+    tools=tools,
+    units=units,
+    toolchain=toolchain,
+    packages=workspace_packages,
     suite_packages=True,
     config=READS.rules,
 )

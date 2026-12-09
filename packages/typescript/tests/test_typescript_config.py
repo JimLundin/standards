@@ -60,8 +60,8 @@ CONFIG: Final = OxlintConfig(
     categories=rules(correctness="error", style=0),
     rules=rules(eqeqeq=["deny", "smart"]),
     overrides=(
-        OxlintOverride(("a.ts",), rules(semi="warn")),
-        OxlintOverride(("b.ts",), rules(quotes=1)),
+        OxlintOverride(files=("a.ts",), rules=rules(semi="warn")),
+        OxlintOverride(files=("b.ts",), rules=rules(quotes=1)),
     ),
 )
 
@@ -102,10 +102,10 @@ def test_an_unknown_severity_is_refused_naming_where_it_is_set(
 
 def test_an_unreadable_config_is_refused() -> None:
     with pytest.raises(InvalidInputError, match=r"^bad$"):
-        _ = oxlint_config_of(Malformed("bad"), path=".oxlintrc.json")
+        _ = oxlint_config_of(Malformed(message="bad"), path=".oxlintrc.json")
     with pytest.raises(InvalidInputError, match=r"^bad$"):
         _ = oxlint_inspection_of(
-            Malformed("bad"), path="p.json", standard_path="s.json"
+            Malformed(message="bad"), path="p.json", standard_path="s.json"
         )
 
 

@@ -1,7 +1,7 @@
 id: long-tuple-unpacking
 language: python
 severity: error
-message: "Unpacking 5+ values from a tuple - use a `NamedTuple` or `@dataclass`"
+message: "Unpacking 5+ values from a tuple - use a `NamedTuple` or `@record`"
 metadata:
   category: banned
 rule:

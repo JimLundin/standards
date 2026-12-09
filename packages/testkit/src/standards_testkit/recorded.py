@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from functools import reduce
 from json import dumps
 from typing import Final, final
@@ -6,6 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import closed_record
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 PROJECT: Final = "/project"
 LOGS: Final = "/logs"
@@ -13,7 +13,7 @@ LOGS: Final = "/logs"
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Output:
     status: int
     text: str
@@ -21,7 +21,7 @@ class Output:
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Recording:
     tools: Mapping[str, str]
     outputs: Mapping[str, Output]
@@ -79,14 +79,14 @@ def recording_of(
     versions: Mapping[str, str],
 ) -> Recording:
     return Recording(
-        FrozenOrderedDict(
+        tools=FrozenOrderedDict(
             (pin, versions.get(pin, ""))
             for name, pins in outputs.items()
             if name in texts
             for pin in pins
         ),
-        FrozenOrderedDict(
-            (name, Output(statuses.get(name, 0), text))
+        outputs=FrozenOrderedDict(
+            (name, Output(status=statuses.get(name, 0), text=text))
             for name, text in texts.items()
         ),
     )

@@ -47,10 +47,10 @@ def module_names(
 
 def reach(node: Attribute, *, module: str) -> Finding:
     return Finding(
-        node.lineno,
-        node.col_offset,
-        RULES,
-        (
+        line=node.lineno,
+        column=node.col_offset,
+        code=RULES,
+        message=(
             f"`{module}.{node.attr}` reaches `{node.attr}` through its module;"
             f" fix: `from {module} import {node.attr}`"
         ),

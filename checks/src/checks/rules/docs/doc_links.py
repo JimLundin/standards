@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
@@ -15,6 +14,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 lazy from markdown_it.token import Token
@@ -25,7 +25,7 @@ lazy from checks.base.values import Outcome
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Link:
     destination: str
     target: str
@@ -33,7 +33,7 @@ class Link:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Span:
     line: int
     content: str
@@ -41,7 +41,7 @@ class Span:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scope:
     prefix: str
     files: FrozenOrderedSet[str]
@@ -73,7 +73,7 @@ class Scope:
 
 def scope_of(index: str, *, prefix: str, parts: Sequence[str] = ()) -> Scope:
     files = FrozenOrderedSet(file.path for file in listing(index))
-    return Scope(prefix, files, FrozenList(parts))
+    return Scope(prefix=prefix, files=files, parts=FrozenList(parts))
 
 
 def is_markdown(path: str) -> bool:
@@ -132,9 +132,9 @@ def relative_link(source: str, *, destination: str) -> Link | None:
         return None
     target = normalized(str(PurePosixPath(source).parent / unquote(url.path)))
     return Link(
-        destination,
-        (target or ".") if url.path else source,
-        unquote(url.fragment),
+        destination=destination,
+        target=(target or ".") if url.path else source,
+        anchor=unquote(url.fragment),
     )
 
 
@@ -226,7 +226,9 @@ def inline_spans(inline: Token) -> Iterator[Span]:
     children = inline.children or ()
     return (
         Span(
-            first + sum(map(line_breaks, children[:index])), token.content, path
+            line=first + sum(map(line_breaks, children[:index])),
+            content=token.content,
+            path=path,
         )
         for index, token in enumerate(children)
         if token.type == "code_inline" and (path := span_path(token.content))

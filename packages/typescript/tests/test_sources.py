@@ -43,15 +43,17 @@ def test_is_source(file: str, *, expected: bool) -> None:
 )
 def test_typescript_literals_hold_no_comments(literal: str) -> None:
     text = f"const a = {literal}; // real\n"
-    assert found("a.tsx", text) == (Comment(1, "line", "// real"),)
+    assert found("a.tsx", text) == (
+        Comment(line=1, kind="line", text="// real"),
+    )
 
 
 def test_typescript_comment_kinds() -> None:
     text = "/** Doc. */\nconst a = <div>{/* block */}</div>;\n/**/\n"
     assert found("a.tsx", text) == (
-        Comment(1, "doc", "/** Doc. */"),
-        Comment(2, "block", "/* block */"),
-        Comment(3, "block", "/**/"),
+        Comment(line=1, kind="doc", text="/** Doc. */"),
+        Comment(line=2, kind="block", text="/* block */"),
+        Comment(line=3, kind="block", text="/**/"),
     )
 
 
@@ -65,8 +67,8 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
         )
     ) == (
         Issue(
-            "a.ts:2",
-            (
+            path="a.ts:2",
+            message=(
                 "`// eslint-disable` silences oxlint; fix: change the code so"
                 " oxlint passes, or, if the rule can't apply, an exception for"
                 " that rule with its reason"
@@ -77,7 +79,9 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
 
 def test_a_typescript_type_assertion_is_no_comment() -> None:
     text = "const x = 1;\nconst n = <number>x; // real\nconst m = 2;\n"
-    assert found("a.ts", text) == (Comment(2, "line", "// real"),)
+    assert found("a.ts", text) == (
+        Comment(line=2, kind="line", text="// real"),
+    )
 
 
 def test_a_tsx_file_parses_jsx_and_a_ts_file_type_assertions() -> None:

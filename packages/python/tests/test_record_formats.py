@@ -55,7 +55,9 @@ def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
     outcome = run(
         Policy(
-            PYTHON, "/standards", FrozenList(("external.py", "internal.py"))
+            configuration=PYTHON,
+            standards="/standards",
+            files=FrozenList(("external.py", "internal.py")),
         ),
         {
             "exceptions.toml": entry(

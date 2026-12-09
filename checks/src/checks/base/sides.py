@@ -1,7 +1,7 @@
-from dataclasses import dataclass
 from typing import Final, Literal, final
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.values import matches, required
 
@@ -35,7 +35,7 @@ PYTEST_MODULES: Final = FrozenList(("**/test_*.py",))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Files:
     files: FrozenList[str]
     tests: FrozenList[str]
@@ -43,15 +43,18 @@ class Files:
 
 LANGUAGES: Final[FrozenOrderedDict[Language, Files]] = FrozenOrderedDict({
     "python": Files(
-        FrozenList(("**/*.py", "**/*.pyw")),
-        PYTEST_MODULES + FrozenList(("**/conftest.py",)),
+        files=FrozenList(("**/*.py", "**/*.pyw")),
+        tests=PYTEST_MODULES + FrozenList(("**/conftest.py",)),
     ),
     "rust": Files(
-        FrozenList(("**/*.rs",)), FrozenList(("**/tests.rs", "**/*_tests.rs"))
+        files=FrozenList(("**/*.rs",)),
+        tests=FrozenList(("**/tests.rs", "**/*_tests.rs")),
     ),
     "typescript": Files(
-        FrozenList(f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS),
-        FrozenList(("**/*.test.*", "**/*.spec.*")),
+        files=FrozenList(
+            f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS
+        ),
+        tests=FrozenList(("**/*.test.*", "**/*.spec.*")),
     ),
 })
 

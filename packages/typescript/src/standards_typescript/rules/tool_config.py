@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from json import dumps
 from typing import Final, Literal, TypedDict, final
 from urllib.parse import quote
@@ -8,6 +8,7 @@ from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.schema import JsonValue, Malformed, Schema, valid
 from checks.base.values import Outcome, absolute
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_layers
@@ -51,7 +52,8 @@ def oxlint_inspection(path: str, *, shared: str, imports: str) -> Outcome:
     )
     wrapper = f"{path}.mjs"
     return Outcome(
-        FrozenList((wrapper,)), writes=FrozenOrderedDict({wrapper: source})
+        lines=FrozenList((wrapper,)),
+        writes=FrozenOrderedDict({wrapper: source}),
     )
 
 
@@ -77,7 +79,7 @@ def oxlint_layer_config(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class OxlintSetup:
     config: str
     cwd: str
@@ -105,7 +107,7 @@ def oxlint_inspected(setup: OxlintSetup, *, inspection: str) -> Outcome:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class OxlintRead:
     texts: Mapping[str, str]
     manifests: Manifests
@@ -128,7 +130,7 @@ def oxlint_config(
     applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
     placed = typescript_layers.placed(setup.files, manifests=read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
-        return Outcome(issues, 1)
+        return Outcome(lines=issues, status=1)
     overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
         oxlint_override(entry) for entry in applied.entries
     )
@@ -158,7 +160,7 @@ def oxlint_config(
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
         **layered,
     })
-    return Outcome(FrozenList(configs), writes=configs)
+    return Outcome(lines=FrozenList(configs), writes=configs)
 
 
 class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
@@ -167,7 +169,7 @@ class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerConfig:
     fields: StrykerFields
     mutate: FrozenList[str]
@@ -176,7 +178,7 @@ class StrykerConfig:
 
 type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
 
-STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema("StrykerFields")
+STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema(name="StrykerFields")
 
 
 def stryker_config_of(
@@ -190,7 +192,9 @@ def stryker_config_of(
         else StrykerFields()
     )
     return StrykerConfig(
-        fields, FrozenList(fields.get("mutate", ())), fields.get("vitest", {})
+        fields=fields,
+        mutate=FrozenList(fields.get("mutate", ())),
+        vitest=fields.get("vitest", {}),
     )
 
 
@@ -277,12 +281,13 @@ def stryker_wrapper(
         "  : config;\n"
     )
     return Outcome(
-        FrozenList((written,)), writes=FrozenOrderedDict({written: source})
+        lines=FrozenList((written,)),
+        writes=FrozenOrderedDict({written: source}),
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerSetup:
     config: str
     vitest: str

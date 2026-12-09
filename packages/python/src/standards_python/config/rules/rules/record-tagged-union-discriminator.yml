@@ -1,0 +1,24 @@
+id: record-tagged-union-discriminator
+language: python
+severity: error
+message: "@record with `kind: str` + multiple Optional fields - model as distinct types or a Literal discriminator"
+metadata:
+  category: banned
+rule:
+  any:
+  - pattern: |
+      @record
+      class $C:
+          $K: str
+          $N1: Optional[$$$T1] = $$$D1
+          $N2: Optional[$$$T2] = $$$D2
+  - pattern: |
+      @record
+      class $C:
+          $K: str
+          $N1: Optional[$$$T1] = $$$D1
+          $N2: Optional[$$$T2] = $$$D2
+          $$$REST
+constraints:
+  K:
+    regex: "^(kind|type|tag)$"

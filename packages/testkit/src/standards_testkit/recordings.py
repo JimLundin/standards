@@ -1,6 +1,5 @@
 import os
 import sys
-from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from time import monotonic
@@ -18,6 +17,7 @@ from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
+from standards_runtime import records
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
@@ -58,7 +58,7 @@ def unprepared(_: Path) -> None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@records.record
 class Recorder:
     laid: Callable[[Case], Mapping[str, str]]
     folder: Path
@@ -82,7 +82,7 @@ def run_logs(output: str) -> str:
 
 def outputs_of(recording: Recording) -> FrozenOrderedDict[str, Recorded]:
     return FrozenOrderedDict(
-        (name, Recorded(output.text, output.status))
+        (name, Recorded(output=output.text, status=output.status))
         for name, output in recording.outputs.items()
     )
 
@@ -119,7 +119,7 @@ def watching(tools: Tools, *, seen: Watched) -> Tools:
         seen.append((named(invocation.argv), done))
         return done
 
-    return Tools(run, tools.locate)
+    return Tools(run=run, locate=tools.locate)
 
 
 def statuses_of(seen: Watched, *, texts: Mapping[str, bytes]) -> Statuses:
@@ -138,7 +138,9 @@ def statuses_of(seen: Watched, *, texts: Mapping[str, bytes]) -> Statuses:
 def gated(language: str) -> Gate:
     def gate(project: Path, *, unit: str, tools: Tools) -> str:
         printed = StringIO()
-        part = Part(language, str(project), FrozenList((unit,)))
+        part = Part(
+            language=language, path=str(project), checks=FrozenList((unit,))
+        )
         shell = Shell(
             folder=str(project),
             environment=FrozenOrderedDict(os.environ),

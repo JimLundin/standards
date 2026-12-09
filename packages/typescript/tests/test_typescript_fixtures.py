@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from hashlib import sha256
 from os import defpath, getenv, link, pathsep
 from pathlib import Path
@@ -18,6 +18,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 from standards_testkit.helpers import STANDARDS, Gated, entry, gated
 lazy from checks.plan.results import UnitResult
 
@@ -39,7 +40,7 @@ ANSI: Final = regex(r"\x1b\[[0-9;]*m")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Verdict:
     outcome: str
     summary: str
@@ -48,7 +49,7 @@ class Verdict:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Checked:
     status: int
     units: FrozenOrderedDict[str, Verdict]
@@ -62,7 +63,7 @@ class Checked:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Fixtures:
     root: Path
     template: Path
@@ -166,10 +167,10 @@ def verdict_of(result: UnitResult) -> Verdict:
         if found.message not in plain
     )
     return Verdict(
-        required(OUTCOMES, key=result.status),
-        summary,
-        plain + lines,
-        len(result.findings),
+        outcome=required(OUTCOMES, key=result.status),
+        summary=summary,
+        findings=plain + lines,
+        count=len(result.findings),
     )
 
 
@@ -187,8 +188,8 @@ def checked(run: Gated) -> Checked:
         (result.unit, verdict_of(result)) for result in run.units
     )
     return Checked(
-        run.status,
-        FrozenOrderedDict(
+        status=run.status,
+        units=FrozenOrderedDict(
             (
                 unit,
                 next(
@@ -232,7 +233,7 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
     _ = git(project, "add", "-A")
     _ = git(project, "commit", "-q", "-m", "baseline")
     npm(project, "ci", "--no-audit", "--no-fund", "--loglevel=error")
-    return Fixtures(root, template)
+    return Fixtures(root=root, template=template)
 
 
 def test_fixture_projects_share_a_baseline_and_isolate_changes(
@@ -332,7 +333,11 @@ TESTED_CHECKS: Final = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
 def assert_workflows_only_skipped(run: Checked) -> None:
     assert run.status == 0, run.failing()
     assert run.failing() == {
-        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
+        "workflows": Verdict(
+            outcome="skip",
+            summary="no workflows in .github/workflows",
+            findings="",
+        )
     }
 
 
@@ -370,7 +375,7 @@ def block_npm(home: Path) -> None:
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     fixtures: Fixtures, tmp_path: Path
 ) -> None:
-    shared = Fixtures(tmp_path, fixtures.template)
+    shared = Fixtures(root=tmp_path, template=fixtures.template)
     first = shared.project(COMPLIANT, FULL_RUNS)
     second = shared.project(COMPLIANT, FULL_RUNS)
     with ThreadPoolExecutor(max_workers=2) as pool:

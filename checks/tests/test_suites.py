@@ -56,8 +56,8 @@ def test_load_parses_suites_in_order() -> None:
     assert loaded.problems == ()
     suite, *_ = loaded.entries
     assert suite == Suite(
-        "ip-scrub",
-        FrozenList(("tools/scrub.sh", "--check")),
+        name="ip-scrub",
+        command=FrozenList(("tools/scrub.sh", "--check")),
         paths=FrozenList(("docs/**/*.txt", "tools/scrub-ips.py")),
     )
     _, suite, *_ = loaded.entries

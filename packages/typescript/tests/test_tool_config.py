@@ -62,7 +62,9 @@ def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
         + entry("src/c.ts", rule="mutation")
         + entry("**/*.test.ts", rule="lint/typescript/no-floating-promises")
     }
-    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
+    outcome = oxlint(
+        texts, OxlintSetup(config="/std/oxlint.config.ts", cwd="/work")
+    )
     written = "node_modules/.cache/standards/oxlint.config.mjs"
     assert lines(outcome) == (written,)
     assert outcome.writes == {written: OXLINT_CONFIG}
@@ -73,7 +75,9 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
         "exceptions.toml": entry("a.ts", rule="lint/@nkzw/no-instanceof")
         + entry("b.ts", rule="lint/@scope/plugin/a-rule")
     }
-    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
+    outcome = oxlint(
+        texts, OxlintSetup(config="/std/oxlint.config.ts", cwd="/work")
+    )
     (config,) = outcome.writes.values()
     assert (
         '{ files: ["a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
@@ -87,7 +91,9 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
 
 def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
     texts = {"exceptions.toml": entry("*.ts", rule="lint/eslint/no-var")}
-    outcome = oxlint(texts, OxlintSetup("conf/oxlint.config.ts", "C:\\work"))
+    outcome = oxlint(
+        texts, OxlintSetup(config="conf/oxlint.config.ts", cwd="C:\\work")
+    )
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///C:/work/conf/oxlint.config.ts";' in config
@@ -96,7 +102,9 @@ def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
 
 
 def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
-    outcome = oxlint({}, OxlintSetup("my std/oxlint.config.ts", "/work"))
+    outcome = oxlint(
+        {}, OxlintSetup(config="my std/oxlint.config.ts", cwd="/work")
+    )
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///work/my%20std/oxlint.config.ts";' in config
@@ -105,7 +113,9 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
 
 def test_oxlint_config_imports_the_standard_named() -> None:
     setup = OxlintSetup(
-        "/run/p/oxlint.config.ts", "/work", standard="/run/oxlint.config.ts"
+        config="/run/p/oxlint.config.ts",
+        cwd="/work",
+        standard="/run/oxlint.config.ts",
     )
     outcome = oxlint({}, setup)
     (config,) = outcome.writes.values()
@@ -118,7 +128,8 @@ def test_oxlint_config_imports_the_standard_named() -> None:
 
 def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     outcome = oxlint(
-        {}, OxlintSetup("/std/oxlint.config.ts", "/work", untyped=True)
+        {},
+        OxlintSetup(config="/std/oxlint.config.ts", cwd="/work", untyped=True),
     )
     (config,) = outcome.writes.values()
     assert config == (
@@ -139,11 +150,11 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         "stryker.json": dumps({"testRunner": "vitest"}),
     }
     setup = StrykerSetup(
-        "stryker.json",
-        "v.ts",
-        "/w",
-        layer_maps({"layers.json": "[]"}),
-        ("packages/b/x.ts",),
+        config="stryker.json",
+        vitest="v.ts",
+        cwd="/w",
+        layer_maps=layer_maps({"layers.json": "[]"}),
+        skipped=("packages/b/x.ts",),
     )
     outcome = stryker_config(
         setup,
@@ -188,7 +199,7 @@ STRYKER_PREAMBLE: Final = (
 
 def test_stryker_audit_keeps_excepted_files() -> None:
     texts = {"exceptions.toml": entry("src/skip.ts", rule="mutation")}
-    setup = StrykerSetup("stryker.config.mjs", "v.ts", "/w")
+    setup = StrykerSetup(config="stryker.config.mjs", vitest="v.ts", cwd="/w")
     outcome = stryker_config(
         setup, report=("audit", "logs/audit.json"), exceptions=excepted(texts)
     )
@@ -269,22 +280,24 @@ def test_a_stryker_config_rejects_non_string_globs() -> None:
 
 
 def test_a_missing_stryker_config_reads_as_empty() -> None:
-    assert stryker_config_of(None) == StrykerConfig({}, FrozenList(), {})
+    assert stryker_config_of(None) == StrykerConfig(
+        fields={}, mutate=FrozenList(), vitest={}
+    )
 
 
 def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
     text = dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
     config = stryker_config_of(text)
     assert config == StrykerConfig(
-        decode_json(text, schema=StrykerFields),
-        FrozenList(("src/**",)),
-        {"configFile": "v.ts"},
+        fields=decode_json(text, schema=StrykerFields),
+        mutate=FrozenList(("src/**",)),
+        vitest={"configFile": "v.ts"},
     )
 
 
 def test_a_malformed_stryker_config_is_named_by_its_default_path() -> None:
     with pytest.raises(InvalidInputError, match=r"^stryker\.config\.json: "):
-        _ = tool_config.stryker_config_of(Malformed("bad"))
+        _ = tool_config.stryker_config_of(Malformed(message="bad"))
 
 
 def test_a_file_url_escapes_all_but_a_windows_drive() -> None:
@@ -294,7 +307,9 @@ def test_a_file_url_escapes_all_but_a_windows_drive() -> None:
 
 def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
     setup = OxlintSetup(
-        "/p/oxlint.config.ts", "/work", "/run/std/oxlint.config.ts"
+        config="/p/oxlint.config.ts",
+        cwd="/work",
+        standard="/run/std/oxlint.config.ts",
     )
     outcome = oxlint_inspected(setup, inspection="/logs/inspection.json")
     wrapper = "/logs/inspection.json.mjs"
@@ -320,7 +335,9 @@ UI_TEXTS: Final = FrozenOrderedDict({
     + entry("src/c.tsx", rule="lint/eslint/no-restricted-imports"),
 })
 UI_SETUP: Final = OxlintSetup(
-    "/std/oxlint.config.ts", "/work", files=FrozenList(("src/main.tsx",))
+    config="/std/oxlint.config.ts",
+    cwd="/work",
+    files=FrozenList(("src/main.tsx",)),
 )
 LAYER_HEAD: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";

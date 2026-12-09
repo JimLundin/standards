@@ -1,5 +1,4 @@
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from sys import executable
 from typing import Final, final
@@ -17,6 +16,7 @@ from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -29,7 +29,7 @@ STANDARDS: Final = next(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Gated:
     status: int
     units: FrozenList[UnitResult]
@@ -61,21 +61,21 @@ def gated(
     status = logged(
         SUBPROCESSES,
         command=Command(
-            FrozenList((executable, "-m", "checks", mode)),
-            FrozenOrderedDict({**os.environ, **(environment or {})}),
-            str(project.parent),
+            argv=FrozenList((executable, "-m", "checks", mode)),
+            env=FrozenOrderedDict({**os.environ, **(environment or {})}),
+            cwd=str(project.parent),
         ),
         log=str(output),
     )
     text = output.read_text(encoding="utf-8")
     return Gated(
-        status,
-        FrozenList(
+        status=status,
+        units=FrozenList(
             decode_json(line, schema=UnitResult)
             for line in text.splitlines()
             if line.endswith('"record":"unit"}')
         ),
-        text,
+        output=text,
     )
 
 

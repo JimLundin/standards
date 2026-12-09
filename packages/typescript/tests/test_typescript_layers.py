@@ -93,7 +93,9 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
 
 def test_a_file_outside_any_package_is_core() -> None:
     assert layers_of(("a.ts",), {}) == Outcome(
-        FrozenList(('[{"layer": "core", "folder": ".", "path": "a.ts"}]',))
+        lines=FrozenList((
+            '[{"layer": "core", "folder": ".", "path": "a.ts"}]',
+        ))
     )
 
 
@@ -105,11 +107,11 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
     }
     outcome = layers_of(("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), texts)
     assert outcome == Outcome(
-        FrozenList((
+        lines=FrozenList((
             f'a/package.json: standards.layer is "Shell"; {USE}',
             f'b/package.json: standards.layer is ["ui"]; {USE}',
         )),
-        1,
+        status=1,
     )
 
 
@@ -158,7 +160,7 @@ class UiOverride(TypedDict, extra_items=JsonValue):
 
 def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
-        "/std/oxlint.config.ts", "/work", files=FrozenList(files)
+        config="/std/oxlint.config.ts", cwd="/work", files=FrozenList(files)
     )
     return oxlint_config(
         setup, read=oxlint_read(texts), exceptions=excepted(texts)
@@ -222,7 +224,9 @@ NESTED_FILES: Final = (
 
 def test_oxlint_config_reads_the_sources_and_their_manifests() -> None:
     setup = OxlintSetup(
-        "/std/oxlint.config.ts", "/work", files=FrozenList(("p/x.ts",))
+        config="/std/oxlint.config.ts",
+        cwd="/work",
+        files=FrozenList(("p/x.ts",)),
     )
     assert oxlint_paths(setup) == ("p/package.json", "package.json", "p/x.ts")
 
@@ -594,7 +598,10 @@ def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
 def test_oxlint_config_writes_nothing_on_an_unknown_layer() -> None:
     texts = {"package.json": manifest("domain")}
     assert configured(texts, "x.ts") == Outcome(
-        FrozenList((f'package.json: standards.layer is "domain"; {USE}',)), 1
+        lines=FrozenList((
+            f'package.json: standards.layer is "domain"; {USE}',
+        )),
+        status=1,
     )
 
 
@@ -638,7 +645,7 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
 
 
 def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
-    assert layers_of((), {}) == Outcome(FrozenList(("[]",)))
+    assert layers_of((), {}) == Outcome(lines=FrozenList(("[]",)))
 
 
 SPLIT: Final = FrozenOrderedDict({

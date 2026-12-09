@@ -2,7 +2,7 @@ id: name-the-fields
 language: python
 severity: error
 message: "three or more values travel as a tuple, so each one is known only by its position"
-note: "name the fields in a frozen `@dataclass` or a `NamedTuple`, and return that"
+note: "name the fields in a `@record` or a `NamedTuple`, and return that"
 metadata:
   category: banned
 rule:

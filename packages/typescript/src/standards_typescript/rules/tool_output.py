@@ -77,9 +77,9 @@ def line_number(found: Match[str]) -> int | None:
 def unformatted(paths: Sequence[str]) -> FrozenList[Finding]:
     return FrozenList(
         Finding(
-            "oxfmt",
-            "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            normalized(path),
+            rule="oxfmt",
+            message="not formatted as oxfmt formats it; fix: run oxfmt on it",
+            path=normalized(path),
         )
         for path in paths
         if path
@@ -89,7 +89,10 @@ def unformatted(paths: Sequence[str]) -> FrozenList[Finding]:
 def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
     return FrozenList(
         Finding(
-            found["rule"], found["message"], found["path"], line_number(found)
+            rule=found["rule"],
+            message=found["message"],
+            path=found["path"],
+            line=line_number(found),
         )
         for line in lines
         if (found := COMPILED.fullmatch(line))
@@ -104,10 +107,10 @@ def line_of(label: OxlintLabel) -> int:
 def oxlint_finding(diagnostic: OxlintDiagnostic) -> Finding:
     labels = diagnostic.get("labels", ())
     return Finding(
-        diagnostic.get("code") or "oxlint",
-        diagnostic.get("message"),
-        normalized(diagnostic.get("filename")),
-        next((line_of(label) for label in labels), None),
+        rule=diagnostic.get("code") or "oxlint",
+        message=diagnostic.get("message"),
+        path=normalized(diagnostic.get("filename")),
+        line=next((line_of(label) for label in labels), None),
     )
 
 
@@ -129,8 +132,8 @@ def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
 def oxlint(report: OxlintReport | Malformed, *, status: int) -> Outcome:
     diagnostics = valid(report).get("diagnostics")
     return Outcome(
-        FrozenList(oxlint_line(item) for item in diagnostics),
-        status,
+        lines=FrozenList(oxlint_line(item) for item in diagnostics),
+        status=status,
         findings=FrozenList(oxlint_finding(item) for item in diagnostics),
     )
 
@@ -159,10 +162,10 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
     path = normalized(row.get("file"))
     return FrozenList(
         Finding(
-            f"knip/{kind}",
-            f"{KNIP_KINDS.get(kind, kind)} `{', '.join(named(item) for item in group)}`",
-            path,
-            next(iter(group)).get("line"),
+            rule=f"knip/{kind}",
+            message=f"{KNIP_KINDS.get(kind, kind)} `{', '.join(named(item) for item in group)}`",
+            path=path,
+            line=next(iter(group)).get("line"),
         )
         for kind, items in row.items()
         for group in symbol_groups(kind, items=items)

@@ -1,9 +1,9 @@
-from dataclasses import dataclass
 from re import escape, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 
 from checks.base.values import required
 lazy from checks.plan.selection import Mode
@@ -12,7 +12,7 @@ PLACEHOLDER: Final = "{}"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Tool:
     pin: str
     version: FrozenList[str]

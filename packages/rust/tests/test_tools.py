@@ -17,24 +17,33 @@ PINS: Final = Pins(
     versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
 )
 NODE: Final = Tool(
-    "NODE",
-    FrozenList(("node", "--version")),
-    "nvm install {}, or another way to put Node {} on PATH",
+    pin="NODE",
+    version=FrozenList(("node", "--version")),
+    install="nvm install {}, or another way to put Node {} on PATH",
 )
 
 
 def test_a_cargo_subcommand_is_the_program_cargo_runs() -> None:
-    nextest = Tool("NEXTEST", FrozenList(("cargo", "nextest", "--version")), "")
+    nextest = Tool(
+        pin="NEXTEST",
+        version=FrozenList(("cargo", "nextest", "--version")),
+        install="",
+    )
     assert program_of(nextest) == "cargo-nextest"
-    assert program_of(Tool("CARGO", FrozenList(("cargo",)), "")) == "cargo"
+    assert (
+        program_of(
+            Tool(pin="CARGO", version=FrozenList(("cargo",)), install="")
+        )
+        == "cargo"
+    )
     assert program_of(NODE) == "node"
 
 
 def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
     nextest = Tool(
-        "NEXTEST",
-        FrozenList(("cargo", "nextest", "--version")),
-        "cargo install --locked cargo-nextest@{}",
+        pin="NEXTEST",
+        version=FrozenList(("cargo", "nextest", "--version")),
+        install="cargo install --locked cargo-nextest@{}",
     )
     pins = FrozenOrderedDict({"NEXTEST": "0.9.152", **PINS.versions})
     tools = FrozenList((NODE, nextest))

@@ -345,10 +345,10 @@ def mapped(layer: Layer, path: str) -> Mapped:
 def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
     core, shell = "src/core.ts", "src/shell.ts"
     ran = MutationRun(
-        MutationReport(FrozenOrderedDict()),
-        (),
-        "",
-        FrozenList((
+        report=MutationReport(files=FrozenOrderedDict()),
+        scope=(),
+        cwd="",
+        layer_maps=FrozenList((
             FrozenList((mapped(Layer.CORE, core), mapped(Layer.SHELL, shell))),
         )),
     )
@@ -382,8 +382,13 @@ def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
 def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
     paths: Sequence[str | None], passed: Sequence[str]
 ) -> None:
-    scores = {"src/x.ts": Tally(killed=3, survived=1), "src/y.ts": Tally(4, 1)}
-    findings = FrozenList(Finding("stale", "x", path) for path in paths)
+    scores = {
+        "src/x.ts": Tally(killed=3, survived=1),
+        "src/y.ts": Tally(killed=4, survived=1),
+    }
+    findings = FrozenList(
+        Finding(rule="stale", message="x", path=path) for path in paths
+    )
     selected = ("src/x.ts", "src/y.ts")
     assert (
         typescript_mutation.credited(
@@ -397,19 +402,21 @@ def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
 
 
 def test_a_script_scores_its_counted_mutants() -> None:
-    survivor = Finding("stryker/Survived", "x", "src/x.ts", 1)
+    survivor = Finding(
+        rule="stryker/Survived", message="x", path="src/x.ts", line=1
+    )
     scores = {"src/x.ts": Tally(killed=4, survived=1)}
     outcome = typescript_mutation.scored(
         scores, survivors=(survivor,), status=0
     )
     assert outcome == Outcome(
-        FrozenList((
+        lines=FrozenList((
             "src/x.ts: kill score 80% (4 of 5 counted mutants killed) passes",
         )),
         findings=FrozenList((survivor,)),
     )
     assert typescript_mutation.scored(
-        {"src/x.ts": Tally(3, 1)}, survivors=(), status=0
+        {"src/x.ts": Tally(killed=3, survived=1)}, survivors=(), status=0
     ).status
     assert typescript_mutation.owned(
         (survivor,), selected=("src/x.ts", "src/y.ts")

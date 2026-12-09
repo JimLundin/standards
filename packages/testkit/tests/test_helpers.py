@@ -71,9 +71,11 @@ def test_a_message_without_the_fix_fails_with_the_message() -> None:
 
 
 def test_each_issue_must_name_the_fix() -> None:
-    assert_each_names_the_fix((Issue("a.py", "comment; fix: remove it"),))
+    assert_each_names_the_fix((
+        Issue(path="a.py", message="comment; fix: remove it"),
+    ))
     with pytest.raises(AssertionError):
-        assert_each_names_the_fix((Issue("a.py", "comment"),))
+        assert_each_names_the_fix((Issue(path="a.py", message="comment"),))
 
 
 def test_each_line_must_name_the_fix() -> None:
@@ -84,22 +86,24 @@ def test_each_line_must_name_the_fix() -> None:
 
 def test_a_passing_outcome_has_no_findings_to_check() -> None:
     assert_findings_name_the_fix(
-        Outcome(FrozenList(("skipped clippy", "All checks passed")))
+        Outcome(lines=FrozenList(("skipped clippy", "All checks passed")))
     )
 
 
 def test_a_failing_outcome_checks_each_line_but_its_summary() -> None:
     assert_findings_name_the_fix(
-        Outcome(FrozenList(("comment; fix: remove it", "1 finding")), 1)
+        Outcome(
+            lines=FrozenList(("comment; fix: remove it", "1 finding")), status=1
+        )
     )
     with pytest.raises(AssertionError):
         assert_findings_name_the_fix(
             Outcome(
-                FrozenList((
+                lines=FrozenList((
                     "comment; fix: remove it",
                     "comment",
                     "2 findings",
                 )),
-                1,
+                status=1,
             )
         )

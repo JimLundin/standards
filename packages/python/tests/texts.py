@@ -112,9 +112,9 @@ def basedpyright_config(
 
 def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
     return python_tool_config.RuffRun(
-        files,
-        decode_json(report, schema=list[python_tool_config.RuffFinding]),
-        cwd,
+        files=files,
+        report=decode_json(report, schema=list[python_tool_config.RuffFinding]),
+        cwd=cwd,
     )
 
 

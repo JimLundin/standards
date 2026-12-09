@@ -50,18 +50,20 @@ def started(invocation: Invocation) -> Finished:
     except OSError as error:
         told = f"{error}\n".encode()
         return (
-            Finished(NOT_STARTED, told)
+            Finished(status=NOT_STARTED, stdout=told)
             if merged
-            else Finished(NOT_STARTED, stderr=told)
+            else Finished(status=NOT_STARTED, stderr=told)
         )
-    return Finished(done.returncode, done.stdout, done.stderr or b"")
+    return Finished(
+        status=done.returncode, stdout=done.stdout, stderr=done.stderr or b""
+    )
 
 
 def located(program: str, *, environment: Mapping[str, str]) -> str | None:
     return which(program, path=environment.get("PATH"))
 
 
-SUBPROCESSES: Final = Tools(started, located)
+SUBPROCESSES: Final = Tools(run=started, locate=located)
 
 
 def removed(path: str) -> None:
@@ -78,9 +80,9 @@ def invoked(
 ) -> Finished:
     return context.tools.run(
         Invocation(
-            FrozenList(argv),
-            cwd if cwd is not None else context.project,
-            context.environment | FrozenOrderedDict(env or {}),
+            argv=FrozenList(argv),
+            cwd=cwd if cwd is not None else context.project,
+            env=context.environment | FrozenOrderedDict(env or {}),
             merged=merged,
         )
     )
@@ -93,7 +95,9 @@ def kept(path: str, *, text: bytes, mode: str = "ab") -> None:
 
 def logged(tools: Tools, *, command: Command, log: str) -> int:
     done = tools.run(
-        Invocation(command.argv, command.cwd, command.env, merged=True)
+        Invocation(
+            argv=command.argv, cwd=command.cwd, env=command.env, merged=True
+        )
     )
     kept(log, text=done.stdout, mode="wb")
     return done.status

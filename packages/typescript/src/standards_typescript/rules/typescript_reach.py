@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -10,6 +9,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import JsonValue
 
@@ -34,7 +34,7 @@ TWINS: Final = FrozenOrderedDict({
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Project:
     scripts: FrozenOrderedSet[str]
     manifests: Manifests
@@ -48,9 +48,9 @@ def folder_of(path: str) -> str:
 
 def project_of(scripts: Sequence[str], *, manifests: Manifests) -> Project:
     return Project(
-        FrozenOrderedSet(scripts),
-        manifests,
-        FrozenOrderedDict(
+        scripts=FrozenOrderedSet(scripts),
+        manifests=manifests,
+        packages=FrozenOrderedDict(
             (name, folder_of(path))
             for path, document in manifests.items()
             if (name := load_package_json(document, path=path).get("name"))

@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from functools import partial
 from json import dumps
 from pathlib import Path
@@ -16,6 +16,7 @@ from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, decode_json, entry
@@ -47,15 +48,17 @@ JUNIT: Final = """\
 </testsuite></testsuites>
 """
 FAILED: Final = Verdict(
-    "failed",
+    status="failed",
     findings=FrozenList((
         Finding(
-            "pytest:failure",
-            "tests.test_a::test_fails: assert 1 == 2",
-            "tests/test_a.py",
-            5,
+            rule="pytest:failure",
+            message="tests.test_a::test_fails: assert 1 == 2",
+            path="tests/test_a.py",
+            line=5,
         ),
-        Finding("pytest:error", "tests.test_b: collection failure"),
+        Finding(
+            rule="pytest:error", message="tests.test_b: collection failure"
+        ),
     )),
 )
 STATIC: Final = (
@@ -84,7 +87,7 @@ STATIC: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Fake:
     status: int = 0
     probed: str = ""
@@ -105,7 +108,7 @@ class Fake:
     def run(self, project: Path, invocation: Invocation) -> Finished:
         program, *arguments = invocation.argv
         if program in self.missing:
-            return Finished(NOT_STARTED)
+            return Finished(status=NOT_STARTED)
         with (project.parent / gates.CALLS).open("a", encoding="utf-8") as seen:
             _ = seen.write(f"{dumps(invocation.argv)}\n")
         given = " ".join(arguments)
@@ -121,28 +124,32 @@ class Fake:
     def uvx(self, given: str) -> Finished:
         match given:
             case _ if "--show-files" in given:
-                return Finished(self.status, f"{self.shown}\n".encode())
+                return Finished(
+                    status=self.status, stdout=f"{self.shown}\n".encode()
+                )
             case _ if "E501" in given:
-                return Finished(self.status, self.found.encode())
+                return Finished(status=self.status, stdout=self.found.encode())
             case _ if self.probe_status is not None:
-                return Finished(self.probe_status, self.probed.encode())
+                return Finished(
+                    status=self.probe_status, stdout=self.probed.encode()
+                )
             case _:
-                return Finished(self.status, self.probed.encode())
+                return Finished(status=self.status, stdout=self.probed.encode())
 
     def uv(self, cwd: Path, given: str) -> Finished:
         match given:
             case _ if "sys.executable" in given:
-                return Finished(0, b"/usr/bin/python3\n")
+                return Finished(status=0, stdout=b"/usr/bin/python3\n")
             case _ if "os.fork" in given:
-                return Finished(self.fork_status)
+                return Finished(status=self.fork_status)
             case _ if "mutmut run" in given or "do_not_mutate" in given:
                 return self.mutated(cwd)
             case _ if "coverage report" in given:
-                return Finished(self.report_status)
+                return Finished(status=self.report_status)
             case _ if given.startswith("workspace"):
-                return Finished(0, self.workspace.encode())
+                return Finished(status=0, stdout=self.workspace.encode())
             case _:
-                return Finished(self.test_status)
+                return Finished(status=self.test_status)
 
     def mutated(self, cwd: Path) -> Finished:
         if self.mutants is not None:
@@ -151,7 +158,9 @@ class Fake:
             path, text = self.meta
             write(cwd / "mutants", files={f"{path}.meta": text})
         says = f": {self.says}" if self.says else ""
-        return Finished(self.mutmut_status, f"mutmut ran{says}\n".encode())
+        return Finished(
+            status=self.mutmut_status, stdout=f"mutmut ran{says}\n".encode()
+        )
 
 
 @pytest.fixture
@@ -304,7 +313,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
 ) -> None:
     write(root, files={"a.py": ""})
     fake = Fake()
-    assert ran(faked(root, fake), "format") == Verdict("passed")
+    assert ran(faked(root, fake), "format") == Verdict(status="passed")
     (call,) = calls(root)
     standard = f"{HOME}/{PYTHON_STANDARD}"
     ruff = f"-q ruff@{required(PINS, key='RUFF')}"
@@ -313,7 +322,9 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
         f"{ruff} format --config {standard} --config {excepted}"
     )
     assert call.endswith(" --check .")
-    assert ran(faked(root, Fake(status=1)), "format") == Verdict("failed")
+    assert ran(faked(root, Fake(status=1)), "format") == Verdict(
+        status="failed"
+    )
     assert ran(faked(root, Fake(missing=MISSING)), "format") == NO_UVX
 
 
@@ -341,8 +352,10 @@ def test_lint_reports_the_findings_of_ruff(root: Path) -> None:
     fake = Fake(status=1, probed=ruff(root / "a.py", "E501", 3))
     given = faked(root, fake)
     assert ran(given, "lint") == Verdict(
-        "failed",
-        findings=FrozenList((Finding("E501", "Line too long", "a.py", 3),)),
+        status="failed",
+        findings=FrozenList((
+            Finding(rule="E501", message="Line too long", path="a.py", line=3),
+        )),
     )
     (call,) = calls(root)
     assert " check --config lint.extend-per-file-ignores" in call
@@ -362,7 +375,7 @@ def test_lint_reports_an_exception_no_ruff_finding_needs(root: Path) -> None:
     assert "matches no finding" in stale.message
     assert len(calls(root)) == 3
     found = replace(fake, probed=ruff(root / "a.py", "E501", 1))
-    assert ran(faked(root, found), "lint") == Verdict("passed")
+    assert ran(faked(root, found), "lint") == Verdict(status="passed")
 
 
 def test_lint_fails_when_the_stale_exception_probe_cannot_run(
@@ -377,14 +390,14 @@ def test_lint_fails_when_the_stale_exception_probe_cannot_run(
         probed=ruff(root / "a.py", "E501", 1),
         probe_status=2,
     )
-    assert ran(faked(root, fake), "lint") == Verdict("failed")
+    assert ran(faked(root, fake), "lint") == Verdict(status="failed")
 
 
 def test_lint_fails_when_ruff_cannot_run(root: Path) -> None:
     write(root, files={"a.py": ""})
-    assert ran(faked(root, Fake(status=2)), "lint") == Verdict("failed")
+    assert ran(faked(root, Fake(status=2)), "lint") == Verdict(status="failed")
     given = faked(root, Fake(probed="not json"))
-    assert ran(given, "lint") == Verdict("failed")
+    assert ran(given, "lint") == Verdict(status="failed")
     assert log(given, check="lint").startswith("lint: ")
     assert ran(faked(root, Fake(missing=MISSING)), "lint") == NO_UVX
 
@@ -405,9 +418,14 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
     fake = Fake(status=1, probed=dumps(report))
     given = faked(root, fake)
     assert ran(given, "types") == Verdict(
-        "failed",
+        status="failed",
         findings=FrozenList((
-            Finding("reportArgumentType", "wrong", "src/a.py", 5),
+            Finding(
+                rule="reportArgumentType",
+                message="wrong",
+                path="src/a.py",
+                line=5,
+            ),
         )),
     )
     (call,) = calls(root)
@@ -436,7 +454,7 @@ def test_types_reads_a_config_the_project_keeps(root: Path) -> None:
         },
     )
     fake = Fake(probed='{"generalDiagnostics": []}')
-    assert ran(faked(root, fake), "types") == Verdict("passed")
+    assert ran(faked(root, fake), "types") == Verdict(status="passed")
     (call,) = calls(root)
     assert " --project pyproject.toml " in call
 
@@ -446,7 +464,7 @@ def test_types_skips_without_uv_and_fails_when_its_environment_does(
 ) -> None:
     write(root, files={"a.py": "", "uv.lock": ""})
     failing = context(root, tools=gates.faked(gates.printed(status=1)))
-    assert ran(failing, "types") == Verdict("failed")
+    assert ran(failing, "types") == Verdict(status="failed")
     fake = Fake(missing=FrozenList(("uv",)))
     assert ran(faked(root, fake), "types") == NO_UV
     assert not calls(root)
@@ -455,23 +473,15 @@ def test_types_skips_without_uv_and_fails_when_its_environment_does(
 def test_the_python_rules_run_in_process_and_report_findings(
     root: Path,
 ) -> None:
-    write(
-        root,
-        files={
-            "src/a.py": (
-                "from dataclasses import dataclass\n\n\n@dataclass\nclass A:\n"
-                "    x: int\n"
-            )
-        },
-    )
+    write(root, files={"src/a.py": "X = []\n"})
     given = context(root)
     verdict = ran(given, "immutability")
     assert verdict.status == "failed"
     (found,) = verdict.findings
-    assert (found.rule, found.path, found.line) == ("IMM001", "src/a.py", 4)
+    assert (found.rule, found.path, found.line) == ("IMM003", "src/a.py", 1)
     assert found.message in log(given, check="immutability")
-    assert ran(given, "purity") == Verdict("passed")
-    assert ran(given, "structure") == Verdict("passed")
+    assert ran(given, "purity") == Verdict(status="passed")
+    assert ran(given, "structure") == Verdict(status="passed")
 
 
 def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
@@ -480,7 +490,7 @@ def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
     write(
         root, files={"pyproject.toml": "[tool.standards]\ncompanion = true\n"}
     )
-    assert ran(context(root), "immutability") == Verdict("passed")
+    assert ran(context(root), "immutability") == Verdict(status="passed")
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
@@ -505,7 +515,7 @@ def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
 
 def test_rules_with_no_python_files_passes_without_ast_grep(root: Path) -> None:
     given = faked(root, Fake(missing=MISSING))
-    assert ran(given, "rules") == Verdict("passed")
+    assert ran(given, "rules") == Verdict(status="passed")
 
 
 def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
@@ -520,7 +530,9 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     fake = Fake(probed=f"{dumps(match)}\n")
     verdict = ran(faked(root, fake), "rules")
     assert verdict.findings == (
-        Finding("for-range-len", "use enumerate", "a.py", 1),
+        Finding(
+            rule="for-range-len", message="use enumerate", path="a.py", line=1
+        ),
     )
     (call,) = calls(root)
     assert call.endswith("--json=stream --include-metadata -- a.py")
@@ -539,7 +551,7 @@ def test_banned_runs_the_core_rules_over_the_core_alone(root: Path) -> None:
         },
     )
     fake = Fake()
-    assert ran(faked(root, fake), "rules") == Verdict("passed")
+    assert ran(faked(root, fake), "rules") == Verdict(status="passed")
     everything, core = calls(root)
     assert everything.endswith("-- src/app/core.py src/app/shell.py")
     config = Path(HOME, "config/rules-core/sgconfig.yml").as_posix()
@@ -561,7 +573,7 @@ def test_unused_reports_what_vulture_found_on_its_side(root: Path) -> None:
     (found,) = verdict.findings
     assert (found.rule, found.path, found.line) == ("unused", "src/a.py", 1)
     assert "forgotten" in found.message
-    assert ran(given, "unused-tests") == Verdict("passed")
+    assert ran(given, "unused-tests") == Verdict(status="passed")
 
 
 def unused_name(message: str) -> str:
@@ -607,18 +619,18 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
     )
     project = root / "app"
     given = Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(root.parent / "logs"),
+        project=str(project),
+        standards=str(STANDARDS),
+        pins=PINS,
+        snapshot=worktree(str(project)),
+        logs=str(root.parent / "logs"),
     )
     verdict = ran(given, "unused")
     assert [unused_name(found.message) for found in verdict.findings] == [
         "only_tested",
         "run",
     ]
-    assert ran(given, "unused-tests") == Verdict("passed")
+    assert ran(given, "unused-tests") == Verdict(status="passed")
 
 
 def test_test_reports_the_failures_of_the_junit_report(root: Path) -> None:
@@ -633,17 +645,17 @@ def test_test_reports_the_failures_of_the_junit_report(root: Path) -> None:
         f" --junitxml={report} -o junit_family=xunit1"
     )
     passing = faked(root, replace(fake, test_status=0))
-    assert ran(passing, "test") == Verdict("passed")
+    assert ran(passing, "test") == Verdict(status="passed")
 
 
 def test_test_fails_when_the_junit_report_cannot_be_read(root: Path) -> None:
     write(root, files={"tests/test_a.py": "", "uv.lock": ""})
     fake = Fake(report="<testsuites>", test_status=2)
     given = faked(root, fake)
-    assert ran(given, "test") == Verdict("failed")
+    assert ran(given, "test") == Verdict(status="failed")
     assert "test: Invalid XML" in log(given, check="test")
     unreported = faked(root, replace(fake, report=None))
-    assert ran(unreported, "test") == Verdict("failed")
+    assert ran(unreported, "test") == Verdict(status="failed")
     assert ran(faked(root, Fake(missing=MISSING)), "test") == NO_UV
 
 
@@ -652,7 +664,7 @@ def test_test_measures_coverage_under_the_full_profile(root: Path) -> None:
     write(root, files={"uv.lock": "", "tests/conftest.py": conftest})
     fake = Fake()
     given = faked(root, fake)
-    assert ran(given, "test") == Verdict("passed")
+    assert ran(given, "test") == Verdict(status="passed")
     measure, report = calls(root, "uv")
     junit = Path(given.logs, "test.xml").as_posix()
     assert measure == (
@@ -661,7 +673,7 @@ def test_test_measures_coverage_under_the_full_profile(root: Path) -> None:
     )
     assert report == "run --frozen -q python -m coverage report"
     unmeasured = faked(root, Fake(report_status=2))
-    assert ran(unmeasured, "test") == Verdict("failed")
+    assert ran(unmeasured, "test") == Verdict(status="failed")
 
 
 def test_test_reports_failures_without_a_coverage_report(root: Path) -> None:
@@ -685,10 +697,12 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
     fake = Fake(meta=("src/app/core.py", meta(codes)))
     given = faked(root, fake)
     survivor = Finding(
-        "mutation", "app.core.x_f__mutmut_1: survived", "src/app/core.py"
+        rule="mutation",
+        message="app.core.x_f__mutmut_1: survived",
+        path="src/app/core.py",
     )
     assert ran(given, "mutation") == Verdict(
-        "failed",
+        status="failed",
         findings=FrozenList((survivor,)),
         owned=FrozenOrderedDict({"src/app/core.py": FrozenList((survivor,))}),
     )
@@ -705,7 +719,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
     assert "src/app/core.py: kill score 50%" in log(given, check="mutation")
     unmutated = replace(fake, meta=("src/app/core.py", meta({})))
     assert ran(faked(root, unmutated), "mutation") == Verdict(
-        "passed",
+        status="passed",
         passed=FrozenList(("src/app/core.py",)),
         owned=FrozenOrderedDict({"src/app/core.py": FrozenList()}),
     )
@@ -752,8 +766,8 @@ def test_mutation_credits_each_module_without_its_own_survivor(
         clean: FrozenList(),
         shell: FrozenList(),
     })
-    assert credited(verdict, scope=clean) == Verdict("passed")
-    assert credited(verdict, scope=shell) == Verdict("passed")
+    assert credited(verdict, scope=clean) == Verdict(status="passed")
+    assert credited(verdict, scope=shell) == Verdict(status="passed")
     assert credited(verdict, scope=core).findings == (survivor, unchecked)
     assert credited(verdict, scope=other).findings == (stale,)
 
@@ -813,9 +827,9 @@ def test_mutation_leaves_the_shell_unmutated(root: Path) -> None:
     verdict = ran(faked(root, fake), "mutation")
     assert verdict.findings == (
         Finding(
-            "mutation",
-            "app.core.model.x_f__mutmut_1: survived",
-            "src/app/core/model.py",
+            rule="mutation",
+            message="app.core.model.x_f__mutmut_1: survived",
+            path="src/app/core/model.py",
         ),
     )
     _, run, _ = calls(root, "uv")
@@ -828,7 +842,7 @@ def test_mutation_leaves_the_shell_unmutated(root: Path) -> None:
     )
     assert run.endswith(shell_last)
     write(root, files={"pyproject.toml": "[tool.importlinter\n"})
-    assert ran(faked(root, Fake()), "mutation") == Verdict("failed")
+    assert ran(faked(root, Fake()), "mutation") == Verdict(status="failed")
 
 
 def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
@@ -836,11 +850,11 @@ def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
 ) -> None:
     write(root, files={"uv.lock": "", "src/a.py": ""})
     failing = Fake(mutmut_status=1)
-    assert ran(faked(root, failing), "mutation") == Verdict("failed")
+    assert ran(faked(root, failing), "mutation") == Verdict(status="failed")
     unforked = faked(root, replace(failing, fork_status=1))
     assert ran(unforked, "mutation") == NO_FORK
     nothing = replace(failing, says=NOTHING_MATCHES.decode())
-    assert ran(faked(root, nothing), "mutation") == Verdict("passed")
+    assert ran(faked(root, nothing), "mutation") == Verdict(status="passed")
     missing = faked(root, Fake(missing=MISSING))
     assert ran(missing, "mutation") == NO_UV
 
@@ -921,7 +935,7 @@ def test_no_finding_left_after_the_excepted_files_passes(root: Path) -> None:
             "exceptions.toml": entry("app/**", rule="unused"),
         },
     )
-    assert swept(root) == Verdict("passed")
+    assert swept(root) == Verdict(status="passed")
 
 
 def test_an_exception_for_both_sides_stays_live_while_either_finds_one(
@@ -936,15 +950,15 @@ def test_an_exception_for_both_sides_stays_live_while_either_finds_one(
             "exceptions.toml": entry("**/*.py", rule="unused"),
         },
     )
-    assert swept(root) == Verdict("passed")
-    assert swept(root, "unused-tests") == Verdict("passed")
+    assert swept(root) == Verdict(status="passed")
+    assert swept(root, "unused-tests") == Verdict(status="passed")
     write(root, files={"tests/test_a.py": ""})
     stale = swept(root)
     assert stale.status == "failed"
     assert "exceptions.toml (**/*.py, unused): matches no finding" in log(
         context(root), check="unused"
     )
-    assert swept(root, "unused-tests") == Verdict("passed")
+    assert swept(root, "unused-tests") == Verdict(status="passed")
 
 
 def test_a_project_s_vulture_config_does_not_relax_unused(root: Path) -> None:
@@ -1032,7 +1046,7 @@ def test_an_underscore_argument_passes_unused(root: Path) -> None:
             "src/pkg/extra.py": IGNORED_ARGUMENTS,
         },
     )
-    assert swept(root) == Verdict("passed")
+    assert swept(root) == Verdict(status="passed")
 
 
 def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
@@ -1052,7 +1066,7 @@ def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
 def test_a_failed_ast_grep_reports_no_stale_exception(root: Path) -> None:
     write(root, files={"a.py": "", "exceptions.toml": entry("a.py", rule="x")})
     given = faked(root, Fake(status=2))
-    assert ran(given, "rules") == Verdict("failed")
+    assert ran(given, "rules") == Verdict(status="failed")
     assert "matches no finding" not in log(given, check="rules")
 
 

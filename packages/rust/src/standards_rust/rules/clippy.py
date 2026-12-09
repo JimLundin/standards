@@ -1,10 +1,10 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
 from checks.base.schema import Malformed, Schema, TomlValue, valid
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 POINTERS: Final = FrozenList((
     "alloc::boxed::Box",
@@ -51,7 +51,7 @@ ClippyPayload: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ClippyBan:
     path: str
     options: FrozenOrderedDict[str, TomlValue]
@@ -63,7 +63,7 @@ class ClippyBan:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ClippyConfig:
     disallowed_types: FrozenList[ClippyBan]
     disallowed_methods: FrozenList[ClippyBan]
@@ -73,25 +73,29 @@ class ClippyConfig:
 
 def ban(value: BanSetting) -> ClippyBan:
     if isinstance(value, str):
-        return ClippyBan(value, FrozenOrderedDict())
+        return ClippyBan(path=value, options=FrozenOrderedDict())
     return ClippyBan(
-        value.get("path"),
-        FrozenOrderedDict(
+        path=value.get("path"),
+        options=FrozenOrderedDict(
             (key, option) for key, option in value.items() if key != "path"
         ),
     )
 
 
-CLIPPY: Final[Schema[ClippyPayload]] = Schema("ClippyPayload", "toml")
+CLIPPY: Final[Schema[ClippyPayload]] = Schema(name="ClippyPayload", form="toml")
 
 
 def clippy_config(document: ClippyPayload | Malformed) -> ClippyConfig:
     raw = valid(document)
     return ClippyConfig(
-        FrozenList(map(ban, raw.get("disallowed-types", ()))),
-        FrozenList(map(ban, raw.get("disallowed-methods", ()))),
-        FrozenList(map(ban, raw.get("disallowed-macros", ()))),
-        FrozenOrderedDict(
+        disallowed_types=FrozenList(map(ban, raw.get("disallowed-types", ()))),
+        disallowed_methods=FrozenList(
+            map(ban, raw.get("disallowed-methods", ()))
+        ),
+        disallowed_macros=FrozenList(
+            map(ban, raw.get("disallowed-macros", ()))
+        ),
+        settings=FrozenOrderedDict(
             (key, value) for key, value in raw.items() if key not in BAN_KEYS
         ),
     )
@@ -117,7 +121,7 @@ def rendered(base: ClippyConfig, *, standard: ClippyConfig, core: bool) -> str:
     )
     known = FrozenList(item.path for item in types)
     pointers = FrozenList(
-        ClippyBan(pointer, FrozenOrderedDict({"reason": PLAIN}))
+        ClippyBan(path=pointer, options=FrozenOrderedDict({"reason": PLAIN}))
         for pointer in POINTERS
         if core and pointer not in known
     )

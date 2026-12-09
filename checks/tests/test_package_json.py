@@ -11,8 +11,8 @@ def test_a_missing_manifest_is_empty_and_a_valid_one_is_kept() -> None:
 
 def test_a_malformed_manifest_is_refused_at_its_path() -> None:
     with pytest.raises(InvalidInputError) as default:
-        _ = load_package_json(Malformed("bad"))
+        _ = load_package_json(Malformed(message="bad"))
     assert str(default.value) == "package.json: bad"
     with pytest.raises(InvalidInputError) as named:
-        _ = load_package_json(Malformed("bad"), path="a/package.json")
+        _ = load_package_json(Malformed(message="bad"), path="a/package.json")
     assert str(named.value) == "a/package.json: bad"

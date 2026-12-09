@@ -49,7 +49,7 @@ def test_undeclared_libraries_are_core() -> None:
         package("macros", ("proc-macro",)),
         package("app", ("bin",)),
         package("cli", ("lib", "bin"), layer="shell"),
-    ) == Outcome(FrozenList(("core", "pure")))
+    ) == Outcome(lines=FrozenList(("core", "pure")))
 
 
 def test_core_libraries_report_invalid_layers() -> None:
@@ -59,12 +59,12 @@ def test_core_libraries_report_invalid_layers() -> None:
         package("c", ("lib",), layer=["shell"]),
         package("d", ("lib",)),
     ) == Outcome(
-        FrozenList((
+        lines=FrozenList((
             'a/Cargo.toml: package.metadata.standards.layer is "Shell"; fix: set package.metadata.standards.layer to "core" or "shell"',
             'b/Cargo.toml: package.metadata.standards.layer is 1; fix: set package.metadata.standards.layer to "core" or "shell"',
             'c/Cargo.toml: package.metadata.standards.layer is ["shell"]; fix: set package.metadata.standards.layer to "core" or "shell"',
         )),
-        1,
+        status=1,
     )
 
 
@@ -72,15 +72,15 @@ def test_core_libraries_need_a_library_when_there_are_binaries() -> None:
     assert core_libraries(
         package("app", ("bin",)), package("cli", ("bin",), layer="core")
     ) == Outcome(
-        FrozenList((
+        lines=FrozenList((
             f"app/Cargo.toml: {CORELESS}",
             f"cli/Cargo.toml: {CORELESS}",
         )),
-        1,
+        status=1,
     )
     assert core_libraries(
         package("app", ("bin",)), package("io", ("lib",), layer="shell")
-    ) == Outcome(FrozenList((f"app/Cargo.toml: {CORELESS}",)), 1)
+    ) == Outcome(lines=FrozenList((f"app/Cargo.toml: {CORELESS}",)), status=1)
     assert core_libraries(package("app", ("bin",), layer="shell")) == Outcome()
     assert (
         core_libraries(package("app", ("lib", "bin"), layer="shell"))
@@ -88,19 +88,19 @@ def test_core_libraries_need_a_library_when_there_are_binaries() -> None:
     )
     assert core_libraries(
         package("app", ("bin",)), package("core", ("lib",))
-    ) == Outcome(FrozenList(("core",)))
+    ) == Outcome(lines=FrozenList(("core",)))
 
 
 def test_layers_name_the_core_libraries() -> None:
     found = layered(metadata(package("core", ("lib",), "core")))
-    assert found == Layers(FrozenList(("core",)))
+    assert found == Layers(libraries=FrozenList(("core",)))
     assert found.problem is None
 
 
 def test_layers_without_metadata_name_the_failed_listing() -> None:
     assert UNLISTED == "the project has no Cargo.toml"
     assert layered(None) == Layers(problem=UNLISTED)
-    assert Layers() == Layers(FrozenList(), None)
+    assert Layers() == Layers(libraries=FrozenList(), problem=None)
 
 
 def test_layers_carry_the_problem_of_metadata_they_cannot_read() -> None:

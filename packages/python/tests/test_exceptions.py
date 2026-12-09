@@ -21,7 +21,7 @@ def test_python_rules_validate_against_their_definitions() -> None:
         "STR009",
     )
     exceptions = load("".join(entry("src/a.py", rule=rule) for rule in rules))
-    defined = (RuleKey("for-range-len"),)
+    defined = (RuleKey(rule_id="for-range-len"),)
     issues = validate(
         PYTHON_RULES,
         exceptions=exceptions,
@@ -31,12 +31,12 @@ def test_python_rules_validate_against_their_definitions() -> None:
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/a.py, no-such-rule)",
-            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
+            path="exceptions.toml (src/a.py, no-such-rule)",
+            message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
         Issue(
-            "exceptions.toml (src/a.py, STR009)",
-            "unknown rule for python; fix: name a rule the python checks print, or remove the entry",
+            path="exceptions.toml (src/a.py, STR009)",
+            message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
     )
 
@@ -51,8 +51,8 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/*, unused)",
-            (
+            path="exceptions.toml (src/*, unused)",
+            message=(
                 "names items, which only Python's unused checks and knip's"
                 " package.json checks read, and its path covers `src/b.ts`;"
                 " fix: narrow the path to Python files or one package.json, or"

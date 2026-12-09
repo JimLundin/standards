@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from itertools import accumulate, dropwhile, repeat
 from re import Match
 from re import compile as regex
@@ -8,6 +7,7 @@ lazy from collections.abc import Iterator
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 DOCUMENTS: Final = 2
 RELATIVE_PATH: Final = 1
@@ -33,7 +33,7 @@ DESCRIPTOR: Final = regex(DESCRIPTOR_PATTERN)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Occurrence:
     line: int
     column: int
@@ -50,14 +50,14 @@ class Occurrence:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Document:
     path: str
     occurrences: FrozenList[Occurrence]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Field:
     number: int
     wire: int
@@ -104,11 +104,11 @@ def field_at(data: bytes, *, start: int) -> tuple[Field, int]:
     number, wire = key >> 3, key & 7
     if wire == VARINT:
         value, at = varint(data, start=at)
-        return Field(number, wire, value), at
+        return Field(number=number, wire=wire, value=value), at
     size, at = sized(data, at=at, wire=wire)
     if at + size > len(data):
         raise MalformedIndexError(FIELD_END)
-    return Field(number, wire, data=data[at : at + size]), at + size
+    return Field(number=number, wire=wire, data=data[at : at + size]), at + size
 
 
 def field_after(
@@ -171,7 +171,7 @@ def occurrence(data: bytes) -> Occurrence:
     )
     roles = next((part.value for part in found if part.number == ROLES), 0)
     line, column, *_ = (*span, 0, 0)
-    return Occurrence(line, column, symbol, roles)
+    return Occurrence(line=line, column=column, symbol=symbol, roles=roles)
 
 
 def document(data: bytes) -> Document:
@@ -181,8 +181,8 @@ def document(data: bytes) -> Document:
         "",
     )
     return Document(
-        path,
-        FrozenList(
+        path=path,
+        occurrences=FrozenList(
             occurrence(part.data)
             for part in found
             if part.number == OCCURRENCES and part.wire == LENGTH
@@ -199,14 +199,14 @@ def index(data: bytes) -> FrozenList[Document]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Descriptor:
     name: str
     suffix: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Implementation:
     target: str
     trait: str
@@ -215,10 +215,11 @@ class Implementation:
 def descriptor(match: Match[str]) -> Descriptor:
     parameter = match.group("parameter")
     if parameter is not None:
-        return Descriptor(parameter.strip("`"), "[")
+        return Descriptor(name=parameter.strip("`"), suffix="[")
     name = match.group("name").strip("`")
     return Descriptor(
-        name, "()" if match.group("method") else match.group("suffix")
+        name=name,
+        suffix="()" if match.group("method") else match.group("suffix"),
     )
 
 
@@ -227,14 +228,14 @@ def descriptors(text: str) -> FrozenList[Descriptor]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Symbol:
     package: str
     path: FrozenList[Descriptor]
 
     @property
     def last(self) -> Descriptor:
-        return next(reversed(self.path), Descriptor("", ""))
+        return next(reversed(self.path), Descriptor(name="", suffix=""))
 
     @property
     def name(self) -> str:
@@ -252,7 +253,7 @@ class Symbol:
             "",
             "",
         )
-        return Implementation(target, trait)
+        return Implementation(target=target, trait=trait)
 
     @property
     def owner(self) -> str:
@@ -268,7 +269,7 @@ def symbol(text: str) -> Symbol | None:
     if len(words) < SYMBOL_WORDS:
         return None
     *_, package, _, path = words
-    return Symbol(package, descriptors(path))
+    return Symbol(package=package, path=descriptors(path))
 
 
 def base(name: str) -> str:

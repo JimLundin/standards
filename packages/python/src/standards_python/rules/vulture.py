@@ -11,7 +11,7 @@ from ast import (
     walk,
 )
 from ast import alias as import_alias
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -33,6 +33,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.sides import Side
 
 PYTEST_HOOKS: Final = FrozenOrderedDict({
@@ -52,7 +53,7 @@ PYTEST_HOOKS: Final = FrozenOrderedDict({
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scope:
     name: str
     start: int
@@ -67,13 +68,13 @@ def scopes(text: str) -> FrozenList[Scope]:
         return FrozenList()
     return FrozenList(
         Scope(
-            node.name,
-            min(
+            name=node.name,
+            start=min(
                 (decorator.lineno for decorator in node.decorator_list),
                 default=node.lineno,
             ),
-            node.lineno,
-            node.end_lineno or node.lineno,
+            header=node.lineno,
+            end=node.end_lineno or node.lineno,
         )
         for node in walk(tree)
         if isinstance(node, ClassDef | FunctionDef | AsyncFunctionDef)
@@ -94,7 +95,7 @@ def qualified(found: Sequence[Scope], *, line: int, name: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     line: str
     file: str
@@ -113,16 +114,25 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
     path = posix(file)
     text = texts.get(path)
     if not number.isdigit():
-        return Finding(line, path, kind, name, message=message.strip())
+        return Finding(
+            line=line, file=path, kind=kind, item=name, message=message.strip()
+        )
     if text is None:
-        return Finding(line, path, kind, name, int(number), message.strip())
+        return Finding(
+            line=line,
+            file=path,
+            kind=kind,
+            item=name,
+            number=int(number),
+            message=message.strip(),
+        )
     return Finding(
-        line,
-        path,
-        kind,
-        qualified(scopes(text), line=int(number), name=name),
-        int(number),
-        message.strip(),
+        line=line,
+        file=path,
+        kind=kind,
+        item=qualified(scopes(text), line=int(number), name=name),
+        number=int(number),
+        message=message.strip(),
     )
 
 
@@ -188,7 +198,7 @@ def items(text: str) -> FrozenList[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Swept:
     side: Side
     paths: FrozenList[str]
@@ -273,7 +283,8 @@ def filter_vulture(
     stale_broad = stale_exceptions(
         broad,
         found=FrozenList(
-            ExceptionFinding(finding.file, UNUSED) for finding in complete
+            ExceptionFinding(path=finding.file, rule=UNUSED)
+            for finding in complete
         ),
         unchecked=unchecked,
     )
@@ -291,10 +302,18 @@ def filter_vulture(
         listing(FrozenList(finding.line for finding in kept) + unmatched),
         findings=FrozenList((
             *(
-                Reported(UNUSED, finding.message, finding.file, finding.number)
+                Reported(
+                    rule=UNUSED,
+                    message=finding.message,
+                    path=finding.file,
+                    line=finding.number,
+                )
                 for finding in kept
             ),
-            *(Reported(UNUSED, line, EXCEPTIONS) for line in unmatched),
+            *(
+                Reported(rule=UNUSED, message=line, path=EXCEPTIONS)
+                for line in unmatched
+            ),
         )),
     )
 

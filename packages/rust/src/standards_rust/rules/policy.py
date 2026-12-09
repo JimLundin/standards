@@ -215,8 +215,8 @@ def attribute_issue(
     if name == "expect":
         yield from (
             Issue(
-                where,
-                (
+                path=where,
+                message=(
                     f"`#[expect({lint})]` silences `{lint}`; fix: change the code"
                     f" so `{lint}` passes and drop it, or, if the lint can't"
                     f" apply, a `{lint}` exception with its reason"
@@ -229,7 +229,7 @@ def attribute_issue(
         name == "cfg_attr" and SUPPRESSING.search(arguments)
     ):
         fix = ATTRIBUTE_FIXES.get(name, LINT_FIX)
-        yield Issue(where, f"`#[{name}{arguments}]` {fix}")
+        yield Issue(path=where, message=f"`#[{name}{arguments}]` {fix}")
 
 
 def suppressions(
@@ -252,8 +252,8 @@ def suppressions(
 def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{line}",
-            WRAPPED_TESTS
+            path=f"{file}:{line}",
+            message=WRAPPED_TESTS
             if matches(file, glob=INTEGRATION_TESTS)
             else INLINE_TESTS,
         )

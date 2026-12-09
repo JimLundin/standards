@@ -138,9 +138,9 @@ def untyped_calls(tree: Module) -> Iterator[Call]:
 def issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{path}:{call.lineno}",
-            f"[{RECORD_FORMAT}] {ADVICE}",
-            RECORD_FORMAT,
+            path=f"{path}:{call.lineno}",
+            message=f"[{RECORD_FORMAT}] {ADVICE}",
+            rule=RECORD_FORMAT,
         )
         for path, source in sources.items()
         if isinstance(source.syntax, Module)

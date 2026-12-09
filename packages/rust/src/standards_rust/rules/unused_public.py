@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from enum import Enum
 from pathlib import PurePosixPath
 from typing import Final, final
@@ -13,6 +13,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 
 from standards_rust.rules.catalog import UNUSED_PUBLIC
@@ -23,16 +24,20 @@ from standards_rust.rules.scip import symbol as parsed
 TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
 UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"
-NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
-NO_ANALYZER: Final = Verdict(
-    "skipped",
-    "rust-analyzer not installed",
-    "rustup component add rust-analyzer",
+NO_CARGO: Final = Verdict(
+    status="skipped", reason="cargo not installed", fix="install cargo"
 )
-NO_LIBRARIES: Final = Verdict("passed", "no unpublished libraries")
+NO_ANALYZER: Final = Verdict(
+    status="skipped",
+    reason="rust-analyzer not installed",
+    fix="rustup component add rust-analyzer",
+)
+NO_LIBRARIES: Final = Verdict(
+    status="passed", reason="no unpublished libraries"
+)
 UNINDEXED: Final = Verdict(
-    "failed",
-    (
+    status="failed",
+    reason=(
         "rust-analyzer could not index the workspace, or rustdoc could not"
         " document a library; see the log"
     ),
@@ -47,7 +52,7 @@ class Use(Enum):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Library:
     package: str
     root: str
@@ -55,7 +60,7 @@ class Library:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reference:
     package: str
     path: str
@@ -103,7 +108,7 @@ def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Workspace:
     texts: FrozenOrderedDict[str, str]
     symbols: FrozenOrderedDict[str, Symbol]
@@ -156,7 +161,12 @@ def listed_references(
         tested = in_tests(document.path, root=root)
         for occurrence in document.occurrences:
             found.setdefault(occurrence.symbol, []).append(
-                Reference(package, document.path, tested, occurrence)
+                Reference(
+                    package=package,
+                    path=document.path,
+                    tested=tested,
+                    occurrence=occurrence,
+                )
             )
     return FrozenOrderedDict(
         (name, FrozenList(listed)) for name, listed in found.items()
@@ -206,14 +216,14 @@ def workspace(
         )
     )
     return Workspace(
-        FrozenOrderedDict(texts),
-        symbols,
-        references,
-        definitions,
-        grouped(
+        texts=FrozenOrderedDict(texts),
+        symbols=symbols,
+        references=references,
+        definitions=definitions,
+        named=grouped(
             FrozenList((found.name, name) for name, found in symbols.items())
         ),
-        implementing_packages(symbols, references=references),
+        implementers=implementing_packages(symbols, references=references),
     )
 
 
@@ -360,7 +370,7 @@ def message(item: PublicItem, *, use: Use, package: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     line: int
@@ -368,7 +378,9 @@ class Finding:
     rule: str
 
     def reported(self) -> Reported:
-        return Reported(self.rule, self.message, self.path, self.line)
+        return Reported(
+            rule=self.rule, message=self.message, path=self.path, line=self.line
+        )
 
 
 def unread(library: Library, *, version: int | None) -> Finding:
@@ -377,7 +389,9 @@ def unread(library: Library, *, version: int | None) -> Finding:
         f" untested; fix: check public_items.py against it and add"
         f" {version} to FORMATS"
     )
-    return Finding(library.root or ".", 0, text, UNUSED_PUBLIC)
+    return Finding(
+        path=library.root or ".", line=0, message=text, rule=UNUSED_PUBLIC
+    )
 
 
 def library_findings(
@@ -390,10 +404,10 @@ def library_findings(
         use = use_of(space, item=item, package=library.package)
         if use is not Use.OUTSIDE:
             yield Finding(
-                item.path,
-                item.begin,
-                message(item, use=use, package=library.package),
-                rule_of(item),
+                path=item.path,
+                line=item.begin,
+                message=message(item, use=use, package=library.package),
+                rule=rule_of(item),
             )
 
 
@@ -428,7 +442,7 @@ def run(
                 if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
             ),
             found=FrozenList(
-                ExceptionFinding(finding.path, finding.rule)
+                ExceptionFinding(path=finding.path, rule=finding.rule)
                 for finding in found
             ),
         )

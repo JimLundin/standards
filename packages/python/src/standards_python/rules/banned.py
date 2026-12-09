@@ -18,7 +18,11 @@ from standards_python.rules.python_source import (
 
 def finding(match: ast_grep.Match) -> Finding:
     return Finding(
-        match.line, match.column, RULES, match.message, scope=match.rule
+        line=match.line,
+        column=match.column,
+        code=RULES,
+        message=match.message,
+        scope=match.rule,
     )
 
 
@@ -41,7 +45,7 @@ def run(
         *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path, judged.key()) for path, judged in found
+        ExceptionFinding(path=path, rule=judged.key()) for path, judged in found
     )
     return concluded(
         RULES,

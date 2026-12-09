@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -10,13 +9,14 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.imports import Parsed
 
 CONFTEST: Final = "conftest.py"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Located:
     folder: str
     path: str
@@ -34,9 +34,9 @@ def within(folder: str, *, path: str) -> str:
 def located(root: str, *, found: Sequence[Located]) -> FrozenList[Module]:
     return FrozenList(
         Module(
-            f"{root}/{item.path}",
-            source(within(item.folder, path=item.path)),
-            item.text,
+            path=f"{root}/{item.path}",
+            origin=source(within(item.folder, path=item.path)),
+            text=item.text,
         )
         for item in found
         if item.text is not None

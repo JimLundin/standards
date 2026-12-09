@@ -1,9 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.catalog import CORE
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 
@@ -11,7 +12,7 @@ NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Found:
     rule: str
     path: str | None = None
@@ -19,14 +20,14 @@ class Found:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Ran:
     statuses: FrozenList[str]
     findings: FrozenList[Found] = field(default_factory=FrozenList)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Recorded:
     output: str
     status: int = 0
@@ -36,7 +37,7 @@ NO_RECORDS: Final[FrozenOrderedDict[str, Recorded]] = FrozenOrderedDict()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Case:
     rule: str
     unit: str
@@ -53,7 +54,7 @@ class Case:
     @property
     def expected(self) -> Ran:
         status = "failed" if self.findings else "passed"
-        return Ran(FrozenList((status,)), self.findings)
+        return Ran(statuses=FrozenList((status,)), findings=self.findings)
 
 
 def own(catalog: Catalog) -> FrozenList[Entry]:
@@ -104,9 +105,9 @@ def within(folder: str, *, paths: Sequence[str]) -> FrozenList[str]:
 
 def reported(outcome: Outcome) -> Ran:
     return Ran(
-        FrozenList(("failed" if outcome.status else "passed",)),
-        FrozenList(
-            Found(finding.rule, finding.path, finding.line)
+        statuses=FrozenList(("failed" if outcome.status else "passed",)),
+        findings=FrozenList(
+            Found(rule=finding.rule, path=finding.path, line=finding.line)
             for finding in outcome.findings
         ),
     )

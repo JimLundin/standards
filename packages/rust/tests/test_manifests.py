@@ -118,15 +118,35 @@ def test_a_lone_package_is_its_own_workspace_with_its_targets(
         (),
     )
     assert package.targets == (
-        TargetPayload("solo_crate", f"{root}/src/lib.rs", ("lib",)),
-        TargetPayload("solo-crate", f"{root}/src/main.rs", ("bin",)),
-        TargetPayload("nested", f"{root}/src/bin/nested/main.rs", ("bin",)),
-        TargetPayload("tool", f"{root}/src/bin/tool.rs", ("bin",)),
-        TargetPayload("demo", f"{root}/examples/demo/main.rs", ("example",)),
-        TargetPayload("it", f"{root}/tests/it.rs", ("test",)),
-        TargetPayload("speed", f"{root}/benches/speed.rs", ("bench",)),
         TargetPayload(
-            "build-script-build", f"{root}/build.rs", ("custom-build",)
+            name="solo_crate", src_path=f"{root}/src/lib.rs", kind=("lib",)
+        ),
+        TargetPayload(
+            name="solo-crate", src_path=f"{root}/src/main.rs", kind=("bin",)
+        ),
+        TargetPayload(
+            name="nested",
+            src_path=f"{root}/src/bin/nested/main.rs",
+            kind=("bin",),
+        ),
+        TargetPayload(
+            name="tool", src_path=f"{root}/src/bin/tool.rs", kind=("bin",)
+        ),
+        TargetPayload(
+            name="demo",
+            src_path=f"{root}/examples/demo/main.rs",
+            kind=("example",),
+        ),
+        TargetPayload(
+            name="it", src_path=f"{root}/tests/it.rs", kind=("test",)
+        ),
+        TargetPayload(
+            name="speed", src_path=f"{root}/benches/speed.rs", kind=("bench",)
+        ),
+        TargetPayload(
+            name="build-script-build",
+            src_path=f"{root}/build.rs",
+            kind=("custom-build",),
         ),
     )
 
@@ -150,11 +170,21 @@ def test_a_manifest_can_name_and_turn_off_its_targets(tmp_path: Path) -> None:
     assert found.target_directory == f"{root}/out"
     (package,) = found.packages
     assert package.targets == (
-        TargetPayload("core_lib", f"{root}/x.rs", ("rlib", "cdylib")),
-        TargetPayload("show", f"{root}/examples/show.rs", ("proc-macro",)),
-        TargetPayload("it", f"{root}/tests/it.rs", ("test",)),
         TargetPayload(
-            "build-script-build", f"{root}/gen.rs", ("custom-build",)
+            name="core_lib", src_path=f"{root}/x.rs", kind=("rlib", "cdylib")
+        ),
+        TargetPayload(
+            name="show",
+            src_path=f"{root}/examples/show.rs",
+            kind=("proc-macro",),
+        ),
+        TargetPayload(
+            name="it", src_path=f"{root}/tests/it.rs", kind=("test",)
+        ),
+        TargetPayload(
+            name="build-script-build",
+            src_path=f"{root}/gen.rs",
+            kind=("custom-build",),
         ),
     )
     write(
@@ -166,8 +196,10 @@ def test_a_manifest_can_name_and_turn_off_its_targets(tmp_path: Path) -> None:
     write(tmp_path, files={"src/lib.rs": "", "build.rs": ""})
     (bare,) = packaged(tmp_path).packages
     assert bare.targets == (
-        TargetPayload("p", f"{root}/src/main.rs", ("bin",)),
-        TargetPayload("other", f"{root}/tests/other.rs", ("test",)),
+        TargetPayload(name="p", src_path=f"{root}/src/main.rs", kind=("bin",)),
+        TargetPayload(
+            name="other", src_path=f"{root}/tests/other.rs", kind=("test",)
+        ),
     )
 
 
@@ -193,22 +225,36 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
     packages = by_name(packaged(tmp_path))
     assert FrozenList(packages) == ("my-app", "shared", "tool")
     app = required(packages, key="my-app")
-    assert app.metadata == PackageMetadata(StandardsMetadata("shell"))
+    assert app.metadata == PackageMetadata(
+        standards=StandardsMetadata(layer="shell")
+    )
     assert app.publish == ()
     assert app.dependencies == (
-        CargoDependency(f"{root}/crates/shared"),
-        CargoDependency(f"{root}/crates/local"),
-        CargoDependency(f"{root}/helper"),
-        CargoDependency(f"{root}/crates/unix"),
+        CargoDependency(path=f"{root}/crates/shared"),
+        CargoDependency(path=f"{root}/crates/local"),
+        CargoDependency(path=f"{root}/helper"),
+        CargoDependency(path=f"{root}/crates/unix"),
     )
     assert app.targets == (
-        TargetPayload("extra", f"{root}/crates/app/cli/extra.rs", ("bin",)),
         TargetPayload(
-            "second", f"{root}/crates/app/src/bin/second.rs", ("bin",)
+            name="extra",
+            src_path=f"{root}/crates/app/cli/extra.rs",
+            kind=("bin",),
         ),
-        TargetPayload("renamed", f"{root}/crates/app/src/main.rs", ("bin",)),
+        TargetPayload(
+            name="second",
+            src_path=f"{root}/crates/app/src/bin/second.rs",
+            kind=("bin",),
+        ),
+        TargetPayload(
+            name="renamed",
+            src_path=f"{root}/crates/app/src/main.rs",
+            kind=("bin",),
+        ),
     )
     shared = required(packages, key="shared")
-    assert shared.metadata == PackageMetadata(StandardsMetadata(None))
+    assert shared.metadata == PackageMetadata(
+        standards=StandardsMetadata(layer=None)
+    )
     assert FrozenList(shared.publish or ()) == ("mine",)
     assert required(packages, key="tool").publish == ()

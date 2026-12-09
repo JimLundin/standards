@@ -45,7 +45,7 @@ def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
     tracked(root)
     write(root, files={".gitignore": "*.log\n"})
     given = context(root / "part")
-    assert ran(exceptions(given), given=given) == Verdict("failed")
+    assert ran(exceptions(given), given=given) == Verdict(status="failed")
     finding, summary = log(given, check="exceptions").splitlines()
     assert finding.startswith("kept.log: git ignores this tracked file")
     assert_names_the_fix(finding)
@@ -58,5 +58,5 @@ def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
         tmp_path / "work", files={"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}
     )
     given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions(given), given=given) == Verdict("passed")
+    assert ran(exceptions(given), given=given) == Verdict(status="passed")
     assert log(given, check="exceptions") == PASSED

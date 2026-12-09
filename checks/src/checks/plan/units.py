@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from hashlib import sha256
 from json import dumps
 from re import MULTILINE
@@ -12,6 +12,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Side, side_of
@@ -35,7 +36,7 @@ READ_BY_NO_CHECK: Final = FrozenList((
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Context:
     language: str
     standards: str
@@ -48,7 +49,7 @@ class Context:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Code:
     modules: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict[str, str]
@@ -80,7 +81,7 @@ def key(context: Context, *, check: str, scope: str, inputs: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Owned:
     files: FrozenList[File]
     modules: FrozenList[tuple[File, str]]
@@ -103,13 +104,13 @@ def owned(folders: Sequence[str], *, files: Sequence[File]) -> Owned:
         if (folder := owner(folders, path=file.path)) is not None
     )
     return Owned(
-        FrozenList(
+        files=FrozenList(
             file
             for file, folder in found
             if not in_src(folder, path=file.path)
             and not file.path.startswith(f"{folder}/tests/")
         ),
-        FrozenList(
+        modules=FrozenList(
             (file, file.path.removeprefix(f"{folder}/"))
             for file, folder in found
             if in_src(folder, path=file.path)
@@ -138,15 +139,15 @@ def code(
     )
     starts = FrozenOrderedSet((*(module.path for module in project), *runner))
     return Code(
-        FrozenOrderedDict(
+        modules=FrozenOrderedDict(
             (module.path, blob) for module, blob in standards.items()
         ),
-        names,
-        imports,
-        FrozenOrderedSet(module.path for module in standards)
+        names=names,
+        imports=imports,
+        always=FrozenOrderedSet(module.path for module in standards)
         if unbounded
         else reach(starts, edges=imports),
-        reach(runner, edges=imports),
+        runner=reach(runner, edges=imports),
     )
 
 

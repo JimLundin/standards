@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from pathlib import Path
 from re import search
 from typing import Final, final
@@ -9,6 +8,7 @@ from checks.cli import package_of
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, read_pins, unpinned
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
@@ -34,7 +34,7 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Versioned:
     version: str
 
@@ -44,11 +44,11 @@ def required_version(invocation: Invocation) -> Finished:
     found = search(r"require\('(.+)'\)", script)
     manifest = Path(invocation.cwd, found.group(1) if found else "")
     if not manifest.is_file():
-        return Finished(1)
+        return Finished(status=1)
     printed = decode_json(
         manifest.read_text(encoding="utf-8"), schema=Versioned
     )
-    return Finished(0, f"{printed.version}\n".encode())
+    return Finished(status=0, stdout=f"{printed.version}\n".encode())
 
 
 def probed(project: Path, pin: str) -> str:

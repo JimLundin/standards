@@ -52,8 +52,12 @@ def test_a_unit_result_is_the_json_line_of_the_decision() -> None:
 
 
 def test_a_finding_keeps_its_place_in_the_line() -> None:
-    finding = Finding("doc-links", "broken link", "README.md", 3)
-    line = compact(unit("failed", finding, Finding("mode", "not executable")))
+    finding = Finding(
+        rule="doc-links", message="broken link", path="README.md", line=3
+    )
+    line = compact(
+        unit("failed", finding, Finding(rule="mode", message="not executable"))
+    )
     assert (
         '"findings":[{"rule":"doc-links","message":"broken link",'
         '"path":"README.md","line":3},{"rule":"mode",'
@@ -61,7 +65,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
     ) in line
     assert FrozenList(decode_json(line, schema=UnitResult).findings) == (
         finding,
-        Finding("mode", "not executable"),
+        Finding(rule="mode", message="not executable"),
     )
 
 
@@ -116,7 +120,10 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
     written: list[str] = []
 
-    emit(written.append, record=RunResult("passed", (), "/logs/run"))
+    emit(
+        written.append,
+        record=RunResult(status="passed", errors=(), logs="/logs/run"),
+    )
     emit(written.append, record=unit("skipped"))
     assert written == [line, f"{SKIPPED}\n"]
     assert decode_json(line, schema=RunResult).record == "run"

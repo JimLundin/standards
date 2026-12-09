@@ -39,14 +39,14 @@ GATE_ONCE: Final = "src/checks/rules/repository/gate_once.py"
 
 def recorded_run(name: str, path: str) -> MutmutRun:
     return MutmutRun(
-        "",
-        {
+        log="",
+        metadata={
             f"mutants/{path}.meta": decode_json(
                 (RECORDED / f"{name}.meta.json").read_text(),
                 schema=MutmutMetadata,
             )
         },
-        reworded_keys(
+        reworded=reworded_keys(
             valid(
                 decode_json(
                     (RECORDED / f"{name}.diffs.json").read_text(),
@@ -66,12 +66,12 @@ def mutmut_run(
     log: str, texts: Mapping[str, str], diffs: Mapping[str, str] | None = None
 ) -> MutmutRun:
     return MutmutRun(
-        log,
-        FrozenOrderedDict(
+        log=log,
+        metadata=FrozenOrderedDict(
             (path, decode_json(text, schema=MutmutMetadata))
             for path, text in texts.items()
         ),
-        FrozenOrderedSet(
+        reworded=FrozenOrderedSet(
             key
             for text in (diffs or {}).values()
             for key in reworded_keys(
@@ -163,12 +163,14 @@ def test_the_gate_once_rule_scores_above_the_threshold() -> None:
     "status", ["not checked", "check was interrupted by user", "skipped"]
 )
 def test_an_unfinished_mutant_is_incomplete(status: str) -> None:
-    assert MutmutResult(KEY, status, "app/core.py").incomplete()
+    assert MutmutResult(key=KEY, status=status, file="app/core.py").incomplete()
 
 
 @pytest.mark.parametrize("status", ["survived", "no tests", "timeout"])
 def test_a_finished_mutant_is_complete(status: str) -> None:
-    assert not MutmutResult(KEY, status, "app/core.py").incomplete()
+    assert not MutmutResult(
+        key=KEY, status=status, file="app/core.py"
+    ).incomplete()
 
 
 @pytest.mark.parametrize(
@@ -184,12 +186,18 @@ def test_a_finished_mutant_is_complete(status: str) -> None:
     ],
 )
 def test_a_mutant_counts_by_its_status(status: str, fate: str | None) -> None:
-    assert MutmutResult(KEY, status, "a.py").fate() == fate
-    assert MutmutResult(KEY, status, "a.py", reworded=True).fate() is None
+    assert MutmutResult(key=KEY, status=status, file="a.py").fate() == fate
+    assert (
+        MutmutResult(key=KEY, status=status, file="a.py", reworded=True).fate()
+        is None
+    )
 
 
 def test_a_mutant_reads_as_its_key_and_status() -> None:
-    assert MutmutResult(KEY, "survived", "a.py").text() == f"{KEY}: survived"
+    assert (
+        MutmutResult(key=KEY, status="survived", file="a.py").text()
+        == f"{KEY}: survived"
+    )
 
 
 @pytest.mark.parametrize(
@@ -214,9 +222,12 @@ def test_a_mutant_belongs_to_the_file_its_metadata_names() -> None:
     assert module_results(
         "lib/app/core.py", codes=codes, reworded=reworded_key
     ) == (
-        MutmutResult(KEY, "survived", "lib/app/core.py"),
+        MutmutResult(key=KEY, status="survived", file="lib/app/core.py"),
         MutmutResult(
-            "app.core.x_g__mutmut_1", "killed", "lib/app/core.py", reworded=True
+            key="app.core.x_g__mutmut_1",
+            status="killed",
+            file="lib/app/core.py",
+            reworded=True,
         ),
     )
 
@@ -254,7 +265,9 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
     )
     _, found = outcome.findings
     assert found == Reported(
-        "mutation", "app.core.z__mutmut_3: survived", "src/app/core.py"
+        rule="mutation",
+        message="app.core.z__mutmut_3: survived",
+        path="src/app/core.py",
     )
 
 
@@ -285,7 +298,7 @@ def test_an_unchecked_mutant_fails_its_module() -> None:
     outcome = mutmut_outcome(judged)
     assert outcome.status == 1
     assert outcome.findings == (
-        Reported("mutation", f"{KEY}: not checked", path),
+        Reported(rule="mutation", message=f"{KEY}: not checked", path=path),
     )
     assert passing_modules(judged, modules=(path,)) == ()
 
@@ -295,7 +308,9 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
     texts = {f"mutants/{path}.meta": meta({"pkg.main.x__mutmut_1": 0})}
     outcome = filter_mutmut(mutmut_run("", texts), (path,), load(None))
     assert outcome.findings == (
-        Reported("mutation", "pkg.main.x__mutmut_1: survived", path),
+        Reported(
+            rule="mutation", message="pkg.main.x__mutmut_1: survived", path=path
+        ),
     )
 
 
@@ -320,8 +335,10 @@ def test_an_exception_is_stale_once_its_module_reaches_the_score() -> None:
     *_, line = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
     assert stale.findings == (
-        Reported("mutation", "pkg.main.x__mutmut_5: survived", path),
-        Reported("mutation", line, "exceptions.toml"),
+        Reported(
+            rule="mutation", message="pkg.main.x__mutmut_5: survived", path=path
+        ),
+        Reported(rule="mutation", message=line, path="exceptions.toml"),
     )
     assert mutated({"pkg.main.x__mutmut_1": None}).status == 0
 

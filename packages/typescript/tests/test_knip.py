@@ -33,7 +33,7 @@ TESTS: Final = (
 def written(
     run_name: str, path: str, texts: Mapping[str, str]
 ) -> Mapping[str, object]:
-    outcome = knip_run(knip.KnipSetup(run_name), texts, excepted(texts))
+    outcome = knip_run(knip.KnipSetup(mode=run_name), texts, excepted(texts))
     assert outcome.lines == (path,)
     return decode_json(
         required(outcome.writes, key=path), schema=dict[str, JsonValue]
@@ -207,20 +207,20 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
     assert outcome.status == 1
     assert outcome.findings == (
         Finding(
-            "stale-exception",
-            (
+            rule="stale-exception",
+            message=(
                 "(packages/web/package.json) unused name `cargo` matches no"
                 " finding; fix: remove it from `names`"
             ),
-            "exceptions.toml",
+            path="exceptions.toml",
         ),
         Finding(
-            "stale-exception",
-            (
+            rule="stale-exception",
+            message=(
                 "(package.json) unused name `pnpm` matches no finding; fix:"
                 " remove it from `names`"
             ),
-            "exceptions.toml",
+            path="exceptions.toml",
         ),
     )
     assert knip.stale(HINTS[:2], exceptions=excepted(texts)) == Outcome()
@@ -245,19 +245,19 @@ def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
 
 
 def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
-    table = Wanted(JSON_TABLE, "{}")
+    table = Wanted(schema=JSON_TABLE, text="{}")
     assert knip.config_wanted({}, records=FrozenOrderedDict()) == ()
     assert knip.config_wanted(
         {"knip.json": "{}"}, records=FrozenOrderedDict()
     ) == (table,)
-    malformed: Records = FrozenOrderedDict({table: Malformed("bad")})
+    malformed: Records = FrozenOrderedDict({table: Malformed(message="bad")})
     assert knip.config_wanted({"knip.json": "{}"}, records=malformed) == (
         table,
     )
     assert knip.config_wanted(
         {"knip.json": "{}"}, records=FrozenOrderedDict({table: {}})
-    ) == (table, Wanted(knip.KNIP_FIELDS, "{}"))
-    jsonc = Wanted(JSONC_TABLE, "{}")
+    ) == (table, Wanted(schema=knip.KNIP_FIELDS, text="{}"))
+    jsonc = Wanted(schema=JSONC_TABLE, text="{}")
     assert knip.config_wanted(
         {"knip.jsonc": "{}"}, records=FrozenOrderedDict()
     ) == (jsonc,)
@@ -265,7 +265,7 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
 
 def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:
     config = knip.config_of({}, records=FrozenOrderedDict())
-    assert config == knip.Config("knip.json", {}, {})
+    assert config == knip.Config(path="knip.json", table={}, fields={})
 
 
 def test_the_refusals_name_each_pattern_that_hides_files() -> None:
@@ -277,16 +277,31 @@ def test_the_refusals_name_each_pattern_that_hides_files() -> None:
     }
     assert knip.refusals(config, files=("src/cli.ts",)) == (
         knip.Refusal(
-            "entry",
-            "src/gone.ts!",
-            "names the unlisted file",
-            "name a file git lists, or remove it",
+            where="entry",
+            pattern="src/gone.ts!",
+            problem="names the unlisted file",
+            fix="name a file git lists, or remove it",
         ),
-        knip.Refusal("entry", "3", "lacks `!` on", "end it in `!`"),
-        knip.Refusal("entry", "src/*.ts!", "has the wildcard", "remove it"),
-        knip.Refusal("ignore", "gen/**", "sets", "remove it"),
         knip.Refusal(
-            "workspaces.web.entry", "!main.ts", "negates", "remove it"
+            where="entry",
+            pattern="3",
+            problem="lacks `!` on",
+            fix="end it in `!`",
+        ),
+        knip.Refusal(
+            where="entry",
+            pattern="src/*.ts!",
+            problem="has the wildcard",
+            fix="remove it",
+        ),
+        knip.Refusal(
+            where="ignore", pattern="gen/**", problem="sets", fix="remove it"
+        ),
+        knip.Refusal(
+            where="workspaces.web.entry",
+            pattern="!main.ts",
+            problem="negates",
+            fix="remove it",
         ),
     )
 
@@ -321,7 +336,7 @@ def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
 
 def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
     path = "node_modules/.cache/standards/stryker.config.json"
-    setup = knip.KnipSetup("tests", path)
+    setup = knip.KnipSetup(mode="tests", fallback=path)
     texts = {"knip.json": dumps({"entry": ["a.ts!"]})}
     outcome = knip_run(setup, texts, excepted(texts))
     assert decode_json(
@@ -337,7 +352,7 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
     }
     path = "node_modules/.cache/standards/knip-tests-audit.json"
     outcome = knip_run(
-        knip.KnipSetup("tests", audit=True), texts, excepted(texts)
+        knip.KnipSetup(mode="tests", audit=True), texts, excepted(texts)
     )
     assert outcome.lines == (path,)
     assert decode_json(
@@ -369,11 +384,13 @@ def test_a_workspace_s_entries_are_read_under_its_folder() -> None:
         },
     }
     assert knip.refusals(config, files=("packages/web/src/main.ts",)) == (
-        knip.Refusal("ignoreFiles", "3", "sets", "remove it"),
         knip.Refusal(
-            "workspaces.packages/web.entry",
-            "src/gone.ts!",
-            "names the unlisted file",
-            "name a file git lists, or remove it",
+            where="ignoreFiles", pattern="3", problem="sets", fix="remove it"
+        ),
+        knip.Refusal(
+            where="workspaces.packages/web.entry",
+            pattern="src/gone.ts!",
+            problem="names the unlisted file",
+            fix="name a file git lists, or remove it",
         ),
     )

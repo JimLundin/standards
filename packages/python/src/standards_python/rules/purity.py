@@ -18,7 +18,6 @@ from ast import (
     stmt,
     walk,
 )
-from dataclasses import dataclass
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -31,6 +30,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
@@ -243,10 +243,10 @@ def import_findings(
     typed = typing_only(tree)
     yield from (
         Finding(
-            found.statement.lineno,
-            found.statement.col_offset,
-            "PUR001",
-            (
+            line=found.statement.lineno,
+            column=found.statement.col_offset,
+            code="PUR001",
+            message=(
                 f"the core imports `{found.module}`; fix: import it in the"
                 " shell and pass its results into the core, or, if"
                 f" `{found.module}` is pure, a `PUR001:{found.module}`"
@@ -267,10 +267,10 @@ def effect_builtin(node: Name) -> bool:
 def builtin_findings(tree: Module) -> Iterator[Finding]:
     yield from (
         Finding(
-            node.lineno,
-            node.col_offset,
-            "PUR002",
-            f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
+            line=node.lineno,
+            column=node.col_offset,
+            code="PUR002",
+            message=f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
         )
         for node in walk(tree)
         if isinstance(node, Name) and effect_builtin(node)
@@ -344,7 +344,7 @@ def bounds(node: FunctionDef | ClassDef) -> Iterator[expr | None]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ApiInput:
     name: str
     node: stmt
@@ -361,12 +361,17 @@ def api_inputs(
 def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
     if isinstance(node, FunctionDef) and is_public(node.name):
         yield ApiInput(
-            node.name,
-            node,
-            FrozenList((*parameter_annotations(node), *bounds(node))),
+            name=node.name,
+            node=node,
+            annotations=FrozenList((
+                *parameter_annotations(node),
+                *bounds(node),
+            )),
         )
     elif isinstance(node, ClassDef) and is_public(node.name):
-        yield ApiInput(node.name, node, FrozenList(bounds(node)))
+        yield ApiInput(
+            name=node.name, node=node, annotations=FrozenList(bounds(node))
+        )
         yield from api_inputs(node.body, in_class=True)
     elif (
         in_class
@@ -374,7 +379,11 @@ def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
         and isinstance(node.target, Name)
         and is_public(node.target.id)
     ):
-        yield ApiInput(node.target.id, node, FrozenList((node.annotation,)))
+        yield ApiInput(
+            name=node.target.id,
+            node=node,
+            annotations=FrozenList((node.annotation,)),
+        )
 
 
 def api_findings(
@@ -390,19 +399,19 @@ def api_findings(
         )
         yield from (
             Finding(
-                given.node.lineno,
-                given.node.col_offset,
-                "PUR003",
-                f"`{given.name}` takes `{found}`; {ONLY_DATA}",
+                line=given.node.lineno,
+                column=given.node.col_offset,
+                code="PUR003",
+                message=f"`{given.name}` takes `{found}`; {ONLY_DATA}",
             )
             for found in taken
         )
     yield from (
         Finding(
-            node.lineno,
-            node.col_offset,
-            "PUR003",
-            f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
+            line=node.lineno,
+            column=node.col_offset,
+            code="PUR003",
+            message=f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
         )
         for node in walk(tree)
         if isinstance(node, AsyncFunctionDef)

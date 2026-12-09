@@ -1,7 +1,7 @@
 import os
 import sys
 from argparse import ArgumentParser
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from importlib.metadata import entry_points
 from json import dumps
@@ -12,6 +12,7 @@ from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
@@ -213,7 +214,7 @@ def every(shell: Shell, *, mode: Mode, given: Sequence[str]) -> int:
 def part_checked(
     mode: Mode, stage: Stage, pins: Pins, part: Part, shell: Shell
 ) -> int:
-    selection = Selection(mode, part.checks or None, stage)
+    selection = Selection(mode=mode, checks=part.checks or None, stage=stage)
     return checked(part, selection=selection, shell=shell, pins=pins)
 
 
@@ -297,7 +298,13 @@ def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
         return 2
     environment = shell.environment | selected(pins)
     placed = replace(shell, environment=environment)
-    remote = Remote(shell.folder, mode, environment, shell.tools, shell.tell)
+    remote = Remote(
+        folder=shell.folder,
+        mode=mode,
+        environment=environment,
+        tools=shell.tools,
+        tell=shell.tell,
+    )
     return synced(remote, launch=partial(concluded, mode, parts, placed, pins))
 
 
@@ -322,7 +329,7 @@ def parser() -> ArgumentParser:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Commanded:
     command: Mode
     parts: Sequence[str] = ()

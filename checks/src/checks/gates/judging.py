@@ -60,7 +60,7 @@ def undecoded(
     return told(
         context,
         check=check,
-        outcome=Outcome(FrozenList((f"{check}: {error}",)), status=1),
+        outcome=Outcome(lines=FrozenList((f"{check}: {error}",)), status=1),
     )
 
 

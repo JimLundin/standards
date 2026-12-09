@@ -19,7 +19,9 @@ FIX: Final = ", or, if it can't apply, a `drift:{}` exception with its reason"
 
 def drifted(path: str, rule: str, problem: str, fix: str) -> Issue:
     return Issue(
-        path, f"{problem}; fix: {fix}{FIX.format(rule)}", f"drift:{rule}"
+        path=path,
+        message=f"{problem}; fix: {fix}{FIX.format(rule)}",
+        rule=f"drift:{rule}",
     )
 
 
@@ -75,18 +77,20 @@ def test_missing_names_each_item_the_project_lacks() -> None:
 
 def test_a_refusal_names_its_fix_and_no_rule() -> None:
     assert refusal("p.toml", problem="bad", fix="fix it") == Issue(
-        "p.toml", "bad; fix: fix it"
+        path="p.toml", message="bad; fix: fix it"
     )
 
 
 def test_recorded_reads_the_record_of_a_present_source() -> None:
     record = object()
     snapshot = Snapshot(
-        FrozenList(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict({Wanted(EXCEPTION_DOCUMENT, "text"): record}),
+        files=FrozenList(),
+        project=FrozenOrderedDict(),
+        standards=FrozenOrderedDict(),
+        resolved=FrozenOrderedDict(),
+        records=FrozenOrderedDict({
+            Wanted(schema=EXCEPTION_DOCUMENT, text="text"): record
+        }),
     )
     assert (
         recorded(snapshot, schema=EXCEPTION_DOCUMENT, source="text") is record

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from functools import reduce
 from json import dumps
 from typing import Final, TypedDict, final
@@ -14,6 +13,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -71,7 +71,7 @@ class RuffFinding(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RuffRun:
     files: str
     report: Sequence[RuffFinding] | Malformed
@@ -104,7 +104,9 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(relative(item.get("filename"), cwd=ran.cwd), rule)
+        ExceptionFinding(
+            path=relative(item.get("filename"), cwd=ran.cwd), rule=rule
+        )
         for item in found
         if (code := item.get("code"))
         for rule in selectors

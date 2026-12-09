@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from glob import escape
 from hashlib import sha256
@@ -60,6 +60,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -158,17 +159,21 @@ HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
 PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
 READS: Final = ConfigReads(
-    FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
-    FrozenList((
+    exceptions=FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
+    rules=FrozenList((
         f"{PACKAGE}/{CONFIG}/rules/**",
         f"{PACKAGE}/{CONFIG}/rules-core/**",
     )),
 )
 STANDARD_POLICY: Final = Standard(
-    replace(PYTHON, home=HOME),
-    python_drift,
-    python_wanted,
-    Readers(policy.parse, policy.findings, policy.suppressions),
+    configuration=replace(PYTHON, home=HOME),
+    drift=python_drift,
+    wanted=python_wanted,
+    readers=Readers(
+        parse=policy.parse,
+        findings=policy.findings,
+        suppressions=policy.suppressions,
+    ),
 )
 
 
@@ -182,10 +187,14 @@ def staged(want: schemas.Want) -> Records:
 
 LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
-NO_LOCK: Final = Verdict("skipped", "no uv.lock")
-NO_UV: Final = Verdict("skipped", "uv not installed", "install uv")
+NO_LOCK: Final = Verdict(status="skipped", reason="no uv.lock")
+NO_UV: Final = Verdict(
+    status="skipped", reason="uv not installed", fix="install uv"
+)
 NO_FORK: Final = Verdict(
-    "skipped", "mutmut needs os.fork", "run it on Linux, macOS or WSL"
+    status="skipped",
+    reason="mutmut needs os.fork",
+    fix="run it on Linux, macOS or WSL",
 )
 UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK: Final = "import os; os.fork"
@@ -209,7 +218,7 @@ NOTHING_MATCHES: Final = b"Filtered for specific mutants, but nothing matches"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Sides:
     files: FrozenList[str]
     sources: FrozenList[str]
@@ -223,9 +232,9 @@ def sides_of(context: Context) -> Sides:
         if language_of(entry.path) == "python" and (side := side_of(entry.path))
     )
     return Sides(
-        FrozenList(path for _, path in found),
-        FrozenList(path for side, path in found if side == "sources"),
-        FrozenList(path for side, path in found if side == "tests"),
+        files=FrozenList(path for _, path in found),
+        sources=FrozenList(path for side, path in found if side == "sources"),
+        tests=FrozenList(path for side, path in found if side == "tests"),
     )
 
 
@@ -344,12 +353,12 @@ def stale_ruff(
     )
     ensured(FAILED, condition=status <= 1)
     ran = RuffRun(
-        logged_text(context, name="ruff-files"),
-        decode_json(
+        files=logged_text(context, name="ruff-files"),
+        report=decode_json(
             logged_text(context, name="ruff-findings.json"),
             schema=list[StaleFinding],
         ),
-        context.project,
+        cwd=context.project,
     )
     return ruff_stale(
         ran, tracked=sources, exceptions=exceptions_at(context.project)
@@ -473,9 +482,9 @@ def typed(
 
 def types(context: Context, *, files: Sequence[str]) -> Unit:
     return Unit(
-        "types",
-        "project",
-        partial(typed, files=files) if locked(context) else NO_LOCK,
+        check="types",
+        scope="project",
+        run=partial(typed, files=files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
         config=PROFILE,
     )
@@ -507,7 +516,7 @@ def failed_tests(context: Context, *, check: str, report: Path) -> Verdict:
         )
     except InvalidInputError as error:
         return undecoded(context, check=check, error=error)
-    return Verdict("failed", findings=found)
+    return Verdict(status="failed", findings=found)
 
 
 def pytested(
@@ -552,27 +561,27 @@ def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
         check="test",
         argv=(*UV_RUN, "python", "-m", "coverage", "report"),
     )
-    return Verdict("passed" if status == 0 else "failed")
+    return Verdict(status="passed" if status == 0 else "failed")
 
 
 def tests(context: Context) -> FrozenList[Unit]:
     if not locked(context):
-        return FrozenList((Unit("test", "project", NO_LOCK),))
-    return FrozenList((Unit("test", "project", measured),))
+        return FrozenList((Unit(check="test", scope="project", run=NO_LOCK),))
+    return FrozenList((Unit(check="test", scope="project", run=measured),))
 
 
 def survived(
     context: Context, *, modules: Sequence[str], log: Path
 ) -> MutmutJudgement:
     ran = MutmutRun(
-        read(context.project, path=log.as_posix()) or "",
-        FrozenOrderedDict(
+        log=read(context.project, path=log.as_posix()) or "",
+        metadata=FrozenOrderedDict(
             (path, decode_json(text, schema=MutmutMetadata))
             for path, text in texts(
                 context.project, paths=map(mutant_metadata, modules)
             ).items()
         ),
-        FrozenOrderedSet(
+        reworded=FrozenOrderedSet(
             key
             for text in texts(
                 context.project, paths=map(mutant_diffs, modules)
@@ -645,7 +654,7 @@ def mutated(
     with Path(log_of(context, name="mutation")).open("ab") as log:
         _ = log.write(told_run)
     if NOTHING_MATCHES in told_run:
-        return Verdict("passed")
+        return Verdict(status="passed")
     succeeded(status, failure=FAILED)
     mutable = FrozenList(path for path in selected if path not in shell)
     diffed = executed(
@@ -663,7 +672,7 @@ def mutated(
 
 def own_modules(context: Context, *, paths: Sequence[str]) -> Iterator[Module]:
     for path, text in texts(context.project, paths=paths).items():
-        yield Module(path, source(path), text)
+        yield Module(path=path, origin=source(path), text=text)
 
 
 def dependency_modules(
@@ -672,7 +681,11 @@ def dependency_modules(
     return located(
         taken.root,
         found=FrozenList(
-            Located(folder, entry.path, read(taken.root, path=entry.path))
+            Located(
+                folder=folder,
+                path=entry.path,
+                text=read(taken.root, path=entry.path),
+            )
             for folder in dependency_folders(context, taken=taken)
             for entry in python_entries(taken, folder=folder, side="sources")
         ),
@@ -701,9 +714,11 @@ def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Unit]:
         return FrozenList()
     return FrozenList((
         Unit(
-            "mutation",
-            "modules",
-            partial(mutated, sources=sources) if locked(context) else NO_LOCK,
+            check="mutation",
+            scope="modules",
+            run=partial(mutated, sources=sources)
+            if locked(context)
+            else NO_LOCK,
             packages=FrozenList(sources),
             reached=reach_inputs,
             parallel=True,
@@ -714,27 +729,29 @@ def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Unit]:
 STANDARD_MODULES: Final = FrozenList(sorted(stdlib_module_names))
 
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
-    "immutability": Rule(partial(sourced, judge=immutability.run)),
-    "purity": Rule(pure, inputs=purity_inputs),
-    "structure": Rule(partial(sourced, judge=structure_rule.run)),
+    "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
+    "purity": Rule(judge=pure, inputs=purity_inputs),
+    "structure": Rule(judge=partial(sourced, judge=structure_rule.run)),
 })
 
 
 def rule_unit(check: str, *, row: Rule[SourceJudge], found: Sides) -> Unit:
     return Unit(
-        check,
-        row.scope,
-        partial(checked, check=check, judge=row.judge, files=found.files),
+        check=check,
+        scope=row.scope,
+        run=partial(checked, check=check, judge=row.judge, files=found.files),
         inputs=row.inputs,
     )
 
 
 def rule_scans(files: Sequence[str], *, context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        Scan(Path(HOME, RULES_CONFIG).as_posix(), FrozenList(files)),
         Scan(
-            Path(HOME, RULES_CORE_CONFIG).as_posix(),
-            purity.core_paths(pyproject_at(context.project), paths=files),
+            config=Path(HOME, RULES_CONFIG).as_posix(), files=FrozenList(files)
+        ),
+        Scan(
+            config=Path(HOME, RULES_CORE_CONFIG).as_posix(),
+            files=purity.core_paths(pyproject_at(context.project), paths=files),
         ),
     ))
 
@@ -847,9 +864,9 @@ def vultured(side: Side, *, paths: Sequence[str], context: Context) -> Outcome:
     excepted = exceptions_at(cwd)
     paired = pairs_tests(side, entries=excepted.entries, paths=paths)
     reach = unused.Reach(
-        callers(context, side=side),
-        callers(context, side="tests") if paired else None,
-        loaded(pyproject_at(cwd), paths=paths),
+        callers=callers(context, side=side),
+        tests=callers(context, side="tests") if paired else None,
+        loaded=loaded(pyproject_at(cwd), paths=paths),
     )
     found = texts(cwd, paths=(*paths, *reach.callers, *(reach.tests or ())))
     return unused.swept(
@@ -874,9 +891,9 @@ def swept(
 
 def unused_unit(check: str, *, side: Side, files: Sequence[str]) -> Unit:
     return Unit(
-        check,
-        "project",
-        partial(swept, check=check, side=side, files=files),
+        check=check,
+        scope="project",
+        run=partial(swept, check=check, side=side, files=files),
         tools=FrozenList(("VULTURE",)),
         side=side,
         inputs=unused_inputs(side),
@@ -907,9 +924,9 @@ def imports(context: Context) -> FrozenList[Unit]:
     argv = import_linter(context.pins, locked=locked(context))
     return FrozenList((
         Unit(
-            "imports",
-            "project",
-            Command(argv),
+            check="imports",
+            scope="project",
+            run=Command(argv=argv),
             tools=FrozenList(("IMPORT_LINTER",)),
         ),
     ))
@@ -936,16 +953,16 @@ def units(context: Context) -> FrozenList[Unit]:
             reads=READS,
         ),
         Unit(
-            "format",
-            "project",
-            formatted,
+            check="format",
+            scope="project",
+            run=formatted,
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
         ),
         Unit(
-            "lint",
-            "project",
-            partial(linted, sources=found.files),
+            check="lint",
+            scope="project",
+            run=partial(linted, sources=found.files),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
         ),
@@ -964,10 +981,10 @@ def units(context: Context) -> FrozenList[Unit]:
 
 
 LANGUAGE: Final = Package(
-    "python",
-    tools,
-    units,
-    toolchain,
+    language="python",
+    tools=tools,
+    units=units,
+    toolchain=toolchain,
     generated=workspace_lock,
     config=FrozenList((f"{PACKAGE}/{CONFIG}/**",)),
 )

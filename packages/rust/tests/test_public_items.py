@@ -49,7 +49,7 @@ def test_an_item_outside_the_crate_s_files_is_not_listed(span: object) -> None:
 
 def test_an_item_names_its_file_and_lines() -> None:
     assert listed({"1": entry("function", {})}) == (
-        PublicItem("", "src/lib.rs", 3, 5),
+        PublicItem(name="", path="src/lib.rs", begin=3, end=5),
     )
 
 
@@ -89,6 +89,8 @@ def test_members_are_listed_under_their_owner() -> None:
 
 def test_read_public_names_an_unread_format() -> None:
     records: Records = FrozenOrderedDict({
-        Wanted(RUSTDOC_ENVELOPE, "doc.json"): RustdocEnvelope(1)
+        Wanted(schema=RUSTDOC_ENVELOPE, text="doc.json"): RustdocEnvelope(
+            format_version=1
+        )
     })
-    assert read_public("doc.json", records=records) == UnreadDocument(1)
+    assert read_public("doc.json", records=records) == UnreadDocument(version=1)

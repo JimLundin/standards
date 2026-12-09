@@ -111,12 +111,14 @@ def snapshot(prefix: str) -> Snapshot:
         "pyproject.toml",
     )
     return Snapshot(
-        "/repo",
-        prefix,
-        "tree",
-        FrozenList(),
-        FrozenList(Entry(path, "100644", "blob") for path in listed),
-        FrozenList(),
+        root="/repo",
+        prefix=prefix,
+        tree="tree",
+        index=FrozenList(),
+        worktree=FrozenList(
+            Entry(path=path, mode="100644", blob="blob") for path in listed
+        ),
+        ignored=FrozenList(),
     )
 
 

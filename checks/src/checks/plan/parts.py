@@ -1,10 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from itertools import chain
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import Outcome, summarized
@@ -26,7 +27,7 @@ PART_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in PART_KEYS)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Part:
     language: str
     path: str
@@ -34,7 +35,7 @@ class Part:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Parts:
     entries: FrozenList[Part]
     problems: FrozenList[str]
@@ -108,9 +109,9 @@ def part_problems(
 
 def parse_part(fields: PartFields) -> Part:
     return Part(
-        str(fields.get("language")),
-        str(fields.get("path")),
-        texts(fields.get("checks")) or FrozenList(),
+        language=str(fields.get("language")),
+        path=str(fields.get("path")),
+        checks=texts(fields.get("checks")) or FrozenList(),
     )
 
 
@@ -137,7 +138,7 @@ def load(
 ) -> Parts:
     if isinstance(document, Malformed):
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
-        return Parts(FrozenList(), FrozenList((problem,)))
+        return Parts(entries=FrozenList(), problems=FrozenList((problem,)))
     data = document if document is not None else PartDocument()
     entries = FrozenList(
         entry or PartFields() for entry in data.get("part", ())
@@ -153,10 +154,10 @@ def load(
         for index, fields in enumerate(entries)
     )
     return Parts(
-        FrozenList(
+        entries=FrozenList(
             parse_part(fields) for fields, found in checked if not found
         ),
-        FrozenList(chain.from_iterable(found for _, found in checked)),
+        problems=FrozenList(chain.from_iterable(found for _, found in checked)),
     )
 
 
@@ -170,7 +171,7 @@ def coverage(
     return part_coverage.checked(
         paths,
         parts=FrozenList(
-            Gated(part.language, part.path)
+            Gated(language=part.language, path=part.path)
             for part in loaded.entries
             if not part.checks
         ),

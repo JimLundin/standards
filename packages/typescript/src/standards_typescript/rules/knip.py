@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from fnmatch import fnmatchcase
 from json import dumps
 from pathlib import PurePosixPath
@@ -37,6 +37,7 @@ from checks.base.sides import tests_of
 from checks.base.stale import reported
 from checks.base.values import Outcome, matches, required
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from standards_typescript.rules.config_data import json_table
 
@@ -60,7 +61,7 @@ IGNORED: Final = FrozenList(("ignoreBinaries", "ignoreDependencies"))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Refusal:
     where: str
     pattern: str
@@ -87,14 +88,14 @@ KnipFields: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Config:
     path: str
     table: Mapping[str, JsonValue]
     fields: KnipFields
 
 
-KNIP_FIELDS: Final[Schema[KnipFields]] = Schema("KnipFields", "data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
 
 
 def written_as(path: str) -> Schema[dict[str, JsonValue]]:
@@ -108,11 +109,11 @@ def config_wanted(
     if path is None:
         return FrozenList()
     source = required(texts, key=path)
-    table = Wanted(written_as(path), source)
+    table = Wanted(schema=written_as(path), text=source)
     raw = records.get(table)
     if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
-    return FrozenList((table, Wanted(KNIP_FIELDS, dumps(raw))))
+    return FrozenList((table, Wanted(schema=KNIP_FIELDS, text=dumps(raw))))
 
 
 def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
@@ -125,9 +126,9 @@ def config_of(texts: Mapping[str, str], *, records: Records) -> Config:
     path = next((path for path in CONFIGS if path in texts), None)
     if path is None:
         return Config(
-            next(iter(CONFIGS)),
-            FrozenOrderedDict[str, JsonValue](),
-            KnipFields(),
+            path=next(iter(CONFIGS)),
+            table=FrozenOrderedDict[str, JsonValue](),
+            fields=KnipFields(),
         )
     raw = accepted(
         records,
@@ -136,9 +137,11 @@ def config_of(texts: Mapping[str, str], *, records: Records) -> Config:
         origin=path,
     )
     return Config(
-        path,
-        raw,
-        accepted(records, schema=KNIP_FIELDS, source=dumps(raw), origin=path),
+        path=path,
+        table=raw,
+        fields=accepted(
+            records, schema=KNIP_FIELDS, source=dumps(raw), origin=path
+        ),
     )
 
 
@@ -203,13 +206,19 @@ def scope_refusals(
             )
         elif key not in declared or key == ENTRY:
             yield from (
-                Refusal(f"{where}{key}", pattern, *found)
+                Refusal(
+                    where=f"{where}{key}",
+                    pattern=pattern,
+                    problem=described,
+                    fix=fix,
+                )
                 for pattern in shown(value)
                 if (
                     found := problem(
                         key, pattern=pattern, named=named, files=files
                     )
                 )
+                for described, fix in (found,)
             )
 
 
@@ -410,7 +419,7 @@ def with_fallback_stryker(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class KnipSetup:
     mode: str
     fallback: str | None = None
@@ -441,7 +450,7 @@ def run(
         else configured
     )
     return Outcome(
-        FrozenList((written,)),
+        lines=FrozenList((written,)),
         writes=FrozenOrderedDict({written: dumps(config)}),
     )
 
@@ -453,7 +462,7 @@ class KnipHint(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class IgnoredHint:
     name: str
     workspace: str
@@ -465,9 +474,9 @@ def ignored_hints(
 ) -> FrozenList[IgnoredHint]:
     return FrozenList(
         IgnoredHint(
-            hint.get("identifier"),
-            hint.get("workspace") or ROOT,
-            hint.get("type"),
+            name=hint.get("identifier"),
+            workspace=hint.get("workspace") or ROOT,
+            kind=hint.get("type"),
         )
         for hint in valid(hints)
         if hint.get("type") in IGNORED
@@ -481,13 +490,16 @@ def stale(
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(
-            f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
-            f"unused name `{name}` matches no finding; fix: remove it from `names`",
+            path=f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
+            message=f"unused name `{name}` matches no finding; fix: remove it from `names`",
             entry=paths.get(workspace, workspace),
         )
         for name, workspace in dict.fromkeys(
             (hint.name, hint.workspace) for hint in found
         )
-        if all(IgnoredHint(name, workspace, key) in found for key in IGNORED)
+        if all(
+            IgnoredHint(name=name, workspace=workspace, kind=key) in found
+            for key in IGNORED
+        )
     )
     return reported((), stale=issues) if issues else Outcome()

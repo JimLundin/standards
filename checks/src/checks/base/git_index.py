@@ -1,13 +1,14 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from fnmatch import fnmatchcase
 from typing import final
 lazy from collections.abc import Sequence
 
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class File:
     path: str
     blob: str
@@ -24,7 +25,7 @@ def parse_record(record: str) -> File:
         message = "Git index record has no path"
         raise ValueError(message)
     mode, blob, _ = stat.split()
-    return File(path, f"{mode} {blob}")
+    return File(path=path, blob=f"{mode} {blob}")
 
 
 def listing(text: str) -> FrozenList[File]:
@@ -34,7 +35,7 @@ def listing(text: str) -> FrozenList[File]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Entry:
     path: str
     mode: str
@@ -43,7 +44,7 @@ class Entry:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Snapshot:
     root: str
     prefix: str

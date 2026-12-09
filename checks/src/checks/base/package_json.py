@@ -27,7 +27,9 @@ class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
 
 type Manifests = Mapping[str, PackageManifest | Malformed]
 
-PACKAGE_MANIFEST: Final[Schema[PackageManifest]] = Schema("PackageManifest")
+PACKAGE_MANIFEST: Final[Schema[PackageManifest]] = Schema(
+    name="PackageManifest"
+)
 
 
 def load_package_json(

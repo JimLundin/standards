@@ -38,9 +38,13 @@ def nextest(_: Context, *, selected: Sequence[str]) -> Verdict:
         selected=selected,
         metadata=read_metadata(METADATA),
     )
-    finding = Finding("test", "client::wire tests::encodes failed")
+    finding = Finding(rule="test", message="client::wire tests::encodes failed")
     return Verdict(
-        "failed", "2 tests failed", "fix them", FrozenList((finding,)), credited
+        status="failed",
+        reason="2 tests failed",
+        fix="fix them",
+        findings=FrozenList((finding,)),
+        passed=credited,
     )
 
 
@@ -53,7 +57,9 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     work: Path,
 ) -> None:
     gate = FakeGate(
-        FrozenList((batch("test", step=nextest),)), "rust", FrozenList(SELECTED)
+        declared=FrozenList((batch("test", step=nextest),)),
+        language="rust",
+        folders=FrozenList(SELECTED),
     )
     found = gated(work, gate=gate)
     assert found.statuses() == (
@@ -67,12 +73,12 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     assert (proto.reason, proto.fix) == (None, None)
     assert (client.reason, client.fix) == ("2 tests failed", "fix them")
     assert FrozenList(client.findings) == (
-        Finding("test", "client::wire tests::encodes failed"),
+        Finding(rule="test", message="client::wire tests::encodes failed"),
     )
     assert recorded(work) == {
         proto.key: "rust test proto",
         app.key: "rust test app",
     }
     assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate=gate, selection=Selection("verify"))
+    again = gated(work, gate=gate, selection=Selection(mode="verify"))
     assert again.missing() == ("test in client", "test in home")

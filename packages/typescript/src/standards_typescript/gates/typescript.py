@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
@@ -70,6 +70,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.git_index import File
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected
@@ -148,10 +149,12 @@ KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(TSCONFIG, kind=TsConfig),
 ))
 STANDARD_POLICY: Final = Standard(
-    TYPESCRIPT,
-    typescript_drift,
-    typescript_wanted,
-    Readers(parse, policy.findings, policy.suppressions),
+    configuration=TYPESCRIPT,
+    drift=typescript_drift,
+    wanted=typescript_wanted,
+    readers=Readers(
+        parse=parse, findings=policy.findings, suppressions=policy.suppressions
+    ),
 )
 
 
@@ -186,9 +189,13 @@ OXLINT: Final = "oxlint.config.ts"
 OXFMT_CONFIG: Final = ".oxfmtrc.json"
 RULES_FOLDER: Final = f"{CONFIG}/rules"
 SGCONFIG: Final = "sgconfig.yml"
-NO_NODE: Final = Verdict("skipped", "node not installed", "install Node")
+NO_NODE: Final = Verdict(
+    status="skipped", reason="node not installed", fix="install Node"
+)
 NO_NPM: Final = Verdict(
-    "skipped", "npm not installed", "install Node, which brings npm"
+    status="skipped",
+    reason="npm not installed",
+    fix="install Node, which brings npm",
 )
 SCRIPTS: Final = FrozenList((
     "*.ts",
@@ -233,19 +240,25 @@ KNIP_HINTS: Final = "knip-hints.config.mjs"
 HINTS_SUFFIX: Final = ".hints.json"
 STRYKER_TOOLS: Final = FrozenList(("STRYKER", "VITEST", "EFFECT"))
 NO_STRYKER: Final = Verdict(
-    "skipped",
-    "@stryker-mutator/core not installed",
-    "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
+    status="skipped",
+    reason="@stryker-mutator/core not installed",
+    fix="install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
 )
-NO_MANIFEST: Final = Verdict("skipped", "no package.json, so nothing to mutate")
-NO_SCRIPTS: Final = Verdict("skipped", "no script the Stryker config mutates")
+NO_MANIFEST: Final = Verdict(
+    status="skipped", reason="no package.json, so nothing to mutate"
+)
+NO_SCRIPTS: Final = Verdict(
+    status="skipped", reason="no script the Stryker config mutates"
+)
 VITEST: Final = "node_modules/vitest"
 VITEST_CONFIGS: Final = FrozenList(("vitest.config.*", "vite.config.*"))
 VITEST_FILES: Final = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
 VITEST_CONFIG: Final = f"{knip.CACHE}/vitest.config.ts"
 VITEST_TOOLS: Final = FrozenList(("VITEST", "EFFECT"))
 NO_VITEST: Final = Verdict(
-    "skipped", "vitest not installed", "install it with npm install -D vitest"
+    status="skipped",
+    reason="vitest not installed",
+    fix="install it with npm install -D vitest",
 )
 
 
@@ -254,7 +267,9 @@ def manifest(package: str) -> str:
 
 
 def installed(pin: str, *, script: str, install: str) -> Tool:
-    return Tool(pin, FrozenList(("node", "-p", script)), install)
+    return Tool(
+        pin=pin, version=FrozenList(("node", "-p", script)), install=install
+    )
 
 
 PROJECT_TOOLS: Final = FrozenOrderedDict({
@@ -315,9 +330,9 @@ def project_tools(project: str) -> FrozenList[Tool]:
 def tools(_standards: str, project: str) -> FrozenList[Tool]:
     return FrozenList((
         Tool(
-            "NODE",
-            FrozenList(("node", "--version")),
-            "nvm install {}, or another way to put Node {} on PATH",
+            pin="NODE",
+            version=FrozenList(("node", "--version")),
+            install="nvm install {}, or another way to put Node {} on PATH",
         ),
         *project_tools(project),
         SCC,
@@ -388,7 +403,9 @@ def installed_tools(context: Context, *, log: str) -> Path | Verdict:
                 log=log,
                 cwd=str(fresh),
             ),
-            failure=Verdict("failed", f"npm ci of {TOOLS} failed"),
+            failure=Verdict(
+                status="failed", reason=f"npm ci of {TOOLS} failed"
+            ),
         )
         renamed(fresh, folder=folder)
     finally:
@@ -496,7 +513,7 @@ def prepared_tools(context: Context, *, check: str) -> Path | Verdict:
     try:
         return installed_tools(context, log=log_of(context, name=check))
     except OSError as error:
-        return Verdict("failed", str(error))
+        return Verdict(status="failed", reason=str(error))
 
 
 def logged_lines(context: Context, *, name: str) -> FrozenList[str]:
@@ -530,7 +547,7 @@ def formatted(
         format_paths(context), owners=owners, selected=selected
     )
     if not paths:
-        return Verdict("passed")
+        return Verdict(status="passed")
     tools = settled(prepared_tools(context, check="format"))
     config = typescript_format.config_flags(
         format_configs(context),
@@ -562,9 +579,9 @@ def formatted(
 def format_unit(context: Context) -> Unit:
     scoped = formatting(context)
     return Unit(
-        "format",
-        "packages" if scoped.scopes else "project",
-        partial(formatted, owners=scoped.owners),
+        check="format",
+        scope="packages" if scoped.scopes else "project",
+        run=partial(formatted, owners=scoped.owners),
         tools=FrozenList(("OXFMT",)),
         inputs=format_inputs,
     )
@@ -619,9 +636,9 @@ def types(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     return FrozenList((
         Unit(
-            "types",
-            "project",
-            typed,
+            check="types",
+            scope="project",
+            run=typed,
             tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
         ),
     ))
@@ -638,7 +655,7 @@ def oxlint_folder(context: Context, *, tools: Path) -> Path:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Oxlint:
     context: Context
     tools: Path
@@ -706,7 +723,7 @@ def rejected(context: Context, *, inspection: Path) -> Verdict:
             exceptions=exceptions_at(context.project),
         ),
     )
-    return Verdict("failed", findings=validated.findings)
+    return Verdict(status="failed", findings=validated.findings)
 
 
 def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
@@ -715,7 +732,9 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
     inspection = logs / "oxlint.inspection.json"
     standard = (oxlint.run / OXLINT).as_posix()
     setup = OxlintSetup(
-        Path(context.project, OXLINT).as_posix(), context.project, standard
+        config=Path(context.project, OXLINT).as_posix(),
+        cwd=context.project,
+        standard=standard,
     )
     written = oxlint_inspected(setup, inspection=inspection.as_posix())
     written_out(written.writes)
@@ -759,9 +778,9 @@ def oxlinted(
     try:
         run = oxlint_folder(context, tools=tools)
     except OSError as error:
-        return Verdict("failed", str(error))
+        return Verdict(status="failed", reason=str(error))
     try:
-        return judge(Oxlint(context, tools, run, check))
+        return judge(Oxlint(context=context, tools=tools, run=run, check=check))
     finally:
         removed(str(run))
 
@@ -802,11 +821,12 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
     scripts = script_paths(context)
     return FrozenList((
         Scan(
-            Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(), scripts
+            config=Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(),
+            files=scripts,
         ),
         Scan(
-            tsx_config(context),
-            FrozenList(path for path in scripts if path.endswith(".tsx")),
+            config=tsx_config(context),
+            files=FrozenList(path for path in scripts if path.endswith(".tsx")),
         ),
     ))
 
@@ -866,14 +886,17 @@ def type_aware(oxlint: Oxlint, *, tsgolint: str) -> FrozenOrderedDict[str, str]:
     launcher = present(
         context.tools.locate(TSGOLINT, environment=scripts),
         missing=Verdict(
-            "skipped",
-            f"{TSGOLINT} not installed",
-            f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
+            status="skipped",
+            reason=f"{TSGOLINT} not installed",
+            fix=f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
         ),
     )
     included, resolved = compiler_scope(oxlint)
     launch = Launch(
-        tsgolint, compiler_config(context).as_posix(), included, resolved
+        binary=tsgolint,
+        merged=compiler_config(context).as_posix(),
+        included=included,
+        resolved=resolved,
     )
     return FrozenOrderedDict({
         TSGOLINT_PATH: launcher_of(context, launch=launch, program=launcher)
@@ -889,7 +912,8 @@ def tsgolint_binary(oxlint: Oxlint) -> str:
     succeeded(
         started(done.status, missing=NO_NODE),
         failure=Verdict(
-            "failed", f"tsgolint is not installed in {oxlint.tools}"
+            status="failed",
+            reason=f"tsgolint is not installed in {oxlint.tools}",
         ),
     )
     return output.read_text(encoding="utf-8").strip()
@@ -900,8 +924,8 @@ def configured_oxlint(
 ) -> Outcome:
     found = texts(context.project, paths=oxlint_paths(setup))
     read = OxlintRead(
-        found,
-        manifests_at(
+        texts=found,
+        manifests=manifests_at(
             context.project, paths=typescript_layers.manifests(setup.files)
         ),
     )
@@ -987,7 +1011,7 @@ def untyped_rules(oxlint: Oxlint, *, config: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class AuditPaths:
     main: tuple[str, str]
     imports: tuple[str, str] | None
@@ -997,8 +1021,8 @@ class AuditPaths:
 def audit_of(root: str, *, paths: tuple[str, str]) -> Audit:
     report, scope = paths
     return Audit(
-        decode_json(read_or_empty(root, path=report), schema=LintReport),
-        read_or_empty(root, path=scope),
+        report=decode_json(read_or_empty(root, path=report), schema=LintReport),
+        scope=read_or_empty(root, path=scope),
     )
 
 
@@ -1007,9 +1031,9 @@ def stale_lint(
 ) -> Outcome:
     root = context.project
     audit = LintAudit(
-        audit_of(root, paths=paths.main),
-        audit_of(root, paths=paths.imports) if paths.imports else None,
-        optional(
+        main=audit_of(root, paths=paths.main),
+        imports=audit_of(root, paths=paths.imports) if paths.imports else None,
+        untyped_rules=optional(
             decode_json,
             text=read(root, path=paths.rules) if paths.rules else None,
             schema=list[LintRule],
@@ -1027,7 +1051,7 @@ def audit_globs(
         context,
         check=check,
         judge=lambda: Outcome(
-            typescript_stale.globs(
+            lines=typescript_stale.globs(
                 family, exceptions=exceptions_at(context.project)
             )
         ),
@@ -1066,7 +1090,7 @@ def audit_paths(
         None,
     )
     rules = untyped_rules(oxlint, config=main) if setup.untyped else None
-    return AuditPaths(reported, imported, rules)
+    return AuditPaths(main=reported, imports=imported, rules=rules)
 
 
 @stopping
@@ -1097,10 +1121,10 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
     typed = Path(context.project, COMPILER).is_file()
     folder = Path(context.project) if project_oxlint(context) else oxlint.run
     setup = OxlintSetup(
-        (folder / OXLINT).as_posix(),
-        context.project,
-        (oxlint.run / OXLINT).as_posix(),
-        FrozenList(scripts),
+        config=(folder / OXLINT).as_posix(),
+        cwd=context.project,
+        standard=(oxlint.run / OXLINT).as_posix(),
+        files=FrozenList(scripts),
         untyped=not typed,
     )
     configs = lint_configs(context, setup=setup)
@@ -1133,8 +1157,8 @@ def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
 
 def joined_outcomes(outcomes: Sequence[Outcome]) -> Outcome:
     return Outcome(
-        FrozenList(line for part in outcomes for line in part.lines),
-        max((0, *(part.status for part in outcomes))),
+        lines=FrozenList(line for part in outcomes for line in part.lines),
+        status=max((0, *(part.status for part in outcomes))),
         findings=FrozenList(
             finding for part in outcomes for finding in part.findings
         ),
@@ -1161,7 +1185,7 @@ def combined(
 def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
-        return Verdict("passed")
+        return Verdict(status="passed")
     return oxlinted(
         context, check="lint", judge=partial(lint_run, scripts=scripts)
     )
@@ -1197,7 +1221,7 @@ def knip_outcome(report: str, *, status: int) -> Outcome:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Knip:
     context: Context
     tools: Path
@@ -1207,8 +1231,12 @@ class Knip:
         try:
             fallback = stryker_fallback(self.context)
         except OSError as error:
-            raise StoppedError(Verdict("failed", str(error))) from error
-        setup = knip.KnipSetup(mode, next(iter(fallback), None), audit=audit)
+            raise StoppedError(
+                Verdict(status="failed", reason=str(error))
+            ) from error
+        setup = knip.KnipSetup(
+            mode=mode, fallback=next(iter(fallback), None), audit=audit
+        )
         root = self.context.project
         found = settled(
             applied(
@@ -1314,7 +1342,7 @@ class Knip:
 @stopping
 def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
     tools = settled(prepared_tools(context, check="unused"))
-    found = Knip(context, tools, "unused").reported(
+    found = Knip(context=context, tools=tools, check="unused").reported(
         "knip", mode="production", flags=("--production",)
     )
     return combined(context, check="unused", parts=(found,))
@@ -1323,7 +1351,7 @@ def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
 @stopping
 def unused_tests(context: Context, **_: Unpack[Selected]) -> Verdict:
     tools = settled(prepared_tools(context, check="unused-tests"))
-    run = Knip(context, tools, "unused-tests")
+    run = Knip(context=context, tools=tools, check="unused-tests")
     found = settled(run.reported("knip-tests", mode="tests", flags=()))
     hints = Path(context.logs, f"knip-tests{HINTS_SUFFIX}").as_posix()
     root = context.project
@@ -1352,8 +1380,13 @@ def unused_units(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     knip_tools = FrozenList(("KNIP",))
     return FrozenList((
-        Unit("unused", "project", unused, tools=knip_tools),
-        Unit("unused-tests", "project", unused_tests, tools=knip_tools),
+        Unit(check="unused", scope="project", run=unused, tools=knip_tools),
+        Unit(
+            check="unused-tests",
+            scope="project",
+            run=unused_tests,
+            tools=knip_tools,
+        ),
     ))
 
 
@@ -1380,7 +1413,7 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     try:
         config = standard_vitest(context)
     except OSError as error:
-        return Verdict("failed", str(error))
+        return Verdict(status="failed", reason=str(error))
     report = Path(context.logs, f"{check}.json")
     report.unlink(missing_ok=True)
     status = started(
@@ -1413,9 +1446,9 @@ def test_units(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     return FrozenList((
         Unit(
-            "test",
-            "project",
-            partial(vitested, check="test"),
+            check="test",
+            scope="project",
+            run=partial(vitested, check="test"),
             tools=VITEST_TOOLS,
             parallel=True,
         ),
@@ -1432,7 +1465,7 @@ def layer_maps_at(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Stryker:
     context: Context
     config: str
@@ -1447,11 +1480,11 @@ class Stryker:
             check="mutation",
             judge=lambda: stryker_config(
                 StrykerSetup(
-                    self.config,
-                    self.vitest,
-                    root,
-                    layer_maps_at(root, paths=(self.layers,)),
-                    self.skipped,
+                    config=self.config,
+                    vitest=self.vitest,
+                    cwd=root,
+                    layer_maps=layer_maps_at(root, paths=(self.layers,)),
+                    skipped=self.skipped,
                 ),
                 report=report,
                 exceptions=exceptions_at(root),
@@ -1513,19 +1546,19 @@ class Stryker:
             check="mutation",
             judge=lambda: typescript_mutation.mutation(
                 typescript_mutation.MutationRun(
-                    decode_json(
+                    report=decode_json(
                         read_or_empty(root, path=report.as_posix()),
                         schema=typescript_mutation.MutationReport,
                     ),
-                    decode_json(
+                    scope=decode_json(
                         read_or_empty(root, path=scope.as_posix()),
                         schema=list[str],
                     ),
-                    root,
-                    FrozenList(
+                    cwd=root,
+                    layer_maps=FrozenList(
                         layer_maps_at(root, paths=(self.layers,)).values()
                     ),
-                    self.skipped,
+                    files=self.skipped,
                 ),
                 exceptions=exceptions_at(root),
             ),
@@ -1556,14 +1589,14 @@ def mutation_run(
 ) -> Verdict:
     try:
         stryker = Stryker(
-            context,
-            project_stryker(context),
-            standard_vitest(context),
-            layers.as_posix(),
-            typescript_mutation.skipped(sources, selected=selected),
+            context=context,
+            config=project_stryker(context),
+            vitest=standard_vitest(context),
+            layers=layers.as_posix(),
+            skipped=typescript_mutation.skipped(sources, selected=selected),
         )
     except OSError as error:
-        return Verdict("failed", str(error))
+        return Verdict(status="failed", reason=str(error))
     report = Path(context.logs, "stryker.json")
     status = completed(
         stryker.ran(
@@ -1654,15 +1687,19 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
     try:
         sources = mutable(context)
     except InvalidInputError as error:
-        failed = Verdict("failed", str(error))
-        return FrozenList((Unit("mutation", "modules", failed),))
+        failed = Verdict(status="failed", reason=str(error))
+        return FrozenList((
+            Unit(check="mutation", scope="modules", run=failed),
+        ))
     if not sources:
-        return FrozenList((Unit("mutation", "modules", NO_SCRIPTS),))
+        return FrozenList((
+            Unit(check="mutation", scope="modules", run=NO_SCRIPTS),
+        ))
     return FrozenList((
         Unit(
-            "mutation",
-            "modules",
-            partial(mutated, sources=sources)
+            check="mutation",
+            scope="modules",
+            run=partial(mutated, sources=sources)
             if Path(context.project, MANIFEST).is_file()
             else NO_MANIFEST,
             tools=STRYKER_TOOLS,
@@ -1742,7 +1779,7 @@ def units(context: Context) -> FrozenList[Unit]:
             reads=READS,
         ),
         format_unit(context),
-        Unit("lint", "project", linted, tools=LINT_TOOLS),
+        Unit(check="lint", scope="project", run=linted, tools=LINT_TOOLS),
         *types(context),
         *unused_units(context),
         *test_units(context),
@@ -1753,16 +1790,16 @@ def units(context: Context) -> FrozenList[Unit]:
 
 
 READS: Final = ConfigReads(
-    FrozenList((f"{CONFIG}/rules/rules/**",)),
-    FrozenList((f"{CONFIG}/rules/**",)),
+    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
+    rules=FrozenList((f"{CONFIG}/rules/**",)),
 )
 LANGUAGE: Final = Package(
-    "typescript",
-    tools,
-    units,
-    toolchain,
-    workspace_packages,
-    generated_inputs,
-    unlocked,
+    language="typescript",
+    tools=tools,
+    units=units,
+    toolchain=toolchain,
+    packages=workspace_packages,
+    generated=generated_inputs,
+    unready=unlocked,
     config=READS.rules,
 )

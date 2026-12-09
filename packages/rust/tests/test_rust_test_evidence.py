@@ -46,10 +46,10 @@ def test_nextest_reports_the_first_outcome_of_each_case() -> None:
         f'<other name="x">{case("no", "failure")}</other></testsuites>',
     )
     assert nextest_run(report) == NextestRun(
-        FrozenList((
-            Finding("nextest:failure", "app fails: boom"),
-            Finding("nextest:error", "app errs: abort"),
-            Finding("nextest:failure", "app bare: "),
+        findings=FrozenList((
+            Finding(rule="nextest:failure", message="app fails: boom"),
+            Finding(rule="nextest:error", message="app errs: abort"),
+            Finding(rule="nextest:failure", message="app bare: "),
         ))
     )
 
@@ -57,12 +57,15 @@ def test_nextest_reports_the_first_outcome_of_each_case() -> None:
 @pytest.mark.parametrize("retried", ["flakyFailure", "flakyError"])
 def test_a_flaky_first_outcome_marks_the_run_flaky(retried: str) -> None:
     assert nextest_run(junit(case("retried", retried))) == NextestRun(
-        FrozenList((Finding("nextest:flaky", "app retried: "),)), flaky=True
+        findings=FrozenList((
+            Finding(rule="nextest:flaky", message="app retried: "),
+        )),
+        flaky=True,
     )
 
 
 def test_a_run_without_a_report_found_nothing() -> None:
-    assert NextestRun() == NextestRun(FrozenList(), flaky=False)
+    assert NextestRun() == NextestRun(findings=FrozenList(), flaky=False)
     assert nextest_run(junit(case("passes"))) == NextestRun()
 
 
@@ -194,7 +197,9 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
     }
     outcome = mutated(texts)
     assert outcome.findings == (
-        Finding("cargo-mutants:missed", "missed", "src/core.rs"),
+        Finding(
+            rule="cargo-mutants:missed", message="missed", path="src/core.rs"
+        ),
     )
     assert outcome.status == 1
     first, *_ = outcome.lines

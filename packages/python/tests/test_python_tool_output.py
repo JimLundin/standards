@@ -21,16 +21,24 @@ from standards_python.rules.tool_output import (
 from tests.texts import ruff_findings, type_findings
 
 ROOT: Final = "/work"
-FOUND: Final = Finding("E501", "line too long", "a.py", 3)
+FOUND: Final = Finding(
+    rule="E501", message="line too long", path="a.py", line=3
+)
 STALE: Final = Outcome(
-    FrozenList(("exceptions.toml: stale",)),
-    1,
-    findings=FrozenList((Finding("exceptions", "stale", "exceptions.toml"),)),
+    lines=FrozenList(("exceptions.toml: stale",)),
+    status=1,
+    findings=FrozenList((
+        Finding(rule="exceptions", message="stale", path="exceptions.toml"),
+    )),
 )
 
 
 def element(tag: str, *children: XmlElement, **attributes: str) -> XmlElement:
-    return XmlElement(tag, FrozenOrderedDict(attributes), FrozenList(children))
+    return XmlElement(
+        tag=tag,
+        attributes=FrozenOrderedDict(attributes),
+        children=FrozenList(children),
+    )
 
 
 def test_a_ruff_finding_names_its_code_path_and_row() -> None:
@@ -56,7 +64,9 @@ def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
             "location": None,
         },
     )
-    assert found == Finding("invalid-syntax", "bad", "src/b.py", None)
+    assert found == Finding(
+        rule="invalid-syntax", message="bad", path="src/b.py", line=None
+    )
 
 
 def test_ruff_findings_decode_the_json_report() -> None:
@@ -80,8 +90,8 @@ def test_a_finding_line_names_its_place_rule_and_message() -> None:
 
 def test_reported_findings_keep_the_status_and_list_each_finding() -> None:
     assert reported((FOUND,), status=1) == Outcome(
-        FrozenList(("a.py:3: E501 line too long",)),
-        1,
+        lines=FrozenList(("a.py:3: E501 line too long",)),
+        status=1,
         findings=FrozenList((FOUND,)),
     )
     assert reported((), status=-9) == Outcome(status=-9)
@@ -130,8 +140,13 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
         ]
     })
     assert type_findings(report, ROOT) == (
-        Finding("reportArgumentType", "wrong type", "src/a.py", 3),
-        Finding("types", "wrong type", "src/a.py", None),
+        Finding(
+            rule="reportArgumentType",
+            message="wrong type",
+            path="src/a.py",
+            line=3,
+        ),
+        Finding(rule="types", message="wrong type", path="src/a.py", line=None),
     )
 
 
@@ -174,10 +189,10 @@ def test_testcases_are_found_at_any_depth_in_document_order() -> None:
 
 def test_a_failed_case_names_its_test_file_and_line() -> None:
     assert failed_case(ROOT, case=FAILING, outcome=FAILED) == Finding(
-        "pytest:failure",
-        "tests.test_a::test_fails: assert 1 == 2",
-        "tests/test_a.py",
-        5,
+        rule="pytest:failure",
+        message="tests.test_a::test_fails: assert 1 == 2",
+        path="tests/test_a.py",
+        line=5,
     )
 
 
@@ -191,7 +206,7 @@ def test_a_failed_case_without_a_numeric_line_or_file_has_neither(
         else element("testcase", name="test_x")
     )
     assert failed_case(ROOT, case=case, outcome=element("error")) == Finding(
-        "pytest:error", "test_x: ", None, None
+        rule="pytest:error", message="test_x: ", path=None, line=None
     )
 
 
@@ -199,5 +214,7 @@ def test_failures_are_the_failed_and_errored_cases_of_a_report() -> None:
     assert failures(ROOT, report=element("testsuite", SKIPPED)) == ()
     assert failures(ROOT, report=REPORT) == (
         failed_case(ROOT, case=FAILING, outcome=FAILED),
-        Finding("pytest:error", "tests.test_b: ", None, None),
+        Finding(
+            rule="pytest:error", message="tests.test_b: ", path=None, line=None
+        ),
     )

@@ -23,7 +23,7 @@ def test_missing_notes_are_no_keys() -> None:
 
 def test_a_run_without_a_selection_runs_every_check() -> None:
     assert chosen(None) == Selection()
-    picked = Selection("verify")
+    picked = Selection(mode="verify")
     assert chosen(picked) is picked
 
 

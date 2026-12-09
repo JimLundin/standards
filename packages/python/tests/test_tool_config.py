@@ -53,7 +53,7 @@ def test_ruff_config_groups_rules_by_path() -> None:
         "exceptions.toml": entry("a.py", rule="E501")
         + entry("b.py", rule="F401")
         + entry("a.py", rule="T201")
-        + entry("a.py", rule="IMM001")
+        + entry("a.py", rule="IMM002")
         + entry("a.py", rule="unused")
         + entry("a.py", rule="for-range-len")
         + entry("a.py", rule="STR001")
@@ -127,7 +127,7 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
     with pytest.raises(InvalidInputError, match=r"^std\.toml: "):
         _ = python_tool_config.basedpyright_config(
-            "std.toml", pyproject=Malformed("bad"), extra_paths=()
+            "std.toml", pyproject=Malformed(message="bad"), extra_paths=()
         )
     with pytest.raises(
         KeyError, match=r"std\.toml: missing tool\.basedpyright"

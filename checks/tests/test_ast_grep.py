@@ -53,7 +53,11 @@ def judged(
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(
-        ast_grep.Scanned(report, FrozenList(files), FrozenOrderedSet((RULE,))),
+        ast_grep.Scanned(
+            report=report,
+            files=FrozenList(files),
+            rules=FrozenOrderedSet((RULE,)),
+        ),
         exceptions=load(exceptions),
         records=known(KINDS, wanted=ast_grep.wanted(report)),
     ).findings
@@ -75,13 +79,34 @@ def test_a_match_reads_its_place_rule_and_file_count() -> None:
         without("metadata"),
     )
     assert found == (
-        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 2),
-        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 0),
+        ast_grep.Match(
+            path="src/a.rs",
+            line=3,
+            column=4,
+            rule=RULE,
+            message=MESSAGE,
+            min_file_count=2,
+        ),
+        ast_grep.Match(
+            path="src/a.rs",
+            line=3,
+            column=4,
+            rule=RULE,
+            message=MESSAGE,
+            min_file_count=0,
+        ),
     )
 
 
 def at(path: str, line: int, column: int, rule: str = RULE) -> ast_grep.Match:
-    return ast_grep.Match(path, line, column, rule, MESSAGE, 2)
+    return ast_grep.Match(
+        path=path,
+        line=line,
+        column=column,
+        rule=rule,
+        message=MESSAGE,
+        min_file_count=2,
+    )
 
 
 def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
@@ -112,7 +137,9 @@ def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
 
 
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
-    assert judged(record()) == (Finding(RULE, MESSAGE, "src/a.rs", 3),)
+    assert judged(record()) == (
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=3),
+    )
 
 
 def test_an_exception_covers_a_match_by_its_rule_id() -> None:
@@ -173,12 +200,12 @@ def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
         "py/utils/shared.yml",
     )
     assert found == ast_grep.Rules(
-        FrozenOrderedDict({
+        configs=FrozenOrderedDict({
             "rules/top.yml": "sgconfig.yml",
             "py/rules/bare.yml": "py/sgconfig.yaml",
             "py/rules/dotted.name.yml": "py/sgconfig.yaml",
         }),
-        FrozenOrderedDict({
+        reads=FrozenOrderedDict({
             "rules/top.yml": FrozenList((
                 "tests/top-test.yml",
                 "sgconfig.yml",

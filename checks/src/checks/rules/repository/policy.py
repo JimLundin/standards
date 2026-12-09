@@ -1,10 +1,11 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from re import Match
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.catalog import validate
 from checks.base.exceptions import (
@@ -51,7 +52,7 @@ def project_paths(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Policy:
     configuration: Configuration
     standards: str
@@ -71,11 +72,11 @@ def asked(
     taken: Taken | None,
 ) -> Policy:
     return Policy(
-        configuration,
-        standards,
-        FrozenList(files),
-        FrozenOrderedDict(resolved or {}),
-        project_ignored(taken) if taken else FrozenList(),
+        configuration=configuration,
+        standards=standards,
+        files=FrozenList(files),
+        resolved=FrozenOrderedDict(resolved or {}),
+        ignored=project_ignored(taken) if taken else FrozenList(),
     )
 
 
@@ -101,7 +102,13 @@ def snapshot_of(
         for config, file in policy.resolved.items()
         if (text := texts.get(file)) is not None
     )
-    return Snapshot(policy.files, project, shared, resolved, records)
+    return Snapshot(
+        files=policy.files,
+        project=project,
+        standards=shared,
+        resolved=resolved,
+        records=records,
+    )
 
 
 def definition_files(
@@ -134,8 +141,8 @@ def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
 def ignored(policy: Policy) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
-            path,
-            (
+            path=path,
+            message=(
                 "git ignores this tracked file, which hides it from the checks;"
                 " fix: stop ignoring it, or remove it from git"
             ),
@@ -149,8 +156,8 @@ def stale_drift(
 ) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
-            f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
-            "matches no drift; fix: remove the entry",
+            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            message="matches no drift; fix: remove the entry",
         )
         for entry in exceptions.entries
         if entry.rule.startswith("drift:")
@@ -163,8 +170,8 @@ def stale_drift(
 def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{line}",
-            f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
+            path=f"{file}:{line}",
+            message=f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
         )
         for file, source in sources.items()
         for line, tag in debug_tags(source.text)
@@ -187,8 +194,10 @@ def source_path(issue: Issue) -> str:
 def found_in(issue: Issue) -> Reported:
     path, _, line = issue.path.rpartition(":")
     if not line.isdecimal():
-        return Reported(issue.rule, issue.message, issue.path)
-    return Reported(issue.rule, issue.message, path, int(line))
+        return Reported(rule=issue.rule, message=issue.message, path=issue.path)
+    return Reported(
+        rule=issue.rule, message=issue.message, path=path, line=int(line)
+    )
 
 
 def exceptions_of(texts: Mapping[str, str], *, records: Records) -> Exceptions:
@@ -217,7 +226,7 @@ def wanted(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Judged:
     drifted: FrozenList[Issue]
     parsed: FrozenOrderedDict[str, Source]
@@ -253,7 +262,7 @@ def run(
         and (path not in sources or not required(sources, key=path).complete)
     )
     raw = FrozenList(
-        Finding(source_path(issue), issue.rule)
+        Finding(path=source_path(issue), rule=issue.rule)
         for issue in source_issues
         if issue.rule
     )

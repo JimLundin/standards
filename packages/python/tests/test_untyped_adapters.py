@@ -23,7 +23,14 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
         PATH: source,
         **({"exceptions.toml": exceptions} if exceptions else {}),
     }
-    outcome = run(Policy(PYTHON, "standards", FrozenList((PATH,))), texts)
+    outcome = run(
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((PATH,)),
+        ),
+        texts,
+    )
     return outcome.lines
 
 
@@ -90,7 +97,12 @@ bare = Adapter(list)
 typed = Adapter(dict[str, list[int]])
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        {path: source},
     )
     assert outcome.status == 1
     assert FrozenList(
@@ -112,7 +124,12 @@ class Settings(pd.BaseModel):
 adapter = pd.TypeAdapter(Settings)
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        {path: source},
     )
     assert outcome.status == 0
 
@@ -128,7 +145,12 @@ typed = codec.decode(data, type=Settings)
 reader = Reader(Settings)
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        {path: source},
     )
     assert FrozenList(
         location

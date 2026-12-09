@@ -74,7 +74,9 @@ def python_docstrings(text: str, *, tree: Module) -> Iterator[Comment]:
                     (first.end_lineno or first.lineno),
                 )
                 source = "\n".join(lines[start:end])
-                yield Comment(first.lineno, "docstring", source.strip())
+                yield Comment(
+                    line=first.lineno, kind="docstring", text=source.strip()
+                )
             case _:
                 pass
 
@@ -85,7 +87,7 @@ def python_comments(text: str) -> Iterator[Comment]:
     except SyntaxError, TokenError:
         return
     yield from (
-        Comment(line, "line", token.string.strip())
+        Comment(line=line, kind="line", text=token.string.strip())
         for token in tokens
         if token.type == COMMENT
         and not (token.start == (1, 0) and token.string.startswith("#!"))
@@ -102,7 +104,9 @@ def parse(_file: str, *, text: str) -> Source:
             key=lambda comment: comment.line,
         )
     )
-    return Source(text, found, complete=tree is not None, syntax=tree)
+    return Source(
+        text=text, comments=found, complete=tree is not None, syntax=tree
+    )
 
 
 def python_delimiter(node: expr) -> bool:

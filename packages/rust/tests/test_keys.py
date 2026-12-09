@@ -35,18 +35,30 @@ def test_packages_and_suites_key_their_inputs() -> None:
         exceptions=load_exceptions(None),
     ).packages
     given = Facts(
-        "rust", "tree", "uv 0.13.8", "", FrozenOrderedDict(packages), None
+        language="rust",
+        standards="tree",
+        toolchain="uv 0.13.8",
+        generated="",
+        packages=FrozenOrderedDict(packages),
+        exceptions=None,
     )
     found = keys(
         given,
         context=context(FILES),
         declared=(
-            Unit("lint", "packages", TRUE),
-            Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
+            Unit(check="lint", scope="packages", run=TRUE),
+            Unit(
+                check="core",
+                scope="packages",
+                run=TRUE,
+                packages=FrozenList(("proto",)),
+            ),
         ),
         suites=loaded,
     )
-    plain = units.Context("rust", "tree", "uv 0.13.8")
+    plain = units.Context(
+        language="rust", standards="tree", toolchain="uv 0.13.8"
+    )
     listed = files(FILES)
     expected = FrozenOrderedDict({
         **{

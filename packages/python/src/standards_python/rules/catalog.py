@@ -32,17 +32,27 @@ PYTHON_RULES: Final = catalog(
     "python",
     entries=(
         Family(
-            "immutability", "Values are immutable once built.", IMMUTABILITY
+            kind="immutability",
+            statement="Values are immutable once built.",
+            pattern=IMMUTABILITY,
         ),
-        Family("purity", "The core performs no effects.", PURITY),
         Family(
-            "structure",
-            "A function and a file stay within their size.",
-            STRUCTURE,
+            kind="purity",
+            statement="The core performs no effects.",
+            pattern=PURITY,
         ),
-        Rule(UNUSED, "No code is unused outside tests."),
+        Family(
+            kind="structure",
+            statement="A function and a file stay within their size.",
+            pattern=STRUCTURE,
+        ),
+        Rule(kind=UNUSED, statement="No code is unused outside tests."),
         RULE_FAMILY,
-        Family("ruff", "Code passes the standards' ruff rules.", RUFF),
+        Family(
+            kind="ruff",
+            statement="Code passes the standards' ruff rules.",
+            pattern=RUFF,
+        ),
     ),
     known=python_rule_is_known,
 )

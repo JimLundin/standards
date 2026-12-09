@@ -1,6 +1,6 @@
 from ast import AST, Attribute, Call, Name, arg, expr, parse
 from ast import arguments as signature_arguments
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -16,20 +16,21 @@ from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 lazy from checks.base.exceptions import ExceptionKey
 
 from standards_python.rules.catalog import PYTHON_RULES
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule:
     code: str
     advice: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     line: int
     column: int
@@ -94,7 +95,7 @@ def stale_entries(
 
 
 def stale_finding(family: str, *, issue: Issue) -> Reported:
-    return Reported(family, issue_line(issue), EXCEPTIONS)
+    return Reported(rule=family, message=issue_line(issue), path=EXCEPTIONS)
 
 
 def concluded(
@@ -110,7 +111,12 @@ def concluded(
         outcome,
         findings=FrozenList((
             *(
-                Reported(rule_of(finding), finding.message, path, finding.line)
+                Reported(
+                    rule=rule_of(finding),
+                    message=finding.message,
+                    path=path,
+                    line=finding.line,
+                )
                 for path, finding in found
             ),
             *(stale_finding(family, issue=issue) for issue in stale),
@@ -125,7 +131,7 @@ def completed(
     exceptions: Exceptions,
 ) -> Outcome:
     evidence = FrozenList(
-        ExceptionFinding(path, finding.key())
+        ExceptionFinding(path=path, rule=finding.key())
         for path, findings in found.items()
         for finding in findings
     )

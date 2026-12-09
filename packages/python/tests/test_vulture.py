@@ -27,7 +27,7 @@ from standards_python.rules.vulture import (
 def swept(
     texts: Mapping[str, str], report: str, side: Side, *paths: str
 ) -> Outcome:
-    ran = Swept(side, FrozenList(paths), report)
+    ran = Swept(side=side, paths=FrozenList(paths), report=report)
     return filter_vulture(ran, texts=texts, exceptions=excepted(texts))
 
 
@@ -219,7 +219,8 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
         ),
     )
     assert outcome.findings == FrozenList(
-        Reported("unused", line, "exceptions.toml") for line in lines(outcome)
+        Reported(rule="unused", message=line, path="exceptions.toml")
+        for line in lines(outcome)
     )
     assert_lines_name_the_fix(
         FrozenList(
@@ -351,10 +352,10 @@ def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
     report: str, other: Sequence[str] | None, *, paired: bool, status: int
 ) -> None:
     ran = Swept(
-        "sources",
-        FrozenList(MIXED),
-        report,
-        FrozenList(other) if other is not None else None,
+        side="sources",
+        paths=FrozenList(MIXED),
+        report=report,
+        other=FrozenList(other) if other is not None else None,
     )
     outcome = swept_outcome(ran, texts={}, exceptions=load(None), paired=paired)
     assert outcome.status == status
@@ -394,29 +395,56 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
         (
             f"a\\b.py:2: {UNUSED_METHOD}",
             {"a/b.py": SOURCE},
-            Finding("", "a/b.py", "method", "A.f", 2, UNUSED_METHOD),
+            Finding(
+                line="",
+                file="a/b.py",
+                kind="method",
+                item="A.f",
+                number=2,
+                message=UNUSED_METHOD,
+            ),
         ),
         (
             f"a.py:2: {UNUSED_METHOD}",
             {},
-            Finding("", "a.py", "method", "f", 2, UNUSED_METHOD),
+            Finding(
+                line="",
+                file="a.py",
+                kind="method",
+                item="f",
+                number=2,
+                message=UNUSED_METHOD,
+            ),
         ),
         (
             f"a.py:x: {UNUSED_METHOD}",
             {},
-            Finding("", "a.py", "method", "f", None, UNUSED_METHOD),
+            Finding(
+                line="",
+                file="a.py",
+                kind="method",
+                item="f",
+                number=None,
+                message=UNUSED_METHOD,
+            ),
         ),
-        ("a.py:2:'f'", {}, Finding("", "a.py", "", "f", 2, "'f'")),
+        (
+            "a.py:2:'f'",
+            {},
+            Finding(
+                line="", file="a.py", kind="", item="f", number=2, message="'f'"
+            ),
+        ),
         (
             "a.py:2: unused function 'f' (see 'g': 1)",
             {},
             Finding(
-                "",
-                "a.py",
-                "function",
-                "f",
-                2,
-                "unused function 'f' (see 'g': 1)",
+                line="",
+                file="a.py",
+                kind="function",
+                item="f",
+                number=2,
+                message="unused function 'f' (see 'g': 1)",
             ),
         ),
     ],
@@ -428,7 +456,9 @@ def test_a_vulture_line_parses_into_a_finding(
 
 
 def test_pytest_runs_no_variable() -> None:
-    finding = Finding("", "tests/test_a.py", "variable", "test_x")
+    finding = Finding(
+        line="", file="tests/test_a.py", kind="variable", item="test_x"
+    )
     assert run_by_pytest(finding) is False
 
 
@@ -436,7 +466,7 @@ def test_filter_vulture_reports_each_kept_finding_as_unused() -> None:
     report = "app/core.py:5: unused function 'f' (60% confidence)\n"
     message = "unused function 'f' (60% confidence)"
     assert swept({}, report, "sources").findings == (
-        Reported("unused", message, "app/core.py", 5),
+        Reported(rule="unused", message=message, path="app/core.py", line=5),
     )
 
 
@@ -447,11 +477,13 @@ def test_a_finding_on_the_other_side_keeps_a_broad_exception_live() -> None:
     }
     paths = FrozenList(("src/a.py", "tests/test_a.py"))
     found = "tests/test_a.py:1: unused function 'helper' (60% confidence)"
-    ran = Swept("sources", paths, "", FrozenList((found,)))
+    ran = Swept(
+        side="sources", paths=paths, report="", other=FrozenList((found,))
+    )
     assert (
         filter_vulture(ran, texts=texts, exceptions=excepted(texts)).lines == ()
     )
-    alone = Swept("sources", paths, "", FrozenList())
+    alone = Swept(side="sources", paths=paths, report="", other=FrozenList())
     first, *_ = filter_vulture(
         alone, texts=texts, exceptions=excepted(texts)
     ).lines

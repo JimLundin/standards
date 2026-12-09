@@ -43,9 +43,9 @@ CHECKED_KEYS: Final = ("immutability .", "structure .")
 def modules() -> FrozenList[Module]:
     return FrozenList(
         Module(
-            path.relative_to(STANDARDS).as_posix(),
-            source(path.relative_to(STANDARDS / folder).as_posix()),
-            path.read_text(),
+            path=path.relative_to(STANDARDS).as_posix(),
+            origin=source(path.relative_to(STANDARDS / folder).as_posix()),
+            text=path.read_text(),
         )
         for folder in FOLDERS
         for path in sorted((STANDARDS / folder / "src").rglob("*.py"))
@@ -62,7 +62,9 @@ def rule_keys(edited: str = "") -> Mapping[str, str]:
         tests=FrozenOrderedSet(),
         always=(RUNNER,),
     )
-    found = Sides(FrozenList(FILES), FrozenList(FILES), FrozenList())
+    found = Sides(
+        files=FrozenList(FILES), sources=FrozenList(FILES), tests=FrozenList()
+    )
     declared = FrozenList(
         rule_unit(check, row=row, found=found)
         for check, row in RULES.items()

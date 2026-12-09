@@ -38,7 +38,7 @@ def problem(path: str, *, text: str) -> str | None:
 def budgeted(texts: Mapping[str, str]) -> Outcome:
     return reported(
         FrozenList(
-            Finding(MARKDOWN, found, path)
+            Finding(rule=MARKDOWN, message=found, path=path)
             for path, text in texts.items()
             if is_markdown(path)
             and (found := problem(path, text=text)) is not None

@@ -37,8 +37,8 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
         tmp_path / "project", environment={"UV_PYTHON": "unset"}
     )
     found = checked(
-        Part("python", "."),
-        selection=Selection("verify"),
+        Part(language="python", path="."),
+        selection=Selection(mode="verify"),
         shell=replace(shell, home=home),
         pins=read_pins(home),
     )

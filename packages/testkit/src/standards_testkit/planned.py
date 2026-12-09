@@ -42,15 +42,19 @@ def labelled(
         pinned=FrozenList(pins),
     )
     facts = Facts(
-        given.language,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(),
-        exception_document(given.exceptions),
+        language=given.language,
+        standards=given.standards,
+        toolchain=given.toolchain,
+        generated=given.generated,
+        packages=FrozenOrderedDict(),
+        exceptions=exception_document(given.exceptions),
     )
     context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
+        project=ROOT,
+        standards="/standards",
+        pins=pins,
+        snapshot=snapshot(files),
+        logs="/logs",
     )
     return keyed.labelled(
         keys(facts, context=context, declared=declared, suites=loaded)

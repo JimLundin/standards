@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -6,6 +5,7 @@ from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 UNSCORED: Final = FrozenOrderedDict({
     "Survived": "survived",
@@ -28,14 +28,14 @@ def stryker_tally(statuses: Sequence[str]) -> Tally:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Line:
     line: int
 
 
 @final
 @camel_record
-@dataclass(frozen=True, slots=True)
+@record
 class VitestCase:
     full_name: str
     status: str
@@ -45,7 +45,7 @@ class VitestCase:
 
 @final
 @camel_record
-@dataclass(frozen=True, slots=True)
+@record
 class VitestFile:
     name: str
     status: str
@@ -55,20 +55,20 @@ class VitestFile:
 
 @final
 @camel_record
-@dataclass(frozen=True, slots=True)
+@record
 class VitestReport:
     test_results: Sequence[VitestFile]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerLocation:
     start: Line
 
 
 @final
 @camel_record
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerMutant:
     mutator_name: str
     status: str
@@ -77,13 +77,13 @@ class StrykerMutant:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerFile:
     mutants: Sequence[StrykerMutant]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerReport:
     files: Mapping[str, StrykerFile]
 
@@ -100,10 +100,10 @@ def relative(root: str, *, path: str) -> str:
 def failed_test(path: str, *, case: VitestCase) -> Finding:
     failure = first_line(next(iter(case.failure_messages), ""))
     return Finding(
-        "vitest",
-        f"{case.full_name}: {failure}" if failure else case.full_name,
-        path,
-        case.location.line if case.location else None,
+        rule="vitest",
+        message=f"{case.full_name}: {failure}" if failure else case.full_name,
+        path=path,
+        line=case.location.line if case.location else None,
     )
 
 
@@ -117,7 +117,7 @@ def test_file(root: str, *, file: VitestFile) -> FrozenList[Finding]:
     if cases or file.status != "failed":
         return cases
     message = first_line(file.message) or "the test file failed"
-    return FrozenList((Finding("vitest", message, path),))
+    return FrozenList((Finding(rule="vitest", message=message, path=path),))
 
 
 def vitest(
@@ -134,11 +134,11 @@ def vitest(
 def survivor(path: str, *, mutant: StrykerMutant) -> Finding:
     replacement = first_line(mutant.replacement)
     return Finding(
-        f"stryker/{mutant.status}",
-        f"{mutant.mutator_name} mutant {required(UNSCORED, key=mutant.status)}"
+        rule=f"stryker/{mutant.status}",
+        message=f"{mutant.mutator_name} mutant {required(UNSCORED, key=mutant.status)}"
         + (f": {replacement}" if replacement else ""),
-        path,
-        mutant.location.start.line,
+        path=path,
+        line=mutant.location.start.line,
     )
 
 

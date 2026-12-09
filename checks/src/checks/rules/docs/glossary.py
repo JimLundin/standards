@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 from itertools import accumulate, islice, pairwise, takewhile
+from operator import attrgetter
 from pathlib import PurePosixPath
 from re import IGNORECASE, Pattern, escape
 from re import compile as regex
@@ -9,6 +9,7 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
@@ -29,20 +30,20 @@ AUTOLINK: Final = "autolink"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Term:
     preferred: str
     avoided: FrozenList[Pattern[str]]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Avoided:
     aliases: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Label:
     text: str
     lines: FrozenList[tuple[int, int]]
@@ -59,8 +60,8 @@ def extended(span: tuple[int, int], part: tuple[int, int]) -> tuple[int, int]:
 
 def label_at(parts: Sequence[tuple[int, str]]) -> Label:
     return Label(
-        "".join(content for _, content in parts),
-        FrozenList(
+        text="".join(content for _, content in parts),
+        lines=FrozenList(
             accumulate(
                 ((len(content), line) for line, content in parts), extended
             )
@@ -113,7 +114,7 @@ def glossary_lines(
         if term := TERM.match(line):
             yield term[1]
         if avoid := AVOID.fullmatch(line.strip()):
-            yield Avoided(avoid[1])
+            yield Avoided(aliases=avoid[1])
 
 
 def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
@@ -127,8 +128,8 @@ def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
 def avoided(preferred: str | None, *, avoid: str) -> Iterator[Term]:
     if preferred is not None:
         yield Term(
-            preferred,
-            FrozenList(
+            preferred=preferred,
+            avoided=FrozenList(
                 whole_phrase(item.strip("`"))
                 for item in takewhile(
                     lambda item: not QUALIFIER.match(item),
@@ -154,7 +155,7 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
         if isinstance(declared, Avoided):
             yield from avoided(preferred, avoid=declared.aliases)
         elif declared:
-            yield Term(declared, FrozenList())
+            yield Term(preferred=declared, avoided=FrozenList())
 
 
 def markdown_part(token: Token, *, hidden: bool) -> str | None:
@@ -252,7 +253,7 @@ def whole_phrase(phrase: str) -> Pattern[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True, order=True)
+@record
 class Occurrence:
     start: int
     end: int
@@ -262,7 +263,12 @@ class Occurrence:
 
 def term_matches(term: Term, *, text: str) -> Iterator[Occurrence]:
     return (
-        Occurrence(match.start(), match.end(), term.preferred, match.group())
+        Occurrence(
+            start=match.start(),
+            end=match.end(),
+            replacement=term.preferred,
+            matched=match.group(),
+        )
         for avoided in term.avoided
         for match in avoided.finditer(text)
     )
@@ -281,9 +287,12 @@ def findings(
         for match in pattern.finditer(label.text)
     )
     occurrences = sorted(
-        match
-        for term in glossary
-        for match in term_matches(term, text=label.text)
+        (
+            match
+            for term in glossary
+            for match in term_matches(term, text=label.text)
+        ),
+        key=attrgetter("start", "end", "replacement", "matched"),
     )
     for found in occurrences:
         if any(

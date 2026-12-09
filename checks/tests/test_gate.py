@@ -60,13 +60,16 @@ GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 type Known = FrozenOrderedDict[str, Callable[[], Package]]
 
 KNOWN: Final[Known] = FrozenOrderedDict(
-    (language, partial(packaged, FakeGate(FrozenList(), language)))
+    (
+        language,
+        partial(packaged, FakeGate(declared=FrozenList(), language=language)),
+    )
     for language in LANGUAGES
 )
 
 
 def declared(*units: Unit) -> Known:
-    gate = FakeGate(FrozenList(units), "rust")
+    gate = FakeGate(declared=FrozenList(units), language="rust")
     return FrozenOrderedDict({"rust": partial(packaged, gate)})
 
 
@@ -110,16 +113,28 @@ def placed(invocation: Invocation) -> Finished:
     if invocation.argv != ("lint",):
         return AT_PINS.run(invocation)
     pinned = invocation.env.get("UV_PYTHON")
-    return Finished(0, f"{invocation.cwd} {pinned}\n".encode())
+    return Finished(status=0, stdout=f"{invocation.cwd} {pinned}\n".encode())
 
 
 def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Unit("format", "project", Verdict("failed", "unasked")),
-        Unit("lint", "project", Command(FrozenList(("lint",)))),
-        Unit("types", "project", Verdict("skipped", "no uv.lock")),
+        Unit(
+            check="format",
+            scope="project",
+            run=Verdict(status="failed", reason="unasked"),
+        ),
+        Unit(
+            check="lint",
+            scope="project",
+            run=Command(argv=FrozenList(("lint",))),
+        ),
+        Unit(
+            check="types",
+            scope="project",
+            run=Verdict(status="skipped", reason="no uv.lock"),
+        ),
     )
     (tmp_path / "part").mkdir()
     checks = 'checks = ["lint", "types"]'
@@ -137,7 +152,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     )
     assert decode_json(second, schema=UnitResult).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
-        "passed", [], str(Path(lint.log or "").parent)
+        status="passed", errors=[], logs=str(Path(lint.log or "").parent)
     )
 
 
@@ -145,9 +160,13 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Unit("test", "project", Command(ABSENT)),
-        Unit("mutation", "modules", Command(ABSENT)),
-        Unit("rules", "project", Verdict("failed", "a finding", "fix it")),
+        Unit(check="test", scope="project", run=Command(argv=ABSENT)),
+        Unit(check="mutation", scope="modules", run=Command(argv=ABSENT)),
+        Unit(
+            check="rules",
+            scope="project",
+            run=Verdict(status="failed", reason="a finding", fix="fix it"),
+        ),
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     first, last = capsys.readouterr().out.splitlines()
@@ -158,7 +177,9 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
 def test_run_fails_a_missing_tool_and_verify_names_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    known = declared(Unit("lint", "project", Command(ABSENT)))
+    known = declared(
+        Unit(check="lint", scope="project", run=Command(argv=ABSENT))
+    )
     _ = git(GIT, "init", "-q", directory=str(tmp_path))
     _ = git(
         GIT,
@@ -210,7 +231,13 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     _ = (project / "checks.toml").write_text(
         part.format("a") + part.format("b"), encoding="utf-8"
     )
-    known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
+    known = declared(
+        Unit(
+            check="lint",
+            scope="project",
+            run=Command(argv=FrozenList(("lint",))),
+        )
+    )
     tools, seen = counting()
     assert (
         every(
@@ -241,7 +268,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
 
     def finding(invocation: Invocation) -> Finished:
         seen.append(invocation.argv)
-        return Finished(0, f"{link}\n".encode())
+        return Finished(status=0, stdout=f"{link}\n".encode())
 
     pins = read_pins(STANDARDS)
     found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
@@ -285,7 +312,9 @@ def test_verifying_checks_no_installed_tool_against_its_pin(
 
 
 def pinned_python(invocation: Invocation) -> Finished:
-    return Finished(0, invocation.env.get("UV_PYTHON", "").encode())
+    return Finished(
+        status=0, stdout=invocation.env.get("UV_PYTHON", "").encode()
+    )
 
 
 def test_the_probes_run_with_uv_python_at_the_pin(
@@ -345,7 +374,11 @@ def versioned(invocation: Invocation) -> Finished:
     printed = {"python": "Python 3.15.2", "node": "v22.0.0", "uv": "uv 0.1.0"}
     program, *_ = invocation.argv
     found = printed.get(program)
-    return Finished(0, found.encode()) if found else Finished(NOT_STARTED)
+    return (
+        Finished(status=0, stdout=found.encode())
+        if found
+        else Finished(status=NOT_STARTED)
+    )
 
 
 def test_the_first_tool_missing_or_off_its_pin_is_reported(
@@ -353,10 +386,16 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
 ) -> None:
     pins = decode_pins("PYTHON=3.15.2\nUV=0.13.8\nNODE=26.13.1\n")
     tools = FrozenList((
-        Tool("UV", ABSENT, "install uv"),
-        Tool("PYTHON", FrozenList(("python",)), "install python {}"),
-        Tool("NODE", FrozenList(("node",)), "install node {}"),
-        Tool("UV", FrozenList(("uv",)), "install uv {}"),
+        Tool(pin="UV", version=ABSENT, install="install uv"),
+        Tool(
+            pin="PYTHON",
+            version=FrozenList(("python",)),
+            install="install python {}",
+        ),
+        Tool(
+            pin="NODE", version=FrozenList(("node",)), install="install node {}"
+        ),
+        Tool(pin="UV", version=FrozenList(("uv",)), install="install uv {}"),
     ))
     given = shell(tmp_path, tools=faked(versioned))
     home = Path("standards")
@@ -373,7 +412,11 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
 
 def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
     pins = decode_pins("PYTHON=3.15.2\nRUST=nightly-2026-11-25\n")
-    tool = Tool("RUST", FrozenList(("rustup", "which", "{}")), "install")
+    tool = Tool(
+        pin="RUST",
+        version=FrozenList(("rustup", "which", "{}")),
+        install="install",
+    )
     assert probe(tool, pins=pins.versions) == (
         "rustup",
         "which",

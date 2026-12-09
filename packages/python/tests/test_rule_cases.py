@@ -110,9 +110,9 @@ def swept(_: Case, project: Project) -> Outcome:
     found = excepted(project)
     paired = pairs_tests("sources", entries=found.entries, paths=paths)
     reach = unused.Reach(
-        FrozenList(),
-        python_files(project, "sources") if paired else None,
-        gate.loaded(declared(project), paths=paths),
+        callers=FrozenList(),
+        tests=python_files(project, "sources") if paired else None,
+        loaded=gate.loaded(declared(project), paths=paths),
     )
     return unused.swept(
         "sources", paths=paths, reach=reach, sources=project, excepted=found
@@ -136,9 +136,9 @@ def shared_text(project: Project, path: str) -> str | None:
 
 def policed(_: Case, project: Project) -> Outcome:
     asked = policy.Policy(
-        gate.STANDARD_POLICY.configuration,
-        STANDARDS.as_posix(),
-        FrozenList(project),
+        configuration=gate.STANDARD_POLICY.configuration,
+        standards=STANDARDS.as_posix(),
+        files=FrozenList(project),
     )
     found = FrozenOrderedDict(
         (path, text)
@@ -151,10 +151,16 @@ def policed(_: Case, project: Project) -> Outcome:
 
 
 def executable(_: Case, project: Project) -> Outcome:
-    index = FrozenList(File(path, "100644 blob") for path in project)
+    index = FrozenList(File(path=path, blob="100644 blob") for path in project)
     shebangs = headed((path, text.encode()) for path, text in project.items())
     scripts = FrozenOrderedSet(shebangs)
-    modes = Modes(index, scripts, index, scripts, shebangs)
+    modes = Modes(
+        index=index,
+        scripts=scripts,
+        worktree=index,
+        worktree_scripts=scripts,
+        shebangs=shebangs,
+    )
     return script_mode.checked(modes, exceptions=excepted(project))
 
 

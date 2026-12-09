@@ -85,7 +85,9 @@ def file_issues(
     ))
     yield from (
         Issue(
-            f"{file}:{comment.line}", required(failures, key=comment), COMMENT
+            path=f"{file}:{comment.line}",
+            message=required(failures, key=comment),
+            rule=COMMENT,
         )
         for comment in source.comments
         if comment not in allowed

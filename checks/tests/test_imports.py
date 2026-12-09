@@ -21,14 +21,16 @@ from checks.base.imports import (
 
 
 def test_a_source_names_the_module_its_path_holds() -> None:
-    assert source("src/checks/base/imports.py") == Source("checks.base.imports")
-    assert source("src/checks/base/__init__.py") == Source(
-        "checks.base", package=True
+    assert source("src/checks/base/imports.py") == Source(
+        module="checks.base.imports"
     )
-    assert source("tests/test_core.py") == Source("tests.test_core")
-    assert source("tests/__init__.py") == Source("tests", package=True)
-    assert source("tool.py") == Source("tool")
-    assert source("lib/src/app.py") == Source("lib.src.app")
+    assert source("src/checks/base/__init__.py") == Source(
+        module="checks.base", package=True
+    )
+    assert source("tests/test_core.py") == Source(module="tests.test_core")
+    assert source("tests/__init__.py") == Source(module="tests", package=True)
+    assert source("tool.py") == Source(module="tool")
+    assert source("lib/src/app.py") == Source(module="lib.src.app")
 
 
 def first(text: str) -> ImportFrom:
@@ -38,8 +40,8 @@ def first(text: str) -> ImportFrom:
 
 
 def test_a_relative_import_resolves_against_its_module() -> None:
-    module = Source("app.core.part")
-    package = Source("app.core", package=True)
+    module = Source(module="app.core.part")
+    package = Source(module="app.core", package=True)
     assert resolve(first("from os import path"), origin=module) == "os"
     assert resolve(first("from . import x"), origin=module) == "app.core"
     assert (
@@ -61,10 +63,14 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     plain, nested = tree.body
     assert isinstance(nested, If)
     (inner,) = nested.body
-    assert FrozenList(imported(tree, origin=Source("app.core"))) == (
-        ImportStatement(plain, "a.b", FrozenList()),
-        ImportStatement(plain, "c", FrozenList()),
-        ImportStatement(inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
+    assert FrozenList(imported(tree, origin=Source(module="app.core"))) == (
+        ImportStatement(statement=plain, module="a.b", members=FrozenList()),
+        ImportStatement(statement=plain, module="c", members=FrozenList()),
+        ImportStatement(
+            statement=inner,
+            module="app.d",
+            members=FrozenList(("app.d.e", "app.d.f")),
+        ),
     )
 
 
@@ -76,7 +82,7 @@ def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
 def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
     tree = parse("import a.b\nfrom .d import e\n")
     assert FrozenList(
-        named(FrozenList(walk(tree)), origin=Source("app.core"))
+        named(FrozenList(walk(tree)), origin=Source(module="app.core"))
     ) == ("a.b", "a", "app.d", "app", "app.d.e")
 
 
@@ -96,7 +102,9 @@ def test_a_launch_is_a_dunder_import_or_a_module_flag() -> None:
 
 
 def is_dynamic(text: str) -> bool:
-    found = parsed(Module("app/core.py", Source("app.core"), text))
+    found = parsed(
+        Module(path="app/core.py", origin=Source(module="app.core"), text=text)
+    )
     return found is not None and found.dynamic
 
 
@@ -113,20 +121,36 @@ def test_a_module_is_dynamic_when_it_imports_or_launches_a_module() -> None:
 
 
 def test_a_parse_holds_unique_names_and_whether_it_is_dynamic() -> None:
-    origin = Source("app")
-    found = parsed(Module("a.py", origin, "import a.b\nimport a\n"))
-    assert found == Parsed(FrozenList(("a.b", "a")), dynamic=False)
-    launching = parsed(Module("b.py", origin, "import runpy\n"))
-    assert launching == Parsed(FrozenList(("runpy",)), dynamic=True)
-    assert parsed(Module("c.py", origin, "import (\n")) is None
+    origin = Source(module="app")
+    found = parsed(
+        Module(path="a.py", origin=origin, text="import a.b\nimport a\n")
+    )
+    assert found == Parsed(names=FrozenList(("a.b", "a")), dynamic=False)
+    launching = parsed(
+        Module(path="b.py", origin=origin, text="import runpy\n")
+    )
+    assert launching == Parsed(names=FrozenList(("runpy",)), dynamic=True)
+    assert parsed(Module(path="c.py", origin=origin, text="import (\n")) is None
 
 
 def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
     modules = FrozenList((
-        Module("src/app/a.py", source("src/app/a.py"), "from app import b\n"),
-        Module("src/app/b.py", source("src/app/b.py"), "import os\n"),
-        Module("src/app/c.py", source("src/app/c.py"), "import (\n"),
-        Module("other/app/b.py", source("src/app/b.py"), ""),
+        Module(
+            path="src/app/a.py",
+            origin=source("src/app/a.py"),
+            text="from app import b\n",
+        ),
+        Module(
+            path="src/app/b.py",
+            origin=source("src/app/b.py"),
+            text="import os\n",
+        ),
+        Module(
+            path="src/app/c.py",
+            origin=source("src/app/c.py"),
+            text="import (\n",
+        ),
+        Module(path="other/app/b.py", origin=source("src/app/b.py"), text=""),
     ))
     assert FrozenOrderedDict(paths_of(modules)) == {
         "app.b": "src/app/b.py",
@@ -135,10 +159,12 @@ def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
     }
     found = parsings(modules)
     assert FrozenOrderedDict(found) == {
-        "src/app/a.py": Parsed(FrozenList(("app", "app.b")), dynamic=False),
-        "src/app/b.py": Parsed(FrozenList(("os",)), dynamic=False),
+        "src/app/a.py": Parsed(
+            names=FrozenList(("app", "app.b")), dynamic=False
+        ),
+        "src/app/b.py": Parsed(names=FrozenList(("os",)), dynamic=False),
         "src/app/c.py": None,
-        "other/app/b.py": Parsed(FrozenList(), dynamic=False),
+        "other/app/b.py": Parsed(names=FrozenList(), dynamic=False),
     }
     assert FrozenOrderedDict(edges_of(modules, found=found)) == {
         "src/app/a.py": FrozenList(("src/app/b.py",)),

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -11,6 +10,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
 lazy from checks.plan.suites import Suites
@@ -20,7 +20,7 @@ lazy from standards_rust.rules.cargo import CargoMetadata, Package
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reads:
     inputs: Sequence[str]
     unread: Sequence[str]
@@ -99,7 +99,7 @@ RUST_INPUTS: Final = FrozenList((
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ProjectFiles:
     rust_inputs: Sequence[File]
     shared: Sequence[str]
@@ -138,14 +138,18 @@ def workspace_files(
         metadata=metadata,
         packages=packages,
         globs=owned_by_suites(loaded),
-        reads=Reads(RUST_INPUTS, units.READ_BY_NO_CHECK, shared),
+        reads=Reads(
+            inputs=RUST_INPUTS, unread=units.READ_BY_NO_CHECK, shared=shared
+        ),
     )
     return ProjectFiles(
-        FrozenList(
+        rust_inputs=FrozenList(
             file
             for file in files
             if file.path not in exclusive or owned(file.path, packages=packages)
         ),
-        shared,
-        package_inputs(files, packages=packages, suite_owned=exclusive),
+        shared=shared,
+        packages=package_inputs(
+            files, packages=packages, suite_owned=exclusive
+        ),
     )

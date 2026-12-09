@@ -1,0 +1,37 @@
+id: no-dataclass
+valid:
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Point:
+        across: int
+  - |
+    from standards_runtime.records import error
+
+
+    @error
+    class RefusedError(Exception):
+        reason: str
+  - "from dataclasses import field, replace"
+  - "moved = replace(point, across=2)"
+invalid:
+  - |
+    @dataclass
+    class Point:
+        across: int
+  - |
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Point:
+        across: int
+  - |
+    @dataclasses.dataclass(frozen=True)
+    class Point:
+        across: int
+  - "Point = dataclass(Shape)"
+  - |
+    @final
+    @dataclass(slots=True)
+    class RefusedError(Exception):
+        reason: str

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from io import StringIO
 from json import dumps
 from typing import final
@@ -7,6 +6,7 @@ lazy from pathlib import Path
 
 import pytest
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
 lazy from checks.base.schema import JsonValue
 
@@ -34,13 +34,13 @@ def test_read_normalizes_windows_line_endings(tmp_path: Path) -> None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Sent:
     source_overrides: Mapping[str, str]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Extending:
     extends: Sequence[str]
 

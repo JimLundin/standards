@@ -1,19 +1,20 @@
-id: dataclass-tagged-union-discriminator
+id: record-tagged-union-discriminator
 valid:
   - |
-    from dataclasses import dataclass
+    from standards_runtime.records import record
 
 
-    @dataclass
+    @record
     class Circle:
         radius: float
 invalid:
   - |
-    from dataclasses import dataclass
     from typing import Optional
 
+    from standards_runtime.records import record
 
-    @dataclass
+
+    @record
     class Shape:
         kind: str
         radius: Optional[float] = None

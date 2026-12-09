@@ -19,7 +19,9 @@ RESHAPE: Final = (
 
 def checked(texts: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(path for path in texts if path != "exceptions.toml")
-    return lines(run(Policy(PYTHON, STD, files), texts))
+    return lines(
+        run(Policy(configuration=PYTHON, standards=STD, files=files), texts)
+    )
 
 
 def failed(*places: str, why: str = "comment") -> FrozenList[str]:

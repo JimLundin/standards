@@ -34,10 +34,10 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
     )
     assert outcome.findings == (
         Finding(
-            "workflows/expression",
-            'context "runner" is not allowed here',
-            ".github/workflows/ci.yml",
-            7,
+            rule="workflows/expression",
+            message='context "runner" is not allowed here',
+            path=".github/workflows/ci.yml",
+            line=7,
         ),
     )
     assert_findings_name_the_fix(outcome)
@@ -46,7 +46,7 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
 def test_an_excepted_finding_is_not_reported() -> None:
     excepting = entry(".github/workflows/ci.yml", rule="workflows/expression")
     outcome = run(f"{FINDING}\n", load(excepting))
-    assert outcome == Outcome(FrozenList(("All checks passed",)))
+    assert outcome == Outcome(lines=FrozenList(("All checks passed",)))
 
 
 ACTION: Final = "action.yml"
@@ -64,12 +64,16 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
     (line, _) = outcome.lines
     assert line.startswith(f"{ACTION}: ")
     assert outcome.findings == (
-        Finding("workflows/run", line.removeprefix(f"{ACTION}: "), ACTION),
+        Finding(
+            rule="workflows/run",
+            message=line.removeprefix(f"{ACTION}: "),
+            path=ACTION,
+        ),
     )
     excepted = run(
         "", load(entry(ACTION, rule="workflows/run")), {ACTION: SCRIPTED}
     )
-    assert excepted == Outcome(FrozenList(("All checks passed",)))
+    assert excepted == Outcome(lines=FrozenList(("All checks passed",)))
 
 
 SHELLCHECK: Final = dumps({

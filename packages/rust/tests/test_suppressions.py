@@ -41,10 +41,12 @@ def test_rust_attributes() -> None:
         "#[mutants::skip]\n"
     )
     assert parse("a.rs", text=text).attributes == (
-        Attribute(1, "no_std", ""),
-        Attribute(2, "derive", "(Clone)"),
-        Attribute(4, "expect", '( clippy::x, reason = "a (b)" )'),
-        Attribute(5, "mutants::skip", ""),
+        Attribute(line=1, name="no_std", arguments=""),
+        Attribute(line=2, name="derive", arguments="(Clone)"),
+        Attribute(
+            line=4, name="expect", arguments='( clippy::x, reason = "a (b)" )'
+        ),
+        Attribute(line=5, name="mutants::skip", arguments=""),
     )
 
 
@@ -67,30 +69,33 @@ def test_rust_suppressions() -> None:
     )
     assert found(texts, exceptions) == (
         Issue(
-            "src/lib.rs:1",
-            (
+            path="src/lib.rs:1",
+            message=(
                 "`#[expect(clippy::b)]` silences `clippy::b`; fix: change the code"
                 " so `clippy::b` passes and drop it, or, if the lint can't apply,"
                 " a `clippy::b` exception with its reason"
             ),
         ),
-        Issue("src/lib.rs:3", f"`#[allow(dead_code)]`{ALLOW}"),
+        Issue(path="src/lib.rs:3", message=f"`#[allow(dead_code)]`{ALLOW}"),
         Issue(
-            "src/lib.rs:4",
-            (
+            path="src/lib.rs:4",
+            message=(
                 "`#[mutants::skip]` hides code from cargo-mutants; fix: test the"
                 " code so its mutants die, or, if they can't, a `mutation`"
                 " exception with its reason"
             ),
         ),
         Issue(
-            "src/lib.rs:5",
-            (
+            path="src/lib.rs:5",
+            message=(
                 "`#[rustfmt::skip]` hides code from rustfmt; fix: drop it and let"
                 " rustfmt format the code"
             ),
         ),
-        Issue("src/lib.rs:6", f"`#[cfg_attr(test, allow(unused))]`{ALLOW}"),
+        Issue(
+            path="src/lib.rs:6",
+            message=f"`#[cfg_attr(test, allow(unused))]`{ALLOW}",
+        ),
     )
 
 
@@ -112,12 +117,12 @@ def test_scanning_continues_past_other_files() -> None:
         "c.rs": "\n#[allow(y)]\n",
     })
     assert found(texts, load(None)) == (
-        Issue("b.rs:1", f"`#[allow(x)]`{ALLOW}"),
-        Issue("c.rs:2", f"`#[allow(y)]`{ALLOW}"),
+        Issue(path="b.rs:1", message=f"`#[allow(x)]`{ALLOW}"),
+        Issue(path="c.rs:2", message=f"`#[allow(y)]`{ALLOW}"),
     )
 
 
 def test_rust_attribute_lines_count_from_the_start() -> None:
     assert parse("a.rs", text="\n\n#[allow(x)]\n").attributes == (
-        Attribute(3, "allow", "(x)"),
+        Attribute(line=3, name="allow", arguments="(x)"),
     )

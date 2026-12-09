@@ -170,13 +170,24 @@ def project_clippy(snapshot: Snapshot) -> str | None:
 def rust_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     clippy = project_clippy(snapshot)
     return FrozenList((
-        Wanted(CARGO_MANIFEST, snapshot.standards.get(CARGO_FRAGMENT) or ""),
-        Wanted(CARGO_MANIFEST, snapshot.project.get("Cargo.toml") or ""),
-        Wanted(CLIPPY, snapshot.standards.get(CLIPPY_STANDARD) or ""),
-        *((Wanted(CLIPPY, clippy),) if clippy is not None else ()),
-        Wanted(MUTANTS_CONFIG, text(snapshot.project, path=MUTANTS)),
-        Wanted(NEXTEST_CONFIG, snapshot.project.get(NEXTEST) or ""),
-        Wanted(CARGO_CONFIG, snapshot.project.get(CARGO_SETTINGS) or ""),
+        Wanted(
+            schema=CARGO_MANIFEST,
+            text=snapshot.standards.get(CARGO_FRAGMENT) or "",
+        ),
+        Wanted(
+            schema=CARGO_MANIFEST, text=snapshot.project.get("Cargo.toml") or ""
+        ),
+        Wanted(
+            schema=CLIPPY, text=snapshot.standards.get(CLIPPY_STANDARD) or ""
+        ),
+        *((Wanted(schema=CLIPPY, text=clippy),) if clippy is not None else ()),
+        Wanted(
+            schema=MUTANTS_CONFIG, text=text(snapshot.project, path=MUTANTS)
+        ),
+        Wanted(schema=NEXTEST_CONFIG, text=snapshot.project.get(NEXTEST) or ""),
+        Wanted(
+            schema=CARGO_CONFIG, text=snapshot.project.get(CARGO_SETTINGS) or ""
+        ),
     ))
 
 
@@ -226,13 +237,13 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
     ):
         yield Issue(
-            NEXTEST,
-            (
+            path=NEXTEST,
+            message=(
                 "retries hide failing tests; fix: remove them and make each test"
                 " deterministic, or, if one can't be, a `flaky` exception naming"
                 " it with its reason"
             ),
-            "drift:nextest.retries",
+            rule="drift:nextest.retries",
         )
     cases = proptest_cases(
         accepted(
@@ -264,9 +275,9 @@ def rust_sources(
 
 
 RUST: Final = Configuration(
-    FrozenList((".rs",)),
-    RUST_FILES,
-    FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
-    RUST_RULES,
-    f"{CONFIG}/rules/rules",
+    extensions=FrozenList((".rs",)),
+    project=RUST_FILES,
+    standards=FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
+    rules=RUST_RULES,
+    rule_folder=f"{CONFIG}/rules/rules",
 )

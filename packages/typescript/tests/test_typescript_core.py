@@ -117,7 +117,7 @@ def test_a_missing_vitest_report_has_no_findings() -> None:
         "message": "boom"
     }]}"""
     assert vitest_report(report, "/root") == (
-        Finding("vitest", "boom", "a.test.ts"),
+        Finding(rule="vitest", message="boom", path="a.test.ts"),
     )
     with pytest.raises(InvalidInputError):
         _ = vitest_report("", "/root")
@@ -139,8 +139,10 @@ def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
         ]
     }]}"""
     assert vitest_report(report, "/root") == (
-        Finding("vitest", "a", "a.test.ts"),
-        Finding("vitest", "b: expected 1", "a.test.ts", 7),
+        Finding(rule="vitest", message="a", path="a.test.ts"),
+        Finding(
+            rule="vitest", message="b: expected 1", path="a.test.ts", line=7
+        ),
     )
 
 
@@ -152,20 +154,24 @@ def test_a_test_file_failing_without_a_message_says_it_failed() -> None:
         "message": " "
     }]}"""
     assert vitest_report(report, "/root") == (
-        Finding("vitest", "the test file failed", "a.test.ts"),
+        Finding(
+            rule="vitest", message="the test file failed", path="a.test.ts"
+        ),
     )
 
 
 def test_project_entries_are_empty_without_a_snapshot() -> None:
-    inner = Entry("sub/a.ts", "100644", "a" * 40)
-    outer = Entry("b.ts", "100644", "b" * 40)
+    inner = Entry(path="sub/a.ts", mode="100644", blob="a" * 40)
+    outer = Entry(path="b.ts", mode="100644", blob="b" * 40)
     taken = Snapshot(
-        "/work",
-        "sub/",
-        "tree",
-        FrozenList(),
-        FrozenList((inner, outer)),
-        FrozenList(),
+        root="/work",
+        prefix="sub/",
+        tree="tree",
+        index=FrozenList(),
+        worktree=FrozenList((inner, outer)),
+        ignored=FrozenList(),
     )
     assert project_entries(None) == ()
-    assert project_entries(taken) == (Entry("a.ts", "100644", "a" * 40),)
+    assert project_entries(taken) == (
+        Entry(path="a.ts", mode="100644", blob="a" * 40),
+    )

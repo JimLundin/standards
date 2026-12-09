@@ -43,7 +43,9 @@ METADATA: Final = dumps({
 })
 SELECTED: Final = ("proto", "client", "home", "app")
 STALE: Final = Finding(
-    "stale-exception", "(x, box) matches no finding", "exceptions.toml"
+    rule="stale-exception",
+    message="(x, box) matches no finding",
+    path="exceptions.toml",
 )
 
 
@@ -85,11 +87,11 @@ def evidence(
     undocumented: Sequence[str] = (),
 ) -> Evidence:
     return Evidence(
-        records,
-        cargo_known(records),
-        findings,
-        decode_xml(tests) if tests is not None else None,
-        FrozenList(undocumented),
+        built=records,
+        records=cargo_known(records),
+        findings=findings,
+        tests=decode_xml(tests) if tests is not None else None,
+        undocumented=FrozenList(undocumented),
     )
 
 
@@ -190,10 +192,24 @@ def test_only_selected_packages_pass() -> None:
 
 
 def test_a_finding_of_an_analysis_that_finished_fails_its_package() -> None:
-    found = (Finding("box", "uses Box", "crates/home/src/lib.rs", 12),)
+    found = (
+        Finding(
+            rule="box",
+            message="uses Box",
+            path="crates/home/src/lib.rs",
+            line=12,
+        ),
+    )
     rest = ("proto", "client", "app")
     assert attributed("core", "1", evidence(EVERY, found)) == rest
-    absolute = (Finding("api", "x", f"{ROOT}/crates/home/src/lib.rs", 1),)
+    absolute = (
+        Finding(
+            rule="api",
+            message="x",
+            path=f"{ROOT}/crates/home/src/lib.rs",
+            line=1,
+        ),
+    )
     assert attributed("api", "1", evidence(findings=absolute)) == rest
 
 
@@ -203,12 +219,19 @@ def test_an_analysis_that_did_not_finish_records_nothing() -> None:
 
 
 def test_a_stale_exception_records_nothing() -> None:
-    found = (Finding("box", "x", "crates/home/src/lib.rs", 1), STALE)
+    found = (
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        STALE,
+    )
     assert attributed("api", "1", evidence(findings=found)) == ()
 
 
 def test_the_core_credits_only_the_libraries_it_built() -> None:
-    found = (Finding("box", "x", "crates/home/src/lib.rs", 12),)
+    found = (
+        Finding(
+            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+        ),
+    )
     records = built("proto", "home")
     assert attributed("core", "1", evidence(records, found)) == ("proto",)
 
@@ -222,8 +245,10 @@ def test_a_library_the_core_did_not_build_fails() -> None:
 
 def test_a_finding_outside_every_package_fails_them_all() -> None:
     found = (
-        Finding("box", "x", "crates/home/src/lib.rs", 12),
-        Finding("box", "y", "Cargo.toml"),
+        Finding(
+            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+        ),
+        Finding(rule="box", message="y", path="Cargo.toml"),
     )
     assert attributed("core", "1", evidence(EVERY, found)) == ()
 
@@ -298,14 +323,16 @@ ROOTED: Final = dumps({
     ["/elsewhere/src/lib.rs", "../elsewhere/src/lib.rs", "C:/src/lib.rs"],
 )
 def test_a_finding_outside_the_workspace_records_nothing(path: str) -> None:
-    given = evidence(findings=(Finding("api", "x", path, 1),))
+    given = evidence(
+        findings=(Finding(rule="api", message="x", path=path, line=1),)
+    )
     assert attributed("api", "1", given, ("tool", "lib"), ROOTED) == ()
 
 
 def test_a_finding_without_a_path_records_nothing() -> None:
     found = (
-        Finding("box", "x", "crates/home/src/lib.rs", 1),
-        Finding("box", "y"),
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        Finding(rule="box", message="y"),
     )
     assert attributed("api", "1", evidence(findings=found)) == ()
 
@@ -316,21 +343,27 @@ def test_a_failed_test_outside_the_workspace_hides_the_others() -> None:
 
 
 def test_only_a_finished_analysis_has_findings() -> None:
-    found = FrozenList((Finding("box", "x", "crates/home/src/lib.rs", 1),))
+    found = FrozenList((
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+    ))
     assert analysis_findings(None) is None
-    assert analysis_findings(Verdict("failed")) is None
-    assert analysis_findings(Verdict("passed")) == ()
-    assert analysis_findings(Verdict("failed", findings=found)) == found
+    assert analysis_findings(Verdict(status="failed")) is None
+    assert analysis_findings(Verdict(status="passed")) == ()
+    assert analysis_findings(Verdict(status="failed", findings=found)) == found
 
 
 def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:
-    survivor = Finding("cargo-mutants:missed", "x", "crates/proto/src/lib.rs")
+    survivor = Finding(
+        rule="cargo-mutants:missed", message="x", path="crates/proto/src/lib.rs"
+    )
     assert attributed("mutation", "1", evidence(findings=(survivor,))) == (
         "client",
         "home",
         "app",
     )
-    outside = Finding("cargo-mutants:missed", "x", "../elsewhere.rs")
+    outside = Finding(
+        rule="cargo-mutants:missed", message="x", path="../elsewhere.rs"
+    )
     assert not attributed("mutation", "1", evidence(findings=(outside,)))
     assert not attributed("mutation", "1", evidence(findings=(survivor, STALE)))
     assert not attributed("mutation", "1", evidence())

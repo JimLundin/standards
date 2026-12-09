@@ -1,9 +1,9 @@
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.exceptions import PARTS
 from checks.base.sides import language_of
@@ -15,7 +15,7 @@ lazy from checks.base.values import Outcome
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Gated:
     language: str
     path: str
@@ -52,7 +52,7 @@ def checked(
     found = uncovered(paths, parts=parts)
     return reported(
         FrozenList(
-            Finding(PARTS, advice(path), path)
+            Finding(rule=PARTS, message=advice(path), path=path)
             for path in found
             if not exceptions.covers(PARTS, path=path)
         ),

@@ -1,9 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
 from typing import Final, Literal, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot
@@ -40,7 +41,7 @@ class Locate(Protocol):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Invocation:
     argv: FrozenList[str]
     cwd: str
@@ -50,7 +51,7 @@ class Invocation:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finished:
     status: int
     stdout: bytes = b""
@@ -58,7 +59,7 @@ class Finished:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Tools:
     run: Launch
     locate: Locate
@@ -68,11 +69,13 @@ def unlocated(_program: str, **_: Unpack[Environment]) -> None:
     return None
 
 
-NO_TOOLS: Final = Tools(lambda _: Finished(NOT_STARTED), unlocated)
+NO_TOOLS: Final = Tools(
+    run=lambda _: Finished(status=NOT_STARTED), locate=unlocated
+)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Context:
     project: str
     standards: str
@@ -87,7 +90,7 @@ class Context:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Command:
     argv: FrozenList[str]
     env: FrozenOrderedDict[str, str] = field(default_factory=FrozenOrderedDict)
@@ -102,7 +105,7 @@ def program_path(command: Command) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Sources:
     host: str
     available: Probe
@@ -111,7 +114,7 @@ class Sources:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule[Judge]:
     judge: Judge
     scope: Scope = "project"
@@ -120,7 +123,7 @@ class Rule[Judge]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Unit:
     check: str
     scope: Scope

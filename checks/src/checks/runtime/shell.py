@@ -1,8 +1,8 @@
-from dataclasses import dataclass
 from typing import final
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
+from standards_runtime.records import record
 lazy from standards_runtime.ordered import FrozenOrderedDict
 
 lazy from checks.plan.declaration import Tools
@@ -11,7 +11,7 @@ lazy from checks.runtime.package import Package
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Shell:
     folder: str
     environment: FrozenOrderedDict[str, str]

@@ -8,15 +8,15 @@ from ast import (
     parse,
     walk,
 )
-from dataclasses import dataclass
 from typing import final
 lazy from collections.abc import Mapping
 
 from standards_runtime.ordered import FrozenOrderedSet
+from standards_runtime.records import record
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class KeyedField:
     path: str
     line: int
@@ -63,7 +63,7 @@ def keyed(sources: Mapping[str, str]) -> FrozenOrderedSet[KeyedField]:
         text for tree in trees.values() for text in strings(tree)
     )
     return FrozenOrderedSet(
-        KeyedField(path, line, name)
+        KeyedField(path=path, line=line, name=name)
         for path, tree in trees.items()
         for line, name in key_fields(tree)
         if name in named

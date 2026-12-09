@@ -30,7 +30,9 @@ def work(tmp_path: Path) -> Path:
 
 
 def selected(given: Context, *, selected: Sequence[str]) -> Verdict:
-    return Verdict("passed", f"{given.project} {','.join(selected)}")
+    return Verdict(
+        status="passed", reason=f"{given.project} {','.join(selected)}"
+    )
 
 
 def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
@@ -38,11 +40,11 @@ def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
 ) -> None:
     given = context(work)
     assert given == Context(
-        str(work),
-        str(STANDARDS),
-        PINS,
-        worktree(str(work)),
-        str(tmp_path / "logs"),
+        project=str(work),
+        standards=str(STANDARDS),
+        pins=PINS,
+        snapshot=worktree(str(work)),
+        logs=str(tmp_path / "logs"),
     )
     (work / "part").mkdir()
     assert context(work / "part").logs == str(tmp_path / "logs")
@@ -53,17 +55,22 @@ def test_running_a_unit_returns_its_verdict_or_runs_its_step(
     work: Path,
 ) -> None:
     given = context(work)
-    skipped = Verdict("skipped", "no tool")
-    assert ran(Unit("a", "project", skipped), given=given) == skipped
-    step = Unit("b", "packages", selected)
-    assert ran(step, given=given) == Verdict("passed", f"{work} ")
+    skipped = Verdict(status="skipped", reason="no tool")
+    assert (
+        ran(Unit(check="a", scope="project", run=skipped), given=given)
+        == skipped
+    )
+    step = Unit(check="b", scope="packages", run=selected)
+    assert ran(step, given=given) == Verdict(status="passed", reason=f"{work} ")
     assert ran(step, given=given, selected=("x", "y")) == Verdict(
-        "passed", f"{work} x,y"
+        status="passed", reason=f"{work} x,y"
     )
 
 
 def test_a_unit_that_runs_a_command_fails_with_its_check(work: Path) -> None:
-    command = Unit("lint", "project", Command(FrozenList(("x",))))
+    command = Unit(
+        check="lint", scope="project", run=Command(argv=FrozenList(("x",)))
+    )
     with pytest.raises(AssertionError, match=r"^lint$"):
         _ = ran(command, given=context(work))
 
@@ -83,8 +90,10 @@ def test_recorded_lines_are_read_beside_the_project(work: Path) -> None:
 
 
 def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
-    done = printed("it's", status=3)(Invocation(FrozenList(("x",)), "/", PINS))
-    assert done == Finished(3, b"", b"it's")
+    done = printed("it's", status=3)(
+        Invocation(argv=FrozenList(("x",)), cwd="/", env=PINS)
+    )
+    assert done == Finished(status=3, stdout=b"", stderr=b"it's")
 
 
 def test_faked_tools_locate_every_program_but_the_missing() -> None:
@@ -95,5 +104,7 @@ def test_faked_tools_locate_every_program_but_the_missing() -> None:
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:
     versions = read_pins(STANDARDS).versions.values()
-    probed = Tool("ANY", FrozenList(("anything", "--version")), "")
+    probed = Tool(
+        pin="ANY", version=FrozenList(("anything", "--version")), install=""
+    )
     assert installed(shell(tmp_path), argv=probed.version) == " ".join(versions)

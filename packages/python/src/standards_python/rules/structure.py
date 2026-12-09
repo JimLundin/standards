@@ -26,7 +26,7 @@ from ast import (
     parse,
     stmt,
 )
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -38,6 +38,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -55,13 +56,15 @@ type Function = FunctionDef | AsyncFunctionDef
 RECEIVERS: Final = FrozenOrderedSet(("self", "cls"))
 
 
-TRIVIAL_WRAPPER: Final = Rule(STR001, "adds no behaviour; inline it")
-COGNITIVE_COMPLEXITY: Final = Rule(STR002, "flatten it")
+TRIVIAL_WRAPPER: Final = Rule(
+    code=STR001, advice="adds no behaviour; inline it"
+)
+COGNITIVE_COMPLEXITY: Final = Rule(code=STR002, advice="flatten it")
 COGNITIVE_LIMIT: Final = 10
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Definition:
     name: str
     node: Function | ClassDef
@@ -69,7 +72,7 @@ class Definition:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Module:
     path: str
     name: str
@@ -126,13 +129,13 @@ def definitions(
         match statement:
             case ClassDef():
                 name = f"{prefix}.{statement.name}"
-                yield Definition(name, statement, None)
+                yield Definition(name=name, node=statement, owner=None)
                 yield from definitions(
                     statement.body, prefix=name, owner=statement
                 )
             case FunctionDef() | AsyncFunctionDef():
                 name = f"{prefix}.{statement.name}"
-                yield Definition(name, statement, owner)
+                yield Definition(name=name, node=statement, owner=owner)
                 yield from definitions(statement.body, prefix=name, owner=None)
             case _:
                 pass
@@ -144,10 +147,10 @@ def parsed(path: str, *, text: str) -> Module:
     imports = imports_bound(tree.body, origin=origin)
     name = origin.module
     return Module(
-        path,
-        name,
-        imports,
-        FrozenList(definitions(tree.body, prefix=name, owner=None)),
+        path=path,
+        name=name,
+        imports=imports,
+        definitions=FrozenList(definitions(tree.body, prefix=name, owner=None)),
     )
 
 
@@ -242,7 +245,12 @@ def trivial_wrapper(
         return None
     rule = TRIVIAL_WRAPPER
     message = f"`{function.name}` {rule.advice}"
-    return Finding(function.lineno, function.col_offset, rule.code, message)
+    return Finding(
+        line=function.lineno,
+        column=function.col_offset,
+        code=rule.code,
+        message=message,
+    )
 
 
 def scored(nodes: Sequence[AST], *, nesting: int) -> int:
@@ -324,7 +332,12 @@ def cognitive_complexity(function: Function) -> Finding | None:
         f"`{function.name}` has cognitive complexity {score},"
         f" above {COGNITIVE_LIMIT}; {rule.advice}"
     )
-    return Finding(function.lineno, function.col_offset, rule.code, message)
+    return Finding(
+        line=function.lineno,
+        column=function.col_offset,
+        code=rule.code,
+        message=message,
+    )
 
 
 def function_findings(

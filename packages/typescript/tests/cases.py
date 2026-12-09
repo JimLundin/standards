@@ -179,12 +179,12 @@ def case(
     *findings: Found,
 ) -> Case:
     return Case(
-        rule,
-        unit,
-        FrozenOrderedDict(files),
-        FrozenList(findings),
-        recorded(RECORDED, name=record),
-        record,
+        rule=rule,
+        unit=unit,
+        files=FrozenOrderedDict(files),
+        findings=FrozenList(findings),
+        recorded=recorded(RECORDED, name=record),
+        record=record,
     )
 
 
@@ -194,7 +194,7 @@ CASES: Final = FrozenList((
         "lint",
         {MASKED: BITWISE},
         "bitwise",
-        Found("eslint(no-bitwise)", MASKED, 1),
+        Found(rule="eslint(no-bitwise)", path=MASKED, line=1),
     ),
     case("lint/eslint/no-bitwise", "lint", {MASKED: ADDED}, "added"),
     case(
@@ -202,7 +202,7 @@ CASES: Final = FrozenList((
         "lint",
         {REACTED: REACT_IMPORT},
         "react",
-        Found("eslint(no-restricted-imports)", REACTED, 1),
+        Found(rule="eslint(no-restricted-imports)", path=REACTED, line=1),
     ),
     case("purity:react", "lint", {REACTED: EFFECT_IMPORT}, "effect"),
     case(
@@ -210,17 +210,23 @@ CASES: Final = FrozenList((
         "rules",
         {BANNER: UNTYPED_BANNER},
         "schema-any",
-        Found("schema-any", BANNER, 3),
+        Found(rule="schema-any", path=BANNER, line=3),
     ),
     case("schema-any", "rules", {BANNER: TYPED_BANNER}, "typed-banner"),
-    case("throw", "rules", {STATE: THROWN}, "throw", Found("throw", STATE, 2)),
+    case(
+        "throw",
+        "rules",
+        {STATE: THROWN},
+        "throw",
+        Found(rule="throw", path=STATE, line=2),
+    ),
     case("throw", "rules", {STATE: FAILED}, "failed"),
     case(
         "try-catch",
         "rules",
         {STATE: TRIED},
         "try-catch",
-        Found("try-catch", STATE, 2),
+        Found(rule="try-catch", path=STATE, line=2),
     ),
     case("try-catch", "rules", {STATE: CAUGHT}, "caught"),
     case(
@@ -228,7 +234,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: COUNTER},
         "module-binding",
-        Found("module-binding", STATE, 1),
+        Found(rule="module-binding", path=STATE, line=1),
     ),
     case("module-binding", "rules", {STATE: CONSTANT}, "constant"),
     case(
@@ -236,7 +242,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: NAMES},
         "module-collection",
-        Found("module-collection", STATE, 1),
+        Found(rule="module-collection", path=STATE, line=1),
     ),
     case(
         "module-collection", "rules", {STATE: CONSTANT_NAMES}, "constant-names"
@@ -246,7 +252,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: LISTED},
         "readonly-types",
-        Found("readonly-types", STATE, 1),
+        Found(rule="readonly-types", path=STATE, line=1),
     ),
     case(
         "readonly-types", "rules", {STATE: READONLY_LISTED}, "readonly-listed"
@@ -256,7 +262,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: COUNTED},
         "readonly-members",
-        Found("readonly-members", STATE, 2),
+        Found(rule="readonly-members", path=STATE, line=2),
     ),
     case(
         "readonly-members",
@@ -269,7 +275,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: PLAIN},
         "plain-class",
-        Found("plain-class", STATE, 1),
+        Found(rule="plain-class", path=STATE, line=1),
     ),
     case("plain-class", "rules", {STATE: FAILED}, "tagged-class"),
     case(
@@ -277,7 +283,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: PARSED},
         "json-parse",
-        Found("json-parse", STATE, 1),
+        Found(rule="json-parse", path=STATE, line=1),
     ),
     case("json-parse", "rules", {STATE: DECODED}, "decoded-json"),
     case(
@@ -285,7 +291,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: RESPONDED},
         "response-json",
-        Found("response-json", STATE, 1),
+        Found(rule="response-json", path=STATE, line=1),
     ),
     case("response-json", "rules", {STATE: TEXTED}, "response-text"),
     case(
@@ -293,7 +299,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: HOOKED},
         "react-effect-hook",
-        Found("react-effect-hook", STATE, 3),
+        Found(rule="react-effect-hook", path=STATE, line=3),
     ),
     case("react-effect-hook", "rules", {STATE: FRAGMENT}, "react-fragment"),
     case(
@@ -301,7 +307,7 @@ CASES: Final = FrozenList((
         "rules",
         {STATE: LOADED},
         "untyped-parser",
-        Found("untyped-parser", STATE, 1),
+        Found(rule="untyped-parser", path=STATE, line=1),
     ),
     case("untyped-parser", "rules", {STATE: DUMPED}, "yaml-dump"),
     case(
@@ -309,7 +315,7 @@ CASES: Final = FrozenList((
         "unused",
         {CASING: LOWER},
         "lower",
-        Found("knip/files", CASING),
+        Found(rule="knip/files", path=CASING),
     ),
     case(
         "unused",

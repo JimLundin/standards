@@ -30,22 +30,22 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/lib.rs, Bad-Rule)",
-            (
+            path="exceptions.toml (src/lib.rs, Bad-Rule)",
+            message=(
                 "unknown rule for rust; fix: name a rule the rust checks print,"
                 " or remove the entry"
             ),
         ),
         Issue(
-            "exceptions.toml (gone/**, dead_code)",
-            (
+            path="exceptions.toml (gone/**, dead_code)",
+            message=(
                 "path matches no tracked file; fix: point the path at a tracked"
                 " file, or remove the entry"
             ),
         ),
         Issue(
-            "exceptions.toml (src/lib.rs, clippy::b)",
-            "no matching #[expect] attribute; fix: remove the entry",
+            path="exceptions.toml (src/lib.rs, clippy::b)",
+            message="no matching #[expect] attribute; fix: remove the entry",
         ),
     )
     assert_each_names_the_fix(issues)

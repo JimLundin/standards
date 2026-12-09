@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from shlex import quote
@@ -11,6 +10,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base import ast_grep
 from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
@@ -22,7 +22,7 @@ lazy from checks.base.values import Outcome
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Modes:
     index: FrozenList[File]
     scripts: FrozenOrderedSet[str]
@@ -139,13 +139,13 @@ def stale(
 ) -> FrozenList[Issue]:
     return stale_exceptions(
         exceptions.entries,
-        found=FrozenList(Finding(path, rule) for path in paths),
+        found=FrozenList(Finding(path=path, rule=rule) for path in paths),
         rule=rule,
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Flagged:
     staged: FrozenOrderedSet[str]
     unstaged: FrozenOrderedSet[str]
@@ -156,10 +156,11 @@ class Flagged:
 def flagged(modes: Modes) -> Flagged:
     tracked = FrozenOrderedSet(file.path for file in modes.index)
     return Flagged(
-        violations(modes.index, scripts=modes.scripts),
-        violations(modes.worktree, scripts=modes.worktree_scripts) & tracked,
-        shell_scripts(modes.index, shebangs=modes.shebangs),
-        yaml_files(modes.index),
+        staged=violations(modes.index, scripts=modes.scripts),
+        unstaged=violations(modes.worktree, scripts=modes.worktree_scripts)
+        & tracked,
+        shells=shell_scripts(modes.index, shebangs=modes.shebangs),
+        yamls=yaml_files(modes.index),
     )
 
 
@@ -171,24 +172,24 @@ def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
         FrozenList((
             *(
                 Reported(
-                    MODE,
-                    advice(
+                    rule=MODE,
+                    message=advice(
                         path,
                         in_index=path in staged,
                         in_worktree=path in unstaged,
                     ),
-                    path,
+                    path=path,
                 )
                 for path in staged | unstaged
                 if not exceptions.covers(MODE, path=path)
             ),
             *(
-                Reported(SHELL_SCRIPT, SHELL_ADVICE, path)
+                Reported(rule=SHELL_SCRIPT, message=SHELL_ADVICE, path=path)
                 for path in shells
                 if not exceptions.covers(SHELL_SCRIPT, path=path)
             ),
             *(
-                Reported(YAML_CONFIG, YAML_ADVICE, path)
+                Reported(rule=YAML_CONFIG, message=YAML_ADVICE, path=path)
                 for path in yamls
                 if not exceptions.covers(YAML_CONFIG, path=path)
             ),

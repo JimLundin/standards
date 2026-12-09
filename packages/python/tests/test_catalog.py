@@ -6,7 +6,7 @@ from checks.base.exceptions import RuleKey
 
 from standards_python.rules.catalog import PYTHON_RULES, python_rule_is_known
 
-RULES: Final = (RuleKey("bare-except"),)
+RULES: Final = (RuleKey(rule_id="bare-except"),)
 
 
 @pytest.mark.parametrize(
@@ -33,7 +33,7 @@ def test_a_python_rule_is_known_by_its_code_or_its_rule_rule(
         ("STR003", ""),
         ("bare-except", "rules"),
         ("print-call", ""),
-        ("IMM001", "immutability"),
+        ("IMM002", "immutability"),
         ("PUR003:os.environ", "purity"),
         ("E501", "ruff"),
         ("mutation", "mutation"),

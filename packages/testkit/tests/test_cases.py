@@ -21,26 +21,34 @@ from standards_testkit.catalogued import (
 from standards_testkit.recorded import overlaid
 from standards_testkit.worktrees import repository, tracked, write
 
-SHELL: Final = Rule("shell", "Shell functions stay simple.")
+SHELL: Final = Rule(kind="shell", statement="Shell functions stay simple.")
 STRUCTURE: Final = Family(
-    "structure", "A function stays small.", regex(r"STR\d")
+    kind="structure",
+    statement="A function stays small.",
+    pattern=regex(r"STR\d"),
 )
-OTHER: Final = Family("ruff", "Code passes ruff.", regex(r".*"))
+OTHER: Final = Family(
+    kind="ruff", statement="Code passes ruff.", pattern=regex(r".*")
+)
 RULES: Final = catalog("python", entries=(SHELL, STRUCTURE, OTHER))
 FAILING: Final = Case(
-    "shell", "shell", findings=FrozenList((Found("shell", "a.py", 1),))
+    rule="shell",
+    unit="shell",
+    findings=FrozenList((Found(rule="shell", path="a.py", line=1),)),
 )
-PASSING: Final = Case("shell", "shell")
+PASSING: Final = Case(rule="shell", unit="shell")
 
 
 def test_a_case_with_findings_is_named_failing_and_expects_them() -> None:
     assert FAILING.name == "shell-fails"
-    assert FAILING.expected == Ran(FrozenList(("failed",)), FAILING.findings)
+    assert FAILING.expected == Ran(
+        statuses=FrozenList(("failed",)), findings=FAILING.findings
+    )
 
 
 def test_a_case_without_findings_is_named_passing_and_expects_none() -> None:
     assert PASSING.name == "shell-passes"
-    assert PASSING.expected == Ran(FrozenList(("passed",)))
+    assert PASSING.expected == Ran(statuses=FrozenList(("passed",)))
     assert PASSING.files == {}
 
 
@@ -66,8 +74,12 @@ def test_an_entry_is_named_for_each_case_it_lacks() -> None:
 
 def test_a_case_counts_for_the_first_entry_that_accepts_its_rule() -> None:
     cases = (
-        Case("STR1", "structure", findings=FrozenList((Found("STR1"),))),
-        Case("STR1", "structure"),
+        Case(
+            rule="STR1",
+            unit="structure",
+            findings=FrozenList((Found(rule="STR1"),)),
+        ),
+        Case(rule="STR1", unit="structure"),
     )
     assert uncovered(RULES, entries=(STRUCTURE, OTHER), cases=cases) == (
         "`ruff` has no failing case",
@@ -76,9 +88,13 @@ def test_a_case_counts_for_the_first_entry_that_accepts_its_rule() -> None:
 
 
 def test_a_failing_case_expects_a_finding_of_its_own_rule() -> None:
-    other = Case("shell", "shell", findings=FrozenList((Found("F401"),)))
+    other = Case(
+        rule="shell", unit="shell", findings=FrozenList((Found(rule="F401"),))
+    )
     both = Case(
-        "shell", "shell", findings=FrozenList((Found("F401"), Found("shell")))
+        rule="shell",
+        unit="shell",
+        findings=FrozenList((Found(rule="F401"), Found(rule="shell"))),
     )
     assert misnamed((FAILING, PASSING, other, both)) == (
         "`shell-fails` expects no finding of `shell`",
@@ -86,7 +102,9 @@ def test_a_failing_case_expects_a_finding_of_its_own_rule() -> None:
 
 
 def test_the_gaps_are_the_uncovered_entries_then_the_misnamed_cases() -> None:
-    other = Case("shell", "shell", findings=FrozenList((Found("F401"),)))
+    other = Case(
+        rule="shell", unit="shell", findings=FrozenList((Found(rule="F401"),))
+    )
     assert gaps(RULES, entries=(SHELL,), cases=(other,)) == (
         "`shell` has no passing case",
         "`shell-fails` expects no finding of `shell`",
@@ -131,8 +149,13 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
         return Outcome(
             status=1,
             findings=FrozenList((
-                Finding("shell", "too many decisions", "src/a.py", 1),
-                Finding("shell", "too large a share"),
+                Finding(
+                    rule="shell",
+                    message="too many decisions",
+                    path="src/a.py",
+                    line=1,
+                ),
+                Finding(rule="shell", message="too large a share"),
             )),
         )
 
@@ -140,8 +163,11 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
 
     assert seen == [(FAILING, project)]
     assert found == Ran(
-        FrozenList(("failed",)),
-        FrozenList((Found("shell", "src/a.py", 1), Found("shell"))),
+        statuses=FrozenList(("failed",)),
+        findings=FrozenList((
+            Found(rule="shell", path="src/a.py", line=1),
+            Found(rule="shell"),
+        )),
     )
 
 
@@ -152,14 +178,14 @@ def test_a_case_whose_judge_passes_has_passed() -> None:
         judge=lambda _case, _given: Outcome(),
     )
 
-    assert found == Ran(FrozenList(("passed",)))
+    assert found == Ran(statuses=FrozenList(("passed",)))
 
 
 def test_a_case_removes_its_removed_files_from_the_baseline() -> None:
     case = Case(
-        "shell",
-        "shell",
-        FrozenOrderedDict({"b.py": "B = 2\n"}),
+        rule="shell",
+        unit="shell",
+        files=FrozenOrderedDict({"b.py": "B = 2\n"}),
         removed=FrozenList(("a.py",)),
     )
 

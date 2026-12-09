@@ -70,8 +70,8 @@ def mutation_exclusions(
 
 def oxlint_read(texts: Mapping[str, str]) -> OxlintRead:
     return OxlintRead(
-        texts,
-        manifests(
+        texts=texts,
+        manifests=manifests(
             FrozenOrderedDict(
                 (path, text)
                 for path, text in texts.items()
@@ -115,14 +115,16 @@ def knip_run(
 
 
 def audit(report: str, scope: str) -> Audit:
-    return Audit(decode_json(report, schema=LintReport), scope)
+    return Audit(report=decode_json(report, schema=LintReport), scope=scope)
 
 
 def lint_audit(
     main: Audit, imports: Audit | None, rules: str | None
 ) -> LintAudit:
     return LintAudit(
-        main, imports, optional(decode_json, text=rules, schema=list[LintRule])
+        main=main,
+        imports=imports,
+        untyped_rules=optional(decode_json, text=rules, schema=list[LintRule]),
     )
 
 
@@ -130,9 +132,9 @@ def mutation_run(
     report: str, scope: str, cwd: str, files: Sequence[str]
 ) -> MutationRun:
     return MutationRun(
-        decode_json(report, schema=typescript_mutation.MutationReport),
-        decode_json(scope, schema=list[str]),
-        cwd,
+        report=decode_json(report, schema=typescript_mutation.MutationReport),
+        scope=decode_json(scope, schema=list[str]),
+        cwd=cwd,
         files=FrozenList(files),
     )
 

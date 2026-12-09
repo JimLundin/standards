@@ -31,7 +31,9 @@ def member_at(folder: Path) -> Member:
         for found in folder.glob(glob)
     )
     return Member(
-        folder.as_posix(), manifest_at(folder), FrozenOrderedSet(sorted(files))
+        folder=folder.as_posix(),
+        manifest=manifest_at(folder),
+        files=FrozenOrderedSet(sorted(files)),
     )
 
 
@@ -59,4 +61,4 @@ def described(
     except FileNotFoundError:
         return None
     except (InvalidInputError, OSError) as error:
-        return Malformed(str(error))
+        return Malformed(message=str(error))

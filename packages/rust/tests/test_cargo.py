@@ -63,8 +63,12 @@ def members() -> FrozenList[Package]:
 
 def test_workspace_reads_members_and_their_path_dependencies() -> None:
     assert members()[:2] == (
-        Package("proto", "crates/proto"),
-        Package("client", "crates/client", FrozenList(("proto",))),
+        Package(name="proto", path="crates/proto"),
+        Package(
+            name="client",
+            path="crates/client",
+            dependencies=FrozenList(("proto",)),
+        ),
     )
     daemon = next(package for package in members() if package.name == "daemon")
     assert daemon.dependencies == ("home", "client")
@@ -79,12 +83,16 @@ def test_a_root_package_and_an_outside_member() -> None:
         ],
     }
     packages = workspace(read_metadata(dumps(metadata)))
-    assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
+    assert packages == (
+        Package(name="root", path=""),
+        Package(name="far", path="/elsewhere/far"),
+    )
     root, far = packages
     assert owner("src/main.rs", packages=(root, far)) == root
     assert owner(
-        "crates/x/src/lib.rs", packages=(root, Package("x", "crates/x"))
-    ) == (Package("x", "crates/x"))
+        "crates/x/src/lib.rs",
+        packages=(root, Package(name="x", path="crates/x")),
+    ) == (Package(name="x", path="crates/x"))
     assert owner("src/main.rs", packages=(far,)) is None
 
 
@@ -142,7 +150,9 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
         '{"reason":"build-finished","success":true}',
         '  {"reason":"compiler-artifact","manifest_path":"/work/Cargo.toml","target":{"kind":["lib"]}}',
     )
-    assert FrozenList(cargo_records(lines)) == (Artifact("/work/Cargo.toml"),)
+    assert FrozenList(cargo_records(lines)) == (
+        Artifact(manifest_path="/work/Cargo.toml"),
+    )
 
 
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
@@ -166,10 +176,12 @@ def test_a_member_without_a_manifest_path_is_rejected() -> None:
 
 def test_a_library_target_without_a_source_path_is_rejected() -> None:
     package = CargoPackage(
-        "lost",
-        "/work/Cargo.toml",
-        FrozenList((Target("lost", None, FrozenList(("lib",))),)),
-        FrozenList(),
+        name="lost",
+        manifest="/work/Cargo.toml",
+        targets=FrozenList((
+            Target(name="lost", source=None, kinds=FrozenList(("lib",))),
+        )),
+        dependency_paths=FrozenList(),
         shell=False,
         layer_problem=None,
     )
@@ -187,5 +199,5 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
 def test_a_package_is_publishable_unless_its_registries_are_empty(
     publish: Sequence[str] | None, *, publishable: bool
 ) -> None:
-    package = package_of(PackagePayload("p", publish=publish))
+    package = package_of(PackagePayload(name="p", publish=publish))
     assert package.publishable is publishable

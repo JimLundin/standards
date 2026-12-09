@@ -42,7 +42,11 @@ fn packet() {
 def test_required_external_value_has_a_file_scoped_exception() -> None:
     source = "fn packet() { let _ = serde_json::Value::Null; }"
     result = run(
-        Policy(RUST, "/std", FrozenList(("vendor.rs", "internal.rs"))),
+        Policy(
+            configuration=RUST,
+            standards="/std",
+            files=FrozenList(("vendor.rs", "internal.rs")),
+        ),
         {
             "vendor.rs": source,
             "internal.rs": source,
@@ -151,7 +155,11 @@ def test_assertions_are_checked_only_in_rust_files() -> None:
 
 def test_the_policy_reports_an_assert_over_an_inequality() -> None:
     result = run(
-        Policy(RUST, "/std", FrozenList(("src/lib.rs",))),
+        Policy(
+            configuration=RUST,
+            standards="/std",
+            files=FrozenList(("src/lib.rs",)),
+        ),
         {
             "src/lib.rs": "fn f() { assert!(left != right); }",
             "/std/packages/rust/config/clippy.toml": "",

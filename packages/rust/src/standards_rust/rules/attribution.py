@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -10,6 +10,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
@@ -34,7 +35,7 @@ ERROR: Final = "error"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Evidence:
     built: str = ""
     records: Records = field(default_factory=FrozenOrderedDict)

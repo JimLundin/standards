@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
 from re import compile as regex
@@ -6,6 +5,7 @@ from typing import Final, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Container, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.exceptions import (
     COMMENT,
@@ -37,7 +37,7 @@ KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule:
     kind: str
     statement: str
@@ -48,7 +48,7 @@ class Rule:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Family:
     kind: str
     statement: str
@@ -60,7 +60,9 @@ class Family:
 
 
 RULE_FAMILY: Final = Family(
-    RULES, "Code avoids the shapes the ast-grep rules ban.", RULE_KEY
+    kind=RULES,
+    statement="Code avoids the shapes the ast-grep rules ban.",
+    pattern=RULE_KEY,
 )
 
 
@@ -82,31 +84,49 @@ def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
 
 CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(
-        MUTATION,
-        f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
+        kind=MUTATION,
+        statement=f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
     ),
-    Rule(COMMENT, "Source files hold no comments."),
-    Rule(RECORD_FORMAT, "A record format is read and written typed."),
-    Rule(MODE, "A tracked file's execute bit matches its shebang."),
-    Rule(SHELL_SCRIPT, "A project's scripts are Python, not shell."),
-    Rule(YAML_CONFIG, "A project's configuration is TOML, not YAML."),
-    Rule(PARTS, "Every tracked source file belongs to a declared part."),
+    Rule(kind=COMMENT, statement="Source files hold no comments."),
     Rule(
-        MARKDOWN,
-        "A repository keeps only its few Markdown files, each within budget.",
+        kind=RECORD_FORMAT,
+        statement="A record format is read and written typed.",
+    ),
+    Rule(
+        kind=MODE, statement="A tracked file's execute bit matches its shebang."
+    ),
+    Rule(
+        kind=SHELL_SCRIPT,
+        statement="A project's scripts are Python, not shell.",
+    ),
+    Rule(
+        kind=YAML_CONFIG,
+        statement="A project's configuration is TOML, not YAML.",
+    ),
+    Rule(
+        kind=PARTS,
+        statement="Every tracked source file belongs to a declared part.",
+    ),
+    Rule(
+        kind=MARKDOWN,
+        statement="A repository keeps only its few Markdown files, each within budget.",
         exceptable=False,
     ),
     Family(
-        "workflows",
-        "Workflows pass actionlint and the run-step rules.",
-        WORKFLOWS,
+        kind="workflows",
+        statement="Workflows pass actionlint and the run-step rules.",
+        pattern=WORKFLOWS,
     ),
-    Family("drift", "Shipped tool configuration equals the standards'.", DRIFT),
+    Family(
+        kind="drift",
+        statement="Shipped tool configuration equals the standards'.",
+        pattern=DRIFT,
+    ),
 ))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Catalog:
     language: str
     entries: FrozenList[Entry]
@@ -129,14 +149,18 @@ class Catalog:
 def catalog(
     language: str, *, entries: Sequence[Entry], known: Known = known_to_entries
 ) -> Catalog:
-    return Catalog(language, CORE + FrozenList(entries), known)
+    return Catalog(
+        language=language, entries=CORE + FrozenList(entries), known=known
+    )
 
 
 def supported_kind(
     catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
     kind = catalog.kind(rule) if catalog.known(rule, defined=defined) else ""
-    return "" if kind == RULES and RuleKey(rule) not in defined else kind
+    return (
+        "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
+    )
 
 
 def rule_problem(
@@ -225,7 +249,9 @@ def validate(
     defined: Container[RuleKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
+        Issue(
+            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
+        )
         for entry in exceptions.entries
         if (
             message := invalidity(

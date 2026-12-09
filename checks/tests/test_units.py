@@ -32,8 +32,11 @@ def test_suite_problems_are_reported() -> None:
 
 
 def test_a_project_without_packages_has_only_project_units() -> None:
-    declared = (Unit("lint", "project", TRUE), Unit("test", "packages", TRUE))
-    given = Given("python", "s", "uv", suites="")
+    declared = (
+        Unit(check="lint", scope="project", run=TRUE),
+        Unit(check="test", scope="packages", run=TRUE),
+    )
+    given = Given(language="python", standards="s", toolchain="uv", suites="")
     assert FrozenList(labelled(FILES, declared=declared, given=given)) == (
         "lint .",
     )
@@ -41,12 +44,14 @@ def test_a_project_without_packages_has_only_project_units() -> None:
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
     declared = (
-        Unit("lint", "project", TRUE, paths=FrozenList(("*.ts",))),
-        Unit("test", "project", TRUE),
+        Unit(
+            check="lint", scope="project", run=TRUE, paths=FrozenList(("*.ts",))
+        ),
+        Unit(check="test", scope="project", run=TRUE),
     )
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
-        given = Given("typescript", generated=input_key, suites="")
+        given = Given(language="typescript", generated=input_key, suites="")
         return labelled({}, declared=declared, given=given)
 
     direct, first, second = map(generated, ("", "first", "second"))
@@ -55,7 +60,9 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
 
 
 def test_a_record_s_path_may_hold_a_tab() -> None:
-    assert parse_record("100644 abc 0\ta\tb") == File("a\tb", "100644 abc")
+    assert parse_record("100644 abc 0\ta\tb") == File(
+        path="a\tb", blob="100644 abc"
+    )
 
 
 @pytest.mark.parametrize("record", ["100644 abc 0", "100644 abc 0\t"])
@@ -88,7 +95,7 @@ PYTHON_FILES: Final = FrozenOrderedDict({
 
 
 def side_unit(check: str, side: Side | None = None) -> Unit:
-    return Unit(check, "project", TRUE, side=side)
+    return Unit(check=check, scope="project", run=TRUE, side=side)
 
 
 PYTHON_UNITS: Final = (
@@ -101,7 +108,7 @@ PYTHON_UNITS: Final = (
 def project_keys(
     files: Mapping[str, str], declared: Sequence[Unit], exceptions: str = ""
 ) -> FrozenOrderedDict[str, str]:
-    chosen = Given("python", exceptions=exceptions, suites="")
+    chosen = Given(language="python", exceptions=exceptions, suites="")
     return FrozenOrderedDict(
         (check, unit_key)
         for unit, unit_key in labelled(
@@ -152,7 +159,9 @@ MODULES: Final = ("pkg/core.py", "pkg/shell.py")
 
 
 def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
-    return Unit(check, "modules", TRUE, packages=FrozenList(modules))
+    return Unit(
+        check=check, scope="modules", run=TRUE, packages=FrozenList(modules)
+    )
 
 
 MUTATION: Final = module_unit("mutation")
@@ -165,7 +174,7 @@ def module_keys(
         (path, "f" if path in edits else blob)
         for path, blob in MODULE_FILES.items()
     )
-    chosen = Given("python", suites="")
+    chosen = Given(language="python", suites="")
     return labelled(files, declared=declared, given=chosen)
 
 
@@ -277,9 +286,9 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
         for path, blob in WORKFLOW_FILES.items()
     )
     workflows = Unit(
-        "workflows",
-        "project",
-        TRUE,
+        check="workflows",
+        scope="project",
+        run=TRUE,
         paths=FrozenList((".github/**", "exceptions.toml")),
     )
     return project_keys(files, (side_unit("lint"), workflows))
@@ -318,7 +327,7 @@ def test_mixed_unused_glob_keys_the_other_side_for_its_owner() -> None:
 
 
 def test_a_key_hashes_its_fields_and_only_a_given_input_key() -> None:
-    plain = Context("rust", "tree", "cargo")
+    plain = Context(language="rust", standards="tree", toolchain="cargo")
     fields = ("rust", "lint", ".", "tree", "cargo", "in")
     assert (
         key(plain, check="lint", scope=".", inputs="in") == digest(fields)[:40]
@@ -331,8 +340,8 @@ def test_a_key_hashes_its_fields_and_only_a_given_input_key() -> None:
 
 
 def test_a_file_no_package_owns_is_common_to_every_package() -> None:
-    library = File("a/lib.rs", "100644 b")
-    files = FrozenList((File("Cargo.toml", "100644 a"), library))
+    library = File(path="a/lib.rs", blob="100644 b")
+    files = FrozenList((File(path="Cargo.toml", blob="100644 a"), library))
     edges = FrozenOrderedDict({"a": FrozenList[str]()})
     owners = FrozenOrderedDict({"a/lib.rs": "a"})
     assert units.package_inputs(
@@ -352,17 +361,17 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
 
 
 SUITE_FILES: Final = FrozenList((
-    File("tools/check.py", "100644 a"),
-    File("web/app.ts", "100644 b"),
-    File("src/lib.rs", "100644 c"),
+    File(path="tools/check.py", blob="100644 a"),
+    File(path="web/app.ts", blob="100644 b"),
+    File(path="src/lib.rs", blob="100644 c"),
 ))
 SUITE_PACKAGES: Final = FrozenOrderedDict({
     "app": "app inputs",
     "core": "core inputs",
 })
 SCOPED: Final = Suite(
-    "e2e",
-    FrozenList(("e2e",)),
+    name="e2e",
+    command=FrozenList(("e2e",)),
     owns=FrozenList(("web/**",)),
     paths=FrozenList(("tools/*.py",)),
     packages=FrozenList(("app",)),
@@ -381,13 +390,13 @@ def suite_read(
 
 def changed_file(path: str) -> FrozenList[File]:
     return FrozenList(
-        File(file.path, "100644 e") if file.path == path else file
+        File(path=file.path, blob="100644 e") if file.path == path else file
         for file in SUITE_FILES
     )
 
 
 def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
-    always = Suite("e2e", FrozenList(("e2e",)))
+    always = Suite(name="e2e", command=FrozenList(("e2e",)))
     assert suite_read(suite=always) == digest((
         units.fingerprint(SUITE_FILES),
         "NODE=26.13.1",
@@ -418,9 +427,9 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
     def inputs(blob: str, manifest: str = "m") -> FrozenOrderedDict[str, str]:
         files = (
-            File("Cargo.toml", f"100644 {manifest}"),
-            File("web/app.ts", f"100644 {blob}"),
-            File("a/lib.rs", "100644 l"),
+            File(path="Cargo.toml", blob=f"100644 {manifest}"),
+            File(path="web/app.ts", blob=f"100644 {blob}"),
+            File(path="a/lib.rs", blob="100644 l"),
         )
         return units.package_inputs(
             files, owners=owners, edges=edges, excluded=("web/app.ts",)
@@ -438,4 +447,6 @@ def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
 
 
 def test_a_rule_row_runs_over_the_whole_project_by_default() -> None:
-    assert Rule("judge") == Rule("judge", "project", None, None)
+    assert Rule(judge="judge") == Rule(
+        judge="judge", scope="project", side=None, inputs=None
+    )

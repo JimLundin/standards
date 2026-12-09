@@ -39,7 +39,7 @@ lazy from checks.base.schema import Records
 CORE: Final = (checks.base, checks.plan, checks.rules.repository)
 TABLE: Final = '{"a": 1}'
 COMMENTED: Final = '{"a": 1} // one'
-REFUSED: Final = Malformed("Invalid JSON for dict (1 validation error)")
+REFUSED: Final = Malformed(message="Invalid JSON for dict (1 validation error)")
 
 
 def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:
@@ -50,24 +50,34 @@ def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:
 
 
 def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
-    assert decode(KINDS, wanted=Wanted(JSON_TABLE, TABLE)) == {"a": 1}
-    assert decode(KINDS, wanted=Wanted(JSON_TABLE, COMMENTED)) == REFUSED
-    assert decode(KINDS, wanted=Wanted(JSONC_TABLE, COMMENTED)) == {"a": 1}
+    assert decode(KINDS, wanted=Wanted(schema=JSON_TABLE, text=TABLE)) == {
+        "a": 1
+    }
+    assert (
+        decode(KINDS, wanted=Wanted(schema=JSON_TABLE, text=COMMENTED))
+        == REFUSED
+    )
+    assert decode(KINDS, wanted=Wanted(schema=JSONC_TABLE, text=COMMENTED)) == {
+        "a": 1
+    }
     document = decode(
-        KINDS, wanted=Wanted(EXCEPTION_DOCUMENT, entry("a.py", rule="comment"))
+        KINDS,
+        wanted=Wanted(
+            schema=EXCEPTION_DOCUMENT, text=entry("a.py", rule="comment")
+        ),
     )
     assert document == {
         "exception": [{"path": "a.py", "rule": "comment", "reason": "r"}]
     }
     assert decode(
-        KINDS, wanted=Wanted(EXCEPTION_DOCUMENT, "[[exception]")
-    ) == Malformed("Invalid TOML at line 1, column 12")
+        KINDS, wanted=Wanted(schema=EXCEPTION_DOCUMENT, text="[[exception]")
+    ) == Malformed(message="Invalid TOML at line 1, column 12")
 
 
 def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
-    first = Wanted(JSON_TABLE, TABLE)
+    first = Wanted(schema=JSON_TABLE, text=TABLE)
     stale: Records = FrozenOrderedDict({first: {"kept": True}})
-    second = Wanted(JSON_TABLE, "[1]")
+    second = Wanted(schema=JSON_TABLE, text="[1]")
     records = decoded_records(
         KINDS, wanted=FrozenList((first, second)), held=stale
     )
@@ -77,18 +87,21 @@ def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
 
 
 def nested(records: Records) -> FrozenList[Wanted]:
-    outer = Wanted(JSON_TABLE, '{"inner": "{}"}')
+    outer = Wanted(schema=JSON_TABLE, text='{"inner": "{}"}')
     if outer not in records:
         return FrozenList((outer,))
     table = accepted(records, schema=JSON_TABLE, source=outer.text)
-    return FrozenList((outer, Wanted(JSON_TABLE, str(table.get("inner")))))
+    return FrozenList((
+        outer,
+        Wanted(schema=JSON_TABLE, text=str(table.get("inner"))),
+    ))
 
 
 def test_staging_decodes_until_nothing_new_is_wanted() -> None:
     records = staged(nested)
     assert records == {
-        Wanted(JSON_TABLE, '{"inner": "{}"}'): {"inner": "{}"},
-        Wanted(JSON_TABLE, "{}"): {},
+        Wanted(schema=JSON_TABLE, text='{"inner": "{}"}'): {"inner": "{}"},
+        Wanted(schema=JSON_TABLE, text="{}"): {},
     }
     assert schemas.staged(KINDS, want=nested, held=records) == records
 
@@ -96,7 +109,9 @@ def test_staging_decodes_until_nothing_new_is_wanted() -> None:
 def test_a_text_that_was_not_read_is_not_decoded() -> None:
     assert optional(decode_json, text=None, schema=dict[str, int]) is None
     assert optional(decode_json, text=TABLE, schema=dict[str, int]) == {"a": 1}
-    assert sought(JSON_TABLE, None, TABLE) == (Wanted(JSON_TABLE, TABLE),)
+    assert sought(JSON_TABLE, None, TABLE) == (
+        Wanted(schema=JSON_TABLE, text=TABLE),
+    )
     records = known(sought(JSON_TABLE, TABLE))
     assert recorded(records, schema=JSON_TABLE, source=None) is None
     assert recorded(records, schema=JSON_TABLE, source=TABLE) == {"a": 1}
@@ -154,15 +169,19 @@ def test_a_refusal_names_the_declared_fields_it_failed_and_counts_errors() -> (
     fields = {"a": int, "b": int}
     locations = (("a", 0), ("b",), ("a",), ("c",), (0,), "a")
     assert refusal_message(
-        Refusal("JSON", "T", 2), fields=fields, locations=locations
+        Refusal(origin="JSON", name="T", count=2),
+        fields=fields,
+        locations=locations,
     ) == ("Invalid JSON for T in a, b (2 validation errors)")
     assert refusal_message(
-        Refusal("data", "T", 1), fields=None, locations=locations
+        Refusal(origin="data", name="T", count=1),
+        fields=None,
+        locations=locations,
     ) == ("Invalid data for T (1 validation error)")
 
 
 def malformed() -> int | Malformed:
-    return Malformed("bad")
+    return Malformed(message="bad")
 
 
 def test_a_malformed_record_is_refused_with_no_origin_by_default() -> None:
@@ -172,5 +191,7 @@ def test_a_malformed_record_is_refused_with_no_origin_by_default() -> None:
 
 
 def test_a_record_decoded_as_null_is_known() -> None:
-    records: Records = FrozenOrderedDict({Wanted(JSON_TABLE, "null"): None})
+    records: Records = FrozenOrderedDict({
+        Wanted(schema=JSON_TABLE, text="null"): None
+    })
     assert decoded(records, schema=JSON_TABLE, source="null") is None

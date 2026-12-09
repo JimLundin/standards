@@ -26,16 +26,19 @@ from standards_testkit.worktrees import repository, write
 
 VERSIONS: Final = read_pins(STANDARDS).versions
 CASE: Final = Case(
-    "F401",
-    "lint",
-    FrozenOrderedDict({"src/a.py": "import os\n"}),
+    rule="F401",
+    unit="lint",
+    files=FrozenOrderedDict({"src/a.py": "import os\n"}),
     record="unused-import",
 )
 
 
 def recording(version: str) -> str:
     return encoded(
-        Recording(FrozenOrderedDict({"OXLINT": version}), FrozenOrderedDict())
+        Recording(
+            tools=FrozenOrderedDict({"OXLINT": version}),
+            outputs=FrozenOrderedDict(),
+        )
     )
 
 
@@ -51,7 +54,7 @@ def test_a_recording_gives_each_output_with_its_status(tmp_path: Path) -> None:
     )
 
     assert recorded(tmp_path, name="bitwise") == {
-        "oxlint.json": Recorded("{}", 1)
+        "oxlint.json": Recorded(output="{}", status=1)
     }
     assert recorded(tmp_path, name="missing") == {}
 
@@ -74,14 +77,14 @@ def test_only_a_recording_made_with_another_version_is_stale(
 
 def ruffed(invocation: Invocation) -> Finished:
     *_, path, unit = invocation.argv
-    return Finished(1, f"{path} {unit}".encode())
+    return Finished(status=1, stdout=f"{path} {unit}".encode())
 
 
 def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
     seen: Watched = []
     watched = watching(faked(ruffed), seen=seen)
     argv = FrozenList(("ruff", "--output-format=json", "/l/ruff.json", "x"))
-    done = watched.run(Invocation(argv, "/", FrozenOrderedDict()))
+    done = watched.run(Invocation(argv=argv, cwd="/", env=FrozenOrderedDict()))
     assert seen == [(named(argv), done)]
     assert watched.locate("ruff", environment={}) == "ruff"
     texts = {"out.json": b"/l/ruff.json x", "none.json": b""}
@@ -112,7 +115,9 @@ def logging(tmp_path: Path, edit: str = "") -> Gate:
         logs = tmp_path / "logs"
         logs.mkdir(exist_ok=True)
         argv = FrozenList(("ruff", f"{project}/src/a.py", unit))
-        done = tools.run(Invocation(argv, str(project), FrozenOrderedDict()))
+        done = tools.run(
+            Invocation(argv=argv, cwd=str(project), env=FrozenOrderedDict())
+        )
         _ = (logs / "ruff.json").write_bytes(done.stdout)
         write(project, files={edit: "changed\n"} if edit else {})
         return str(logs)
@@ -126,16 +131,16 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     work = repository(tmp_path)
     prepared: list[Path] = []
     recorder = Recorder(
-        lambda case: {"pyproject.toml": "[project]\n", **case.files},
-        work,
-        {"ruff.json": ("RUFF",), "absent.json": ("OXLINT",)},
-        prepared.append,
-        faked(ruffed),
+        laid=lambda case: {"pyproject.toml": "[project]\n", **case.files},
+        folder=work,
+        outputs={"ruff.json": ("RUFF",), "absent.json": ("OXLINT",)},
+        prepare=prepared.append,
+        tools=faked(ruffed),
     )
 
     names = record(
         recorder,
-        cases=(CASE, Case("F401", "lint")),
+        cases=(CASE, Case(rule="F401", unit="lint")),
         scratch=tmp_path / "s",
         gate=logging(tmp_path),
     )
@@ -143,8 +148,10 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     assert names == ("unused-import",)
     assert prepared == [tmp_path / "s/unused-import/project"]
     assert decoded((work / "unused-import.json").read_text()) == Recording(
-        FrozenOrderedDict({"RUFF": VERSIONS.get("RUFF", "")}),
-        FrozenOrderedDict({"ruff.json": Output(1, "/project/src/a.py lint")}),
+        tools=FrozenOrderedDict({"RUFF": VERSIONS.get("RUFF", "")}),
+        outputs=FrozenOrderedDict({
+            "ruff.json": Output(status=1, text="/project/src/a.py lint")
+        }),
     )
 
 
@@ -152,7 +159,12 @@ def test_a_gate_that_changes_a_tracked_file_fails_the_recording(
     tmp_path: Path,
 ) -> None:
     work = repository(tmp_path)
-    recorder = Recorder(lambda case: case.files, work, {}, tools=faked(ruffed))
+    recorder = Recorder(
+        laid=lambda case: case.files,
+        folder=work,
+        outputs={},
+        tools=faked(ruffed),
+    )
 
     with pytest.raises(RuntimeError, match=r"src/a\.py"):
         _ = record(

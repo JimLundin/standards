@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -16,6 +16,7 @@ from checks.plan.tools import cache_parts
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, PINS, calls
@@ -44,7 +45,7 @@ SOURCE: Final = STANDARDS / TOOLS
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Npm:
     status: int = 0
     raced: Path | None = None
@@ -55,7 +56,9 @@ class Npm:
         _, _, prefix, *_ = argv
         for folder in (Path(prefix), *filter(None, (self.raced,))):
             (folder / "node_modules").mkdir(parents=True, exist_ok=True)
-        return Finished(self.status, f"npm said {self.status}\n".encode())
+        return Finished(
+            status=self.status, stdout=f"npm said {self.status}\n".encode()
+        )
 
     def at(self, home: Path, cache: Path, *missing: str) -> Context:
         found = gates.context(
@@ -209,7 +212,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     given = npm.at(home, tmp_path / "cache")
     log = tmp_path / "npm.log"
     assert installed_tools(given, log=str(log)) == Verdict(
-        "failed", f"npm ci of {TOOLS} failed"
+        status="failed", reason=f"npm ci of {TOOLS} failed"
     )
     assert calls(tmp_path / "cache")
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
@@ -261,7 +264,7 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
         tmp_path / "project", environment={"UV_PYTHON": "unset"}
     )
     found = checked(
-        Part("typescript", "."),
+        Part(language="typescript", path="."),
         selection=Selection(),
         shell=replace(shell, home=home),
         pins=read_pins(home),

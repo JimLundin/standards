@@ -60,7 +60,12 @@ def messages(*lines: str) -> FrozenList[CompilerMessage]:
 
 
 def diagnostic(text: str, *spans: DiagnosticSpan) -> Diagnostic:
-    return Diagnostic(text, "error", DiagnosticCode("rule"), spans)
+    return Diagnostic(
+        message=text,
+        level="error",
+        code=DiagnosticCode(code="rule"),
+        spans=spans,
+    )
 
 
 def test_compiler_messages_keep_only_compiler_messages() -> None:
@@ -75,9 +80,9 @@ def test_compiler_messages_keep_only_compiler_messages() -> None:
 
 
 def test_the_primary_span_is_the_first_marked_primary() -> None:
-    first = DiagnosticSpan("a.rs", is_primary=False, line_start=1)
-    second = DiagnosticSpan("b.rs", is_primary=True, line_start=2)
-    third = DiagnosticSpan("c.rs", is_primary=True, line_start=3)
+    first = DiagnosticSpan(file_name="a.rs", is_primary=False, line_start=1)
+    second = DiagnosticSpan(file_name="b.rs", is_primary=True, line_start=2)
+    third = DiagnosticSpan(file_name="c.rs", is_primary=True, line_start=3)
     assert primary(diagnostic("x", first, second, third)) is second
     assert primary(diagnostic("x", first)) is None
     assert primary(diagnostic("x")) is None
@@ -109,22 +114,22 @@ def test_rendered_messages_skip_tallies_and_repeats() -> None:
 
 def test_a_clippy_finding_names_the_rule_path_and_line() -> None:
     message = diagnostic("used `unwrap()`")
-    inside = DiagnosticSpan(MAIN, is_primary=True, line_start=3)
+    inside = DiagnosticSpan(file_name=MAIN, is_primary=True, line_start=3)
     assert clippy_finding(message, span=inside, root=ROOT) == Finding(
-        "rule", "used `unwrap()`", "app/src/main.rs", 3
+        rule="rule", message="used `unwrap()`", path="app/src/main.rs", line=3
     )
-    bare = Diagnostic("unused", "warning")
+    bare = Diagnostic(message="unused", level="warning")
     assert clippy_finding(bare, span=inside, root=ROOT) == Finding(
-        "rustc", "unused", "app/src/main.rs", 3
+        rule="rustc", message="unused", path="app/src/main.rs", line=3
     )
 
 
 def test_a_clippy_finding_outside_the_project_names_no_path() -> None:
     message = diagnostic("missing")
     for file in ("/elsewhere/Cargo.toml", "../other/src/lib.rs"):
-        outside = DiagnosticSpan(file, is_primary=True, line_start=1)
+        outside = DiagnosticSpan(file_name=file, is_primary=True, line_start=1)
         assert clippy_finding(message, span=outside, root=ROOT) == Finding(
-            "rule", "missing"
+            rule="rule", message="missing"
         )
 
 
@@ -139,8 +144,13 @@ def test_clippy_findings_keep_reported_levels_with_a_primary_span() -> None:
         record("aborting due to 1 previous error"),
     )
     assert clippy_findings(ROOT, messages=found) == FrozenList((
-        Finding("clippy::unwrap_used", "used `unwrap()`", "app/src/main.rs", 3),
-        Finding("rustc", "unused", "app/src/main.rs", 4),
+        Finding(
+            rule="clippy::unwrap_used",
+            message="used `unwrap()`",
+            path="app/src/main.rs",
+            line=3,
+        ),
+        Finding(rule="rustc", message="unused", path="app/src/main.rs", line=4),
     ))
 
 

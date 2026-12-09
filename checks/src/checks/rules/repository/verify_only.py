@@ -1,10 +1,10 @@
-from dataclasses import dataclass
 from re import Pattern
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.schema import Malformed
 lazy from checks.rules.repository.run_steps import Job, StepFile
@@ -105,7 +105,7 @@ def skipped(path: str, *, job: str, title: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StepFinding:
     rule: str
     path: str
@@ -122,12 +122,12 @@ def findings(
     )
     return FrozenList((
         *(
-            StepFinding(RULE, path, found)
+            StepFinding(rule=RULE, path=path, line=found)
             for path, file in parsed.items()
             for found in ran(path, file=file)
         ),
         *(
-            StepFinding(SKIPPED, path, found)
+            StepFinding(rule=SKIPPED, path=path, line=found)
             for path, file in parsed.items()
             for found in placeholders(path, file=file)
         ),

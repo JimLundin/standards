@@ -35,11 +35,21 @@ lazy from checks.plan.selection import Stage
 
 MEMBERS: Final = FrozenList(("proto", "client", "app"))
 COMMIT: Final = Selection()
-VERIFY: Final = Selection("verify")
+VERIFY: Final = Selection(mode="verify")
 CONTEXT: Final = Context(
-    "/project", "/standards", FrozenOrderedDict(), None, "/logs"
+    project="/project",
+    standards="/standards",
+    pins=FrozenOrderedDict(),
+    snapshot=None,
+    logs="/logs",
 )
-HERE: Final = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
+HERE: Final = Context(
+    project="/here",
+    standards="/standards",
+    pins=FrozenOrderedDict(),
+    snapshot=None,
+    logs="/logs",
+)
 
 
 def here(context: Context) -> bool:
@@ -55,30 +65,36 @@ def unkeyed(context: Context) -> str | None:
 
 
 def unit(check: str) -> Unit:
-    return Unit(check, "project", TRUE)
+    return Unit(check=check, scope="project", run=TRUE)
 
 
 def batch(check: str, *packages: str) -> Unit:
-    return Unit(check, "packages", TRUE, packages=FrozenList(packages))
+    return Unit(
+        check=check, scope="packages", run=TRUE, packages=FrozenList(packages)
+    )
 
 
 def suite(name: str) -> Suite:
-    return Suite(name, FrozenList((f"tools/{name}.sh",)))
+    return Suite(name=name, command=FrozenList((f"tools/{name}.sh",)))
 
 
 def project(*suites: Suite, problems: Sequence[str] = ()) -> Project:
     return Project(
-        "rust",
-        MEMBERS,
-        Suites(FrozenList(suites), FrozenList(problems)),
-        CONTEXT,
+        language="rust",
+        members=MEMBERS,
+        suites=Suites(
+            entries=FrozenList(suites), problems=FrozenList(problems)
+        ),
+        context=CONTEXT,
     )
 
 
 def passes(
     keys: Mapping[tuple[str, str], str], recorded: Sequence[str] = ()
 ) -> Passes:
-    return Passes(FrozenOrderedDict(keys), FrozenOrderedSet(recorded))
+    return Passes(
+        keys=FrozenOrderedDict(keys), recorded=FrozenOrderedSet(recorded)
+    )
 
 
 def planned(
@@ -153,10 +169,12 @@ def sourced(
     check: str, available: Probe, run: Command | Verdict = TRUE
 ) -> Unit:
     return Unit(
-        check,
-        "project",
-        run,
-        sources=Sources("host", available, unasked, unkeyed),
+        check=check,
+        scope="project",
+        run=run,
+        sources=Sources(
+            host="host", available=available, proven=unasked, inputs=unkeyed
+        ),
     )
 
 
@@ -383,7 +401,9 @@ def test_a_package_check_with_every_pass_recorded_does_not_run() -> None:
 def test_a_package_check_of_no_package_runs_once_and_verifies_as_nothing() -> (
     None
 ):
-    empty = Project("rust", FrozenList(), NO_SUITES, CONTEXT)
+    empty = Project(
+        language="rust", members=FrozenList(), suites=NO_SUITES, context=CONTEXT
+    )
     units = (batch("lint"),)
     assert running(planned(COMMIT, units, passes({}), empty)) == (("lint", ()),)
     verified = planned(VERIFY, units, passes({}), empty)
@@ -411,9 +431,17 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
 ):
     units = (
         unit("lint"),
-        Unit("core", "project", Verdict("failed", "no metadata")),
-        Unit("fork", "project", Verdict("skipped", "none", "use it")),
-        Unit("bare", "project", Verdict("failed")),
+        Unit(
+            check="core",
+            scope="project",
+            run=Verdict(status="failed", reason="no metadata"),
+        ),
+        Unit(
+            check="fork",
+            scope="project",
+            run=Verdict(status="skipped", reason="none", fix="use it"),
+        ),
+        Unit(check="bare", scope="project", run=Verdict(status="failed")),
     )
     proof = passes({("lint", "."): "k1"})
     unprovable = "failed without running, so no recorded pass can prove it:"
@@ -431,7 +459,7 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
 
 
 def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
-    verdict = Verdict("skipped", "no uv.lock")
+    verdict = Verdict(status="skipped", reason="no uv.lock")
     units = (replace(sourced("types", unasked, verdict), scope="packages"),)
     proof = passes(
         {("types", "."): "k1", ("types", "@sources"): "k2"}, ("k1", "k2")
@@ -446,15 +474,22 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
 
 
 def declared(verdict: Verdict) -> UnitResult:
-    found = planned(COMMIT, (Unit("types", "project", verdict),), passes({}))
+    found = planned(
+        COMMIT, (Unit(check="types", scope="project", run=verdict),), passes({})
+    )
     (only,) = results(found)
     return only
 
 
 def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
-    finding = Finding("doc-links", "broken link", "README.md", 3)
+    finding = Finding(
+        rule="doc-links", message="broken link", path="README.md", line=3
+    )
     verdict = Verdict(
-        "failed", "cargo metadata failed", None, FrozenList((finding,))
+        status="failed",
+        reason="cargo metadata failed",
+        fix=None,
+        findings=FrozenList((finding,)),
     )
     assert declared(verdict) == replace(
         result("types", ".", None, "failed"),
@@ -471,16 +506,23 @@ command = ["tools/scrub.py", "--check"]
 
 
 def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
-    entry = Entry("src/app.py", "100644", "a" * 40)
+    entry = Entry(path="src/app.py", mode="100644", blob="a" * 40)
     snapshot = Snapshot(
-        "/project",
-        "",
-        "tree",
-        FrozenList((entry,)),
-        FrozenList((entry,)),
-        FrozenList(),
+        root="/project",
+        prefix="",
+        tree="tree",
+        index=FrozenList((entry,)),
+        worktree=FrozenList((entry,)),
+        ignored=FrozenList(),
     )
-    facts = Facts("python", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None)
+    facts = Facts(
+        language="python",
+        standards="tree",
+        toolchain="uv 0.13.8",
+        generated="",
+        packages=FrozenOrderedDict(),
+        exceptions=None,
+    )
     declared = (unit("format"), unit("lint"))
     keys_found = derive(
         facts,
@@ -491,10 +533,10 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
     assert not keys_found.errors
     keys = keys_found.keys
     within = Project(
-        "python",
-        FrozenList(),
-        load(CHECKS_TOML, language="python", packages=FrozenList()),
-        CONTEXT,
+        language="python",
+        members=FrozenList(),
+        suites=load(CHECKS_TOML, language="python", packages=FrozenList()),
+        context=CONTEXT,
     )
     lint, scrub = (keys.get(("lint", ".")), keys.get(("suite", "scrub")))
     assert lint is not None
@@ -539,45 +581,50 @@ def test_the_fast_stage_runs_what_the_slow_stage_leaves() -> None:
 
 def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
     failed = Verdict(
-        "failed",
-        "a is broken",
-        "fix a",
-        FrozenList((Finding("broken", "a is broken", "a.py", 1),)),
-        FrozenList(("b",)),
+        status="failed",
+        reason="a is broken",
+        fix="fix a",
+        findings=FrozenList((
+            Finding(rule="broken", message="a is broken", path="a.py", line=1),
+        )),
+        passed=FrozenList(("b",)),
     )
-    assert credited(failed, scope="b") == Verdict("passed")
+    assert credited(failed, scope="b") == Verdict(status="passed")
     assert credited(failed, scope="a") == failed
     assert (
         credited(replace(failed, status="skipped"), scope="b").status
         == "skipped"
     )
-    passed = Verdict("passed", passed=FrozenList(("b",)))
+    passed = Verdict(status="passed", passed=FrozenList(("b",)))
     assert credited(passed, scope="b") is passed
 
 
 def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
     None
 ):
-    own = Finding("mutation", "a survived", "a.py")
+    own = Finding(rule="mutation", message="a survived", path="a.py")
     failed = Verdict(
-        "failed",
-        findings=FrozenList((own, Finding("mutation", "c survived", "c.py"))),
+        status="failed",
+        findings=FrozenList((
+            own,
+            Finding(rule="mutation", message="c survived", path="c.py"),
+        )),
         passed=FrozenList(("b",)),
         owned=FrozenOrderedDict({"a.py": FrozenList((own,))}),
     )
     assert credited(failed, scope="a.py") == replace(failed, findings=(own,))
-    assert credited(failed, scope="b") == Verdict("passed")
+    assert credited(failed, scope="b") == Verdict(status="passed")
     assert credited(failed, scope="c.py") is failed
 
 
 def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
-    own = Finding("mutation", "b survived", "b.py")
+    own = Finding(rule="mutation", message="b survived", path="b.py")
     owned = FrozenOrderedDict({"b.py": FrozenList((own,))})
-    failed = Verdict("failed", passed=FrozenList(("b.py",)), owned=owned)
+    failed = Verdict(status="failed", passed=FrozenList(("b.py",)), owned=owned)
     assert credited(failed, scope="b.py") == Verdict(
-        "passed", findings=FrozenList((own,))
+        status="passed", findings=FrozenList((own,))
     )
-    passed = Verdict("passed", findings=FrozenList((own,)), owned=owned)
+    passed = Verdict(status="passed", findings=FrozenList((own,)), owned=owned)
     assert credited(passed, scope="b.py") == passed
     assert credited(passed, scope="c.py") is passed
 
@@ -632,11 +679,13 @@ def test_a_changed_key_records_no_pass() -> None:
 
 
 def test_run_scopes_keep_only_the_scopes_to_run() -> None:
-    ran = Scoped("client", "k1", "run")
-    scopes = (Scoped("proto", "k0", "recorded"), ran)
+    ran = Scoped(scope="client", key="k1", action="run")
+    scopes = (Scoped(scope="proto", key="k0", action="recorded"), ran)
     assert run_scopes(scopes) == FrozenList((ran,))
 
 
 def test_run_scopes_fall_back_to_the_whole_project() -> None:
-    scopes = (Scoped("proto", "k0", "recorded"),)
-    assert run_scopes(scopes) == FrozenList((Scoped(".", None, "run"),))
+    scopes = (Scoped(scope="proto", key="k0", action="recorded"),)
+    assert run_scopes(scopes) == FrozenList((
+        Scoped(scope=".", key=None, action="run"),
+    ))

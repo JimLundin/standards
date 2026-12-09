@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -7,6 +7,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.values import Verdict, required
 from checks.plan.declaration import Context, Unit
@@ -31,7 +32,7 @@ FOLLOWING: Final[FrozenOrderedDict[str, FrozenList[str]]] = FrozenOrderedDict({
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Selection:
     mode: Mode = "run"
     checks: FrozenList[str] | None = None
@@ -39,7 +40,7 @@ class Selection:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Project:
     language: str
     members: FrozenList[str]
@@ -48,7 +49,7 @@ class Project:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Passes:
     keys: FrozenOrderedDict[tuple[str, str], str]
     recorded: FrozenOrderedSet[str]
@@ -61,7 +62,7 @@ class Passes:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scoped:
     scope: str
     key: str | None
@@ -69,7 +70,7 @@ class Scoped:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Planned[T: (Unit, Suite)]:
     declared: T
     scopes: FrozenList[Scoped]
@@ -78,7 +79,7 @@ class Planned[T: (Unit, Suite)]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Plan:
     checks: FrozenList[Planned[Unit]] = field(default_factory=FrozenList)
     suites: FrozenList[Planned[Suite]] = field(default_factory=FrozenList)
@@ -154,7 +155,7 @@ def declared_status(verdict: Verdict) -> Status:
 def credited(verdict: Verdict, *, scope: str) -> Verdict:
     own = verdict.owned.get(scope)
     if verdict.status == "failed" and scope in verdict.passed:
-        return Verdict("passed", findings=own or FrozenList())
+        return Verdict(status="passed", findings=own or FrozenList())
     return replace(verdict, findings=own) if own is not None else verdict
 
 
@@ -235,9 +236,11 @@ def declared_check(
         findings=FrozenList(verdict.findings),
     )
     return Planned(
-        unit,
-        FrozenList((Scoped(PROJECT, None, "declared"),)),
-        FrozenList((result,)),
+        declared=unit,
+        scopes=FrozenList((
+            Scoped(scope=PROJECT, key=None, action="declared"),
+        )),
+        results=FrozenList((result,)),
         selected=None,
     )
 
@@ -254,9 +257,9 @@ def planned_check(
     )
     scopes = FrozenList(
         Scoped(
-            scope,
-            passes.key(unit.check, scope=scope),
-            action(
+            scope=scope,
+            key=passes.key(unit.check, scope=scope),
+            action=action(
                 selection,
                 proven=known(project, passes=passes, unit=unit, scope=scope),
             ),
@@ -264,10 +267,10 @@ def planned_check(
         for scope in names
     )
     return Planned(
-        unit,
-        scopes,
-        settled(project, kind="check", name=unit.check, scopes=scopes),
-        selected(selection, scopes=scopes),
+        declared=unit,
+        scopes=scopes,
+        results=settled(project, kind="check", name=unit.check, scopes=scopes),
+        selected=selected(selection, scopes=scopes),
     )
 
 
@@ -275,16 +278,16 @@ def planned_suite(
     selection: Selection, *, project: Project, passes: Passes, suite: Suite
 ) -> Planned[Suite]:
     scoped = Scoped(
-        suite.name,
-        passes.key(SUITE, scope=suite.name),
-        action(selection, proven=passes.holds(SUITE, scope=suite.name)),
+        scope=suite.name,
+        key=passes.key(SUITE, scope=suite.name),
+        action=action(selection, proven=passes.holds(SUITE, scope=suite.name)),
     )
     scopes = FrozenList((scoped,))
     return Planned(
-        suite,
-        scopes,
-        settled(project, kind="suite", name=suite.name, scopes=scopes),
-        selected(selection, scopes=scopes),
+        declared=suite,
+        scopes=scopes,
+        results=settled(project, kind="suite", name=suite.name, scopes=scopes),
+        selected=selected(selection, scopes=scopes),
     )
 
 
@@ -345,7 +348,7 @@ def plan(
     )
     if selection.mode == "verify" and (errors := unplanned((*checks, *suites))):
         return Plan(errors=errors)
-    return Plan(checks, suites)
+    return Plan(checks=checks, suites=suites)
 
 
 def handed(unit: Unit, *, selected: Sequence[str]) -> FrozenList[str]:
@@ -355,4 +358,4 @@ def handed(unit: Unit, *, selected: Sequence[str]) -> FrozenList[str]:
 def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
     return FrozenList(
         scoped for scoped in scopes if scoped.action == "run"
-    ) or FrozenList((Scoped(PROJECT, None, "run"),))
+    ) or FrozenList((Scoped(scope=PROJECT, key=None, action="run"),))

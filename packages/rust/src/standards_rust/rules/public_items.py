@@ -1,10 +1,10 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from standards_rust.rules.rustdoc import (
     FORMATS,
@@ -16,7 +16,7 @@ type Identifier = int | str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Member:
     identifier: Identifier
     owner: str
@@ -25,7 +25,7 @@ class Member:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicSpan:
     filename: str = "?"
     begin: Sequence[int] = ()
@@ -33,20 +33,20 @@ class PublicSpan:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StructInner:
     kind: JsonValue = None
     fields: Sequence[Identifier] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class EnumInner:
     variants: Sequence[Identifier] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TraitInner:
     items: Sequence[Identifier] = ()
 
@@ -57,7 +57,7 @@ ImplInner: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicInner:
     struct: StructInner | None = None
     union: StructInner | None = None
@@ -72,7 +72,7 @@ class PublicInner:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicEntry:
     crate_id: int
     inner: PublicInner
@@ -82,16 +82,16 @@ class PublicEntry:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicDocument:
     index: Mapping[str, PublicEntry]
 
 
-PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema("PublicDocument")
+PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema(name="PublicDocument")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicItem:
     name: str
     path: str
@@ -178,13 +178,13 @@ def item_of(
     begin, *_ = span.begin
     end, *_ = (*span.end, begin)
     return PublicItem(
-        entry.name or "",
-        span.filename,
-        begin,
-        end,
-        owner,
-        trait_item,
-        tuple_field,
+        name=entry.name or "",
+        path=span.filename,
+        begin=begin,
+        end=end,
+        owner=owner,
+        trait_item=trait_item,
+        tuple_field=tuple_field,
     )
 
 
@@ -209,7 +209,7 @@ def field_members(
     for field in found:
         entry = index.get(str(field))
         if entry is not None and entry.visibility == "public":
-            yield Member(field, name, tuple_field=tuple_field)
+            yield Member(identifier=field, owner=name, tuple_field=tuple_field)
 
 
 def members(
@@ -219,9 +219,12 @@ def members(
         if owned is not None:
             yield from field_members(index, name=name, owned=owned)
     variants = inner.enum.variants if inner.enum is not None else ()
-    yield from (Member(variant, name) for variant in variants)
+    yield from (Member(identifier=variant, owner=name) for variant in variants)
     items = inner.trait.items if inner.trait is not None else ()
-    yield from (Member(member, name, trait_item=True) for member in items)
+    yield from (
+        Member(identifier=member, owner=name, trait_item=True)
+        for member in items
+    )
 
 
 def impl_members(
@@ -231,7 +234,7 @@ def impl_members(
     for member in implementation.get("items", ()):
         entry = index.get(str(member))
         if entry is not None and entry.visibility == "public":
-            yield Member(member, owner)
+            yield Member(identifier=member, owner=owner)
 
 
 def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
@@ -274,7 +277,7 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class UnreadDocument:
     version: int | None
 
@@ -294,26 +297,26 @@ def source_wanted(
 ) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
-    envelope = Wanted(RUSTDOC_ENVELOPE, source)
+    envelope = Wanted(schema=RUSTDOC_ENVELOPE, text=source)
     version = records.get(envelope)
     if (
         not isinstance(version, RustdocEnvelope)
         or version.format_version not in FORMATS
     ):
         return FrozenList((envelope,))
-    return FrozenList((envelope, Wanted(PUBLIC_DOCUMENT, source)))
+    return FrozenList((envelope, Wanted(schema=PUBLIC_DOCUMENT, text=source)))
 
 
 def read_public(
     source: str | None, *, records: Records
 ) -> FrozenList[PublicItem] | UnreadDocument:
     if source is None:
-        return UnreadDocument(None)
+        return UnreadDocument(version=None)
     version = accepted(
         records, schema=RUSTDOC_ENVELOPE, source=source
     ).format_version
     if version not in FORMATS:
-        return UnreadDocument(version)
+        return UnreadDocument(version=version)
     return public_items(
         accepted(records, schema=PUBLIC_DOCUMENT, source=source).index
     )

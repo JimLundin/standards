@@ -1,13 +1,14 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import Literal, final
 
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 
 type Kind = Literal["line", "block", "doc", "docstring"]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Comment:
     line: int
     kind: Kind
@@ -16,7 +17,7 @@ class Comment:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Attribute:
     line: int
     name: str
@@ -24,7 +25,7 @@ class Attribute:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Source:
     text: str
     comments: FrozenList[Comment]

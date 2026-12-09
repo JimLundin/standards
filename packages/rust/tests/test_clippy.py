@@ -92,8 +92,8 @@ def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
 def test_a_ban_without_options_keeps_none() -> None:
     config = clippy_config('disallowed-types = ["a::B", { path = "c::D" }]')
     assert config.disallowed_types == (
-        ClippyBan("a::B", FrozenOrderedDict()),
-        ClippyBan("c::D", FrozenOrderedDict()),
+        ClippyBan(path="a::B", options=FrozenOrderedDict()),
+        ClippyBan(path="c::D", options=FrozenOrderedDict()),
     )
     assert [ban.setting() for ban in config.disallowed_types] == [
         "a::B",

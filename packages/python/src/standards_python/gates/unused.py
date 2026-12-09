@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
@@ -12,6 +11,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
 
@@ -103,7 +103,8 @@ def kept(
     return (
         found in reported
         and (found, item.name) not in entered
-        and KeyedField(found, item.first_lineno, item.name) not in fields
+        and KeyedField(path=found, line=item.first_lineno, name=item.name)
+        not in fields
         and not unused_argument(item)
     )
 
@@ -178,7 +179,7 @@ def findings(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reach:
     callers: FrozenList[str]
     tests: FrozenList[str] | None
@@ -215,7 +216,7 @@ def swept(
     )
     report = "".join(f"{line}\n" for line in found)
     return swept_outcome(
-        Swept(side, FrozenList(paths), report, other),
+        Swept(side=side, paths=FrozenList(paths), report=report, other=other),
         texts=read_from(
             sources, paths=vulture_paths(paths, exceptions=excepted)
         ),

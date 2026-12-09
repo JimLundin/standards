@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import cache, reduce
 from pathlib import PurePosixPath
 from re import compile as regex
@@ -11,6 +11,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.schema import closed_record
 
@@ -19,7 +20,7 @@ DRIVE: Final = regex(r"[A-Za-z]:/")
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     rule: str
     message: str
@@ -28,7 +29,7 @@ class Finding:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Verdict:
     status: Literal["passed", "failed", "flaky", "skipped"]
     reason: str | None = None
@@ -41,7 +42,7 @@ class Verdict:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Outcome:
     lines: FrozenList[str] = field(default_factory=FrozenList)
     status: int = 0
@@ -96,15 +97,17 @@ def summarized(
     lines: Sequence[str], *, passing: str = "All checks passed"
 ) -> Outcome:
     summary = f"Found {len(lines)} issues" if lines else passing
-    return Outcome(FrozenList((*lines, summary)), 1 if lines else 0)
+    return Outcome(
+        lines=FrozenList((*lines, summary)), status=1 if lines else 0
+    )
 
 
 def listing(lines: Sequence[str]) -> Outcome:
-    return Outcome(FrozenList(line for line in lines if line))
+    return Outcome(lines=FrozenList(line for line in lines if line))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Missing:
     pass
 

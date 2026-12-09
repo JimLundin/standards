@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -21,6 +21,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 from standards_testkit.helpers import (
     entry,
     exception_document,
@@ -61,7 +62,7 @@ def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Given:
     language: Language = "rust"
     standards: str = "tree"
@@ -94,15 +95,19 @@ def labelled(
         exceptions=load(given.exceptions),
     )
     facts = Facts(
-        given.language,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(found.packages),
-        exception_document(given.exceptions),
+        language=given.language,
+        standards=given.standards,
+        toolchain=given.toolchain,
+        generated=given.generated,
+        packages=FrozenOrderedDict(found.packages),
+        exceptions=exception_document(given.exceptions),
     )
     context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
+        project=ROOT,
+        standards="/standards",
+        pins=pins,
+        snapshot=snapshot(files),
+        logs="/logs",
     )
     taken = keys(facts, context=context, declared=declared, suites=loaded)
     assert not taken.errors
@@ -132,17 +137,27 @@ def rust_units(
     return FrozenList((
         *(
             Unit(
-                check,
-                "project",
-                TRUE,
+                check=check,
+                scope="project",
+                run=TRUE,
                 inputs=partial(scoped, found)
                 if check in SUITE_SCOPED
                 else None,
             )
             for check in projects
         ),
-        Unit("lint", "packages", TRUE, tools=FrozenList(("LINT",))),
-        Unit("test", "packages", TRUE, tools=FrozenList(("NEXTEST",))),
+        Unit(
+            check="lint",
+            scope="packages",
+            run=TRUE,
+            tools=FrozenList(("LINT",)),
+        ),
+        Unit(
+            check="test",
+            scope="packages",
+            run=TRUE,
+            tools=FrozenList(("NEXTEST",)),
+        ),
     ))
 
 
@@ -365,13 +380,14 @@ def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
 
 def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     context = Context(
-        "rust",
-        "tree",
-        "cargo 1.95.0-nightly",
-        FrozenOrderedDict({"lint": "clippy 0.1.95"}),
+        language="rust",
+        standards="tree",
+        toolchain="cargo 1.95.0-nightly",
+        tools=FrozenOrderedDict({"lint": "clippy 0.1.95"}),
     )
     files = FrozenList(
-        File(path, f"100644 {blob:0<40}") for path, blob in FILES.items()
+        File(path=path, blob=f"100644 {blob:0<40}")
+        for path, blob in FILES.items()
     )
     whole = fingerprint(files)
     scoped = package_inputs(
@@ -392,7 +408,11 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
         context, check="exceptions", scope=".", inputs=whole
     )
     assert keys.get("format .") != key(
-        Context("python", "tree", "cargo 1.95.0-nightly"),
+        Context(
+            language="python",
+            standards="tree",
+            toolchain="cargo 1.95.0-nightly",
+        ),
         check="format",
         scope=".",
         inputs=whole,

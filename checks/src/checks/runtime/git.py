@@ -142,7 +142,12 @@ def annotate(
 
 
 def entry(item: pygit2.IndexEntry, *, stage: int = 0) -> Entry:
-    return Entry(str(item.path), f"{item.mode:06o}", str(item.id), stage)
+    return Entry(
+        path=str(item.path),
+        mode=f"{item.mode:06o}",
+        blob=str(item.id),
+        stage=stage,
+    )
 
 
 def unmerged(index: pygit2.Index) -> FrozenList[Entry]:
@@ -265,12 +270,12 @@ def snapshot(directory: str) -> Snapshot | None:
     worktree = entries(index)
     whole = str(index.write_tree())
     return Snapshot(
-        root,
-        prefix,
-        tree_of(repo, whole=whole, worktree=worktree, prefix=prefix),
-        before,
-        worktree,
-        ignored(repo, tracked=before),
+        root=root,
+        prefix=prefix,
+        tree=tree_of(repo, whole=whole, worktree=worktree, prefix=prefix),
+        index=before,
+        worktree=worktree,
+        ignored=ignored(repo, tracked=before),
     )
 
 

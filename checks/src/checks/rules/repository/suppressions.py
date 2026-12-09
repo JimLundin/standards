@@ -31,8 +31,8 @@ def marker_issues(
 ) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{comment.line}",
-            f"`{comment.text}` {silences(silenced_tool(tools, marker=comment.text))}",
+            path=f"{file}:{comment.line}",
+            message=f"`{comment.text}` {silences(silenced_tool(tools, marker=comment.text))}",
         )
         for file, found in markers.items()
         for comment in found

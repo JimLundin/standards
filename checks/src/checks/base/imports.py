@@ -1,6 +1,5 @@
 from ast import AST, Constant, Import, ImportFrom, Name, parse, stmt, walk
 from ast import Module as ParsedModule
-from dataclasses import dataclass
 from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
@@ -11,6 +10,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.sides import language_of
 from checks.base.values import posix
@@ -21,14 +21,14 @@ MODULE_FLAG: Final = "-m"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Source:
     module: str
     package: bool = False
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Module:
     path: str
     origin: Source
@@ -36,14 +36,14 @@ class Module:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Parsed:
     names: FrozenList[str]
     dynamic: bool
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scan:
     imports: FrozenList[Import | ImportFrom]
     launches: bool
@@ -61,7 +61,7 @@ def source(path: str) -> Source:
             module = ".".join(inside)
         case _:
             module = ".".join(parts)
-    return Source(module, package=package)
+    return Source(module=module, package=package)
 
 
 def parent(module: str, *, levels: int) -> str:
@@ -79,7 +79,7 @@ def resolve(node: ImportFrom, *, origin: Source) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ImportStatement:
     statement: stmt
     module: str
@@ -93,7 +93,9 @@ def statements(
         match node:
             case Import():
                 yield from (
-                    ImportStatement(node, alias.name, FrozenList())
+                    ImportStatement(
+                        statement=node, module=alias.name, members=FrozenList()
+                    )
                     for alias in node.names
                 )
             case ImportFrom():
@@ -101,7 +103,9 @@ def statements(
                 members = FrozenList(
                     f"{module}.{alias.name}" for alias in node.names
                 )
-                yield ImportStatement(node, module, members)
+                yield ImportStatement(
+                    statement=node, module=module, members=members
+                )
             case _:
                 pass
 
@@ -145,10 +149,10 @@ def scanned(text: str) -> Scan | None:
         return None
     nodes = FrozenList(walk(tree))
     return Scan(
-        FrozenList(
+        imports=FrozenList(
             node for node in nodes if isinstance(node, Import | ImportFrom)
         ),
-        any(launches(node) for node in nodes),
+        launches=any(launches(node) for node in nodes),
     )
 
 
@@ -157,10 +161,10 @@ def parsed(module: Module) -> Parsed | None:
     match scanned(module.text):
         case Scan() as found:
             return Parsed(
-                FrozenList(
+                names=FrozenList(
                     FrozenOrderedSet(named(found.imports, origin=module.origin))
                 ),
-                found.launches
+                dynamic=found.launches
                 or importing(found.imports, origin=module.origin),
             )
         case None:

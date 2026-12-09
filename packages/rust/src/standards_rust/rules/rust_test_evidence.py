@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from pathlib import PurePosixPath
 from typing import Final, Literal, TypedDict, final
 lazy from collections.abc import Sequence
@@ -22,6 +22,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
@@ -46,7 +47,7 @@ MUTATION_FATES: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class FilterMatch:
     status: Literal["matches", "mismatch"]
 
@@ -57,7 +58,7 @@ ListedTest: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TestSuite:
     status: str
     testcases: Mapping[str, ListedTest]
@@ -99,7 +100,7 @@ def junit_cases(report: XmlElement) -> FrozenList[tuple[str, XmlElement]]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class NextestRun:
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     flaky: bool = False
@@ -118,8 +119,8 @@ def case_finding(
         "message", outcome.attributes.get("type", "")
     )
     return Finding(
-        required(TEST_OUTCOMES, key=outcome.tag),
-        f"{binary} {case.attribute('name')}: {message}",
+        rule=required(TEST_OUTCOMES, key=outcome.tag),
+        message=f"{binary} {case.attribute('name')}: {message}",
     )
 
 
@@ -130,7 +131,7 @@ def nextest_run(report: XmlElement) -> NextestRun:
         if (outcome := first_outcome(case))
     )
     return NextestRun(
-        FrozenList(
+        findings=FrozenList(
             case_finding(binary, case=case, outcome=outcome)
             for binary, case, outcome in outcomes
         ),
@@ -175,19 +176,19 @@ def flaky_run(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Position:
     line: int
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Span:
     start: Position
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Mutant:
     file: str
     name: str
@@ -200,7 +201,7 @@ class Mutated(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Trial:
     scenario: Literal["Baseline"] | Mutated
     summary: Literal[
@@ -214,13 +215,13 @@ class Trial:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationReport:
     outcomes: Sequence[Trial]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutantsRun:
     mutants: Sequence[Mutant] | Malformed
     outcomes: MutationReport | Malformed | None = None
@@ -258,7 +259,9 @@ def mutation_path_matches(path: str, *, glob: str) -> bool:
 
 def mutant_finding(item: Mutant) -> Finding:
     line = item.span.start.line if item.span else None
-    return Finding(MISSED, item.name, posix(item.file), line)
+    return Finding(
+        rule=MISSED, message=item.name, path=posix(item.file), line=line
+    )
 
 
 def package_scores(
@@ -290,7 +293,9 @@ def failing_packages(scores: Mapping[str, Tally]) -> FrozenOrderedSet[str]:
 def mutation_run(ran: MutantsRun, *, exceptions: Exceptions) -> Outcome:
     discovered = valid(ran.mutants)
     report = (
-        valid(ran.outcomes) if ran.outcomes is not None else MutationReport(())
+        valid(ran.outcomes)
+        if ran.outcomes is not None
+        else MutationReport(outcomes=())
     )
     trials = mutation_trials(discovered, report=report)
     if trials is None:

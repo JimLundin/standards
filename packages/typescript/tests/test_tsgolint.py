@@ -121,7 +121,7 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
     with pytest.raises(InvalidInputError, match="bad"):
-        _ = overlay(given(Malformed("bad")), headless=PAYLOAD)
+        _ = overlay(given(Malformed(message="bad")), headless=PAYLOAD)
 
 
 def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
@@ -132,7 +132,7 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
         "configs": [{"file_paths": ["other/d.ts"], "rules": []}],
         "source_overrides": None,
     }
-    assert overlay(given(Malformed("bad")), headless=payload).lines == (
+    assert overlay(given(Malformed(message="bad")), headless=payload).lines == (
         dumps({
             **payload,
             "source_overrides": {

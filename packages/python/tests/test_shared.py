@@ -46,7 +46,7 @@ def test_exceptions_passes_a_project_that_keeps_the_policy(
     unit = exceptions(given)
     assert (unit.check, unit.scope) == ("exceptions", "project")
     assert (unit.tools, unit.version, unit.paths) == ((), None, ())
-    assert ran(unit, given=given) == Verdict("passed")
+    assert ran(unit, given=given) == Verdict(status="passed")
     assert log(given, check="exceptions") == PASSED
 
 
@@ -70,7 +70,7 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
     write(root, files={"pyproject.toml": "[tool\n"})
     given = context(root)
-    assert ran(exceptions(given), given=given) == Verdict("failed")
+    assert ran(exceptions(given), given=given) == Verdict(status="failed")
     (line,) = log(given, check="exceptions").splitlines()
     assert line.startswith("exceptions: ")
 
@@ -78,6 +78,6 @@ def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
 def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
     _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
     given = context(root)
-    assert ran(exceptions(given), given=given) == Verdict("failed")
+    assert ran(exceptions(given), given=given) == Verdict(status="failed")
     (line,) = log(given, check="exceptions").splitlines()
     assert line.startswith("exceptions: app.py is not UTF-8: ")

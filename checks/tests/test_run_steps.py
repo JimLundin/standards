@@ -149,7 +149,7 @@ def test_only_a_composite_action_runs_its_steps() -> None:
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
-    assert not findings(PATH, file=Malformed("Invalid YAML"))
+    assert not findings(PATH, file=Malformed(message="Invalid YAML"))
     assert not findings(PATH, file=StepFile())
 
 

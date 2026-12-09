@@ -89,8 +89,8 @@ def test_python_suppressions_skip_other_files() -> None:
         "c.py": "x = 1  # noqa\n",
     })
     assert found(texts, load(None)) == (
-        Issue("a.py:1", silences("# noqa", "ruff")),
-        Issue("c.py:1", silences("# noqa", "ruff")),
+        Issue(path="a.py:1", message=silences("# noqa", "ruff")),
+        Issue(path="c.py:1", message=silences("# noqa", "ruff")),
     )
 
 
@@ -115,5 +115,5 @@ def test_a_suppression_names_the_tool_it_silences(
 ) -> None:
     texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
     assert found(texts, load(None)) == (
-        Issue(f"{file}:2", silences(comment, tool)),
+        Issue(path=f"{file}:2", message=silences(comment, tool)),
     )

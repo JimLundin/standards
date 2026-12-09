@@ -1,8 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, Records, Schema, decoded
@@ -10,7 +11,7 @@ lazy from checks.base.catalog import Catalog
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Snapshot:
     files: FrozenList[str]
     project: FrozenOrderedDict[str, str]
@@ -20,7 +21,7 @@ class Snapshot:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Configuration:
     extensions: FrozenList[str]
     project: FrozenList[str]
@@ -41,17 +42,17 @@ def recorded[T](
 def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
     rule = f"drift:{key}"
     return Issue(
-        path,
-        (
+        path=path,
+        message=(
             f"{problem}; fix: {fix}, or, if it can't apply, a `{rule}` exception"
             " with its reason"
         ),
-        rule,
+        rule=rule,
     )
 
 
 def refusal(path: str, *, problem: str, fix: str) -> Issue:
-    return Issue(path, f"{problem}; fix: {fix}")
+    return Issue(path=path, message=f"{problem}; fix: {fix}")
 
 
 def missing(

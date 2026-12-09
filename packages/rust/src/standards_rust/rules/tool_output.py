@@ -55,8 +55,10 @@ def clippy_finding(
     rule = message.code.code if message.code else "rustc"
     path = relative(span.file_name, root=root)
     if PurePath(path).is_absolute() or path.startswith("../"):
-        return Finding(rule, message.message)
-    return Finding(rule, message.message, path, span.line_start)
+        return Finding(rule=rule, message=message.message)
+    return Finding(
+        rule=rule, message=message.message, path=path, line=span.line_start
+    )
 
 
 def clippy_findings(

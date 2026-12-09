@@ -1,0 +1,12 @@
+id: no-dataclass
+language: python
+severity: error
+message: "`dataclass` leaves each record to pass its own flags, so one can come out mutable, unslotted or positional"
+note: "decorate a record `@record` and an exception `@error`, both from `standards_runtime.records`"
+metadata:
+  category: banned
+rule:
+  matches: dataclass-name
+  any:
+    - inside: { kind: decorator }
+    - inside: { kind: call, field: function }

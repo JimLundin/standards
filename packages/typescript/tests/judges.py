@@ -55,7 +55,8 @@ def text(case: Case, name: str) -> str:
 
 def audit(case: Case, report: str, scope: str) -> Audit:
     return Audit(
-        decode_json(text(case, report), schema=LintReport), text(case, scope)
+        report=decode_json(text(case, report), schema=LintReport),
+        scope=text(case, scope),
     )
 
 
@@ -66,11 +67,15 @@ def lint_audit(case: Case, project: Project) -> Outcome:
     imported = "oxlint-audit-imports.json" in case.recorded
     rules = case.recorded.get("oxlint-rules.json")
     found = LintAudit(
-        audit(case, "oxlint-audit.json", "oxlint-audit-files"),
-        audit(case, "oxlint-audit-imports.json", "oxlint-audit-import-files")
+        main=audit(case, "oxlint-audit.json", "oxlint-audit-files"),
+        imports=audit(
+            case, "oxlint-audit-imports.json", "oxlint-audit-import-files"
+        )
         if imported
         else None,
-        decode_json(rules.output, schema=list[LintRule]) if rules else None,
+        untyped_rules=decode_json(rules.output, schema=list[LintRule])
+        if rules
+        else None,
     )
     return typescript_stale.lint(
         found, files=scripts(project), exceptions=exceptions
@@ -123,7 +128,7 @@ def scanned(case: Case, project: Project) -> Outcome:
         if (found := case.recorded.get(name)) is not None
     )
     return ast_grep.run(
-        ast_grep.Scanned(report, scripts(project)),
+        ast_grep.Scanned(report=report, files=scripts(project)),
         exceptions=excepted(project),
         records=schemas.known(schemas.KINDS, wanted=ast_grep.wanted(report)),
     )
@@ -133,14 +138,14 @@ def formatted(case: Case, _: Project) -> Outcome:
     found = output(case, "oxfmt.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.unformatted(lines)
-    return Outcome(lines, found.status, findings=findings)
+    return Outcome(lines=lines, status=found.status, findings=findings)
 
 
 def typed(case: Case, _: Project) -> Outcome:
     found = output(case, "effect-tsgo.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.compiled(lines)
-    return Outcome(lines, found.status, findings=findings)
+    return Outcome(lines=lines, status=found.status, findings=findings)
 
 
 def shared_text(case: Case, project: Project, path: str) -> str | None:
@@ -156,7 +161,7 @@ def validated(case: Case, project: Project) -> Outcome:
     try:
         return oxlint_validate(inspection, exceptions=excepted(project))
     except InvalidInputError as error:
-        return Outcome(FrozenList((f"exceptions: {error}",)), 1)
+        return Outcome(lines=FrozenList((f"exceptions: {error}",)), status=1)
 
 
 def rejected(case: Case, project: Project) -> Outcome | None:
@@ -172,7 +177,7 @@ def rejected(case: Case, project: Project) -> Outcome | None:
         return None
     found = validated(case, project)
     shown = FrozenList(failed.output.splitlines()) if failed else FrozenList()
-    return Outcome(shown + found.lines, 1, findings=found.findings)
+    return Outcome(lines=shown + found.lines, status=1, findings=found.findings)
 
 
 def policed(case: Case, project: Project) -> Outcome:
@@ -181,10 +186,10 @@ def policed(case: Case, project: Project) -> Outcome:
     if failed is not None:
         return failed
     asked = policy.Policy(
-        gate.STANDARD_POLICY.configuration,
-        STANDARDS.as_posix(),
-        FrozenList(project),
-        RESOLVED if configured else FrozenOrderedDict(),
+        configuration=gate.STANDARD_POLICY.configuration,
+        standards=STANDARDS.as_posix(),
+        files=FrozenList(project),
+        resolved=RESOLVED if configured else FrozenOrderedDict(),
     )
     found = FrozenOrderedDict(
         (path, found)

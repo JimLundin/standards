@@ -28,7 +28,7 @@ def example(case: Case) -> FrozenOrderedDict[str, str]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(mkdtemp(prefix="recorded."))
-    recorder = Recorder(example, RECORDED, OUTPUTS)
+    recorder = Recorder(laid=example, folder=RECORDED, outputs=OUTPUTS)
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from json import dumps
 from pathlib import PurePosixPath
 from typing import Final, final
@@ -22,13 +22,14 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Package:
     name: str
     path: str
@@ -36,7 +37,7 @@ class Package:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Library:
     name: str
     root: str
@@ -61,7 +62,7 @@ def folder(path: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TargetPayload:
     name: str | None = None
     src_path: str | None = None
@@ -69,25 +70,25 @@ class TargetPayload:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CargoDependency:
     path: str | None = None
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StandardsMetadata:
     layer: JsonValue = None
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PackageMetadata:
     standards: StandardsMetadata = StandardsMetadata()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PackagePayload:
     name: str
     manifest_path: str | None = None
@@ -98,7 +99,7 @@ class PackagePayload:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MetadataPayload:
     workspace_root: str = ""
     target_directory: str | None = None
@@ -106,7 +107,7 @@ class MetadataPayload:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Target:
     name: str | None
     source: str | None
@@ -114,7 +115,7 @@ class Target:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CargoPackage:
     name: str
     manifest: str | None
@@ -126,7 +127,7 @@ class CargoPackage:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CargoMetadata:
     root: str
     target_directory: str | None
@@ -136,23 +137,27 @@ class CargoMetadata:
 def package_of(payload: PackagePayload) -> CargoPackage:
     declared = payload.metadata.standards.layer if payload.metadata else None
     return CargoPackage(
-        payload.name,
-        payload.manifest_path,
-        FrozenList(
-            Target(target.name, target.src_path, FrozenList(target.kind))
+        name=payload.name,
+        manifest=payload.manifest_path,
+        targets=FrozenList(
+            Target(
+                name=target.name,
+                source=target.src_path,
+                kinds=FrozenList(target.kind),
+            )
             for target in payload.targets
         ),
-        FrozenList(
+        dependency_paths=FrozenList(
             dependency.path
             for dependency in payload.dependencies
             if dependency.path is not None
         ),
-        declared == "shell",
-        None
+        shell=declared == "shell",
+        layer_problem=None
         if declared is None
         or (isinstance(declared, str) and declared in LAYERS)
         else dumps(declared),
-        payload.publish is None or bool(payload.publish),
+        publishable=payload.publish is None or bool(payload.publish),
     )
 
 
@@ -164,9 +169,9 @@ def metadata_of(document: MetadataPayload | Malformed | None) -> CargoMetadata:
 
 def metadata_from(payload: MetadataPayload) -> CargoMetadata:
     return CargoMetadata(
-        payload.workspace_root,
-        payload.target_directory,
-        FrozenList(map(package_of, payload.packages)),
+        root=payload.workspace_root,
+        target_directory=payload.target_directory,
+        packages=FrozenList(map(package_of, payload.packages)),
     )
 
 
@@ -189,7 +194,9 @@ def library_of(package: CargoPackage, *, root: str) -> Iterator[Library]:
     for target in filter(is_library, package.targets):
         source = source_of(package, target=target)
         yield Library(
-            package.name, relative(source, root=root), normalized(source)
+            name=package.name,
+            root=relative(source, root=root),
+            source=normalized(source),
         )
 
 
@@ -238,9 +245,9 @@ def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
     )
     return FrozenList(
         Package(
-            member.name,
-            relative(folder(manifest_of(member)), root=metadata.root),
-            FrozenList(
+            name=member.name,
+            path=relative(folder(manifest_of(member)), root=metadata.root),
+            dependencies=FrozenList(
                 name
                 for source in member.dependency_paths
                 if (name := folders.get(normalized(source))) is not None
@@ -251,7 +258,7 @@ def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class DiagnosticSpan:
     file_name: str
     is_primary: bool
@@ -259,13 +266,13 @@ class DiagnosticSpan:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class DiagnosticCode:
     code: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Diagnostic:
     message: str
     level: str
@@ -275,33 +282,35 @@ class Diagnostic:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class DiagnosticTarget:
     src_path: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CargoRecord:
     reason: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Artifact:
     manifest_path: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CompilerMessage:
     target: DiagnosticTarget
     message: Diagnostic
 
 
-CARGO_RECORD: Final[Schema[CargoRecord]] = Schema("CargoRecord")
-ARTIFACT: Final[Schema[Artifact]] = Schema("Artifact")
-COMPILER_MESSAGE: Final[Schema[CompilerMessage]] = Schema("CompilerMessage")
+CARGO_RECORD: Final[Schema[CargoRecord]] = Schema(name="CargoRecord")
+ARTIFACT: Final[Schema[Artifact]] = Schema(name="Artifact")
+COMPILER_MESSAGE: Final[Schema[CompilerMessage]] = Schema(
+    name="CompilerMessage"
+)
 DETAILED: Final[FrozenOrderedDict[str, Schema[object]]] = FrozenOrderedDict({
     "compiler-artifact": ARTIFACT,
     "compiler-message": COMPILER_MESSAGE,
@@ -310,12 +319,12 @@ DETAILED: Final[FrozenOrderedDict[str, Schema[object]]] = FrozenOrderedDict({
 
 def cargo_wanted(text: str, *, records: Records) -> FrozenList[Wanted]:
     reasons = FrozenList(
-        Wanted(CARGO_RECORD, line)
+        Wanted(schema=CARGO_RECORD, text=line)
         for line in text.splitlines()
         if line.lstrip().startswith("{")
     )
     return reasons + FrozenList(
-        Wanted(schema, wanted.text)
+        Wanted(schema=schema, text=wanted.text)
         for wanted in reasons
         if isinstance(record := records.get(wanted), CargoRecord)
         and (schema := DETAILED.get(record.reason)) is not None

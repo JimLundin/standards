@@ -17,7 +17,7 @@ from standards_python.rules.drift import (
 )
 from tests.texts import KINDS
 
-snapshot: Final = Snapshots(KINDS, python_wanted)
+snapshot: Final = Snapshots(kinds=KINDS, want=python_wanted)
 
 
 STANDARD_PYPROJECT: Final = """

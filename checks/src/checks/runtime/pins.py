@@ -1,9 +1,9 @@
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
@@ -15,17 +15,21 @@ lazy from checks.runtime.shell import Shell
 PINS: Final = "tools.env"
 PYTHON: Final = "PYTHON"
 RUNTIME: Final = FrozenList((
-    Tool("UV", FrozenList(("uv", "--version")), "uv self update {}"),
     Tool(
-        "PYTHON",
-        FrozenList(("uv", "run", "--no-project", "-q", "python", "-V")),
-        "uv python install {}",
+        pin="UV",
+        version=FrozenList(("uv", "--version")),
+        install="uv self update {}",
+    ),
+    Tool(
+        pin="PYTHON",
+        version=FrozenList(("uv", "run", "--no-project", "-q", "python", "-V")),
+        install="uv python install {}",
     ),
 ))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Pins:
     python: str
     versions: FrozenOrderedDict[str, str]
@@ -53,7 +57,9 @@ def read_pins(home: Path) -> Pins:
 
 def probed(shell: Shell, *, argv: Sequence[str]) -> Finished:
     return shell.tools.run(
-        Invocation(FrozenList(argv), shell.folder, shell.environment)
+        Invocation(
+            argv=FrozenList(argv), cwd=shell.folder, env=shell.environment
+        )
     )
 
 

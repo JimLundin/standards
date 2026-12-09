@@ -35,7 +35,12 @@ def test_policy_validates_rust_exceptions() -> None:
         "src/lib.rs": '#[expect(clippy::a, reason = "x")]\nfn f() {}\n',
     }
     outcome = run(
-        Policy(RUST, STD, FrozenList(("Cargo.toml", "src/lib.rs"))), texts
+        Policy(
+            configuration=RUST,
+            standards=STD,
+            files=FrozenList(("Cargo.toml", "src/lib.rs")),
+        ),
+        texts,
     )
     assert lines(outcome) == (
         f"exceptions.toml (src/lib.rs, Bad-Rule): {UNKNOWN}",
@@ -66,11 +71,11 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
     files = ("src/lib.rs", "src/tests.rs")
     texts = {"exceptions.toml": entry("src/lib.rs", rule="clippy::a")}
     refused = run(
-        Policy(RUST, STD, FrozenList(files)),
+        Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
         {**texts, "src/lib.rs": inline, "src/tests.rs": tests},
     )
     passed = run(
-        Policy(RUST, STD, FrozenList(files)),
+        Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
         {**texts, "src/lib.rs": moved, "src/tests.rs": tests},
     )
     assert lines(refused) == (f"src/lib.rs:6: {INLINE_TESTS}", "Found 1 issues")
@@ -80,7 +85,10 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
 def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     text = "#[cfg(test)]\nmod vectors {}\n"
     outcome = run(
-        Policy(RUST, STD, FrozenList(("tests/a.rs",))), {"tests/a.rs": text}
+        Policy(
+            configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
+        ),
+        {"tests/a.rs": text},
     )
     assert_names_the_fix(WRAPPED_TESTS)
     assert "#![cfg(test)]" in WRAPPED_TESTS
@@ -91,7 +99,9 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     )
     file_level = "#![cfg(test)]\n\n#[test]\nfn vectors() {}\n"
     passed = run(
-        Policy(RUST, STD, FrozenList(("tests/a.rs",))),
+        Policy(
+            configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
+        ),
         {"tests/a.rs": file_level},
     )
     assert lines(passed) == ("All checks passed",)
@@ -99,7 +109,9 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
 
 def test_paths_name_the_definition_of_an_excepted_rule() -> None:
     excepted = load(entry("src/a.rs", rule="pub-field-private-struct"))
-    policy = Policy(RUST, STD, FrozenList(("src/a.rs",)))
+    policy = Policy(
+        configuration=RUST, standards=STD, files=FrozenList(("src/a.rs",))
+    )
     *_, definition = paths(policy, exceptions=excepted)
     assert definition == (
         f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml"
@@ -112,7 +124,12 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
         + entry("x", rule="flaky", reason=" "),
         "Cargo.toml": "",
     }
-    outcome = run(Policy(RUST, STD, FrozenList(("Cargo.toml",))), texts)
+    outcome = run(
+        Policy(
+            configuration=RUST, standards=STD, files=FrozenList(("Cargo.toml",))
+        ),
+        texts,
+    )
     assert lines(outcome) == (
         f"exceptions.toml: exception 2 {NEEDS}",
         "Found 1 issues",
@@ -122,7 +139,7 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
 @pytest.mark.parametrize("rule", ["comment", "record-format"])
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
     outcome = run(
-        Policy(RUST, STD, FrozenList(("a.rs",))),
+        Policy(configuration=RUST, standards=STD, files=FrozenList(("a.rs",))),
         {"exceptions.toml": entry("a.rs", rule=rule), "a.rs": "fn f() {}"},
     )
     assert outcome.lines == (

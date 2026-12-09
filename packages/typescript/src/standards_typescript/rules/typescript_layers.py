@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from enum import StrEnum, auto
 from json import dumps
 from pathlib import PurePosixPath
@@ -16,6 +15,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
@@ -102,14 +102,14 @@ APART: Final = FrozenOrderedDict({
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Unknown:
     folder: str
     written: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Package:
     folder: str
     name: str
@@ -117,14 +117,14 @@ class Package:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Placement:
     file: str
     package: Package
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Placed:
     placements: FrozenList[Placement]
     unknown: FrozenOrderedSet[Unknown]
@@ -166,8 +166,8 @@ def package_at(manifests: Manifests, *, folder: str) -> Package | Unknown:
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
-        return Unknown(folder, dumps(value))
-    return Package(folder, data.get("name") or "", layer)
+        return Unknown(folder=folder, written=dumps(value))
+    return Package(folder=folder, name=data.get("name") or "", layer=layer)
 
 
 def nearest(file: str, *, manifests: Manifests) -> str:
@@ -183,12 +183,12 @@ def placed(files: Sequence[str], *, manifests: Manifests) -> Placed:
         for file in files
     )
     return Placed(
-        FrozenList(
-            Placement(file, at)
+        placements=FrozenList(
+            Placement(file=file, package=at)
             for file, at in located
             if isinstance(at, Package)
         ),
-        FrozenOrderedSet(
+        unknown=FrozenOrderedSet(
             at for _, at in located if not isinstance(at, Package)
         ),
     )
@@ -241,7 +241,7 @@ def code(files: Sequence[str]) -> FrozenList[str]:
 def run(files: Sequence[str], *, manifests: Manifests, ui: bool) -> Outcome:
     found = placed(files, manifests=manifests)
     if issues := layer_issues(found.unknown):
-        return Outcome(issues, 1)
+        return Outcome(lines=issues, status=1)
     if ui:
         return listing(
             FrozenList(
@@ -555,7 +555,7 @@ def allowed_imports(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class FileRules:
     package: Package
     allowed: FrozenList[str]
@@ -572,9 +572,9 @@ def adjusted(
     policies = FrozenList(
         (
             FileRules(
-                placement.package,
-                allowed_imports(placement, exceptions=exceptions),
-                relative_imports(
+                package=placement.package,
+                allowed=allowed_imports(placement, exceptions=exceptions),
+                relative=relative_imports(
                     placement,
                     packages=packages,
                     source=texts.get(placement.file),

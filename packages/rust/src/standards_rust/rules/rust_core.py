@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -7,6 +7,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
@@ -81,7 +82,7 @@ def std_findings(path: str, *, source: str) -> Iterator[Finding]:
             and not line.startswith(TEST_ONLY)
             and TEST_ONLY not in before
         ):
-            yield Finding(path, number, TESTS_ONLY)
+            yield Finding(path=path, line=number, message=TESTS_ONLY)
 
 
 def source_findings(
@@ -92,7 +93,7 @@ def source_findings(
         if root is not None and not any(
             NO_STD.fullmatch(line) for line in code_lines(root)
         ):
-            yield Finding(library.root, 1, UNCONDITIONAL)
+            yield Finding(path=library.root, line=1, message=UNCONDITIONAL)
     for file in core_files(found, files=files):
         yield from std_findings(file, source=text(texts, path=file))
 
@@ -100,7 +101,9 @@ def source_findings(
 def primary(message: Diagnostic, *, root: str) -> Finding | None:
     span = next((span for span in message.spans if span.is_primary), None)
     return (
-        Finding(relative(span.file_name, root=root), span.line_start or 0)
+        Finding(
+            path=relative(span.file_name, root=root), line=span.line_start or 0
+        )
         if span is not None
         else None
     )
@@ -120,7 +123,11 @@ def pointer_of(message: Diagnostic) -> str:
 
 
 def sourceless_at_target_root(where: Finding, *, target_root: str) -> Finding:
-    return where if where.path.endswith(".rs") else Finding(target_root, 1)
+    return (
+        where
+        if where.path.endswith(".rs")
+        else Finding(path=target_root, line=1)
+    )
 
 
 def diagnostic_finding(
@@ -153,9 +160,9 @@ def diagnostic_findings(
     if ran.diagnostics is None:
         return
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(ran.diagnostics, records=ran.records):
-        if isinstance(record, CompilerMessage) and (
-            finding := diagnostic_finding(record, sources=sources, root=root)
+    for message in cargo_records(ran.diagnostics, records=ran.records):
+        if isinstance(message, CompilerMessage) and (
+            finding := diagnostic_finding(message, sources=sources, root=root)
         ):
             yield finding
 
@@ -169,7 +176,7 @@ def sources_of(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CoreRun:
     metadata: CargoMetadata
     diagnostics: str | None
@@ -192,7 +199,7 @@ def run(
         *diagnostic_findings(ran, found=found, root=root),
     ))
     pointers = FrozenList(
-        ExceptionFinding(finding.path, BOX)
+        ExceptionFinding(path=finding.path, rule=BOX)
         for finding in findings
         if finding.rule == BOX
     )

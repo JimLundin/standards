@@ -17,7 +17,7 @@ def tokens(text: str) -> Iterator[TokenInfo]:
 
 def lexemes(text: str) -> FrozenList[Lexeme]:
     return FrozenList(
-        Lexeme(tok_name.get(token.type, ""), token.string)
+        Lexeme(kind=tok_name.get(token.type, ""), text=token.string)
         for token in tokens(text)
     )
 

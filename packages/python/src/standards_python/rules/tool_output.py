@@ -41,10 +41,10 @@ class Diagnostic(TypedDict, extra_items=JsonValue):
 def ruff_finding(root: str, *, found: RuffFinding) -> Finding:
     location = found.get("location")
     return Finding(
-        found.get("code") or "invalid-syntax",
-        found.get("message"),
-        relative(found.get("filename"), cwd=root),
-        location.get("row") if location else None,
+        rule=found.get("code") or "invalid-syntax",
+        message=found.get("message"),
+        path=relative(found.get("filename"), cwd=root),
+        line=location.get("row") if location else None,
     )
 
 
@@ -60,7 +60,9 @@ def finding_line(finding: Finding) -> str:
 
 def reported(found: Sequence[Finding], *, status: int) -> Outcome:
     return Outcome(
-        FrozenList(map(finding_line, found)), status, findings=FrozenList(found)
+        lines=FrozenList(map(finding_line, found)),
+        status=status,
+        findings=FrozenList(found),
     )
 
 
@@ -68,8 +70,8 @@ def lint_outcome(
     found: Sequence[Finding], *, status: int, stale: Outcome
 ) -> Outcome:
     return Outcome(
-        FrozenList((*map(finding_line, found), *stale.lines)),
-        max(status, stale.status),
+        lines=FrozenList((*map(finding_line, found), *stale.lines)),
+        status=max(status, stale.status),
         findings=FrozenList((*found, *stale.findings)),
     )
 
@@ -83,10 +85,10 @@ def line_of(span: Span | None) -> int | None:
 
 def diagnosed(root: str, *, found: Diagnostic) -> Finding:
     return Finding(
-        found.get("rule") or "types",
-        found.get("message"),
-        relative(found.get("file"), cwd=root),
-        line_of(found.get("range")),
+        rule=found.get("rule") or "types",
+        message=found.get("message"),
+        path=relative(found.get("file"), cwd=root),
+        line=line_of(found.get("range")),
     )
 
 
@@ -116,10 +118,10 @@ def failed_case(root: str, *, case: XmlElement, outcome: XmlElement) -> Finding:
     test = "::".join(filter(None, (found.get("classname"), found.get("name"))))
     line = found.get("line")
     return Finding(
-        f"pytest:{outcome.tag}",
-        f"{test}: {outcome.attributes.get('message', '')}",
-        relative(file, cwd=root) if (file := found.get("file")) else None,
-        int(line) + 1 if line and line.isdigit() else None,
+        rule=f"pytest:{outcome.tag}",
+        message=f"{test}: {outcome.attributes.get('message', '')}",
+        path=relative(file, cwd=root) if (file := found.get("file")) else None,
+        line=int(line) + 1 if line and line.isdigit() else None,
     )
 
 

@@ -50,30 +50,27 @@ from standards_python.rules.python_source import (
     unquoted,
 )
 
-UNFROZEN_DATACLASS: Final = Rule(
-    "IMM001", "dataclass is not frozen=True; fix: pass `frozen=True` to it"
-)
 MUTABLE_ANNOTATION: Final = Rule(
-    "IMM002",
-    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+    code="IMM002",
+    advice="in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
 MUTABLE_GLOBAL: Final = Rule(
-    "IMM003",
-    "mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
+    code="IMM003",
+    advice="mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
 )
 HASH_ORDERED_SET: Final = Rule(
-    "IMM004", "iterates in hash order, which changes per process"
+    code="IMM004", advice="iterates in hash order, which changes per process"
 )
 UNORDERED_ANNOTATION: Final = Rule(
-    "IMM005",
-    "promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.ordered, or Container for membership only",
+    code="IMM005",
+    advice="promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.ordered, or Container for membership only",
 )
 UNNAMED_COLLECTION: Final = Rule(
-    "IMM006", "has a name in standards_runtime.ordered"
+    code="IMM006", advice="has a name in standards_runtime.ordered"
 )
 RAW_ELEMENT_ACCESS: Final = Rule(
-    "IMM007",
-    "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
+    code="IMM007",
+    advice="raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
 )
 UNORDERED_TYPES: Final = FrozenOrderedSet((
     "AbstractSet",
@@ -113,21 +110,6 @@ MUTABLE_TYPES: Final = FrozenOrderedSet((
 ))
 MUTABLE_VALUES: Final = (List, Dict, ListComp, DictComp)
 MUTABLE_CONSTRUCTORS: Final = FrozenOrderedSet(("list", "dict", "bytearray"))
-
-
-def is_unfrozen_dataclass(decorator: expr) -> bool:
-    if name_of(decorator) != "dataclass":
-        return False
-    match decorator:
-        case Call(keywords=keywords):
-            return not any(
-                keyword.arg == "frozen"
-                and isinstance(keyword.value, Constant)
-                and keyword.value.value is True
-                for keyword in keywords
-            )
-        case _:
-            return True
 
 
 def mutable_type(annotation: expr) -> expr | None:
@@ -253,7 +235,12 @@ def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
         if not built:
             continue
         message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
-        yield Finding(node.lineno, node.col_offset, rule.code, message)
+        yield Finding(
+            line=node.lineno,
+            column=node.col_offset,
+            code=rule.code,
+            message=message,
+        )
 
 
 def unordered_annotation(node: expr, *, place: expr) -> Finding | None:
@@ -272,7 +259,12 @@ def unordered_annotation(node: expr, *, place: expr) -> Finding | None:
         message = f"`tuple[T, ...]` {rule.advice}; fix: use FrozenList[T]"
     else:
         return None
-    return Finding(place.lineno, place.col_offset, rule.code, message)
+    return Finding(
+        line=place.lineno,
+        column=place.col_offset,
+        code=rule.code,
+        message=message,
+    )
 
 
 def unordered_annotations(tree: Module) -> Iterator[Finding]:
@@ -286,22 +278,6 @@ def unordered_annotations(tree: Module) -> Iterator[Finding]:
     )
 
 
-def unfrozen_dataclasses(tree: Module) -> Iterator[Finding]:
-    rule = UNFROZEN_DATACLASS
-    for node in walk(tree):
-        if isinstance(node, ClassDef):
-            yield from (
-                Finding(
-                    decorator.lineno,
-                    decorator.col_offset,
-                    rule.code,
-                    rule.advice,
-                )
-                for decorator in node.decorator_list
-                if is_unfrozen_dataclass(decorator)
-            )
-
-
 def mutable_annotations(tree: Module) -> Iterator[Finding]:
     rule = MUTABLE_ANNOTATION
     for annotation in annotations(tree):
@@ -309,13 +285,23 @@ def mutable_annotations(tree: Module) -> Iterator[Finding]:
         if found is None:
             continue
         message = f"mutable type `{name_of(found)}` {rule.advice}"
-        yield Finding(found.lineno, found.col_offset, rule.code, message)
+        yield Finding(
+            line=found.lineno,
+            column=found.col_offset,
+            code=rule.code,
+            message=message,
+        )
 
 
 def mutable_globals(tree: Module) -> Iterator[Finding]:
     rule = MUTABLE_GLOBAL
     yield from (
-        Finding(statement.lineno, statement.col_offset, rule.code, rule.advice)
+        Finding(
+            line=statement.lineno,
+            column=statement.col_offset,
+            code=rule.code,
+            message=rule.advice,
+        )
         for statement in tree.body
         if isinstance(statement, Assign | AnnAssign)
         and is_mutable_value(statement.value)
@@ -355,7 +341,12 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
         for lookup in own_lookups(owner)
     )
     yield from (
-        Finding(node.lineno, node.col_offset, rule.code, rule.advice)
+        Finding(
+            line=node.lineno,
+            column=node.col_offset,
+            code=rule.code,
+            message=rule.advice,
+        )
         for node in subscriptions(
             tree, annotations=FrozenList(every_annotation(tree))
         )
@@ -365,7 +356,6 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
 
 def findings(tree: Module) -> FrozenList[Finding]:
     return FrozenList((
-        *unfrozen_dataclasses(tree),
         *mutable_annotations(tree),
         *mutable_globals(tree),
         *hash_ordered_sets(tree),

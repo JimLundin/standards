@@ -1,10 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import Final, final
 lazy from collections.abc import Sequence
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.ordered import FrozenList
+from standards_runtime.records import record
 
 from standards_rust.rules.cargo import (
     CargoPackage,
@@ -55,12 +56,12 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
         )
     )
     if issues := (*layer_issues(root, packages=packages), *coreless):
-        return Outcome(FrozenList(issues), 1)
+        return Outcome(lines=FrozenList(issues), status=1)
     return listing(libraries)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Layers:
     libraries: FrozenList[str] = field(default_factory=FrozenList)
     problem: str | None = None
@@ -75,4 +76,4 @@ def layered(document: MetadataPayload | Malformed | None) -> Layers:
         return Layers(problem=f"core-libraries: {error}")
     if outcome.status:
         return Layers(problem="\n".join(outcome.lines) or UNLISTED)
-    return Layers(FrozenList(outcome.lines))
+    return Layers(libraries=FrozenList(outcome.lines))

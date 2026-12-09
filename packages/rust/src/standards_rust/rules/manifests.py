@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -11,6 +10,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -61,7 +61,7 @@ LAYOUT: Final = FrozenList((
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Member:
     folder: str
     manifest: CargoManifest
@@ -98,7 +98,7 @@ def kinds(target: CargoTarget, *, default: str) -> FrozenList[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Target:
     name: str
     path: str
@@ -111,9 +111,9 @@ def library(name: str, *, member: Member) -> Iterator[Target]:
     table = member.manifest.get("lib", CargoTarget() if found else None)
     if table is not None:
         yield Target(
-            table.get("name", name.replace("-", "_")),
-            table.get("path", LIBRARY),
-            kinds(table, default="lib"),
+            name=table.get("name", name.replace("-", "_")),
+            path=table.get("path", LIBRARY),
+            kinds=kinds(table, default="lib"),
         )
 
 
@@ -165,12 +165,16 @@ def declared(name: str, *, member: Member, kind: str) -> Iterator[Target]:
     )
     taken = FrozenOrderedSet(paths.values())
     yield from (
-        Target(key, path, FrozenList((kind,)))
+        Target(name=key, path=path, kinds=FrozenList((kind,)))
         for key, path in found.items()
         if key not in named and path not in taken
     )
     yield from (
-        Target(key, required(paths, key=key), kinds(target, default=kind))
+        Target(
+            name=key,
+            path=required(paths, key=key),
+            kinds=kinds(target, default=kind),
+        )
         for key, target in named.items()
     )
 
@@ -179,7 +183,9 @@ def build_script(member: Member) -> Iterator[Target]:
     build = package_of(member.manifest).get("build", BUILD in member.files)
     if script := BUILD if build is True else build:
         yield Target(
-            "build-script-build", script, FrozenList(("custom-build",))
+            name="build-script-build",
+            path=script,
+            kinds=FrozenList(("custom-build",)),
         )
 
 
@@ -195,7 +201,9 @@ def targets(name: str, *, member: Member) -> Iterator[TargetPayload]:
     )
     for target in found:
         yield TargetPayload(
-            target.name, f"{member.folder}/{target.path}", target.kinds
+            name=target.name,
+            src_path=f"{member.folder}/{target.path}",
+            kind=target.kinds,
         )
 
 
@@ -238,7 +246,7 @@ def dependencies(
             )
             for name, spec in table.items()
         )
-        yield from (CargoDependency(path) for path in found if path)
+        yield from (CargoDependency(path=path) for path in found if path)
 
 
 def shared_package(workspace: CargoWorkspace) -> CargoSharedPackage:
@@ -264,7 +272,9 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
     if "standards" not in metadata:
         return None
     standards = metadata.get("standards", CargoStandards())
-    return PackageMetadata(StandardsMetadata(standards.get("layer")))
+    return PackageMetadata(
+        standards=StandardsMetadata(layer=standards.get("layer"))
+    )
 
 
 def package_payload(
@@ -276,16 +286,16 @@ def package_payload(
         raise InvalidInputError(message)
     name = package.get("name", "")
     return PackagePayload(
-        name,
-        f"{member.folder}/{MANIFEST}",
-        FrozenList(targets(name, member=member)),
-        FrozenList(
+        name=name,
+        manifest_path=f"{member.folder}/{MANIFEST}",
+        targets=FrozenList(targets(name, member=member)),
+        dependencies=FrozenList(
             dependencies(
                 root, member=member, shared=workspace.get("dependencies", {})
             )
         ),
-        standards_of(package),
-        published(package, workspace=workspace),
+        metadata=standards_of(package),
+        publish=published(package, workspace=workspace),
     )
 
 
@@ -299,9 +309,9 @@ def metadata(
     workspace = workspace_of(manifest)
     unique = FrozenOrderedDict((member.folder, member) for member in members)
     return MetadataPayload(
-        root,
-        normalized(absolute(target or "target", cwd=root)),
-        FrozenList(
+        workspace_root=root,
+        target_directory=normalized(absolute(target or "target", cwd=root)),
+        packages=FrozenList(
             package_payload(root, member=member, workspace=workspace)
             for member in unique.values()
         ),

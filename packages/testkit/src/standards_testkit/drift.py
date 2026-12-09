@@ -1,4 +1,3 @@
-from itertools import starmap
 from typing import NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
@@ -18,12 +17,12 @@ class Drift(NamedTuple):
 def issues(*entries: Drift) -> FrozenList[Issue]:
     found = FrozenList(
         Issue(
-            path,
-            (
+            path=path,
+            message=(
                 f"{problem}, or, if it can't apply, a `drift:{key}` exception"
                 " with its reason"
             ),
-            f"drift:{key}",
+            rule=f"drift:{key}",
         )
         for path, key, problem in entries
     )
@@ -32,7 +31,9 @@ def issues(*entries: Drift) -> FrozenList[Issue]:
 
 
 def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
-    found = FrozenList(starmap(Issue, entries))
+    found = FrozenList(
+        Issue(path=path, message=message) for path, message in entries
+    )
     assert_each_names_the_fix(found)
     return found
 
@@ -45,8 +46,8 @@ def bare(
     resolved: Mapping[str, str] | None = None,
 ) -> Snapshot:
     return Snapshot(
-        FrozenList(files or FrozenList(project)),
-        FrozenOrderedDict(project),
-        FrozenOrderedDict(standards),
-        FrozenOrderedDict(resolved or {}),
+        files=FrozenList(files or FrozenList(project)),
+        project=FrozenOrderedDict(project),
+        standards=FrozenOrderedDict(standards),
+        resolved=FrozenOrderedDict(resolved or {}),
     )

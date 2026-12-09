@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
@@ -8,6 +7,7 @@ from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from standards_typescript.rules.catalog import (
     TYPESCRIPT_PURITY,
@@ -27,7 +27,7 @@ RESTRICTED: Final = f"lint/eslint/{IMPORT_RULE}"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Diagnostic:
     filename: str
     message: str
@@ -36,7 +36,7 @@ class Diagnostic:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class LintReport:
     diagnostics: Sequence[Diagnostic]
 
@@ -57,7 +57,7 @@ def lint_findings(
             continue
         plugin, name = code.groups()
         rule = f"lint/{plugin}/{name}"
-        yield Finding(path, rule)
+        yield Finding(path=path, rule=rule)
         if rule == RESTRICTED and item.help == CORE:
             yield from purity_findings(item.message, path=path, entries=entries)
 
@@ -69,7 +69,7 @@ def purity_findings(
     if module is None or module.group(1).startswith("."):
         return
     yield from (
-        Finding(path, entry.rule)
+        Finding(path=path, rule=entry.rule)
         for entry in entries
         if (purity := TYPESCRIPT_PURITY.fullmatch(entry.rule))
         and within(module.group(1), root=purity.group(1))
@@ -77,7 +77,7 @@ def purity_findings(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Audit:
     report: LintReport | Malformed
     scope: str
@@ -99,7 +99,7 @@ def lint_report(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class LintRule:
     scope: str
     value: str
@@ -107,7 +107,7 @@ class LintRule:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class LintAudit:
     main: Audit
     imports: Audit | None = None
@@ -186,7 +186,7 @@ class KnipIssue(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class KnipReport:
     issues: Sequence[KnipIssue]
 
@@ -195,7 +195,7 @@ def knip(
     reports: Sequence[KnipReport | Malformed], *, exceptions: Exceptions
 ) -> Outcome:
     found = FrozenList(
-        Finding(normalized(item.get("file")), UNUSED)
+        Finding(path=normalized(item.get("file")), rule=UNUSED)
         for report in reports
         for item in valid(report).issues
         if any(

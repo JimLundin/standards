@@ -88,7 +88,9 @@ def typescript_comments(root: Node) -> Iterator[Comment]:
         if node.type != "comment":
             continue
         body = node_text(node).strip()
-        yield Comment(node.start_point.row + 1, typescript_kind(body), body)
+        yield Comment(
+            line=node.start_point.row + 1, kind=typescript_kind(body), text=body
+        )
 
 
 def typescript_syntax(file: str, *, text: str) -> SyntaxNode:
@@ -99,8 +101,8 @@ def typescript_syntax(file: str, *, text: str) -> SyntaxNode:
 def parse(file: str, *, text: str) -> Source:
     root = typescript_syntax(file, text=text)
     return Source(
-        text,
-        FrozenList(typescript_comments(root)),
+        text=text,
+        comments=FrozenList(typescript_comments(root)),
         complete=not root.has_error,
         syntax=root,
     )
@@ -251,8 +253,8 @@ def failure(comment: Comment) -> str:
 def tag_issues(file: str, *, source: Source) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{comment.line}",
-            (
+            path=f"{file}:{comment.line}",
+            message=(
                 f"knip tag `{tag}` takes the code after it out of the"
                 " dead-code checks; fix: remove it"
             ),

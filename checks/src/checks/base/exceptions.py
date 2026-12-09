@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
@@ -8,6 +8,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.schema import (
     JsonValue,
@@ -63,7 +64,7 @@ def qualified_key(code: str, *, qualifier: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StructureKey:
     code: str
     qualifier: str = ""
@@ -81,7 +82,7 @@ class StructureKey:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RuleKey:
     rule_id: str
 
@@ -103,18 +104,18 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
             part.isidentifier() for part in qualifier.split(".")
         ):
             return None
-        return StructureKey(code, qualifier)
+        return StructureKey(code=code, qualifier=qualifier)
     if RULE_KEY.fullmatch(rule):
-        return RuleKey(rule)
+        return RuleKey(rule_id=rule)
     return None
 
 
 def python_finding_key(code: str, *, scope: str) -> ExceptionKey:
     match code:
         case _ if code == RULES:
-            return RuleKey(scope)
+            return RuleKey(rule_id=scope)
         case _ if code in STRUCTURE_CODES:
-            return StructureKey(code, scope)
+            return StructureKey(code=code, qualifier=scope)
         case _:
             return qualified_key(code, qualifier=scope)
 
@@ -144,7 +145,7 @@ def rule_covers(excepted: str, *, found: ExceptionKey) -> bool:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ExceptionEntry:
     path: str
     rule: str
@@ -158,7 +159,7 @@ class ExceptionEntry:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Issue:
     path: str
     message: str
@@ -167,7 +168,7 @@ class Issue:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
@@ -195,8 +196,8 @@ def parse_names(
 ) -> FrozenList[str] | Issue:
     if rule != UNUSED:
         return Issue(
-            EXCEPTIONS,
-            (
+            path=EXCEPTIONS,
+            message=(
                 f"{where} names items, which only rule `unused` takes; fix:"
                 " remove `names`"
             ),
@@ -205,8 +206,8 @@ def parse_names(
     if texts and all(texts):
         return texts
     return Issue(
-        EXCEPTIONS,
-        (
+        path=EXCEPTIONS,
+        message=(
             f"{where} needs `names` as a list of item names such as"
             " `Class.method`; fix: give each name as a non-empty string,"
             " or remove `names`"
@@ -228,8 +229,8 @@ def parse_entry(
     ):
         keys = ", ".join(unknown)
         return Issue(
-            EXCEPTIONS,
-            (
+            path=EXCEPTIONS,
+            message=(
                 f"{where} has unknown keys: {keys}; fix: remove them, leaving"
                 " only path, rule, reason and names"
             ),
@@ -239,18 +240,18 @@ def parse_entry(
     reason = trimmed_field(fields.get("reason"))
     if not (path and rule and reason):
         return Issue(
-            EXCEPTIONS,
-            (
+            path=EXCEPTIONS,
+            message=(
                 f"{where} needs a path, a rule and a reason; fix: give it a non-empty"
                 " `path`, `rule` and `reason`"
             ),
         )
     if NAMES not in fields:
-        return ExceptionEntry(path, rule, reason)
+        return ExceptionEntry(path=path, rule=rule, reason=reason)
     names = parse_names(where, rule=rule, names=fields.get("names"))
     if isinstance(names, Issue):
         return names
-    return ExceptionEntry(path, rule, reason, names)
+    return ExceptionEntry(path=path, rule=rule, reason=reason, names=names)
 
 
 class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
@@ -265,17 +266,17 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(
-    "ExceptionDocument", "toml"
+    name="ExceptionDocument", form="toml"
 )
 
 
 def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
     if isinstance(document, Malformed):
         problem = Issue(
-            EXCEPTIONS,
-            f"invalid TOML: {document.message}; fix: correct the TOML where the error points",
+            path=EXCEPTIONS,
+            message=f"invalid TOML: {document.message}; fix: correct the TOML where the error points",
         )
-        return Exceptions(FrozenList(), FrozenList((problem,)))
+        return Exceptions(entries=FrozenList(), problems=FrozenList((problem,)))
     data = document if document is not None else ExceptionDocument()
     results = FrozenList(
         parse_entry(index, entry=entry)
@@ -288,19 +289,21 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         result for result in results if isinstance(result, Issue)
     )
     unknown = FrozenList(
-        Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
+        Issue(path=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
         for key in data
         if key != "exception"
     )
-    return Exceptions(entries, problems + unknown + repeated(entries))
+    return Exceptions(
+        entries=entries, problems=problems + unknown + repeated(entries)
+    )
 
 
 def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
     rules = FrozenList(entry.rule for entry in entries)
     return FrozenList(
         Issue(
-            EXCEPTIONS,
-            (
+            path=EXCEPTIONS,
+            message=(
                 f"rule `{rule}` has {rules.count(rule)} exceptions, so the rule"
                 " is shaped wrong; fix: reshape the rule or the code until it"
                 " needs at most one"
@@ -343,7 +346,8 @@ def rule_files(
     rules: str, *, banned: Sequence[str]
 ) -> FrozenOrderedDict[RuleKey, str]:
     return FrozenOrderedDict(
-        (RuleKey(rule), rule_file(rules, key=RuleKey(rule))) for rule in banned
+        (RuleKey(rule_id=rule), rule_file(rules, key=RuleKey(rule_id=rule)))
+        for rule in banned
     )
 
 
@@ -352,7 +356,7 @@ class RuleDefinition(TypedDict, extra_items=JsonValue):
 
 
 RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(
-    "RuleDefinition", "yaml"
+    name="RuleDefinition", form="yaml"
 )
 
 
@@ -360,7 +364,7 @@ def rule_wanted(
     files: Mapping[RuleKey, str], *, texts: Mapping[str, str]
 ) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(RULE_DEFINITION, source)
+        Wanted(schema=RULE_DEFINITION, text=source)
         for path in files.values()
         if (source := texts.get(path)) is not None
     )

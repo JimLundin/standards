@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
@@ -7,6 +6,7 @@ from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 
@@ -51,7 +51,7 @@ ONLY_DATA: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     line: int
@@ -59,7 +59,12 @@ class Finding:
     rule: str = ""
 
     def reported(self, check: str) -> Reported:
-        return Reported(self.rule or check, self.message, self.path, self.line)
+        return Reported(
+            rule=self.rule or check,
+            message=self.message,
+            path=self.path,
+            line=self.line,
+        )
 
 
 def problems(item: Item, *, crate: Crate) -> Iterator[str]:
@@ -67,7 +72,7 @@ def problems(item: Item, *, crate: Crate) -> Iterator[str]:
         yield "is async"
     for effect in item.effects:
         match effect:
-            case TraitObject(traits):
+            case TraitObject(traits=traits):
                 names = ", ".join(map(crate.trait_name, traits))
                 yield f"takes a trait object `dyn {names}`"
             case FunctionPointer():
@@ -85,12 +90,15 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
             f"rustdoc JSON format {version} is untested; fix: check"
             f" rustdoc.py against it and add {version} to FORMATS"
         )
-        yield Finding("rustdoc.py", 0, message)
+        yield Finding(path="rustdoc.py", line=0, message=message)
         return
     for item in crate.items:
         for message in dict.fromkeys(problems(item, crate=crate)):
             yield Finding(
-                item.path, item.line, f"`{item.name}` {message}{ONLY_DATA}", API
+                path=item.path,
+                line=item.line,
+                message=f"`{item.name}` {message}{ONLY_DATA}",
+                rule=API,
             )
 
 
@@ -140,7 +148,7 @@ def run(
         stale_exceptions(
             exceptions.entries,
             found=FrozenList(
-                ExceptionFinding(finding.path, finding.rule)
+                ExceptionFinding(path=finding.path, rule=finding.rule)
                 for finding in findings
             ),
             rule=API,

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -8,6 +8,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
@@ -32,7 +33,7 @@ GENERATED: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Facts:
     language: str
     standards: str
@@ -47,7 +48,7 @@ class Facts:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Listed:
     files: FrozenList[File]
     read: FrozenList[File]
@@ -57,7 +58,7 @@ class Listed:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Keys:
     keys: FrozenOrderedDict[tuple[str, str], str] = field(
         default_factory=FrozenOrderedDict
@@ -67,7 +68,8 @@ class Keys:
 
 def filed(entries: Sequence[Entry]) -> FrozenList[File]:
     return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}") for entry in entries
+        File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
+        for entry in entries
     )
 
 
@@ -84,11 +86,15 @@ def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
     files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
-        files,
-        FrozenList(file for file in files if file.path not in facts.claimed),
-        filed(snapshot.worktree),
-        FrozenList(entry.path for entry in named(entries)),
-        mixed_unused(entries, paths=FrozenList(file.path for file in files)),
+        files=files,
+        read=FrozenList(
+            file for file in files if file.path not in facts.claimed
+        ),
+        repository=filed(snapshot.worktree),
+        shared=FrozenList(entry.path for entry in named(entries)),
+        paired_unused=mixed_unused(
+            entries, paths=FrozenList(file.path for file in files)
+        ),
     )
 
 
@@ -149,12 +155,12 @@ def keying(
     facts: Facts, *, tools: Mapping[str, str], code: str, standards: str = ""
 ) -> units.Context:
     return units.Context(
-        facts.language,
-        standards or facts.standards,
-        facts.toolchain,
-        tools,
-        facts.generated,
-        code,
+        language=facts.language,
+        standards=standards or facts.standards,
+        toolchain=facts.toolchain,
+        tools=tools,
+        input_key=facts.generated,
+        code=code,
     )
 
 
@@ -370,7 +376,7 @@ def keys(
     ):
         return Keys(errors=errors)
     return Keys(
-        FrozenOrderedDict((
+        keys=FrozenOrderedDict((
             *(pair for _, keyed in taken for pair in keyed or ()),
             *suite_keys(facts, context=context, suites=suites, found=found),
         ))

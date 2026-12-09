@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -13,6 +13,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.reports import stryker_tally
@@ -25,7 +26,7 @@ from standards_typescript.rules.typescript_stale import audited_entries, result
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Mutant:
     status: Literal[
         "Pending",
@@ -40,13 +41,13 @@ class Mutant:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationFile:
     mutants: Sequence[Mutant]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationReport:
     files: Mapping[str, MutationFile]
 
@@ -61,7 +62,7 @@ def mutation_scope(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationRun:
     report: MutationReport | Malformed
     scope: Sequence[str] | Malformed
@@ -89,7 +90,7 @@ def mutation(ran: MutationRun, *, exceptions: Exceptions) -> Outcome:
         if any(mutant.status == "Pending" for mutant in info.mutants)
     )
     found = FrozenList(
-        Finding(normalized(path), MUTATION)
+        Finding(path=normalized(path), rule=MUTATION)
         for path, info in files.items()
         if not stryker_tally(
             FrozenList(mutant.status for mutant in info.mutants)
@@ -137,8 +138,12 @@ def scored(
     scores: Mapping[str, Tally], *, survivors: Sequence[Reported], status: int
 ) -> Outcome:
     return Outcome(
-        FrozenList(f"{path}: {tally.text()}" for path, tally in scores.items()),
-        max(status, int(not all(tally.passes() for tally in scores.values()))),
+        lines=FrozenList(
+            f"{path}: {tally.text()}" for path, tally in scores.items()
+        ),
+        status=max(
+            status, int(not all(tally.passes() for tally in scores.values()))
+        ),
         findings=FrozenList(survivors),
     )
 

@@ -27,12 +27,12 @@ def record_format_issues(lines: Mapping[str, Sequence[int]]) -> Iterator[Issue]:
     for file, found in lines.items():
         yield from (
             Issue(
-                f"{file}:{line}",
-                (
+                path=f"{file}:{line}",
+                message=(
                     "[record-format] handwritten delimited file record;"
                     " fix: use a codec with a declared record type"
                 ),
-                RECORD_FORMAT,
+                rule=RECORD_FORMAT,
             )
             for line in sorted(FrozenOrderedSet(found))
         )

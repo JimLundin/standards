@@ -39,8 +39,12 @@ def test_rust_strings_hold_no_comments() -> None:
         "let c = '/'; let b = b\"// no\";\n"
     )
     assert found("a.rs", text) == (
-        Comment(1, "line", "// real", precedes="let_declaration"),
-        Comment(2, "block", "/* block */", precedes="let_declaration"),
+        Comment(
+            line=1, kind="line", text="// real", precedes="let_declaration"
+        ),
+        Comment(
+            line=2, kind="block", text="/* block */", precedes="let_declaration"
+        ),
     )
 
 
@@ -120,16 +124,16 @@ def test_a_rust_doc_comment_is_known_by_its_marker() -> None:
 
 def test_a_rust_comment_that_ends_its_block_precedes_nothing() -> None:
     assert found("a.rs", "fn f() {\n    g();\n    // last\n}\n") == (
-        Comment(3, "line", "// last"),
+        Comment(line=3, kind="line", text="// last"),
     )
 
 
 def test_a_rust_attribute_keeps_its_arguments() -> None:
     text = '#[test]\n#[derive(A, B)]\n#[doc = "x"]\nfn f() {}\n'
     assert parse("a.rs", text=text).attributes == (
-        Attribute(1, "test", ""),
-        Attribute(2, "derive", "(A, B)"),
-        Attribute(3, "doc", ""),
+        Attribute(line=1, name="test", arguments=""),
+        Attribute(line=2, name="derive", arguments="(A, B)"),
+        Attribute(line=3, name="doc", arguments=""),
     )
 
 

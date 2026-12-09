@@ -1,9 +1,9 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.sides import Language
 
 ROOT: Final = "/work"
@@ -60,22 +60,31 @@ paths = ["tools/e2e.sh", "fixtures/**"]
 def snapshot(files: Mapping[str, str]) -> Snapshot:
     entries = FrozenList(
         Entry(
-            path, "120000" if path == "CLAUDE.md" else "100644", f"{blob:0<40}"
+            path=path,
+            mode="120000" if path == "CLAUDE.md" else "100644",
+            blob=f"{blob:0<40}",
         )
         for path, blob in files.items()
     )
-    return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
+    return Snapshot(
+        root=ROOT,
+        prefix="",
+        tree="tree",
+        index=entries,
+        worktree=entries,
+        ignored=FrozenList(),
+    )
 
 
 def files_of(files: Mapping[str, str]) -> FrozenList[File]:
     return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
+        File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
         for entry in snapshot(files).worktree
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Given:
     language: Language = "rust"
     standards: str = "tree"

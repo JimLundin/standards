@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial
 from itertools import count
 from os import pathsep
@@ -14,6 +14,7 @@ from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.selection import Selection
@@ -35,7 +36,7 @@ from standards_testkit.worktrees import held
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class FakeGate:
     declared: FrozenList[Unit]
     language: Language = "python"
@@ -89,11 +90,11 @@ def fake_run(logs: Path, invocation: Invocation) -> Finished:
     for path in edited(invocation.argv):
         appended(Path(invocation.cwd, path), "# edited\n")
     printed = f"{' '.join(invocation.argv)}\n{first}\n{extra}\n"
-    return Finished(int(program == "fail"), printed.encode())
+    return Finished(status=int(program == "fail"), stdout=printed.encode())
 
 
 def fake_tools(logs: Path) -> Tools:
-    return Tools(partial(fake_run, logs), installed)
+    return Tools(run=partial(fake_run, logs), locate=installed)
 
 
 def host(tmp_path: Path, *, ceiling: int = 3600) -> Host:
@@ -120,13 +121,13 @@ def checkout(tmp_path: Path) -> Path:
 
 def packaged(gate: FakeGate) -> Package:
     return Package(
-        gate.language,
-        gate.tools,
-        gate.units,
-        gate.toolchain,
-        gate.packages,
-        gate.generated,
-        gate.unready,
+        language=gate.language,
+        tools=gate.tools,
+        units=gate.units,
+        toolchain=gate.toolchain,
+        packages=gate.packages,
+        generated=gate.generated,
+        unready=gate.unready,
     )
 
 
@@ -162,10 +163,12 @@ def gone(path: Path) -> str:
 def told(work: Path, *, status: int) -> Told:
     *units, last = gone(work / "stdout").splitlines()
     return Told(
-        FrozenList(decode_json(line, schema=UnitResult) for line in units),
-        decode_json(last, schema=RunResult),
-        status,
-        gone(work / "stderr"),
+        units=FrozenList(
+            decode_json(line, schema=UnitResult) for line in units
+        ),
+        run=decode_json(last, schema=RunResult),
+        status=status,
+        stderr=gone(work / "stderr"),
     )
 
 
@@ -177,7 +180,11 @@ def gated(
     ceiling: int = 3600,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Told:
-    given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
+    given = (
+        gate
+        if isinstance(gate, FakeGate)
+        else FakeGate(declared=FrozenList(gate))
+    )
     begun = started(
         work, gate=given, selection=selection, environment=environment
     )
@@ -187,11 +194,11 @@ def gated(
 
 def synced_run(begun: Run, *, kept: Host) -> int:
     remote = Remote(
-        begun.project,
-        begun.selection.mode,
-        begun.environment,
-        SUBPROCESSES,
-        kept.tell,
+        folder=begun.project,
+        mode=begun.selection.mode,
+        environment=begun.environment,
+        tools=SUBPROCESSES,
+        tell=kept.tell,
     )
     return synced(remote, launch=partial(run, begun, host=kept))
 
@@ -209,4 +216,6 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
 
 
 def batch(check: str, *packages: str, step: Step) -> Unit:
-    return Unit(check, "packages", step, packages=FrozenList(packages))
+    return Unit(
+        check=check, scope="packages", run=step, packages=FrozenList(packages)
+    )

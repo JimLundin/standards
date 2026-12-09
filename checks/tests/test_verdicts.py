@@ -16,8 +16,10 @@ from checks.plan.verdicts import (
     succeeded,
 )
 
-MISSING: Final = Verdict("skipped", "tool not installed", "install the tool")
-FINDING: Final = Finding("rule", "message", "a.ts", 3)
+MISSING: Final = Verdict(
+    status="skipped", reason="tool not installed", fix="install the tool"
+)
+FINDING: Final = Finding(rule="rule", message="message", path="a.ts", line=3)
 
 
 def stopped_with(error: pytest.ExceptionInfo[StoppedError]) -> Verdict:
@@ -28,7 +30,7 @@ def test_a_stop_carries_its_verdict_and_names_its_reason() -> None:
     stop = StoppedError(MISSING)
     assert stop.verdict is MISSING
     assert str(stop) == "tool not installed"
-    assert Verdict("failed") == FAILED
+    assert Verdict(status="failed") == FAILED
 
 
 @pytest.mark.parametrize(("found", "kept"), [(MISSING, None)])
@@ -69,14 +71,14 @@ def test_succeeded_stops_on_any_nonzero_status() -> None:
 
 
 def test_exited_judges_the_status_with_the_findings() -> None:
-    assert exited(0, missing=MISSING) == Verdict("passed")
+    assert exited(0, missing=MISSING) == Verdict(status="passed")
     assert exited(0, missing=MISSING, findings=(FINDING,)) == Verdict(
-        "passed", findings=FrozenList((FINDING,))
+        status="passed", findings=FrozenList((FINDING,))
     )
     assert exited(1, missing=MISSING, findings=(FINDING,)) == Verdict(
-        "failed", findings=FrozenList((FINDING,))
+        status="failed", findings=FrozenList((FINDING,))
     )
-    assert exited(2, missing=MISSING) == Verdict("failed")
+    assert exited(2, missing=MISSING) == Verdict(status="failed")
     with pytest.raises(StoppedError) as stop:
         _ = exited(NOT_STARTED, missing=MISSING, findings=(FINDING,))
     assert stopped_with(stop) is MISSING

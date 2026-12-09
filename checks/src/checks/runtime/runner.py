@@ -1,5 +1,5 @@
 from contextlib import nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from functools import partial, reduce
 from os import pathsep
 from pathlib import Path
@@ -11,6 +11,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.values import Verdict
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
@@ -71,7 +72,7 @@ UNREAD: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Host:
     interpreter: str | None
     clock: Callable[[], float]
@@ -81,7 +82,7 @@ class Host:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Session:
     run: Run
     host: Host
@@ -92,7 +93,7 @@ class Session:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Remote:
     folder: str
     mode: Mode
@@ -102,14 +103,14 @@ class Remote:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Lookup:
     keys: FrozenList[str] | None = field(default_factory=FrozenList)
     fetched: bool = True
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class State:
     keyed: Keyed
     errors: FrozenList[str]
@@ -121,7 +122,7 @@ class State:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Ran:
     verdict: Verdict
     log: str | None = None
@@ -129,7 +130,7 @@ class Ran:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reached:
     kind: Kind
     name: str
@@ -156,13 +157,21 @@ def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
     missing = missing_of(context, command=command)
     if missing is not None:
         return Ran(
-            Verdict("skipped", f"{missing} not installed", f"install {missing}")
+            verdict=Verdict(
+                status="skipped",
+                reason=f"{missing} not installed",
+                fix=f"install {missing}",
+            )
         )
     log = log_of(context, name=name)
     started = host.clock()
     status = process.logged(context.tools, command=command, log=log)
     verdict = verdict_of(status)
-    return Ran(explained(verdict, log=logged(log)), log, host.clock() - started)
+    return Ran(
+        verdict=explained(verdict, log=logged(log)),
+        log=log,
+        seconds=host.clock() - started,
+    )
 
 
 def stepped(
@@ -178,8 +187,12 @@ def stepped(
     started = host.clock()
     verdict = step(context, selected=FrozenList(selected))
     if verdict.status == "skipped":
-        return Ran(verdict)
-    return Ran(explained(verdict, log=logged(log)), log, host.clock() - started)
+        return Ran(verdict=verdict)
+    return Ran(
+        verdict=explained(verdict, log=logged(log)),
+        log=log,
+        seconds=host.clock() - started,
+    )
 
 
 def executed(
@@ -194,7 +207,7 @@ def executed(
             )
             return commanded(host, context, unit.check, placed)
         case Verdict() as verdict:
-            return Ran(verdict)
+            return Ran(verdict=verdict)
         case step:
             return stepped(
                 host,
@@ -213,7 +226,9 @@ def suite_command(host: Host, *, context: Context, suite: Suite) -> Command:
         if host.interpreter
         else pinned
     )
-    return Command(argv(suite, pins=context.pins), env, context.project)
+    return Command(
+        argv=argv(suite, pins=context.pins), env=env, cwd=context.project
+    )
 
 
 def budgeted(
@@ -232,7 +247,11 @@ def budgeted(
     except OverBudgetError:
         seconds = session.host.clock() - started
         told = over_budget(round(seconds), budget=budget, log=log)
-        return Ran(Verdict("failed", told), log, seconds)
+        return Ran(
+            verdict=Verdict(status="failed", reason=told),
+            log=log,
+            seconds=seconds,
+        )
 
 
 def timed(
@@ -344,7 +363,7 @@ def concluded(
 
 
 def passes(session: Session, *, state: State) -> Passes:
-    return Passes(state.keyed.keys, session.recorded)
+    return Passes(keys=state.keyed.keys, recorded=session.recorded)
 
 
 def checked(session: Session, state: State, unit: Unit) -> State:
@@ -375,11 +394,11 @@ def checked(session: Session, state: State, unit: Unit) -> State:
             ),
         )
     reached = Reached(
-        "check",
-        unit.check,
-        unit.check,
-        run_scopes(planned.scopes),
-        unit.sources,
+        kind="check",
+        name=unit.check,
+        check=unit.check,
+        scopes=run_scopes(planned.scopes),
+        sources=unit.sources,
     )
     return concluded(session, state=told, reached=reached, ran=ran)
 
@@ -405,7 +424,9 @@ def suited(session: Session, state: State, suite: Suite) -> State:
             commanded, session.host, project.context, suite.name, command
         ),
     )
-    reached = Reached("suite", suite.name, SUITE, planned.scopes)
+    reached = Reached(
+        kind="suite", name=suite.name, check=SUITE, scopes=planned.scopes
+    )
     return concluded(session, state=told, reached=reached, ran=ran)
 
 
@@ -477,7 +498,11 @@ def finished(session: Session, *, state: State) -> int:
     status = run_status(state.statuses, errors=state.errors)
     emit(
         session.host.write,
-        record=RunResult(status, FrozenList(state.errors), session.run.logs),
+        record=RunResult(
+            status=status,
+            errors=FrozenList(state.errors),
+            logs=session.run.logs,
+        ),
     )
     return exit_code(status)
 
@@ -534,22 +559,24 @@ def carried(session: Session, *, state: State) -> State:
 def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
     repo = repository(started.project)
     found = (
-        Lookup(notes.lookup(repo), unfetched is None) if repo else Lookup(None)
+        Lookup(keys=notes.lookup(repo), fetched=unfetched is None)
+        if repo
+        else Lookup(keys=None)
     )
     context = context_of(started)
     kept = durations.location(repo, run=started)
     session = Session(
-        started,
-        host,
-        declared(started, context=context),
-        repo,
-        FrozenOrderedSet(found.keys or ()),
-        kept,
+        run=started,
+        host=host,
+        declared=declared(started, context=context),
+        repo=repo,
+        recorded=FrozenOrderedSet(found.keys or ()),
+        durations=kept,
     )
     initial = keyed(started, declared=session.declared, context=context)
     state = State(
-        initial,
-        unread(found, run=started) + initial.errors,
+        keyed=initial,
+        errors=unread(found, run=started) + initial.errors,
         lasted=durations.remembered(kept),
     )
     if started.selection.mode == "run":

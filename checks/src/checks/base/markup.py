@@ -1,11 +1,11 @@
-from dataclasses import dataclass
 from typing import final
 
+from standards_runtime.records import record
 lazy from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class XmlElement:
     tag: str
     attributes: FrozenOrderedDict[str, str]

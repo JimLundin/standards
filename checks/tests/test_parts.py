@@ -42,17 +42,21 @@ def parts(text: str | None) -> Parts:
 
 def test_load_reads_parts_in_order() -> None:
     assert parts(DECLARED) == Parts(
-        FrozenList((
-            Part("python", "checks"),
-            Part("python", ".", checks=FrozenList(("workflows", "doc-links"))),
+        entries=FrozenList((
+            Part(language="python", path="checks"),
+            Part(
+                language="python",
+                path=".",
+                checks=FrozenList(("workflows", "doc-links")),
+            ),
         )),
-        FrozenList(),
+        problems=FrozenList(),
     )
 
 
 def test_load_without_a_file_or_parts_declares_none() -> None:
-    assert parts(None) == Parts(FrozenList(), FrozenList())
-    assert parts(SUITE) == Parts(FrozenList(), FrozenList())
+    assert parts(None) == Parts(entries=FrozenList(), problems=FrozenList())
+    assert parts(SUITE) == Parts(entries=FrozenList(), problems=FrozenList())
 
 
 @pytest.mark.parametrize(

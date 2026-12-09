@@ -1,9 +1,10 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.base.schema import Records, Schema, Wanted, accepted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
@@ -18,7 +19,7 @@ SHELLCHECK_CODE: Final = regex(r"\bSC\d+\b")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ActionlintError:
     message: str
     filepath: str
@@ -31,7 +32,9 @@ def actionlint_failed(status: int, *, errors: str) -> bool:
     return status > 1 or (status == 1 and not errors)
 
 
-ACTIONLINT_ERROR: Final[Schema[ActionlintError]] = Schema("ActionlintError")
+ACTIONLINT_ERROR: Final[Schema[ActionlintError]] = Schema(
+    name="ActionlintError"
+)
 
 
 def reported_lines(errors: str) -> FrozenList[str]:
@@ -40,8 +43,11 @@ def reported_lines(errors: str) -> FrozenList[str]:
 
 def wanted(errors: str, *, files: Mapping[str, str]) -> FrozenList[Wanted]:
     return FrozenList((
-        *(Wanted(ACTIONLINT_ERROR, line) for line in reported_lines(errors)),
-        *(Wanted(STEP_FILE, text) for text in files.values()),
+        *(
+            Wanted(schema=ACTIONLINT_ERROR, text=line)
+            for line in reported_lines(errors)
+        ),
+        *(Wanted(schema=STEP_FILE, text=text) for text in files.values()),
     ))
 
 
@@ -72,7 +78,7 @@ def step_findings(
     )
     return FrozenList((
         *(
-            StepFinding(run_steps.RULE, path, found)
+            StepFinding(rule=run_steps.RULE, path=path, line=found)
             for path, file in parsed.items()
             for found in run_steps.findings(path, file=file)
         ),
@@ -93,8 +99,11 @@ def stale(
             if entry.rule.startswith("workflows/")
         ),
         found=FrozenList((
-            *(Finding(error.filepath, rule_of(error)) for error in errors),
-            *(Finding(step.path, step.rule) for step in steps),
+            *(
+                Finding(path=error.filepath, rule=rule_of(error))
+                for error in errors
+            ),
+            *(Finding(path=step.path, rule=step.rule) for step in steps),
         )),
     )
 
@@ -131,15 +140,18 @@ def run(
         findings=FrozenList((
             *(
                 Reported(
-                    rule_of(error), error.message, error.filepath, error.line
+                    rule=rule_of(error),
+                    message=error.message,
+                    path=error.filepath,
+                    line=error.line,
                 )
                 for error in kept
             ),
             *(
                 Reported(
-                    step.rule,
-                    step.line.removeprefix(f"{step.path}: "),
-                    step.path,
+                    rule=step.rule,
+                    message=step.line.removeprefix(f"{step.path}: "),
+                    path=step.path,
                 )
                 for step in unexcepted
             ),

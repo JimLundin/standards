@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Annotated, Final, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
@@ -6,6 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
@@ -44,20 +44,20 @@ type Recoverable[T] = Annotated[
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Malformed:
     message: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Schema[T]:
     name: str
     form: str = "json"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Wanted:
     schema: Schema[object]
     text: str
@@ -89,7 +89,7 @@ def allows_untyped(value: object) -> bool:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Refusal:
     origin: str
     name: str
@@ -136,13 +136,13 @@ ABSENT: Final = object()
 def is_record[T](
     record: object, *, records: Records, schema: Schema[T], source: str
 ) -> TypeIs[T | Malformed]:
-    return records.get(Wanted(schema, source), ABSENT) is record
+    return records.get(Wanted(schema=schema, text=source), ABSENT) is record
 
 
 def decoded[T](
     records: Records, *, schema: Schema[T], source: str
 ) -> T | Malformed:
-    record = records.get(Wanted(schema, source))
+    record = records.get(Wanted(schema=schema, text=source))
     if not is_record(record, records=records, schema=schema, source=source):
         raise KeyError(schema.name)
     return record
@@ -166,11 +166,15 @@ def recorded[T](
 
 def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(schema, source) for source in sources if source is not None
+        Wanted(schema=schema, text=source)
+        for source in sources
+        if source is not None
     )
 
 
-JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema("dict[str, JsonValue]")
+JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
+    name="dict[str, JsonValue]"
+)
 JSONC_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
-    "commented dict[str, JsonValue]", "jsonc"
+    name="commented dict[str, JsonValue]", form="jsonc"
 )

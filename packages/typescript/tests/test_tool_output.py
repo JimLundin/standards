@@ -53,9 +53,9 @@ def symbol(text: str) -> KnipSymbol:
 def test_unformatted_names_each_path_oxfmt_lists() -> None:
     assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == FrozenList(
         Finding(
-            "oxfmt",
-            "not formatted as oxfmt formats it; fix: run oxfmt on it",
-            path,
+            rule="oxfmt",
+            message="not formatted as oxfmt formats it; fix: run oxfmt on it",
+            path=path,
         )
         for path in ("src/a.ts", "b c.ts", "src/d.ts")
     )
@@ -68,20 +68,27 @@ def test_compiled_reads_located_and_global_errors() -> None:
         "src/a.ts(4,7): warning TS1: no",
         "  continued line",
     )) == (
-        Finding("TS2322", "Type 'x' is not assignable.", "src/a.ts", 4),
-        Finding("TS5083", "Cannot read file.", None, None),
+        Finding(
+            rule="TS2322",
+            message="Type 'x' is not assignable.",
+            path="src/a.ts",
+            line=4,
+        ),
+        Finding(
+            rule="TS5083", message="Cannot read file.", path=None, line=None
+        ),
     )
 
 
 def test_an_oxlint_diagnostic_becomes_a_finding_and_a_line() -> None:
     assert oxlint_finding(diagnostic(DIAGNOSTIC)) == Finding(
-        "eslint(no-var)", "no", "src/a.ts", 3
+        rule="eslint(no-var)", message="no", path="src/a.ts", line=3
     )
     assert oxlint_line(diagnostic(DIAGNOSTIC)) == (
         "src/a.ts:3:5: no [Error/eslint(no-var)]"
     )
     assert oxlint_finding(diagnostic(BARE)) == Finding(
-        "oxlint", "bare", "b.ts", None
+        rule="oxlint", message="bare", path="b.ts", line=None
     )
     assert oxlint_line(diagnostic(BARE)) == "b.ts: bare [Warning/oxlint]"
 
@@ -89,14 +96,16 @@ def test_an_oxlint_diagnostic_becomes_a_finding_and_a_line() -> None:
 def test_an_oxlint_report_keeps_its_status() -> None:
     text = f'{{"diagnostics": [{DIAGNOSTIC}, {BARE}]}}'
     assert oxlint(text, 1) == Outcome(
-        FrozenList((
+        lines=FrozenList((
             "src/a.ts:3:5: no [Error/eslint(no-var)]",
             "b.ts: bare [Warning/oxlint]",
         )),
-        1,
+        status=1,
         findings=FrozenList((
-            Finding("eslint(no-var)", "no", "src/a.ts", 3),
-            Finding("oxlint", "bare", "b.ts", None),
+            Finding(
+                rule="eslint(no-var)", message="no", path="src/a.ts", line=3
+            ),
+            Finding(rule="oxlint", message="bare", path="b.ts", line=None),
         )),
     )
     assert oxlint('{"diagnostics": []}', 0) == Outcome()
@@ -117,10 +126,30 @@ def test_knip_symbols_are_named_with_their_namespace() -> None:
 def test_knip_findings_name_each_kind_of_a_row() -> None:
     row = decode_json(ROW, schema=KnipRow)
     assert knip_findings(row) == (
-        Finding("knip/exports", "unused export `x`", "src/a.ts", 4),
-        Finding("knip/exports", "unused export `y`", "src/a.ts", None),
-        Finding("knip/duplicates", "duplicate export `p, q`", "src/a.ts", 2),
-        Finding("knip/newKind", "newKind `z`", "src/a.ts", None),
+        Finding(
+            rule="knip/exports",
+            message="unused export `x`",
+            path="src/a.ts",
+            line=4,
+        ),
+        Finding(
+            rule="knip/exports",
+            message="unused export `y`",
+            path="src/a.ts",
+            line=None,
+        ),
+        Finding(
+            rule="knip/duplicates",
+            message="duplicate export `p, q`",
+            path="src/a.ts",
+            line=2,
+        ),
+        Finding(
+            rule="knip/newKind",
+            message="newKind `z`",
+            path="src/a.ts",
+            line=None,
+        ),
     )
     assert required(KNIP_KINDS, key="files") == "unused file"
 
@@ -131,8 +160,18 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
         {"file": "b.ts", "types": [{"name": "T", "line": 1}]}
     ]}"""
     assert knip(text) == (
-        Finding("knip/files", "unused file `a.ts`", "a.ts", None),
-        Finding("knip/types", "unused exported type `T`", "b.ts", 1),
+        Finding(
+            rule="knip/files",
+            message="unused file `a.ts`",
+            path="a.ts",
+            line=None,
+        ),
+        Finding(
+            rule="knip/types",
+            message="unused exported type `T`",
+            path="b.ts",
+            line=1,
+        ),
     )
     with pytest.raises(InvalidInputError):
         _ = knip("{}")

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from os import defpath, devnull, fsdecode, fsencode
 from pathlib import Path
 from typing import Final, final
@@ -10,6 +9,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.git_index import (
     Entry,
@@ -85,13 +85,13 @@ def output(
         **({"GIT_INDEX_FILE": str(index)} if index else {}),
     })
     argv = FrozenList(("git", "-C", str(directory), *arguments))
-    done = started(Invocation(argv, str(directory), environment))
+    done = started(Invocation(argv=argv, cwd=str(directory), env=environment))
     assert done.status <= 1, done.stderr
     return done.stdout
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Oracle:
     scratch: Path
 
@@ -188,7 +188,7 @@ def dirtied(root: Path) -> None:
 
 @pytest.fixture
 def oracle(tmp_path: Path) -> Oracle:
-    return Oracle(tmp_path)
+    return Oracle(scratch=tmp_path)
 
 
 @pytest.fixture
@@ -460,11 +460,18 @@ def test_a_folder_with_no_files_has_the_empty_tree(root: Path) -> None:
 
 
 def test_project_entries_are_the_project_s_worktree_entries_or_none() -> None:
-    inside = Entry("app/a.py", "100644", "blob")
-    outside = Entry("lib/b.py", "100644", "blob")
+    inside = Entry(path="app/a.py", mode="100644", blob="blob")
+    outside = Entry(path="lib/b.py", mode="100644", blob="blob")
     worktree = FrozenList((inside, outside))
     taken = Snapshot(
-        "/work", "app/", "tree", FrozenList(), worktree, FrozenList()
+        root="/work",
+        prefix="app/",
+        tree="tree",
+        index=FrozenList(),
+        worktree=worktree,
+        ignored=FrozenList(),
     )
-    assert project_entries(taken) == (Entry("a.py", "100644", "blob"),)
+    assert project_entries(taken) == (
+        Entry(path="a.py", mode="100644", blob="blob"),
+    )
     assert project_entries(None) == ()

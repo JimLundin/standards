@@ -9,11 +9,11 @@ lazy from checks.base.values import Finding
 from standards_rust.rules.rust_layers import Layers
 
 LIBRARY_CHECKS: Final = FrozenList(("core", "api"))
-NO_LIBRARIES: Final = Verdict("passed", "no libraries")
+NO_LIBRARIES: Final = Verdict(status="passed", reason="no libraries")
 UNDESCRIBED: Final = Verdict(
-    "skipped",
-    "no libraries, as the Cargo manifests could not be read",
-    "make each Cargo.toml parse",
+    status="skipped",
+    reason="no libraries, as the Cargo manifests could not be read",
+    fix="make each Cargo.toml parse",
 )
 
 
@@ -32,7 +32,7 @@ def library_verdicts(
         return every(layered)
     if layered.problem is not None:
         return FrozenOrderedDict({
-            "core": Verdict("failed", layered.problem),
+            "core": Verdict(status="failed", reason=layered.problem),
             "api": UNDESCRIBED,
         })
     if not layered.libraries:
@@ -46,5 +46,5 @@ def nextest_verdict(
     if stale.status != "passed":
         return replace(stale, findings=FrozenList((*findings, *stale.findings)))
     return Verdict(
-        "flaky" if retried else "passed", findings=FrozenList(findings)
+        status="flaky" if retried else "passed", findings=FrozenList(findings)
     )

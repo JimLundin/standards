@@ -94,7 +94,9 @@ def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
 
 def test_parse_entry_strips_fields() -> None:
     fields: TomlValue = {"path": " src/** ", "rule": " E501", "reason": "long "}
-    assert parse_entry(0, fields) == ExceptionEntry("src/**", "E501", "long")
+    assert parse_entry(0, fields) == ExceptionEntry(
+        path="src/**", rule="E501", reason="long"
+    )
 
 
 def test_parse_entry_rejects_unknown_keys_in_order() -> None:
@@ -108,8 +110,8 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
     issue = parse_entry(2, fields)
     assert isinstance(issue, Issue)
     assert issue == Issue(
-        "exceptions.toml",
-        (
+        path="exceptions.toml",
+        message=(
             "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
             " leaving only path, rule, reason and names"
         ),
@@ -125,7 +127,10 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
         "names": [" Mapping.keys", "Mapping.values"],
     }
     assert parse_entry(0, fields) == ExceptionEntry(
-        "a.py", "unused", "r", FrozenList(("Mapping.keys", "Mapping.values"))
+        path="a.py",
+        rule="unused",
+        reason="r",
+        names=FrozenList(("Mapping.keys", "Mapping.values")),
     )
 
 
@@ -141,8 +146,8 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
     }
     issue = parse_entry(1, fields)
     assert issue == Issue(
-        "exceptions.toml",
-        (
+        path="exceptions.toml",
+        message=(
             "exception 2 needs `names` as a list of item names such as"
             " `Class.method`; fix: give each name as a non-empty string,"
             " or remove `names`"
@@ -161,8 +166,8 @@ def test_only_an_unused_exception_takes_names() -> None:
     }
     issue = parse_entry(0, fields)
     assert issue == Issue(
-        "exceptions.toml",
-        (
+        path="exceptions.toml",
+        message=(
             "exception 1 names items, which only rule `unused` takes; fix:"
             " remove `names`"
         ),
@@ -183,7 +188,9 @@ def test_only_an_unused_exception_takes_names() -> None:
 def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
     issue = parse_entry(0, fields)
     assert isinstance(issue, Issue)
-    assert issue == Issue("exceptions.toml", f"exception 1 {NEEDS}")
+    assert issue == Issue(
+        path="exceptions.toml", message=f"exception 1 {NEEDS}"
+    )
     assert_names_the_fix(issue.message)
 
 
@@ -214,14 +221,20 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     )
     exceptions = load(text)
     assert exceptions.entries == (
-        ExceptionEntry("a/**", "E501", "x"),
-        ExceptionEntry("c", "F401", "y"),
+        ExceptionEntry(path="a/**", rule="E501", reason="x"),
+        ExceptionEntry(path="c", rule="F401", reason="y"),
     )
     assert isinstance(exceptions.entries, FrozenList)
     assert exceptions.problems == (
-        Issue("exceptions.toml", f"exception 2 {NEEDS}"),
-        Issue("exceptions.toml", "unknown table `other`; fix: remove it"),
-        Issue("exceptions.toml", "unknown table `more`; fix: remove it"),
+        Issue(path="exceptions.toml", message=f"exception 2 {NEEDS}"),
+        Issue(
+            path="exceptions.toml",
+            message="unknown table `other`; fix: remove it",
+        ),
+        Issue(
+            path="exceptions.toml",
+            message="unknown table `more`; fix: remove it",
+        ),
     )
     assert_each_names_the_fix(exceptions.problems)
 
@@ -231,8 +244,8 @@ def test_a_rule_excepted_twice_is_shaped_wrong() -> None:
     assert load(once + entry("b.py", rule="E501", reason="y")).problems == ()
     (problem,) = load(once + entry("b.py", rule="unused", reason="z")).problems
     assert problem == Issue(
-        "exceptions.toml",
-        (
+        path="exceptions.toml",
+        message=(
             "rule `unused` has 2 exceptions, so the rule is shaped wrong; fix:"
             " reshape the rule or the code until it needs at most one"
         ),
@@ -249,11 +262,11 @@ def test_kind(language: str, rule: str, expected: str) -> None:
 @pytest.mark.parametrize(
     ("text", "key"),
     [
-        ("STR001", StructureKey("STR001")),
-        ("STR001:A.method", StructureKey("STR001", "A.method")),
-        ("STR002", StructureKey("STR002")),
-        ("STR002:A.method", StructureKey("STR002", "A.method")),
-        ("for-range-len", RuleKey("for-range-len")),
+        ("STR001", StructureKey(code="STR001")),
+        ("STR001:A.method", StructureKey(code="STR001", qualifier="A.method")),
+        ("STR002", StructureKey(code="STR002")),
+        ("STR002:A.method", StructureKey(code="STR002", qualifier="A.method")),
+        ("for-range-len", RuleKey(rule_id="for-range-len")),
     ],
 )
 def test_python_exception_keys_round_trip(
@@ -270,21 +283,33 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
         + entry("src/matcher.py", rule="for-range-len")
     )
     assert loaded.covers(
-        StructureKey("STR001", "C.method"), path="src/qualified.py"
+        StructureKey(code="STR001", qualifier="C.method"),
+        path="src/qualified.py",
     )
     assert not loaded.covers(
-        StructureKey("STR001", "C.method.inner"), path="src/qualified.py"
+        StructureKey(code="STR001", qualifier="C.method.inner"),
+        path="src/qualified.py",
     )
     assert not loaded.covers(
-        StructureKey("STR002", "C.method"), path="src/qualified.py"
+        StructureKey(code="STR002", qualifier="C.method"),
+        path="src/qualified.py",
     )
-    assert loaded.covers(StructureKey("STR002", "f"), path="src/file_wide.py")
     assert loaded.covers(
-        StructureKey("STR002", "f.inner"), path="src/file_wide.py"
+        StructureKey(code="STR002", qualifier="f"), path="src/file_wide.py"
     )
-    assert not loaded.covers(StructureKey("STR002", "f"), path="src/other.py")
-    assert loaded.covers(RuleKey("for-range-len"), path="src/matcher.py")
-    assert not loaded.covers(RuleKey("other-rule"), path="src/matcher.py")
+    assert loaded.covers(
+        StructureKey(code="STR002", qualifier="f.inner"),
+        path="src/file_wide.py",
+    )
+    assert not loaded.covers(
+        StructureKey(code="STR002", qualifier="f"), path="src/other.py"
+    )
+    assert loaded.covers(
+        RuleKey(rule_id="for-range-len"), path="src/matcher.py"
+    )
+    assert not loaded.covers(
+        RuleKey(rule_id="other-rule"), path="src/matcher.py"
+    )
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
@@ -303,9 +328,9 @@ def test_every_malformed_entry_is_a_problem() -> None:
 
 def test_a_structure_finding_is_keyed_by_its_scope() -> None:
     assert python_finding_key("STR001", scope="C.f") == StructureKey(
-        "STR001", "C.f"
+        code="STR001", qualifier="C.f"
     )
-    assert python_finding_key("rules", scope="rule") == RuleKey("rule")
+    assert python_finding_key("rules", scope="rule") == RuleKey(rule_id="rule")
     assert python_finding_key("E501", scope="") == "E501"
     assert python_finding_key("PUR001", scope="f") == "PUR001:f"
 
@@ -314,7 +339,11 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
     rules = catalog(
         "rust",
         entries=(
-            Rule("api", "A public API takes only data.", exceptable=False),
+            Rule(
+                kind="api",
+                statement="A public API takes only data.",
+                exceptable=False,
+            ),
         ),
     )
     exceptions = load(
@@ -325,8 +354,8 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/a.rs, api)",
-            (
+            path="exceptions.toml (src/a.rs, api)",
+            message=(
                 "names a rule no exception can cover; fix: change the code to"
                 " pass the rule, and remove the entry"
             ),
@@ -335,7 +364,7 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
 
 
 UNUSED_RULES: Final = catalog(
-    "fake", entries=(Rule("unused", "Every item is used."),)
+    "fake", entries=(Rule(kind="unused", statement="Every item is used."),)
 )
 
 
@@ -349,8 +378,8 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/*, unused)",
-            (
+            path="exceptions.toml (src/*, unused)",
+            message=(
                 "names items, which only Python's unused checks and knip's"
                 " package.json checks read, and its path covers `src/b.ts`;"
                 " fix: narrow the path to Python files or one package.json, or"
@@ -377,8 +406,8 @@ def test_names_over_several_manifests_are_refused_with_the_fix() -> None:
         UNUSED_RULES, exceptions=exceptions, files=files, attributes=()
     ) == (
         Issue(
-            "exceptions.toml (*/package.json, unused)",
-            (
+            path="exceptions.toml (*/package.json, unused)",
+            message=(
                 "names a package.json's binaries and dependencies, which knip"
                 " ignores in one workspace, and its path covers"
                 " `a/package.json`, `b/package.json`; fix: point the path at"
@@ -409,8 +438,8 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
         attributes=(),
     ) == (
         Issue(
-            "exceptions.toml (package.json, unused)",
-            (
+            path="exceptions.toml (package.json, unused)",
+            message=(
                 "names `@a/*`, which knip reads as a pattern; fix: name the"
                 " binary or dependency exactly"
             ),
@@ -419,8 +448,8 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule({"id": "tidy"}, key=RuleKey("tidy"))
-    assert not defines_rule({"id": "other"}, key=RuleKey("tidy"))
+    assert defines_rule({"id": "tidy"}, key=RuleKey(rule_id="tidy"))
+    assert not defines_rule({"id": "other"}, key=RuleKey(rule_id="tidy"))
 
 
 def test_names_over_one_python_file_are_valid() -> None:

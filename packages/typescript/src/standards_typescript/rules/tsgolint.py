@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from json import dumps
 from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, final
@@ -7,6 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.records import record
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):
@@ -49,7 +49,7 @@ class ResolvedConfig(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Overlay:
     merged_path: str
     merged: MergedConfig | Malformed
@@ -60,7 +60,7 @@ class Overlay:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Launch:
     binary: str
     merged: str

@@ -30,7 +30,7 @@ PATHS: Final = (
 
 
 def tracked(*paths: str, mode: str = "100644") -> FrozenList[File]:
-    return FrozenList(File(path, f"{mode} sha") for path in paths)
+    return FrozenList(File(path=path, blob=f"{mode} sha") for path in paths)
 
 
 FILES: Final = tracked(*PATHS)
@@ -85,7 +85,7 @@ def test_an_executable_file_keeps_the_members() -> None:
     "manifest",
     [
         None,
-        Malformed("bad"),
+        Malformed(message="bad"),
         {},
         workspaces([]),
         workspaces({}),

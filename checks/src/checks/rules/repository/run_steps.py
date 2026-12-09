@@ -1,11 +1,11 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final, TypedDict, final
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.schema import JsonValue, Malformed, Schema
 
@@ -98,11 +98,11 @@ class StepFile(TypedDict, total=False, extra_items=JsonValue):
     runs: Runs
 
 
-STEP_FILE: Final[Schema[StepFile]] = Schema("StepFile", "yaml")
+STEP_FILE: Final[Schema[StepFile]] = Schema(name="StepFile", form="yaml")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Located:
     place: str
     run: str | None
@@ -115,12 +115,16 @@ def shell_of(defaults: Defaults | None) -> str | None:
 
 
 def default_of(place: str, *, defaults: Defaults | None) -> Located:
-    return Located(place, None, shell_of(defaults))
+    return Located(place=place, run=None, shell=shell_of(defaults))
 
 
 def steps_of(place: str, *, steps: Sequence[Step]) -> FrozenList[Located]:
     return FrozenList(
-        Located(f"{place}step {number}", step.get("run"), step.get("shell"))
+        Located(
+            place=f"{place}step {number}",
+            run=step.get("run"),
+            shell=step.get("shell"),
+        )
         for number, step in enumerate(steps, 1)
     )
 

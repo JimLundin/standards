@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final, final
@@ -18,6 +18,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -116,7 +117,7 @@ def config_flags(configs: Sequence[str], *, standard: str) -> FrozenList[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Formatting:
     scopes: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
@@ -159,4 +160,4 @@ def workspace_format(
         for scope in (units.PROJECT, *found)
         if scope != units.PROJECT or units.PROJECT in owners.values()
     )
-    return Formatting(fingerprints, owners)
+    return Formatting(scopes=fingerprints, owners=owners)

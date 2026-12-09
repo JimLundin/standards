@@ -234,7 +234,7 @@ def test_only_types_outside_function_pointers_are_decoded() -> None:
     }
     assert not FrozenList(unchecked(inside))
     assert FrozenList(unchecked([{"dyn_trait": traits}, inside])) == (
-        Wanted(OBJECT_PAYLOAD, dumps(traits)),
+        Wanted(schema=OBJECT_PAYLOAD, text=dumps(traits)),
     )
 
 

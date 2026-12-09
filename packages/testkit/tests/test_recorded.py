@@ -13,8 +13,8 @@ from standards_testkit.recorded import (
 
 def test_a_recording_is_encoded_as_sorted_indented_json() -> None:
     recording = Recording(
-        FrozenOrderedDict({"RUFF": "2", "OXLINT": "1"}),
-        FrozenOrderedDict({"ruff.json": Output(1, "{}")}),
+        tools=FrozenOrderedDict({"RUFF": "2", "OXLINT": "1"}),
+        outputs=FrozenOrderedDict({"ruff.json": Output(status=1, text="{}")}),
     )
 
     assert encoded(recording) == (
@@ -52,10 +52,10 @@ def test_a_recording_pins_only_logged_outputs_and_defaults_the_rest() -> None:
     )
 
     assert recording == Recording(
-        FrozenOrderedDict({"RUFF": "0.9", "TY": ""}),
-        FrozenOrderedDict({
-            "ruff.json": Output(1, "a"),
-            "extra.log": Output(0, "b"),
+        tools=FrozenOrderedDict({"RUFF": "0.9", "TY": ""}),
+        outputs=FrozenOrderedDict({
+            "ruff.json": Output(status=1, text="a"),
+            "extra.log": Output(status=0, text="b"),
         }),
     )
 

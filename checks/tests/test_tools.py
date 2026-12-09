@@ -13,9 +13,9 @@ PINS: Final = Pins(
     versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
 )
 NODE: Final = Tool(
-    "NODE",
-    FrozenList(("node", "--version")),
-    "nvm install {}, or another way to put Node {} on PATH",
+    pin="NODE",
+    version=FrozenList(("node", "--version")),
+    install="nvm install {}, or another way to put Node {} on PATH",
 )
 
 

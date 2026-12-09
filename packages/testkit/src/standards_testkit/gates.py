@@ -30,11 +30,11 @@ def located(*missing: str) -> Locate:
 
 
 def faked(run: Faked, *missing: str) -> Tools:
-    return Tools(run, located(*missing))
+    return Tools(run=run, locate=located(*missing))
 
 
 def printed(text: str = "", *, status: int = 0) -> Faked:
-    return lambda _: Finished(status, stderr=text.encode())
+    return lambda _: Finished(status=status, stderr=text.encode())
 
 
 AT_PINS: Final = faked(
@@ -53,11 +53,11 @@ def context(
         project, logs=logs, beside=(project.parent / "logs").is_dir()
     )
     return Context(
-        str(project),
-        str(STANDARDS),
-        PINS,
-        worktree(str(project)),
-        str(kept),
+        project=str(project),
+        standards=str(STANDARDS),
+        pins=PINS,
+        snapshot=worktree(str(project)),
+        logs=str(kept),
         tools=tools,
         environment=FrozenOrderedDict(environment),
     )

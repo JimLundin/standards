@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial
 from itertools import chain
 from re import Match
@@ -8,6 +8,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.records import record
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import required
@@ -33,7 +34,7 @@ STRINGS: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Suite:
     name: str
     command: FrozenList[str]
@@ -45,7 +46,7 @@ class Suite:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Suites:
     entries: FrozenList[Suite]
     problems: FrozenList[str]
@@ -162,13 +163,13 @@ def suite_problems(
 
 def parse_suite(fields: SuiteFields) -> Suite:
     return Suite(
-        str(fields.get("name")),
-        texts(fields.get("command")) or FrozenList(),
-        texts(fields.get("tools")) or FrozenList(),
-        texts(fields.get("owns")) or FrozenList(),
-        texts(fields.get("reads")) or FrozenList(),
-        texts(fields.get("paths")) or FrozenList(),
-        texts(fields.get("packages")) or FrozenList(),
+        name=str(fields.get("name")),
+        command=texts(fields.get("command")) or FrozenList(),
+        tools=texts(fields.get("tools")) or FrozenList(),
+        owns=texts(fields.get("owns")) or FrozenList(),
+        reads=texts(fields.get("reads")) or FrozenList(),
+        paths=texts(fields.get("paths")) or FrozenList(),
+        packages=texts(fields.get("packages")) or FrozenList(),
     )
 
 
@@ -206,7 +207,7 @@ def load(
 ) -> Suites:
     if isinstance(document, Malformed):
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
-        return Suites(FrozenList(), FrozenList((problem,)))
+        return Suites(entries=FrozenList(), problems=FrozenList((problem,)))
     data = document if document is not None else SuiteDocument()
     problems = FrozenList(
         f"{SUITES}: unknown table `{key}`; fix: remove it, or make it a {SUITE}"
@@ -234,10 +235,10 @@ def load(
         for index, fields in enumerate(entries)
     )
     return Suites(
-        FrozenList(
+        entries=FrozenList(
             parse_suite(fields) for fields, found in checked if not found
         ),
-        FrozenList((
+        problems=FrozenList((
             *problems,
             *chain.from_iterable(found for _, found in checked),
         )),

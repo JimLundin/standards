@@ -1,5 +1,5 @@
 from contextlib import ExitStack
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from itertools import batched
 from os import _exit, fork, waitpid, waitstatus_to_exitcode
 from sys import exception
@@ -9,6 +9,7 @@ from typing import IO, Final, Never, final
 lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
 from checks.runtime import pool
 lazy from checks.runtime.shell import Shell
@@ -20,7 +21,7 @@ type Task = Callable[[Shell], int]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Forked:
     name: str
     pid: int
@@ -60,7 +61,7 @@ def opened(stack: ExitStack) -> IO[str]:
 
 def forked(name: str, *, task: Task, shell: Shell, stack: ExitStack) -> Forked:
     output, errors = opened(stack), opened(stack)
-    started = Forked(name, fork(), output, errors)
+    started = Forked(name=name, pid=fork(), output=output, errors=errors)
     if started.pid == 0:
         ended(task, shell=shell, forked=started)
     return started

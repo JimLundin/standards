@@ -627,9 +627,9 @@ def behaviour(
     name: str, unit: str, files: Mapping[str, str], removed: Sequence[str] = ()
 ) -> tuple[str, Case]:
     return name, Case(
-        unit,
-        unit,
-        FrozenOrderedDict(files),
+        rule=unit,
+        unit=unit,
+        files=FrozenOrderedDict(files),
         recorded=recorded(RECORDED, name=name),
         record=name,
         removed=FrozenList(removed),

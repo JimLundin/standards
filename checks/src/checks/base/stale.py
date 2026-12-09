@@ -1,8 +1,9 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.exceptions import (
     EXCEPTIONS,
@@ -17,7 +18,7 @@ STALE: Final = "stale-exception"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     rule: ExceptionKey
@@ -51,7 +52,11 @@ def stale_exceptions(
     rule: str | None = None,
 ) -> FrozenList[Issue]:
     return FrozenList(
-        Issue(f"{EXCEPTIONS} ({written(entry)})", message, entry=written(entry))
+        Issue(
+            path=f"{EXCEPTIONS} ({written(entry)})",
+            message=message,
+            entry=written(entry),
+        )
         for entry in entries
         if rule in {None, entry.rule}
         and not any(matches(path, glob=entry.path) for path in unchecked)
@@ -64,7 +69,9 @@ def written(entry: ExceptionEntry) -> str:
 
 
 def stale_finding(issue: Issue) -> Reported:
-    return Reported(STALE, f"({issue.entry}) {issue.message}", EXCEPTIONS)
+    return Reported(
+        rule=STALE, message=f"({issue.entry}) {issue.message}", path=EXCEPTIONS
+    )
 
 
 def issue_line(issue: Issue) -> str:

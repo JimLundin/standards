@@ -114,10 +114,12 @@ def test_the_core_sources_are_the_core_files_the_metadata_names() -> None:
 
 def test_a_clean_core_passes() -> None:
     assert checked(dumps({"reason": "build-finished"}), "noise") == (
-        Outcome(FrozenList(("no_std: core",)))
+        Outcome(lines=FrozenList(("no_std: core",)))
     )
     empty = dumps({"workspace_root": ROOT, "packages": []})
-    assert core({"m.json": empty}, ()) == Outcome(FrozenList(("no libraries",)))
+    assert core({"m.json": empty}, ()) == Outcome(
+        lines=FrozenList(("no libraries",))
+    )
 
 
 def test_the_root_declares_no_std_unconditionally() -> None:

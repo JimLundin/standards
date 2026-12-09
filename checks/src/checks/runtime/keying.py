@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -8,6 +7,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
@@ -31,14 +31,14 @@ RUNNER: Final = "checks.runtime.runner"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Declared:
     toolchain: str
     units: FrozenList[Unit]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Keyed:
     project: Project
     keys: FrozenOrderedDict[tuple[str, str], str]
@@ -53,7 +53,7 @@ def read(folder: str, *, name: str) -> str | None:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Standards:
     files: str
     code: units.Code
@@ -71,7 +71,7 @@ def standard_modules(
     home: str, *, found: Sequence[tuple[File, str]]
 ) -> FrozenOrderedDict[Module, str]:
     return FrozenOrderedDict(
-        (Module(file.path, source(inner), text), file.blob)
+        (Module(path=file.path, origin=source(inner), text=text), file.blob)
         for file, inner in found
         if (text := text_of(home, path=file.path)) is not None
     )
@@ -81,7 +81,7 @@ def project_modules(
     folder: str, *, entries: Sequence[Entry]
 ) -> FrozenList[Module]:
     return FrozenList(
-        Module(entry.path, source(entry.path), text)
+        Module(path=entry.path, origin=source(entry.path), text=text)
         for entry in entries
         if importable(entry.path)
         and (text := text_of(folder, path=entry.path)) is not None
@@ -140,31 +140,34 @@ def standards_of(run: Run, *, context: Context) -> Standards | None:
     inside = project_entries(context.snapshot)
     files, config = config_split(owned.files, globs=run.package.config)
     return Standards(
-        files,
-        units.code(
+        files=files,
+        code=units.code(
             standard_modules(run.home, found=owned.modules),
             project=project_modules(run.project, entries=inside),
             tests=project_tests(inside),
             always=(RUNNER,),
         ),
-        config,
+        config=config,
     )
 
 
 def context_of(run: Run) -> Context:
     return Context(
-        run.project,
-        run.home,
-        run.pins,
-        worktree(run.project),
-        run.logs,
+        project=run.project,
+        standards=run.home,
+        pins=run.pins,
+        snapshot=worktree(run.project),
+        logs=run.logs,
         tools=run.tools,
         environment=run.environment,
     )
 
 
 def declared(run: Run, *, context: Context) -> Declared:
-    return Declared(run.package.toolchain(context), run.package.units(context))
+    return Declared(
+        toolchain=run.package.toolchain(context),
+        units=run.package.units(context),
+    )
 
 
 def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
@@ -182,14 +185,21 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         ),
         pinned=FrozenList(run.pins),
     )
-    project = Project(language, FrozenList(packages), suites, context)
+    project = Project(
+        language=language,
+        members=FrozenList(packages),
+        suites=suites,
+        context=context,
+    )
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
     generated = run.package.generated(context)
     if generated is None:
-        return Keyed(project, unkeyed, FrozenList((GENERATED,)))
+        return Keyed(
+            project=project, keys=unkeyed, errors=FrozenList((GENERATED,))
+        )
     standards = standards_of(run, context=context)
     if standards is None:
-        return Keyed(project, unkeyed, FrozenList())
+        return Keyed(project=project, keys=unkeyed, errors=FrozenList())
     facts = Facts(
         language=language,
         standards=standards.files,
@@ -212,4 +222,4 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         declared=chosen_units(run.selection, units=declared.units),
         suites=suites,
     )
-    return Keyed(project, found.keys, found.errors)
+    return Keyed(project=project, keys=found.keys, errors=found.errors)

@@ -25,7 +25,8 @@ FILES: Final = FrozenOrderedDict({
 
 def modules(files: Mapping[str, str]) -> FrozenList[Module]:
     return FrozenList(
-        Module(path, source(path), text) for path, text in files.items()
+        Module(path=path, origin=source(path), text=text)
+        for path, text in files.items()
     )
 
 
@@ -141,7 +142,11 @@ def test_a_test_without_a_module_reaches_every_module() -> None:
 
 
 def test_the_first_module_of_a_name_wins() -> None:
-    shadow = Module("../other/src/app/core.py", source("src/app/core.py"), "")
+    shadow = Module(
+        path="../other/src/app/core.py",
+        origin=source("src/app/core.py"),
+        text="",
+    )
     tests = {"tests/test_core.py": "import app.core\n"}
     found = reached(
         FrozenList((*modules({**FILES, **tests}), shadow)),
@@ -153,9 +158,9 @@ def test_the_first_module_of_a_name_wins() -> None:
 
 def test_a_module_of_another_package_carries_the_reach_through() -> None:
     other = Module(
-        "/work/kit/src/kit/__init__.py",
-        source("src/kit/__init__.py"),
-        "from app import shell\n",
+        path="/work/kit/src/kit/__init__.py",
+        origin=source("src/kit/__init__.py"),
+        text="from app import shell\n",
     )
     tests = {"tests/test_kit.py": "import kit\n"}
     found = reached(
@@ -170,9 +175,9 @@ def test_a_dependency_file_is_named_inside_its_folder() -> None:
     found = located(
         "/work",
         found=FrozenList((
-            Located("kit", "kit/src/kit/a.py", "A = 1\n"),
-            Located(".", "src/top/b.py", "B = 1\n"),
-            Located("kit", "kit/src/kit/gone.py", None),
+            Located(folder="kit", path="kit/src/kit/a.py", text="A = 1\n"),
+            Located(folder=".", path="src/top/b.py", text="B = 1\n"),
+            Located(folder="kit", path="kit/src/kit/gone.py", text=None),
         )),
     )
     assert FrozenList((m.path, m.origin.module) for m in found) == (

@@ -1,8 +1,8 @@
-from dataclasses import dataclass
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
+from standards_runtime import records
 from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
@@ -26,7 +26,7 @@ USERINFO: Final = regex(r"(?<=://)[^/\s]+@")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@records.record
 class Failure:
     operation: str
     diagnostic: str
@@ -44,7 +44,7 @@ def git(
 ) -> Finished:
     argv = FrozenList(("git", *IDENTITY, *arguments))
     return tools.run(
-        Invocation(argv, top(repo), FrozenOrderedDict(environment))
+        Invocation(argv=argv, cwd=top(repo), env=FrozenOrderedDict(environment))
     )
 
 
@@ -58,7 +58,9 @@ def attempt(
     done = git(repo, *arguments, environment=environment, tools=tools)
     if done.status == 0:
         return None
-    return Failure(f"git {operation}", redacted(done.stderr.decode()))
+    return Failure(
+        operation=f"git {operation}", diagnostic=redacted(done.stderr.decode())
+    )
 
 
 def has_origin(repo: Repository) -> bool:
@@ -108,7 +110,9 @@ def probed(
     if probe.status == REF_ABSENT:
         return None
     told = (failed.diagnostic, redacted(probe.stderr.decode()))
-    return Failure(failed.operation, "\n".join(filter(None, told)))
+    return Failure(
+        operation=failed.operation, diagnostic="\n".join(filter(None, told))
+    )
 
 
 def fetch(

@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
@@ -7,11 +6,12 @@ import pytest
 from checks.base.values import required
 from checks.runtime.git import git as run_git
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 from standards_testkit.helpers import gated
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Case:
     files: FrozenOrderedDict[str, str]
     findings: FrozenList[str]
@@ -36,7 +36,7 @@ publish = false
 
 CASES: Final = FrozenOrderedDict({
     "pub": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": (
                 "mod fail;\nmod pass;\n\n#[must_use]\n"
                 "pub const fn seen(seq: u64) -> u64 {\n"
@@ -45,10 +45,10 @@ CASES: Final = FrozenOrderedDict({
             "src/pass.rs": "pub(crate) const fn seen(seq: u64) -> u64 {\n    seq\n}\n",
             "src/fail.rs": "pub const fn seen(seq: u64) -> u64 {\n    seq\n}\n",
         }),
-        FrozenList(("src/fail.rs:1: unreachable_pub",)),
+        findings=FrozenList(("src/fail.rs:1: unreachable_pub",)),
     ),
     "shadow": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -66,10 +66,10 @@ CASES: Final = FrozenOrderedDict({
                 "    first + size\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:5: clippy::shadow_unrelated",)),
+        findings=FrozenList(("src/fail.rs:5: clippy::shadow_unrelated",)),
     ),
     "catch-all": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": (
                 f"{MODULES}\npub enum Light {{\n"
                 "    Red,\n    Amber,\n    Green,\n}\n"
@@ -92,10 +92,12 @@ CASES: Final = FrozenOrderedDict({
                 "    }\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:7: clippy::wildcard_enum_match_arm",)),
+        findings=FrozenList((
+            "src/fail.rs:7: clippy::wildcard_enum_match_arm",
+        )),
     ),
     "discard": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "use std::fmt::Write as _;\n\n"
@@ -108,10 +110,10 @@ CASES: Final = FrozenOrderedDict({
                 '    writeln!(text, "done").ok();\n}\n'
             ),
         }),
-        FrozenList(("src/fail.rs:4: clippy::unused_result_ok",)),
+        findings=FrozenList(("src/fail.rs:4: clippy::unused_result_ok",)),
     ),
     "choose": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -141,7 +143,7 @@ CASES: Final = FrozenOrderedDict({
                 "    ]\n}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:3: clippy::disallowed_methods",
             "src/fail.rs:5: clippy::disallowed_methods",
             "src/fail.rs:6: clippy::disallowed_methods",
@@ -157,7 +159,7 @@ CASES: Final = FrozenOrderedDict({
         )),
     ),
     "for": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "use std::fmt::{self, Write};\n\n"
@@ -179,14 +181,14 @@ CASES: Final = FrozenOrderedDict({
                 '    sizes.iter().try_for_each(|size| write!(out, "{size}"))\n}\n'
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:4: clippy::disallowed_methods",
             "src/fail.rs:4: clippy::needless_for_each",
             "src/fail.rs:8: clippy::disallowed_methods",
         )),
     ),
     "split-at": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -207,14 +209,14 @@ CASES: Final = FrozenOrderedDict({
                 "    bytes.split_at_mut(2).0\n}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:3: clippy::disallowed_methods",
             "src/fail.rs:8: clippy::disallowed_methods",
             "src/fail.rs:12: clippy::disallowed_methods",
         )),
     ),
     "readers": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -233,14 +235,14 @@ CASES: Final = FrozenOrderedDict({
                 "    header.get_u16_le()\n}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:1: clippy::disallowed_types",
             "src/fail.rs:11: clippy::disallowed_methods",
         )),
-        'bytes = "1"\n',
+        dependencies='bytes = "1"\n',
     ),
     "interior": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": "pub struct Shared {\n    pub count: u64,\n}\n",
             "src/fail.rs": (
@@ -254,7 +256,7 @@ CASES: Final = FrozenOrderedDict({
                 "}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:2: clippy::disallowed_types",
             "src/fail.rs:3: clippy::disallowed_types",
             "src/fail.rs:4: clippy::disallowed_types",
@@ -262,13 +264,13 @@ CASES: Final = FrozenOrderedDict({
             "src/fail.rs:6: clippy::disallowed_types",
             "src/fail.rs:7: clippy::disallowed_types",
         )),
-        (
+        dependencies=(
             'parking_lot = "0.12"\n'
             'tokio = { version = "1", default-features = false, features = ["sync"] }\n'
         ),
     ),
     "glob": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "use std::collections::BTreeSet;\n\n"
@@ -286,13 +288,13 @@ CASES: Final = FrozenOrderedDict({
                 "    out.flush()\n}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:1: clippy::wildcard_imports",
             "src/fail.rs:2: clippy::wildcard_imports",
         )),
     ),
     "depth": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -317,10 +319,10 @@ CASES: Final = FrozenOrderedDict({
                 "    0\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:5: clippy::excessive_nesting",)),
+        findings=FrozenList(("src/fail.rs:5: clippy::excessive_nesting",)),
     ),
     "params": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "#[must_use]\n"
@@ -336,10 +338,10 @@ CASES: Final = FrozenOrderedDict({
                 "        .into_iter()\n        .map(u32::from)\n        .sum()\n}\n"
             ),
         }),
-        FrozenList(("src/fail.rs:2: clippy::too_many_arguments",)),
+        findings=FrozenList(("src/fail.rs:2: clippy::too_many_arguments",)),
     ),
     "bool": Case(
-        FrozenOrderedDict({
+        files=FrozenOrderedDict({
             "src/lib.rs": MODULES,
             "src/pass.rs": (
                 "pub enum Liveness {\n    Live,\n    Ended,\n}\n\n"
@@ -355,7 +357,7 @@ CASES: Final = FrozenOrderedDict({
                 "    if verbose { 2 } else { 1 }\n}\n"
             ),
         }),
-        FrozenList((
+        findings=FrozenList((
             "src/fail.rs:1: clippy::struct_excessive_bools",
             "src/fail.rs:6: clippy::fn_params_excessive_bools",
         )),

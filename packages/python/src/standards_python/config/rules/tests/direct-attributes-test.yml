@@ -57,9 +57,9 @@ valid:
             self.owner_value = owner.strip()
 invalid:
   - |
-    from dataclasses import dataclass
+    from standards_runtime.records import record
 
-    @dataclass(frozen=True, slots=True, kw_only=True)
+    @record
     class Basket:
         _owner: str
 

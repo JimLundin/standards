@@ -8,7 +8,7 @@ from checks.base.values import Verdict
 lazy from checks.base.values import Finding
 
 NOT_STARTED: Final = 127
-FAILED: Final = Verdict("failed")
+FAILED: Final = Verdict(status="failed")
 
 
 class StoppedError(Exception):
@@ -49,7 +49,8 @@ def ensured(failure: Verdict, *, condition: bool) -> None:
 
 def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
     return Verdict(
-        "passed" if status == 0 else "failed", findings=FrozenList(findings)
+        status="passed" if status == 0 else "failed",
+        findings=FrozenList(findings),
     )
 
 

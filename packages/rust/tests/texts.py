@@ -127,9 +127,9 @@ def mutants_run(
     mutants: str, outcomes: str | None, eligible: str | None
 ) -> MutantsRun:
     return MutantsRun(
-        decode_json(mutants, schema=Sequence[Mutant]),
-        optional(decode_json, text=outcomes, schema=MutationReport),
-        optional(decode_json, text=eligible, schema=Sequence[Mutant]),
+        mutants=decode_json(mutants, schema=Sequence[Mutant]),
+        outcomes=optional(decode_json, text=outcomes, schema=MutationReport),
+        eligible=optional(decode_json, text=eligible, schema=Sequence[Mutant]),
     )
 
 
@@ -137,5 +137,8 @@ def core_run(
     metadata: CargoMetadata, diagnostics: str | None, *, completed: bool
 ) -> CoreRun:
     return CoreRun(
-        metadata, diagnostics, completed, cargo_known(diagnostics or "")
+        metadata=metadata,
+        diagnostics=diagnostics,
+        completed=completed,
+        records=cargo_known(diagnostics or ""),
     )

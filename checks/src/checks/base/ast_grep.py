@@ -1,5 +1,5 @@
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Container, Sequence
@@ -9,6 +9,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
@@ -18,20 +19,20 @@ lazy from checks.base.exceptions import Exceptions
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Position:
     line: int
     column: int
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Span:
     start: Position
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Metadata:
     min_file_count: int = 0
 
@@ -48,7 +49,7 @@ class AstGrepRecord(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Match:
     path: str
     line: int
@@ -59,19 +60,19 @@ class Match:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scanned:
     report: str
     files: FrozenList[str]
     rules: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
-AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
+AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema(name="AstGrepRecord")
 CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rules:
     configs: FrozenOrderedDict[str, str]
     reads: FrozenOrderedDict[str, FrozenList[str]]
@@ -117,8 +118,10 @@ def rules(paths: Sequence[str]) -> Rules:
     )
     present = FrozenOrderedSet(paths)
     return Rules(
-        FrozenOrderedDict((rule.as_posix(), config) for rule, config in found),
-        FrozenOrderedDict(
+        configs=FrozenOrderedDict(
+            (rule.as_posix(), config) for rule, config in found
+        ),
+        reads=FrozenOrderedDict(
             (
                 rule.as_posix(),
                 FrozenList((
@@ -142,12 +145,12 @@ def fixed(message: str, *, note: str | None) -> str:
 def parse_match(record: AstGrepRecord) -> Match:
     start = record.get("range").start
     return Match(
-        posix(record.get("file")),
-        start.line + 1,
-        start.column,
-        record.get("ruleId"),
-        fixed(record.get("message"), note=record.get("note")),
-        record.get("metadata", Metadata()).min_file_count,
+        path=posix(record.get("file")),
+        line=start.line + 1,
+        column=start.column,
+        rule=record.get("ruleId"),
+        message=fixed(record.get("message"), note=record.get("note")),
+        min_file_count=record.get("metadata", Metadata()).min_file_count,
     )
 
 
@@ -161,7 +164,8 @@ def numbered(report: str) -> FrozenList[tuple[int, str]]:
 
 def wanted(report: str) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(AST_GREP_RECORD, line) for _, line in numbered(report)
+        Wanted(schema=AST_GREP_RECORD, text=line)
+        for _, line in numbered(report)
     )
 
 
@@ -207,11 +211,18 @@ def run(
             if entry.rule in scanned.rules
             and any(matches(path, glob=entry.path) for path in scanned.files)
         ),
-        found=FrozenList(Evidence(match.path, match.rule) for match in found),
+        found=FrozenList(
+            Evidence(path=match.path, rule=match.rule) for match in found
+        ),
     )
     return reported(
         FrozenList(
-            Finding(match.rule, match.message, match.path, match.line)
+            Finding(
+                rule=match.rule,
+                message=match.message,
+                path=match.path,
+                line=match.line,
+            )
             for match in found
             if not exceptions.covers(match.rule, path=match.path)
         ),

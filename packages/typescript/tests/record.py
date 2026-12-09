@@ -77,7 +77,12 @@ def preparing(modules: Path) -> Callable[[Path], None]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(mkdtemp(prefix="recorded."))
-    recorder = Recorder(laid, RECORDED, OUTPUTS, preparing(installed(scratch)))
+    recorder = Recorder(
+        laid=laid,
+        folder=RECORDED,
+        outputs=OUTPUTS,
+        prepare=preparing(installed(scratch)),
+    )
     cases = FrozenList(
         case
         for case in (*CASES, *BEHAVIOURS.values())

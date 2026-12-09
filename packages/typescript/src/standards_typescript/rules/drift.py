@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from json import dumps
 from re import compile as regex
 from typing import Final, final
@@ -29,6 +28,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
@@ -153,7 +153,7 @@ def restricted(value: RuleSetting | None) -> FrozenList[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class OxlintOverride:
     files: str
     rule: str
@@ -162,7 +162,11 @@ class OxlintOverride:
 
 def oxlint_overrides(config: OxlintConfig) -> FrozenOrderedSet[OxlintOverride]:
     return FrozenOrderedSet(
-        OxlintOverride(",".join(override.files), rule, severity_of(value))
+        OxlintOverride(
+            files=",".join(override.files),
+            rule=rule,
+            setting=severity_of(value),
+        )
         for override in config.overrides
         for rule, value in override.rules.items()
     )
@@ -305,7 +309,7 @@ def stryker_drift(
     )
 
 
-TSCONFIG: Final[Schema[TsConfig]] = Schema("TsConfig", "jsonc")
+TSCONFIG: Final[Schema[TsConfig]] = Schema(name="TsConfig", form="jsonc")
 
 OXLINT: Final = "oxlint.config.ts"
 
@@ -337,7 +341,7 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
         (STRYKER_FIELDS, snapshot.standards.get(STRYKER_STANDARD)),
     ))
     return FrozenList(
-        Wanted(schema, source)
+        Wanted(schema=schema, text=source)
         for schema, source in sources
         if source is not None
     ) + config_wanted(snapshot.project, records=snapshot.records)
@@ -448,16 +452,24 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
 
 
 TYPESCRIPT: Final = Configuration(
-    FrozenList((".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs")),
-    TYPESCRIPT_FILES,
-    FrozenList((
+    extensions=FrozenList((
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts",
+        ".js",
+        ".jsx",
+        ".mjs",
+    )),
+    project=TYPESCRIPT_FILES,
+    standards=FrozenList((
         f"{CONFIG}/oxlint.config.ts",
         TSCONFIG_BASE,
         STRYKER_STANDARD,
         f"{CONFIG}/vitest.config.ts",
     )),
-    TYPESCRIPT_RULES,
-    f"{CONFIG}/rules/rules",
+    rules=TYPESCRIPT_RULES,
+    rule_folder=f"{CONFIG}/rules/rules",
 )
 
 
@@ -474,4 +486,4 @@ def oxlint_validate(
         for issue in issues
         if not exceptions.covers(issue.rule, path=issue.path)
     )
-    return Outcome(lines, int(bool(lines)))
+    return Outcome(lines=lines, status=int(bool(lines)))

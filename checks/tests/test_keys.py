@@ -101,12 +101,12 @@ def python_keys(
 PYTHON_UNITS: Final = (
     unit("format", "RUFF"),
     unit("lint"),
-    Unit("unused", "project", TRUE, side="sources"),
-    Unit("unused-tests", "project", TRUE, side="tests"),
+    Unit(check="unused", scope="project", run=TRUE, side="sources"),
+    Unit(check="unused-tests", scope="project", run=TRUE, side="tests"),
     Unit(
-        "workflows",
-        "project",
-        TRUE,
+        check="workflows",
+        scope="project",
+        run=TRUE,
         tools=FrozenList(("ACTIONLINT", "SHELLCHECK")),
         paths=FrozenList((".github/**", "exceptions.toml")),
     ),
@@ -196,13 +196,13 @@ def untaken(_: Context) -> str | None:
 
 def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     versioned = Unit(
-        "duplication",
-        "project",
-        TRUE,
+        check="duplication",
+        scope="project",
+        run=TRUE,
         tools=FrozenList(("RUFF",)),
         version=base,
     )
-    fed = Unit("format", "project", TRUE, inputs=owned)
+    fed = Unit(check="format", scope="project", run=TRUE, inputs=owned)
     found = labelled(
         keys(
             facts(),
@@ -231,8 +231,8 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
 
 def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
     for broken in (
-        Unit("mode", "project", TRUE, version=untaken),
-        Unit("format", "project", TRUE, inputs=untaken),
+        Unit(check="mode", scope="project", run=TRUE, version=untaken),
+        Unit(check="format", scope="project", run=TRUE, inputs=untaken),
     ):
         found = keys(
             facts(),
@@ -250,7 +250,11 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
 
 
 def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
-    declared = Unit("types", "project", Verdict("skipped", "none"))
+    declared = Unit(
+        check="types",
+        scope="project",
+        run=Verdict(status="skipped", reason="none"),
+    )
     found = keys(
         facts(),
         context=context(PYTHON_FILES),
@@ -258,7 +262,13 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
         suites=NO_SUITES,
     )
     assert FrozenList(labelled(found)) == ("lint .",)
-    outside = Context("/work", "/standards", VERSIONS, None, "/logs")
+    outside = Context(
+        project="/work",
+        standards="/standards",
+        pins=VERSIONS,
+        snapshot=None,
+        logs="/logs",
+    )
     assert (
         keys(
             facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
@@ -296,9 +306,9 @@ def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
 
 def test_module_units_key_each_module_with_their_tools() -> None:
     mutation = Unit(
-        "mutation",
-        "modules",
-        TRUE,
+        check="mutation",
+        scope="modules",
+        run=TRUE,
         tools=FrozenList(("RUFF",)),
         packages=FrozenList(("pkg/core.py",)),
     )
@@ -316,10 +326,10 @@ def test_module_units_key_each_module_with_their_tools() -> None:
     assert found == {
         "mutation pkg/core.py": units.key(
             units.Context(
-                "python",
-                "tree",
-                "uv 0.13.8",
-                FrozenOrderedDict({"mutation": "0.17.6"}),
+                language="python",
+                standards="tree",
+                toolchain="uv 0.13.8",
+                tools=FrozenOrderedDict({"mutation": "0.17.6"}),
             ),
             check="mutation",
             scope="pkg/core.py",
@@ -330,15 +340,15 @@ def test_module_units_key_each_module_with_their_tools() -> None:
 
 def sourced(inputs: str | None) -> Unit:
     return Unit(
-        "api",
-        "project",
-        TRUE,
+        check="api",
+        scope="project",
+        run=TRUE,
         tools=FrozenList(("NODE",)),
         sources=Sources(
-            "linux sensitive",
-            bool,
-            bool,
-            lambda given: (
+            host="linux sensitive",
+            available=bool,
+            proven=bool,
+            inputs=lambda given: (
                 f"{inputs} {given.project}" if inputs is not None else None
             ),
         ),
@@ -365,11 +375,11 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
         ),
         "api @sources": units.key(
             units.Context(
-                "python",
-                "tree",
-                "uv 0.13.8",
-                FrozenOrderedDict({"api": "26.13.1"}),
-                "generated",
+                language="python",
+                standards="tree",
+                toolchain="uv 0.13.8",
+                tools=FrozenOrderedDict({"api": "26.13.1"}),
+                input_key="generated",
             ),
             check="api",
             scope=units.SOURCE_CANDIDATE,
@@ -416,8 +426,18 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
         pinned=("NODE",),
     )
     declared = (
-        Unit("lint", "packages", TRUE, tools=FrozenList(("NODE",))),
-        Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
+        Unit(
+            check="lint",
+            scope="packages",
+            run=TRUE,
+            tools=FrozenList(("NODE",)),
+        ),
+        Unit(
+            check="core",
+            scope="packages",
+            run=TRUE,
+            packages=FrozenList(("proto",)),
+        ),
     )
     given = replace(facts("rust"), packages=PACKAGES)
     found = labelled(
@@ -428,9 +448,14 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             suites=loaded,
         )
     )
-    plain = units.Context("rust", "tree", "uv 0.13.8")
+    plain = units.Context(
+        language="rust", standards="tree", toolchain="uv 0.13.8"
+    )
     linted = units.Context(
-        "rust", "tree", "uv 0.13.8", FrozenOrderedDict({"lint": "26.13.1"})
+        language="rust",
+        standards="tree",
+        toolchain="uv 0.13.8",
+        tools=FrozenOrderedDict({"lint": "26.13.1"}),
     )
     listed = files(PYTHON_FILES)
     (wasm,) = loaded.entries
@@ -478,22 +503,34 @@ def coded(
     blobs: Mapping[str, str], test: str = IMPORTS_SHARED
 ) -> FrozenOrderedDict[str, str]:
     standards = FrozenOrderedDict({
-        Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
-        Module(RULE, Source(ruled.__module__), IMPORTS_SHARED): "u",
-        Module(SHARED, source("src/checks/base/shared.py"), ""): "s",
-        Module(APART, source("src/checks/base/apart.py"), ""): "a",
+        Module(
+            path=RUNNER, origin=source("src/checks/runtime/runner.py"), text=""
+        ): "r",
+        Module(
+            path=RULE,
+            origin=Source(module=ruled.__module__),
+            text=IMPORTS_SHARED,
+        ): "u",
+        Module(
+            path=SHARED, origin=source("src/checks/base/shared.py"), text=""
+        ): "s",
+        Module(
+            path=APART, origin=source("src/checks/base/apart.py"), text=""
+        ): "a",
     })
     code = units.code(
         FrozenOrderedDict(
             (module, blobs.get(module.path, blob))
             for module, blob in standards.items()
         ),
-        project=FrozenList((Module(TEST, source(TEST), test),)),
+        project=FrozenList((
+            Module(path=TEST, origin=source(TEST), text=test),
+        )),
         tests=FrozenOrderedSet((TEST,)),
         always=("checks.runtime.runner",),
     )
-    rule = Unit("rule", "project", TRUE, inputs=ruled)
-    tool = Unit("tool", "project", TRUE)
+    rule = Unit(check="rule", scope="project", run=TRUE, inputs=ruled)
+    tool = Unit(check="tool", scope="project", run=TRUE)
     found = keys(
         replace(facts(), code=code, gate=FrozenList((ruled.__module__,))),
         context=context(PYTHON_FILES),
@@ -523,7 +560,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
 
 
 def stepped(_context: Context, **_: Sequence[str]) -> Verdict:
-    return Verdict("passed")
+    return Verdict(status="passed")
 
 
 def probed(_: Context) -> bool:
@@ -553,11 +590,16 @@ def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
 
 
 def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
-    sources = Sources("host", probed, partial(probed), partial(ruled))
+    sources = Sources(
+        host="host",
+        available=probed,
+        proven=partial(probed),
+        inputs=partial(ruled),
+    )
     full = Unit(
-        "rule",
-        "project",
-        stepped,
+        check="rule",
+        scope="project",
+        run=stepped,
         version=partial(ruled),
         inputs=ruled,
         reached=reaching,
@@ -572,8 +614,16 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         sources.proven,
         sources.inputs,
     )
-    assert FrozenList(callables(Unit("rule", "project", TRUE))) == ()
-    verdict = Unit("rule", "project", Verdict("skipped"), inputs=ruled)
+    assert (
+        FrozenList(callables(Unit(check="rule", scope="project", run=TRUE)))
+        == ()
+    )
+    verdict = Unit(
+        check="rule",
+        scope="project",
+        run=Verdict(status="skipped"),
+        inputs=ruled,
+    )
     assert FrozenList(callables(verdict)) == (ruled,)
 
 
@@ -604,22 +654,28 @@ def mutation_keys(
     edited: Mapping[str, str], standard: Mapping[str, str]
 ) -> FrozenOrderedDict[str, str]:
     standards = FrozenOrderedDict({
-        Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
-        Module(SHARED, source("src/checks/base/shared.py"), ""): "s",
+        Module(
+            path=RUNNER, origin=source("src/checks/runtime/runner.py"), text=""
+        ): "r",
+        Module(
+            path=SHARED, origin=source("src/checks/base/shared.py"), text=""
+        ): "s",
     })
     code = units.code(
         FrozenOrderedDict(
             (module, standard.get(module.path, blob))
             for module, blob in standards.items()
         ),
-        project=FrozenList((Module(TEST, source(TEST), IMPORTS_SHARED),)),
+        project=FrozenList((
+            Module(path=TEST, origin=source(TEST), text=IMPORTS_SHARED),
+        )),
         tests=FrozenOrderedSet((TEST,)),
         always=("checks.runtime.runner",),
     )
     mutation = Unit(
-        "mutation",
-        "modules",
-        TRUE,
+        check="mutation",
+        scope="modules",
+        run=TRUE,
         packages=FrozenList((MAIN, CLI, CORE)),
         reached=closures,
     )
@@ -627,7 +683,7 @@ def mutation_keys(
         keys(
             replace(facts(), code=code),
             context=context({**CLI_FILES, **edited}),
-            declared=(mutation, Unit("tool", "project", TRUE)),
+            declared=(mutation, Unit(check="tool", scope="project", run=TRUE)),
             suites=NO_SUITES,
         )
     )

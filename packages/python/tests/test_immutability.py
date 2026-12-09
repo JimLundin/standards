@@ -49,36 +49,6 @@ def test_clean_file() -> None:
 
 
 @pytest.mark.parametrize(
-    ("source", "expected"),
-    [
-        ("@dataclass\nclass A:\n    pass\n", "1:2: IMM001"),
-        ("@dataclasses.dataclass()\nclass A:\n    pass\n", "1:2: IMM001"),
-        ("@dataclass(frozen=False)\nclass A:\n    pass\n", "1:2: IMM001"),
-        ("@dataclass(slots=True)\nclass A:\n    pass\n", "1:2: IMM001"),
-        ('@dataclass(frozen="yes")\nclass A:\n    pass\n', "1:2: IMM001"),
-    ],
-)
-def test_unfrozen_dataclasses(source: str, expected: str) -> None:
-    assert findings(source) == (
-        f"{expected} dataclass is not frozen=True; fix: pass `frozen=True` to it",
-    )
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "@dataclass(frozen=True)\nclass A:\n    pass\n",
-        "@dataclass(slots=True, frozen=True)\nclass A:\n    pass\n",
-        "@other\nclass A:\n    pass\n",
-        "@obj.method\nclass A:\n    pass\n",
-        "@factory().method\nclass A:\n    pass\n",
-    ],
-)
-def test_frozen_or_other_decorators(source: str) -> None:
-    assert findings(source) == ()
-
-
-@pytest.mark.parametrize(
     ("source", "name", "column"),
     [
         ("def f(x: list[int]) -> None: ...\n", "list", 10),
@@ -249,17 +219,17 @@ def test_allowed_annotations(source: str) -> None:
 
 
 def test_findings_sort_by_position() -> None:
-    source = "x = {1}\n@dataclass\nclass A:\n    y: list[int]\n"
+    source = "x = {1}\nY = []\nclass A:\n    y: list[int]\n"
     assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
-    ) == ("IMM004", "IMM001", "IMM002")
+    ) == ("IMM004", "IMM003", "IMM002")
 
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
-    source = "x = {1}\n@dataclass\nclass A:\n    pass\n"
+    source = "x = {1}\nY = []\n"
     assert findings(source, entry("*.py", rule="IMM004")) == (
-        "2:2: IMM001 dataclass is not frozen=True; fix: pass `frozen=True` to it",
+        "2:1: IMM003 mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
     )
 
 
@@ -269,7 +239,7 @@ def test_an_exception_covers_its_rule_in_matching_paths() -> None:
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
 ) -> None:
-    source = "x = {1}\n@dataclass\nclass A:\n    pass\n"
+    source = "x = {1}\nY = []\n"
     assert len(findings(source, exceptions)) == 2
 
 

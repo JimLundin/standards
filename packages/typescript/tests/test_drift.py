@@ -24,7 +24,7 @@ from standards_typescript.rules.typescript_config import (
 )
 from tests.texts import KINDS
 
-snapshot: Final = Snapshots(KINDS, typescript_wanted)
+snapshot: Final = Snapshots(kinds=KINDS, want=typescript_wanted)
 
 
 STANDARD_OXLINT_SOURCE: Final = """import cloudflare from "@cloudflare/oxlint-config";
@@ -606,7 +606,7 @@ def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
 
 def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
     excepted = load(entry("oxlint.config.ts", rule="drift:extends"))
-    clean = Outcome(FrozenList(), 0)
+    clean = Outcome(lines=FrozenList(), status=0)
     assert (
         oxlint_validate(
             OxlintInspection(extends_standard=False), exceptions=excepted

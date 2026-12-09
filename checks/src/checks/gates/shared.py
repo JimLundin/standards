@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial, wraps
 from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
@@ -11,6 +11,7 @@ from standards_runtime.ordered import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
@@ -65,9 +66,9 @@ lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
 SCC: Final = Tool(
-    "SCC",
-    FrozenList(("scc", "--version")),
-    "go install github.com/boyter/scc/v4@v{}",
+    pin="SCC",
+    version=FrozenList(("scc", "--version")),
+    install="go install github.com/boyter/scc/v4@v{}",
 )
 WORKFLOWS: Final = FrozenList((
     ".github/workflows/*.yml",
@@ -80,9 +81,13 @@ ACTIONS: Final = FrozenList((
     ".github/actions/*/action.yaml",
 ))
 STEP_FILES: Final = WORKFLOWS + ACTIONS
-NO_WORKFLOWS: Final = Verdict("skipped", "no workflows in .github/workflows")
-NO_WORKTREE: Final = Verdict("skipped", "no Git worktree")
-NO_UVX: Final = Verdict("skipped", "uvx not installed", "install uvx")
+NO_WORKFLOWS: Final = Verdict(
+    status="skipped", reason="no workflows in .github/workflows"
+)
+NO_WORKTREE: Final = Verdict(status="skipped", reason="no Git worktree")
+NO_UVX: Final = Verdict(
+    status="skipped", reason="uvx not installed", fix="install uvx"
+)
 RULE_CASES: Final = "rule-cases"
 FETCHED: Final = FrozenOrderedDict({
     "actionlint": "ACTIONLINT",
@@ -112,7 +117,7 @@ def accepted(context: Context, *, check: str, judge: Judge) -> Outcome:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ConfigReads:
     exceptions: FrozenList[str] = field(default_factory=FrozenList)
     rules: FrozenList[str] = field(default_factory=FrozenList)
@@ -122,7 +127,7 @@ NO_READS: Final = ConfigReads()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Standard:
     configuration: Configuration
     drift: Callable[[Configured], Iterator[Issue]]
@@ -168,10 +173,12 @@ def standard_run(
     parsed = sources_of(standard, texts=snapshot.project)
     exceptions = policy.exceptions_of(found, records=held)
     judged = policy.Judged(
-        drifted,
-        parsed,
-        FrozenList(readers.findings(snapshot, parsed=parsed)),
-        FrozenList(readers.suppressions(parsed, exceptions=exceptions)),
+        drifted=drifted,
+        parsed=parsed,
+        sourced=FrozenList(readers.findings(snapshot, parsed=parsed)),
+        suppressed=FrozenList(
+            readers.suppressions(parsed, exceptions=exceptions)
+        ),
     )
     return policy.run(asked, texts=found, records=held, judged=judged)
 
@@ -230,7 +237,9 @@ def fetch(context: Context, *, name: str) -> None:
         log=log_of(context, name="workflows"),
     )
     source = f"https://pypi.org/project/{name}-py/{pin}/"
-    unfetched = Verdict("failed", f"{name} {pin} not fetched from {source}")
+    unfetched = Verdict(
+        status="failed", reason=f"{name} {pin} not fetched from {source}"
+    )
     succeeded(started(status, missing=NO_UVX), failure=unfetched)
 
 
@@ -289,9 +298,9 @@ def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 def workflow(context: Context) -> Unit:
     return Unit(
-        "workflows",
-        "project",
-        actionlint
+        check="workflows",
+        scope="project",
+        run=actionlint
         if listed(context.snapshot, globs=STEP_FILES)
         else NO_WORKFLOWS,
         tools=FrozenList(FETCHED.values()),
@@ -419,11 +428,11 @@ def modes_of(taken: Snapshot) -> Modes:
     worktree = owned(scope, entries=tracked(taken))
     staged = shebangs(taken.root, among=index)
     return Modes(
-        files(index),
-        FrozenOrderedSet(staged),
-        files(worktree),
-        scripts(taken.root, among=worktree),
-        staged,
+        index=files(index),
+        scripts=FrozenOrderedSet(staged),
+        worktree=files(worktree),
+        worktree_scripts=scripts(taken.root, among=worktree),
+        shebangs=staged,
     )
 
 
@@ -443,7 +452,8 @@ def mode_key(context: Context) -> str | None:
 
 def files(entries: Sequence[Entry]) -> FrozenList[File]:
     return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}") for entry in entries
+        File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
+        for entry in entries
     )
 
 
@@ -531,10 +541,10 @@ def duplication_version(context: Context) -> str:
 
 def duplication(context: Context, *, formats: str) -> Unit:
     return Unit(
-        "duplication",
-        "project",
-        Command(
-            FrozenList((
+        check="duplication",
+        scope="project",
+        run=Command(
+            argv=FrozenList((
                 "npx",
                 "-y",
                 f"jscpd@{required(context.pins, key='JSCPD')}",
@@ -552,10 +562,10 @@ def duplication(context: Context, *, formats: str) -> Unit:
 
 def volume(extensions: str) -> Unit:
     return Unit(
-        "volume",
-        "project",
-        Command(
-            FrozenList((
+        check="volume",
+        scope="project",
+        run=Command(
+            argv=FrozenList((
                 "scc",
                 "--exclude-dir",
                 UNCOUNTED,
@@ -577,7 +587,7 @@ def logged_text(path: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scan:
     config: str
     files: FrozenList[str]
@@ -643,9 +653,9 @@ def scanned(
     found = scans(context)
     report = ast_grep_report(context, scans=found)
     judged = ast_grep.Scanned(
-        report,
-        FrozenList(path for scan in found for path in scan.files),
-        FrozenOrderedSet(
+        report=report,
+        files=FrozenList(path for scan in found for path in scan.files),
+        rules=FrozenOrderedSet(
             rule.stem
             for scan in found
             for rule in Path(scan.config).parent.glob("rules/*.yml")
@@ -720,9 +730,9 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
         if tested(context, config=config, rules=rules)
     )
     if not failed:
-        return Verdict("passed")
+        return Verdict(status="passed")
     return Verdict(
-        "failed",
+        status="failed",
         passed=FrozenList(
             rule
             for config, rules in grouped.items()
@@ -738,9 +748,9 @@ def rule_cases(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     return FrozenList((
         Unit(
-            RULE_CASES,
-            "files",
-            cased,
+            check=RULE_CASES,
+            scope="files",
+            run=cased,
             tools=FrozenList(("AST_GREP",)),
             packages=rules,
             reached=rule_reads,
@@ -782,11 +792,16 @@ def repository_units(
         "parts": (covered, parts_key),
     })
     return FrozenList((
-        Unit("exceptions", "project", policy, config=reads.exceptions),
         Unit(
-            RULES,
-            "project",
-            scan,
+            check="exceptions",
+            scope="project",
+            run=policy,
+            config=reads.exceptions,
+        ),
+        Unit(
+            check=RULES,
+            scope="project",
+            run=scan,
             tools=FrozenList(("AST_GREP",)),
             paths=FrozenList((*rules, EXCEPTIONS)),
             config=reads.rules,
@@ -795,9 +810,9 @@ def repository_units(
         *rule_cases(context),
         *(
             Unit(
-                check,
-                "project",
-                step if context.snapshot is not None else NO_WORKTREE,
+                check=check,
+                scope="project",
+                run=step if context.snapshot is not None else NO_WORKTREE,
                 inputs=inputs,
             )
             for check, (step, inputs) in worktree_checks.items()
