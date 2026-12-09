@@ -807,7 +807,9 @@ def part_scopes(
     units = chosen_units(
         selection, repository_units(given, unpoliced, unscanned, ("**/*.py",))
     )
-    found = Passes(keys(facts(), given, units, NO_SUITES).keys, recorded)
+    found = Passes(
+        keys(facts(), given, units, NO_SUITES).keys, FrozenOrderedSet(recorded)
+    )
     project = Project("python", FrozenList(), NO_SUITES, given)
     return FrozenList(
         scoped

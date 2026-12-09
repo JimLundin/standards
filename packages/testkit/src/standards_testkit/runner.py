@@ -7,7 +7,7 @@ from typing import final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
-from checks.plan.declaration import Finished, Invocation, Tools, Unit
+from checks.plan.declaration import Finished, Invocation, Step, Tools, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
@@ -15,7 +15,6 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
-lazy from checks.base.values import Verdict
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
@@ -30,6 +29,7 @@ from standards_testkit.fakes import (
     keys_of,
     path_of,
 )
+from standards_testkit.gates import NO_ENVIRONMENT
 from standards_testkit.helpers import decode_json
 from standards_testkit.worktrees import held
 
@@ -134,7 +134,8 @@ def started(
     work: Path,
     gate: FakeGate,
     selection: Selection | None = None,
-    **environment: str,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Run:
     return Run(
         package=packaged(gate),
@@ -173,10 +174,11 @@ def gated(
     gate: FakeGate | Sequence[Unit],
     selection: Selection | None = None,
     ceiling: int = 3600,
-    **environment: str,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Told:
     given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    begun = started(work, given, selection, **environment)
+    begun = started(work, given, selection, environment=environment)
     status = synced_run(begun, host(work, ceiling))
     return told(work, status)
 
@@ -204,5 +206,5 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
     )
 
 
-def batch(check: str, step: Callable[..., Verdict], *packages: str) -> Unit:
+def batch(check: str, step: Step, *packages: str) -> Unit:
     return Unit(check, "packages", step, packages=FrozenList(packages))

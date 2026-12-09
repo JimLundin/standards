@@ -1,14 +1,13 @@
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import entry, load
-
 from checks.base.git_index import File
 from checks.base.values import Finding, Outcome
 from checks.rules.repository.script_mode import Modes, checked
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import entry, load
 
 
-def shells(shebangs: Mapping[str, str]) -> FrozenList[tuple[str, str, str]]:
+def shells(shebangs: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(File(path, "100755 0") for path in shebangs)
     modes = Modes(
         files,
@@ -18,7 +17,9 @@ def shells(shebangs: Mapping[str, str]) -> FrozenList[tuple[str, str, str]]:
         FrozenOrderedDict(shebangs),
     )
     *found, _ = checked(modes, load(None)).lines
-    return FrozenList(line.partition(":") for line in found)
+    return FrozenList(
+        path for path, _, _ in (line.partition(":") for line in found)
+    )
 
 
 def test_a_shell_script_is_named_by_the_first_word_its_shebang_runs() -> None:
@@ -28,7 +29,7 @@ def test_a_shell_script_is_named_by_the_first_word_its_shebang_runs() -> None:
         "python": "#!/usr/bin/env python3 sh",
         "bare": "#!",
     })
-    assert tuple(path for path, _, _ in found) == ("spaced", "env")
+    assert found == ("spaced", "env")
 
 
 def test_a_mode_exception_for_an_executable_script_is_stale() -> None:

@@ -95,7 +95,12 @@ def kinds(target: CargoTarget, default: str) -> FrozenList[str]:
     return FrozenList(target.get("crate-type") or (default,))
 
 
-type Target = tuple[str, str, FrozenList[str]]
+@final
+@dataclass(frozen=True, slots=True)
+class Target:
+    name: str
+    path: str
+    kinds: FrozenList[str]
 
 
 def library(name: str, member: Member) -> Iterator[Target]:
@@ -103,7 +108,7 @@ def library(name: str, member: Member) -> Iterator[Target]:
     found = automatic and LIBRARY in member.files
     table = member.manifest.get("lib", CargoTarget() if found else None)
     if table is not None:
-        yield (
+        yield Target(
             table.get("name", name.replace("-", "_")),
             table.get("path", LIBRARY),
             kinds(table, "lib"),
@@ -158,12 +163,12 @@ def declared(name: str, member: Member, kind: str) -> Iterator[Target]:
     )
     taken = FrozenOrderedSet(paths.values())
     yield from (
-        (key, path, FrozenList((kind,)))
+        Target(key, path, FrozenList((kind,)))
         for key, path in found.items()
         if key not in named and path not in taken
     )
     yield from (
-        (key, required(paths, key), kinds(target, kind))
+        Target(key, required(paths, key), kinds(target, kind))
         for key, target in named.items()
     )
 
@@ -171,7 +176,9 @@ def declared(name: str, member: Member, kind: str) -> Iterator[Target]:
 def build_script(member: Member) -> Iterator[Target]:
     build = package_of(member.manifest).get("build", BUILD in member.files)
     if script := BUILD if build is True else build:
-        yield "build-script-build", script, FrozenList(("custom-build",))
+        yield Target(
+            "build-script-build", script, FrozenList(("custom-build",))
+        )
 
 
 def targets(name: str, member: Member) -> Iterator[TargetPayload]:
@@ -184,8 +191,10 @@ def targets(name: str, member: Member) -> Iterator[TargetPayload]:
         ),
         *build_script(member),
     )
-    for target, path, kind in found:
-        yield TargetPayload(target, f"{member.folder}/{path}", kind)
+    for target in found:
+        yield TargetPayload(
+            target.name, f"{member.folder}/{target.path}", target.kinds
+        )
 
 
 def tables(manifest: CargoManifest) -> Iterator[CargoDependencies]:

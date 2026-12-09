@@ -46,7 +46,7 @@ def judged(
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(
-        ast_grep.Scanned(report, files, FrozenOrderedSet((RULE,))),
+        ast_grep.Scanned(report, FrozenList(files), FrozenOrderedSet((RULE,))),
         load(exceptions),
         known(KINDS, ast_grep.wanted(report)),
     ).findings

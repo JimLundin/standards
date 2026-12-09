@@ -1,5 +1,6 @@
 import re
-from typing import Final
+from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -97,9 +98,17 @@ def skipped(path: str, job: str, title: str) -> str:
     )
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class StepFinding:
+    rule: str
+    path: str
+    line: str
+
+
 def findings(
     files: Mapping[str, StepFile | Malformed],
-) -> FrozenList[tuple[str, str, str]]:
+) -> FrozenList[StepFinding]:
     parsed = FrozenOrderedDict(
         (path, file)
         for path, file in files.items()
@@ -107,12 +116,12 @@ def findings(
     )
     return FrozenList((
         *(
-            (RULE, path, found)
+            StepFinding(RULE, path, found)
             for path, file in parsed.items()
             for found in ran(path, file)
         ),
         *(
-            (SKIPPED, path, found)
+            StepFinding(SKIPPED, path, found)
             for path, file in parsed.items()
             for found in placeholders(path, file)
         ),

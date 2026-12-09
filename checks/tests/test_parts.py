@@ -1,16 +1,16 @@
-from typing import Final
+from typing import Final, NamedTuple
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
+from checks.cli import commanded
+from checks.plan.parts import Part, PartDocument, Parts, load
+from checks.runtime.decoder import decode_toml, optional
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.gates import shell
 from standards_testkit.helpers import STANDARDS, load_suites
 
-from checks.cli import commanded
-from checks.plan.parts import Part, PartDocument, Parts, load
-from checks.runtime.decoder import decode_toml, optional
 from tests.test_gate import KNOWN
 
 LANGUAGES: Final = ("python", "rust", "typescript")
@@ -99,12 +99,18 @@ def test_each_declared_part_is_a_folder() -> None:
     assert all((STANDARDS / part.path).is_dir() for part in declared().entries)
 
 
+class Invoked(NamedTuple):
+    status: int
+    out: str
+    err: str
+
+
 def invoke(
     folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
-) -> tuple[int, str, str]:
+) -> Invoked:
     status = commanded(shell(folder, known=KNOWN), arguments)
     captured = capsysbinary.readouterr()
-    return status, captured.out.decode(), captured.err.decode()
+    return Invoked(status, captured.out.decode(), captured.err.decode())
 
 
 def test_run_and_verify_refuse_a_declaration_with_problems(

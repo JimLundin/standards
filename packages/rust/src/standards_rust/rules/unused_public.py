@@ -183,7 +183,7 @@ def workspace(
         )
     )
     return Workspace(
-        texts,
+        FrozenOrderedDict(texts),
         symbols,
         references,
         definitions,

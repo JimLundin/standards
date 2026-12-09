@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -348,7 +349,12 @@ def test_sources_pair_with_tests_only_under_an_unused_glob_over_both(
 def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
     report: str, other: Sequence[str] | None, *, paired: bool, status: int
 ) -> None:
-    ran = Swept("sources", FrozenList(MIXED), report, other)
+    ran = Swept(
+        "sources",
+        FrozenList(MIXED),
+        report,
+        FrozenList(other) if other is not None else None,
+    )
     outcome = swept_outcome(ran, {}, load(None), paired=paired)
     assert outcome.status == status
     assert len(outcome.lines) == int(bool(report))
@@ -387,32 +393,37 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
         (
             f"a\\b.py:2: {UNUSED_METHOD}",
             {"a/b.py": SOURCE},
-            ("a/b.py", "method", "A.f", 2, UNUSED_METHOD),
+            Finding("", "a/b.py", "method", "A.f", 2, UNUSED_METHOD),
         ),
         (
             f"a.py:2: {UNUSED_METHOD}",
             {},
-            ("a.py", "method", "f", 2, UNUSED_METHOD),
+            Finding("", "a.py", "method", "f", 2, UNUSED_METHOD),
         ),
         (
             f"a.py:x: {UNUSED_METHOD}",
             {},
-            ("a.py", "method", "f", None, UNUSED_METHOD),
+            Finding("", "a.py", "method", "f", None, UNUSED_METHOD),
         ),
-        ("a.py:2:'f'", {}, ("a.py", "", "f", 2, "'f'")),
+        ("a.py:2:'f'", {}, Finding("", "a.py", "", "f", 2, "'f'")),
         (
             "a.py:2: unused function 'f' (see 'g': 1)",
             {},
-            ("a.py", "function", "f", 2, "unused function 'f' (see 'g': 1)"),
+            Finding(
+                "",
+                "a.py",
+                "function",
+                "f",
+                2,
+                "unused function 'f' (see 'g': 1)",
+            ),
         ),
     ],
 )
 def test_a_vulture_line_parses_into_a_finding(
-    line: str,
-    texts: Mapping[str, str],
-    found: tuple[str, str, str, int | None, str],
+    line: str, texts: Mapping[str, str], found: Finding
 ) -> None:
-    assert finding_of(line, texts) == Finding(line, *found)
+    assert finding_of(line, texts) == replace(found, line=line)
 
 
 def test_pytest_runs_no_variable() -> None:

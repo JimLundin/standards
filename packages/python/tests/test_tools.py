@@ -7,12 +7,11 @@ from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList
+from standards_python.gates import python
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
 lazy import pytest
-
-from standards_python.gates import python
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
@@ -33,7 +32,9 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
     pins = (STANDARDS / "tools.env").read_text(encoding="utf-8")
     write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
     (tmp_path / "project").mkdir()
-    shell = gates.shell(tmp_path / "project", UV_PYTHON="unset")
+    shell = gates.shell(
+        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+    )
     found = checked(
         Part("python", "."),
         Selection("verify"),

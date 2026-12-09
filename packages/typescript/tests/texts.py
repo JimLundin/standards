@@ -126,7 +126,7 @@ def mutation_run(
         decode_json(report, typescript_mutation.MutationReport),
         decode_json(scope, list[str]),
         cwd,
-        files=files,
+        files=FrozenList(files),
     )
 
 

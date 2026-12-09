@@ -126,7 +126,7 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
         "a",
     )
     gate = FakeGate(FrozenList((unit("lint", command),)))
-    begun = started(work, gate, HOME="/home/me", LANG="sv")
+    begun = started(work, gate, environment={"HOME": "/home/me", "LANG": "sv"})
     tools, seen = watched(work)
     status = run(replace(begun, tools=tools), host(work))
     assert status == 0
@@ -473,7 +473,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
 ) -> None:
     write(work / "project/checks.toml", SUITE)
     gate = FakeGate(FrozenList((unit("lint"),)))
-    begun = started(work, gate, NODE="0.0.1", LANG="sv")
+    begun = started(work, gate, environment={"NODE": "0.0.1", "LANG": "sv"})
     tools, seen = watched(work)
     assert run(replace(begun, tools=tools), host(work)) == 0
     lint, scrub = told(work, 0).units

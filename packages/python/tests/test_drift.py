@@ -4,10 +4,6 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.schema import InvalidInputError
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.drift import issues, refused
-from standards_testkit.snapshots import Snapshots
-lazy from checks.base.exceptions import Issue
-
 from standards_python.rules.drift import (
     CONFTEST_STANDARD,
     PYTHON_STANDARD,
@@ -15,6 +11,10 @@ from standards_python.rules.drift import (
     python_drift,
     python_wanted,
 )
+from standards_testkit.drift import Drift, issues, refused
+from standards_testkit.snapshots import Snapshots
+lazy from checks.base.exceptions import Issue
+
 from tests.texts import KINDS
 
 snapshot: Final = Snapshots(KINDS, python_wanted)
@@ -70,32 +70,32 @@ def test_python_project_without_sections_reports_what_it_needs() -> None:
         python_drift(snapshot({"pyproject.toml": ""}, PYTHON_STANDARDS))
     )
     assert found == issues(
-        (
+        Drift(
             "pyproject.toml",
             "tool.pytest.addopts:--a",
             "tool.pytest.addopts lacks `--a`; fix: add `--a` to tool.pytest.addopts",
         ),
-        (
+        Drift(
             "pyproject.toml",
             "tool.pytest.addopts:--b",
             "tool.pytest.addopts lacks `--b`; fix: add `--b` to tool.pytest.addopts",
         ),
-        (
+        Drift(
             "pyproject.toml",
             "tool.mutmut.pytest_add_cli_args:--m",
             "tool.mutmut.pytest_add_cli_args lacks `--m`; fix: add `--m` to tool.mutmut.pytest_add_cli_args",
         ),
-        (
+        Drift(
             "pyproject.toml",
             "tool.importlinter.layers",
             "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
-        (
+        Drift(
             "tests/conftest.py",
             "hypothesis.fast",
             "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
         ),
-        (
+        Drift(
             "tests/conftest.py",
             "hypothesis.full",
             "hypothesis `full` runs fewer than 1000 cases; fix: set its max_examples to at least 1000",
@@ -158,107 +158,107 @@ def test_python_project_that_weakens_every_check() -> None:
     pyright = "tool.basedpyright"
     path = "pyproject.toml"
     assert found == issues(
-        (
+        Drift(
             path,
             f"{lint}.select:ALL",
             f"{lint}.select lacks `ALL`; fix: add `ALL` to {lint}.select",
         ),
-        (
+        Drift(
             path,
             f"{lint}.ignore:E501",
             f"{lint}.ignore adds `E501`; fix: remove `E501` from {lint}.ignore",
         ),
-        (
+        Drift(
             path,
             f"{lint}.per-file-ignores.tests/**:PLR2004",
             f"{lint}.per-file-ignores.tests/** adds `PLR2004`; fix: remove `PLR2004` from {lint}.per-file-ignores.tests/**",
         ),
-        (
+        Drift(
             path,
             f"{lint}.per-file-ignores.src/**:T201",
             f"{lint}.per-file-ignores.src/** adds `T201`; fix: remove `T201` from {lint}.per-file-ignores.src/**",
         ),
-        (
+        Drift(
             path,
             f"{lint}.flake8-tidy-imports.banned-api:os.environ",
             f"{lint}.flake8-tidy-imports.banned-api lacks `os.environ`; fix: add `os.environ` to {lint}.flake8-tidy-imports.banned-api",
         ),
-        (
+        Drift(
             path,
             f"{lint}.extend-ignore",
             f"{lint}.extend-ignore hides code from checks; fix: remove {lint}.extend-ignore",
         ),
-        (
+        Drift(
             path,
             f"{lint}.extend-per-file-ignores",
             f"{lint}.extend-per-file-ignores hides code from checks; fix: remove {lint}.extend-per-file-ignores",
         ),
-        (
+        Drift(
             path,
             f"{lint}.exclude",
             f"{lint}.exclude hides code from checks; fix: remove {lint}.exclude",
         ),
-        (
+        Drift(
             path,
             "tool.ruff.exclude",
             "tool.ruff.exclude hides code from checks; fix: remove tool.ruff.exclude",
         ),
-        (
+        Drift(
             path,
             "tool.ruff.extend-exclude",
             "tool.ruff.extend-exclude hides code from checks; fix: remove tool.ruff.extend-exclude",
         ),
-        (
+        Drift(
             path,
             "tool.ruff.preview",
             "tool.ruff.preview is off; fix: set it to true",
         ),
-        (
+        Drift(
             path,
             f"{pyright}.typeCheckingMode",
             f"{pyright}.typeCheckingMode is not `all`; fix: set it to `all`",
         ),
-        (
+        Drift(
             path,
             f"{pyright}.reportUnknown",
             f"{pyright}.reportUnknown weakens a check; fix: remove {pyright}.reportUnknown",
         ),
-        (
+        Drift(
             path,
             f"{pyright}.exclude",
             f"{pyright}.exclude hides code from checks; fix: remove {pyright}.exclude",
         ),
-        (
+        Drift(
             path,
             f"{pyright}.ignore",
             f"{pyright}.ignore hides code from checks; fix: remove {pyright}.ignore",
         ),
-        (
+        Drift(
             path,
             "tool.pytest.addopts:--a",
             "tool.pytest.addopts lacks `--a`; fix: add `--a` to tool.pytest.addopts",
         ),
-        (
+        Drift(
             path,
             "tool.mutmut.do_not_mutate",
             "tool.mutmut.do_not_mutate hides code from checks; fix: remove tool.mutmut.do_not_mutate",
         ),
-        (
+        Drift(
             path,
             "tool.mutmut.only_mutate",
             "tool.mutmut.only_mutate hides code from checks; fix: remove tool.mutmut.only_mutate",
         ),
-        (
+        Drift(
             path,
             "tool.mutmut.do_not_mutate_patterns",
             "tool.mutmut.do_not_mutate_patterns hides code from checks; fix: remove tool.mutmut.do_not_mutate_patterns",
         ),
-        (
+        Drift(
             path,
             "tool.importlinter.layers",
             "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
-        (
+        Drift(
             "pkg/tests/conftest.py",
             "hypothesis.fast",
             "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
@@ -339,7 +339,7 @@ def test_hypothesis_profiles() -> None:
         (
             '[tool.ruff]\nline-length = 100\n[tool.ruff.lint.per-file-ignores]\n"t/**" = ["S101"]\n',
             (
-                (
+                Drift(
                     "pyproject.toml",
                     "tool.ruff.lint.per-file-ignores.t/**:S101",
                     "tool.ruff.lint.per-file-ignores.t/** adds `S101`; fix: remove `S101` from tool.ruff.lint.per-file-ignores.t/**",
@@ -349,7 +349,7 @@ def test_hypothesis_profiles() -> None:
     ],
 )
 def test_ruff_settings_either_side_leaves_out_are_empty(
-    project: str, expected: Sequence[tuple[str, str, str]]
+    project: str, expected: Sequence[Drift]
 ) -> None:
     standards = {PYTHON_STANDARD: "[tool.ruff]\nline-length = 88\n"}
     found = python_drift(snapshot({"pyproject.toml": project}, standards))
@@ -379,12 +379,12 @@ def test_ruff_lists_one_side_leaves_out_are_empty() -> None:
     standards = {PYTHON_STANDARD: '[tool.ruff.lint]\nselect = ["E"]\n'}
     project = {"pyproject.toml": '[tool.ruff.lint]\nignore = ["D"]\n'}
     assert tuple(python_drift(snapshot(project, standards))) == issues(
-        (
+        Drift(
             "pyproject.toml",
             "tool.ruff.lint.select:E",
             "tool.ruff.lint.select lacks `E`; fix: add `E` to tool.ruff.lint.select",
         ),
-        (
+        Drift(
             "pyproject.toml",
             "tool.ruff.lint.ignore:D",
             "tool.ruff.lint.ignore adds `D`; fix: remove `D` from tool.ruff.lint.ignore",

@@ -1,6 +1,7 @@
 import json
 import re
-from typing import Final
+from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import (
@@ -144,11 +145,17 @@ def restricted(value: RuleSetting | None) -> FrozenList[str]:
     )
 
 
-def oxlint_overrides(
-    config: OxlintConfig,
-) -> FrozenOrderedSet[tuple[str, str, Severity]]:
+@final
+@dataclass(frozen=True, slots=True)
+class OxlintOverride:
+    files: str
+    rule: str
+    setting: Severity
+
+
+def oxlint_overrides(config: OxlintConfig) -> FrozenOrderedSet[OxlintOverride]:
     return FrozenOrderedSet(
-        (",".join(override.files), rule, severity_of(value))
+        OxlintOverride(",".join(override.files), rule, severity_of(value))
         for override in config.overrides
         for rule, value in override.rules.items()
     )
@@ -174,14 +181,17 @@ def oxlint_drift(
     yield from (
         drift(
             path,
-            f"overrides.{files}.{printed(rule)}",
-            f"override for {files} sets {printed(rule)} to `{setting}`",
-            f"remove {printed(rule)} from that override",
+            f"overrides.{found.files}.{printed(found.rule)}",
+            (
+                f"override for {found.files} sets {printed(found.rule)} to"
+                f" `{found.setting}`"
+            ),
+            f"remove {printed(found.rule)} from that override",
         )
-        for files, rule, setting in oxlint_overrides(project)
-        if (files, rule, setting) not in standard_overrides
-        and required(OXLINT_RANKS, setting)
-        < required(OXLINT_RANKS, severity_of(wanted.get(rule)))
+        for found in oxlint_overrides(project)
+        if found not in standard_overrides
+        and required(OXLINT_RANKS, found.setting)
+        < required(OXLINT_RANKS, severity_of(wanted.get(found.rule)))
     )
     options = project.options
     yield from (

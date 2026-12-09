@@ -6,11 +6,9 @@ import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.drift import issues, refused
+from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load
 from standards_testkit.snapshots import Snapshots
-lazy from checks.base.exceptions import Issue
-
 from standards_typescript.rules.drift import (
     oxlint_validate,
     printed,
@@ -22,6 +20,8 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
+lazy from checks.base.exceptions import Issue
+
 from tests.texts import KINDS
 
 snapshot: Final = Snapshots(KINDS, typescript_wanted)
@@ -97,7 +97,7 @@ KEPT_RUNS: Final = (
     "fast: { runs: 10 }, full: { runs: 1000 }, mutation: { runs: 10, seed: 42 }"
 )
 OXLINT: Final = "oxlint.config.ts"
-NOT_EXTENDED: Final = (
+NOT_EXTENDED: Final = Drift(
     OXLINT,
     "extends",
     (
@@ -199,57 +199,57 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
         STANDARD_OXLINT_SOURCE + "\n", weak, extends=False
     ) == issues(
         NOT_EXTENDED,
-        (
+        Drift(
             OXLINT,
             "categories.correctness",
             "categories.correctness is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "categories.style",
             "categories.style is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.eslint/no-bitwise",
             "rules.eslint/no-bitwise is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.typescript/no-explicit-any",
             "rules.typescript/no-explicit-any is `allow`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.react-hooks/rules-of-hooks",
             "rules.react-hooks/rules-of-hooks is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.jsx-a11y/alt-text",
             "rules.jsx-a11y/alt-text is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             f"{restricted}-globals:fetch",
             f"{restricted}-globals lacks `fetch`; fix: add `fetch` to {restricted}-globals",
         ),
-        (
+        Drift(
             OXLINT,
             f"{restricted}-imports:lodash",
             f"{restricted}-imports lacks `lodash`; fix: add `lodash` to {restricted}-imports",
         ),
-        (
+        Drift(
             OXLINT,
             "overrides.src/**,lib/**.eslint/no-bitwise",
             "override for src/**,lib/** sets eslint/no-bitwise to `allow`; fix: remove eslint/no-bitwise from that override",
         ),
-        (
+        Drift(
             OXLINT,
             "options.typeAware",
             "options.typeAware is `false`, not `true`; fix: set it to `true`",
         ),
-        (
+        Drift(
             OXLINT,
             "ignorePatterns:gen/**",
             "ignorePatterns adds `gen/**`; fix: remove `gen/**` from ignorePatterns",
@@ -277,20 +277,24 @@ def test_an_oxlint_config_weakening_a_scoped_plugins_rule() -> None:
         {"rules": {"@nkzw/no-instanceof": "deny"}},
         {"rules": {"@nkzw/no-instanceof": "allow"}},
     )
-    assert found == issues((
-        OXLINT,
-        "rules.@nkzw/no-instanceof",
-        "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`; fix: set it to `deny`",
-    ))
+    assert found == issues(
+        Drift(
+            OXLINT,
+            "rules.@nkzw/no-instanceof",
+            "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`; fix: set it to `deny`",
+        )
+    )
 
 
 def test_a_rule_the_standard_warns_on_is_weakened_by_leaving_it_out() -> None:
     standard = {"rules": {"no-console": "warn", "no-debugger": "off"}}
-    assert resolved_drift(standard, {"rules": {}}) == issues((
-        OXLINT,
-        "rules.eslint/no-console",
-        "rules.eslint/no-console is `off`, weaker than `warn`; fix: set it to `warn`",
-    ))
+    assert resolved_drift(standard, {"rules": {}}) == issues(
+        Drift(
+            OXLINT,
+            "rules.eslint/no-console",
+            "rules.eslint/no-console is `off`, weaker than `warn`; fix: set it to `warn`",
+        )
+    )
 
 
 def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
@@ -298,11 +302,13 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
     project = standard | {
         "overrides": [{"files": ["src/**"], "rules": {"no-console": "off"}}]
     }
-    assert resolved_drift(standard, project) == issues((
-        OXLINT,
-        "overrides.src/**.eslint/no-console",
-        "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
-    ))
+    assert resolved_drift(standard, project) == issues(
+        Drift(
+            OXLINT,
+            "overrides.src/**.eslint/no-console",
+            "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
+        )
+    )
 
 
 def test_the_standard_s_own_ignore_patterns_are_no_drift() -> None:
@@ -354,17 +360,17 @@ def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
     project = {"vite.config.ts": "export default { test: {} };\n"}
     found = tuple(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.fast",
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.full",
             "arbitrary `full` runs fewer than 1000 cases; fix: set its runs to at least 1000",
         ),
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.mutation",
             "arbitrary `mutation` runs fewer than 10 cases; fix: set its runs to at least 10",
@@ -395,22 +401,22 @@ def test_typescript_project_that_weakens_every_check() -> None:
     }
     found = tuple(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
-        (
+        Drift(
             "tsconfig.json",
             "compilerOptions.strict",
             "compilerOptions.strict is false; fix: set it to true",
         ),
-        (
+        Drift(
             "tsconfig.json",
             "compilerOptions.noImplicitAny",
             "compilerOptions.noImplicitAny is false; fix: set it to true",
         ),
-        (
+        Drift(
             "stryker.config.json",
             "mutate:!src/skip.ts",
             "mutate adds `!src/skip.ts`; fix: remove `!src/skip.ts` from mutate",
         ),
-        (
+        Drift(
             "vitest.config.ts",
             "arbitrary.fast",
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
@@ -445,11 +451,13 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
         "tsconfig.json": json.dumps({"compilerOptions": {"strict": False}}),
         "vitest.config.ts": KEPT_RUNS,
     }
-    assert tuple(typescript_drift(snapshot(project, standards))) == issues((
-        "tsconfig.json",
-        "compilerOptions.strict",
-        "compilerOptions.strict is false; fix: set it to true",
-    ))
+    assert tuple(typescript_drift(snapshot(project, standards))) == issues(
+        Drift(
+            "tsconfig.json",
+            "compilerOptions.strict",
+            "compilerOptions.strict is false; fix: set it to true",
+        )
+    )
 
 
 def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
@@ -457,11 +465,13 @@ def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
         "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     }
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues((
-        "tsconfig.json",
-        "compilerOptions.strict",
-        "compilerOptions.strict is false; fix: set it to true",
-    ))
+    assert tuple(found) == issues(
+        Drift(
+            "tsconfig.json",
+            "compilerOptions.strict",
+            "compilerOptions.strict is false; fix: set it to true",
+        )
+    )
 
 
 @pytest.mark.parametrize(

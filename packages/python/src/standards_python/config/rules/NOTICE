@@ -38,3 +38,7 @@ The comment check already rejects standalone decorative section banners.
 It intentionally keeps the whole opening license header, including any
 separator lines. The section-banner-comment rule was dropped because it
 could still flag those lines in a license header.
+
+callable-any-return and predicate-isinstance-wrapper were dropped for
+closed-callables and typeis-predicate, ported from housestyle, which
+report the same code and name the alternative.

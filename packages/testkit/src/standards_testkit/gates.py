@@ -38,6 +38,7 @@ def printed(text: str = "", status: int = 0) -> Faked:
     return lambda _: Finished(status, stderr=text.encode())
 
 
+NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
 AT_PINS: Final = faked(
     printed(" ".join(read_pins(STANDARDS).versions.values()))
 )
@@ -47,7 +48,8 @@ def context(
     project: Path,
     logs: Path | None = None,
     tools: Tools = NO_TOOLS,
-    **environment: str,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Context:
     kept = logs_of(project, logs, beside=(project.parent / "logs").is_dir())
     return Context(
@@ -65,14 +67,17 @@ def shell(
     folder: Path,
     tools: Tools = AT_PINS,
     known: Mapping[str, Callable[[], Package]] | None = None,
-    **environment: str,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(
         folder=str(folder),
         environment=FrozenOrderedDict(environment),
         tools=tools,
         home=STANDARDS,
-        languages=known if known is not None else languages(),
+        languages=FrozenOrderedDict(known)
+        if known is not None
+        else languages(),
         clock=lambda: 0.0,
         write=sys.stdout.write,
         tell=sys.stderr.write,

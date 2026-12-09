@@ -11,6 +11,7 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
 from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
+from checks.rules.repository.verify_only import StepFinding
 lazy from checks.base.exceptions import Exceptions, Issue
 
 SHELLCHECK_CODE: Final = re.compile(r"\bSC\d+\b")
@@ -64,14 +65,14 @@ def reported(error: ActionlintError) -> str:
 
 def step_findings(
     files: Mapping[str, str], records: Records
-) -> FrozenList[tuple[str, str, str]]:
+) -> FrozenList[StepFinding]:
     parsed = FrozenOrderedDict(
         (path, decoded(records, STEP_FILE, text))
         for path, text in files.items()
     )
     return FrozenList((
         *(
-            (run_steps.RULE, path, found)
+            StepFinding(run_steps.RULE, path, found)
             for path, file in parsed.items()
             for found in run_steps.findings(path, file)
         ),
@@ -82,7 +83,7 @@ def step_findings(
 def stale(
     exceptions: Exceptions,
     errors: Sequence[ActionlintError],
-    steps: Sequence[tuple[str, str, str]],
+    steps: Sequence[StepFinding],
 ) -> FrozenList[Issue]:
     return stale_exceptions(
         FrozenList(
@@ -92,7 +93,7 @@ def stale(
         ),
         FrozenList((
             *(Finding(error.filepath, rule_of(error)) for error in errors),
-            *(Finding(path, rule) for rule, path, _ in steps),
+            *(Finding(step.path, step.rule) for step in steps),
         )),
     )
 
@@ -114,13 +115,11 @@ def run(
         if not exceptions.covers(rule_of(error), error.filepath)
     )
     unexcepted = FrozenList(
-        (rule, path, found)
-        for rule, path, found in steps
-        if not exceptions.covers(rule, path)
+        step for step in steps if not exceptions.covers(step.rule, step.path)
     )
     lines = FrozenList((
         *map(reported, kept),
-        *(found for _, _, found in unexcepted),
+        *(step.line for step in unexcepted),
         *map(issue_line, stale(exceptions, parsed, steps)),
     ))
     return replace(
@@ -133,8 +132,12 @@ def run(
                 for error in kept
             ),
             *(
-                Reported(rule, found.removeprefix(f"{path}: "), path)
-                for rule, path, found in unexcepted
+                Reported(
+                    step.rule,
+                    step.line.removeprefix(f"{step.path}: "),
+                    step.path,
+                )
+                for step in unexcepted
             ),
         )),
     )

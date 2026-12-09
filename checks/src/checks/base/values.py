@@ -62,9 +62,9 @@ def posix(path: str) -> str:
 
 def resolve_part(parts: Sequence[str], part: str) -> FrozenList[str]:
     if part == "." or (not part and parts):
-        return parts
+        return FrozenList(parts)
     if part == ".." and parts and next(reversed(parts)) != "..":
-        return parts if parts == ("",) else parts[:-1]
+        return FrozenList(parts if parts == ("",) else parts[:-1])
     return FrozenList((*parts, part))
 
 
@@ -127,7 +127,11 @@ def reach(
         for other in edges.get(name, ())
         if other not in names
     )
-    return reach(names | more, edges) if more else names
+    return (
+        reach(FrozenOrderedSet((*names, *more)), edges)
+        if more
+        else FrozenOrderedSet(names)
+    )
 
 
 def any_match(path: str, globs: Sequence[str]) -> bool:

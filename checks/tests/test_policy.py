@@ -142,7 +142,7 @@ def checked(
     texts: Mapping[str, str], files: Sequence[str] | None = None
 ) -> FrozenList[str]:
     listed = FrozenList(path for path in texts if path != "exceptions.toml")
-    return lines(run(Policy(FAKE, STD, files or listed), texts))
+    return lines(run(Policy(FAKE, STD, FrozenList(files or listed)), texts))
 
 
 def stale(path: str, rule: str) -> str:

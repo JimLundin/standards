@@ -5,10 +5,9 @@ import pytest
 from checks.base.exceptions import Issue
 from checks.base.schema import JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
-lazy from checks.rules.repository.drift import Snapshot
-
-from standards_testkit.drift import issues, refused
+from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.snapshots import Snapshots
+lazy from checks.rules.repository.drift import Snapshot
 
 FIRST: Final = '{"a": 1}'
 SECOND: Final = '{"b": 2}'
@@ -40,7 +39,7 @@ def test_a_drifted_snapshot_may_list_more_files_and_resolve_some() -> None:
 
 
 def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:
-    assert issues(("a.toml", "tool.x", "x is off; fix: turn it on")) == (
+    assert issues(Drift("a.toml", "tool.x", "x is off; fix: turn it on")) == (
         Issue(
             "a.toml",
             (
@@ -58,6 +57,6 @@ def test_a_refusal_is_the_issue_it_names() -> None:
 
 def test_drift_issues_must_name_the_fix() -> None:
     with pytest.raises(AssertionError):
-        _ = issues(("a.toml", "tool.x", "x is off"))
+        _ = issues(Drift("a.toml", "tool.x", "x is off"))
     with pytest.raises(AssertionError):
         _ = refused(("a.py", "no"))

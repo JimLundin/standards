@@ -12,14 +12,19 @@ from standards_testkit.helpers import exception_document, load_suites
 from standards_testkit.unit_keys import ROOT, Given, snapshot
 
 
-def facts(language: Language = "python", **given: str) -> Facts:
+def facts(
+    language: Language = "python",
+    *,
+    generated: str = "",
+    exceptions: str | None = None,
+) -> Facts:
     return Facts(
         language=language,
         standards="tree",
         toolchain="uv 0.13.8",
-        generated=given.get("generated", ""),
+        generated=generated,
         packages=FrozenOrderedDict(),
-        exceptions=exception_document(given.get("exceptions")),
+        exceptions=exception_document(exceptions),
     )
 
 

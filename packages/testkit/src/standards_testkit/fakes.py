@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final, final
+from typing import Final, NamedTuple, final
 lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
@@ -20,6 +20,12 @@ ABSENT: Final = "no-such-program-of-checks"
 PASS: Final = Command(FrozenList(("pass",)))
 
 
+class Status(NamedTuple):
+    unit: str
+    scope: str
+    status: str
+
+
 @final
 @dataclass(frozen=True, slots=True)
 class Told:
@@ -31,9 +37,9 @@ class Told:
     def of(self, name: str) -> FrozenList[UnitResult]:
         return FrozenList(told for told in self.units if told.unit == name)
 
-    def statuses(self) -> FrozenList[tuple[str, str, str]]:
+    def statuses(self) -> FrozenList[Status]:
         return FrozenList(
-            (told.unit, told.scope, told.status) for told in self.units
+            Status(told.unit, told.scope, told.status) for told in self.units
         )
 
     def missing(self) -> FrozenList[str]:
@@ -87,4 +93,4 @@ def path_of(path: PurePath | str | None) -> str:
 
 
 def keys_of(found: Sequence[str] | None) -> FrozenList[str]:
-    return found or FrozenList()
+    return FrozenList(found or ())

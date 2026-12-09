@@ -1,8 +1,7 @@
 import ast
 
-from ordered.types import FrozenList
-
 from checks.base.imports import (
+    ImportStatement,
     Module,
     Parsed,
     Source,
@@ -17,6 +16,7 @@ from checks.base.imports import (
     resolve,
     source,
 )
+from ordered.types import FrozenList
 
 
 def test_a_source_names_the_module_its_path_holds() -> None:
@@ -56,9 +56,9 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     assert isinstance(nested, ast.If)
     (inner,) = nested.body
     assert list(imported(tree, Source("app.core"))) == [
-        (plain, "a.b", FrozenList()),
-        (plain, "c", FrozenList()),
-        (inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
+        ImportStatement(plain, "a.b", FrozenList()),
+        ImportStatement(plain, "c", FrozenList()),
+        ImportStatement(inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
     ]
 
 

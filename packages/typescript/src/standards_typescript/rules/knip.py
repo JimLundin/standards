@@ -415,11 +415,19 @@ class KnipHint(TypedDict, extra_items=JsonValue):
     workspace: NotRequired[str]
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class IgnoredHint:
+    name: str
+    workspace: str
+    kind: str
+
+
 def ignored_hints(
     hints: Sequence[KnipHint] | Malformed,
-) -> FrozenList[tuple[str, str, str]]:
+) -> FrozenList[IgnoredHint]:
     return FrozenList(
-        (
+        IgnoredHint(
             hint.get("identifier"),
             hint.get("workspace") or ROOT,
             hint.get("type"),
@@ -441,8 +449,8 @@ def stale(
             entry=paths.get(workspace, workspace),
         )
         for name, workspace in dict.fromkeys(
-            (name, workspace) for name, workspace, _ in found
+            (hint.name, hint.workspace) for hint in found
         )
-        if all((name, workspace, key) in found for key in IGNORED)
+        if all(IgnoredHint(name, workspace, key) in found for key in IGNORED)
     )
     return reported((), issues) if issues else Outcome()

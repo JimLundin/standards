@@ -8,15 +8,6 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import (
-    assert_lines_name_the_fix,
-    assert_names_the_fix,
-)
-from standards_testkit.gates import AT_PINS, faked, printed, shell
-from standards_testkit.helpers import STANDARDS, decode_json
-from standards_testkit.runner import FakeGate, packaged
-
 from checks.base.values import Verdict, required
 from checks.cli import every, loaded
 from checks.plan.declaration import (
@@ -42,6 +33,14 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import (
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.gates import AT_PINS, faked, printed, shell
+from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
@@ -84,7 +83,11 @@ def ran(
     _ = (project / "checks.toml").write_text(
         "".join(f"{line}\n" for line in part), encoding="utf-8"
     )
-    return every(shell(project, tools, known, UV_PYTHON="unset"), mode, ())
+    return every(
+        shell(project, tools, known, environment={"UV_PYTHON": "unset"}),
+        mode,
+        (),
+    )
 
 
 def test_an_entry_point_that_is_no_package_stops_the_gate(
@@ -198,7 +201,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     )
     known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
     tools, seen = counting()
-    assert every(shell(project, tools, known, **GIT), "run", ()) == 0
+    assert every(shell(project, tools, known, environment=GIT), "run", ()) == 0
     assert seen == [
         ("git", *IDENTITY, *called)
         for called in (

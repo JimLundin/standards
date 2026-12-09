@@ -14,7 +14,7 @@ class OverBudgetError(Exception):
 
     def __init__(self, ended: Sequence[int]) -> None:
         super().__init__(f"over budget; ended {len(ended)} processes")
-        self.ended = ended
+        self.ended = FrozenList(ended)
 
 
 def family() -> FrozenList[int]:

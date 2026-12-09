@@ -244,7 +244,7 @@ def given(project: Path, node: Node | None = None) -> Context:
 
 def nowhere(project: Path, tools: Tools = NO_TOOLS) -> Context:
     cache = str(project.parent / "cache")
-    return context(project, tools=tools, XDG_CACHE_HOME=cache)
+    return context(project, tools=tools, environment={"XDG_CACHE_HOME": cache})
 
 
 @pytest.fixture

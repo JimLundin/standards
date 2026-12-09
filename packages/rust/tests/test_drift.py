@@ -4,12 +4,12 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.exceptions import Issue
 from ordered.types import FrozenOrderedDict
-from standards_testkit.drift import issues
+from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
+from standards_rust.rules.sources import rust_source
+from standards_testkit.drift import Drift, issues
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.snapshots import Snapshots
 
-from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
-from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
 snapshot: Final = Snapshots(KINDS, rust_wanted)
@@ -63,57 +63,57 @@ pedantic = { level = "warn" }
     }
     found = tuple(rust_drift(snapshot(project, RUST_STANDARDS)))
     assert found == issues(
-        (
+        Drift(
             "Cargo.toml",
             "lints.rust.unsafe_code",
             "lints.rust.unsafe_code is weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             "Cargo.toml",
             "lints.rust.warnings",
             "lints.rust.warnings is weaker than `forbid`; fix: set it to `forbid`",
         ),
-        (
+        Drift(
             "Cargo.toml",
             "lints.rust.unused",
             "lints.rust.unused relaxes a lint; fix: remove it",
         ),
-        (
+        Drift(
             "Cargo.toml",
             "lints.clippy.pedantic",
             "lints.clippy.pedantic relaxes a lint; fix: remove it",
         ),
-        (
+        Drift(
             "clippy.toml",
             "disallowed-types:core::cell::Cell",
             "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
         ),
-        (
+        Drift(
             "clippy.toml",
             "disallowed-methods:a::f",
             "disallowed-methods lacks `a::f`; fix: add `a::f` to disallowed-methods",
         ),
-        (
+        Drift(
             ".cargo/mutants.toml",
             "mutants.exclude_globs",
             "mutants.exclude_globs hides code from checks; fix: remove mutants.exclude_globs",
         ),
-        (
+        Drift(
             ".cargo/mutants.toml",
             "mutants.exclude_re",
             "mutants.exclude_re hides code from checks; fix: remove mutants.exclude_re",
         ),
-        (
+        Drift(
             ".cargo/mutants.toml",
             "mutants.examine_globs",
             "mutants.examine_globs hides code from checks; fix: remove mutants.examine_globs",
         ),
-        (
+        Drift(
             ".cargo/mutants.toml",
             "mutants.examine_re",
             "mutants.examine_re hides code from checks; fix: remove mutants.examine_re",
         ),
-        (
+        Drift(
             ".cargo/config.toml",
             "env.PROPTEST_CASES",
             "PROPTEST_CASES is below 16; fix: set it to at least 16",
@@ -189,12 +189,12 @@ def test_rust_lint_missing_from_the_project() -> None:
     }
     project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
     assert tuple(rust_drift(snapshot(project, standards))) == issues(
-        (
+        Drift(
             "Cargo.toml",
             "lints.rust.unsafe_code",
             "lints.rust.unsafe_code is weaker than `warn`; fix: set it to `warn`",
         ),
-        (
+        Drift(
             "Cargo.toml",
             "lints.rust.wild",
             "lints.rust.wild relaxes a lint; fix: remove it",
@@ -205,12 +205,12 @@ def test_rust_lint_missing_from_the_project() -> None:
 def test_rust_clippy_toml_is_checked() -> None:
     project = {"clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n'}
     assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == issues(
-        (
+        Drift(
             "clippy.toml",
             "disallowed-types:core::cell::Cell",
             "disallowed-types lacks `core::cell::Cell`; fix: add `core::cell::Cell` to disallowed-types",
         ),
-        (
+        Drift(
             "clippy.toml",
             "disallowed-types:a::B",
             "disallowed-types lacks `a::B`; fix: add `a::B` to disallowed-types",
@@ -246,11 +246,13 @@ def test_rust_lint_the_standard_allows_is_drift_when_stricter(
             'missing_errors_doc = "allow"', setting
         )
     }
-    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == issues((
-        "Cargo.toml",
-        "lints.clippy.missing_errors_doc",
-        "lints.clippy.missing_errors_doc is stricter than the standard's `allow`; fix: set it to `allow`, at a priority no lower than any stricter entry",
-    ))
+    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == issues(
+        Drift(
+            "Cargo.toml",
+            "lints.clippy.missing_errors_doc",
+            "lints.clippy.missing_errors_doc is stricter than the standard's `allow`; fix: set it to `allow`, at a priority no lower than any stricter entry",
+        )
+    )
 
 
 def test_rust_project_allowing_the_doc_lints_has_no_drift() -> None:
@@ -304,11 +306,13 @@ def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
         "packages/rust/config/clippy.toml": 'disallowed-macros = [{ path = "std::dbg" }]\n'
     }
     project = {"clippy.toml": ""}
-    assert tuple(rust_drift(snapshot(project, standards))) == issues((
-        "clippy.toml",
-        "disallowed-macros:std::dbg",
-        "disallowed-macros lacks `std::dbg`; fix: add `std::dbg` to disallowed-macros",
-    ))
+    assert tuple(rust_drift(snapshot(project, standards))) == issues(
+        Drift(
+            "clippy.toml",
+            "disallowed-macros:std::dbg",
+            "disallowed-macros lacks `std::dbg`; fix: add `std::dbg` to disallowed-macros",
+        )
+    )
 
 
 def test_a_project_without_the_standard_s_clippy_toml_bans_no_type() -> None:

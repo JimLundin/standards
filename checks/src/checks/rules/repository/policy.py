@@ -72,7 +72,7 @@ def asked(
         configuration,
         standards,
         FrozenList(files),
-        resolved or FrozenOrderedDict(),
+        FrozenOrderedDict(resolved or {}),
         project_ignored(taken) if taken else FrozenList(),
     )
 
