@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field
-from functools import reduce
+from functools import cache, reduce
 from pathlib import PurePosixPath
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
@@ -46,6 +46,7 @@ class Outcome:
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
 
 
+@cache
 def matches(path: str, glob: str) -> bool:
     return PurePosixPath(path).full_match(glob)
 

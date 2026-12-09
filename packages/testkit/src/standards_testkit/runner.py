@@ -11,7 +11,8 @@ from checks.plan.declaration import Finished, Invocation, Tools, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
-from checks.runtime.runner import Host, run
+from checks.runtime.process import SUBPROCESSES
+from checks.runtime.runner import Host, Remote, run, synced
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.base.values import Verdict
@@ -175,10 +176,20 @@ def gated(
     **environment: str,
 ) -> Told:
     given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    status = run(
-        started(work, given, selection, **environment), host(work, ceiling)
-    )
+    begun = started(work, given, selection, **environment)
+    status = synced_run(begun, host(work, ceiling))
     return told(work, status)
+
+
+def synced_run(begun: Run, kept: Host) -> int:
+    remote = Remote(
+        begun.project,
+        begun.selection.mode,
+        begun.environment,
+        SUBPROCESSES,
+        kept.tell,
+    )
+    return synced(remote, partial(run, begun, kept))
 
 
 def calls(work: Path) -> FrozenList[str]:

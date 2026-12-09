@@ -6,6 +6,7 @@ lazy from pathlib import Path
 lazy from ordered.types import FrozenOrderedDict
 
 lazy from checks.plan.declaration import Tools
+lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.package import Package
 
 
@@ -20,3 +21,4 @@ class Shell:
     clock: Callable[[], float]
     write: Callable[[str], object]
     tell: Callable[[str], object]
+    unfetched: Failure | None = None
