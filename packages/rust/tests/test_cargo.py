@@ -6,6 +6,7 @@ import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import reach
 from ordered.types import FrozenList, FrozenOrderedSet
+
 from standards_rust.rules.cargo import (
     Artifact,
     CargoPackage,
@@ -21,7 +22,6 @@ from standards_rust.rules.cargo import (
     relative,
     workspace,
 )
-
 from tests.texts import cargo_records, read_metadata
 
 ROOT: Final = "C:\\work"

@@ -4,6 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Finding
 from ordered.types import FrozenList
+from standards_testkit.helpers import decode_json
+
 from standards_rust.rules.cargo import (
     CompilerMessage,
     Diagnostic,
@@ -20,8 +22,6 @@ from standards_rust.rules.tool_output import (
     rendered_messages,
     tally,
 )
-from standards_testkit.helpers import decode_json
-
 from tests.texts import compiler_messages
 
 ROOT: Final = "/work"

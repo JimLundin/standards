@@ -4,8 +4,8 @@ lazy from pathlib import Path
 from checks.runtime.git import git
 from checks.runtime.process import run
 from ordered.types import FrozenList
-from standards_rust.rules.cargo import workspace
 
+from standards_rust.rules.cargo import workspace
 from tests.texts import read_metadata
 
 

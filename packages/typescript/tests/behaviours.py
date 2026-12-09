@@ -8,8 +8,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
-from standards_typescript.rules.knip import KnipFields
 
+from standards_typescript.rules.knip import KnipFields
 from tests.cases import BASELINE, EXAMPLE, RECORDED
 
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))

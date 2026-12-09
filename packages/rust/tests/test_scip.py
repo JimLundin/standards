@@ -3,6 +3,7 @@ from typing import Final
 import pytest
 from checks.base.schema import InvalidInputError
 from ordered.types import FrozenList
+
 from standards_rust.rules.scip import (
     Descriptor,
     Document,

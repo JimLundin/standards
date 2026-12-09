@@ -4,10 +4,11 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_python.rules.immutability import run
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
+
+from standards_python.rules.immutability import run
 
 MUTABLE: Final = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "

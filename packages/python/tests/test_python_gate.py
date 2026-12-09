@@ -16,6 +16,12 @@ from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit import gates, verdicts
+from standards_testkit.gates import PINS, context, log
+from standards_testkit.helpers import STANDARDS, decode_json, entry
+from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
+
 from standards_python.gates.python import (
     HOME,
     LANGUAGE,
@@ -28,11 +34,6 @@ from standards_python.gates.python import (
     units,
 )
 from standards_python.rules.drift import PYTHON_STANDARD
-from standards_testkit import gates, verdicts
-from standards_testkit.gates import PINS, context, log
-from standards_testkit.helpers import STANDARDS, decode_json, entry
-from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
 
 JUNIT_AT: Final = "--junitxml="
 MISSING: Final = FrozenList(("uv", "uvx"))

@@ -1,7 +1,8 @@
-from checks.base.stale import Finding, reported, stale_exceptions
-from checks.base.values import Finding as Reported
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
+
+from checks.base.stale import Finding, reported, stale_exceptions
+from checks.base.values import Finding as Reported
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:

@@ -5,10 +5,10 @@ import pytest
 from checks.base.values import Finding, Outcome, required
 from checks.rules.repository.policy import Policy, paths
 from ordered.types import FrozenList
-from standards_python.gates.python import HOME as PY
-from standards_python.gates.python import STANDARD_POLICY
 from standards_testkit.helpers import entry, lines, load
 
+from standards_python.gates.python import HOME as PY
+from standards_python.gates.python import STANDARD_POLICY
 from tests.texts import policy_run as run
 
 STD: Final = "C:/standards"

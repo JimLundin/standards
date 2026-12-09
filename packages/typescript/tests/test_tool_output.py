@@ -5,6 +5,7 @@ from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList
 from standards_testkit.helpers import decode_json
+
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,
     KnipRow,
@@ -18,7 +19,6 @@ from standards_typescript.rules.tool_output import (
     oxlint_line,
     unformatted,
 )
-
 from tests.texts import knip, oxlint
 
 DIAGNOSTIC: Final = """{

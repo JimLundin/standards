@@ -15,8 +15,8 @@ from checks.base.schema import (
 from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted
-from standards_typescript.rules import knip
 
+from standards_typescript.rules import knip
 from tests.texts import knip_run
 
 WRITTEN: Final = "node_modules/.cache/standards/knip.json"

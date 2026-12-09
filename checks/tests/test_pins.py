@@ -1,5 +1,6 @@
-from checks.plan.units import pins_of
 from ordered.types import FrozenOrderedDict
+
+from checks.plan.units import pins_of
 
 
 def test_pins_are_the_name_and_version_lines() -> None:

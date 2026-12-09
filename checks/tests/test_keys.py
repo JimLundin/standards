@@ -5,12 +5,6 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.imports import Module, Source, source
-from checks.base.values import Verdict
-from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, callables, keys, modules_of
-from checks.runtime import keying
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
@@ -28,6 +22,12 @@ from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 
 from checks import cli
+from checks.base.imports import Module, Source, source
+from checks.base.values import Verdict
+from checks.plan import units
+from checks.plan.declaration import Context, Sources, Unit
+from checks.plan.keys import Keys, callables, keys, modules_of
+from checks.runtime import keying
 
 PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",

@@ -165,7 +165,7 @@ def parsed(report: str, records: Records) -> FrozenList[Match]:
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
-    in_file = FrozenOrderedDict(
+    in_file = FrozenOrderedDict[tuple[str, str], int](
         Counter((match.rule, match.path) for match in found)
     )
     return FrozenList(

@@ -3,6 +3,9 @@ from dataclasses import asdict, replace
 from typing import Final
 
 import pytest
+from standards_testkit.helpers import decode_json
+lazy from ordered.types import FrozenList
+
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.plan.results import (
@@ -13,8 +16,6 @@ from checks.plan.results import (
     run_status,
 )
 from checks.runtime.stream import emit
-from standards_testkit.helpers import decode_json
-lazy from ordered.types import FrozenList
 
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'

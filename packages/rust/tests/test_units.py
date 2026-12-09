@@ -17,12 +17,6 @@ from checks.plan.units import (
     project_inputs,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_rust.rules.cargo import workspace
-from standards_rust.rules.inputs import (
-    ProjectFiles,
-    package_inputs,
-    workspace_files,
-)
 from standards_testkit.helpers import (
     entry,
     exception_document,
@@ -41,6 +35,12 @@ from standards_testkit.unit_keys import (
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
+    ProjectFiles,
+    package_inputs,
+    workspace_files,
+)
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 

@@ -3,16 +3,17 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.git_index import File, parse_record
-from checks.plan import units
-from checks.plan.declaration import Rule, Unit
-from checks.plan.suites import Suite
-from checks.plan.units import Context, digest, key
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import load_suites
 from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
+
+from checks.base.git_index import File, parse_record
+from checks.plan import units
+from checks.plan.declaration import Rule, Unit
+from checks.plan.suites import Suite
+from checks.plan.units import Context, digest, key
 lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
 
