@@ -563,9 +563,7 @@ def test_warming_a_folder_scans_each_python_file_for_the_forked_parts(
     tmp_path: Path,
 ) -> None:
     root = repository(tmp_path)
-    marker = f"{tmp_path.name} = 1\n"
-    write(root, {"a.py": marker, "b.py": f"b{marker}", "c.md": marker})
-    before = scanned.cache_info()
+    write(root, {"a.py": "a = 1\n", "b.py": "b = 1\n", "c.md": "c = 1\n"})
+    scanned.cache_clear()
     keying.warmed(str(root))
-    after = scanned.cache_info()
-    assert after.currsize - before.currsize == 2
+    assert scanned.cache_info().currsize == 2
