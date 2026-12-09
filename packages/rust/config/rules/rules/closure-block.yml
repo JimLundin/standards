@@ -1,0 +1,18 @@
+id: closure-block
+language: rust
+severity: error
+message: "this closure passed to a method has a block body"
+note: "make the closure one expression, or move the block into a named function and pass that"
+rule:
+  kind: closure_expression
+  has: { field: body, kind: block }
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        any:
+          - kind: field_expression
+          - kind: generic_function
+            has: { field: function, kind: field_expression }

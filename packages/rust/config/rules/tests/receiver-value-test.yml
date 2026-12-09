@@ -1,0 +1,13 @@
+id: receiver-value
+valid:
+  - "fn immediate(events: &mut tokio::sync::mpsc::Receiver<Event>) -> Option<Event> { std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| Some(event)) }"
+  - "fn grouped(events: &mut tokio::sync::mpsc::Receiver<Event>) -> Option<Event> { ((std::iter::from_fn)((|| (events.try_recv().ok())))).find_map(|event| Some(event)) }"
+  - "fn qualified_constructor(events: &mut External) -> External { std::iter::from_fn::<Event, _>(|| events.try_recv().ok()).find_map(|event| Some(event)) }"
+  - "mod std { pub(crate) mod iter { pub(crate) fn from_fn(source: External) -> External { source } } } fn core_function_value(source: External) -> External { let construct = std::iter::from_fn; construct(source) }"
+  - "use std::iter::from_fn;"
+invalid:
+  - "fn aliased_function(events: &mut External) -> External { let construct = std::iter::from_fn; construct(|| events.try_recv().ok()).find_map(|event| Some(event)) }"
+  - "fn passed_function() -> External { register(std::iter::from_fn) }"
+  - "fn grouped_value() -> External { register(iter::from_fn) }"
+  - "fn raw_value() -> External { register(r#std::r#iter::r#from_fn) }"
+  - "mod std { pub(crate) mod iter { pub(crate) fn from_fn(source: External) -> External { source } } } fn absolute_value() -> External { register(::std::iter::from_fn) }"

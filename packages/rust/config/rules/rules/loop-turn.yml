@@ -1,0 +1,50 @@
+id: loop-turn
+language: rust
+severity: error
+message: "this `loop` turn does not take one input and handle it with one call or `match`"
+note: "take one input per turn, a `select!`, a `match` of a `select!` or one awaited call, as in `let msg = inbox.recv().await?;`, then handle it with one call such as `self.on(msg)` or one `match`"
+utils:
+  select:
+    kind: macro_invocation
+    has: { field: macro, regex: (^|::)select$ }
+  input:
+    any:
+      - matches: select
+      - all:
+          - regex: \.await
+          - not: { regex: '\.await[\s\S]*\.await' }
+          - not: { has: { matches: select, stopBy: end } }
+  take:
+    any:
+      - matches: select
+      - kind: match_expression
+        has: { field: value, matches: input }
+  handle:
+    any:
+      - kind: call_expression
+      - kind: await_expression
+      - kind: try_expression
+      - kind: match_expression
+      - kind: assignment_expression
+        has: { field: right, kind: call_expression }
+  only-take:
+    nthChild: 1
+    any:
+      - matches: take
+      - { kind: expression_statement, has: { matches: take } }
+  then-handle:
+    nthChild: 2
+    follows: { kind: let_declaration, has: { field: value, matches: input } }
+    any:
+      - matches: handle
+      - { kind: expression_statement, has: { matches: handle } }
+  turn:
+    kind: block
+    has:
+      nthChild: { position: 1, reverse: true }
+      any:
+        - matches: only-take
+        - matches: then-handle
+rule:
+  kind: loop_expression
+  not: { has: { field: body, matches: turn } }
