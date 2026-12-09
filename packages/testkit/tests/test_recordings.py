@@ -1,33 +1,30 @@
-import os
-import sys
-from typing import Final, final
-lazy from pathlib import Path
+from pathlib import Path
+from typing import Final
 
 import pytest
-from checks import cli
-from checks.plan.parts import Part
-from checks.plan.selection import Selection
+from checks.plan.declaration import Finished, Invocation, Tools
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import Case, Recorded
+from standards_testkit.gates import AT_PINS, faked
 from standards_testkit.helpers import STANDARDS
-from standards_testkit.recorded import Output, Recording, encoded
+from standards_testkit.recorded import Output, Recording, encoded, named
 from standards_testkit.recordings import (
     Gate,
-    Launcher,
     Recorder,
+    Watched,
     decoded,
     gated,
     record,
     recorded,
     stale,
+    statuses_of,
     watching,
 )
 from standards_testkit.worktrees import repository, write
 
 VERSIONS: Final = read_pins(STANDARDS).versions
-RUN: Final = '{"status":"passed","errors":[],"logs":"/l","record":"run"}'
 CASE: Final = Case(
     "F401",
     "lint",
@@ -72,60 +69,46 @@ def test_only_a_recording_made_with_another_version_is_stale(
     )
 
 
-def test_watching_keeps_the_status_for_each_file_a_launch_names() -> None:
-    statuses: dict[str, int] = {}
-
-    def launch(argv: FrozenList[str], output: str) -> int:
-        return len(argv) + len(output)
-
-    watched = watching(launch, statuses)
-
-    assert watched(FrozenList(("knip", "json=/l/knip.json")), "/l/out") == 8
-    assert statuses == {"knip": 8, "knip.json": 8, "out": 8}
+def ruffed(invocation: Invocation) -> Finished:
+    *_, path, unit = invocation.argv
+    return Finished(1, f"{path} {unit}".encode())
 
 
-def test_the_gate_runs_in_process_and_gives_its_logs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
+    seen: Watched = []
+    watched = watching(faked(ruffed), seen)
+    argv = FrozenList(("ruff", "--output-format=json", "/l/ruff.json", "x"))
+    done = watched.run(Invocation(argv, "/", FrozenOrderedDict()))
+    assert seen == [(named(argv), done)]
+    assert watched.locate("ruff", {}) == "ruff"
+    texts = {"out.json": b"/l/ruff.json x", "none.json": b""}
+    assert statuses_of(seen, texts) == {
+        "out.json": 1,
+        "ruff": 1,
+        "json": 1,
+        "ruff.json": 1,
+        "x": 1,
+    }
+
+
+def test_the_gate_runs_the_unit_in_process_through_its_tools(
+    tmp_path: Path,
 ) -> None:
-    seen: list[Part] = []
-
-    def checked(part: Part, selection: Selection, *_given: object) -> int:
-        seen.append(part)
-        assert selection == Selection()
-        os.chdir(tmp_path)
-        _ = sys.stdout.write(f"{RUN}\n")
-        return 0
-
-    monkeypatch.setattr(cli, "checked", checked)
-    here = Path.cwd()
-
-    assert gated("python")(tmp_path, "lint") == "/l"
-    assert seen == [Part("python", str(tmp_path), FrozenList(("lint",)))]
-    assert Path.cwd() == here
-
-
-def tool(argv: FrozenList[str], output: str) -> int:
-    _ = Path(output).write_text(" ".join(argv), encoding="utf-8")
-    return 1
-
-
-@final
-class Tools:
-    @staticmethod
-    def run(argv: FrozenList[str], output: str) -> int:
-        return tool(argv, output)
-
-
-TOOLS: Final = Tools()
+    work = repository(tmp_path)
+    write(work, {"pyproject.toml": "[project]\n"})
+    seen: Watched = []
+    logs = gated("python")(work, "lint", watching(AT_PINS, seen))
+    assert Path(logs).is_dir()
+    assert any(names == ("uv", "--version") for names, _ in seen)
 
 
 def logging(tmp_path: Path, edit: str = "") -> Gate:
-    def gate(project: Path, unit: str) -> str:
+    def gate(project: Path, unit: str, tools: Tools) -> str:
         logs = tmp_path / "logs"
         logs.mkdir(exist_ok=True)
-        _ = TOOLS.run(
-            FrozenList((f"{project}/src/a.py", unit)), f"{logs}/ruff.json"
-        )
+        argv = FrozenList(("ruff", f"{project}/src/a.py", unit))
+        done = tools.run(Invocation(argv, str(project), FrozenOrderedDict()))
+        _ = (logs / "ruff.json").write_bytes(done.stdout)
         write(project, {edit: "changed\n"} if edit else {})
         return str(logs)
 
@@ -133,16 +116,16 @@ def logging(tmp_path: Path, edit: str = "") -> Gate:
 
 
 def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    work = repository(tmp_path, monkeypatch)
+    work = repository(tmp_path)
     prepared: list[Path] = []
     recorder = Recorder(
         lambda case: {"pyproject.toml": "[project]\n", **case.files},
         work,
         {"ruff.json": ("RUFF",), "absent.json": ("OXLINT",)},
-        (Launcher(TOOLS, "run", tool),),
         prepared.append,
+        faked(ruffed),
     )
 
     names = record(
@@ -161,10 +144,10 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
 
 
 def test_a_gate_that_changes_a_tracked_file_fails_the_recording(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    work = repository(tmp_path, monkeypatch)
-    recorder = Recorder(lambda case: case.files, work, {}, ())
+    work = repository(tmp_path)
+    recorder = Recorder(lambda case: case.files, work, {}, tools=faked(ruffed))
 
     with pytest.raises(RuntimeError, match=r"src/a\.py"):
         _ = record(

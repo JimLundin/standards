@@ -25,8 +25,8 @@ TAG: Final = f"[DEBUG-{PROBE}]"
 
 
 @pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return repository(tmp_path, monkeypatch)
+def root(tmp_path: Path) -> Path:
+    return repository(tmp_path)
 
 
 def exceptions(given: Context) -> Unit:

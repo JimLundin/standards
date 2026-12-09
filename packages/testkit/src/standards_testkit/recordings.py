@@ -1,19 +1,23 @@
-from contextlib import ExitStack, chdir, redirect_stdout
+import os
+import sys
+import time
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from typing import Final, final
-from unittest import mock
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
 from checks import cli
 from checks.base.schema import valid
+from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
 from checks.plan.results import RunResult
 from checks.plan.selection import Selection
 from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
+from checks.runtime.process import SUBPROCESSES
+from checks.runtime.shell import Shell
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
@@ -41,16 +45,8 @@ EDITS: Final = (
 )
 
 type Statuses = dict[str, int]
-type Gate = Callable[[Path, str], str]
-type Launch = Callable[..., int]
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Launcher:
-    owner: object
-    name: str
-    launch: Launch
+type Watched = list[tuple[FrozenList[str], Finished]]
+type Gate = Callable[[Path, str, Tools], str]
 
 
 def unprepared(_: Path) -> None:
@@ -63,8 +59,8 @@ class Recorder:
     laid: Callable[[Case], Mapping[str, str]]
     folder: Path
     outputs: Mapping[str, Sequence[str]]
-    launchers: Sequence[Launcher]
     prepare: Callable[[Path], None] = unprepared
+    tools: Tools = SUBPROCESSES
 
 
 def decoded(text: str) -> Recording:
@@ -108,24 +104,43 @@ def stale(
     )
 
 
-def watching(launch: Launch, statuses: Statuses) -> Launch:
-    def launched(
-        argv: Sequence[str], *arguments: object, **options: object
-    ) -> int:
-        status = launch(argv, *arguments, **options)
-        statuses.update(dict.fromkeys(named((*argv, *arguments)), status))
-        return status
+def watching(tools: Tools, seen: Watched) -> Tools:
+    def run(invocation: Invocation) -> Finished:
+        done = tools.run(invocation)
+        seen.append((named(invocation.argv), done))
+        return done
 
-    return launched
+    return Tools(run, tools.locate)
+
+
+def statuses_of(seen: Watched, texts: Mapping[str, bytes]) -> Statuses:
+    printed = {
+        name: done.status
+        for name, text in texts.items()
+        for _, done in seen
+        if text and done.stdout == text
+    }
+    return {
+        **printed,
+        **{name: done.status for names, done in seen for name in names},
+    }
 
 
 def gated(language: str) -> Gate:
-    def gate(project: Path, unit: str) -> str:
+    def gate(project: Path, unit: str, tools: Tools) -> str:
         printed = StringIO()
         part = Part(language, str(project), FrozenList((unit,)))
-        pins = read_pins(STANDARDS)
-        with redirect_stdout(printed), chdir(Path.cwd()):
-            _ = cli.checked(part, Selection(), STANDARDS, pins)
+        shell = Shell(
+            folder=str(project),
+            environment=FrozenOrderedDict(os.environ),
+            tools=tools,
+            home=STANDARDS,
+            languages=cli.languages(),
+            clock=time.monotonic,
+            write=printed.write,
+            tell=sys.stderr.write,
+        )
+        _ = cli.checked(part, Selection(), shell, read_pins(STANDARDS))
         return run_logs(printed.getvalue())
 
     return gate
@@ -135,11 +150,18 @@ def unchanged(project: Path) -> None:
     untouched(edited(pygit2.Repository(str(project)).status(), EDITS))
 
 
-def logged(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, str]:
+def written(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, bytes]:
     return FrozenOrderedDict(
-        (name, (logs / name).read_bytes().decode(errors="replace"))
+        (name, (logs / name).read_bytes())
         for name in recorder.outputs
         if (logs / name).is_file()
+    )
+
+
+def logged(recorder: Recorder, logs: Path) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (name, text.decode(errors="replace"))
+        for name, text in written(recorder, logs).items()
     )
 
 
@@ -148,18 +170,8 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
     _ = pygit2.init_repository(str(project))
     tracked(project)
     recorder.prepare(project)
-    statuses: Statuses = {}
-    with ExitStack() as stack:
-        patches = FrozenList(
-            mock.patch.object(
-                launcher.owner,
-                launcher.name,
-                watching(launcher.launch, statuses),
-            )
-            for launcher in recorder.launchers
-        )
-        _ = FrozenList(stack.enter_context(patch) for patch in patches)
-        logs = Path(gate(project, case.unit))
+    seen: Watched = []
+    logs = Path(gate(project, case.unit, watching(recorder.tools, seen)))
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,
@@ -172,6 +184,7 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
         for name, text in logged(recorder, logs).items()
     )
     versions = read_pins(STANDARDS).versions
+    statuses = statuses_of(seen, written(recorder, logs))
     return encoded(recording_of(texts, statuses, recorder.outputs, versions))
 
 

@@ -122,7 +122,13 @@ def standards_of(run: Run, context: Context) -> Standards | None:
 
 def context_of(run: Run) -> Context:
     return Context(
-        run.project, run.home, run.pins, worktree(run.project), run.logs
+        run.project,
+        run.home,
+        run.pins,
+        worktree(run.project),
+        run.logs,
+        tools=run.tools,
+        environment=run.environment,
     )
 
 

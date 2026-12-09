@@ -1,10 +1,11 @@
+import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Final
 
 import pygit2
 import pytest
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository
@@ -24,6 +25,12 @@ MANY: Final = 300
 SPREAD: Final = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
 SPACE: Final = 2**160
 FAN: Final = 2
+ENVIRONMENT: Final = FrozenOrderedDict({
+    "PATH": os.defpath,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+})
+UNFOUND: Final = FrozenOrderedDict({"PATH": ""})
 
 
 def git(directory: str | Path, *arguments: str) -> str:
@@ -31,20 +38,15 @@ def git(directory: str | Path, *arguments: str) -> str:
 
 
 def fed(directory: str | Path, text: str | None, *arguments: str) -> str:
-    done = run("git", "-C", str(directory), *arguments, stdin=text)
+    done = run(
+        "git", "-C", str(directory), *arguments, stdin=text, env=ENVIRONMENT
+    )
     done.check_returncode()
     return done.stdout
 
 
 @pytest.fixture
-def origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    empty = tmp_path / "gitconfig"
-    _ = empty.write_text("")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for name in ("NAME", "EMAIL"):
-        for role in ("AUTHOR", "COMMITTER"):
-            monkeypatch.delenv(f"GIT_{role}_{name}", raising=False)
+def origin(tmp_path: Path) -> Path:
     _ = pygit2.init_repository(str(tmp_path / "origin.git"), bare=True)
     return tmp_path / "origin.git"
 
@@ -94,10 +96,6 @@ def tree(directory: str | Path) -> str:
     return git(directory, "rev-parse", f"{notes.REF}^{{tree}}")
 
 
-def no_git(*_: str) -> None:
-    pytest.fail("a git process was started")
-
-
 def test_a_recorded_pass_is_looked_up_by_its_key(origin: Path) -> None:
     project = clone(origin, "project")
     assert notes.lookup(project) == ()
@@ -140,15 +138,12 @@ def test_each_side_replaces_a_pass_the_other_recorded(origin: Path) -> None:
     assert notes.lookup(project) == (FIRST,)
 
 
-def test_recording_starts_no_git_process(
-    origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_recording_starts_no_git_process(origin: Path) -> None:
     project = local(origin, "project")
-    monkeypatch.setattr(notes, "git", no_git)
     assert notes.record(project, ((FIRST, "python lint ."),)) == (FIRST,)
     assert notes.lookup(project) == (FIRST,)
-    assert notes.fetch(project) is None
-    assert notes.push(project) is None
+    assert notes.fetch(project, UNFOUND) is None
+    assert notes.push(project, UNFOUND) is None
 
 
 @pytest.mark.parametrize("key", ["1" * 64, "1" * 39, "g" * 40, "HEAD", ""])
@@ -236,8 +231,8 @@ def test_a_project_without_origin_keeps_its_notes_local(origin: Path) -> None:
     project = local(origin, "local")
     _ = notes.record(project, ((FIRST, "python lint ."),))
     assert not notes.has_origin(project)
-    assert notes.fetch(project) is None
-    assert notes.push(project) is None
+    assert notes.fetch(project, ENVIRONMENT) is None
+    assert notes.push(project, ENVIRONMENT) is None
     assert notes.lookup(project) == (FIRST,)
 
 
@@ -251,7 +246,7 @@ def test_only_the_remote_named_origin_is_the_origin(origin: Path) -> None:
 
 def test_fetching_from_an_origin_without_notes_fails(origin: Path) -> None:
     project = clone(origin, "project")
-    failed = notes.fetch(project)
+    failed = notes.fetch(project, ENVIRONMENT)
     assert failed is not None
     assert failed.operation == "git fetch"
     assert "couldn't find remote ref refs/notes/checks" in failed.diagnostic
@@ -260,7 +255,7 @@ def test_fetching_from_an_origin_without_notes_fails(origin: Path) -> None:
 
 def test_an_origin_without_notes_is_accepted_when_asked(origin: Path) -> None:
     project = clone(origin, "project")
-    assert notes.fetch(project, absent_ok=True) is None
+    assert notes.fetch(project, ENVIRONMENT, absent_ok=True) is None
     assert notes.lookup(project) == ()
 
 
@@ -269,7 +264,7 @@ def test_a_failed_fetch_keeps_the_diagnostic_of_git(origin: Path) -> None:
     missing = origin.parent / "missing.git"
     _ = git(project.workdir, "remote", "add", "origin", str(missing))
     for absent_ok in (False, True):
-        failed = notes.fetch(project, absent_ok=absent_ok)
+        failed = notes.fetch(project, ENVIRONMENT, absent_ok=absent_ok)
         assert failed is not None
         assert failed.operation == "git fetch"
         assert "does not appear to be a git repository" in failed.diagnostic
@@ -279,11 +274,11 @@ def test_a_failed_fetch_keeps_the_diagnostic_of_git(origin: Path) -> None:
 def test_a_failed_merge_is_named_with_its_diagnostic(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
     _ = notes.record(first, ((FIRST, "python lint ."),))
-    assert notes.push(first) is None
+    assert notes.push(first, ENVIRONMENT) is None
     _ = (Path(second.workdir) / "file").write_text("x")
     blob = git(second.workdir, "hash-object", "-w", "file").strip()
     _ = git(second.workdir, "update-ref", notes.REF, blob)
-    failed = notes.fetch(second, absent_ok=True)
+    failed = notes.fetch(second, ENVIRONMENT, absent_ok=True)
     assert failed is not None
     assert failed.operation == "git notes merge"
     assert failed.diagnostic.startswith("fatal: ")
@@ -308,9 +303,9 @@ def test_a_diagnostic_never_shows_the_credential_of_a_url() -> None:
 def test_a_pushed_pass_is_fetched_by_another_clone(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
     _ = notes.record(first, ((FIRST, "python lint ."),))
-    assert notes.push(first) is None
+    assert notes.push(first, ENVIRONMENT) is None
     assert notes.lookup(second) == ()
-    assert notes.fetch(second) is None
+    assert notes.fetch(second, ENVIRONMENT) is None
     assert notes.lookup(second) == (FIRST,)
     assert listed(origin) == listed(first.workdir)
 
@@ -320,9 +315,9 @@ def test_a_pass_git_notes_pushed_is_fetched_here(origin: Path) -> None:
     git_record(cli.workdir, FIRST, "python lint .")
     _ = git(cli.workdir, "push", "-q", "origin", notes.REF)
     _ = notes.record(here, ((SECOND, "python format ."),))
-    assert notes.fetch(here) is None
+    assert notes.fetch(here, ENVIRONMENT) is None
     assert notes.lookup(here) == (FIRST, SECOND)
-    assert notes.push(here) is None
+    assert notes.push(here, ENVIRONMENT) is None
     assert listed(origin)[1::2] == (FIRST, SECOND)
 
 
@@ -338,18 +333,18 @@ def test_notes_are_kept_from_a_subfolder_and_a_linked_worktree(
     linked = origin.parent / "linked"
     _ = git(project.workdir, "worktree", "add", "-q", str(linked))
     assert notes.record(opened(folder), ((FIRST, "python lint ."),)) == (FIRST,)
-    assert notes.push(opened(linked)) is None
+    assert notes.push(opened(linked), ENVIRONMENT) is None
     assert notes.lookup(opened(linked)) == (FIRST,)
     assert listed(origin)[1::2] == (FIRST,)
-    assert notes.fetch(opened(folder)) is None
+    assert notes.fetch(opened(folder), ENVIRONMENT) is None
 
 
 def test_a_push_behind_origin_merges_and_retries(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
     _ = notes.record(first, ((FIRST, "python lint ."),))
     _ = notes.record(second, ((SECOND, "python format ."),))
-    assert notes.push(first) is None
-    assert notes.push(second) is None
+    assert notes.push(first, ENVIRONMENT) is None
+    assert notes.push(second, ENVIRONMENT) is None
     assert notes.lookup(opened(origin)) == (FIRST, SECOND)
     assert notes.lookup(second) == (FIRST, SECOND)
 
@@ -361,11 +356,11 @@ def test_notes_recorded_at_once_under_one_key_merge_by_union(
     _ = notes.record(first, ((FIRST, "rust lint b"), (SECOND, "same")))
     _ = notes.record(second, ((FIRST, "rust lint a"), (SECOND, "same")))
     _ = notes.record(second, ((THIRD, "only here"),))
-    assert notes.push(first) is None
-    assert notes.push(second) is None
+    assert notes.push(first, ENVIRONMENT) is None
+    assert notes.push(second, ENVIRONMENT) is None
     assert message(origin, FIRST) == ("rust lint a", "rust lint b")
     assert message(origin, SECOND) == ("same",)
-    assert notes.fetch(first) is None
+    assert notes.fetch(first, ENVIRONMENT) is None
     assert message(first.workdir, FIRST) == ("rust lint a", "rust lint b")
     assert notes.lookup(first) == (FIRST, SECOND, THIRD)
     assert tree(first.workdir) == tree(origin)
@@ -375,7 +370,7 @@ def test_a_rejected_push_is_retried_twice(origin: Path) -> None:
     hook(origin, notes.PUSH_ATTEMPTS - 1)
     project = clone(origin, "project")
     _ = notes.record(project, ((FIRST, "python lint ."),))
-    assert notes.push(project) is None
+    assert notes.push(project, ENVIRONMENT) is None
     assert attempts(origin) == notes.PUSH_ATTEMPTS
     assert notes.lookup(opened(origin)) == (FIRST,)
 
@@ -386,7 +381,7 @@ def test_a_push_origin_keeps_rejecting_fails_after_three_attempts(
     hook(origin, ALWAYS)
     project = clone(origin, "project")
     _ = notes.record(project, ((FIRST, "python lint ."),))
-    failed = notes.push(project)
+    failed = notes.push(project, ENVIRONMENT)
     assert failed is not None
     assert failed.operation == "git push"
     assert "pre-receive hook declined" in failed.diagnostic
@@ -399,10 +394,10 @@ def test_a_last_failed_push_still_merges_what_origin_holds(
 ) -> None:
     first = clone(origin, "first")
     _ = notes.record(first, ((FIRST, "python lint ."),))
-    assert notes.push(first) is None
+    assert notes.push(first, ENVIRONMENT) is None
     second = clone(origin, "second")
     _ = notes.record(second, ((SECOND, "python lint ."),))
-    assert notes.push(second, 1) is not None
+    assert notes.push(second, ENVIRONMENT, 1) is not None
     assert notes.lookup(second) == (FIRST, SECOND)
 
 
@@ -410,24 +405,21 @@ def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
     hook(origin, 0)
     project = clone(origin, "project")
     _ = notes.record(project, ((FIRST, "python lint ."),))
-    assert notes.push(project) is None
+    assert notes.push(project, ENVIRONMENT) is None
     assert attempts(origin) == 1
 
 
-def test_a_folder_outside_git_is_no_repository(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+def test_a_folder_outside_git_is_no_repository(tmp_path: Path) -> None:
     assert repository(str(tmp_path)) is None
 
 
 def test_a_failed_fetch_and_push_are_failures(origin: Path) -> None:
     project = clone(origin, "project")
-    assert notes.fetch(project) is not None
-    assert notes.fetch(project, absent_ok=True) is None
+    assert notes.fetch(project, ENVIRONMENT) is not None
+    assert notes.fetch(project, ENVIRONMENT, absent_ok=True) is None
     hook(origin, ALWAYS)
     _ = notes.record(project, ((FIRST, "python lint ."),))
-    assert notes.push(project) is not None
+    assert notes.push(project, ENVIRONMENT) is not None
 
 
 def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
@@ -436,7 +428,7 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     project = local(origin, "project")
     missing = origin.parent / "missing.git"
     _ = git(project.workdir, "remote", "add", "origin", str(missing))
-    failed = notes.fetch(project, absent_ok=True)
+    failed = notes.fetch(project, ENVIRONMENT, absent_ok=True)
     assert failed is not None
     assert failed.operation == "git fetch"
     told = f"fatal: '{missing}' does not appear to be"

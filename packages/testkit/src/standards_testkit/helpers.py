@@ -1,3 +1,4 @@
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
-from checks.runtime.process import inherited, logged
+from checks.runtime.process import SUBPROCESSES, logged
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
@@ -57,9 +58,10 @@ def gated(
     )
     output = project.parent / f"{project.name}.gate"
     status = logged(
+        SUBPROCESSES,
         Command(
             FrozenList((sys.executable, "-m", "checks", mode)),
-            FrozenOrderedDict({**inherited(), **(environment or {})}),
+            FrozenOrderedDict({**os.environ, **(environment or {})}),
             str(project.parent),
         ),
         str(output),
