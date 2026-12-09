@@ -1,0 +1,53 @@
+id: ord-host
+language: rust
+severity: error
+message: "`PartialOrd` or `Ord` is derived here on a type that is neither a newtype nor a `BTreeMap` or `BTreeSet` key"
+note: "derive the order only on a newtype, `struct Seq(u64)`, or on a struct with named fields in priority order that this file uses as a `BTreeMap` or `BTreeSet` key; compare anything else with a fn that matches its cases"
+utils:
+  newtype:
+    kind: struct_item
+    has:
+      kind: ordered_field_declaration_list
+      all:
+        - has:
+            nthChild:
+              position: 1
+              ofRule: { not: { any: [{ kind: visibility_modifier }, { kind: attribute_item }] } }
+        - not:
+            has:
+              nthChild:
+                position: 2
+                ofRule: { not: { any: [{ kind: visibility_modifier }, { kind: attribute_item }] } }
+  ordered-collection:
+    any:
+      - kind: type_identifier
+        regex: ^(BTreeMap|BTreeSet)$
+      - kind: scoped_type_identifier
+        has: { field: name, regex: ^(BTreeMap|BTreeSet)$ }
+  ordering-key:
+    all:
+      - kind: struct_item
+      - has: { field: name, pattern: $KEY }
+      - inside:
+          kind: source_file
+          stopBy: end
+          has:
+            stopBy: end
+            kind: generic_type
+            all:
+              - has: { field: type, matches: ordered-collection }
+              - has:
+                  field: type_arguments
+                  has:
+                    nthChild: 1
+                    kind: type_identifier
+                    pattern: $KEY
+rule:
+  kind: attribute_item
+  regex: ^#\[derive\(.*\b(PartialOrd|Ord)\b
+  not:
+    precedes:
+      stopBy: { not: { kind: attribute_item } }
+      any:
+        - matches: newtype
+        - matches: ordering-key
