@@ -34,10 +34,7 @@ pub(crate) fn measure(root: &Path) -> Vec<Measurement> {
 }
 
 fn parent(path: &Path) -> PathBuf {
-    match path.parent() {
-        Some(dir) => dir.to_path_buf(),
-        None => PathBuf::new(),
-    }
+    path.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
 fn shown(path: &Path) -> String {
@@ -83,14 +80,13 @@ fn modules(items: &[Item], dir: &Path, base: &Path) -> Vec<Module> {
     items
         .iter()
         .filter_map(|item| {
-            if let Item::Mod(module) = item
-                && !decisions::is_test(&module.attrs)
-            {
+            if let Item::Mod(module) = item {
                 Some(module)
             } else {
                 None
             }
         })
+        .filter(|module| !decisions::is_test(&module.attrs))
         .flat_map(|module| declared(module, dir, base))
         .collect()
 }

@@ -7,7 +7,7 @@ use syn::visit::{self, Visit};
 use syn::{
     Attribute, BinOp, Block, Expr, ExprBinary, ExprForLoop, ExprIf, ExprMatch,
     ExprWhile, File, Ident, ImplItemFn, Item, ItemFn, ItemImpl, ItemMod, Local,
-    Macro, PatGuard, Stmt, Token, TraitItemFn,
+    Macro, PatGuard, Token, TraitItemFn,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -177,20 +177,15 @@ fn in_groups(tokens: TokenStream) -> usize {
 }
 
 fn in_group(group: &Group) -> usize {
-    match statements(group) {
-        Some(stmts) => stmts
+    match (
+        group.delimiter(),
+        Block::parse_within.parse2(group.stream()),
+    ) {
+        (Delimiter::Brace, Ok(stmts)) => stmts
             .iter()
             .map(|stmt| counted(|counter| counter.visit_stmt(stmt)))
             .sum(),
-        None => in_groups(group.stream()),
-    }
-}
-
-fn statements(group: &Group) -> Option<Vec<Stmt>> {
-    if group.delimiter() == Delimiter::Brace {
-        Block::parse_within.parse2(group.stream()).ok()
-    } else {
-        None
+        _ => in_groups(group.stream()),
     }
 }
 
