@@ -21,6 +21,7 @@ from checks.plan.selection import (
     Passes,
     Plan,
     Scoped,
+    chosen_suites,
     chosen_units,
     credited,
     declared_status,
@@ -347,7 +348,8 @@ def through(session: Session, state: State) -> State:
     after = state
     for unit in chosen_units(session.run.selection, session.declared.units):
         after = checked(session, after, unit)
-    for suite in after.keyed.project.suites.entries:
+    suites = after.keyed.project.suites.entries
+    for suite in chosen_suites(session.run.selection, suites):
         after = suited(session, after, suite)
     return after
 

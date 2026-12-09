@@ -119,16 +119,14 @@ def callables(unit: Unit) -> Iterator[object]:
     yield unit.sources.inputs
 
 
-def keying(
-    facts: Facts, tools: Mapping[str, str], names: Sequence[str] = ()
-) -> units.Context:
+def keying(facts: Facts, tools: Mapping[str, str], code: str) -> units.Context:
     return units.Context(
         facts.language,
         facts.standards,
         facts.toolchain,
         tools,
         facts.generated,
-        units.code_inputs(facts.code, names),
+        code,
     )
 
 
@@ -136,7 +134,11 @@ def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
         FrozenOrderedDict({unit.check: tool} if tool else {}),
-        FrozenList(code_modules(facts, unit)),
+        units.code_inputs(
+            facts.code,
+            FrozenList(code_modules(facts, unit)),
+            facts.code.runner if unit.scope == "modules" else facts.code.always,
+        ),
     )
 
 
@@ -235,7 +237,11 @@ def suite_keys(
         (
             (SUITE, suite.name),
             units.key(
-                keying(facts, FrozenOrderedDict()),
+                keying(
+                    facts,
+                    FrozenOrderedDict(),
+                    units.code_inputs(facts.code, (), facts.code.always),
+                ),
                 f"{SUITE} {line(suite)}",
                 suite.name,
                 units.digest((

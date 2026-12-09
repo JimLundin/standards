@@ -18,7 +18,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.schema import InvalidInputError, Malformed, Records, valid
-from checks.base.sides import side_of
+from checks.base.sides import LANGUAGES, side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import (
     applied,
@@ -1582,7 +1582,12 @@ def generated_inputs(context: Context) -> str | None:
 
 def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
-        *repository_units(context, excepted, partial(scanned, rule_scans)),
+        *repository_units(
+            context,
+            excepted,
+            partial(scanned, rule_scans),
+            required(LANGUAGES, "typescript").files,
+        ),
         format_unit(context),
         Unit("lint", "project", linted, tools=LINT_TOOLS),
         *types(context),
