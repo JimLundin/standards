@@ -197,17 +197,20 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
 
 
 def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
-    names = ("missed", "a", "b", "c", "d", "unviable")
-    summaries = ("MissedMutant", *("CaughtMutant",) * 4, "Unviable")
+    summaries = {
+        "missed": "MissedMutant",
+        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+        "unviable": "Unviable",
+    }
     texts = {
         "mutants.json": json.dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
-            for name in names
+            for name in summaries
         ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
-                for name, summary in zip(names, summaries, strict=True)
+                for name, summary in summaries.items()
             ]
         }),
     }
@@ -222,19 +225,20 @@ def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
 
 
 def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
-    names = ("missed", "a", "b", "c", "d")
+    summaries = {
+        "missed": "MissedMutant",
+        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+    }
     texts = {
         "exceptions.toml": entry("src/core.rs", "mutation"),
         "mutants.json": json.dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
-            for name in names
+            for name in summaries
         ]),
         "outcomes.json": json.dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
-                for name, summary in zip(
-                    names, ("MissedMutant", *("CaughtMutant",) * 4), strict=True
-                )
+                for name, summary in summaries.items()
             ]
         }),
     }
