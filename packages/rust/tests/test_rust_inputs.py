@@ -49,7 +49,7 @@ METADATA: Final = CargoMetadata(
 
 @pytest.mark.parametrize(
     ("path", "mode", "expected"),
-    [
+    FrozenList((
         ("links/plain", "100644", False),
         ("links/script", "100755", False),
         ("links/module", "160000", True),
@@ -59,7 +59,7 @@ METADATA: Final = CargoMetadata(
         ("crates/core/links/alias", "120000", True),
         ("inputs/links/alias", "120000", True),
         ("shared/links/alias", "120000", True),
-    ],
+    )),
 )
 def test_only_regular_files_and_unread_links_resolve(
     path: str, mode: str, *, expected: bool
@@ -126,7 +126,7 @@ def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
 
 @pytest.mark.parametrize(
     ("metadata", "globs"),
-    [
+    FrozenList((
         (METADATA, ()),
         (
             CargoMetadata(
@@ -140,7 +140,7 @@ def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
             ),
             ("**/*.rs",),
         ),
-    ],
+    )),
 )
 def test_suite_files_need_globs_packages_and_a_root(
     metadata: CargoMetadata, globs: Sequence[str]

@@ -76,7 +76,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
 
 @pytest.mark.parametrize(
     ("data", "expected"),
-    [
+    FrozenList((
         (
             sized(
                 2,
@@ -102,7 +102,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
                 )),
             ),
         ),
-    ],
+    )),
 )
 def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     data: bytes, expected: Document
@@ -112,11 +112,11 @@ def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
 
 @pytest.mark.parametrize(
     ("data", "problem"),
-    [
+    FrozenList((
         (b"\x80", "ends inside a varint"),
         (sized(2, b"abc")[:-1], "ends inside a field"),
         (tagged(2, 3), "has an unknown wire type 3"),
-    ],
+    )),
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
     with pytest.raises(InvalidInputError, match=problem):
@@ -142,7 +142,7 @@ def test_symbol_reads_the_package_and_descriptors() -> None:
 
 @pytest.mark.parametrize(
     ("text", "name", "implementation"),
-    [
+    FrozenList((
         (
             "lib/impl#[XmlNode][Speak]speak().",
             "speak",
@@ -160,7 +160,7 @@ def test_symbol_reads_the_package_and_descriptors() -> None:
             Implementation(target="u8", trait="Add<Self>"),
         ),
         ("lib/impl#", "impl", Implementation(target="", trait="")),
-    ],
+    )),
 )
 def test_symbol_reads_an_implementation(
     text: str, name: str, implementation: Implementation
@@ -170,7 +170,9 @@ def test_symbol_reads_an_implementation(
     assert (found.name, found.implementation) == (name, implementation)
 
 
-@pytest.mark.parametrize("text", ["local 4", "rust-analyzer cargo a"])
+@pytest.mark.parametrize(
+    "text", FrozenList(("local 4", "rust-analyzer cargo a"))
+)
 def test_symbol_skips_local_and_short_symbols(text: str) -> None:
     assert symbol(text) is None
 
@@ -189,7 +191,11 @@ def test_symbol_reads_variants_macros_and_top_level_names() -> None:
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("crate::Bounded<u8>", "Bounded"), ("Speak", "Speak"), ("", "")],
+    FrozenList((
+        ("crate::Bounded<u8>", "Bounded"),
+        ("Speak", "Speak"),
+        ("", ""),
+    )),
 )
 def test_base_drops_the_path_and_arguments(name: str, expected: str) -> None:
     assert base(name) == expected

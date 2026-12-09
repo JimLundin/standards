@@ -6,7 +6,7 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
@@ -75,10 +75,10 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     assert FrozenList(client.findings) == (
         Finding(rule="test", message="client::wire tests::encodes failed"),
     )
-    assert recorded(work) == {
+    assert recorded(work) == FrozenOrderedDict({
         proto.key: "rust test proto",
         app.key: "rust test app",
-    }
+    })
     assert (found.status, found.run.status) == (1, "failed")
     again = gated(work, gate=gate, selection=Selection(mode="verify"))
     assert again.missing() == ("test in client", "test in home")

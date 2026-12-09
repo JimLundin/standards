@@ -95,7 +95,7 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
 def test_a_project_with_its_own_toolchain_needs_no_rust_pin(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path, files={"rust-toolchain.toml": ""})
+    write(tmp_path, files=FrozenOrderedDict({"rust-toolchain.toml": ""}))
     assert "RUST" not in pins_checked("rust", tmp_path.as_posix())
 
 
