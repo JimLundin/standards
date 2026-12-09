@@ -1,0 +1,11 @@
+id: drop-fn
+language: rust
+severity: error
+message: "`drop` passed as a function, as in `.map(drop)`, discards a value"
+note: "discard a value with `let _ = value;`"
+rule:
+  any:
+    - kind: identifier
+    - kind: scoped_identifier
+  regex: ^(drop|(\w+::)*mem::drop)$
+  inside: { kind: arguments }
