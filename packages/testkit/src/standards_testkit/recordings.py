@@ -7,7 +7,6 @@ from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
-from checks import cli
 from checks.base.schema import valid
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
@@ -20,6 +19,7 @@ from checks.runtime.shell import Shell
 from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
+from checks import cli
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recorded import (
@@ -198,7 +198,7 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
         (name, portable(text, places=places))
         for name, text in logged(recorder, logs=logs).items()
     )
-    versions = read_pins(STANDARDS).versions
+    versions = read_pins(STANDARDS)
     statuses = statuses_of(seen, texts=written(recorder, logs=logs))
     return encoded(
         recording_of(

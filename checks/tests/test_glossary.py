@@ -2,13 +2,11 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from markdown_it.token import Token
-lazy from standards_runtime.collections import FrozenList
-
-from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
+from markdown_it.token import Token
 lazy from checks.base.values import Outcome
+lazy from standards_runtime.collections import FrozenList
 
 GLOSSARY: Final = (
     "# Terms\n\n"
@@ -32,9 +30,7 @@ COMMAND: Final = "docs/"
 
 
 def checked(prefix: str, texts: Mapping[str, str]) -> Outcome:
-    return run(
-        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
-    )
+    return run(scope_of(texts["index"], prefix=prefix), texts=texts)
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
@@ -131,7 +127,7 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
         "other/README.md": "# Factory",
         "other/GLOSSARY.md": "# Other",
     }
-    index = required(repository, key="index")
+    index = repository["index"]
     part = scope_of(index, prefix=COMMAND, parts=("", COMMAND))
     assert run(part, texts=repository).lines == (
         'guide.md:1: "Factory"; fix: use "Core"',

@@ -6,17 +6,22 @@ from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
 from checks.plan.suites import Suites
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
-TRUE: Final = Command(argv=FrozenList(("true",)))
-VERSIONS: Final = FrozenOrderedDict({
+from standards_testkit.helpers import PINS
+
+VERSIONS: Final[Pins] = {
+    **PINS,
     "NODE": "26.13.1",
     "DX": "0.7.10",
     "RUFF": "0.17.6",
     "ACTIONLINT": "1.7.12",
     "SHELLCHECK": "0.11.0",
-})
+}
+
+TRUE: Final = Command(argv=FrozenList(("true",)))
 NO_SUITES: Final = Suites(entries=FrozenList(), problems=FrozenList())
 
 
@@ -51,7 +56,7 @@ def context(
     )
 
 
-def unit(check: str, *tools: str) -> Unit:
+def unit(check: str, *tools: PinName) -> Unit:
     return Unit(check=check, scope="project", run=TRUE, tools=FrozenList(tools))
 
 

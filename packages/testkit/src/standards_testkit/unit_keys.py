@@ -1,10 +1,14 @@
+from dataclasses import field
 from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
+
+from standards_testkit.helpers import PINS
 
 ROOT: Final = "/work"
 FILES: Final = FrozenOrderedDict({
@@ -35,7 +39,6 @@ FILES: Final = FrozenOrderedDict({
     "crates/app/web/data.json": "f6",
     "web/rust-target.inc": "f7",
 })
-PINS: Final = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES: Final = """
 [[check]]
 name = "scrub"
@@ -92,7 +95,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: str = PINS
+    pins: Pins = field(default_factory=PINS.copy)
     suites: str = SUITES
 
 

@@ -3,12 +3,10 @@ from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
+from checks.runtime.git import git
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry, gated
 from standards_testkit.worktrees import write
-
-from checks.base.values import required
-from checks.runtime.git import git
 
 RUNNER_IN_JOB_ENV: Final = """\
 on: push
@@ -67,7 +65,7 @@ def verdicts(
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
-    path = f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), key='PATH')}"
+    path = f"{tmp_path / 'bin'}:{FrozenOrderedDict(os.environ)['PATH']}"
     found: list[tuple[str, tuple[str, int]]] = []
     for checkout, files in projects.items():
         project = tmp_path / checkout

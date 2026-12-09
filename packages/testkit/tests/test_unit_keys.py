@@ -4,7 +4,7 @@ import pytest
 from checks.base.git_index import Entry, File, Snapshot
 from checks.plan.declaration import Command, Context, Unit
 from standards_runtime.collections import FrozenList
-
+from standards_testkit.helpers import PINS
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import (
     ROOT,
@@ -50,7 +50,7 @@ def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
         Given(standards="other", suites=""),
         Given(toolchain="other", suites=""),
         Given(generated="g", suites=""),
-        Given(pins="NODE=1\n", suites=""),
+        Given(pins={**PINS, "NODE": "1"}, suites=""),
     )
     for given in differing:
         assert (
@@ -77,7 +77,9 @@ def test_exceptions_reach_the_keys_of_the_units_they_cover() -> None:
 
 def test_labelled_suites_join_the_units() -> None:
     found = labelled(
-        {"tools/scrub.py": "a1"}, declared=(LINT,), given=Given(pins="NODE=1\n")
+        {"tools/scrub.py": "a1"},
+        declared=(LINT,),
+        given=Given(pins={**PINS, "NODE": "1"}),
     )
     assert "lint ." in found
     assert "suite scrub" in found

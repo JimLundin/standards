@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 
-from checks.base.values import required
+from checks.base.pins import PinName, Pins
 lazy from checks.plan.selection import Mode
 
 PLACEHOLDER: Final = "{}"
@@ -14,7 +14,7 @@ PLACEHOLDER: Final = "{}"
 @final
 @record
 class Tool:
-    pin: str
+    pin: PinName
     version: FrozenList[str]
     install: str
 
@@ -28,15 +28,15 @@ def at_pin(found: str, *, pin: str) -> bool:
     return search(pattern, f" {found} ") is not None
 
 
-def probe(tool: Tool, *, pins: Mapping[str, str]) -> FrozenList[str]:
-    pin = required(pins, key=tool.pin)
+def probe(tool: Tool, *, pins: Pins) -> FrozenList[str]:
+    pin = pins[tool.pin]
     return FrozenList(word.replace(PLACEHOLDER, pin) for word in tool.version)
 
 
 def mismatch(
-    tool: Tool, *, pins: Mapping[str, str], found: str | None, source: str
+    tool: Tool, *, pins: Pins, found: str | None, source: str
 ) -> str | None:
-    pin = required(pins, key=tool.pin)
+    pin = pins[tool.pin]
     if found is not None and at_pin(found, pin=pin):
         return None
     install = tool.install.replace(PLACEHOLDER, pin)

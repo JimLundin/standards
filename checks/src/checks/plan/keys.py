@@ -13,7 +13,7 @@ from standards_runtime.records import record
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project, project_entries
-from checks.base.values import Verdict, required
+from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Command
 from checks.plan.selection import SUITE
@@ -101,7 +101,7 @@ def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
 def tool_of(context: Context, *, unit: Unit) -> str | None:
     if unit.version is not None:
         return unit.version(context)
-    return ",".join(required(context.pins, key=pin) for pin in unit.tools)
+    return ",".join(context.pins[pin] for pin in unit.tools)
 
 
 def side_of(unit: Unit, *, found: Listed) -> Side | None:
@@ -246,10 +246,10 @@ def module_keys(
                 tool_keying(facts, unit=unit, tool=tool),
                 check=unit.check,
                 scope=name,
-                inputs=required(inputs, key=name),
+                inputs=module,
             ),
         )
-        for name in unit.packages
+        for name, module in inputs.items()
     )
 
 
@@ -341,7 +341,7 @@ def suite_keys(
                         files=found.files,
                         packages=facts.packages,
                         tools=FrozenList(
-                            f"{tool}={required(context.pins, key=tool)}"
+                            f"{tool}={context.pins[tool]}"
                             for tool in suite.tools
                         ),
                     ),

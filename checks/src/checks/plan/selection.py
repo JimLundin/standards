@@ -1,5 +1,5 @@
 from dataclasses import field, replace
-from typing import Final, Literal, final
+from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -9,7 +9,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.values import Verdict, required
+from checks.base.values import Verdict
 from checks.plan.declaration import Context, Unit
 from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.suites import Suite, Suites
@@ -21,10 +21,6 @@ type Stage = Literal["fast", "slow", "all"]
 
 SUITE: Final = "suite"
 TESTING: Final = FrozenOrderedSet(("test", "doctest", "mutation"))
-STAGES: Final[FrozenOrderedDict[Mode, FrozenList[Stage]]] = FrozenOrderedDict({
-    "run": FrozenList(("fast", "slow")),
-    "verify": FrozenList(("all",)),
-})
 SETTLED: Final[FrozenList[Status]] = FrozenList(("recorded", "unproven"))
 FOLLOWING: Final[FrozenOrderedDict[str, FrozenList[str]]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
@@ -84,6 +80,16 @@ class Plan:
     checks: FrozenList[Planned[Unit]] = field(default_factory=FrozenList)
     suites: FrozenList[Planned[Suite]] = field(default_factory=FrozenList)
     errors: FrozenList[str] = field(default_factory=FrozenList)
+
+
+def stages_of(mode: Mode) -> FrozenList[Stage]:
+    match mode:
+        case "run":
+            return FrozenList(("fast", "slow"))
+        case "verify":
+            return FrozenList(("all",))
+        case _:
+            assert_never(mode)
 
 
 def chosen(selection: Selection, *, unit: Unit) -> bool:
@@ -185,11 +191,11 @@ def recordable(
         check, scopes=(*scopes, SOURCE_CANDIDATE), before=before, after=after
     )
     return FrozenList(
-        (place, required(kept, key=place))
+        (place, key)
         for scope in scopes
         if scope in kept
         for place in (scope, *FOLLOWING.get(scope, FrozenList()))
-        if place in kept
+        if (key := kept.get(place)) is not None
     )
 
 

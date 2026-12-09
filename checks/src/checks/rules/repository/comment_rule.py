@@ -1,7 +1,7 @@
 from itertools import groupby, takewhile
 from re import compile as regex
 from typing import Final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Callable, Iterator, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -10,7 +10,6 @@ from standards_runtime.collections import (
 )
 
 from checks.base.exceptions import COMMENT, Issue
-from checks.base.values import required
 lazy from checks.base.comments import Comment, Source
 
 RESHAPE: Final = (
@@ -57,7 +56,7 @@ def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     header = FrozenList(
         takewhile(
             lambda comment: is_whole_line(
-                comment, line=required(numbered, key=comment.line)
+                comment, line=numbered.get(comment.line, "")
             ),
             first,
         )
@@ -77,7 +76,7 @@ def file_issues(
     *,
     source: Source,
     kept: Sequence[Comment],
-    failures: Mapping[Comment, str],
+    failure: Callable[[Comment], str],
 ) -> Iterator[Issue]:
     allowed = FrozenOrderedSet((
         *licence(source.text, found=source.comments),
@@ -86,7 +85,7 @@ def file_issues(
     yield from (
         Issue(
             path=f"{file}:{comment.line}",
-            message=required(failures, key=comment),
+            message=failure(comment),
             rule=COMMENT,
         )
         for comment in source.comments

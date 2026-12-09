@@ -14,6 +14,7 @@ from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
+from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -26,6 +27,7 @@ STANDARDS: Final = next(
     for folder in Path(__file__).resolve().parents
     if (folder / "tools.env").is_file()
 )
+PINS: Final = read_pins(STANDARDS)
 
 
 @final
@@ -90,17 +92,12 @@ def load(text: str | None) -> Exceptions:
 
 
 def load_suites(
-    text: str | None,
-    *,
-    language: str,
-    packages: Sequence[str] | None,
-    pinned: Sequence[str] = (),
+    text: str | None, *, language: str, packages: Sequence[str] | None
 ) -> Suites:
     return suites.load(
         optional(decoder.decode_toml, text=text, schema=SuiteDocument),
         language=language,
         packages=packages,
-        pinned=pinned,
     )
 
 

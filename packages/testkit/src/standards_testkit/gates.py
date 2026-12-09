@@ -6,17 +6,15 @@ lazy from collections.abc import Callable, Mapping
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
-from checks.runtime.pins import read_pins
 from checks.runtime.shell import Shell
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Package
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import NO_ENVIRONMENT, STANDARDS
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS
 from standards_testkit.worktrees import held
 
-PINS: Final = read_pins(STANDARDS).versions
 CALLS: Final = "calls"
 
 type Faked = Callable[[Invocation], Finished]
@@ -37,9 +35,7 @@ def printed(text: str = "", *, status: int = 0) -> Faked:
     return lambda _: Finished(status=status, stderr=text.encode())
 
 
-AT_PINS: Final = faked(
-    printed(" ".join(read_pins(STANDARDS).versions.values()))
-)
+AT_PINS: Final = faked(printed(" ".join(PINS.values())))
 
 
 def context(

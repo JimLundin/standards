@@ -1,9 +1,8 @@
+from functools import partial
 from re import compile as regex
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import Issue
 from checks.rules.repository.comment_rule import RESHAPE, file_issues, reshaped
@@ -13,6 +12,7 @@ from checks.rules.repository.suppressions import (
     marker_issues,
     used_attributes,
 )
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 def source(text: str, docstring: int = 0) -> Source:
@@ -28,12 +28,13 @@ def source(text: str, docstring: int = 0) -> Source:
 
 def failed(found: Source) -> FrozenList[Issue]:
     kept = FrozenList(c for c in found.comments if "keep" in c.text)
-    failures = FrozenOrderedDict(
-        (comment, reshaped(comment, documentation="doc"))
-        for comment in found.comments
-    )
     return FrozenList(
-        file_issues("a", source=found, kept=kept, failures=failures)
+        file_issues(
+            "a",
+            source=found,
+            kept=kept,
+            failure=partial(reshaped, documentation="doc"),
+        )
     )
 
 

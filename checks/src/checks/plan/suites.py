@@ -7,11 +7,16 @@ from shlex import join
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from standards_runtime.records import record
 
+from checks.base.pins import PinName, is_pin
 from checks.base.schema import Malformed, Recoverable, TomlValue
-from checks.base.values import required
+lazy from checks.base.pins import Pins
 
 SUITES: Final = "checks.toml"
 SUITE_KEYS: Final = FrozenOrderedSet((
@@ -38,7 +43,7 @@ STRINGS: Final = (
 class Suite:
     name: str
     command: FrozenList[str]
-    tools: FrozenList[str] = field(default_factory=FrozenList)
+    tools: FrozenList[PinName] = field(default_factory=FrozenList)
     owns: FrozenList[str] = field(default_factory=FrozenList)
     reads: FrozenList[str] = field(default_factory=FrozenList)
     paths: FrozenList[str] = field(default_factory=FrozenList)
@@ -92,9 +97,7 @@ def package_problems(
     )
 
 
-def tool_problems(
-    where: str, *, value: Sequence[str] | None, pinned: Sequence[str]
-) -> Iterator[str]:
+def tool_problems(where: str, *, value: Sequence[str] | None) -> Iterator[str]:
     tools = texts(value)
     if tools is None:
         yield f'{where} tools {STRINGS}, such as `tools = ["NODE"]`'
@@ -105,7 +108,7 @@ def tool_problems(
             f" tools.env, or remove it from `tools`"
         )
         for tool in tools
-        if tool not in pinned
+        if not is_pin(tool)
     )
 
 
@@ -133,7 +136,6 @@ def suite_problems(
     fields: SuiteFields,
     language: str,
     packages: Sequence[str] | None,
-    pinned: Sequence[str],
 ) -> Iterator[str]:
     if unknown := unknown_keys(fields, known=SUITE_KEYS):
         yield unknown_problem(where, unknown=unknown, known=SUITE_KEY_NAMES)
@@ -145,9 +147,7 @@ def suite_problems(
             ' `name`, such as `name = "ip-scrub"`'
         )
     yield from command_problems(where, command=command)
-    yield from tool_problems(
-        where, value=fields.get("tools", ()), pinned=pinned
-    )
+    yield from tool_problems(where, value=fields.get("tools", ()))
     for key, value, example in (
         ("owns", fields.get("owns", ()), "web/**"),
         ("reads", fields.get("reads", ()), "shared/**"),
@@ -165,7 +165,9 @@ def parse_suite(fields: SuiteFields) -> Suite:
     return Suite(
         name=str(fields.get("name")),
         command=texts(fields.get("command")) or FrozenList(),
-        tools=texts(fields.get("tools")) or FrozenList(),
+        tools=FrozenList(
+            tool for tool in texts(fields.get("tools")) or () if is_pin(tool)
+        ),
         owns=texts(fields.get("owns")) or FrozenList(),
         reads=texts(fields.get("reads")) or FrozenList(),
         paths=texts(fields.get("paths")) or FrozenList(),
@@ -203,7 +205,6 @@ def load(
     *,
     language: str,
     packages: Sequence[str] | None,
-    pinned: Sequence[str] = (),
 ) -> Suites:
     if isinstance(document, Malformed):
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
@@ -227,7 +228,6 @@ def load(
                     fields=fields,
                     language=language,
                     packages=packages,
-                    pinned=pinned,
                 ),
                 *repeats(where, fields=fields, earlier=names[:index]),
             )),
@@ -249,12 +249,14 @@ def line(suite: Suite) -> str:
     return join(suite.command)
 
 
-def pin(suite: Suite, pins: Mapping[str, str], found: Match[str]) -> str:
+def pin(suite: Suite, pins: Pins, found: Match[str]) -> str:
     name = found.group(1)
-    return required(pins, key=name) if name in suite.tools else found.group()
+    if is_pin(name) and name in suite.tools:
+        return pins[name]
+    return found.group()
 
 
-def argv(suite: Suite, *, pins: Mapping[str, str]) -> FrozenList[str]:
+def argv(suite: Suite, *, pins: Pins) -> FrozenList[str]:
     return FrozenList(
         PIN.sub(partial(pin, suite, pins), word) for word in suite.command
     )

@@ -5,7 +5,6 @@ import pytest
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.runtime.pins import read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
 from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.gates import AT_PINS, faked
 from standards_testkit.helpers import STANDARDS
@@ -24,7 +23,7 @@ from standards_testkit.recordings import (
 )
 from standards_testkit.worktrees import repository, write
 
-VERSIONS: Final = read_pins(STANDARDS).versions
+VERSIONS: Final = read_pins(STANDARDS)
 CASE: Final = Case(
     rule="F401",
     unit="lint",

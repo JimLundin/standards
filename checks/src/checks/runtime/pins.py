@@ -1,19 +1,18 @@
 from pathlib import Path
-from typing import Final, final
+from typing import Final
 lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 
-from checks.base.schema import InvalidInputError
-from checks.base.values import required
+from checks.base.pins import Pins
+from checks.base.schema import InvalidInputError, Malformed
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
 from checks.plan.units import pins_of
+from checks.runtime.decoder import validate
 lazy from checks.runtime.shell import Shell
 
 PINS: Final = "tools.env"
-PYTHON: Final = "PYTHON"
 RUNTIME: Final = FrozenList((
     Tool(
         pin="UV",
@@ -28,19 +27,14 @@ RUNTIME: Final = FrozenList((
 ))
 
 
-@final
-@record
-class Pins:
-    python: str
-    versions: FrozenOrderedDict[str, str]
-
-
 def decode_pins(text: str) -> Pins:
-    versions = pins_of(text)
-    if PYTHON not in versions:
-        message = "tools.env pins no PYTHON; fix: add a PYTHON=version line"
-        raise InvalidInputError(message)
-    return Pins(python=required(versions, key=PYTHON), versions=versions)
+    match validate({**pins_of(text)}, schema=Pins):
+        case Malformed(message=message):
+            fix = "pin each tool of the standards on its own NAME=version line"
+            problem = f"{message}; fix: {fix}"
+            raise InvalidInputError(problem, PINS)
+        case pins:
+            return pins
 
 
 def standards() -> Path:
@@ -82,10 +76,8 @@ def unpinned(
             if (
                 message := mismatch(
                     tool,
-                    pins=pins.versions,
-                    found=installed(
-                        shell, argv=probe(tool, pins=pins.versions)
-                    ),
+                    pins=pins,
+                    found=installed(shell, argv=probe(tool, pins=pins)),
                     source=source,
                 )
             )
@@ -97,7 +89,7 @@ def unpinned(
 
 def interpreter(shell: Shell, *, pins: Pins) -> str | None:
     found = probed(
-        shell, argv=("uv", "python", "find", "--no-project", pins.python)
+        shell, argv=("uv", "python", "find", "--no-project", pins["PYTHON"])
     )
     path = found.stdout.decode(errors="replace").strip()
     if found.status != 0 or not path:
@@ -106,4 +98,4 @@ def interpreter(shell: Shell, *, pins: Pins) -> str | None:
 
 
 def selected(pins: Pins) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict({"UV_PYTHON": pins.python})
+    return FrozenOrderedDict({"UV_PYTHON": pins["PYTHON"]})

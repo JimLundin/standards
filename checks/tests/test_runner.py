@@ -7,15 +7,29 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
+from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
+from checks.base.values import Verdict
+from checks.gates.shared import repository_units
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
+from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
+from checks.plan.units import package_inputs
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes, pool
+from checks.runtime.git import git, repository
+from checks.runtime.package import Package, Run
+from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
+from standards_testkit.fakes import ABSENT, PASS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry
+from standards_testkit.helpers import PINS, entry
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -32,25 +46,11 @@ from standards_testkit.runner import (
     told,
     write,
 )
-
-from checks.base.git_index import File, project
-from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
-from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import package_inputs
-from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes, pool
-from checks.runtime.git import git, repository
-from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
-from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+
+from tests.test_keys import NAMED
 
 FAIL: Final = Command(argv=FrozenList(("fail",)))
 EDIT: Final = Command(argv=FrozenList(("edit", "app.py")))
@@ -535,11 +535,10 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     _, suite = seen
     assert suite.cwd == str(work / "project")
     assert suite.env == {
+        **PINS,
         "PATH": f"/pinned/bin{pathsep}/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
-        "NODE": "26.13.1",
         "LANG": "sv",
-        "PYTHON": "3.15.2",
     }
     assert recorded(work) == {
         lint.key: "python lint .",

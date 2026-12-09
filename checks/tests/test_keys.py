@@ -6,6 +6,12 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.imports import Module, Source, scanned, source
+from checks.base.values import Verdict
+from checks.plan import units
+from checks.plan.declaration import Context, Sources, Unit
+from checks.plan.keys import Keys, callables, keys, modules_of
+from checks.runtime import keying
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -28,12 +34,6 @@ from standards_testkit.unit_keys import changed_keys
 from standards_testkit.worktrees import repository, write
 
 from checks import cli
-from checks.base.imports import Module, Source, scanned, source
-from checks.base.values import Verdict
-from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, callables, keys, modules_of
-from checks.runtime import keying
 
 PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",
@@ -420,10 +420,7 @@ packages = ["client"]
 
 def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     loaded = load(
-        PACKAGE_SUITES,
-        language="rust",
-        packages=FrozenList(PACKAGES),
-        pinned=("NODE",),
+        PACKAGE_SUITES, language="rust", packages=FrozenList(PACKAGES)
     )
     declared = (
         Unit(

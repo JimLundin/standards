@@ -12,8 +12,8 @@ from checks.plan.selection import Selection
 from checks.plan.units import digest
 from checks.runtime.git import worktree
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
-from standards_testkit.fakes import ABSENT, PASS, PINS, installed, unit
+from standards_testkit.fakes import ABSENT, PASS, installed, unit
+from standards_testkit.helpers import PINS
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -79,14 +79,17 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
     context = given(work)
     assert gate.tools("home", project="project") == ()
     assert gate.unready("home", pins=PINS) is None
-    assert gate.toolchain(context) == "chain with 2 pins"
+    assert gate.toolchain(context) == f"chain with {len(PINS)} pins"
     assert gate.generated(context) is None
     assert not FakeGate(declared=FrozenList()).generated(context)
     assert (
         FakeGate(declared=FrozenList()).toolchain(context)
-        == "toolchain with 2 pins"
+        == f"toolchain with {len(PINS)} pins"
     )
-    assert [found.check for found in gate.units(context)] == ["lint", "made-2"]
+    assert [found.check for found in gate.units(context)] == [
+        "lint",
+        f"made-{len(PINS)}",
+    ]
     assert context.snapshot is not None
     files = project(context.snapshot)
     assert gate.packages(context) == {

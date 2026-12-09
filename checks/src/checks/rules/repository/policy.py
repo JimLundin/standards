@@ -26,7 +26,7 @@ from checks.base.git_index import project_ignored
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, matches, required, summarized
+from checks.base.values import Outcome, matches, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.suppressions import used_attributes
 lazy from checks.base.comments import Source
@@ -186,6 +186,10 @@ def debug_tags(source: str) -> Iterator[tuple[int, Match[str]]]:
     )
 
 
+def parsed_whole(source: Source | None) -> bool:
+    return source is not None and source.complete
+
+
 def source_path(issue: Issue) -> str:
     path, _, _ = issue.path.rpartition(":")
     return path
@@ -259,7 +263,7 @@ def run(
         path
         for path in policy.files
         if is_source(policy.configuration, file=path)
-        and (path not in sources or not required(sources, key=path).complete)
+        and not parsed_whole(sources.get(path))
     )
     raw = FrozenList(
         Finding(path=source_path(issue), rule=issue.rule)

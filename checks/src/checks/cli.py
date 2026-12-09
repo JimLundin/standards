@@ -15,10 +15,9 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 from checks.base.schema import InvalidInputError, valid
-from checks.base.values import required
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
-from checks.plan.selection import STAGES, Selection
+from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.forks import concurrently
@@ -36,11 +35,11 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, synced
 from checks.runtime.runner import run as run_part
 from checks.runtime.shell import Shell
+lazy from checks.base.pins import Pins
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
 lazy from checks.runtime.forks import Task
 lazy from checks.runtime.notes import Failure
-lazy from checks.runtime.pins import Pins
 
 LANGUAGES: Final = "standards.languages"
 ROOT: Final = "."
@@ -71,10 +70,6 @@ def languages() -> FrozenOrderedDict[str, Callable[[], Package]]:
     )
 
 
-def package_of(language: str) -> Package:
-    return required(languages(), key=language)()
-
-
 def told(text: str) -> None:
     _ = sys.stdout.write(text)
     _ = sys.stdout.flush()
@@ -103,7 +98,7 @@ def unready(
     ))
     return unpinned(
         replace(shell, folder=project), tools=tools, pins=pins, home=home
-    ) or found.unready(home.as_posix(), pins=pins.versions)
+    ) or found.unready(home.as_posix(), pins=pins)
 
 
 def blocked(
@@ -135,7 +130,7 @@ def launched(
         selection=selection,
         project=str(Path(shell.folder, part.path).resolve()),
         home=str(shell.home),
-        pins=pins.versions,
+        pins=pins,
         logs=mkdtemp(),
         tools=shell.tools,
         environment=shell.environment,
@@ -148,14 +143,21 @@ def launched(
 def checked(
     part: Part, *, selection: Selection, shell: Shell, pins: Pins
 ) -> int:
-    try:
-        found = required(shell.languages, key=part.language)()
-    except InvalidInputError as error:
-        _ = shell.tell(f"{part.path}: {error}\n")
-        return 2
-    return launched(
-        found, part=part, selection=selection, shell=shell, pins=pins
-    )
+    match shell.languages.get(part.language):
+        case None:
+            _ = shell.tell(
+                f"{part.path}: no language package {part.language}\n"
+            )
+            return 2
+        case load:
+            try:
+                found = load()
+            except InvalidInputError as error:
+                _ = shell.tell(f"{part.path}: {error}\n")
+                return 2
+            return launched(
+                found, part=part, selection=selection, shell=shell, pins=pins
+            )
 
 
 def read_parts(shell: Shell) -> Parts | None:
@@ -240,7 +242,9 @@ def stage_checked(
         ).items()
     )
     return FrozenOrderedDict(
-        (part.path, required(statuses, key=part.path)) for part in parts
+        (part.path, status)
+        for part in parts
+        if (status := statuses.get(part.path)) is not None
     )
 
 
@@ -248,11 +252,7 @@ def staged(
     mode: Mode, *, parts: Sequence[Part], shell: Shell, pins: Pins
 ) -> FrozenOrderedDict[str, int]:
     return stages_checked(
-        mode,
-        stages=required(STAGES, key=mode),
-        parts=parts,
-        shell=shell,
-        pins=pins,
+        mode, stages=stages_of(mode), parts=parts, shell=shell, pins=pins
     )
 
 

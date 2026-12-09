@@ -2,10 +2,6 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from markdown_it.token import Token
-from standards_runtime.collections import FrozenList
-
-from checks.base.values import required
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,
     SPAN_FIX,
@@ -15,6 +11,8 @@ from checks.rules.docs.doc_links import (
     scope_of,
     targets,
 )
+from markdown_it.token import Token
+from standards_runtime.collections import FrozenList
 lazy from checks.base.values import Outcome
 
 INDEX: Final = (
@@ -26,13 +24,11 @@ GUIDE: Final = "# What's new?\n"
 
 
 def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
-    return run(
-        scope_of(required(texts, key="index"), prefix=prefix), texts=texts
-    )
+    return run(scope_of(texts["index"], prefix=prefix), texts=texts)
 
 
 def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
-    scope = scope_of(required(texts, key="index"), prefix=prefix)
+    scope = scope_of(texts["index"], prefix=prefix)
     return FrozenList(
         dict.fromkeys((*scope.sources, *targets(scope, sources=texts)))
     )

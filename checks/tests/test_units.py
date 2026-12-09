@@ -3,6 +3,11 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.git_index import File, parse_record
+from checks.plan import units
+from checks.plan.declaration import Rule, Unit
+from checks.plan.suites import Suite
+from checks.plan.units import Context, digest, key
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -12,20 +17,12 @@ from standards_testkit.helpers import load_suites
 from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
-
-from checks.base.git_index import File, parse_record
-from checks.plan import units
-from checks.plan.declaration import Rule, Unit
-from checks.plan.suites import Suite
-from checks.plan.units import Context, digest, key
 lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
 
 
 def test_suite_problems_are_reported() -> None:
-    loaded = load_suites(
-        "[other]\n", language="rust", packages=FrozenList(), pinned=FrozenList()
-    )
+    loaded = load_suites("[other]\n", language="rust", packages=FrozenList())
     assert loaded.problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[check]]",
     )
@@ -72,14 +69,12 @@ def test_a_record_requires_a_path(record: str) -> None:
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
+    ghostly = SUITES.replace('tools = ["NODE"]', 'tools = ["GHOST"]')
     loaded = load_suites(
-        SUITES,
-        language="rust",
-        packages=FrozenList(("app",)),
-        pinned=FrozenList(("DX",)),
+        ghostly, language="rust", packages=FrozenList(("app",))
     )
     assert (
-        "checks.toml: check 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
+        "checks.toml: check 3 names no pinned tool `GHOST`; fix: pin `GHOST` in tools.env, or remove it from `tools`"
     ) in loaded.problems
 
 

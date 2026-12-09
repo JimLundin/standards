@@ -16,7 +16,7 @@ from standards_runtime.records import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Side, side_of
-from checks.base.values import any_match, reach, required
+from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
 lazy from checks.base.imports import Module
 lazy from checks.plan.suites import Suite
@@ -179,6 +179,14 @@ def read_by_globs(files: Sequence[File], *, globs: Sequence[str]) -> str:
     )
 
 
+def owned_by(
+    files: Sequence[File], *, owners: Mapping[str, str], name: str
+) -> FrozenList[File]:
+    return FrozenList(
+        file for file in files if owners.get(file.path, "") == name
+    )
+
+
 def package_inputs(
     files: Sequence[File],
     *,
@@ -186,19 +194,10 @@ def package_inputs(
     edges: Mapping[str, Sequence[str]],
     excluded: Container[str],
 ) -> FrozenOrderedDict[str, str]:
-    grouped = FrozenOrderedDict(
-        (
-            name,
-            FrozenList(
-                file for file in files if owners.get(file.path, "") == name
-            ),
-        )
-        for name in ("", *edges)
-    )
     common = fingerprint(
         FrozenList(
             file
-            for file in required(grouped, key="")
+            for file in owned_by(files, owners=owners, name="")
             if not any_match(file.path, globs=READ_BY_NO_CHECK)
             and file.path not in excluded
         )
@@ -209,7 +208,7 @@ def package_inputs(
             digest((
                 common,
                 *(
-                    fingerprint(required(grouped, key=reached))
+                    fingerprint(owned_by(files, owners=owners, name=reached))
                     for reached in reach(FrozenOrderedSet((name,)), edges=edges)
                 ),
             )),
@@ -233,7 +232,11 @@ def suite_inputs(
         return digest((fingerprint(files), *tools))
     return digest((
         read_by_globs(files, globs=(*suite.owns, *suite.paths)),
-        *(required(packages, key=name) for name in suite.packages),
+        *(
+            inputs
+            for name, inputs in packages.items()
+            if name in suite.packages
+        ),
         *tools,
     ))
 

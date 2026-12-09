@@ -2,10 +2,6 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList
-from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import load_suites
-
 from checks.plan.suites import (
     Suite,
     Suites,
@@ -14,9 +10,11 @@ from checks.plan.suites import (
     nameable,
     owned_by_suites,
 )
+from standards_runtime.collections import FrozenList
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import PINS, load_suites
 
 PACKAGES: Final = ("proto", "client", "app")
-PINNED: Final = ("NODE", "DX")
 CONDUCTOR: Final = """
 [[check]]
 name = "ip-scrub"
@@ -35,14 +33,9 @@ command = ["tools/e2e-browser.sh"]
 
 
 def load(
-    text: str | None,
-    language: str,
-    packages: Sequence[str] | None,
-    pinned: Sequence[str] = (),
+    text: str | None, language: str, packages: Sequence[str] | None
 ) -> Suites:
-    loaded = load_suites(
-        text, language=language, packages=packages, pinned=pinned
-    )
+    loaded = load_suites(text, language=language, packages=packages)
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
@@ -129,7 +122,7 @@ CHECK: Final = '[[check]]\nname = "a"\n'
     ],
 )
 def test_load_reports_each_problem(text: str, problem: str) -> None:
-    loaded = load(text, "rust", PACKAGES, PINNED)
+    loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == (f"checks.toml: {problem}",)
     assert loaded.entries == ()
 
@@ -185,7 +178,7 @@ def test_a_repeated_name_is_found_among_all_earlier_suites() -> None:
 
 def test_a_suite_names_the_pinned_tools_it_runs() -> None:
     text = f'{CHECK}command = ["b"]\ntools = ["DX", "NODE"]\n'
-    loaded = load(text, "rust", PACKAGES, PINNED)
+    loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == ()
     suite, *_ = loaded.entries
     assert suite.tools == ("DX", "NODE")
@@ -202,11 +195,10 @@ tools = ["DX", "NODE"]
 
 
 def test_a_command_takes_the_pins_its_arguments_name() -> None:
-    loaded = load(PINNING, "rust", PACKAGES, PINNED)
+    loaded = load(PINNING, "rust", PACKAGES)
     assert loaded.problems == ()
     (suite,) = loaded.entries
-    pins = {"DX": "0.7.10", "NODE": "26.13.1", "OTHER": "1"}
-    assert argv(suite, pins=pins) == (
+    assert argv(suite, pins={**PINS, "DX": "0.7.10", "NODE": "26.13.1"}) == (
         "fetch",
         "--from",
         "dx==0.7.10",
@@ -218,7 +210,7 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
 
 
 def test_a_command_is_keyed_as_the_line_a_shell_would_read() -> None:
-    (suite,) = load(PINNING, "rust", PACKAGES, PINNED).entries
+    (suite,) = load(PINNING, "rust", PACKAGES).entries
     assert (
         line(suite) == "fetch --from 'dx==$DX' '$NODE$DX' '$1 $dx $OTHER' 'a b'"
     )
@@ -257,8 +249,6 @@ def test_the_suites_own_the_globs_each_declares() -> None:
 
 
 def test_suites_with_problems_own_nothing() -> None:
-    loaded = load_suites(
-        f"{OWNING}[other]\n", language="python", packages=None, pinned=()
-    )
+    loaded = load_suites(f"{OWNING}[other]\n", language="python", packages=None)
     assert loaded.problems
     assert owned_by_suites(loaded) == ()
