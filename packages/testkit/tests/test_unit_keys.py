@@ -4,7 +4,6 @@ import pytest
 from checks.base.git_index import Entry, File, Snapshot
 from checks.plan.declaration import Command, Context, Unit
 from ordered.types import FrozenList
-
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import (
     ROOT,
@@ -35,7 +34,7 @@ def test_the_files_of_a_snapshot_carry_mode_and_blob() -> None:
 
 def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
     plain = labelled({"app.py": "a1"}, (LINT,), Given(suites=""))
-    assert tuple(plain) == ("lint .",)
+    assert FrozenList(plain) == ("lint .",)
     differing = (
         Given("python", suites=""),
         Given(standards="other", suites=""),

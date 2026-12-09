@@ -1,7 +1,5 @@
 import ast
 
-from ordered.types import FrozenList
-
 from checks.base.imports import (
     Module,
     Parsed,
@@ -17,6 +15,7 @@ from checks.base.imports import (
     resolve,
     source,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
 
 
 def test_a_source_names_the_module_its_path_holds() -> None:
@@ -55,27 +54,23 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     plain, nested = tree.body
     assert isinstance(nested, ast.If)
     (inner,) = nested.body
-    assert list(imported(tree, Source("app.core"))) == [
+    assert FrozenList(imported(tree, Source("app.core"))) == (
         (plain, "a.b", FrozenList()),
         (plain, "c", FrozenList()),
         (inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
-    ]
+    )
 
 
 def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
-    assert list(enclosing("a.b.c")) == ["a.b.c", "a.b", "a"]
-    assert list(enclosing("a")) == ["a"]
+    assert FrozenList(enclosing("a.b.c")) == ("a.b.c", "a.b", "a")
+    assert FrozenList(enclosing("a")) == ("a",)
 
 
 def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
     tree = ast.parse("import a.b\nfrom .d import e\n")
-    assert list(named(FrozenList(ast.walk(tree)), Source("app.core"))) == [
-        "a.b",
-        "a",
-        "app.d",
-        "app",
-        "app.d.e",
-    ]
+    assert FrozenList(
+        named(FrozenList(ast.walk(tree)), Source("app.core"))
+    ) == ("a.b", "a", "app.d", "app", "app.d.e")
 
 
 def node(text: str) -> ast.expr:
@@ -126,19 +121,19 @@ def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
         Module("src/app/c.py", source("src/app/c.py"), "import (\n"),
         Module("other/app/b.py", source("src/app/b.py"), ""),
     ))
-    assert dict(paths_of(modules)) == {
+    assert FrozenOrderedDict(paths_of(modules)) == {
         "app.b": "src/app/b.py",
         "app.c": "src/app/c.py",
         "app.a": "src/app/a.py",
     }
     found = parsings(modules)
-    assert dict(found) == {
+    assert FrozenOrderedDict(found) == {
         "src/app/a.py": Parsed(FrozenList(("app", "app.b")), dynamic=False),
         "src/app/b.py": Parsed(FrozenList(("os",)), dynamic=False),
         "src/app/c.py": None,
         "other/app/b.py": Parsed(FrozenList(), dynamic=False),
     }
-    assert dict(edges_of(modules, found)) == {
+    assert FrozenOrderedDict(edges_of(modules, found)) == {
         "src/app/a.py": FrozenList(("src/app/b.py",)),
         "src/app/b.py": FrozenList(),
         "other/app/b.py": FrozenList(),

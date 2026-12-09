@@ -17,6 +17,12 @@ from checks.plan.units import (
     project_inputs,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
+    ProjectFiles,
+    package_inputs,
+    workspace_files,
+)
 from standards_testkit.helpers import (
     entry,
     exception_document,
@@ -35,12 +41,6 @@ from standards_testkit.unit_keys import (
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
-from standards_rust.rules.cargo import workspace
-from standards_rust.rules.inputs import (
-    ProjectFiles,
-    package_inputs,
-    workspace_files,
-)
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 
@@ -165,7 +165,7 @@ PROJECT_UNITS: Final = ("exceptions .", "format .")
 
 
 def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
-    assert tuple(keyed()) == (
+    assert FrozenList(keyed()) == (
         "exceptions .",
         "format .",
         *PACKAGE_UNITS,
@@ -189,7 +189,9 @@ def test_each_declared_check_runs_its_command() -> None:
         ("browser", "tools/e2e.sh"),
     )
     assert (
-        tuple(package.name for package in workspace(read_metadata(METADATA)))
+        FrozenList(
+            package.name for package in workspace(read_metadata(METADATA))
+        )
         == names
     )
 
@@ -343,9 +345,9 @@ def test_a_manifest_reruns_its_crate_and_its_dependents() -> None:
 def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
     keys = keyed()
     newer = keyed(given=Given(toolchain="cargo 1.96.0-nightly"))
-    assert changed_keys(keys, newer) == tuple(keys)
+    assert changed_keys(keys, newer) == FrozenList(keys)
     changed = keyed(given=Given(standards="other"))
-    assert changed_keys(keys, changed) == tuple(keys)
+    assert changed_keys(keys, changed) == FrozenList(keys)
 
 
 def test_keys_hash_the_language_check_scope_and_inputs() -> None:
@@ -394,7 +396,9 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
 
 def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
     changed = changed_keys(keyed(), keyed(lint="clippy 0.1.96"))
-    assert changed == tuple(unit for unit in PACKAGE_UNITS if "lint" in unit)
+    assert changed == FrozenList(
+        unit for unit in PACKAGE_UNITS if "lint" in unit
+    )
 
 
 def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:

@@ -1,4 +1,5 @@
 import ast
+from functools import reduce
 from itertools import chain, islice
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -197,33 +198,52 @@ def lexical_nodes(node: ast.AST) -> Iterator[ast.AST]:
             yield from lexical_nodes(child)
 
 
-def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
-    nodes = FrozenList(lexical_nodes(node))
-    declared = dict(chain.from_iterable(map(declarations, nodes)))
+type Scope = FrozenOrderedDict[str, str]
+
+
+def type_parameters(node: ast.AST) -> Iterator[tuple[str, str]]:
     if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
-        declared.update(
+        yield from (
             (parameter.name, "class")
             for parameter in node.type_params
             if isinstance(
                 parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple
             )
         )
-    visible = dict(outer) | declared
+
+
+def parameter_bindings(
+    node: ast.AST, visible: Bindings
+) -> Iterator[tuple[str, str]]:
     if isinstance(node, FUNCTIONS):
-        parameters = (
-            child for child in ast.walk(node.args) if isinstance(child, ast.arg)
+        yield from (
+            (child.arg, regex_annotation(child.annotation, visible))
+            for child in ast.walk(node.args)
+            if isinstance(child, ast.arg)
         )
-        for parameter in parameters:
-            value = regex_annotation(parameter.annotation, visible)
-            declared.update(((parameter.arg, value),))
-        visible.update(declared)
-    for child in nodes:
-        for name, value in assignments(child, visible):
-            previous = declared.get(name, value)
-            binding = ((name, value if previous == value else ""),)
-            declared.update(binding)
-            visible.update(binding)
-    return visible
+
+
+def bound(scope: tuple[Scope, Scope], child: ast.AST) -> tuple[Scope, Scope]:
+    declared, visible = scope
+    binding = FrozenOrderedDict(
+        (name, value if declared.get(name, value) == value else "")
+        for name, value in assignments(child, visible)
+    )
+    return declared | binding, visible | binding
+
+
+def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
+    nodes = FrozenList(lexical_nodes(node))
+    declared = FrozenOrderedDict((
+        *chain.from_iterable(map(declarations, nodes)),
+        *type_parameters(node),
+    ))
+    visible = FrozenOrderedDict(outer) | declared
+    parameters = FrozenOrderedDict(parameter_bindings(node, visible))
+    _, found = reduce(
+        bound, nodes, (declared | parameters, visible | parameters)
+    )
+    return found
 
 
 def type_argument(node: ast.expr, bindings: Bindings) -> bool:

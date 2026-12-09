@@ -16,12 +16,6 @@ from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit import gates, verdicts
-from standards_testkit.gates import PINS, context, log
-from standards_testkit.helpers import STANDARDS, decode_json, entry
-from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
-
 from standards_python.gates.python import (
     HOME,
     LANGUAGE,
@@ -34,6 +28,11 @@ from standards_python.gates.python import (
     units,
 )
 from standards_python.rules.drift import PYTHON_STANDARD
+from standards_testkit import gates, verdicts
+from standards_testkit.gates import PINS, context, log
+from standards_testkit.helpers import STANDARDS, decode_json, entry
+from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
 
 JUNIT_AT: Final = "--junitxml="
 MISSING: Final = FrozenList(("uv", "uvx"))
@@ -198,7 +197,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         },
     )
     declared = units(context(root))
-    assert tuple(found.check for found in declared) == STATIC
+    assert FrozenList(found.check for found in declared) == STATIC
     sides = {found.check: found.side for found in declared if found.side}
     assert sides == {"unused": "sources", "unused-tests": "tests"}
     tools = {found.check: found.tools for found in declared if found.tools}
@@ -671,8 +670,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
     assert calls(root, "uv") == (
         "run --frozen -q python -c import os; os.fork",
         (
-            "run --frozen -q mutmut run --max-children 1"
-            " app.core.x_* app.core.x\u01c1*"
+            "run --frozen -q mutmut run --max-children 1 app.core.x_* app.core.x\u01c1*"
         ),
         f"run --frozen -q python -c {MUTMUT_DIFFS} src/app/core.py",
     )

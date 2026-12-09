@@ -1,0 +1,68 @@
+id: parameters-are-not-mutated
+language: python
+severity: error
+message: a function that returns a value also changes a container its caller handed it
+note: "build a new container and return it, and leave the parameter as it came"
+metadata:
+  category: banned
+utils:
+  parameter:
+    kind: identifier
+    pattern: $PARAMETER
+    not: { regex: "^(self|cls)$" }
+  container-parameter:
+    any:
+      - kind: identifier
+        pattern: $PARAMETER
+      - kind: typed_parameter
+        all:
+          - has: { kind: identifier, pattern: $PARAMETER }
+          - has:
+              field: type
+              regex: "^(list|dict|set|bytearray|deque|defaultdict|OrderedDict|Counter|Mutable(Sequence|Mapping|Set))(\\[|$)"
+  returns-a-value:
+    has:
+      stopBy: { any: [{ kind: function_definition }, { kind: lambda }] }
+      kind: return_statement
+      regex: "^return\\s"
+      not: { has: { kind: none } }
+  method-evidence:
+    kind: call
+    has:
+      field: function
+      kind: attribute
+      all:
+        - has: { field: object, matches: parameter }
+        - has:
+            field: attribute
+            regex: "^(append|extend|insert|remove|pop|popitem|clear|sort|reverse|update|setdefault|add|discard)$"
+    inside:
+      stopBy: { kind: function_definition }
+      kind: function_definition
+      has: { field: parameters, has: { matches: container-parameter } }
+  subscript-write:
+    kind: subscript
+    has: { field: value, matches: parameter }
+    any:
+      - inside: { kind: assignment, field: left }
+      - inside: { kind: augmented_assignment, field: left }
+      - inside: { kind: delete_statement }
+      - inside: { kind: expression_list, inside: { kind: delete_statement } }
+    inside:
+      stopBy: { kind: function_definition }
+      kind: function_definition
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $PARAMETER }
+            - { has: { kind: identifier, pattern: $PARAMETER } }
+rule:
+  any:
+    - matches: method-evidence
+    - matches: subscript-write
+  inside:
+    stopBy: { kind: function_definition }
+    kind: function_definition
+    matches: returns-a-value
+    not: { has: { field: name, regex: "^__.+__$" } }

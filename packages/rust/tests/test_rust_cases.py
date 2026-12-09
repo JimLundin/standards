@@ -419,7 +419,7 @@ def test_every_finding_belongs_to_a_case(
     units: FrozenOrderedDict[str, FrozenList[str]],
 ) -> None:
     assert FrozenList(units) == FrozenList(CASES)
-    cases = tuple(f"{name}/src/" for name in CASES)
+    cases = FrozenList(f"{name}/src/" for name in CASES)
     assert [
         finding
         for findings in units.values()

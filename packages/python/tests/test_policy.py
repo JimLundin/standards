@@ -5,10 +5,10 @@ import pytest
 from checks.base.values import Finding, Outcome, required
 from checks.rules.repository.policy import Policy, paths
 from ordered.types import FrozenList
-from standards_testkit.helpers import entry, lines, load
-
 from standards_python.gates.python import HOME as PY
 from standards_python.gates.python import STANDARD_POLICY
+from standards_testkit.helpers import entry, lines, load
+
 from tests.texts import policy_run as run
 
 STD: Final = "C:/standards"
@@ -250,7 +250,7 @@ def test_python_has_no_flaky_rule() -> None:
 
 def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
     excepted = {"exceptions.toml": entry("**", rule), **texts}
-    files = tuple(path for path in texts if path != "exceptions.toml")
+    files = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(run(Policy(PYTHON, STD, FrozenList(files)), excepted))
 
 

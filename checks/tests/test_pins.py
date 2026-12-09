@@ -1,6 +1,10 @@
 from checks.plan.units import pins_of
+from ordered.types import FrozenOrderedDict
 
 
 def test_pins_are_the_name_and_version_lines() -> None:
     text = "# NODE=1\nNODE=26.13.1\nlower=1\nUV=0.13.8\n"
-    assert dict(pins_of(text)) == {"NODE": "26.13.1", "UV": "0.13.8"}
+    assert FrozenOrderedDict(pins_of(text)) == {
+        "NODE": "26.13.1",
+        "UV": "0.13.8",
+    }

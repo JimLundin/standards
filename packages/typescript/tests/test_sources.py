@@ -5,7 +5,6 @@ from checks.gates.shared import sources_of
 from checks.rules.repository.policy import is_source
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import load
-
 from standards_typescript.gates.typescript import STANDARD_POLICY
 from standards_typescript.rules.drift import TYPESCRIPT
 from standards_typescript.rules.policy import parse, suppressions
@@ -59,7 +58,7 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
     texts = FrozenOrderedDict({
         "a.ts": 'const a = "// eslint-disable";\n// eslint-disable\n'
     })
-    assert tuple(
+    assert FrozenList(
         suppressions(sources_of(STANDARD_POLICY, texts), load(None))
     ) == (
         Issue(

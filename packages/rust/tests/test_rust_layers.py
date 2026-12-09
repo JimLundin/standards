@@ -4,9 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Outcome
 from ordered.types import FrozenList
+from standards_rust.rules.rust_layers import UNLISTED, Layers
 from standards_testkit.fixes import assert_lines_name_the_fix
 
-from standards_rust.rules.rust_layers import UNLISTED, Layers
 from tests.texts import layered
 from tests.texts import layers_run as run
 
@@ -24,7 +24,7 @@ def package(
         "name": name,
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
-        "targets": [{"kind": list(kinds)}],
+        "targets": [{"kind": FrozenList(kinds)}],
         "metadata": {"standards": {"layer": layer}}
         if layer is not None
         else None,

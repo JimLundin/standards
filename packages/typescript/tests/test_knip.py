@@ -13,10 +13,10 @@ from checks.base.schema import (
     Wanted,
 )
 from checks.base.values import Finding, Outcome, required
-from ordered.types import FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted
-
 from standards_typescript.rules import knip
+
 from tests.texts import knip_run
 
 WRITTEN: Final = "node_modules/.cache/standards/knip.json"
@@ -346,7 +346,7 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
 def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     None
 ):
-    hints = tuple(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
+    hints = FrozenList(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
     outcome = knip.stale(hints, excepted({}))
     (finding,) = outcome.findings
     assert finding.message.startswith("(apps/site) unused name `pnpm`")

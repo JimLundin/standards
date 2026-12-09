@@ -255,7 +255,7 @@ def test_ports_defined_in_the_core() -> None:
         ),
     })
     outcome = checked(("src/app/core/ports.py", "src/app/core/use.py"), texts)
-    assert tuple(outcome.lines) == (
+    assert FrozenList(outcome.lines) == (
         f"src/app/core/use.py:1:1: PUR003 `a` takes `Store`; {ONLY_DATA}",
         f"src/app/core/use.py:1:1: PUR003 `a` takes `Repo`; {ONLY_DATA}",
         f"src/app/core/use.py:2:1: PUR003 `b` takes `Meta`; {ONLY_DATA}",
@@ -281,7 +281,7 @@ def test_async_anywhere_in_the_core() -> None:
 
 def test_findings_sort_by_position() -> None:
     code = "x = open\nimport os\n"
-    assert tuple(
+    assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(code))
     ) == ("PUR002", "PUR001")
@@ -369,7 +369,7 @@ def test_summary() -> None:
     assert summary == "Found 1 issues"
     assert outcome.status == 1
     clean = checked(("src/app/core/m.py",), texts | {"src/app/core/m.py": ""})
-    assert tuple(clean.lines) == ("All checks passed",)
+    assert FrozenList(clean.lines) == ("All checks passed",)
     assert clean.status == 0
 
 

@@ -299,7 +299,7 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
         else (
             {
                 "name": "effect",
-                "importNames": list(HASHED),
+                "importNames": FrozenList(HASHED),
                 "message": UNORDERED,
             },
         )
@@ -307,7 +307,11 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     return FrozenList((
         *barrel,
         *(
-            {"name": name, "allowImportNames": list(names), "message": CORE}
+            {
+                "name": name,
+                "allowImportNames": FrozenList(names),
+                "message": CORE,
+            }
             for name, names in kept.items()
         ),
         *({"name": f"effect/{name}", "message": UNORDERED} for name in HASHED),
@@ -315,7 +319,11 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
 
 
 def import_pattern(group: Sequence[str], message: str) -> dict[str, object]:
-    return {"group": list(group), "caseSensitive": True, "message": message}
+    return {
+        "group": FrozenList(group),
+        "caseSensitive": True,
+        "message": message,
+    }
 
 
 def core_rule(
@@ -349,7 +357,7 @@ def core_rule(
 def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
     excluded_files = json.dumps([*excluded, *LINT_EXCLUSIONS])
     return (
-        f'\t\t{{"files": {json.dumps(list(files))}, "excludeFiles": {excluded_files},'
+        f'\t\t{{"files": {json.dumps(FrozenList(files))}, "excludeFiles": {excluded_files},'
         f' "rules": {rules}}},\n'
     )
 
@@ -422,7 +430,7 @@ def layer_rule(
     if package.layer == Layer.CORE:
         return core_rule(names_in(packages, Layer.CORE), allowed, relative)
     other, message = required(APART, package.layer)
-    group = tuple(
+    group = FrozenList(
         glob
         for name in names_in(packages, other)
         for glob in (name, f"{name}/**")
@@ -431,7 +439,7 @@ def layer_rule(
         [
             {
                 "name": "react",
-                "importNames": list(EFFECT_HOOKS),
+                "importNames": FrozenList(EFFECT_HOOKS),
                 "message": IN_ATOMS,
             }
         ]
@@ -600,7 +608,7 @@ def shell_overrides(placed: Sequence[Placement]) -> str:
     return "".join(
         (
             f'\t\t{{"files": {json.dumps([folder_glob(package.folder)])},'
-            f' "excludeFiles": {json.dumps(list(nested_in(package, packages)))},'
+            f' "excludeFiles": {json.dumps(FrozenList(nested_in(package, packages)))},'
             f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
         )
         for package in packages

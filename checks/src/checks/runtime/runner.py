@@ -243,7 +243,7 @@ def result(
         fix=verdict.fix,
         log=ran.log,
         seconds=ran.seconds,
-        findings=tuple(verdict.findings),
+        findings=FrozenList(verdict.findings),
     )
 
 
@@ -429,7 +429,7 @@ def finished(session: Session, state: State) -> int:
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
-        RunResult(status, tuple(state.errors), session.run.logs),
+        RunResult(status, FrozenList(state.errors), session.run.logs),
     )
     return exit_code(status)
 

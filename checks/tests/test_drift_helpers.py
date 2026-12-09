@@ -1,7 +1,5 @@
 from typing import Final
 
-from ordered.types import FrozenList, FrozenOrderedDict
-
 from checks.base.exceptions import EXCEPTION_DOCUMENT, Issue
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -13,6 +11,7 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
+from ordered.types import FrozenList, FrozenOrderedDict
 
 FIX: Final = ", or, if it can't apply, a `drift:{}` exception with its reason"
 
@@ -24,7 +23,7 @@ def drifted(path: str, rule: str, problem: str, fix: str) -> Issue:
 
 
 def test_extra_names_each_item_the_standard_lacks() -> None:
-    assert tuple(extra("p.toml", "select", ("A", "B"), ("A",))) == (
+    assert FrozenList(extra("p.toml", "select", ("A", "B"), ("A",))) == (
         drifted(
             "p.toml", "select:B", "select adds `B`", "remove `B` from select"
         ),
@@ -33,7 +32,9 @@ def test_extra_names_each_item_the_standard_lacks() -> None:
 
 def test_present_names_each_set_key_that_hides_code() -> None:
     data = {"exclude": ["x"], "ignore": [], "other": True}
-    assert tuple(present("p.toml", data, ("exclude", "ignore"), "lint")) == (
+    assert FrozenList(
+        present("p.toml", data, ("exclude", "ignore"), "lint")
+    ) == (
         drifted(
             "p.toml",
             "lint.exclude",
@@ -51,7 +52,7 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
         {"ci": 100, "dev": 10},
         {"ci": 99, "dev": 10},
     )
-    assert tuple(found) == (
+    assert FrozenList(found) == (
         drifted(
             "p.toml",
             "profile.ci",
@@ -62,7 +63,7 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
 
 
 def test_missing_names_each_item_the_project_lacks() -> None:
-    assert tuple(missing("p.toml", "select", ("A", "B"), ("B",))) == (
+    assert FrozenList(missing("p.toml", "select", ("A", "B"), ("B",))) == (
         drifted("p.toml", "select:A", "select lacks `A`", "add `A` to select"),
     )
 

@@ -4,10 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.rules.structure import run
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
-
-from standards_python.rules.structure import run
 
 WRAPS: Final = "STR001 `f` adds no behaviour; inline it"
 TARGET: Final = "def g(x):\n    return x + 1\n\n"
@@ -26,7 +25,7 @@ def findings(
     files = FrozenOrderedDict(texts)
     if exceptions is not None:
         files |= {"exceptions.toml": exceptions}
-    *found, _ = checked(tuple(texts), files).lines
+    *found, _ = checked(FrozenList(texts), files).lines
     return FrozenList(found)
 
 
@@ -275,7 +274,9 @@ def test_a_completed_stale_exception_is_reported_under_structure() -> None:
             "exceptions.toml": entry("a.py", "STR001"),
         }),
     )
-    assert tuple(found.rule for found in outcome.findings) == ("structure",)
+    assert FrozenList(found.rule for found in outcome.findings) == (
+        "structure",
+    )
 
 
 ALIASED: Final = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"

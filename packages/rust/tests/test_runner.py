@@ -6,10 +6,10 @@ from checks.base.values import Finding, Verdict
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from ordered.types import FrozenList
+from standards_rust.rules.attribution import Evidence, passed
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
-from standards_rust.rules.attribution import Evidence, passed
 from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 
@@ -65,7 +65,7 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     assert not proto.findings
     assert (proto.reason, proto.fix) == (None, None)
     assert (client.reason, client.fix) == ("2 tests failed", "fix them")
-    assert tuple(client.findings) == (
+    assert FrozenList(client.findings) == (
         Finding("test", "client::wire tests::encodes failed"),
     )
     assert recorded(work) == {

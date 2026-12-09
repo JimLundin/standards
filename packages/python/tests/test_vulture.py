@@ -6,10 +6,6 @@ import pytest
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from ordered.types import FrozenList
-from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, excepted, lines, load
-lazy from checks.base.sides import Side
-
 from standards_python.rules.vulture import (
     Finding,
     Swept,
@@ -21,6 +17,9 @@ from standards_python.rules.vulture import (
     swept_outcome,
     vulture_paths,
 )
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import entry, excepted, lines, load
+lazy from checks.base.sides import Side
 
 
 def swept(
@@ -94,7 +93,7 @@ def test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects() -> 
     None
 ):
     path = "tests/helpers.py"
-    assert filtered_tests(path) == tuple(
+    assert filtered_tests(path) == FrozenList(
         f"{path}:{finding} (60% confidence)"
         for finding in (*RUN_BY_PYTEST, HELPER)
     )
@@ -122,7 +121,7 @@ def test_filter_vulture_keeps_test_names_pytest_never_collects_in_a_test_module(
     None
 ):
     path = "tests/test_mod.py"
-    found = tuple(
+    found = FrozenList(
         f"{path}:{finding} (60% confidence)" for finding in UNCOLLECTED_FINDINGS
     )
     stdin = "".join(f"{finding}\n" for finding in found)
@@ -176,7 +175,7 @@ NEVER_CALLED: Final = (
 
 
 def named_entry(path: str, names: Sequence[str]) -> str:
-    return entry(path, "unused") + f"names = {json.dumps(list(names))}\n"
+    return entry(path, "unused") + f"names = {json.dumps(FrozenList(names))}\n"
 
 
 def filtered(
@@ -217,7 +216,7 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
             " matches no finding; fix: remove it from `names`"
         ),
     )
-    assert outcome.findings == tuple(
+    assert outcome.findings == FrozenList(
         Reported("unused", line, "exceptions.toml") for line in lines(outcome)
     )
     assert_lines_name_the_fix(

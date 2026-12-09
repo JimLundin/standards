@@ -34,7 +34,7 @@ DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, file: str) -> bool:
-    return file.endswith(tuple(configuration.extensions))
+    return file.endswith(FrozenList(configuration.extensions))
 
 
 def project_paths(

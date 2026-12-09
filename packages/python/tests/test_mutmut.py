@@ -9,10 +9,7 @@ from checks.base.schema import valid
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, required
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import entry, excepted, lines, load
-lazy from checks.base.exceptions import Exceptions
-
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_python.gates.lexing import reworded, reworded_keys
 from standards_python.rules.mutmut import (
     MutmutMetadata,
@@ -26,6 +23,8 @@ from standards_python.rules.mutmut import (
     passing_modules,
     status_of,
 )
+from standards_testkit.helpers import entry, excepted, lines, load
+lazy from checks.base.exceptions import Exceptions
 
 KEY: Final = "app.core.x_f__mutmut_1"
 RECORDED: Final = Path(__file__).parent / "mutmut"
@@ -133,8 +132,7 @@ def test_the_testkit_recording_module_scores_below_the_threshold() -> None:
     assert outcome.status == 1
     first, *_ = lines(outcome)
     assert first == (
-        f"{TESTKIT}: kill score 79% (49 of 62 counted mutants killed)"
-        " is below 80%"
+        f"{TESTKIT}: kill score 79% (49 of 62 counted mutants killed) is below 80%"
     )
 
 
@@ -147,8 +145,7 @@ def test_the_gate_once_rule_scores_above_the_threshold() -> None:
     assert outcome.status == 0
     first, *_ = lines(outcome)
     assert first == (
-        f"{GATE_ONCE}: kill score 96% (176 of 183 counted mutants killed)"
-        " passes"
+        f"{GATE_ONCE}: kill score 96% (176 of 183 counted mutants killed) passes"
     )
     assert len(outcome.findings) == 7
     assert passing_modules(judged, (GATE_ONCE,)) == (GATE_ONCE,)
@@ -225,7 +222,7 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
         "src/app/shell.py": "app.shell.x__mutmut_1",
         "src/app/core.py": "app.core.z__mutmut_3",
     }
-    paths = tuple(keys)
+    paths = FrozenList(keys)
     metadata = {
         f"mutants/{path}.meta": meta({key: 0}) for path, key in keys.items()
     }
@@ -238,8 +235,7 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
             " is below 80%; a mutation exception excuses it"
         ),
         (
-            "src/app/core.py: kill score 0% (0 of 1 counted mutants killed)"
-            " is below 80%"
+            "src/app/core.py: kill score 0% (0 of 1 counted mutants killed) is below 80%"
         ),
         "app.shell.x__mutmut_1: survived",
         "app.core.z__mutmut_3: survived",

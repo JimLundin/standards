@@ -7,7 +7,6 @@ from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, lines, load
-
 from standards_typescript.rules import tool_config
 from standards_typescript.rules.tool_config import (
     OXLINT_AUDIT,
@@ -25,6 +24,7 @@ from standards_typescript.rules.tool_config import (
 from standards_typescript.rules.tool_config import (
     OXLINT_CONFIG as OXLINT_CONFIG_PATH,
 )
+
 from tests.texts import (
     layer_maps,
     mutation_exclusions,
@@ -355,7 +355,7 @@ def test_a_ui_mount_may_reach_the_document_and_layer_exceptions_hold() -> None:
     _, _, mount, *excepted_rules = layer_overrides(audit=False)
     assert '{"files": ["src/main.tsx"]' in mount
     assert '"name": "document"' not in mount
-    assert tuple(excepted_rules) == LAYER_RULES_OFF
+    assert FrozenList(excepted_rules) == LAYER_RULES_OFF
 
 
 def test_an_oxlint_audit_writes_its_own_configs_without_exceptions() -> None:

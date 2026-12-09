@@ -5,6 +5,12 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.imports import Module, Source, source
+from checks.base.values import Verdict
+from checks.plan import units
+from checks.plan.declaration import Context, Sources, Unit
+from checks.plan.keys import Keys, callables, keys, modules_of
+from checks.runtime import keying
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
@@ -22,12 +28,6 @@ from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 
 from checks import cli
-from checks.base.imports import Module, Source, source
-from checks.base.values import Verdict
-from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, callables, keys, modules_of
-from checks.runtime import keying
 
 PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",
@@ -203,7 +203,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     found = keys(
         facts(), context(PYTHON_FILES), (declared, unit("lint")), NO_SUITES
     )
-    assert tuple(labelled(found)) == ("lint .",)
+    assert FrozenList(labelled(found)) == ("lint .",)
     outside = Context("/work", "/standards", VERSIONS, None, "/logs")
     assert keys(facts(), outside, (unit("lint"),), NO_SUITES) == Keys()
 
@@ -313,7 +313,7 @@ def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
     None
 ):
     found = keys(facts(), context(PYTHON_FILES), (sourced(None),), NO_SUITES)
-    assert tuple(labelled(found)) == ("api .",)
+    assert FrozenList(labelled(found)) == ("api .",)
 
 
 PACKAGES: Final = FrozenOrderedDict({
@@ -434,10 +434,10 @@ def reaching(_: Context) -> Mapping[str, FrozenList[str]] | None:
 
 
 def test_a_callable_s_modules_are_those_of_the_function_it_wraps() -> None:
-    assert list(modules_of(ruled)) == [__name__]
-    assert list(modules_of(partial(ruled))) == [__name__]
-    assert list(modules_of(partial(partial(ruled)))) == [__name__]
-    assert list(modules_of(Verdict)) == ["checks.base.values"]
+    assert FrozenList(modules_of(ruled)) == (__name__,)
+    assert FrozenList(modules_of(partial(ruled))) == (__name__,)
+    assert FrozenList(modules_of(partial(partial(ruled)))) == (__name__,)
+    assert FrozenList(modules_of(Verdict)) == ("checks.base.values",)
 
 
 def adapted(*given: object, **named: object) -> object:
@@ -446,9 +446,9 @@ def adapted(*given: object, **named: object) -> object:
 
 def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
     judge = partial(adapted, "check", Verdict, FrozenList(("a",)))
-    assert list(modules_of(judge)) == [__name__, "checks.base.values"]
+    assert FrozenList(modules_of(judge)) == (__name__, "checks.base.values")
     given = partial(adapted, judge=partial(re.escape, "x"))
-    assert list(modules_of(given)) == [__name__, "re"]
+    assert FrozenList(modules_of(given)) == (__name__, "re")
 
 
 def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
@@ -462,7 +462,7 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         reached=reaching,
         sources=sources,
     )
-    assert list(callables(full)) == [
+    assert FrozenList(callables(full)) == (
         stepped,
         full.version,
         ruled,
@@ -470,10 +470,10 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         probed,
         sources.proven,
         sources.inputs,
-    ]
-    assert list(callables(Unit("rule", "project", TRUE))) == []
+    )
+    assert FrozenList(callables(Unit("rule", "project", TRUE))) == ()
     verdict = Unit("rule", "project", Verdict("skipped"), inputs=ruled)
-    assert list(callables(verdict)) == [ruled]
+    assert FrozenList(callables(verdict)) == (ruled,)
 
 
 CLI: Final = "src/pkg/cli.py"
@@ -544,7 +544,7 @@ def test_a_module_s_key_changes_with_its_imports_and_its_tests_only() -> None:
     ) == (f"mutation {CLI}", f"mutation {CORE}", "tool .")
     assert changed_keys(
         before, mutation_keys({"pyproject.toml": "p2"}, {})
-    ) == (tuple(before))
+    ) == (FrozenList(before))
 
 
 def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
@@ -554,5 +554,5 @@ def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
     edited = mutation_keys({}, {SHARED: "edited"})
     assert changed_keys(before, edited) == ("tool .",)
     assert changed_keys(before, mutation_keys({}, {RUNNER: "edited"})) == (
-        tuple(before)
+        FrozenList(before)
     )

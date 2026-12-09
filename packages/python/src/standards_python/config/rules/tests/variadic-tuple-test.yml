@@ -1,0 +1,15 @@
+id: variadic-tuple
+valid:
+  - "rows = FrozenList(found)"
+  - "pair = (left, right)"
+  - "def paired(pair: tuple[str, int]) -> tuple[str, int]: ..."
+  - "names = archive.tuple(rows)"
+  - |
+    class FrozenList[T](tuple[T, ...], OrderedSequence[T]):
+        def __repr__(self) -> str:
+            return f"FrozenList({tuple(self)!r})"
+invalid:
+  - "rows = tuple(found)"
+  - "doubled = tuple(row * 2 for row in rows)"
+  - "empty = tuple()"
+  - "assert tuple(found) == (1, 2)"

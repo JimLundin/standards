@@ -2,13 +2,12 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from markdown_it.token import Token
-lazy from ordered.types import FrozenList
-
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
+from markdown_it.token import Token
 lazy from checks.base.values import Outcome
+lazy from ordered.types import FrozenList
 
 GLOSSARY: Final = (
     "# Terms\n\n"
@@ -313,7 +312,7 @@ def test_only_the_text_an_autolink_opens_is_hidden() -> None:
         *link("", "factory"),
     ]
     inline = Token("inline", "", 0, children=children)
-    assert tuple(markdown_parts(inline, 3)) == (
+    assert FrozenList(markdown_parts(inline, 3)) == (
         (3, "see "),
         (3, "\x00"),
         (3, " or "),

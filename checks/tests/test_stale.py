@@ -1,13 +1,13 @@
-from standards_testkit.helpers import entry, load
-
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
+from ordered.types import FrozenList
+from standards_testkit.helpers import entry, load
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
     exceptions = load(entry("src/**", "STR001") + entry("src/a.py", "STR001"))
     issues = stale_exceptions(exceptions.entries, (), ("src/b.py",))
-    assert tuple(issue.path for issue in issues) == (
+    assert FrozenList(issue.path for issue in issues) == (
         "exceptions.toml (src/a.py, STR001)",
     )
 
@@ -18,7 +18,7 @@ def test_a_rule_judges_only_the_exceptions_it_owns() -> None:
     )
     found = (Finding("a.py", "api"),)
     issues = stale_exceptions(exceptions.entries, found, rule="api")
-    assert tuple(issue.entry for issue in issues) == ("b.py, api",)
+    assert FrozenList(issue.entry for issue in issues) == ("b.py, api",)
 
 
 def test_each_overlapping_exception_can_cover_the_same_finding() -> None:

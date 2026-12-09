@@ -6,15 +6,6 @@ lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.gates import PINS, context, faked, log, printed
-from standards_testkit.helpers import STANDARDS, entry, load_suites
-from standards_testkit.keyed import NO_SUITES, labelled
-from standards_testkit.planned import facts
-from standards_testkit.unit_keys import changed_keys
-from standards_testkit.verdicts import ran
-from standards_testkit.worktrees import repository, tracked, write
-
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.values import Outcome, Verdict, required
@@ -39,6 +30,14 @@ from checks.plan.selection import (
 from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.gates import PINS, context, faked, log, printed
+from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.keyed import NO_SUITES, labelled
+from standards_testkit.planned import facts
+from standards_testkit.unit_keys import changed_keys
+from standards_testkit.verdicts import ran
+from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Unit
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
@@ -84,7 +83,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     tmp_path: Path,
 ) -> None:
     declared = repository_units(context(tmp_path), unpoliced, unscanned, ())
-    assert tuple(unit.check for unit in declared) == (
+    assert FrozenList(unit.check for unit in declared) == (
         "exceptions",
         "rules",
         "workflows",

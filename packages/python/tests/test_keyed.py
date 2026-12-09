@@ -1,5 +1,6 @@
 from typing import Final
 
+from ordered.types import FrozenList
 from standards_python.rules.keyed import keyed
 
 RECORD: Final = """\
@@ -31,12 +32,12 @@ class Empty(TypedDict):
 
 def test_a_typed_dict_field_named_by_a_string_is_keyed() -> None:
     sources = {"a.py": RECORD, "b.py": 'value = record.get("read")\n'}
-    assert tuple(keyed(sources)) == (("a.py", 6, "read"),)
+    assert FrozenList(keyed(sources)) == (("a.py", 6, "read"),)
 
 
 def test_a_field_of_a_qualified_typed_dict_is_keyed() -> None:
     sources = {"a.py": RECORD + 'key = "named"\n'}
-    assert tuple(keyed(sources)) == (("a.py", 11, "named"),)
+    assert FrozenList(keyed(sources)) == (("a.py", 11, "named"),)
 
 
 def test_a_field_named_nowhere_is_not_keyed() -> None:

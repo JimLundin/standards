@@ -3,14 +3,14 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
+from checks.cli import commanded
+from checks.plan.parts import Part, PartDocument, Parts, load
+from checks.runtime.decoder import decode_toml, optional
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.gates import shell
 from standards_testkit.helpers import STANDARDS, load_suites
 
-from checks.cli import commanded
-from checks.plan.parts import Part, PartDocument, Parts, load
-from checks.runtime.decoder import decode_toml, optional
 from tests.test_gate import KNOWN
 
 LANGUAGES: Final = ("python", "rust", "typescript")
@@ -173,7 +173,7 @@ UNKNOWN: Final = (
 def test_load_words_each_problem_in_full(
     text: str, problems: Sequence[str]
 ) -> None:
-    assert list(parts(text).problems) == problems
+    assert FrozenList(parts(text).problems) == FrozenList(problems)
 
 
 def test_load_declares_no_parts_from_malformed_toml() -> None:
@@ -187,6 +187,5 @@ def test_run_names_a_part_that_is_not_declared(
     status, out, err = invoke(tmp_path, capsysbinary, "run", "gone")
     assert (status, out) == (2, "")
     assert err == (
-        "checks run: gone is no part of checks.toml; fix: name one of"
-        " checks, .\n"
+        "checks run: gone is no part of checks.toml; fix: name one of checks, .\n"
     )

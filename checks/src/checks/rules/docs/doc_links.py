@@ -86,17 +86,10 @@ def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
         previous = len(state.tokens)
         matched = rule(state, silent is True)
         if matched and silent is not True:
-            represented = sum(
-                1
-                if token.type in {"softbreak", "hardbreak"}
-                else len(token.content)
-                if token.type == SOURCE_BREAK
-                else 0
-                for token in state.tokens[previous:]
-            )
+            represented = sum(map(line_breaks, state.tokens[previous:]))
             skipped = state.src.count("\n", start, state.pos) - represented
-            if skipped:
-                state.push(SOURCE_BREAK, "", 0).content = "\n" * skipped
+            for _ in range(skipped):
+                _ = state.push(SOURCE_BREAK, "", 0)
         return matched
 
     return apply
@@ -219,9 +212,7 @@ def span_path(content: str) -> str | None:
 
 
 def line_breaks(token: Token) -> int:
-    if token.type in {"softbreak", "hardbreak"}:
-        return 1
-    return len(token.content) if token.type == SOURCE_BREAK else 0
+    return 1 if token.type in {"softbreak", "hardbreak", SOURCE_BREAK} else 0
 
 
 def inline_spans(inline: Token) -> Iterator[Span]:

@@ -29,7 +29,7 @@ class Recording:
 
 def encoded(recording: Recording) -> str:
     fields = {
-        "tools": dict(recording.tools),
+        "tools": {**recording.tools},
         "outputs": {
             name: {"status": output.status, "text": output.text}
             for name, output in recording.outputs.items()

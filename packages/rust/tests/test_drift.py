@@ -3,13 +3,13 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.exceptions import Issue
-from ordered.types import FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
+from standards_rust.rules.sources import rust_source
 from standards_testkit.drift import issues
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.snapshots import Snapshots
 
-from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
-from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
 snapshot: Final = Snapshots(KINDS, rust_wanted)
@@ -38,11 +38,11 @@ def test_rust_project_matching_the_standard_has_no_drift() -> None:
         "clippy.toml": STANDARD_CLIPPY,
         ".cargo/config.toml": '[env]\nPROPTEST_CASES = "16"\n',
     }
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
+    assert FrozenList(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
 
 
 def test_rust_project_without_config_has_no_drift() -> None:
-    assert tuple(rust_drift(snapshot({}, RUST_STANDARDS))) == ()
+    assert FrozenList(rust_drift(snapshot({}, RUST_STANDARDS))) == ()
 
 
 def test_rust_project_that_weakens_every_check() -> None:
@@ -61,7 +61,7 @@ pedantic = { level = "warn" }
         ".cargo/mutants.toml": 'exclude_globs = ["x"]\nexclude_re = ["y"]\nexamine_globs = ["z"]\nexamine_re = ["w"]\n',
         ".cargo/config.toml": '[env]\nPROPTEST_CASES = { value = "15" }\n',
     }
-    found = tuple(rust_drift(snapshot(project, RUST_STANDARDS)))
+    found = FrozenList(rust_drift(snapshot(project, RUST_STANDARDS)))
     assert found == issues(
         (
             "Cargo.toml",
@@ -129,7 +129,7 @@ pedantic = { level = "warn" }
     ],
 )
 def test_rust_nextest_retries_are_drift(config: str) -> None:
-    found = tuple(
+    found = FrozenList(
         rust_drift(snapshot({".config/nextest.toml": config}, RUST_STANDARDS))
     )
     assert found == (
@@ -152,7 +152,7 @@ def test_rust_nextest_config_without_retries_has_no_drift() -> None:
         '[[profile.default.overrides]]\nfilter = "test(a)"\nthreads-required = 2\n'
     )
     project = {".config/nextest.toml": config}
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
+    assert FrozenList(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
 
 
 def test_rust_prefers_package_lints_and_clippy_toml() -> None:
@@ -161,7 +161,7 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
         "clippy.toml": STANDARD_CLIPPY,
         ".clippy.toml": "",
     }
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
+    assert FrozenList(rust_drift(snapshot(project, RUST_STANDARDS))) == ()
 
 
 @pytest.mark.parametrize(
@@ -188,7 +188,7 @@ def test_rust_lint_missing_from_the_project() -> None:
         "packages/rust/config/Cargo.fragment.toml": '[lints.rust]\nunsafe_code = "warn"\n'
     }
     project = {"Cargo.toml": '[lints.rust]\nother = "deny"\nwild = "warn"\n'}
-    assert tuple(rust_drift(snapshot(project, standards))) == issues(
+    assert FrozenList(rust_drift(snapshot(project, standards))) == issues(
         (
             "Cargo.toml",
             "lints.rust.unsafe_code",
@@ -204,7 +204,7 @@ def test_rust_lint_missing_from_the_project() -> None:
 
 def test_rust_clippy_toml_is_checked() -> None:
     project = {"clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n'}
-    assert tuple(rust_drift(snapshot(project, RUST_STANDARDS))) == issues(
+    assert FrozenList(rust_drift(snapshot(project, RUST_STANDARDS))) == issues(
         (
             "clippy.toml",
             "disallowed-types:core::cell::Cell",
@@ -246,7 +246,9 @@ def test_rust_lint_the_standard_allows_is_drift_when_stricter(
             'missing_errors_doc = "allow"', setting
         )
     }
-    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == issues((
+    assert FrozenList(
+        rust_drift(snapshot(project, DOC_LINT_STANDARDS))
+    ) == issues((
         "Cargo.toml",
         "lints.clippy.missing_errors_doc",
         "lints.clippy.missing_errors_doc is stricter than the standard's `allow`; fix: set it to `allow`, at a priority no lower than any stricter entry",
@@ -255,7 +257,7 @@ def test_rust_lint_the_standard_allows_is_drift_when_stricter(
 
 def test_rust_project_allowing_the_doc_lints_has_no_drift() -> None:
     project = {"Cargo.toml": DOC_LINTS_ALLOWED}
-    assert tuple(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == ()
+    assert FrozenList(rust_drift(snapshot(project, DOC_LINT_STANDARDS))) == ()
 
 
 @pytest.mark.parametrize(
@@ -286,7 +288,7 @@ def test_an_allowed_lint_is_overridden_only_by_a_stricter_later_entry(
 ) -> None:
     project = {"Cargo.toml": f"[lints.clippy]\n{lints}"}
     found = rust_drift(snapshot(project, DOC_LINT_STANDARDS))
-    assert tuple(issue.rule.removeprefix("drift:") for issue in found) == (
+    assert FrozenList(issue.rule.removeprefix("drift:") for issue in found) == (
         drifted
     )
 
@@ -296,7 +298,7 @@ def test_a_rust_project_without_the_standard_s_files_has_no_drift() -> None:
         "Cargo.toml": '[lints.rust]\nunsafe_code = "deny"\n',
         "clippy.toml": 'disallowed-methods = [{ path = "a::f" }]\n',
     }
-    assert tuple(rust_drift(snapshot(project, {}))) == ()
+    assert FrozenList(rust_drift(snapshot(project, {}))) == ()
 
 
 def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
@@ -304,7 +306,7 @@ def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
         "packages/rust/config/clippy.toml": 'disallowed-macros = [{ path = "std::dbg" }]\n'
     }
     project = {"clippy.toml": ""}
-    assert tuple(rust_drift(snapshot(project, standards))) == issues((
+    assert FrozenList(rust_drift(snapshot(project, standards))) == issues((
         "clippy.toml",
         "disallowed-macros:std::dbg",
         "disallowed-macros lacks `std::dbg`; fix: add `std::dbg` to disallowed-macros",
@@ -313,4 +315,4 @@ def test_a_clippy_toml_lacking_a_standard_macro_is_drift() -> None:
 
 def test_a_project_without_the_standard_s_clippy_toml_bans_no_type() -> None:
     parsed = {"src/lib.rs": rust_source("use serde_json::Value;\n")}
-    assert tuple(rust_sources(snapshot({}, {}), parsed)) == ()
+    assert FrozenList(rust_sources(snapshot({}, {}), parsed)) == ()

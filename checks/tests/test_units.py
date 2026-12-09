@@ -3,17 +3,16 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import load_suites
-from standards_testkit.keyed import TRUE
-from standards_testkit.planned import labelled
-from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
-
 from checks.base.git_index import File, parse_record
 from checks.plan import units
 from checks.plan.declaration import Rule, Unit
 from checks.plan.suites import Suite
 from checks.plan.units import Context, digest, key
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.helpers import load_suites
+from standards_testkit.keyed import TRUE
+from standards_testkit.planned import labelled
+from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
 
@@ -28,7 +27,7 @@ def test_suite_problems_are_reported() -> None:
 def test_a_project_without_packages_has_only_project_units() -> None:
     declared = (Unit("lint", "project", TRUE), Unit("test", "packages", TRUE))
     given = Given("python", "s", "uv", suites="")
-    assert tuple(labelled(FILES, declared, given)) == ("lint .",)
+    assert FrozenList(labelled(FILES, declared, given)) == ("lint .",)
 
 
 def test_a_generated_input_changes_every_typescript_key() -> None:

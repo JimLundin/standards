@@ -35,7 +35,7 @@ def ruff_config(
         known = rules.get(entry.path, FrozenList())
         rules |= {entry.path: FrozenList((*known, entry.rule))}
     pairs = ", ".join(
-        f"{json.dumps(path)} = {json.dumps(list(names))}"
+        f"{json.dumps(path)} = {json.dumps(FrozenList(names))}"
         for path, names in rules.items()
     )
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
@@ -95,4 +95,4 @@ def basedpyright_config(
     if config is None:
         message = f"{path}: missing tool.basedpyright"
         raise KeyError(message)
-    return json.dumps({**config, "extraPaths": list(extra_paths)})
+    return json.dumps({**config, "extraPaths": FrozenList(extra_paths)})

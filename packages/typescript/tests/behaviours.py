@@ -8,8 +8,8 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
-
 from standards_typescript.rules.knip import KnipFields
+
 from tests.cases import BASELINE, EXAMPLE, RECORDED
 
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
@@ -57,9 +57,9 @@ def piped(manifest: str) -> FrozenOrderedDict[str, str]:
     keys = FrozenList(fields)
     at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
     piping = {
-        **dict(tuple(fields.items())[:at]),
+        **FrozenOrderedDict(FrozenList(fields.items())[:at]),
         "scripts": {"pipe": "wasm-pack build ../crates/web"},
-        **dict(tuple(fields.items())[at:]),
+        **FrozenOrderedDict(FrozenList(fields.items())[at:]),
     }
     return FrozenOrderedDict({manifest: f"{json.dumps(piping, indent=2)}\n"})
 
@@ -1234,7 +1234,7 @@ export default { rules: different.extends[0].rules };
             FLAGS: "export const flags = (left, right) => left | right;\n",
             **exception(FLAGS, "lint/eslint/no-bitwise"),
         },
-        tuple(path for path in BASELINE if path != ".gitignore"),
+        FrozenList(path for path in BASELINE if path != ".gitignore"),
     ),
     behaviour(
         "project-override",

@@ -3,8 +3,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.values import required
-from ordered.types import FrozenOrderedDict
-
+from ordered.types import FrozenList, FrozenOrderedDict
 from standards_typescript.rules.tool_lock import (
     LOCKED,
     LockedPackage,
@@ -43,7 +42,7 @@ def test_a_lock_of_every_tool_at_its_pin_matches() -> None:
     assert lock_mismatch(lock_at(PINNED, PINNED), PINS) is None
 
 
-@pytest.mark.parametrize(("package", "name"), list(LOCKED.items()))
+@pytest.mark.parametrize(("package", "name"), FrozenList(LOCKED.items()))
 def test_each_tool_is_checked_against_its_own_pin(
     package: str, name: str
 ) -> None:

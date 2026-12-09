@@ -7,6 +7,20 @@ lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
+from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
+from checks.base.values import Verdict
+from checks.gates.shared import repository_units
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
+from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
+from checks.plan.units import package_inputs
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes, pool
+from checks.runtime.git import git, repository
+from checks.runtime.package import Package, Run
+from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -27,25 +41,11 @@ from standards_testkit.runner import (
     told,
     write,
 )
-
-from checks.base.git_index import File, project
-from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
-from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import package_inputs
-from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes, pool
-from checks.runtime.git import git, repository
-from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
-from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+
+from tests.test_keys import NAMED
 
 FAIL: Final = Command(FrozenList(("fail",)))
 EDIT: Final = Command(FrozenList(("edit", "app.py")))
@@ -588,7 +588,7 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     assert not found.stderr
     origin = repository(str(work / "origin.git"))
     assert origin is not None
-    assert notes.lookup(origin) == tuple(recorded(work))
+    assert notes.lookup(origin) == FrozenList(recorded(work))
     gate = FakeGate(FrozenList((unit("lint"),)))
     there = replace(started(work, gate), project=str(cloned(work)))
     assert synced_run(there, host(work)) == 0
@@ -624,7 +624,7 @@ def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:
     assert not found.stderr
     origin = repository(str(work / "origin.git"))
     assert origin is not None
-    assert notes.lookup(origin) == tuple(recorded(work))
+    assert notes.lookup(origin) == FrozenList(recorded(work))
 
 
 def test_a_logged_command_writes_both_streams_to_its_log(
@@ -1000,7 +1000,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
     assert gated(work, units).status == 0
     assert given == [pool.cores(), 1]
     slots = work / "cache/standards/slots"
-    assert len(list(slots.iterdir())) == pool.cores()
+    assert len(FrozenList(slots.iterdir())) == pool.cores()
     with pool.granted(slots):
         assert gated(work, (Unit("format", "project", seen),)).status == 0
     assert given == [pool.cores(), 1, 1]

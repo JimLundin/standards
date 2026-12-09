@@ -6,9 +6,6 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, load
-
 from standards_rust.rules.public_items import (
     PublicDocument,
     PublicItem,
@@ -28,6 +25,8 @@ from standards_rust.rules.unused_public import (
     stopped,
     workspace,
 )
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import entry, load
 
 LIBRARY: Final = "a/src/lib.rs"
 APP: Final = "b/src/main.rs"
@@ -261,7 +260,9 @@ def entry_of(
 
 
 def resolved(path: str, *arguments: object) -> object:
-    angle = {"angle_bracketed": {"args": list(arguments), "constraints": []}}
+    angle = {
+        "angle_bracketed": {"args": FrozenList(arguments), "constraints": []}
+    }
     return {"resolved_path": {"path": path, "id": 9, "args": angle}}
 
 
@@ -313,7 +314,7 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(json.dumps({"index": dict(RUSTDOC)}), PublicDocument)
+    document = decode_json(json.dumps({"index": {**RUSTDOC}}), PublicDocument)
     assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)

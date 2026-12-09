@@ -170,7 +170,7 @@ def test_a_source_break_is_a_bare_token_that_nests_nothing() -> None:
         ("link_open", "a", 1, 0, ""),
         ("text", "", 0, 1, "a"),
         ("link_close", "a", -1, 0, ""),
-        (SOURCE_BREAK, "", 0, 0, "\n"),
+        (SOURCE_BREAK, "", 0, 0, ""),
         ("text", "", 0, 0, " after"),
     )
 

@@ -88,7 +88,7 @@ def present(
     path: str, data: Mapping[str, object], keys: Sequence[str], prefix: str
 ) -> Iterator[Issue]:
     yield from hidden_settings(
-        path, prefix, tuple((key, data.get(key)) for key in keys)
+        path, prefix, FrozenList((key, data.get(key)) for key in keys)
     )
 
 

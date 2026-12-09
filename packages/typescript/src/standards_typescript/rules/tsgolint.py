@@ -118,7 +118,7 @@ def overrides_for_root(
         project_config: json.dumps({
             **config,
             "include": [],
-            "files": list(FrozenOrderedSet((*configured_files, *linted))),
+            "files": FrozenList(FrozenOrderedSet((*configured_files, *linted))),
         }),
     }
 

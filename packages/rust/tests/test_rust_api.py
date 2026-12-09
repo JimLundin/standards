@@ -5,11 +5,11 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import JsonValue, Wanted
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_rust.rules.rust_api import documents
+from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 
-from standards_rust.rules.rust_api import documents
-from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
 from tests.texts import api_run as run
 from tests.texts import read_metadata
 
@@ -46,11 +46,11 @@ def dyn(*traits: str) -> object:
 
 
 def generics(*params: object, where: Sequence[object] = ()) -> object:
-    return {"params": list(params), "where_predicates": list(where)}
+    return {"params": FrozenList(params), "where_predicates": FrozenList(where)}
 
 
 def param(name: str, *bounds: object) -> object:
-    return {"name": name, "kind": {"type": {"bounds": list(bounds)}}}
+    return {"name": name, "kind": {"type": {"bounds": FrozenList(bounds)}}}
 
 
 def span(line: int, filename: str = "core/src/lib.rs") -> object:
@@ -89,15 +89,15 @@ def implementation(
     return item(
         None,
         line,
-        impl={"generics": generics(), "items": list(items), **details},
+        impl={"generics": generics(), "items": FrozenList(items), **details},
     )
 
 
 def document(index: Mapping[str, object], version: int = 61) -> str:
     return json.dumps({
         "format_version": version,
-        "index": dict(index),
-        "paths": dict(PATHS),
+        "index": {**index},
+        "paths": {**PATHS},
     })
 
 
@@ -233,8 +233,8 @@ def test_only_types_outside_function_pointers_are_decoded() -> None:
     inside: JsonValue = {
         "function_pointer": {"sig": {"inputs": [{"dyn_trait": traits}]}}
     }
-    assert not tuple(unchecked(inside))
-    assert tuple(unchecked([{"dyn_trait": traits}, inside])) == (
+    assert not FrozenList(unchecked(inside))
+    assert FrozenList(unchecked([{"dyn_trait": traits}, inside])) == (
         Wanted(OBJECT_PAYLOAD, json.dumps(traits)),
     )
 
@@ -361,4 +361,4 @@ def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
 
 def test_an_untested_format_is_an_api_finding() -> None:
     found = run((document({}, 62),), load("")).findings
-    assert tuple(finding.rule for finding in found) == ("api",)
+    assert FrozenList(finding.rule for finding in found) == ("api",)

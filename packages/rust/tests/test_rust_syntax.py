@@ -2,12 +2,12 @@ from typing import Final
 
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
-from standards_testkit.helpers import entry
-
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST
 from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 from standards_rust.rules.sources import rust_source
+from standards_testkit.helpers import entry
+
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 
@@ -28,8 +28,8 @@ fn packet() {
 }
 """
     )
-    issues = tuple(type_issues({"src/lib.rs": source}, BANS))
-    assert tuple(issue.path for issue in issues) == (
+    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    assert FrozenList(issue.path for issue in issues) == (
         "src/lib.rs:1",
         "src/lib.rs:4",
     )
@@ -70,8 +70,10 @@ fn f() {
 }
 """
     )
-    issues = tuple(type_issues({"src/lib.rs": source}, bans))
-    assert tuple((issue.path, issue.message) for issue in issues) == tuple(
+    issues = FrozenList(type_issues({"src/lib.rs": source}, bans))
+    assert FrozenList(
+        (issue.path, issue.message) for issue in issues
+    ) == FrozenList(
         (
             f"src/lib.rs:{line}",
             f"[record-format] uses a disallowed type `{path}`; fix: choose an allowed type",
@@ -86,13 +88,13 @@ fn f() {
 
 def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
     source = rust_source("use serde_json::{Value::Null};\n")
-    issues = tuple(type_issues({"src/lib.rs": source}, BANS))
-    assert tuple(issue.path for issue in issues) == ("src/lib.rs:1",)
+    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    assert FrozenList(issue.path for issue in issues) == ("src/lib.rs:1",)
 
 
 def test_only_rust_files_are_checked() -> None:
     source = rust_source("use serde_json::Value;\n")
-    assert not tuple(type_issues({"src/lib.txt": source}, BANS))
+    assert not FrozenList(type_issues({"src/lib.txt": source}, BANS))
 
 
 def test_an_assert_over_an_inequality_fails_naming_assert_ne() -> None:
@@ -106,8 +108,8 @@ fn f() {
 }
 """
     )
-    issues = tuple(assertion_issues({"src/lib.rs": source}))
-    assert tuple((issue.path, issue.rule) for issue in issues) == (
+    issues = FrozenList(assertion_issues({"src/lib.rs": source}))
+    assert FrozenList((issue.path, issue.rule) for issue in issues) == (
         ("src/lib.rs:2", "assert-comparison"),
         ("src/lib.rs:3", "assert-comparison"),
         ("src/lib.rs:4", "assert-comparison"),
@@ -139,12 +141,12 @@ fn f() {
 }
 """
     )
-    assert not tuple(assertion_issues({"src/lib.rs": source}))
+    assert not FrozenList(assertion_issues({"src/lib.rs": source}))
 
 
 def test_assertions_are_checked_only_in_rust_files() -> None:
     source = rust_source("fn f() { assert!(left != right); }")
-    assert not tuple(assertion_issues({"README.md": source}))
+    assert not FrozenList(assertion_issues({"README.md": source}))
 
 
 def test_the_policy_reports_an_assert_over_an_inequality() -> None:

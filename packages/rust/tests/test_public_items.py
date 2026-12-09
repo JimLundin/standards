@@ -4,8 +4,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.schema import Records, Wanted
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenOrderedDict
-
+from ordered.types import FrozenList, FrozenOrderedDict
 from standards_rust.rules.public_items import (
     PublicDocument,
     PublicItem,
@@ -29,10 +28,10 @@ def entry(
     }
 
 
-def listed(index: Mapping[str, object]) -> list[PublicItem]:
-    document = decode_json(json.dumps({"index": dict(index)}), PublicDocument)
+def listed(index: Mapping[str, object]) -> FrozenList[PublicItem]:
+    document = decode_json(json.dumps({"index": {**index}}), PublicDocument)
     assert isinstance(document, PublicDocument)
-    return list(public_items(document.index))
+    return FrozenList(public_items(document.index))
 
 
 @pytest.mark.parametrize(
@@ -44,13 +43,13 @@ def listed(index: Mapping[str, object]) -> list[PublicItem]:
     ],
 )
 def test_an_item_outside_the_crate_s_files_is_not_listed(span: object) -> None:
-    assert listed({"1": entry("function", {}, "f", span=span)}) == []
+    assert listed({"1": entry("function", {}, "f", span=span)}) == ()
 
 
 def test_an_item_names_its_file_and_lines() -> None:
-    assert listed({"1": entry("function", {})}) == [
-        PublicItem("", "src/lib.rs", 3, 5)
-    ]
+    assert listed({"1": entry("function", {})}) == (
+        PublicItem("", "src/lib.rs", 3, 5),
+    )
 
 
 def test_members_are_listed_under_their_owner() -> None:

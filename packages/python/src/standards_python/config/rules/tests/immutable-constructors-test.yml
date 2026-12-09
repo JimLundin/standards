@@ -1,0 +1,31 @@
+id: immutable-constructors
+valid:
+  - |
+    def counted(rows: Sequence[int]) -> None:
+        listed = FrozenList(rows)
+        index = FrozenOrderedDict(())
+        print(listed, index)
+  - |
+    def tallied(rows: Sequence[str]) -> Mapping[str, int]:
+        return FrozenOrderedDict(Counter(rows))
+  - "TABLE = dict()"
+  - "BUFFER = bytearray()"
+  - "keys = dict.fromkeys(rows)"
+  - "names = archive.list(rows)"
+  - |
+    class FrozenOrderedDict[K, V](OrderedMapping[K, V]):
+        def __init__(self, items: Iterable[tuple[K, V]] = ()) -> None:
+            self._items = MappingProxyType(dict(items))
+invalid:
+  - "listed = f(list(rows))"
+  - "index = defaultdict(int)"
+  - "INDEX = defaultdict(int)"
+  - |
+    def mapped():
+        return dict(one=1)
+  - "tallied = Counter(rows)"
+  - "queued = collections.deque(rows)"
+  - "ordered = OrderedDict()"
+  - |
+    def buffer():
+        return bytearray(8)

@@ -5,7 +5,6 @@ from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
 from ordered.types import FrozenList
 from standards_testkit.helpers import decode_json
-
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,
     KnipRow,
@@ -19,6 +18,7 @@ from standards_typescript.rules.tool_output import (
     oxlint_line,
     unformatted,
 )
+
 from tests.texts import knip, oxlint
 
 DIAGNOSTIC: Final = """{
@@ -51,7 +51,7 @@ def symbol(text: str) -> KnipSymbol:
 
 
 def test_unformatted_names_each_path_oxfmt_lists() -> None:
-    assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == tuple(
+    assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == FrozenList(
         Finding(
             "oxfmt",
             "not formatted as oxfmt formats it; fix: run oxfmt on it",

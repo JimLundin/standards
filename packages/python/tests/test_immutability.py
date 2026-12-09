@@ -4,11 +4,10 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
+from standards_python.rules.immutability import run
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
-
-from standards_python.rules.immutability import run
 
 MUTABLE: Final = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
@@ -43,7 +42,7 @@ def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
 
 def test_clean_file() -> None:
     outcome = checked(("m.py",), FrozenOrderedDict({"m.py": "x = (1, 2)\n"}))
-    assert tuple(outcome.lines) == ("All checks passed",)
+    assert FrozenList(outcome.lines) == ("All checks passed",)
     assert outcome.status == 0
 
 
@@ -249,7 +248,7 @@ def test_allowed_annotations(source: str) -> None:
 
 def test_findings_sort_by_position() -> None:
     source = "x = {1}\n@dataclass\nclass A:\n    y: list[int]\n"
-    assert tuple(
+    assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
     ) == ("IMM004", "IMM001", "IMM002")
@@ -275,7 +274,7 @@ def test_findings_outside_any_exception_are_reported(
 def test_summary_counts_every_file() -> None:
     texts = FrozenOrderedDict({"a.py": "x = {1}\n", "b.py": "y = set()\n"})
     outcome = checked(("a.py", "b.py"), texts)
-    assert tuple(outcome.lines) == (
+    assert FrozenList(outcome.lines) == (
         f"a.py:1:5: IMM004 a set literal {HASHED}",
         f"b.py:1:5: IMM004 `set()` {HASHED}",
         "Found 2 issues",
@@ -309,7 +308,7 @@ def test_exception_globs_may_contain_colons() -> None:
         "exceptions.toml": entry("c:x/*.py", "IMM004"),
     })
     outcome = checked(("c:x/m.py",), texts)
-    assert tuple(outcome.lines) == ("All checks passed",)
+    assert FrozenList(outcome.lines) == ("All checks passed",)
 
 
 @pytest.mark.parametrize(
