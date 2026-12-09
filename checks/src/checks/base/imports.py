@@ -60,6 +60,11 @@ def source(path: str) -> Source:
     return Source(module, package=package)
 
 
+def parent(module: str, _step: int) -> str:
+    enclosing, _, _ = module.rpartition(".")
+    return enclosing
+
+
 def resolve(node: ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)

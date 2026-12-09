@@ -74,7 +74,7 @@ def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
 
 def scoped(
     payload: HeadlessPayload,
-    root_files: FrozenOrderedSet[str],
+    root_files: OrderedSet[str],
     cwd: str,
     *,
     inside: bool,

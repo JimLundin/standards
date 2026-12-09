@@ -581,12 +581,11 @@ def adjusted(
 
 
 def with_file(
-    grouped: FrozenOrderedDict[FileRules, FrozenList[str]],
-    entry: tuple[FileRules, str],
+    grouped: Mapping[FileRules, FrozenList[str]], entry: tuple[FileRules, str]
 ) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
     policy, file = entry
     files = grouped.get(policy, FrozenList())
-    return grouped | {policy: FrozenList((*files, file))}
+    return FrozenOrderedDict({**grouped, policy: FrozenList((*files, file))})
 
 
 def import_overrides(
