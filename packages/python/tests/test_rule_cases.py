@@ -178,7 +178,9 @@ def judged(case: Case, project: Project) -> Outcome:
     return required(JUDGES, case.unit)(case, project)
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
+@pytest.mark.parametrize(
+    "case", CASES, ids=[case.record or case.name for case in CASES]
+)
 def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
     found = ran(case, overlaid(EXAMPLE, case.files, case.removed), judged)
     assert found == case.expected

@@ -336,6 +336,24 @@ def assert_full(test: Verdict) -> None:
     assert "Coverage report from v8" in test.findings
 
 
+def assert_one_install(home: Path) -> None:
+    lock = TYPESCRIPT / "tools" / "package-lock.json"
+    digest = sha256(lock.read_bytes()).hexdigest()[:16]
+    (install,) = (home / "cache" / "standards" / "typescript-tools").iterdir()
+    assert install.name == digest
+    assert FrozenOrderedSet(
+        path.name for path in install.iterdir()
+    ) == FrozenOrderedSet(("node_modules", "package-lock.json", "package.json"))
+
+
+def block_npm(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for command in ("npm", "npx"):
+        blocked = home / command
+        _ = blocked.write_text("#!/bin/sh\nexit 99\n", newline="\n")
+        blocked.chmod(0o755)
+    monkeypatch.setenv("PATH", str(home), prepend=os.pathsep)
+
+
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -352,23 +370,8 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             assert_workflows_only_skipped(cold)
             assert FrozenList(cold.units) == TESTED_CHECKS
             assert_full(required(cold.units, "test"))
-
-    lock = TYPESCRIPT / "tools" / "package-lock.json"
-    digest = sha256(lock.read_bytes()).hexdigest()[:16]
-    (install,) = (
-        tmp_path / "cache" / "standards" / "typescript-tools"
-    ).iterdir()
-    assert install.name == digest
-    assert FrozenOrderedSet(
-        path.name for path in install.iterdir()
-    ) == FrozenOrderedSet(("node_modules", "package-lock.json", "package.json"))
-
-    for command in ("npm", "npx"):
-        blocked = tmp_path / command
-        _ = blocked.write_text("#!/bin/sh\nexit 99\n", newline="\n")
-        blocked.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
-
+    assert_one_install(tmp_path)
+    block_npm(tmp_path, monkeypatch)
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
     warm = shared.run(first, "format", "types", "unused", "unused-tests")
     assert warm.status == 0, warm.failing()

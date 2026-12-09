@@ -3,11 +3,13 @@ from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
 from xml.parsers.expat import ErrorString
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from ordered.types import FrozenList, FrozenOrderedSet
+lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
@@ -17,13 +19,7 @@ from checks.rules.docs.doc_links import (
     is_markdown,
     parse,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Container, Iterator, Mapping, Sequence
-
-    from markdown_it.token import Token
-
-    from checks.base.values import Outcome
+lazy from checks.base.values import Outcome
 
 AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
 TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
@@ -192,29 +188,23 @@ def markdown_labels(
 
 
 def svg_labels(source: str) -> FrozenList[Label]:
-    depth = 0
+    open_tags: list[str] = []
     line = 1
     parts: list[tuple[int, str]] = []
     labels: list[Label] = []
 
     def start(tag: str, _attributes: Mapping[str, str]) -> None:
-        nonlocal depth
-        _, _, local = tag.rpartition("}")
-        if depth or local in SVG_LABELS:
-            depth += 1
+        if open_tags or tag.rpartition("}")[2] in SVG_LABELS:
+            open_tags.append(tag)
 
     def end(_tag: str) -> None:
-        nonlocal depth
-        if not depth:
-            return
-        depth -= 1
-        if depth or not parts:
-            return
-        labels.append(label_at(parts))
-        parts.clear()
+        del open_tags[-1:]
+        if not open_tags and parts:
+            labels.append(label_at(parts))
+            parts.clear()
 
     def data(content: str) -> None:
-        if depth:
+        if open_tags:
             parts.append((line, content))
 
     parser = DefusedXMLParser(

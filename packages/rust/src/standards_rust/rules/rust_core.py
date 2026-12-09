@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Final, final
-lazy from collections.abc import Sequence
+from typing import Final, final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
@@ -23,9 +23,6 @@ from standards_rust.rules.cargo import (
 from standards_rust.rules.catalog import BOX
 from standards_rust.rules.clippy import KEEP_PLAIN, POINTERS
 from standards_rust.rules.rust_api import Finding
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
 
 NO_POINTER: Final = (
     f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"

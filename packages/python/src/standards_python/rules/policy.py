@@ -2,7 +2,8 @@ import ast
 import re
 from io import StringIO
 from tokenize import COMMENT, TokenError, generate_tokens
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from checks.base.comments import Comment, Source
 from checks.base.values import required
@@ -15,14 +16,10 @@ from checks.rules.repository.record_formats import (
 )
 from checks.rules.repository.suppressions import marker_issues
 from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.rules.repository.drift import Snapshot
 
 from standards_python.rules import untyped_adapters
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.exceptions import Exceptions, Issue
-    from checks.rules.repository.drift import Snapshot
 
 DOCUMENTED: Final = (
     ast.Module,

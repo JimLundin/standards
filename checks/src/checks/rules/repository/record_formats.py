@@ -1,11 +1,9 @@
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenOrderedSet
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
 
 TRIMS: Final = FrozenOrderedSet((
     "strip",

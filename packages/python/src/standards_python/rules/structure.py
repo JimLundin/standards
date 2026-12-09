@@ -1,12 +1,15 @@
 import ast
 from dataclasses import dataclass, replace
 from itertools import starmap
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.values import Outcome
 
 from standards_python.rules.data_index import imported_module
 from standards_python.rules.python_source import (
@@ -16,12 +19,6 @@ from standards_python.rules.python_source import (
     dotted,
     parameters,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Container, Iterator, Mapping, Sequence
-
-    from checks.base.exceptions import Exceptions
-    from checks.base.values import Outcome
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 

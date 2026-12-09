@@ -428,6 +428,12 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     assert "oxlint said no" in log
     folder = tools_folder(str(STANDARDS))
     assert FrozenList(folder.iterdir()) == ()
+
+
+def test_exceptions_print_the_project_config_then_the_standard(
+    tools: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
     monkeypatch.setenv("PRINTED", "{}\n")
     monkeypatch.setenv("PRINT_STATUS", "0")
     _ = ran(context(tools), "exceptions", FrozenList())
@@ -436,7 +442,7 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     _, run, _, *flags = standard.split(" ")
     assert flags == ["", "", "--print-config", "-c", run]
     assert run.endswith("/oxlint.config.ts")
-    assert FrozenList(folder.iterdir()) == ()
+    assert FrozenList(tools_folder(str(STANDARDS)).iterdir()) == ()
 
 
 def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
@@ -1140,6 +1146,13 @@ def test_the_tests_report_the_failures_in_vitest_json(
         assert copied.read_bytes() == standard.read_bytes()
     log = (npx.parent / f"logs/{check}.log").read_text(encoding="utf-8")
     assert "vitest printed" in log
+
+
+def test_the_tests_pass_on_a_clean_vitest_report_and_fail_on_none(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = "test"
+    root = npx.resolve().as_posix()
     monkeypatch.setenv("VITEST_STATUS", "0")
     monkeypatch.setenv("VITEST_REPORT", '{"testResults": []}')
     assert ran(context(npx), check, FrozenList()) == Verdict("passed")
@@ -1278,6 +1291,11 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         "src/a.ts: kill score 50% (2 of 4 counted mutants killed) is below 80%"
         in log
     )
+
+
+def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
+    npx: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     survived = mutant("Survived", 5)
     killed = [mutant("Killed", line) for line in range(1, 5)]
     monkeypatch.setenv(

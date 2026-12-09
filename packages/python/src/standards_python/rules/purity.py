@@ -1,11 +1,14 @@
 import ast
 import re
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
+lazy from checks.base.values import Outcome
 
 from standards_python.rules.pyproject import (
     ImportContract,
@@ -19,12 +22,6 @@ from standards_python.rules.python_source import (
     parameters,
     unquoted,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.exceptions import Exceptions
-    from checks.base.values import Outcome
 
 PURE_MODULES: Final = FrozenOrderedSet((
     "__future__",

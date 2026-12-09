@@ -1,13 +1,11 @@
 from itertools import groupby
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 import tree_sitter_rust
 from checks.base.comments import Attribute, Comment, Source
 from ordered.types import FrozenList, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
 
 type SyntaxNode = Node
 

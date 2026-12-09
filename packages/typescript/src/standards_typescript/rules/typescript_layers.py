@@ -3,7 +3,8 @@ import re
 from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Final, TypedDict, final
+from typing import Final, TypedDict, final
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
@@ -18,9 +19,6 @@ from standards_typescript.rules.policy import (
     node_text,
     typescript_syntax,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
 
 class Layer(StrEnum):

@@ -44,17 +44,17 @@ class Extending:
     extends: Sequence[str]
 
 
-def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
-    project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
-) -> None:
-    received = project / "received.json"
+def fake_tsgolint(project: Path) -> Path:
     binary = project / "tsgolint"
     _ = binary.write_text(
-        f'#!/bin/sh\ncat >"{received}"\necho "$*" >"{project}/arguments"\n'
+        f'#!/bin/sh\ncat >"{project}/received.json"\n'
+        f'echo "$*" >"{project}/arguments"\n'
     )
     binary.chmod(0o755)
+    return binary
+
+
+def launcher_of(project: Path, source: str) -> Path:
     root = project.as_posix()
     merged = project / "merged.json"
     _ = merged.write_text(
@@ -67,21 +67,29 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         })
     )
     _ = (project / "tsconfig.json").write_text('{"include": ["src"]}\n')
-    source = f"{root}/src/a.ts"
     included = project / "included.txt"
     _ = included.write_text(f"{source}\n")
     resolved = project / "resolved.json"
     _ = resolved.write_text('{"files": []}')
-    launcher = project / "launcher"
-    settings = project / "launcher.json"
-    _ = settings.write_text(
+    _ = (project / "launcher.json").write_text(
         json.dumps({
-            "binary": str(binary),
+            "binary": str(fake_tsgolint(project)),
             "merged": str(merged),
             "included": str(included),
             "resolved": str(resolved),
         })
     )
+    return project / "launcher"
+
+
+def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    root = project.as_posix()
+    source = f"{root}/src/a.ts"
+    launcher = launcher_of(project, source)
     payload: JsonValue = {
         "version": 2,
         "configs": [{"file_paths": [source], "rules": []}],
@@ -96,7 +104,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
     assert main() == 0
     assert not capsysbinary.readouterr().out
     assert (project / "arguments").read_text() == "headless\n"
-    sent = decode_json(received.read_text(), Sent)
+    sent = decode_json((project / "received.json").read_text(), Sent)
     original = f"{root}/tsconfig.standards-original.json"
     overrides = sent.source_overrides
     assert overrides.get(original) == '{"include": ["src"]}\n'

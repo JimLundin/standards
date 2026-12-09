@@ -1,5 +1,6 @@
 import json
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import JsonValue, Wanted
@@ -11,9 +12,6 @@ from standards_rust.rules.rust_api import documents
 from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
 from tests.texts import api_run as run
 from tests.texts import read_metadata
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
 ONLY_DATA: Final = (
     "; fix: take the plain values it would give, and keep the trait, closure"

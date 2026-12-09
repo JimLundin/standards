@@ -1,11 +1,7 @@
-from typing import TYPE_CHECKING
+lazy from collections.abc import Iterator
 
 from standards_rust.rules.sources import node_text
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from standards_rust.rules.sources import SyntaxNode
+lazy from standards_rust.rules.sources import SyntaxNode
 
 
 def path_of(node: SyntaxNode) -> str:

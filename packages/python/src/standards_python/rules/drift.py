@@ -1,5 +1,6 @@
 import ast
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -15,20 +16,16 @@ from checks.rules.repository.drift import (
     refusal,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Issue
+lazy from checks.base.schema import TomlValue
 
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import PYPROJECT, load_pyproject
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from checks.base.exceptions import Issue
-
-    from standards_python.rules.pyproject import (
-        Basedpyright,
-        ImportLinter,
-        Ruff,
-    )
+lazy from standards_python.rules.pyproject import (
+    Basedpyright,
+    ImportLinter,
+    Ruff,
+)
 
 WEAK: Final = FrozenOrderedSet((
     "off",
@@ -184,23 +181,11 @@ RULES_FOLDER: Final = f"{CONFIG}/rules/rules"
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
-def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def unused_drift(
+    snapshot: Snapshot, vulture: Mapping[str, TomlValue] | None
+) -> Iterator[Issue]:
     path = "pyproject.toml"
-    standard_path = PYTHON_STANDARD
-    standard = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.standards.get(standard_path)),
-        path=standard_path,
-    ).tool
-    project = load_pyproject(
-        recorded(snapshot, PYPROJECT, snapshot.project.get(path))
-    ).tool
-    if project.ruff:
-        yield from ruff_drift(standard.ruff, project.ruff)
-    if project.basedpyright:
-        yield from basedpyright_drift(
-            standard.basedpyright or {}, project.basedpyright
-        )
-    if project.vulture is not None:
+    if vulture is not None:
         yield refusal(
             path,
             "tool.vulture would take code out of unused, and vulture never reads it",
@@ -225,6 +210,25 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         if file.endswith((".py", ".pyw"))
         for alias in hiding_aliases(file, text)
     )
+
+
+def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
+    path = "pyproject.toml"
+    standard_path = PYTHON_STANDARD
+    standard = load_pyproject(
+        recorded(snapshot, PYPROJECT, snapshot.standards.get(standard_path)),
+        path=standard_path,
+    ).tool
+    project = load_pyproject(
+        recorded(snapshot, PYPROJECT, snapshot.project.get(path))
+    ).tool
+    if project.ruff:
+        yield from ruff_drift(standard.ruff, project.ruff)
+    if project.basedpyright:
+        yield from basedpyright_drift(
+            standard.basedpyright or {}, project.basedpyright
+        )
+    yield from unused_drift(snapshot, project.vulture)
     yield from missing(
         path,
         "tool.pytest.addopts",

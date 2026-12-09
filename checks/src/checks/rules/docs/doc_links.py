@@ -3,24 +3,20 @@ from dataclasses import dataclass
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
 from unicodedata import category
 from urllib.parse import unquote, urlsplit
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from markdown_it.parser_inline import RuleFuncInlineType
+lazy from markdown_it.rules_inline import StateInline
+lazy from markdown_it.token import Token
 
 from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from markdown_it.parser_inline import RuleFuncInlineType
-    from markdown_it.rules_inline import StateInline
-    from markdown_it.token import Token
-
-    from checks.base.values import Outcome
+lazy from checks.base.values import Outcome
 
 
 @final

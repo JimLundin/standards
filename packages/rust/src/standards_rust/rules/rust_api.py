@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
@@ -8,6 +8,7 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from ordered.types import FrozenList, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Records, Wanted
 
 from standards_rust.rules.cargo import CargoMetadata, is_library
 from standards_rust.rules.catalog import API
@@ -20,9 +21,6 @@ from standards_rust.rules.rustdoc import (
     crate_wanted,
     read_crate,
 )
-
-if TYPE_CHECKING:
-    from checks.base.schema import Records, Wanted
 
 ALLOWED: Final = FrozenOrderedSet((
     "core::borrow::Borrow",

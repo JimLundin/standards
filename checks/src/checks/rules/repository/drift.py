@@ -1,15 +1,12 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, final
+from typing import final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, Records, Schema, decoded
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.catalog import Catalog
+lazy from checks.base.catalog import Catalog
 
 
 @final

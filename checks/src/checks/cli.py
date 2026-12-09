@@ -8,8 +8,8 @@ from contextlib import chdir
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Final, cast, final
-lazy from collections.abc import Callable, Sequence
+from typing import Final, Protocol, final
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -43,6 +43,13 @@ def languages() -> FrozenList[str]:
     return FrozenList(sorted(entry_points(group=LANGUAGES).names))
 
 
+class EntryPoint(Protocol):
+    @property
+    def value(self) -> str: ...
+
+    def load(self) -> object: ...
+
+
 def declared(found: object, source: str) -> Package:
     if isinstance(found, Package):
         return found
@@ -50,10 +57,13 @@ def declared(found: object, source: str) -> Package:
     raise InvalidInputError(message)
 
 
+def loaded(point: EntryPoint) -> Package:
+    return declared(point.load(), point.value)
+
+
 def package_of(language: str) -> Package:
     (point,) = entry_points(group=LANGUAGES, name=language)
-    load = cast("Callable[[], object]", point.load)
-    return declared(load(), point.value)
+    return loaded(point)
 
 
 def told(text: str) -> None:

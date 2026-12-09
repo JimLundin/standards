@@ -1,14 +1,11 @@
 import re
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import Issue
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.comments import Comment, Source
+lazy from checks.base.comments import Comment, Source
 
 REASON: Final = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
 

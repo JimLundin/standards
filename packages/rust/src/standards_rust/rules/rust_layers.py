@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
+lazy from collections.abc import Sequence
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
@@ -14,9 +15,6 @@ from standards_rust.rules.cargo import (
     relative,
     target_kinds,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 UNLISTED: Final = "the project has no Cargo.toml"
 LAYER: Final = "package.metadata.standards.layer"

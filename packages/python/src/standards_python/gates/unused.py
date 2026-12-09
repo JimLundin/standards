@@ -2,20 +2,17 @@ from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
-from typing import TYPE_CHECKING, Final, Protocol, cast, final
+from typing import Final, Protocol, final, runtime_checkable
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix, required
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.sides import Side
 
 from standards_python.rules.keyed import keyed
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
-
-    from checks.base.exceptions import Exceptions
-    from checks.base.sides import Side
 
 
 class Item(Protocol):
@@ -37,6 +34,7 @@ class Item(Protocol):
     def get_report(self) -> str: ...
 
 
+@runtime_checkable
 class Scan(Protocol):
     @property
     def exit_code(self) -> int: ...
@@ -51,9 +49,13 @@ class Scan(Protocol):
 
 CORE: Final = vars(import_module("vulture.core"))
 NOQA: Final = vars(import_module("vulture.noqa"))
-IGNORED: Final = cast(
-    "Callable[[Path, str], bool]", required(CORE, "_ignore_variable")
-)
+
+
+def entry(table: Mapping[str, object], name: str) -> object:
+    return required(table, name)
+
+
+IGNORED: Final = entry(CORE, "_ignore_variable")
 ARGUMENT_CONFIDENCE: Final = 100
 
 
@@ -62,7 +64,11 @@ def private(name: str) -> bool:
 
 
 def ignored_variable(filename: Path, name: str) -> bool:
-    return IGNORED(filename, name) and not private(name)
+    return (
+        callable(IGNORED)
+        and IGNORED(filename, name) is True
+        and not private(name)
+    )
 
 
 def no_test_file(_: Path) -> bool:
@@ -81,8 +87,10 @@ def unused_argument(item: Item) -> bool:
     )
 
 
-def scanner() -> Scan:
-    return cast("Callable[[], Scan]", required(CORE, "Vulture"))()
+def scanner() -> Scan | None:
+    found = entry(CORE, "Vulture")
+    scan = found() if callable(found) else None
+    return scan if isinstance(scan, Scan) else None
 
 
 def whitelisted(scan: Scan) -> None:
@@ -131,6 +139,8 @@ def findings(
     })
     NOQA.update({"ignore_line": no_noqa})
     scan = scanner()
+    if scan is None:
+        return None
     checked = sided(paths, side)
     scanned = read_from(sources, (*checked, *callers))
     scanned_all(scan, scanned)
