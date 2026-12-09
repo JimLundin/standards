@@ -162,7 +162,7 @@ def pinned(mode: Mode, home: Path) -> Pins | None:
 
 def every(mode: Mode, given: Sequence[str]) -> int:
     parts = declared_parts(given)
-    return 2 if parts is None else all_checked(mode, parts)
+    return all_checked(mode, parts) if parts is not None else 2
 
 
 def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
