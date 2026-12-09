@@ -2,7 +2,6 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pygit2
-lazy import pytest
 
 
 def write(folder: Path, files: Mapping[str, str]) -> None:
@@ -17,11 +16,7 @@ def tracked(root: Path) -> None:
     index.write()
 
 
-def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    write(tmp_path, {"gitconfig": ""})
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
+def repository(tmp_path: Path) -> Path:
     (tmp_path / "logs").mkdir()
     _ = pygit2.init_repository(str(tmp_path / "work"))
     return tmp_path / "work"

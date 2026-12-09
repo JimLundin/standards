@@ -4,11 +4,9 @@ import tempfile
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from checks.gates import shared
-from checks.runtime.process import captured
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
-from standards_testkit.recordings import Launcher, Recorder, gated, record
+from standards_testkit.recordings import Recorder, gated, record
 lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS
@@ -20,8 +18,6 @@ OUTPUTS = FrozenOrderedDict({
     "actionlint.jsonl": FrozenList(("ACTIONLINT", "SHELLCHECK")),
 })
 
-LAUNCHERS = FrozenList((Launcher(shared, "captured", captured),))
-
 
 def example(case: Case) -> FrozenOrderedDict[str, str]:
     return overlaid(EXAMPLE, case.files, case.removed)
@@ -29,7 +25,7 @@ def example(case: Case) -> FrozenOrderedDict[str, str]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="recorded."))
-    recorder = Recorder(example, RECORDED, OUTPUTS, LAUNCHERS)
+    recorder = Recorder(example, RECORDED, OUTPUTS)
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )

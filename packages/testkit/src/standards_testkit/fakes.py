@@ -44,8 +44,8 @@ class Told:
         )
 
 
-def installed(program: str, _: object) -> bool:
-    return program != ABSENT
+def installed(program: str, _: object) -> str | None:
+    return None if program == ABSENT else program
 
 
 def unit(check: str, command: Command = PASS) -> Unit:

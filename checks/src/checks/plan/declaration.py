@@ -5,6 +5,7 @@ lazy from collections.abc import Callable, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
@@ -17,12 +18,41 @@ type Step = Callable[[Context, FrozenList[str]], Verdict]
 
 
 @dataclass(frozen=True, slots=True)
+class Invocation:
+    argv: FrozenList[str]
+    cwd: str
+    env: FrozenOrderedDict[str, str]
+    stdin: bytes | None = None
+    merged: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Finished:
+    status: int
+    stdout: bytes = b""
+    stderr: bytes = b""
+
+
+@dataclass(frozen=True, slots=True)
+class Tools:
+    run: Callable[[Invocation], Finished]
+    locate: Callable[[str, Mapping[str, str]], str | None]
+
+
+NO_TOOLS = Tools(lambda _: Finished(NOT_STARTED), lambda _program, _env: None)
+
+
+@dataclass(frozen=True, slots=True)
 class Context:
     project: str
     standards: str
     pins: FrozenOrderedDict[str, str]
     snapshot: Snapshot | None
     logs: str
+    tools: Tools = NO_TOOLS
+    environment: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 @dataclass(frozen=True, slots=True)

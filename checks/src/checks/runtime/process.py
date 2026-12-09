@@ -1,14 +1,14 @@
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.verdicts import NOT_STARTED
-lazy from checks.plan.declaration import Command
+lazy from checks.plan.declaration import Command, Context
 
 type ProcessResult = subprocess.CompletedProcess[str]
 
@@ -21,10 +21,6 @@ class TimedOutError(Exception):
         super().__init__(f"{command} timed out after {seconds:g}s")
         self.command = command
         self.seconds = seconds
-
-
-def inherited() -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(os.environ)
 
 
 def run(
@@ -50,18 +46,37 @@ def run(
         raise TimedOutError(program, error.timeout) from error
 
 
-def output(
-    *arguments: str, env: Mapping[str, str] | None = None
-) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(arguments, capture_output=True, env=env, check=False)
-
-
 def pipe(payload: bytes, *arguments: str) -> int:
     return subprocess.run(arguments, input=payload, check=False).returncode
 
 
+def started(invocation: Invocation) -> Finished:
+    merged = invocation.merged
+    try:
+        done = subprocess.run(
+            invocation.argv,
+            input=invocation.stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if merged else subprocess.PIPE,
+            cwd=invocation.cwd,
+            env=invocation.env,
+            check=False,
+        )
+    except OSError as error:
+        told = f"{error}\n".encode()
+        return (
+            Finished(NOT_STARTED, told)
+            if merged
+            else Finished(NOT_STARTED, stderr=told)
+        )
+    return Finished(done.returncode, done.stdout, done.stderr or b"")
+
+
 def located(program: str, environment: Mapping[str, str]) -> str | None:
     return shutil.which(program, path=environment.get("PATH"))
+
+
+SUBPROCESSES = Tools(started, located)
 
 
 def script(name: str) -> str | None:
@@ -76,60 +91,57 @@ def removed(path: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def logged(command: Command, log: str) -> int:
-    with Path(log).open("wb") as output:
-        try:
-            return subprocess.run(
-                command.argv,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                env=command.env,
-                cwd=command.cwd,
-                check=False,
-            ).returncode
-        except OSError as error:
-            _ = output.write(f"{error}\n".encode())
-            return NOT_STARTED
+def invoked(
+    context: Context,
+    argv: Sequence[str],
+    cwd: str | None = None,
+    env: Mapping[str, str] | None = None,
+    *,
+    merged: bool = False,
+) -> Finished:
+    return context.tools.run(
+        Invocation(
+            FrozenList(argv),
+            context.project if cwd is None else cwd,
+            context.environment | FrozenOrderedDict(env or {}),
+            merged=merged,
+        )
+    )
+
+
+def kept(path: str, text: bytes, mode: str = "ab") -> None:
+    with Path(path).open(mode) as output:
+        _ = output.write(text)
+
+
+def logged(tools: Tools, command: Command, log: str) -> int:
+    done = tools.run(
+        Invocation(command.argv, command.cwd, command.env, merged=True)
+    )
+    kept(log, done.stdout, "wb")
+    return done.status
 
 
 def appended(
+    context: Context,
     argv: Sequence[str],
-    cwd: str,
     log: str,
+    cwd: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    with Path(log).open("ab") as output:
-        try:
-            return subprocess.run(
-                argv,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                cwd=cwd,
-                env=env,
-                check=False,
-            ).returncode
-        except OSError as error:
-            _ = output.write(f"{error}\n".encode())
-            return NOT_STARTED
+    done = invoked(context, argv, cwd, env, merged=True)
+    kept(log, done.stdout)
+    return done.status
 
 
 def captured(
+    context: Context,
     argv: Sequence[str],
-    cwd: str,
     output: str,
     log: str,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    with Path(output).open("wb") as printed, Path(log).open("ab") as errors:
-        try:
-            return subprocess.run(
-                argv,
-                stdout=printed,
-                stderr=errors,
-                cwd=cwd,
-                env=env,
-                check=False,
-            ).returncode
-        except OSError as error:
-            _ = errors.write(f"{error}\n".encode())
-            return NOT_STARTED
+    done = invoked(context, argv, env=env)
+    kept(output, done.stdout, "wb")
+    kept(log, done.stderr)
+    return done.status

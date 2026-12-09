@@ -6,9 +6,10 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
+from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
 from checks.plan.units import pins_of
-from checks.runtime.process import run
+lazy from checks.runtime.shell import Shell
 
 PINS = "tools.env"
 PYTHON = "PYTHON"
@@ -48,17 +49,23 @@ def read_pins(home: Path) -> Pins:
     return decode_pins((home / PINS).read_text(encoding="utf-8"))
 
 
-def installed(argv: Sequence[str]) -> str | None:
-    try:
-        probed = run(*argv)
-    except OSError:
-        return None
-    if probed.returncode != 0:
-        return None
-    return next(iter(f"{probed.stdout}{probed.stderr}".splitlines()), "")
+def probed(shell: Shell, argv: Sequence[str]) -> Finished:
+    return shell.tools.run(
+        Invocation(FrozenList(argv), shell.folder, shell.environment)
+    )
 
 
-def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
+def installed(shell: Shell, argv: Sequence[str]) -> str | None:
+    found = probed(shell, argv)
+    if found.status != 0:
+        return None
+    printed = (found.stdout + found.stderr).decode(errors="replace")
+    return next(iter(printed.splitlines()), "")
+
+
+def unpinned(
+    shell: Shell, tools: Sequence[Tool], pins: Pins, home: Path
+) -> str | None:
     source = str(home / PINS)
     return next(
         (
@@ -68,7 +75,7 @@ def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
                 message := mismatch(
                     tool,
                     pins.versions,
-                    installed(probe(tool, pins.versions)),
+                    installed(shell, probe(tool, pins.versions)),
                     source,
                 )
             )
@@ -78,20 +85,13 @@ def unpinned(tools: Sequence[Tool], pins: Pins, home: Path) -> str | None:
     )
 
 
-def python_folder(pin: str) -> str | None:
-    try:
-        found = run("uv", "python", "find", "--no-project", pin)
-    except OSError:
-        return None
-    path = found.stdout.strip()
-    if found.returncode != 0 or not path:
+def interpreter(shell: Shell, pins: Pins) -> str | None:
+    found = probed(shell, ("uv", "python", "find", "--no-project", pins.python))
+    path = found.stdout.decode(errors="replace").strip()
+    if found.status != 0 or not path:
         return None
     return str(Path(path).resolve().parent)
 
 
 def selected(pins: Pins) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict({"UV_PYTHON": pins.python})
-
-
-def interpreter(pins: Pins) -> str | None:
-    return python_folder(pins.python)

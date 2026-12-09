@@ -6,15 +6,19 @@ from checks.plan.budget import durations_of, durations_text, place_of
 from checks.runtime.cache import cache_root
 from checks.runtime.git import origin_of, prefix_of, top
 lazy from checks.runtime.git import Repository
+lazy from checks.runtime.package import Run
 
 FOLDER = "durations"
 
 
-def location(repo: Repository | None, project: str, language: str) -> Path:
+def location(repo: Repository | None, run: Run) -> Path:
+    project, language = run.project, run.package.language
+    folder = cache_root(run.environment) / FOLDER
     if repo is None:
-        return cache_root() / FOLDER / place_of(project, "", language)
-    place = place_of(origin_of(repo), prefix_of(top(repo), project), language)
-    return cache_root() / FOLDER / place
+        return folder / place_of(project, "", language)
+    return folder / place_of(
+        origin_of(repo), prefix_of(top(repo), project), language
+    )
 
 
 def remembered(path: Path) -> FrozenOrderedDict[str, int]:
