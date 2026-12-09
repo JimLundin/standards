@@ -62,10 +62,13 @@ def names_imported(
 
 
 def imported(statement: ast.stmt, origin: Source) -> Iterator[tuple[str, str]]:
-    if isinstance(statement, ast.Import):
-        yield from modules_imported(statement)
-    elif isinstance(statement, ast.ImportFrom):
-        yield from names_imported(statement, origin)
+    match statement:
+        case ast.Import():
+            yield from modules_imported(statement)
+        case ast.ImportFrom():
+            yield from names_imported(statement, origin)
+        case _:
+            pass
 
 
 def bindings(
@@ -93,14 +96,17 @@ def definitions(
     body: Sequence[ast.stmt], prefix: str, owner: ast.ClassDef | None
 ) -> Iterator[Definition]:
     for statement in body:
-        if isinstance(statement, ast.ClassDef):
-            name = f"{prefix}.{statement.name}"
-            yield Definition(name, statement, None)
-            yield from definitions(statement.body, name, statement)
-        elif isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
-            name = f"{prefix}.{statement.name}"
-            yield Definition(name, statement, owner)
-            yield from definitions(statement.body, name, None)
+        match statement:
+            case ast.ClassDef():
+                name = f"{prefix}.{statement.name}"
+                yield Definition(name, statement, None)
+                yield from definitions(statement.body, name, statement)
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                name = f"{prefix}.{statement.name}"
+                yield Definition(name, statement, owner)
+                yield from definitions(statement.body, name, None)
+            case _:
+                pass
 
 
 def parsed(path: str, text: str) -> Module:

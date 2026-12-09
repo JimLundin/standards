@@ -1,0 +1,58 @@
+id: else-is-a-guard
+valid:
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+            return len(rows)
+        else:
+            return None
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+            print(len(rows))
+        else:
+            print("none")
+            print(path)
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+        else:
+            raise ValueError
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+            print(len(rows))
+        elif path:
+            print(path)
+            print(rows)
+        else:
+            raise ValueError
+invalid:
+  - |
+    def written(rows, path):
+        if rows:
+            first = len(rows)
+            second = len(path)
+        else:
+            raise ValueError
+        return first + second
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+            print(len(rows))
+        else:
+            return None
+        return path
+  - |
+    def written(rows):
+        for row in rows:
+            if row:
+                print(row)
+                print(len(row))
+            else:
+                continue

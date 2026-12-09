@@ -206,10 +206,9 @@ def parse_entry(
 ) -> ExceptionEntry | Issue:
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
-    unknown = sorted(
+    if unknown := sorted(
         key for key in fields if key not in FIELDS and key != NAMES
-    )
-    if unknown:
+    ):
         keys = ", ".join(unknown)
         return Issue(
             EXCEPTIONS,

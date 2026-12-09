@@ -40,8 +40,7 @@ def importable(path: str) -> bool:
 def source(path: str) -> Source:
     file = PurePosixPath(posix(path)).with_suffix("")
     package = file.name == "__init__"
-    parts = (file.parent if package else file).parts
-    match parts:
+    match parts := (file.parent if package else file).parts:
         case ("src", *inside):
             module = ".".join(inside)
         case _:
@@ -63,16 +62,19 @@ def imported(
     tree: ast.Module, origin: Source
 ) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            yield from (
-                (node, alias.name, FrozenList()) for alias in node.names
-            )
-        elif isinstance(node, ast.ImportFrom):
-            module = resolve(node, origin)
-            members = FrozenList(
-                f"{module}.{alias.name}" for alias in node.names
-            )
-            yield node, module, members
+        match node:
+            case ast.Import():
+                yield from (
+                    (node, alias.name, FrozenList()) for alias in node.names
+                )
+            case ast.ImportFrom():
+                module = resolve(node, origin)
+                members = FrozenList(
+                    f"{module}.{alias.name}" for alias in node.names
+                )
+                yield node, module, members
+            case _:
+                pass
 
 
 def enclosing(name: str) -> Iterator[str]:

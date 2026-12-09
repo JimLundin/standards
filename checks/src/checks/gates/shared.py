@@ -597,7 +597,8 @@ def remeasured(
     measure: Callable[[], Sequence[str]],
 ) -> int:
     stamped = Path(f"{records}.status")
-    if (kept := cached(stamped, since)) is not None:
+    kept = cached(stamped, since)
+    if kept is not None:
         return kept
     status = captured(
         measure(), context.project, str(records), f"{records}.stderr"
