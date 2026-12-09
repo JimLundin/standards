@@ -1,0 +1,16 @@
+id: array-type
+valid:
+  - "struct Key([u8; 32]);"
+  - "const MAGIC: [u8; 4] = [0x63, 0x6f, 0x6e, 0x64];"
+  - "struct Pair([u64; 2]);"
+  - "const BACKOFF: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(5)];"
+  - "fn providers() -> [Provider; COUNT] { [Provider::Claude, Provider::Codex] }"
+  - "fn returned() -> [String; 2] { [String::from(\"a\"), String::from(\"b\")] }"
+  - "struct Holder { values: [String; 2] }"
+  - "struct Frame { bytes: [u8; wire::FRAME_LEN] }"
+  - "const STUN_SERVERS: &[&str] = &[\"stun:a:3478\", \"stun:b:3478\"];"
+invalid:
+  - "struct Computed { values: [u8; 1 + 1] }"
+  - "struct NonInteger { values: [u8; 2.0] }"
+  - "struct Called { values: [u8; size()] }"
+  - "struct Lowercase { values: [u8; count] }"

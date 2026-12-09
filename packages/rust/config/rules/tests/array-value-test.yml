@@ -1,0 +1,15 @@
+id: array-value
+valid:
+  - 'fn git(cmd: Command) -> Command { cmd.args(["init", "-q"]) }'
+  - "fn hosts(a: Host, b: Host) -> Vec<Host> { Vec::from([a, b]) }"
+  - "fn pair(a: Host, b: Host) -> Vec<Host> { let hosts = [a, b]; Vec::from(hosts) }"
+  - "fn pair(a: Host, b: Host) -> Pair { let hosts = &[a, b]; Pair::new(hosts) }"
+  - "fn providers() -> [Provider; COUNT] { let providers = [Provider::Claude, Provider::Codex]; providers }"
+  - 'fn borrowed() -> usize { (&["a", "b"]).len() }'
+  - "fn buffer() -> Vec<u8> { let mut buffer = [0u8; 16]; fill(&mut buffer) }"
+  - "fn mutable_domain(values: &mut [Duration; 4]) -> External { borrow(values) }"
+invalid:
+  - "fn mutable_literal() -> External { let mut values = [1, 2]; borrow(&mut values) }"
+  - "fn mutable_group() -> External { borrow(&mut (([1, 2]))) }"
+  - 'fn mutable_borrow() -> usize { (&mut ["a", "b"]).len() }'
+  - "fn mutable_typed() -> External { let mut values: [u8; 2] = [1, 2]; borrow(&mut values) }"
