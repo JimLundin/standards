@@ -4,10 +4,9 @@ from typing import TextIO
 lazy from collections.abc import Sequence
 
 from checks.base.schema import InvalidInputError, valid
-from checks.base.values import required
 from checks.runtime import process
 from checks.runtime.decoder import decode_json
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList
 
 from standards_typescript.gates.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (
@@ -20,37 +19,43 @@ from standards_typescript.rules.tsgolint import (
 )
 
 
-def read(paths: Sequence[str]) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (path, Path(path).read_bytes().decode().replace("\r\n", "\n"))
-        for path in paths
-        if Path(path).is_file()
-    )
+def read(path: str) -> str | None:
+    if not Path(path).is_file():
+        return None
+    return Path(path).read_bytes().decode().replace("\r\n", "\n")
 
 
-def overlaid(launch: Launch, *, original: str, cwd: str) -> Overlay:
-    config = launch.merged
-    included, resolved = launch.included, launch.resolved
-    found = read(FrozenList((config, original, included, resolved)))
-    return Overlay(
-        merged_path=config,
-        merged=decode_json(required(found, key=config), schema=MergedConfig),
-        original=required(found, key=original),
-        included=required(found, key=included),
-        resolved=decode_json(
-            required(found, key=resolved), schema=ResolvedConfig
-        ),
-        cwd=cwd,
-    )
+def overlaid(launch: Launch, *, original: str, cwd: str) -> Overlay | str:
+    paths = (launch.merged, original, launch.included, launch.resolved)
+    match FrozenList(read(path) for path in paths):
+        case (
+            str() as merged,
+            str() as compiler,
+            str() as included,
+            str() as resolved,
+        ):
+            return Overlay(
+                merged_path=launch.merged,
+                merged=decode_json(merged, schema=MergedConfig),
+                original=compiler,
+                included=included,
+                resolved=decode_json(resolved, schema=ResolvedConfig),
+                cwd=cwd,
+            )
+        case _:
+            return f"reads {', '.join(paths)}, and one of them is missing"
 
 
 def tsgolint(
     launch: Launch, *, flags: Sequence[str], stdin: TextIO, cwd: str
 ) -> int:
+    found = overlaid(launch, original=str(Path(cwd, COMPILER)), cwd=cwd)
+    if isinstance(found, str):
+        _ = sys.stderr.write(f"{TSGOLINT}: {found}\n")
+        return 1
     try:
         outcome = overlay(
-            overlaid(launch, original=str(Path(cwd, COMPILER)), cwd=cwd),
-            headless=decode_json(stdin.read(), schema=HeadlessPayload),
+            found, headless=decode_json(stdin.read(), schema=HeadlessPayload)
         )
     except InvalidInputError as error:
         _ = sys.stderr.write(f"{TSGOLINT}: {error}\n")

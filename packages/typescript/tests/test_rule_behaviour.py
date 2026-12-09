@@ -2,7 +2,6 @@ from re import escape, search
 from typing import Final
 
 import pytest
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 lazy from checks.base.values import Finding, Outcome
 
@@ -44,8 +43,8 @@ CORE_MANIFEST: Final = "packages/core/package.json"
 
 
 def outcome(name: str, unit: str = "") -> Outcome:
-    case = required(BEHAVIOURS, key=name)
-    judge = required(JUDGES, key=unit) if unit else judged
+    case = BEHAVIOURS[name]
+    judge = JUDGES[unit] if unit else judged
     return judge(case, laid(case))
 
 

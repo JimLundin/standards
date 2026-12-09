@@ -11,7 +11,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.schema import InvalidInputError, Malformed
-from checks.base.values import matches, required
+from checks.base.values import matches
 from checks.plan import units
 from standards_runtime.collections import (
     FrozenList,
@@ -108,7 +108,7 @@ def selected_paths(
     return FrozenList(
         path
         for path in paths
-        if path not in owners or required(owners, key=path) in wanted
+        if (owner := owners.get(path)) is None or owner in wanted
     )
 
 

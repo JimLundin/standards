@@ -12,8 +12,8 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import JsonValue
-from checks.base.values import Finding, Verdict, required
-from checks.cli import languages, package_of
+from checks.base.values import Finding, Verdict
+from checks.cli import languages
 from checks.plan.declaration import (
     NO_TOOLS,
     Context,
@@ -25,12 +25,10 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import CALLS, PINS, calls, context
-from standards_testkit.helpers import STANDARDS, decode_json, entry
+from standards_testkit.gates import CALLS, calls, context
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
-
 from standards_typescript.gates.typescript import (
     LANGUAGE,
     NO_MANIFEST,
@@ -46,6 +44,7 @@ from standards_typescript.gates.typescript import (
     tools_folder,
     units,
 )
+lazy from checks.plan.declaration import Unit
 
 ORDER: Final = (
     "exceptions",
@@ -294,7 +293,7 @@ def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
 
 def test_the_typescript_gate_is_declared() -> None:
     assert "typescript" in languages()
-    assert package_of("typescript") is LANGUAGE
+    assert languages()["typescript"]() is LANGUAGE
     assert LANGUAGE.language == "typescript"
 
 
@@ -335,7 +334,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
 def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
-    pinned = f"v{required(PINS, key='NODE')}"
+    pinned = f"v{PINS['NODE']}"
     assert LANGUAGE.toolchain(given(tools)) == pinned
     generated = LANGUAGE.generated(given(tools))
     assert generated is not None
@@ -461,9 +460,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     )
     (call,) = calls(tools)
     config = tools.parent / "logs/tsconfig.json"
-    assert call.endswith(
-        f" tsc@{required(PINS, key='TYPESCRIPT')} -p {config.as_posix()}"
-    )
+    assert call.endswith(f" tsc@{PINS['TYPESCRIPT']} -p {config.as_posix()}")
     real = tools.resolve().as_posix()
     merged = config.read_text(encoding="utf-8")
     assert decode_json(merged, schema=dict[str, JsonValue]) == {
@@ -772,7 +769,7 @@ def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
     config = decode_json(
         written.read_text(encoding="utf-8"), schema=dict[str, JsonValue]
     )
-    assert required(config, key="includeEntryExports") is True
+    assert config["includeEntryExports"] is True
     assert "stryker" not in dumps(config)
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "lower  src/a.ts:3:14" in log
@@ -822,9 +819,9 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
     if kept:
         assert "stryker" not in dumps(config)
         return
-    workspaces = required(config, key="workspaces")
+    workspaces = config["workspaces"]
     assert isinstance(workspaces, dict)
-    assert required(workspaces, key=".") == {
+    assert workspaces["."] == {
         "entry": [],
         "stryker": {
             "config": ["node_modules/.cache/standards/stryker-fallback.json"]
@@ -872,7 +869,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
     config = decode_json(
         written.read_text(encoding="utf-8"), schema=dict[str, JsonValue]
     )
-    assert required(config, key="workspaces") == {
+    assert config["workspaces"] == {
         ".": {"ignoreBinaries": ["cargo"], "ignoreDependencies": ["cargo"]}
     }
     log = (tools.parent / "logs/unused-tests.log").read_text(encoding="utf-8")

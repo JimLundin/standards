@@ -5,12 +5,10 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
-lazy from checks.base.schema import JsonValue
-
 from standards_typescript.gates.tsgolint import launched, read
+lazy from checks.base.schema import JsonValue
 
 
 @pytest.fixture
@@ -24,13 +22,15 @@ def test_read_skips_missing_paths_and_directories(tmp_path: Path) -> None:
     a, absent, folder = (
         str(tmp_path / name) for name in ("a.txt", "b", "folder")
     )
-    assert read(FrozenList((a, absent, folder))) == {a: "a\n"}
+    assert read(a) == "a\n"
+    assert read(absent) is None
+    assert read(folder) is None
 
 
 def test_read_normalizes_windows_line_endings(tmp_path: Path) -> None:
     _ = (tmp_path / "a.txt").write_bytes(b"one\r\ntwo\n")
     a = str(tmp_path / "a.txt")
-    assert read(FrozenList((a,))) == {a: "one\ntwo\n"}
+    assert read(a) == "one\ntwo\n"
 
 
 @final

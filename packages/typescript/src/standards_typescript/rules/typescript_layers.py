@@ -2,13 +2,13 @@ from enum import StrEnum, auto
 from json import dumps
 from pathlib import PurePosixPath
 from re import compile as regex
-from typing import Final, TypedDict, final
+from typing import Final, Literal, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
-from checks.base.values import Outcome, listing, matches, normalized, required
+from checks.base.values import Outcome, listing, matches, normalized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -89,16 +89,22 @@ IN_ATOMS: Final = (
 BROWSER: Final = FrozenList(("window", "document", "localStorage"))
 MOUNT: Final = "src/main.tsx"
 IN_BROWSER: Final = "a browser global in a component: reach it in an atom over @effect/platform-browser"
-APART: Final = FrozenOrderedDict({
-    Layer.SHELL: (
-        Layer.UI,
-        "the shell meets the UI only through contracts in core",
-    ),
-    Layer.UI: (
-        Layer.SHELL,
-        "the UI meets the shell only through contracts in core",
-    ),
-})
+
+
+def apart(layer: Literal[Layer.SHELL, Layer.UI]) -> tuple[Layer, str]:
+    match layer:
+        case Layer.SHELL:
+            return (
+                Layer.UI,
+                "the shell meets the UI only through contracts in core",
+            )
+        case Layer.UI:
+            return (
+                Layer.SHELL,
+                "the UI meets the shell only through contracts in core",
+            )
+        case _:
+            assert_never(layer)
 
 
 @final
@@ -448,7 +454,7 @@ def layer_rule(
             allowed=allowed,
             relative=relative,
         )
-    other, message = required(APART, key=package.layer)
+    other, message = apart(package.layer)
     group = FrozenList(
         glob
         for name in names_in(packages, layer=other)
@@ -480,7 +486,7 @@ def layer_rule(
 def denied_layers(layer: Layer) -> FrozenOrderedSet[Layer]:
     if layer == Layer.CORE:
         return OUTER_LAYERS
-    opposite, _ = required(APART, key=layer)
+    opposite, _ = apart(layer)
     return FrozenOrderedSet((opposite,))
 
 

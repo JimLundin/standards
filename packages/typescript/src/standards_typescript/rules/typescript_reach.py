@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import load_package_json
-from checks.base.values import normalized, reach, required
+from checks.base.values import normalized, reach
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -154,9 +154,10 @@ def reached(
         (path, typescript_syntax(path, text=text))
         for path, text in texts.items()
     )
-    resolved = FrozenOrderedDict(
+    resolved = FrozenList(
         (
             path,
+            syntax,
             FrozenList(
                 targets(project, file=path, specifier=specifier)
                 for specifier in specifiers(syntax)
@@ -169,14 +170,13 @@ def reached(
             path,
             FrozenList(t for found in each if found is not None for t in found),
         )
-        for path, each in resolved.items()
+        for path, _, each in resolved
     )
     testing = FrozenOrderedSet(tests)
     unbounded = FrozenOrderedSet(
         path
-        for path, syntax in syntaxes.items()
-        if path in testing
-        and (None in required(resolved, key=path) or dynamic(syntax))
+        for path, syntax, each in resolved
+        if path in testing and (None in each or dynamic(syntax))
     )
     closures = FrozenOrderedDict(
         (start, reach(FrozenOrderedSet((start,)), edges=edges))

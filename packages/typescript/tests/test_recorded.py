@@ -8,5 +8,5 @@ from tests.record import COMMAND
 
 
 def test_each_recording_names_the_tool_versions_tools_env_pins() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = read_pins(STANDARDS)
     assert FrozenList(stale(RECORDED, versions=versions, command=COMMAND)) == ()

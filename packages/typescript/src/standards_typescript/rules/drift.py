@@ -12,7 +12,7 @@ from checks.base.schema import (
     Wanted,
     accepted,
 )
-from checks.base.values import Outcome, required, text
+from checks.base.values import Outcome, text
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
@@ -40,7 +40,6 @@ from standards_typescript.rules.tool_config import (
 )
 from standards_typescript.rules.typescript_config import (
     OXLINT_INSPECTION,
-    OXLINT_RANKS,
     OXLINT_SETTINGS,
     OxlintConfig,
     OxlintInspection,
@@ -49,6 +48,7 @@ from standards_typescript.rules.typescript_config import (
     TsConfig,
     oxlint_config_of,
     oxlint_inspection_of,
+    oxlint_rank,
     rule_severity,
 )
 
@@ -117,9 +117,7 @@ def weaker(
 ) -> Iterator[Issue]:
     for name, value in standard.items():
         wanted, actual = severity_of(value), severity_of(project.get(name))
-        if required(OXLINT_RANKS, key=actual) >= required(
-            OXLINT_RANKS, key=wanted
-        ):
+        if oxlint_rank(actual) >= oxlint_rank(wanted):
             continue
         label = f"{key}.{name}"
         yield drift(
@@ -209,8 +207,8 @@ def oxlint_drift(
         )
         for found in oxlint_overrides(project)
         if found not in standard_overrides
-        and required(OXLINT_RANKS, key=found.setting)
-        < required(OXLINT_RANKS, key=severity_of(wanted.get(found.rule)))
+        and oxlint_rank(found.setting)
+        < oxlint_rank(severity_of(wanted.get(found.rule)))
     )
     options = project.options
     yield from (

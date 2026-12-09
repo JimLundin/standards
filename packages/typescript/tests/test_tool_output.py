@@ -2,10 +2,9 @@ from typing import Final
 
 import pytest
 from checks.base.schema import InvalidInputError
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json
-
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,
     KnipRow,
@@ -19,6 +18,7 @@ from standards_typescript.rules.tool_output import (
     oxlint_line,
     unformatted,
 )
+
 from tests.texts import knip, oxlint
 
 DIAGNOSTIC: Final = """{
@@ -151,7 +151,7 @@ def test_knip_findings_name_each_kind_of_a_row() -> None:
             line=None,
         ),
     )
-    assert required(KNIP_KINDS, key="files") == "unused file"
+    assert KNIP_KINDS["files"] == "unused file"
 
 
 def test_a_knip_report_gives_the_findings_of_every_row() -> None:

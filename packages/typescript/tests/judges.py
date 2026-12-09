@@ -6,7 +6,7 @@ from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
 from checks.base.schema import InvalidInputError
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from checks.gates.judging import read as read_file
 from checks.gates.shared import policy_judged
 from checks.rules.repository import policy
@@ -14,8 +14,6 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
-lazy from standards_testkit.catalogued import Case, Recorded
-
 from standards_typescript.gates import typescript as gate
 from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
@@ -27,6 +25,8 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
+lazy from standards_testkit.catalogued import Case, Recorded
+
 from tests.cases import SCANS
 
 type Project = Mapping[str, str]
@@ -45,7 +45,7 @@ def scripts(project: Project) -> FrozenList[str]:
 
 
 def output(case: Case, name: str) -> Recorded:
-    return required(case.recorded, key=name)
+    return case.recorded[name]
 
 
 def text(case: Case, name: str) -> str:
@@ -213,4 +213,4 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return required(JUDGES, key=case.unit)(case, project)
+    return JUDGES[case.unit](case, project)

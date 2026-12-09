@@ -3,7 +3,15 @@ from dataclasses import replace
 from fnmatch import fnmatchcase
 from json import dumps
 from pathlib import PurePosixPath
-from typing import Final, NotRequired, TypedDict, final
+from typing import (
+    Final,
+    Literal,
+    NotRequired,
+    Protocol,
+    TypedDict,
+    assert_never,
+    final,
+)
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
@@ -35,7 +43,7 @@ from checks.base.schema import (
 )
 from checks.base.sides import tests_of
 from checks.base.stale import reported
-from checks.base.values import Outcome, matches, required
+from checks.base.values import Outcome, matches
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
@@ -45,12 +53,7 @@ CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
 FILES: Final = FrozenList((*CONFIGS, MANIFEST))
 ROOT: Final = "."
 CACHE: Final = "node_modules/.cache/standards"
-WRITTEN: Final = FrozenOrderedDict({
-    "production": f"{CACHE}/knip.json",
-    "tests": f"{CACHE}/knip-tests.json",
-    "production-audit": f"{CACHE}/knip-audit.json",
-    "tests-audit": f"{CACHE}/knip-tests-audit.json",
-})
+type KnipMode = Literal["production", "tests"]
 ENTRY: Final = "entry"
 WORKSPACES: Final = "workspaces"
 DECLARED: Final = FrozenList(("$schema", ENTRY, WORKSPACES))
@@ -105,11 +108,16 @@ def written_as(path: str) -> Schema[dict[str, JsonValue]]:
 def config_wanted(
     texts: Mapping[str, str], *, records: Records
 ) -> FrozenList[Wanted]:
-    path = next((path for path in CONFIGS if path in texts), None)
-    if path is None:
-        return FrozenList()
-    source = required(texts, key=path)
-    table = Wanted(schema=written_as(path), text=source)
+    match configured_text(texts):
+        case None:
+            return FrozenList()
+        case path, source:
+            return table_wanted(
+                Wanted(schema=written_as(path), text=source), records=records
+            )
+
+
+def table_wanted(table: Wanted, *, records: Records) -> FrozenList[Wanted]:
     raw = records.get(table)
     if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
@@ -122,20 +130,31 @@ def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
     )
 
 
-def config_of(texts: Mapping[str, str], *, records: Records) -> Config:
-    path = next((path for path in CONFIGS if path in texts), None)
-    if path is None:
-        return Config(
-            path=next(iter(CONFIGS)),
-            table=FrozenOrderedDict[str, JsonValue](),
-            fields=KnipFields(),
-        )
-    raw = accepted(
-        records,
-        schema=written_as(path),
-        source=required(texts, key=path),
-        origin=path,
+def configured_text(texts: Mapping[str, str]) -> tuple[str, str] | None:
+    return next(
+        (
+            (path, source)
+            for path in CONFIGS
+            if (source := texts.get(path)) is not None
+        ),
+        None,
     )
+
+
+def config_of(texts: Mapping[str, str], *, records: Records) -> Config:
+    match configured_text(texts):
+        case None:
+            return Config(
+                path=next(iter(CONFIGS)),
+                table=FrozenOrderedDict[str, JsonValue](),
+                fields=KnipFields(),
+            )
+        case path, source:
+            return config_at(path, source=source, records=records)
+
+
+def config_at(path: str, *, source: str, records: Records) -> Config:
+    raw = accepted(records, schema=written_as(path), source=source, origin=path)
     return Config(
         path=path,
         table=raw,
@@ -398,10 +417,32 @@ def production_config(
     }
 
 
-CONFIGURED: Final = FrozenOrderedDict({
-    "production": production_config,
-    "tests": tests_config,
-})
+class Configure(Protocol):
+    @staticmethod
+    def __call__(
+        texts: Mapping[str, str], /, *, exceptions: Exceptions, records: Records
+    ) -> Mapping[str, JsonValue]: ...
+
+
+def written_path(mode: KnipMode, *, audit: bool) -> str:
+    suffix = "-audit" if audit else ""
+    match mode:
+        case "production":
+            return f"{CACHE}/knip{suffix}.json"
+        case "tests":
+            return f"{CACHE}/knip-tests{suffix}.json"
+        case _:
+            assert_never(mode)
+
+
+def configure(mode: KnipMode) -> Configure:
+    match mode:
+        case "production":
+            return production_config
+        case "tests":
+            return tests_config
+        case _:
+            assert_never(mode)
 
 
 def with_fallback_stryker(
@@ -421,7 +462,7 @@ def with_fallback_stryker(
 @final
 @record
 class KnipSetup:
-    mode: str
+    mode: KnipMode
     fallback: str | None = None
     audit: bool = False
 
@@ -434,10 +475,8 @@ def run(
     records: Records,
 ) -> Outcome:
     audit = setup.audit
-    written = required(
-        WRITTEN, key=f"{setup.mode}-audit" if audit else setup.mode
-    )
-    configured = required(CONFIGURED, key=setup.mode)(
+    written = written_path(setup.mode, audit=audit)
+    configured = configure(setup.mode)(
         texts,
         exceptions=(
             replace(exceptions, entries=FrozenList()) if audit else exceptions

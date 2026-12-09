@@ -5,7 +5,6 @@ lazy from collections.abc import Iterator, Mapping
 import tree_sitter_typescript
 from checks.base.comments import Comment, Source
 from checks.base.exceptions import Issue
-from checks.base.values import required
 from checks.rules.repository.comment_rule import file_issues, reshaped
 from checks.rules.repository.record_formats import (
     DELIMITERS,
@@ -179,9 +178,11 @@ def bound_path(
     callee: SyntaxNode, *, bindings: Mapping[str, str]
 ) -> str | None:
     base, between, suffix = node_text(callee).partition(".")
-    if base not in bindings:
-        return None
-    return f"{required(bindings, key=base)}{between}{suffix}"
+    match bindings.get(base):
+        case None:
+            return None
+        case bound:
+            return f"{bound}{between}{suffix}"
 
 
 def specifier_binding(
@@ -206,10 +207,16 @@ def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
         or any(child.type == "type" for child in node.children)
     ):
         return
-    specifier = node_text(source)[1:-1].removeprefix("node:")
-    if specifier not in NODE_MODULES:
-        return
-    module = required(NODE_MODULES, key=specifier)
+    match NODE_MODULES.get(node_text(source)[1:-1].removeprefix("node:")):
+        case None:
+            return
+        case module:
+            yield from module_bindings(node, module=module)
+
+
+def module_bindings(
+    node: SyntaxNode, *, module: str
+) -> Iterator[tuple[str, str]]:
     for child in named_children(node):
         if child.type in {"import_clause", "namespace_import"}:
             yield from (
@@ -278,17 +285,13 @@ def suppressed(
 def findings(
     _snapshot: Snapshot, *, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
-    kept = suppressed(parsed)
     for file, source in parsed.items():
-        failures = FrozenOrderedDict(
-            (comment, failure(comment)) for comment in source.comments
-        )
         yield from tag_issues(file, source=source)
         yield from file_issues(
             file,
             source=source,
-            kept=required(kept, key=file),
-            failures=failures,
+            kept=FrozenList(filter(is_suppression, source.comments)),
+            failure=failure,
         )
     yield from record_format_issues(
         FrozenOrderedDict(
