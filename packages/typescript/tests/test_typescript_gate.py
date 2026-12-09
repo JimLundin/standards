@@ -1131,6 +1131,7 @@ def test_the_tests_report_the_failures_in_vitest_json(
             " --config=node_modules/.cache/standards/vitest.config.ts"
             " --mode full --reporter=verbose --reporter=json"
             f" --outputFile.json={report} --includeTaskLocation"
+            " --maxWorkers=1"
         ),
     )
     for name in ("vitest.config.ts", "vitest.setup.ts"):
@@ -1259,6 +1260,7 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
     call, _ = npx_calls(npx)
     assert call == (
         "--no-install stryker run node_modules/.cache/standards/stryker.config.mjs"
+        " --concurrency 1"
     )
     config = generated_config(npx, "stryker.config.mjs")
     standard = (
@@ -1339,7 +1341,7 @@ def test_mutation_audits_an_exception_against_every_mutant(
     _, audit = npx_calls(npx)
     assert audit == (
         "--no-install stryker run node_modules/.cache/standards/stryker.audit.mjs"
-        " --logLevel info --fileLogLevel off"
+        " --logLevel info --fileLogLevel off --concurrency 1"
     )
     scope = npx / "node_modules/.cache/standards/stryker-scope.config.mjs"
     standard = (
