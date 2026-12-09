@@ -10,6 +10,7 @@ from checks import cli
 from checks.base.schema import valid
 from checks.plan.parts import Part
 from checks.plan.results import RunResult
+from checks.plan.selection import Selection
 from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -121,7 +122,7 @@ def gated(language: str) -> Gate:
         part = Part(language, str(project), FrozenList((unit,)))
         pins = read_pins(STANDARDS)
         with redirect_stdout(printed), chdir(Path.cwd()):
-            _ = cli.checked(part, "run", STANDARDS, pins)
+            _ = cli.checked(part, Selection(), STANDARDS, pins)
         return run_logs(printed.getvalue())
 
     return gate

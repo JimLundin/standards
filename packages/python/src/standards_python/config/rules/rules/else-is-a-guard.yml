@@ -1,0 +1,45 @@
+id: else-is-a-guard
+language: python
+severity: error
+message: "An `else` that only leaves holds the guard below the work it guards"
+note: "Invert the test into a guard that leaves first, `if not ok: raise`, and write the work after it one indent shallower"
+metadata:
+  category: banned
+utils:
+  exit:
+    any:
+    - kind: return_statement
+    - kind: raise_statement
+    - kind: continue_statement
+    - kind: break_statement
+rule:
+  kind: if_statement
+  not:
+    has:
+      field: alternative
+      kind: elif_clause
+  all:
+  - has:
+      field: alternative
+      kind: else_clause
+      has:
+        field: body
+        kind: block
+        all:
+        - not:
+            has:
+              nthChild: 2
+        - has:
+            matches: exit
+  - has:
+      field: consequence
+      kind: block
+      all:
+      - has:
+          nthChild: 2
+      - has:
+          nthChild:
+            position: 1
+            reverse: true
+          not:
+            matches: exit

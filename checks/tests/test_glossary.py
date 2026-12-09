@@ -118,17 +118,25 @@ def test_svg_locations_follow_multiline_tags() -> None:
     ).lines == ('figure.svg:2: "factory"; fix: use "Core"', "Found 1 issues")
 
 
-def test_a_shared_glossary_checks_repository_docs_from_a_subproject() -> None:
+def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
     repository = {
         "index": INDEX + "100644 f 0\tREADME.md\0",
         "GLOSSARY.md": GLOSSARY,
         "README.md": "# Factory",
+        "docs/guide.md": "# Factory",
         "docs/figure.svg": "<svg/>",
         "other/README.md": "# Factory",
         "other/GLOSSARY.md": "# Other",
     }
-    assert checked(COMMAND, repository).lines == (
-        '../README.md:1: "Factory"; fix: use "Core"',
+    index = required(repository, "index")
+    part = scope_of(index, COMMAND, ("", COMMAND))
+    assert run(part, repository).lines == (
+        'guide.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+    root = scope_of(index, "", ("", COMMAND))
+    assert run(root, repository).lines == (
+        'README.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
 

@@ -29,8 +29,18 @@ def modules(files: Mapping[str, str]) -> FrozenList[Module]:
 
 
 def reach_of(tests: Mapping[str, str]) -> dict[str, FrozenList[str]]:
-    return dict(
-        reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
+    found = reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
+    return {path: closure for path, closure in found.items() if path in tests}
+
+
+def test_a_module_reaches_what_it_imports() -> None:
+    found = reached(modules(FILES), SOURCES, ())
+    assert required(found, "src/app/shell.py") == (
+        "src/app/__init__.py",
+        "src/app/core.py",
+        "src/app/shell.py",
+        "src/app/deep/__init__.py",
+        "src/app/deep/leaf.py",
     )
 
 
@@ -108,9 +118,10 @@ def test_a_dynamic_source_does_not_widen_a_test() -> None:
     files = {**FILES, "src/app/shell.py": "import subprocess\n"}
     tests = {"tests/test_shell.py": "import app.shell\n"}
     found = reached(modules({**files, **tests}), SOURCES, FrozenList(tests))
-    assert dict(found) == {
-        "tests/test_shell.py": ("src/app/__init__.py", "src/app/shell.py")
-    }
+    assert required(found, "tests/test_shell.py") == (
+        "src/app/__init__.py",
+        "src/app/shell.py",
+    )
 
 
 def test_a_test_that_does_not_parse_reaches_every_module() -> None:
@@ -119,7 +130,7 @@ def test_a_test_that_does_not_parse_reaches_every_module() -> None:
 
 def test_a_test_without_a_module_reaches_every_module() -> None:
     found = reached(modules(FILES), SOURCES, FrozenList(("tests/test_x.py",)))
-    assert dict(found) == {}
+    assert "tests/test_x.py" not in found
 
 
 def test_the_first_module_of_a_name_wins() -> None:

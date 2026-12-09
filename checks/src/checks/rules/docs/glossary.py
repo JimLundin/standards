@@ -2,9 +2,11 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from xml.parsers import expat
+from xml.parsers.expat import ErrorString
 
+from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.values import summarized, text
@@ -80,20 +82,21 @@ def glossary_path(
     )
 
 
-def sources(files: FrozenOrderedSet[str], glossary: str) -> FrozenList[str]:
+def sources(scope: Scope, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
-        for path in files
-        if (is_markdown(path) or path.lower().endswith(".svg"))
-        and glossary_path(PurePosixPath(path).parent, files) == glossary
+        for path in scope.files
+        if scope.owns(path)
+        and (is_markdown(path) or path.lower().endswith(".svg"))
+        and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
     )
 
 
 def documents(scope: Scope) -> FrozenList[str]:
     glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
-    return (
-        sources(scope.files, glossary) if glossary is not None else FrozenList()
-    )
+    if glossary is None:
+        return FrozenList()
+    return FrozenList(FrozenOrderedSet((glossary, *sources(scope, glossary))))
 
 
 def glossary_lines(
@@ -169,52 +172,56 @@ def markdown_labels(
     tokens: Sequence[Token], *, is_glossary: bool
 ) -> Iterator[Label]:
     for token in tokens:
-        if token.type == "inline":
-            start, _ = token.map or []
-            excluded = FrozenOrderedSet(
-                number
-                for number, line in enumerate(
-                    token.content.splitlines(), start + 1
-                )
-                if is_glossary and AVOID.fullmatch(line.strip())
+        if token.type != "inline":
+            continue
+        start, _ = token.map or []
+        excluded = FrozenOrderedSet(
+            number
+            for number, line in enumerate(token.content.splitlines(), start + 1)
+            if is_glossary and AVOID.fullmatch(line.strip())
+        )
+        yield label_at(
+            FrozenList(
+                (line, "\x00" if line in excluded else content)
+                for line, content in markdown_parts(token, start + 1)
             )
-            yield label_at(
-                FrozenList(
-                    (line, "\x00" if line in excluded else content)
-                    for line, content in markdown_parts(token, start + 1)
-                )
-            )
+        )
 
 
 def svg_labels(source: str) -> FrozenList[Label]:
-    parser = expat.ParserCreate(namespace_separator=" ")
     depth = 0
+    line = 1
     parts: list[tuple[int, str]] = []
     labels: list[Label] = []
 
-    def open_element(name: str, _attributes: Mapping[str, str]) -> None:
+    def start(tag: str, _attributes: Mapping[str, str]) -> None:
         nonlocal depth
-        _, _, local = name.rpartition(" ")
+        _, _, local = tag.rpartition("}")
         if depth or local in SVG_LABELS:
             depth += 1
 
-    def close_element(_name: str) -> None:
+    def end(_tag: str) -> None:
         nonlocal depth
-        if depth:
-            depth -= 1
-            if not depth and parts:
-                labels.append(label_at(parts))
-                parts.clear()
+        if not depth:
+            return
+        depth -= 1
+        if depth or not parts:
+            return
+        labels.append(label_at(parts))
+        parts.clear()
 
-    def characters(content: str) -> None:
+    def data(content: str) -> None:
         if depth:
-            parts.append((parser.CurrentLineNumber, content))
+            parts.append((line, content))
 
-    parser.StartElementHandler = open_element
-    parser.EndElementHandler = close_element
-    parser.CharacterDataHandler = characters
-    final_chunk = True
-    _ = parser.Parse(source, final_chunk)
+    parser = DefusedXMLParser(
+        target=SimpleNamespace(start=start, end=end, data=data)
+    )
+    for number, chunk in enumerate(source.splitlines(keepends=True), 1):
+        line = number
+        parser.feed(chunk)
+        parser.flush()
+    _ = parser.close()
     return FrozenList(labels)
 
 
@@ -261,9 +268,9 @@ def document_findings(
             if tokens or is_markdown(path)
             else svg_labels(source)
         )
-    except expat.ExpatError as error:
-        reason = expat.ErrorString(error.code)
-        yield f"{path}:{error.lineno}: invalid SVG XML ({reason})"
+    except ParseError as error:
+        line, _ = error.position
+        yield f"{path}:{line}: invalid SVG XML ({ErrorString(error.code)})"
         return
     for label in labels:
         yield from findings(path, label, glossary, protections)
@@ -285,7 +292,7 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope.files, glossary_pathname)
+                for path in sources(scope, glossary_pathname)
                 for finding in document_findings(
                     str(PurePosixPath(path).relative_to(project, walk_up=True)),
                     text(texts, path),

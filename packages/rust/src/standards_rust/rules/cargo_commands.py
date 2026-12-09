@@ -60,14 +60,13 @@ def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
 
 
 def mutants_flags(
-    options: Sequence[str], excluded: Sequence[str], selected: Sequence[str]
+    options: Sequence[str], selected: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList((
         *options,
         *(word for name in selected for word in ("--package", name)),
         "--test-tool",
         NEXTEST,
-        *(word for path in excluded for word in ("--exclude", path)),
     ))
 
 

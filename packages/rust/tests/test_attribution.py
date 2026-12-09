@@ -124,7 +124,7 @@ NEXTEST = junit(
 
 
 def test_a_passing_run_passes_every_selected_package() -> None:
-    for check in ("lint", "core", "api", "shell", "test", "other"):
+    for check in ("lint", "core", "api", "test", "other"):
         assert attributed(check, "0", evidence()) == SELECTED
 
 
@@ -188,17 +188,16 @@ def test_a_finding_of_an_analysis_that_finished_fails_its_package() -> None:
     assert attributed("core", "1", evidence(EVERY, found)) == rest
     absolute = (Finding("api", "x", f"{ROOT}/crates/home/src/lib.rs", 1),)
     assert attributed("api", "1", evidence(findings=absolute)) == rest
-    assert attributed("shell", "1", evidence(findings=found)) == rest
 
 
 def test_an_analysis_that_did_not_finish_records_nothing() -> None:
-    for check in ("core", "api", "shell"):
+    for check in ("core", "api"):
         assert attributed(check, "1", evidence(EVERY)) == ()
 
 
 def test_a_stale_exception_records_nothing() -> None:
     found = (Finding("box", "x", "crates/home/src/lib.rs", 1), STALE)
-    assert attributed("shell", "1", evidence(findings=found)) == ()
+    assert attributed("api", "1", evidence(findings=found)) == ()
 
 
 def test_the_core_credits_only_the_libraries_it_built() -> None:
@@ -294,7 +293,7 @@ ROOTED = json.dumps({
 )
 def test_a_finding_outside_the_workspace_records_nothing(path: str) -> None:
     given = evidence(findings=(Finding("api", "x", path, 1),))
-    assert attributed("shell", "1", given, ("tool", "lib"), ROOTED) == ()
+    assert attributed("api", "1", given, ("tool", "lib"), ROOTED) == ()
 
 
 def test_a_finding_without_a_path_records_nothing() -> None:
@@ -302,7 +301,7 @@ def test_a_finding_without_a_path_records_nothing() -> None:
         Finding("box", "x", "crates/home/src/lib.rs", 1),
         Finding("box", "y"),
     )
-    assert attributed("shell", "1", evidence(findings=found)) == ()
+    assert attributed("api", "1", evidence(findings=found)) == ()
 
 
 def test_a_failed_test_outside_the_workspace_hides_the_others() -> None:

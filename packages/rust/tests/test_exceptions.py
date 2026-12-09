@@ -55,7 +55,6 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("rust", "mutation", "mutation"),
         ("rust", "std", "attribute"),
         ("rust", "api", "api"),
-        ("rust", "shell", "shell"),
         ("rust", "flaky", "flaky"),
         ("rust", "drift:x", "drift"),
         ("rust", "pub-field-private-struct", "rules"),

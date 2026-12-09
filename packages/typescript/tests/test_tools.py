@@ -11,25 +11,23 @@ lazy from checks.base.sides import Language
 
 from standards_typescript.gates import typescript
 
-MEASURED = (STANDARDS / "packages/typescript/config/measure").as_posix()
+FIXTURE = (
+    STANDARDS / "packages/typescript/config/fixtures/compliant"
+).as_posix()
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), MEASURED)
+    declared = package_of(language).tools(STANDARDS.as_posix(), FIXTURE)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     versions = read_pins(STANDARDS).versions
-    declared = typescript.tools("home", MEASURED)
+    declared = typescript.tools("home", FIXTURE)
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 
-MEASURE = (
-    "npm ci --prefix /s/packages/typescript/config/measure"
-    " && npm install -g /s/packages/typescript/config/measure"
-)
 STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
@@ -40,7 +38,6 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
         "UV",
         "PYTHON",
         "NODE",
-        "TS_MEASURE",
         "VITEST",
         "EFFECT",
         "EFFECT",
@@ -51,10 +48,9 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
-        tool.install for tool in typescript.tools("/s", MEASURED)
+        tool.install for tool in typescript.tools("/s", FIXTURE)
     ) == (
         "nvm install {}, or another way to put Node {} on PATH",
-        MEASURE,
         "npm install -D vitest@{} @vitest/coverage-v8@{}",
         "npm install effect@{} && npm install -D @effect/vitest@{}",
         "npm install effect@{} && npm install -D @effect/vitest@{}",
@@ -69,10 +65,9 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
     bridge = "require('./node_modules/@effect/vitest/package.json')"
     stryker = "require('./node_modules/@stryker-mutator/core/package.json')"
     assert FrozenList(
-        tool.version for tool in typescript.tools("/s", MEASURED)
+        tool.version for tool in typescript.tools("/s", FIXTURE)
     ) == (
         ("node", "--version"),
-        ("typescript-measure", "--version"),
         ("node", "-p", f"{vitest}.version"),
         ("node", "-p", f"{effect}.version"),
         ("node", "-p", f"{bridge}.version"),

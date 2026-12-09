@@ -8,6 +8,7 @@ import pytest
 from checks.base.values import Verdict, required
 from checks.cli import checked
 from checks.plan.parts import Part
+from checks.plan.selection import Selection
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
 from standards_testkit.fixes import assert_names_the_fix
@@ -253,7 +254,7 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
 ) -> None:
     off_pin_knip(home, tmp_path, monkeypatch)
     pins = read_pins(home)
-    assert checked(Part("typescript", "."), "run", home, pins) == 2
+    assert checked(Part("typescript", "."), Selection(), home, pins) == 2
     captured = capsys.readouterr()
     assert not captured.out
     assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
