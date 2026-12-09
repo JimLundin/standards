@@ -1,0 +1,11 @@
+id: error-message
+valid:
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading {0}\")] Read(String) }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad attribute\")] struct AttributeError { cause: External }"
+  - "#[derive(Debug, thiserror::Error)] pub enum LoadError { #[error(\"loading {path}\")] Io { path: String, #[source] cause: std::io::Error } }"
+  - "#[derive(Debug)] enum Outcome { Done, Lost }"
+invalid:
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(transparent)] Io(std::io::Error) }"
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading {0}\")] Read(String), Parse(String) }"
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading\")] #[error(\"again\")] Read(String) }"
+  - "#[derive(Debug, thiserror::Error)] struct AttributeError { cause: External }"

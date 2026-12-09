@@ -1,0 +1,7 @@
+id: drop-fn
+valid:
+  - "fn sent(reply: Reply) -> Result<(), Lost> { let _ = reply.send(); Ok(()) }"
+  - "fn release(guard: Lease) { drop(guard); }"
+invalid:
+  - "fn sent(reply: Reply) -> Result<(), Lost> { reply.send().map(drop) }"
+  - "fn sent(replies: Vec<Reply>) { replies.into_iter().for_each(std::mem::drop); }"
