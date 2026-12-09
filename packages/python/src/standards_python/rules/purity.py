@@ -41,6 +41,7 @@ PURE_MODULES = FrozenOrderedSet((
     "dataclasses",
     "datetime",
     "decimal",
+    "defusedxml",
     "difflib",
     "enum",
     "fnmatch",

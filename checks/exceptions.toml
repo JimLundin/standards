@@ -2,13 +2,3 @@
 path = "src/checks/runtime/process.py"
 rule = "mutation"
 reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
-
-[[exception]]
-path = "src/checks/rules/docs/glossary.py"
-rule = "unused"
-names = [
-    "svg_labels.StartElementHandler",
-    "svg_labels.EndElementHandler",
-    "svg_labels.CharacterDataHandler",
-]
-reason = "external-caller: Expat invokes these handlers by attribute name as it parses XML elements and text"
