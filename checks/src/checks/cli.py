@@ -83,18 +83,26 @@ def unready(found: Package, home: Path, pins: Pins, project: str) -> str | None:
     )
 
 
+def blocked(
+    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+) -> bool:
+    project = str(Path.cwd())
+    message = unready(found, home, pins, project) if mode == "run" else None
+    if message is not None:
+        complain((f"{part.path}: {message}",))
+    return message is not None
+
+
 def launched(
     found: Package, part: Part, mode: Mode, home: Path, pins: Pins
 ) -> int:
     with chdir(part.path):
-        project = str(Path.cwd())
-        if mode == "run" and (message := unready(found, home, pins, project)):
-            complain((f"{part.path}: {message}",))
+        if blocked(found, part, mode, home, pins):
             return 2
         started = Run(
             package=found,
             selection=Selection(mode, part.checks or None),
-            project=project,
+            project=str(Path.cwd()),
             home=str(home),
             pins=pins.versions,
             logs=tempfile.mkdtemp(),
@@ -155,9 +163,13 @@ def pinned(mode: Mode, home: Path) -> Pins | None:
 
 def every(mode: Mode, given: Sequence[str]) -> int:
     parts = declared_parts(given)
+    return all_checked(mode, parts) if parts is not None else 2
+
+
+def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     home = standards()
-    pins = pinned(mode, home) if parts is not None else None
-    if parts is None or pins is None:
+    pins = pinned(mode, home)
+    if pins is None:
         return 2
     os.environ.update(selected(pins))
     statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
