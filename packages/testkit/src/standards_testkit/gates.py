@@ -1,11 +1,10 @@
 import sys
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Tools
-from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from checks.runtime.pins import read_pins
 from checks.runtime.shell import Shell
@@ -14,10 +13,10 @@ lazy from checks.plan.declaration import Invocation
 lazy from checks.runtime.package import Package
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import NO_ENVIRONMENT, STANDARDS
 from standards_testkit.worktrees import held
 
-PINS: Final = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+PINS: Final = read_pins(STANDARDS).versions
 CALLS: Final = "calls"
 
 type Faked = Callable[[Invocation], Finished]
@@ -47,7 +46,8 @@ def context(
     project: Path,
     logs: Path | None = None,
     tools: Tools = NO_TOOLS,
-    **environment: str,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Context:
     kept = logs_of(project, logs, beside=(project.parent / "logs").is_dir())
     return Context(
@@ -64,15 +64,18 @@ def context(
 def shell(
     folder: Path,
     tools: Tools = AT_PINS,
-    known: FrozenOrderedDict[str, Callable[[], Package]] | None = None,
-    **environment: str,
+    known: Mapping[str, Callable[[], Package]] | None = None,
+    *,
+    environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(
         folder=str(folder),
         environment=FrozenOrderedDict(environment),
         tools=tools,
         home=STANDARDS,
-        languages=known if known is not None else languages(),
+        languages=FrozenOrderedDict(known)
+        if known is not None
+        else languages(),
         clock=lambda: 0.0,
         write=sys.stdout.write,
         tell=sys.stderr.write,

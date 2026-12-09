@@ -1,0 +1,76 @@
+id: comprehension-loop
+language: python
+utils:
+  fill:
+    kind: expression_statement
+    any:
+      - has:
+          kind: call
+          any:
+            - pattern: $B.append($$$)
+            - pattern: $B.extend($$$)
+            - pattern: $B.add($$$)
+      - has:
+          kind: assignment
+          has: { field: left, kind: subscript, has: { field: value, pattern: $B } }
+  lone-fill:
+    kind: block
+    has: { nthChild: 1, matches: fill }
+    not: { has: { nthChild: 2, pattern: $SECOND } }
+  if-without-else:
+    kind: if_statement
+    not: { has: { field: alternative, pattern: $ALT } }
+  bound-before:
+    any:
+      - inside:
+          stopBy: end
+          kind: function_definition
+          has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $N } }
+      - inside:
+          stopBy: end
+          kind: for_statement
+          follows:
+            stopBy: end
+            kind: expression_statement
+            has: { kind: assignment, has: { field: left, pattern: $N } }
+  guard:
+    not: { has: { stopBy: end, kind: identifier, pattern: $B } }
+    any:
+      - kind: comment
+      - all:
+          - matches: if-without-else
+          - has: { field: consequence, has: { nthChild: 1, kind: continue_statement } }
+      - kind: expression_statement
+        has:
+          kind: assignment
+          has:
+            field: left
+            kind: identifier
+            pattern: $N
+            not: { matches: bound-before }
+  last:
+    nthChild: { position: 1, reverse: true }
+    any:
+      - matches: fill
+      - all:
+          - matches: if-without-else
+          - has: { field: consequence, matches: lone-fill }
+      - kind: if_statement
+        not: { has: { kind: elif_clause } }
+        all:
+          - has: { field: consequence, matches: lone-fill }
+          - has: { field: alternative, kind: else_clause, has: { field: body, matches: lone-fill } }
+rule:
+  kind: for_statement
+  not: { has: { field: alternative, pattern: $ELSE } }
+  all:
+    - has:
+        field: body
+        all:
+          - has: { matches: last }
+          - not: { has: { not: { any: [{ matches: guard }, { matches: last }] } } }
+    - follows:
+        stopBy: end
+        kind: expression_statement
+        has: { kind: assignment, has: { field: left, kind: identifier, pattern: $B } }
+    - inside: { stopBy: end, kind: function_definition }

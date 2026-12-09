@@ -1,0 +1,19 @@
+id: borrowed-signature
+language: python
+rule:
+  kind: function_definition
+  any:
+    - has: { field: name, regex: "^__.+__$" }
+    - inside:
+        kind: decorated_definition
+        has:
+          kind: decorator
+          has:
+            any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^((typing|typing_extensions)[.])?(override|overload)$"
+    - inside:
+        kind: class_definition
+        stopBy: end
+        has:
+          field: superclasses
+          has: { regex: "^((typing|typing_extensions)[.])?Protocol([\\[]|$)" }

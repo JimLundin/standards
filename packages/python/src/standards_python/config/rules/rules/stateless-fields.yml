@@ -1,0 +1,52 @@
+id: stateless-fields
+language: python
+severity: error
+message: "a field holds an iterator, which one pass leaves empty for every later reader"
+note: "store the collected values, a `FrozenList` or a `frozenset`, and hand out a fresh iterator from a method"
+metadata:
+  category: banned
+utils:
+  iterator-type:
+    kind: type
+    has:
+      stopBy: end
+      regex: "^((typing|collections[.]abc|abc)[.])?(Iterator|Generator|AsyncIterator|AsyncGenerator)$"
+      not:
+        inside:
+          stopBy: end
+          kind: generic_type
+          has:
+            kind: identifier
+            regex: "^Callable$"
+  self-attribute:
+    kind: attribute
+    has:
+      field: object
+      regex: "^self$"
+rule:
+  kind: assignment
+  any:
+    - all:
+        - has:
+            field: type
+            matches: iterator-type
+        - inside:
+            kind: expression_statement
+            inside:
+              kind: block
+              inside:
+                kind: class_definition
+    - all:
+        - has:
+            field: left
+            matches: self-attribute
+        - has:
+            field: type
+            matches: iterator-type
+    - all:
+        - has:
+            field: left
+            matches: self-attribute
+        - has:
+            field: right
+            matches: built-iterator

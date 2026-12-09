@@ -1,4 +1,4 @@
-import re
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container
 
@@ -12,12 +12,10 @@ from checks.base.exceptions import (
     read_python_key,
 )
 
-IMMUTABILITY: Final = re.compile(r"IMM\d{3}")
+IMMUTABILITY: Final = regex(r"IMM\d{3}")
 IDENTIFIER: Final = r"[^\W\d]\w*"
-STRUCTURE: Final = re.compile(
-    rf"STR\d{{3}}(?::{IDENTIFIER}(?:\.{IDENTIFIER})*)?"
-)
-RUFF: Final = re.compile(r"(?!STR)[A-Z]+[0-9]*")
+STRUCTURE: Final = regex(rf"STR\d{{3}}(?::{IDENTIFIER}(?:\.{IDENTIFIER})*)?")
+RUFF: Final = regex(r"(?!STR)[A-Z]+[0-9]*")
 
 
 def python_rule_is_known(rule: str, defined: Container[RuleKey]) -> bool:

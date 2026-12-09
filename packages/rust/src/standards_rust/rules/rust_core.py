@@ -1,5 +1,5 @@
-import re
 from dataclasses import dataclass, field, replace
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -29,11 +29,9 @@ NO_POINTER: Final = (
 )
 BUILDS_NO_STD: Final = "make the core build under `#![no_std]`, moving what needs std into the shell"
 DISALLOWED: Final = "clippy::disallowed_types"
-QUOTED: Final = re.compile(r"`([^`]+)`")
-NO_STD: Final = re.compile(
-    r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]"
-)
-STD: Final = re.compile(r"\bextern\s+crate\s+std\b")
+QUOTED: Final = regex(r"`([^`]+)`")
+NO_STD: Final = regex(r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]")
+STD: Final = regex(r"\bextern\s+crate\s+std\b")
 TEST_ONLY: Final = "#[cfg(test)]"
 UNCONDITIONAL: Final = (
     "the root doesn't declare `#![no_std]` unconditionally; fix: put"

@@ -1,0 +1,61 @@
+id: parameters-are-not-mutated
+valid:
+  - |
+    def total(prices: Sequence[int]) -> int:
+        return sum(prices)
+  - |
+    class Basket:
+        def emptied(self) -> int:
+            self.lines.clear()
+            return 0
+  - |
+    class Registry:
+        def __init__(self, seed: list[str]) -> None:
+            seed.append("registered")
+            self._seed = seed
+  - |
+    def report(progress: Progress) -> int:
+        progress.update()
+        return 0
+  - |
+    def filled(rows: list[int]) -> None:
+        rows.append(1)
+  - |
+    def filled(rows: list[int]) -> None:
+        rows.append(1)
+        return None
+  - |
+    def watching(tools: Tools, seen: Watched) -> Tools:
+        def run(invocation: Invocation) -> None:
+            seen.append(invocation)
+        return Tools(run)
+  - |
+    def grown(rows: Sequence[int]) -> int:
+        found = []
+        found.append(1)
+        return len(rows)
+invalid:
+  - |
+    def with_tag(tags: list[str]) -> list[str]:
+        tags.append("reviewed")
+        return tags
+  - |
+    def grown(rows: list[int]) -> int:
+        rows.append(1)
+        return len(rows)
+  - |
+    def keyed(index: dict[str, int]) -> int:
+        index["k"] = 1
+        return len(index)
+  - |
+    def keyed(index: Index) -> int:
+        del index["k"]
+        return len(index)
+  - |
+    def grown(rows) -> int:
+        rows.extend((1, 2))
+        return len(rows)
+  - |
+    def grown(rows: MutableSequence[int], count: int) -> int:
+        rows.insert(0, count)
+        return count

@@ -1,10 +1,10 @@
-import json
-import os
-import tempfile
 from functools import partial
+from json import dumps
+from os import fdopen
 from pathlib import Path
+from tempfile import mkdtemp, mkstemp
 from typing import Final
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
@@ -183,6 +183,9 @@ STANDARD_POLICY: Final = Standard(
 )
 
 
+NO_EXTRA: Final = FrozenOrderedDict[str, str]()
+
+
 def known(wanted: Sequence[Wanted]) -> Records:
     return schemas.known(KINDS, wanted)
 
@@ -288,7 +291,9 @@ def toolchain(context: Context) -> str:
     return f"{RUST_PIN}={required(context.pins, RUST_PIN)}"
 
 
-def environment(context: Context, **extra: str) -> FrozenOrderedDict[str, str]:
+def environment(
+    context: Context, extra: Mapping[str, str] = NO_EXTRA
+) -> FrozenOrderedDict[str, str]:
     current = context.environment
     if (
         not wraps_sccache(current)
@@ -364,10 +369,14 @@ def fragment_lints(lints: CargoLints) -> FrozenList[str]:
         ("", lints.get("rust", {})),
         ("clippy::", lints.get("clippy", {})),
     )
-    return FrozenList(
-        word
+    settings = (
+        (prefix, name, setting)
         for prefix, section in sections
         for name, setting in section.items()
+    )
+    return FrozenList(
+        word
+        for prefix, name, setting in settings
         if (
             flag := FLAGS.get(
                 setting if isinstance(setting, str) else setting.get("level")
@@ -395,10 +404,8 @@ def text_at(path: Path) -> str:
 def rewritten(target: Path, data: bytes) -> None:
     if target.is_file() and target.read_bytes() == data:
         return
-    handle, work = tempfile.mkstemp(
-        dir=target.parent, prefix=".", suffix=".toml"
-    )
-    with os.fdopen(handle, "wb") as written:
+    handle, work = mkstemp(dir=target.parent, prefix=".", suffix=".toml")
+    with fdopen(handle, "wb") as written:
         _ = written.write(data)
     _ = Path(work).replace(target)
 
@@ -476,7 +483,7 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
             ),
             str(report),
             log_of(context, "lint"),
-            environment(context, CLIPPY_CONF_DIR=folder.as_posix()),
+            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
         ),
         NO_CARGO,
     )
@@ -564,7 +571,7 @@ def cored(
             ),
             str(messages),
             log,
-            environment(context, CLIPPY_CONF_DIR=folder.as_posix()),
+            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
         ),
         NO_CARGO,
     )
@@ -609,7 +616,7 @@ def api_of(
 
 def documented(
     context: Context,
-    environ: FrozenOrderedDict[str, str],
+    environ: Mapping[str, str],
     library: str,
     check: str = "api",
 ) -> int:
@@ -682,7 +689,7 @@ def nextest_settings(context: Context, junit: Path) -> Path:
             for line in (
                 *overrides,
                 "[profile.default.junit]",
-                f"path = {json.dumps(junit.as_posix())}",
+                f"path = {dumps(junit.as_posix())}",
             )
         ).encode()
     )
@@ -797,7 +804,7 @@ def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
                 str(context.jobs),
             ),
             log_of(context, check),
-            env=environment(context, **PROPTEST_CASES),
+            env=environment(context, PROPTEST_CASES),
         ),
         NO_CARGO,
     )
@@ -820,7 +827,7 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
             f"--test-threads={context.jobs}",
         ),
         log_of(context, "doctest"),
-        env=environment(context, **PROPTEST_CASES),
+        env=environment(context, PROPTEST_CASES),
     )
     return exited(status, NO_CARGO)
 
@@ -922,8 +929,8 @@ def mutants_run(
     context: Context, options: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     log = log_of(context, "mutation")
-    output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
-    environ = environment(context, **{PROPTEST: "32"})
+    output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
+    environ = environment(context, {PROPTEST: "32"})
     status = ran(
         appended(
             context,

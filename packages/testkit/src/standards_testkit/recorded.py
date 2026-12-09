@@ -1,6 +1,6 @@
-import json
 from dataclasses import dataclass
 from functools import reduce
+from json import dumps
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -29,13 +29,13 @@ class Recording:
 
 def encoded(recording: Recording) -> str:
     fields = {
-        "tools": dict(recording.tools),
+        "tools": {**recording.tools},
         "outputs": {
             name: {"status": output.status, "text": output.text}
             for name, output in recording.outputs.items()
         },
     }
-    return f"{json.dumps(fields, indent=2, sort_keys=True)}\n"
+    return f"{dumps(fields, indent=2, sort_keys=True)}\n"
 
 
 def stale_pins(

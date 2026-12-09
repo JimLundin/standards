@@ -1,4 +1,4 @@
-from typing import Final
+from typing import Final, NamedTuple
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
@@ -99,12 +99,18 @@ def test_each_declared_part_is_a_folder() -> None:
     assert all((STANDARDS / part.path).is_dir() for part in declared().entries)
 
 
+class Invoked(NamedTuple):
+    status: int
+    out: str
+    err: str
+
+
 def invoke(
     folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
-) -> tuple[int, str, str]:
+) -> Invoked:
     status = commanded(shell(folder, known=KNOWN), arguments)
     captured = capsysbinary.readouterr()
-    return status, captured.out.decode(), captured.err.decode()
+    return Invoked(status, captured.out.decode(), captured.err.decode())
 
 
 def test_run_and_verify_refuse_a_declaration_with_problems(
@@ -173,7 +179,7 @@ UNKNOWN: Final = (
 def test_load_words_each_problem_in_full(
     text: str, problems: Sequence[str]
 ) -> None:
-    assert list(parts(text).problems) == problems
+    assert FrozenList(parts(text).problems) == FrozenList(problems)
 
 
 def test_load_declares_no_parts_from_malformed_toml() -> None:
@@ -187,6 +193,5 @@ def test_run_names_a_part_that_is_not_declared(
     status, out, err = invoke(tmp_path, capsysbinary, "run", "gone")
     assert (status, out) == (2, "")
     assert err == (
-        "checks run: gone is no part of checks.toml; fix: name one of"
-        " checks, .\n"
+        "checks run: gone is no part of checks.toml; fix: name one of checks, .\n"
     )

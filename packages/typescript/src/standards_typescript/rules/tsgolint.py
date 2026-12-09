@@ -1,12 +1,12 @@
-import json
 from dataclasses import dataclass
+from json import dumps
 from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet, OrderedSet
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):
@@ -39,7 +39,7 @@ def merged(project_config: str, standard_config: str, type_roots: str) -> str:
         "extends": [project_config, standard_config],
         "compilerOptions": {"typeRoots": [type_roots]},
     }
-    return json.dumps(config)
+    return dumps(config)
 
 
 class ResolvedConfig(TypedDict, extra_items=JsonValue):
@@ -72,24 +72,35 @@ def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
     )
 
 
+def scoped(
+    scope: FileRules, root_files: OrderedSet[str], cwd: str, *, root: bool
+) -> FrozenList[FileRules]:
+    return with_files(
+        scope,
+        FrozenList(
+            file
+            for file in scope.get("file_paths")
+            if (normalized(absolute(file, cwd)) in root_files) == root
+        ),
+    )
+
+
 def partition(
-    payload: HeadlessPayload, root_files: FrozenOrderedSet[str], cwd: str
+    payload: HeadlessPayload, root_files: OrderedSet[str], cwd: str
 ) -> tuple[FrozenList[FileRules], FrozenList[FileRules]]:
-    root: FrozenList[FileRules] = FrozenList()
-    other: FrozenList[FileRules] = FrozenList()
-    for scope in payload.get("configs"):
-        selected: list[str] = []
-        separate: list[str] = []
-        for file in scope.get("file_paths"):
-            group = (
-                selected
-                if normalized(absolute(file, cwd)) in root_files
-                else separate
-            )
-            group.append(file)
-        root += with_files(scope, FrozenList(selected))
-        other += with_files(scope, FrozenList(separate))
-    return root, other
+    configs = payload.get("configs")
+    return (
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=True)
+        ),
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=False)
+        ),
+    )
 
 
 def overrides_for_root(
@@ -104,10 +115,7 @@ def overrides_for_root(
         for scope in program
         for path in scope.get("file_paths")
     )
-    redirect = json.dumps({
-        "files": [],
-        "references": [{"path": project_config}],
-    })
+    redirect = dumps({"files": [], "references": [{"path": project_config}]})
     parents = FrozenOrderedSet(PurePosixPath(path).parent for path in linted)
     return {
         **{
@@ -115,10 +123,10 @@ def overrides_for_root(
             for parent in parents
             if parent != directory and parent.is_relative_to(directory)
         },
-        project_config: json.dumps({
+        project_config: dumps({
             **config,
             "include": [],
-            "files": list(FrozenOrderedSet((*configured_files, *linted))),
+            "files": FrozenList(FrozenOrderedSet((*configured_files, *linted))),
         }),
     }
 
@@ -158,8 +166,8 @@ def scoped_payloads(
 
 def overlay(given: Overlay, headless: HeadlessPayload | Malformed) -> Outcome:
     config = valid(given.merged)
-    project_config, standard_config = config.get("extends")
-    project_config = normalized(project_config)
+    extended_config, standard_config = config.get("extends")
+    project_config = normalized(extended_config)
     payload = valid(headless)
 
     original_in_project_directory = (
@@ -171,13 +179,13 @@ def overlay(given: Overlay, headless: HeadlessPayload | Malformed) -> Outcome:
     }
     overrides = {
         **(payload.get("source_overrides") or {}),
-        project_config: json.dumps(merged_config),
+        project_config: dumps(merged_config),
         original_in_project_directory: given.original,
     }
     updated: HeadlessPayload = {**payload, "source_overrides": overrides}
     return listing(
         FrozenList(
-            json.dumps(part)
+            dumps(part)
             for part in scoped_payloads(
                 updated, merged_config, project_config, given
             )

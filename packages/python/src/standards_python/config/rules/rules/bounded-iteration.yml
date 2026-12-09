@@ -1,0 +1,31 @@
+id: bounded-iteration
+language: python
+severity: error
+message: "this loop traverses an iterator that never ends"
+note: "bound it: take a known number with `islice`, stop on a condition with `takewhile`, or iterate a finite source"
+metadata:
+  category: banned
+rule:
+  all:
+    - any:
+        - pattern: count($$$)
+        - pattern: itertools.count($$$)
+        - pattern: cycle($$$)
+        - pattern: itertools.cycle($$$)
+        - pattern: repeat($VALUE)
+        - pattern: itertools.repeat($VALUE)
+        - pattern: iter($SOURCE, $SENTINEL)
+    - any:
+        - inside:
+            kind: for_statement
+            field: right
+        - inside:
+            kind: for_in_clause
+            field: right
+        - inside:
+            kind: argument_list
+            inside:
+              kind: call
+              has:
+                field: function
+                regex: "^(list|tuple|sorted|sum|min|max|any|all|FrozenList|frozenset|set|dict)$"

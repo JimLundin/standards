@@ -1,0 +1,89 @@
+id: keywords-are-declared
+valid:
+  - |
+    from typing import NotRequired, TypedDict, Unpack
+
+    class Options(TypedDict):
+        width: int
+        label: NotRequired[str]
+
+    def configured(**options: Unpack[Options]) -> int:
+        return options["width"]
+  - |
+    from typing import TypedDict, Unpack as Keywords
+
+    class Options(TypedDict):
+        width: int
+
+    def configured(**options: Keywords[Options]) -> int:
+        return options["width"]
+  - |
+    from typing_extensions import TypedDict, Unpack
+
+    class Options(TypedDict):
+        width: int
+
+    def configured(**options: Unpack[Options]) -> int:
+        return options["width"]
+  - |
+    from typing import Final
+    from typing_extensions import Unpack
+    from typing import Unpack as Keywords
+
+    def configured(**options: Keywords[Options]) -> int:
+        return options["width"]
+  - |
+    import typing
+
+    def configured(**options: typing.Unpack[Options]) -> int:
+        return options["width"]
+  - |
+    def copy_with(*, scheme: str = "", host: str = "", port: int = 0) -> None: ...
+  - |
+    from collections.abc import Callable
+
+    def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+        def inner(*args: P.args, **kwargs: P.kwargs) -> R:
+            return fn(*args, **kwargs)
+
+        return inner
+  - |
+    def joined(*parts: str) -> str:
+        return "/".join(parts)
+  - |
+    class Node:
+        def __init_subclass__(cls, **kwargs: object) -> None: ...
+  - |
+    from typing import Protocol
+
+    class Sink(Protocol):
+        def write(self, **fields: object) -> None: ...
+  - |
+    from typing import override
+
+    class Dummy(Executor):
+        @override
+        def submit(self, **options: object) -> None: ...
+invalid:
+  - |
+    from domain import Unpack
+
+    def configured(**options: Unpack[str]) -> None: ...
+  - |
+    from typing import Any
+
+    def copy_with(self, **kwargs: Any) -> None: ...
+  - |
+    def urlparse(url: str = "", **kwargs: str | None) -> str:
+        if "port" in kwargs:
+            kwargs["port"] = str(kwargs["port"])
+        return url
+  - |
+    def inner(**kwargs: P.args) -> None: ...
+  - |
+    def inner(**kwargs: mod.Anything) -> None: ...
+  - |
+    def inner(**kwargs) -> None: ...
+  - |
+    class Executor:
+        def submit(self, **options: object) -> None: ...

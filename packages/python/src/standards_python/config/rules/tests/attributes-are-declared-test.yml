@@ -1,0 +1,42 @@
+id: attributes-are-declared
+valid:
+  - |
+    def applied(registry, field, value):
+        registry.set_attr(field, value)
+  - |
+    class Marked:
+        def applied(self, value):
+            setattr(self, "total", value)
+  - |
+    class Marked:
+        def dropped(self):
+            delattr(self, "total")
+  - |
+    def read(target, field):
+        return getattr(target, field, None)
+  - |
+    def applied(target, field, value):
+        setattr(target, field, value)
+invalid:
+  - |
+    class Marked:
+        def applied(self, field, value):
+            setattr(self, field, value)
+  - |
+    class Marked:
+        def dropped(self, field):
+            delattr(self, field)
+  - |
+    class Marked:
+        @classmethod
+        def marked(cls):
+            setattr(cls, MATCHER_ATTR, ())
+  - |
+    def built(record, start):
+        object.__setattr__(record, "start", start)
+  - |
+    def dropped(record):
+        object.__delattr__(record, "start")
+  - |
+    def built(record, start):
+        record.__setattr__("start", start)

@@ -100,11 +100,15 @@ def documents(
     if metadata.target_directory is None:
         return FrozenList()
     folder = f"{posix(metadata.target_directory)}/doc"
-    return FrozenList(
-        f"{folder}/{target.name.replace('-', '_')}.json"
+    targets = (
+        target
         for package in metadata.packages
         if package.name in packages
         for target in package.targets
+    )
+    return FrozenList(
+        f"{folder}/{target.name.replace('-', '_')}.json"
+        for target in targets
         if target.name is not None and is_library(target)
     )
 

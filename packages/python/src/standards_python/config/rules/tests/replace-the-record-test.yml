@@ -1,0 +1,68 @@
+id: replace-the-record
+valid:
+  - |
+    class Counted:
+        def __init__(self):
+            self._total = 0
+
+        def add(self, amount):
+            self._total = self._total + amount
+  - |
+    class Counted:
+        def add(this, amount):
+            this._total = amount
+  - |
+    class Counted:
+        def later(self):
+            def done():
+                self._total = 0
+            return done
+  - |
+    class Counted:
+        @override
+        def add(self, amount):
+            self._total += amount
+  - |
+    def applied(order, rate):
+        total = order.total * rate
+        return total
+  - |
+    def applied(rows, value):
+        rows["total"] = value
+  - |
+    def applied(order):
+        return order.total
+invalid:
+  - |
+    def applied(order, rate):
+        order.total = order.total * rate
+  - |
+    def applied(order, rate):
+        order.total *= rate
+  - |
+    def applied(order, total):
+        order.total: int = total
+  - |
+    def applied(order, other, value):
+        order.total, other.total = value, value
+  - |
+    def cleared(order):
+        del order.total
+  - |
+    class Counted:
+        @classmethod
+        def reset(cls):
+            cls.default = 0
+  - |
+    class Counted:
+        @staticmethod
+        def reset(order):
+            order.total = 0
+  - |
+    class Counted:
+        def add(self, amount):
+            self.inner.total = amount
+  - |
+    class Counted:
+        def add(self, order):
+            order.total = 0

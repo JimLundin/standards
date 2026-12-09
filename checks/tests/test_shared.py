@@ -2,11 +2,16 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from standards_testkit.gates import PINS, context, faked, log, printed
 from standards_testkit.helpers import STANDARDS, entry, load_suites
 from standards_testkit.keyed import NO_SUITES, labelled
@@ -40,6 +45,7 @@ from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
+lazy from checks.plan.suites import Suites
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
 WORKFLOW: Final = ".github/workflows/ci.yml"
@@ -64,7 +70,7 @@ def root(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
+def unpoliced(_: Context, _selected: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 
@@ -76,7 +82,7 @@ def repository_unit(check: str, given: Context) -> Unit:
     )
 
 
-def unscanned(_: Context, _selected: FrozenList[str]) -> Verdict:
+def unscanned(_: Context, _selected: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 
@@ -84,7 +90,7 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     tmp_path: Path,
 ) -> None:
     declared = repository_units(context(tmp_path), unpoliced, unscanned, ())
-    assert tuple(unit.check for unit in declared) == (
+    assert FrozenList(unit.check for unit in declared) == (
         "exceptions",
         "rules",
         "workflows",
@@ -369,11 +375,11 @@ def test_the_document_and_mode_units_need_a_git_worktree(
         assert unit.run == skipped
         assert read(given, unit) is None
     within = context(tmp_path / "work")
-    for unit in (
+    for scanned in (
         repository_unit("doc-links", within),
         repository_unit("mode", within),
     ):
-        assert ran(unit, given) == skipped
+        assert ran(scanned, given) == skipped
 
 
 def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
@@ -796,14 +802,16 @@ SELECTIONS: Final = FrozenOrderedDict({
 
 
 def part_scopes(
-    root: Path, part: str, recorded: FrozenOrderedSet[str]
+    root: Path, part: str, recorded: OrderedSet[str]
 ) -> FrozenList[Scoped]:
     given = context(root / part)
     selection = required(SELECTIONS, part)
     units = chosen_units(
         selection, repository_units(given, unpoliced, unscanned, ("**/*.py",))
     )
-    found = Passes(keys(facts(), given, units, NO_SUITES).keys, recorded)
+    found = Passes(
+        keys(facts(), given, units, NO_SUITES).keys, FrozenOrderedSet(recorded)
+    )
     project = Project("python", FrozenList(), NO_SUITES, given)
     return FrozenList(
         scoped
@@ -823,7 +831,7 @@ def checked_out(root: Path, *edits: Mapping[str, str]) -> FrozenOrderedSet[str]:
     )
 
 
-def unproven(root: Path, recorded: FrozenOrderedSet[str]) -> FrozenList[str]:
+def unproven(root: Path, recorded: OrderedSet[str]) -> FrozenList[str]:
     return FrozenList(
         part
         for part in SELECTIONS
@@ -878,25 +886,27 @@ def tree_keys(
     )
     tracked(root)
     suites = load_suites(APPLIED, "python", None)
-    found = FrozenOrderedDict[str, FrozenOrderedDict[str, str]]()
-    for tree in trees:
-        given = context(root / tree)
-        declared = (
-            *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
-            Unit("test", "project", unpoliced),
-            Unit(
-                "mutation",
-                "modules",
-                unpoliced,
-                packages=FrozenList(("src/app.py",)),
-            ),
-        )
-        owned = replace(facts(), claimed=claimed(given))
-        keyed = labelled(keys(owned, given, declared, suites))
-        alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
-        assert alone.items() <= keyed.items()
-        found |= {tree: keyed}
-    return found
+    return FrozenOrderedDict(
+        (tree, tree_key(context(root / tree), suites)) for tree in trees
+    )
+
+
+def tree_key(given: Context, suites: Suites) -> FrozenOrderedDict[str, str]:
+    declared = (
+        *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
+        Unit("test", "project", unpoliced),
+        Unit(
+            "mutation",
+            "modules",
+            unpoliced,
+            packages=FrozenList(("src/app.py",)),
+        ),
+    )
+    owned = replace(facts(), claimed=claimed(given))
+    keyed = labelled(keys(owned, given, declared, suites))
+    alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
+    assert alone.items() <= keyed.items()
+    return keyed
 
 
 def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(

@@ -1,8 +1,8 @@
-import json
-import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum, auto
+from json import dumps
 from pathlib import PurePosixPath
+from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -10,7 +10,12 @@ from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
@@ -161,7 +166,7 @@ def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
-        return Unknown(folder, json.dumps(value))
+        return Unknown(folder, dumps(value))
     return Package(folder, data.get("name") or "", layer)
 
 
@@ -173,17 +178,20 @@ def nearest(file: str, manifests: Manifests) -> str:
 
 
 def placed(files: Sequence[str], manifests: Manifests) -> Placed:
-    found = Placed(FrozenList(), FrozenOrderedSet())
-    for file in files:
-        match package_at(manifests, nearest(file, manifests)):
-            case Package() as package:
-                placements = (*found.placements, Placement(file, package))
-                found = replace(found, placements=FrozenList(placements))
-            case unknown:
-                found = replace(
-                    found, unknown=found.unknown | FrozenOrderedSet((unknown,))
-                )
-    return found
+    located = FrozenList(
+        (file, package_at(manifests, nearest(file, manifests)))
+        for file in files
+    )
+    return Placed(
+        FrozenList(
+            Placement(file, at)
+            for file, at in located
+            if isinstance(at, Package)
+        ),
+        FrozenOrderedSet(
+            at for _, at in located if not isinstance(at, Package)
+        ),
+    )
 
 
 def packages_of(placed: Sequence[Placement]) -> FrozenList[Package]:
@@ -195,14 +203,14 @@ def packages_of(placed: Sequence[Placement]) -> FrozenList[Package]:
     )
 
 
-def layer_issues(unknown: FrozenOrderedSet[Unknown]) -> FrozenList[str]:
+def layer_issues(unknown: OrderedSet[Unknown]) -> FrozenList[str]:
     return FrozenList(
         f"{manifest(package.folder)}: {LAYER} is {package.written}; {USE}"
         for package in unknown
     )
 
 
-BRACES: Final = re.compile(r"\{([^{}]*)\}")
+BRACES: Final = regex(r"\{([^{}]*)\}")
 
 
 def alternatives(glob: str) -> FrozenList[str]:
@@ -250,7 +258,7 @@ def run(files: Sequence[str], manifests: Manifests, *, ui: bool) -> Outcome:
         )
         for placement in found.placements
     ]
-    return listing((json.dumps(items),))
+    return listing((dumps(items),))
 
 
 def outer_files(
@@ -299,7 +307,7 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
         else (
             {
                 "name": "effect",
-                "importNames": list(HASHED),
+                "importNames": FrozenList(HASHED),
                 "message": UNORDERED,
             },
         )
@@ -307,15 +315,23 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
     return FrozenList((
         *barrel,
         *(
-            {"name": name, "allowImportNames": list(names), "message": CORE}
+            {
+                "name": name,
+                "allowImportNames": FrozenList(names),
+                "message": CORE,
+            }
             for name, names in kept.items()
         ),
         *({"name": f"effect/{name}", "message": UNORDERED} for name in HASHED),
     ))
 
 
-def import_pattern(group: Sequence[str], message: str) -> dict[str, object]:
-    return {"group": list(group), "caseSensitive": True, "message": message}
+def import_pattern(group: Sequence[str], message: str) -> Mapping[str, object]:
+    return {
+        "group": FrozenList(group),
+        "caseSensitive": True,
+        "message": message,
+    }
 
 
 def core_rule(
@@ -347,9 +363,9 @@ def core_rule(
 
 
 def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
-    excluded_files = json.dumps([*excluded, *LINT_EXCLUSIONS])
+    excluded_files = dumps([*excluded, *LINT_EXCLUSIONS])
     return (
-        f'\t\t{{"files": {json.dumps(list(files))}, "excludeFiles": {excluded_files},'
+        f'\t\t{{"files": {dumps(FrozenList(files))}, "excludeFiles": {excluded_files},'
         f' "rules": {rules}}},\n'
     )
 
@@ -364,14 +380,14 @@ LAYER_LINT_RULES: Final = FrozenOrderedSet(
 
 
 def imports(rule: object) -> str:
-    return json.dumps({IMPORT_RULE: ["error", rule]})
+    return dumps({IMPORT_RULE: ["error", rule]})
 
 
 def ui_bans(*, mount: bool = False) -> str:
     browser = FrozenList(
         name for name in BROWSER if not mount or name != "document"
     )
-    return json.dumps({
+    return dumps({
         GLOBAL_RULE: [
             "error",
             *({"message": IN_BROWSER, "name": name} for name in browser),
@@ -422,7 +438,7 @@ def layer_rule(
     if package.layer == Layer.CORE:
         return core_rule(names_in(packages, Layer.CORE), allowed, relative)
     other, message = required(APART, package.layer)
-    group = tuple(
+    group = FrozenList(
         glob
         for name in names_in(packages, other)
         for glob in (name, f"{name}/**")
@@ -431,7 +447,7 @@ def layer_rule(
         [
             {
                 "name": "react",
-                "importNames": list(EFFECT_HOOKS),
+                "importNames": FrozenList(EFFECT_HOOKS),
                 "message": IN_ATOMS,
             }
         ]
@@ -495,6 +511,10 @@ def target_layer(target: str, packages: Sequence[Package]) -> Layer:
     return package.layer if package is not None else UNDECLARED
 
 
+def escapes(target: str) -> bool:
+    return target == ".." or target.startswith("../")
+
+
 def relative_imports(
     placement: Placement, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
@@ -504,8 +524,7 @@ def relative_imports(
         FrozenOrderedSet(
             name
             for name in local_specifiers(placement.file, source)
-            if (target := normalized(f"{directory}/{name}")) != ".."
-            and not target.startswith("../")
+            if not escapes(target := normalized(f"{directory}/{name}"))
             and target_layer(target, packages) in denied
         )
     )
@@ -538,18 +557,30 @@ def adjusted(
     exceptions: Exceptions,
     texts: Mapping[str, str],
 ) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
-    grouped: FrozenOrderedDict[FileRules, FrozenList[str]] = FrozenOrderedDict()
-    for placement in placements:
-        policy = FileRules(
-            placement.package,
-            allowed_imports(placement, exceptions),
-            relative_imports(placement, packages, texts.get(placement.file)),
+    policies = FrozenList(
+        (
+            FileRules(
+                placement.package,
+                allowed_imports(placement, exceptions),
+                relative_imports(
+                    placement, packages, texts.get(placement.file)
+                ),
+            ),
+            placement.file,
         )
-        if not policy.allowed and not policy.relative:
-            continue
-        files = grouped.get(policy, FrozenList())
-        grouped |= {policy: FrozenList((*files, placement.file))}
-    return grouped
+        for placement in placements
+    )
+    return FrozenOrderedDict(
+        (
+            policy,
+            FrozenList(file for other, file in policies if other == policy),
+        )
+        for policy in FrozenOrderedSet(
+            policy
+            for policy, _ in policies
+            if policy.allowed or policy.relative
+        )
+    )
 
 
 def import_overrides(
@@ -599,8 +630,8 @@ def shell_overrides(placed: Sequence[Placement]) -> str:
     packages = packages_of(placed)
     return "".join(
         (
-            f'\t\t{{"files": {json.dumps([folder_glob(package.folder)])},'
-            f' "excludeFiles": {json.dumps(list(nested_in(package, packages)))},'
+            f'\t\t{{"files": {dumps([folder_glob(package.folder)])},'
+            f' "excludeFiles": {dumps(FrozenList(nested_in(package, packages)))},'
             f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
         )
         for package in packages

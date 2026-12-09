@@ -1,5 +1,5 @@
 from dataclasses import replace
-from typing import Final
+from typing import Final, NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -88,9 +88,16 @@ def planned(
     return found
 
 
-def actions(found: Plan) -> FrozenList[tuple[str, str, str | None, str]]:
+class Action(NamedTuple):
+    name: str
+    scope: str
+    key: str | None
+    action: str
+
+
+def actions(found: Plan) -> FrozenList[Action]:
     return FrozenList(
-        (name, scoped.scope, scoped.key, scoped.action)
+        Action(name, scoped.scope, scoped.key, scoped.action)
         for name, scopes in (
             *((check.declared.check, check.scopes) for check in found.checks),
             *((suite.declared.name, suite.scopes) for suite in found.suites),

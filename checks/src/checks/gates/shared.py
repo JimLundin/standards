@@ -1,8 +1,8 @@
-import hashlib
-import re
 from dataclasses import dataclass, field
 from functools import partial, wraps
+from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
+from re import escape
 from typing import Final, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
@@ -179,7 +179,7 @@ def checked_policy(
     standard: Standard,
     kinds: Kinds,
     paths: Sequence[str],
-    resolved: FrozenOrderedDict[str, str] | None = None,
+    resolved: Mapping[str, str] | None = None,
 ) -> Verdict:
     asked = policy.asked(
         standard.configuration,
@@ -280,7 +280,7 @@ def workflow(context: Context) -> Unit:
 
 
 def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+    return hash_sha256(data).hexdigest()
 
 
 def parts_of(folder: str) -> FrozenList[str]:
@@ -635,7 +635,7 @@ def rule_reads(context: Context) -> FrozenOrderedDict[str, FrozenList[str]]:
 
 
 def tested(context: Context, config: str, rules: Sequence[str]) -> int:
-    ids = "|".join(re.escape(PurePosixPath(rule).stem) for rule in rules)
+    ids = "|".join(escape(PurePosixPath(rule).stem) for rule in rules)
     return started(
         appended(
             context,

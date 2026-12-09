@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -24,7 +24,7 @@ def package(
         "name": name,
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
-        "targets": [{"kind": list(kinds)}],
+        "targets": [{"kind": FrozenList(kinds)}],
         "metadata": {"standards": {"layer": layer}}
         if layer is not None
         else None,
@@ -32,7 +32,7 @@ def package(
 
 
 def metadata(*packages: Mapping[str, object]) -> str:
-    return json.dumps({"workspace_root": "C:\\work", "packages": packages})
+    return dumps({"workspace_root": "C:\\work", "packages": packages})
 
 
 def core_libraries(*packages: Mapping[str, object]) -> Outcome:

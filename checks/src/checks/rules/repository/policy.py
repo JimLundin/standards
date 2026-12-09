@@ -1,5 +1,6 @@
-import re
 from dataclasses import dataclass, field, replace
+from re import Match
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -30,11 +31,11 @@ from checks.rules.repository.suppressions import used_attributes
 lazy from checks.base.comments import Source
 lazy from checks.base.git_index import Snapshot as Taken
 
-DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
+DEBUG_TAG: Final = regex(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, file: str) -> bool:
-    return file.endswith(tuple(configuration.extensions))
+    return file.endswith(FrozenList(configuration.extensions))
 
 
 def project_paths(
@@ -65,14 +66,14 @@ def asked(
     configuration: Configuration,
     standards: str,
     files: Sequence[str],
-    resolved: FrozenOrderedDict[str, str] | None,
+    resolved: Mapping[str, str] | None,
     taken: Taken | None,
 ) -> Policy:
     return Policy(
         configuration,
         standards,
         FrozenList(files),
-        resolved or FrozenOrderedDict(),
+        FrozenOrderedDict(resolved or {}),
         project_ignored(taken) if taken else FrozenList(),
     )
 
@@ -162,7 +163,14 @@ def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
             f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
         )
         for file, source in sources.items()
-        for line, text in enumerate(source.text.splitlines(), start=1)
+        for line, tag in debug_tags(source.text)
+    )
+
+
+def debug_tags(source: str) -> Iterator[tuple[int, Match[str]]]:
+    return (
+        (line, tag)
+        for line, text in enumerate(source.splitlines(), start=1)
         for tag in DEBUG_TAG.finditer(text)
     )
 

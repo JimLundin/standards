@@ -33,7 +33,9 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
     pins = (STANDARDS / "tools.env").read_text(encoding="utf-8")
     write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
     (tmp_path / "project").mkdir()
-    shell = gates.shell(tmp_path / "project", UV_PYTHON="unset")
+    shell = gates.shell(
+        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+    )
     found = checked(
         Part("python", "."),
         Selection("verify"),

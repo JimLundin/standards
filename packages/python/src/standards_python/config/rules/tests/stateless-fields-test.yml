@@ -1,0 +1,44 @@
+id: stateless-fields
+valid:
+  - |
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Record:
+        values: FrozenList[int]
+  - |
+    class Reader:
+        def __init__(self, rows):
+            self.rows = FrozenList(rows)
+  - |
+    def work(rows):
+        values: Iterator[int] = iter(rows)
+        return tuple(values)
+  - |
+    class Reader:
+        def values(self) -> Iterator[int]:
+            return iter(self.rows)
+  - |
+    class Standard:
+        drift: Callable[[Configured], Iterator[Issue]]
+invalid:
+  - |
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Record:
+        values: tuple[Iterator[int], ...]
+  - |
+    class Reader:
+        rows: Iterator[str]
+  - |
+    class Reader:
+        def __init__(self, rows):
+            self.rows: Generator[str, None, None] = load(rows)
+  - |
+    class Reader:
+        def __init__(self, rows):
+            self.rows = (row.strip() for row in rows)
+  - |
+    class Reader:
+        def __init__(self, rows):
+            self.rows = map(str, rows)
+  - |
+    class Rows:
+        rows: typing.Iterator[str]

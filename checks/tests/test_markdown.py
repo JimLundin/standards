@@ -1,5 +1,5 @@
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from checks.rules.repository.markdown import FIX, budgeted
 
@@ -13,7 +13,7 @@ def lines(count: int) -> str:
     return "line\n" * count
 
 
-def found(texts: Mapping[str, str]) -> list[tuple[str | None, str]]:
+def found(texts: Mapping[str, str]) -> Sequence[tuple[str | None, str]]:
     return [
         (finding.path, finding.message) for finding in budgeted(texts).findings
     ]

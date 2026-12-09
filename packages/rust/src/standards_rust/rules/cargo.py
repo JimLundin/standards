@@ -1,5 +1,5 @@
-import json
 from dataclasses import dataclass, field
+from json import dumps
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -16,7 +16,12 @@ from checks.base.schema import (
     valid,
 )
 from checks.base.values import normalized, reach
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
@@ -146,7 +151,7 @@ def package_of(payload: PackagePayload) -> CargoPackage:
         None
         if declared is None
         or (isinstance(declared, str) and declared in LAYERS)
-        else json.dumps(declared),
+        else dumps(declared),
         payload.publish is None or bool(payload.publish),
     )
 
@@ -347,7 +352,7 @@ def owned(file: str, packages: Sequence[Package]) -> str:
 
 
 def dependencies(
-    names: FrozenOrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,
@@ -358,7 +363,7 @@ def dependencies(
 
 
 def dependents(
-    names: FrozenOrderedSet[str], packages: Sequence[Package]
+    names: OrderedSet[str], packages: Sequence[Package]
 ) -> FrozenOrderedSet[str]:
     return reach(
         names,

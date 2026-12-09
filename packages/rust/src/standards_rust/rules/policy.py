@@ -1,6 +1,6 @@
-import re
+from re import compile as regex
 from typing import Final
-lazy from collections.abc import Iterator, Mapping
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import Exceptions, Issue
 from checks.base.values import matches, required
@@ -13,7 +13,12 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import attribute_lints
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from tree_sitter import Node
 lazy from checks.base.comments import Attribute, Comment, Source
 
@@ -27,8 +32,8 @@ from standards_rust.rules.sources import (
 from standards_rust.rules.use_paths import rust_imports
 lazy from standards_rust.rules.sources import SyntaxNode
 
-SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
-SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")
+SAFETY: Final = regex(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING: Final = regex(r"\b(allow|expect|skip)\b")
 FORBIDDEN_ATTRIBUTES: Final = FrozenOrderedSet((
     "allow",
     "mutants::skip",
@@ -71,8 +76,8 @@ WRAPPERS: Final = FrozenOrderedSet((
 
 
 def unwrapped(node: SyntaxNode) -> SyntaxNode:
-    while node.type in WRAPPERS:
-        node = next(reversed(node.named_children))
+    if node.type in WRAPPERS:
+        return unwrapped(next(reversed(node.named_children)))
     return node
 
 
@@ -107,7 +112,7 @@ def delimiter(node: SyntaxNode) -> bool:
     )
 
 
-def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(
@@ -115,13 +120,16 @@ def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
     )
 
 
+def untrimmed(node: SyntaxNode) -> SyntaxNode:
+    found = unwrapped(node)
+    name, receiver = method(found)
+    if name in TRIMS and receiver is not None:
+        return untrimmed(receiver)
+    return found
+
+
 def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
-    node = unwrapped(node)
-    name, receiver = method(node)
-    while name in TRIMS and receiver is not None:
-        node = unwrapped(receiver)
-        name, receiver = method(node)
-    callee = function(node)
+    callee = function(untrimmed(node))
     return callee is not None and bound_path(callee, bindings) in READS
 
 
@@ -177,7 +185,7 @@ def record_lines(source: Source) -> Iterator[int]:
     )
 
 
-def is_safety(block: FrozenList[Comment]) -> bool:
+def is_safety(block: Sequence[Comment]) -> bool:
     first = next(iter(block))
     last = next(reversed(block))
     return bool(SAFETY.match(first.text)) and last.precedes == UNSAFE
@@ -224,10 +232,14 @@ def attribute_issue(
 def suppressions(
     sources: Mapping[str, Source], exceptions: Exceptions
 ) -> Iterator[Issue]:
-    yield from (
-        issue
+    attributes = (
+        (file, attribute)
         for file, source in sources.items()
         for attribute in source.attributes
+    )
+    yield from (
+        issue
+        for file, attribute in attributes
         for issue in attribute_issue(file, attribute, exceptions)
     )
 

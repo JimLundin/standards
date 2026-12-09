@@ -1,10 +1,11 @@
-import json
 from dataclasses import asdict, replace
+from json import dumps
 from typing import Final
+lazy from collections.abc import Sequence
 
 import pytest
+from ordered.types import FrozenList
 from standards_testkit.helpers import decode_json
-lazy from ordered.types import FrozenList
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
@@ -42,7 +43,7 @@ def unit(status: Status, *findings: Finding) -> UnitResult:
 
 
 def compact(record: UnitResult) -> str:
-    return json.dumps(asdict(record), separators=(",", ":"))
+    return dumps(asdict(record), separators=(",", ":"))
 
 
 def test_a_unit_result_is_the_json_line_of_the_decision() -> None:
@@ -58,7 +59,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
         '"path":"README.md","line":3},{"rule":"mode",'
         '"message":"not executable","path":null,"line":null}]'
     ) in line
-    assert tuple(decode_json(line, UnitResult).findings) == (
+    assert FrozenList(decode_json(line, UnitResult).findings) == (
         finding,
         Finding("mode", "not executable"),
     )
@@ -108,15 +109,11 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
-    written = ()
+    written: list[str] = []
 
-    def write(text: str) -> None:
-        nonlocal written
-        written += (text,)
-
-    emit(write, RunResult("passed", (), "/logs/run"))
-    emit(write, unit("skipped"))
-    assert written == (line, f"{SKIPPED}\n")
+    emit(written.append, RunResult("passed", (), "/logs/run"))
+    emit(written.append, unit("skipped"))
+    assert written == [line, f"{SKIPPED}\n"]
     assert decode_json(line, RunResult).record == "run"
 
 
@@ -132,10 +129,7 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     ],
 )
 def test_the_run_fails_on_a_failed_or_unproven_unit_and_errs_on_an_error(
-    statuses: FrozenList[Status],
-    errors: FrozenList[str],
-    status: str,
-    code: int,
+    statuses: Sequence[Status], errors: Sequence[str], status: str, code: int
 ) -> None:
     assert run_status(statuses, errors) == status
     assert exit_code(run_status(statuses, errors)) == code

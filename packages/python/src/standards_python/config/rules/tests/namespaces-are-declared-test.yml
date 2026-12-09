@@ -1,0 +1,44 @@
+id: namespaces-are-declared
+valid:
+  - |
+    class Frozen:
+        def __setattr__(self, name, value):
+            raise FrozenInstanceError
+  - |
+    def __getattr__(name):
+        return name
+  - |
+    def listed(target):
+        return target.fields
+  - |
+    def run(source):
+        exec(source)
+        return eval(source)
+  - |
+    def listed(target):
+        return target.dir()
+invalid:
+  - |
+    def listed(target):
+        return target.__dict__
+  - |
+    def listed(target):
+        return dir(target)
+  - |
+    def listed():
+        return locals()
+  - |
+    def listed():
+        return globals()
+  - |
+    class Loose:
+        def __getattr__(self, key):
+            return self.inner
+  - |
+    class Loose:
+        def __getattribute__(self, key):
+            return None
+  - |
+    class Loose:
+        def __dir__(self):
+            return ()

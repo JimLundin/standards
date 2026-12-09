@@ -1,5 +1,5 @@
-import os
-import sys
+from os import kill
+from sys import executable
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -80,10 +80,10 @@ def test_the_family_of_a_process_is_its_descendants() -> None:
 
 def test_a_unit_past_its_budget_has_its_processes_ended() -> None:
     with pytest.raises(OverBudgetError) as over, bounded(0.5):
-        _ = run(sys.executable, "-c", "import time; time.sleep(30)")
+        _ = run(executable, "-c", "import time; time.sleep(30)")
     assert over.value.ended
     for pid in over.value.ended:
         with pytest.raises(ProcessLookupError):
-            os.kill(pid, 0)
+            kill(pid, 0)
     with bounded(30):
-        assert run(sys.executable, "-c", "pass").returncode == 0
+        assert run(executable, "-c", "pass").returncode == 0

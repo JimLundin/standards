@@ -1,7 +1,8 @@
-import re
 from dataclasses import dataclass
-from itertools import accumulate, pairwise, takewhile
+from itertools import accumulate, islice, pairwise, takewhile
 from pathlib import PurePosixPath
+from re import IGNORECASE, Pattern, escape
+from re import compile as regex
 from typing import Final, final
 from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
@@ -12,17 +13,17 @@ lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
-    SOURCE_BREAK,
     Scope,
     heading_text,
     is_markdown,
+    line_breaks,
     parse,
 )
 lazy from checks.base.values import Outcome
 
-AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
-TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
-QUALIFIER: Final = re.compile(r"^(?:as|which)\s", re.IGNORECASE)
+AVOID: Final = regex(r"^_Avoid_:[ \t]*(.*)$")
+TERM: Final = regex(r"^\*\*(.+?)\*\*:\s*")
+QUALIFIER: Final = regex(r"^(?:as|which)\s", IGNORECASE)
 SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc"))
 AUTOLINK: Final = "autolink"
 
@@ -31,7 +32,7 @@ AUTOLINK: Final = "autolink"
 @dataclass(frozen=True, slots=True)
 class Term:
     preferred: str
-    avoided: FrozenList[re.Pattern[str]]
+    avoided: FrozenList[Pattern[str]]
 
 
 @final
@@ -80,12 +81,15 @@ def glossary_path(
     )
 
 
+def is_labelled(path: str) -> bool:
+    return is_markdown(path) or path.lower().endswith(".svg")
+
+
 def sources(scope: Scope, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
-        for path in scope.files
+        for path in filter(is_labelled, scope.files)
         if scope.owns(path)
-        and (is_markdown(path) or path.lower().endswith(".svg"))
         and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
     )
 
@@ -132,38 +136,50 @@ def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
         )
 
 
+type Preference = tuple[str | None, str | Avoided | None]
+
+
+def carried(state: Preference, declared: str | Avoided) -> Preference:
+    preferred, previous = state
+    kept = previous if isinstance(previous, str) and previous else preferred
+    return kept, declared
+
+
 def terms(tokens: Sequence[Token]) -> Iterator[Term]:
-    preferred: str | None = None
-    for declared in declarations(tokens):
+    states = accumulate(declarations(tokens), carried, initial=(None, None))
+    for preferred, declared in islice(states, 1, None):
         if isinstance(declared, Avoided):
             yield from avoided(preferred, declared.aliases)
         elif declared:
-            preferred = declared
-            yield Term(preferred, FrozenList())
+            yield Term(declared, FrozenList())
+
+
+def markdown_part(token: Token, *, hidden: bool) -> str | None:
+    match token.type:
+        case "text" if hidden:
+            return "\x00"
+        case "text":
+            return token.content
+        case "softbreak" | "hardbreak":
+            return "\n"
+        case "code_inline" | "image":
+            return "\x00"
+        case _:
+            return None
 
 
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
-    line = start
     children = inline.children or []
     hidden = FrozenOrderedSet(
         index + 1
         for index, token in enumerate(children)
         if token.type == "link_open" and token.markup == AUTOLINK
     )
-    for index, token in enumerate(children):
-        match token.type:
-            case "text" if index in hidden:
-                yield line, "\x00"
-            case "text":
-                yield line, token.content
-            case "softbreak" | "hardbreak":
-                yield line, "\n"
-                line += 1
-            case "code_inline" | "image":
-                yield line, "\x00"
-            case _:
-                if token.type == SOURCE_BREAK:
-                    line += len(token.content)
+    return (
+        (start + sum(map(line_breaks, islice(children, index))), part)
+        for index, token in enumerate(children)
+        if (part := markdown_part(token, hidden=index in hidden)) is not None
+    )
 
 
 def markdown_labels(
@@ -188,7 +204,7 @@ def markdown_labels(
 
 @final
 class SvgTarget:
-    __slots__: tuple[str, ...] = ("labels", "line", "open_tags", "parts")
+    __slots__: Sequence[str] = ("labels", "line", "open_tags", "parts")
 
     def __init__(self) -> None:
         self.line = 1
@@ -196,13 +212,16 @@ class SvgTarget:
         self.parts: list[tuple[int, str]] = []
         self.labels: list[Label] = []
 
+    def at_line(self, number: int) -> None:
+        self.line = number
+
     def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
         if self.open_tags or local in SVG_LABELS:
             self.open_tags.append(tag)
 
     def end(self, _tag: str) -> None:
-        del self.open_tags[-1:]
+        self.open_tags[-1:] = []
         if self.open_tags or not self.parts:
             return
         self.labels.append(label_at(self.parts))
@@ -217,23 +236,40 @@ def svg_labels(source: str) -> FrozenList[Label]:
     target = SvgTarget()
     parser = DefusedXMLParser(target=target)
     for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        target.line = number
+        target.at_line(number)
         parser.feed(chunk)
         parser.flush()
     _ = parser.close()
     return FrozenList(target.labels)
 
 
-def whole_phrase(phrase: str) -> re.Pattern[str]:
-    words = r"\s+".join(re.escape(word) for word in phrase.split())
-    return re.compile(rf"(?<!\w){words}(?!\w)", re.IGNORECASE)
+def whole_phrase(phrase: str) -> Pattern[str]:
+    words = r"\s+".join(escape(word) for word in phrase.split())
+    return regex(rf"(?<!\w){words}(?!\w)", IGNORECASE)
+
+
+@final
+@dataclass(frozen=True, slots=True, order=True)
+class Occurrence:
+    start: int
+    end: int
+    replacement: str
+    matched: str
+
+
+def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
+    return (
+        Occurrence(match.start(), match.end(), term.preferred, match.group())
+        for avoided in term.avoided
+        for match in avoided.finditer(text)
+    )
 
 
 def findings(
     path: str,
     label: Label,
     glossary: Sequence[Term],
-    protections: Sequence[re.Pattern[str]],
+    protections: Sequence[Pattern[str]],
 ) -> Iterator[str]:
     preferred = FrozenList(
         match.span()
@@ -241,17 +277,17 @@ def findings(
         for match in pattern.finditer(label.text)
     )
     occurrences = sorted(
-        (match.start(), match.end(), term.preferred, match.group())
-        for term in glossary
-        for avoided in term.avoided
-        for match in avoided.finditer(label.text)
+        match for term in glossary for match in term_matches(term, label.text)
     )
-    for left, right, replacement, matched in occurrences:
-        if any(first <= left and right <= last for first, last in preferred):
+    for found in occurrences:
+        if any(
+            first <= found.start and found.end <= last
+            for first, last in preferred
+        ):
             continue
-        line = label.line_at(left)
-        used = " ".join(matched.split())
-        yield f'{path}:{line}: "{used}"; fix: use "{replacement}"'
+        line = label.line_at(found.start)
+        used = " ".join(found.matched.split())
+        yield f'{path}:{line}: "{used}"; fix: use "{found.replacement}"'
 
 
 def document_findings(
@@ -259,7 +295,7 @@ def document_findings(
     source: str,
     tokens: Sequence[Token],
     glossary: Sequence[Term],
-    protections: Sequence[re.Pattern[str]],
+    protections: Sequence[Pattern[str]],
 ) -> Iterator[str]:
     try:
         labels = (

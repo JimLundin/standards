@@ -1,8 +1,8 @@
-import re
 from dataclasses import replace
 from functools import partial
+from re import compile as regex
 from typing import Final
-lazy from collections.abc import Container, Iterator, Mapping
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
@@ -37,7 +37,7 @@ from checks.runtime.package import Readers
 lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"
-TOOLS: Final = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
+TOOLS: Final = FrozenOrderedDict({regex(r"# allow"): "linter"})
 
 
 def numbered(text: str, prefix: str) -> Iterator[tuple[int, str]]:
@@ -113,8 +113,8 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
 RULES: Final = catalog(
     "fake",
     (
-        Family("rules", "No banned shapes.", re.compile(r"[a-z-]+")),
-        Family("attribute", "No lint fires.", re.compile(r"lint::.+")),
+        Family("rules", "No banned shapes.", regex(r"[a-z-]+")),
+        Family("attribute", "No lint fires.", regex(r"lint::.+")),
     ),
     defined,
 )
@@ -132,18 +132,18 @@ SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 
 
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
-    texts = {**SHARED, **texts}
+    shared = {**SHARED, **texts}
     held = schemas.staged(
-        schemas.KINDS, partial(standard_wanted, policy, STANDARD, texts)
+        schemas.KINDS, partial(standard_wanted, policy, STANDARD, shared)
     )
-    return standard_run(policy, STANDARD, texts, held)
+    return standard_run(policy, STANDARD, shared, held)
 
 
 def checked(
-    texts: Mapping[str, str], files: FrozenList[str] | None = None
+    texts: Mapping[str, str], files: Sequence[str] | None = None
 ) -> FrozenList[str]:
     listed = FrozenList(path for path in texts if path != "exceptions.toml")
-    return lines(run(Policy(FAKE, STD, files or listed), texts))
+    return lines(run(Policy(FAKE, STD, FrozenList(files or listed)), texts))
 
 
 def stale(path: str, rule: str) -> str:

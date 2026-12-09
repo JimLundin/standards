@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -243,13 +243,13 @@ def test_settled_fails_when_a_library_was_not_documented() -> None:
     )
 
 
-def span(line: int, end: int | None = None) -> dict[str, object]:
+def span(line: int, end: int | None = None) -> Mapping[str, object]:
     return {"filename": LIBRARY, "begin": [line, 1], "end": [end or line, 9]}
 
 
 def entry_of(
     kind: str, details: object, item_name: str | None = None, **extra: object
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return {
         "crate_id": 0,
         "name": item_name,
@@ -261,7 +261,12 @@ def entry_of(
 
 
 def resolved(path: str, *arguments: object) -> object:
-    angle = {"angle_bracketed": {"args": list(arguments), "constraints": []}}
+    angle = {
+        "angle_bracketed": {
+            "args": FrozenList(arguments),
+            "constraints": FrozenList(),
+        }
+    }
     return {"resolved_path": {"path": path, "id": 9, "args": angle}}
 
 
@@ -313,7 +318,7 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(json.dumps({"index": dict(RUSTDOC)}), PublicDocument)
+    document = decode_json(dumps({"index": {**RUSTDOC}}), PublicDocument)
     assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)

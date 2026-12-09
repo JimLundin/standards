@@ -1,15 +1,20 @@
-import re
 from dataclasses import dataclass
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
+from re import compile as regex
 from typing import Final, final
 from unicodedata import category
 from urllib.parse import unquote, urlsplit
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 lazy from markdown_it.token import Token
@@ -52,10 +57,8 @@ class Scope:
     def sources(self) -> FrozenList[str]:
         return FrozenList(
             path
-            for path in self.files
-            if path.startswith(self.prefix)
-            and self.owns(path)
-            and is_markdown(path)
+            for path in filter(is_markdown, self.files)
+            if path.startswith(self.prefix) and self.owns(path)
         )
 
     def links(self, texts: Mapping[str, str]) -> FrozenList[tuple[str, Link]]:
@@ -86,17 +89,10 @@ def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
         previous = len(state.tokens)
         matched = rule(state, silent is True)
         if matched and silent is not True:
-            represented = sum(
-                1
-                if token.type in {"softbreak", "hardbreak"}
-                else len(token.content)
-                if token.type == SOURCE_BREAK
-                else 0
-                for token in state.tokens[previous:]
-            )
+            represented = sum(map(line_breaks, state.tokens[previous:]))
             skipped = state.src.count("\n", start, state.pos) - represented
-            if skipped:
-                state.push(SOURCE_BREAK, "", 0).content = "\n" * skipped
+            for _ in range(skipped):
+                _ = state.push(SOURCE_BREAK, "", 0)
         return matched
 
     return apply
@@ -170,7 +166,7 @@ def slug(title: str) -> str:
 
 
 def add_anchor(
-    used: FrozenOrderedSet[str], base: str, suffix: int = 0
+    used: OrderedSet[str], base: str, suffix: int = 0
 ) -> FrozenOrderedSet[str]:
     anchor = f"{base}-{suffix}" if suffix else base
     if anchor not in used:
@@ -204,9 +200,9 @@ PATH_EXTENSIONS: Final = (
     ".env",
     ".lock",
 )
-NOT_A_PATH: Final = re.compile(r"\s|[*?\[\]{}<>]|://|^[-/~]")
+NOT_A_PATH: Final = regex(r"\s|[*?\[\]{}<>]|://|^[-/~]")
 SPAN_FIX: Final = "fix: name a path that exists, or drop the code span"
-LINE_SUFFIX: Final = re.compile(r":\d+(?:-\d+)?$")
+LINE_SUFFIX: Final = regex(r":\d+(?:-\d+)?$")
 
 
 def span_path(content: str) -> str | None:
@@ -219,9 +215,7 @@ def span_path(content: str) -> str | None:
 
 
 def line_breaks(token: Token) -> int:
-    if token.type in {"softbreak", "hardbreak"}:
-        return 1
-    return len(token.content) if token.type == SOURCE_BREAK else 0
+    return 1 if token.type in {"softbreak", "hardbreak", SOURCE_BREAK} else 0
 
 
 def inline_spans(inline: Token) -> Iterator[Span]:
@@ -246,10 +240,7 @@ def path_spans(tokens: Sequence[Token]) -> FrozenList[Span]:
 
 
 def span_resolves(
-    source: str,
-    path: str,
-    paths: FrozenOrderedSet[str],
-    names: FrozenOrderedSet[str],
+    source: str, path: str, paths: OrderedSet[str], names: OrderedSet[str]
 ) -> bool:
     if "/" not in path:
         return path in names
@@ -260,7 +251,7 @@ def span_resolves(
     )
 
 
-def heading_target(link: Link, files: FrozenOrderedSet[str]) -> bool:
+def heading_target(link: Link, files: OrderedSet[str]) -> bool:
     return (
         bool(link.anchor) and link.target in files and is_markdown(link.target)
     )
@@ -269,8 +260,8 @@ def heading_target(link: Link, files: FrozenOrderedSet[str]) -> bool:
 def finding(
     source: str,
     link: Link,
-    paths: FrozenOrderedSet[str],
-    headings: FrozenOrderedDict[str, FrozenOrderedSet[str]],
+    paths: OrderedSet[str],
+    headings: Mapping[str, FrozenOrderedSet[str]],
 ) -> str:
     if link.target not in paths:
         return f"{source}: {link.destination}; fix: link to an existing project path"
@@ -284,7 +275,7 @@ def finding(
 
 
 def span_findings(
-    scope: Scope, texts: Mapping[str, str], paths: FrozenOrderedSet[str]
+    scope: Scope, texts: Mapping[str, str], paths: OrderedSet[str]
 ) -> FrozenList[str]:
     names = FrozenOrderedSet(PurePosixPath(file).name for file in scope.files)
     return FrozenList(

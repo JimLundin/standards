@@ -1,4 +1,5 @@
 from typing import Final
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ NEXTEST: Final = (
 )
 
 
-def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
+def nextest(_: Context, selected: Sequence[str]) -> Verdict:
     credited = passed(
         "test",
         "1",
@@ -65,7 +66,7 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     assert not proto.findings
     assert (proto.reason, proto.fix) == (None, None)
     assert (client.reason, client.fix) == ("2 tests failed", "fix them")
-    assert tuple(client.findings) == (
+    assert FrozenList(client.findings) == (
         Finding("test", "client::wire tests::encodes failed"),
     )
     assert recorded(work) == {

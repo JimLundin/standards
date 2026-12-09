@@ -1,9 +1,9 @@
-import os
-import sys
 from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint
+from os import defpath, devnull
 from pathlib import Path
+from sys import executable
 from typing import Final
 lazy from collections.abc import Callable
 
@@ -56,10 +56,7 @@ STRYKER: Final = (
 )
 ABSENT: Final = FrozenList(("no-such-program-of-checks",))
 TOOLS: Final = faked(AT_PINS.run, *ABSENT)
-GIT: Final = FrozenOrderedDict({
-    "PATH": os.defpath,
-    "GIT_CONFIG_GLOBAL": os.devnull,
-})
+GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 type Known = FrozenOrderedDict[str, Callable[[], Package]]
 
 KNOWN: Final[Known] = FrozenOrderedDict(
@@ -84,7 +81,11 @@ def ran(
     _ = (project / "checks.toml").write_text(
         "".join(f"{line}\n" for line in part), encoding="utf-8"
     )
-    return every(shell(project, tools, known, UV_PYTHON="unset"), mode, ())
+    return every(
+        shell(project, tools, known, environment={"UV_PYTHON": "unset"}),
+        mode,
+        (),
+    )
 
 
 def test_an_entry_point_that_is_no_package_stops_the_gate(
@@ -198,7 +199,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     )
     known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
     tools, seen = counting()
-    assert every(shell(project, tools, known, **GIT), "run", ()) == 0
+    assert every(shell(project, tools, known, environment=GIT), "run", ()) == 0
     assert seen == [
         ("git", *IDENTITY, *called)
         for called in (
@@ -215,7 +216,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
 def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
     link = tmp_path / "bin/python3"
     link.parent.mkdir()
-    link.symlink_to(Path(sys.executable))
+    link.symlink_to(Path(executable))
     seen: list[FrozenList[str]] = []
 
     def finding(invocation: Invocation) -> Finished:
@@ -224,7 +225,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
 
     pins = read_pins(STANDARDS)
     found = interpreter(shell(tmp_path, faked(finding)), pins)
-    assert found == str(Path(sys.executable).resolve().parent)
+    assert found == str(Path(executable).resolve().parent)
     assert seen == [("uv", "python", "find", "--no-project", pins.python)]
 
 

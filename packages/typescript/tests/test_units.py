@@ -1,4 +1,4 @@
-import json
+from json import dumps
 lazy from collections.abc import Sequence
 
 import pytest
@@ -24,7 +24,7 @@ def test_typescript_format_keeps_unproven_members_on_the_workspace_key(
     path: str, manifest: str, patterns: Sequence[str]
 ) -> None:
     texts = FrozenOrderedDict({
-        "package.json": json.dumps({"workspaces": patterns}),
+        "package.json": dumps({"workspaces": patterns}),
         "packages/core/package.json": '{"name":"core"}',
         path: manifest,
     })

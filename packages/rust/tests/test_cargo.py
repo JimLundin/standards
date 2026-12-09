@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -44,7 +44,7 @@ def member(
     }
 
 
-METADATA: Final = json.dumps({
+METADATA: Final = dumps({
     "workspace_root": ROOT,
     "packages": [
         member("proto"),
@@ -78,7 +78,7 @@ def test_a_root_package_and_an_outside_member() -> None:
             {"name": "far", "manifest_path": "/elsewhere/far/Cargo.toml"},
         ],
     }
-    packages = workspace(read_metadata(json.dumps(metadata)))
+    packages = workspace(read_metadata(dumps(metadata)))
     assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
     root, far = packages
     assert owner("src/main.rs", (root, far)) == root
@@ -148,7 +148,7 @@ def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
 def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
     with pytest.raises(InvalidInputError, match="manifest_path"):
-        _ = tuple(cargo_records((line,)))
+        _ = FrozenList(cargo_records((line,)))
 
 
 def test_a_member_without_a_manifest_path_is_rejected() -> None:
@@ -172,7 +172,7 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
         InvalidInputError,
         match=r"^Cargo metadata for lost needs a target source path$",
     ):
-        _ = tuple(library_of(package, "/work"))
+        _ = FrozenList(library_of(package, "/work"))
 
 
 @pytest.mark.parametrize(

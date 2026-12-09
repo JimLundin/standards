@@ -1,6 +1,6 @@
 from pathlib import PurePosixPath
 from typing import Final
-lazy from collections.abc import Callable, Mapping
+lazy from collections.abc import Callable, Mapping, Sequence
 
 import pytest
 from checks.base import ast_grep
@@ -52,7 +52,7 @@ def files(project: Project) -> FrozenList[str]:
     return python_files(project, "sources", "tests")
 
 
-def among(project: Project, paths: FrozenList[str]) -> Project:
+def among(project: Project, paths: Sequence[str]) -> Project:
     return FrozenOrderedDict(
         (path, text)
         for path in paths
@@ -85,9 +85,10 @@ def scanned(case: Case, project: Project) -> Outcome:
     )
     return banned.run(
         report,
-        files(project),
+        among(project, files(project)),
         excepted(project),
         gate.known(ast_grep.wanted(report)),
+        gate.STANDARD_MODULES,
     )
 
 

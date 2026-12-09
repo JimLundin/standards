@@ -1,4 +1,4 @@
-from itertools import groupby
+from itertools import dropwhile, groupby, islice, takewhile
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -42,10 +42,21 @@ def opens_unsafe(statement: Node) -> bool:
     )
 
 
+def siblings(node: Node, *, before: bool) -> Iterator[Node]:
+    match node.parent:
+        case Node(named_children=children):
+            ordered = reversed(children) if before else iter(children)
+            beyond = dropwhile(lambda child: child != node, ordered)
+            return islice(beyond, 1, None)
+        case _:
+            return iter(())
+
+
 def preceded(comment: Node) -> str:
-    sibling = comment.next_named_sibling
-    while sibling is not None and sibling.type in RUST_COMMENTS:
-        sibling = sibling.next_named_sibling
+    later = siblings(comment, before=False)
+    sibling = next(
+        dropwhile(lambda node: node.type in RUST_COMMENTS, later), None
+    )
     if sibling is None:
         return ""
     if sibling.type in STATEMENTS and opens_unsafe(sibling):
@@ -108,10 +119,8 @@ def is_test_only(node: Node) -> bool:
 
 
 def outer_attributes(item: Node) -> Iterator[Node]:
-    sibling = item.prev_named_sibling
-    while sibling is not None and sibling.type in BEFORE_ITEM:
-        yield sibling
-        sibling = sibling.prev_named_sibling
+    earlier = siblings(item, before=True)
+    return takewhile(lambda sibling: sibling.type in BEFORE_ITEM, earlier)
 
 
 def is_inline_test_module(node: Node) -> bool:

@@ -1,6 +1,6 @@
-import os
-import re
+from os import getpid
 from pathlib import Path
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
@@ -13,9 +13,7 @@ from checks.runtime.process import run
 lazy from checks.runtime.process import ProcessResult
 
 type Repository = pygit2.Repository
-type Sides = tuple[
-    pygit2.IndexEntry | None, pygit2.IndexEntry | None, pygit2.IndexEntry | None
-]
+type Sides = Sequence[pygit2.IndexEntry | None]
 
 NAME: Final = "standards"
 EMAIL: Final = "checks@standards.invalid"
@@ -25,7 +23,7 @@ IDENTITY: Final = FrozenList((
     "-c",
     f"user.email={EMAIL}",
 ))
-OID: Final = re.compile(r"[0-9a-f]{40}")
+OID: Final = regex(r"[0-9a-f]{40}")
 UNWRITABLE: Final = (pygit2.GitError, OSError)
 FORCE: Final = True
 SWAP_ATTEMPTS: Final = 100
@@ -103,7 +101,7 @@ def noted(
     repo: Repository, old: pygit2.Reference | None, key: str, message: str
 ) -> pygit2.Oid:
     who = pygit2.Signature(NAME, EMAIL)
-    pending = f"{PENDING}{os.getpid()}"
+    pending = f"{PENDING}{getpid()}"
     if old is not None:
         _ = repo.references.create(pending, old.target)
     _ = repo.create_note(message, who, who, key, pending, FORCE)
@@ -158,13 +156,13 @@ def entries(index: pygit2.Index) -> FrozenList[Entry]:
 
 
 def staged(
-    index: Iterable[pygit2.IndexEntry], sides: FrozenList[Entry]
+    index: Iterable[pygit2.IndexEntry], sides: Sequence[Entry]
 ) -> FrozenList[Entry]:
     split = FrozenOrderedSet(side.path for side in sides)
     merged = FrozenList(entry(item) for item in index if item.path not in split)
     return FrozenList(
         sorted(
-            merged + sides,
+            (*merged, *sides),
             key=lambda listed: (path_bytes(listed.path), listed.stage),
         )
     )

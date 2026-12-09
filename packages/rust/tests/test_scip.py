@@ -16,12 +16,9 @@ from standards_rust.rules.scip import (
 
 
 def varint(value: int) -> bytes:
-    found = bytearray()
-    while value >= 0x80:
-        found.append((value & 0x7F) | 0x80)
-        value >>= 7
-    found.append(value)
-    return bytes(found)
+    if value < 0x80:
+        return bytes((value,))
+    return bytes(((value & 0x7F) | 0x80,)) + varint(value >> 7)
 
 
 def tagged(number: int, wire: int) -> bytes:

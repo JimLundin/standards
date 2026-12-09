@@ -1,0 +1,67 @@
+id: consume-iterator-once
+valid:
+  - |
+    def work(rows):
+        for row in rows:
+            values = (item for item in row)
+            consume(tuple(values))
+  - |
+    def consume(rows, choose):
+        values = iter(rows)
+        return tuple(values) if choose else tuple(values)
+  - |
+    def consume(rows, choose):
+        values = iter(rows)
+        if choose:
+            result = tuple(values)
+        else:
+            result = tuple(values)
+        return result
+  - |
+    def consume(rows):
+        values = iter(rows)
+        first = next(values)
+        return next(values)
+  - |
+    def consume(rows):
+        values = iter(rows)
+        for _ in range(1):
+            return tuple(values)
+  - |
+    def consume(rows, other):
+        values = iter(rows)
+        first = tuple(values)
+        return next(other, values)
+  - |
+    def consume(rows, choose):
+        values = iter(rows)
+        if choose:
+            return tuple(values)
+        return tuple(values)
+  - |
+    def consume(rows):
+        values = FrozenList(map(str, rows))
+        first = tuple(values)
+        return first, tuple(values)
+invalid:
+  - |
+    def consume(rows):
+        values = iter(rows)
+        first = tuple(values)
+        return tuple(values)
+  - |
+    def consume(rows):
+        values = map(bool, rows)
+        assert all(values)
+        return tuple(values)
+  - |
+    def consume():
+        values = repeat(1, 3)
+        first = tuple(values)
+        return first, tuple(values)
+  - |
+    def consume(rows):
+        values = (row.name for row in rows)
+        for value in values:
+            show(value)
+        return sorted(values)

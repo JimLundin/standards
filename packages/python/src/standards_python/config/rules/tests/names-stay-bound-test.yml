@@ -1,0 +1,38 @@
+id: names-stay-bound
+valid:
+  - |
+    def counted(rows):
+        total = len(rows)
+        return total
+invalid:
+  - |
+    def counted(rows):
+        total = len(rows)
+        del total
+        return len(rows)
+  - |
+    def emptied(index):
+        del index.cache
+        return index
+  - |
+    def counted(rows):
+        first = rows[0]
+        last = rows[-1]
+        del first, last
+        return len(rows)
+  - |
+    def dropped(rows):
+        del rows["a"]
+        return rows
+  - |
+    def truncated(rows):
+        del rows[2:]
+        return rows
+  - |
+    def dropped(rows):
+        total = len(rows)
+        del rows["a"], total
+        return rows
+  - |
+    def remove(values):
+        del (values[0], values.name)

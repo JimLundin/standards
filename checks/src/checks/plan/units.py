@@ -1,11 +1,17 @@
-import hashlib
-import json
-import re
 from dataclasses import dataclass, field
+from hashlib import sha256
+from json import dumps
+from re import MULTILINE
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Side, side_of
@@ -18,7 +24,7 @@ VERSION: Final = "1"
 PROJECT: Final = "."
 SOURCE_CANDIDATE: Final = "@sources"
 SHA1_OBJECT_NAME_LENGTH: Final = 40
-PIN: Final = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
+PIN: Final = regex(r"^([A-Z_]+)=(.*)$", MULTILINE)
 READ_BY_NO_CHECK: Final = FrozenList((
     "**/*.md",
     "docs/**",
@@ -58,7 +64,7 @@ class Code:
 
 
 def digest(fields: Sequence[str]) -> str:
-    return hashlib.sha256(json.dumps([VERSION, *fields]).encode()).hexdigest()
+    return sha256(dumps([VERSION, *fields]).encode()).hexdigest()
 
 
 def key(context: Context, check: str, scope: str, inputs: str) -> str:
@@ -144,7 +150,7 @@ def code(
 
 
 def code_inputs(
-    code: Code, names: Sequence[str], always: FrozenOrderedSet[str]
+    code: Code, names: Sequence[str], always: OrderedSet[str]
 ) -> str:
     if not code.modules:
         return ""
@@ -228,6 +234,14 @@ def suite_inputs(
     ))
 
 
+def belongs(file: File, excluded: str | None, shared: Sequence[str]) -> bool:
+    return (
+        excluded is None
+        or side_of(file.path) != excluded
+        or any_match(file.path, shared)
+    )
+
+
 def project_inputs(
     files: Sequence[File], side: Side | None, shared: Sequence[str]
 ) -> str:
@@ -235,13 +249,7 @@ def project_inputs(
         (other for mine, other in OTHER.items() if mine == side), None
     )
     return fingerprint(
-        FrozenList(
-            file
-            for file in files
-            if excluded is None
-            or side_of(file.path) != excluded
-            or any_match(file.path, shared)
-        )
+        FrozenList(file for file in files if belongs(file, excluded, shared))
     )
 
 
@@ -253,12 +261,12 @@ def module_inputs(
     modules = FrozenOrderedDict(
         (file.path, file.blob) for file in files if file.path in names
     )
+    taken = FrozenOrderedSet((*modules, *reached))
     shared = fingerprint(
         FrozenList(
             file
             for file in files
-            if file.path not in modules
-            and file.path not in reached
+            if file.path not in taken
             and not any_match(file.path, READ_BY_NO_CHECK)
         )
     )

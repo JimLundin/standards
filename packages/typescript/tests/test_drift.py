@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -6,7 +6,7 @@ import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.drift import issues, refused
+from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load
 from standards_testkit.snapshots import Snapshots
 lazy from checks.base.exceptions import Issue
@@ -70,17 +70,15 @@ OX_OVERRIDES: Final = FrozenList((
 STANDARD_OXLINT: Final[Mapping[str, object]] = FrozenOrderedDict({
     "plugins": OX_PLUGINS,
     "categories": {"correctness": "deny", "style": "deny"},
-    "rules": dict(OX_RULES),
+    "rules": {**OX_RULES},
     "overrides": OX_OVERRIDES,
     "options": {"typeAware": True, "respectEslintDisableDirectives": False},
     "ignorePatterns": [],
 })
-STANDARD_TSCONFIG: Final = json.dumps({
+STANDARD_TSCONFIG: Final = dumps({
     "compilerOptions": {"strict": True, "noImplicitAny": True, "target": "x"}
 })
-STANDARD_STRYKER: Final = json.dumps({
-    "mutate": ["src/**", "!src/**/*.test.ts"]
-})
+STANDARD_STRYKER: Final = dumps({"mutate": ["src/**", "!src/**/*.test.ts"]})
 TYPESCRIPT_STANDARDS: Final = FrozenOrderedDict({
     "packages/typescript/config/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "packages/typescript/config/tsconfig.base.json": STANDARD_TSCONFIG,
@@ -97,7 +95,7 @@ KEPT_RUNS: Final = (
     "fast: { runs: 10 }, full: { runs: 1000 }, mutation: { runs: 10, seed: 42 }"
 )
 OXLINT: Final = "oxlint.config.ts"
-NOT_EXTENDED: Final = (
+NOT_EXTENDED: Final = Drift(
     OXLINT,
     "extends",
     (
@@ -112,11 +110,11 @@ def oxlint_drift_of(
 ) -> FrozenList[Issue]:
     files = {OXLINT: source, "vitest.config.ts": KEPT_RUNS}
     resolved = {
-        OXLINT: json.dumps(dict(project)),
-        f"{OXLINT}#inspection": json.dumps({"extendsStandard": extends}),
-        "packages/typescript/config/oxlint.config.ts": json.dumps(
-            dict(STANDARD_OXLINT)
-        ),
+        OXLINT: dumps({**project}),
+        f"{OXLINT}#inspection": dumps({"extendsStandard": extends}),
+        "packages/typescript/config/oxlint.config.ts": dumps({
+            **STANDARD_OXLINT
+        }),
     }
     return FrozenList(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
@@ -126,31 +124,29 @@ def oxlint_drift_of(
 def test_typescript_project_matching_the_standard_has_no_drift() -> None:
     project = {
         OXLINT: EXTENDING,
-        "tsconfig.json": json.dumps({
-            "compilerOptions": {"noImplicitAny": True}
-        }),
+        "tsconfig.json": dumps({"compilerOptions": {"noImplicitAny": True}}),
         "stryker.config.json": STANDARD_STRYKER,
-        "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
+        "knip.json": dumps({"entry": ["src/cli.ts!"]}),
         "vitest.config.ts": KEPT_RUNS,
     }
     resolved = {
-        OXLINT: json.dumps(dict(STANDARD_OXLINT)),
-        "packages/typescript/config/oxlint.config.ts": json.dumps(
-            dict(STANDARD_OXLINT)
-        ),
+        OXLINT: dumps({**STANDARD_OXLINT}),
+        "packages/typescript/config/oxlint.config.ts": dumps({
+            **STANDARD_OXLINT
+        }),
     }
     files = (*project, "src/cli.ts")
     found = typescript_drift(
         snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
-    assert tuple(found) == ()
+    assert FrozenList(found) == ()
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    raised = dict(STANDARD_OXLINT) | {
+    raised = {**STANDARD_OXLINT} | {
         "plugins": [*OX_PLUGINS, "promise"],
         "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
-        "rules": dict(OX_RULES)
+        "rules": {**OX_RULES}
         | {
             "no-console": "deny",
             "react/jsx-max-depth": ["deny", {"max": 3}],
@@ -199,57 +195,57 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
         STANDARD_OXLINT_SOURCE + "\n", weak, extends=False
     ) == issues(
         NOT_EXTENDED,
-        (
+        Drift(
             OXLINT,
             "categories.correctness",
             "categories.correctness is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "categories.style",
             "categories.style is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.eslint/no-bitwise",
             "rules.eslint/no-bitwise is `warn`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.typescript/no-explicit-any",
             "rules.typescript/no-explicit-any is `allow`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.react-hooks/rules-of-hooks",
             "rules.react-hooks/rules-of-hooks is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             "rules.jsx-a11y/alt-text",
             "rules.jsx-a11y/alt-text is `off`, weaker than `deny`; fix: set it to `deny`",
         ),
-        (
+        Drift(
             OXLINT,
             f"{restricted}-globals:fetch",
             f"{restricted}-globals lacks `fetch`; fix: add `fetch` to {restricted}-globals",
         ),
-        (
+        Drift(
             OXLINT,
             f"{restricted}-imports:lodash",
             f"{restricted}-imports lacks `lodash`; fix: add `lodash` to {restricted}-imports",
         ),
-        (
+        Drift(
             OXLINT,
             "overrides.src/**,lib/**.eslint/no-bitwise",
             "override for src/**,lib/** sets eslint/no-bitwise to `allow`; fix: remove eslint/no-bitwise from that override",
         ),
-        (
+        Drift(
             OXLINT,
             "options.typeAware",
             "options.typeAware is `false`, not `true`; fix: set it to `true`",
         ),
-        (
+        Drift(
             OXLINT,
             "ignorePatterns:gen/**",
             "ignorePatterns adds `gen/**`; fix: remove `gen/**` from ignorePatterns",
@@ -262,10 +258,8 @@ def resolved_drift(
 ) -> FrozenList[Issue]:
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
     resolved = {
-        OXLINT: json.dumps(dict(project)),
-        "packages/typescript/config/oxlint.config.ts": json.dumps(
-            dict(standard)
-        ),
+        OXLINT: dumps({**project}),
+        "packages/typescript/config/oxlint.config.ts": dumps({**standard}),
     }
     return FrozenList(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
@@ -277,20 +271,24 @@ def test_an_oxlint_config_weakening_a_scoped_plugins_rule() -> None:
         {"rules": {"@nkzw/no-instanceof": "deny"}},
         {"rules": {"@nkzw/no-instanceof": "allow"}},
     )
-    assert found == issues((
-        OXLINT,
-        "rules.@nkzw/no-instanceof",
-        "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`; fix: set it to `deny`",
-    ))
+    assert found == issues(
+        Drift(
+            OXLINT,
+            "rules.@nkzw/no-instanceof",
+            "rules.@nkzw/no-instanceof is `allow`, weaker than `deny`; fix: set it to `deny`",
+        )
+    )
 
 
 def test_a_rule_the_standard_warns_on_is_weakened_by_leaving_it_out() -> None:
     standard = {"rules": {"no-console": "warn", "no-debugger": "off"}}
-    assert resolved_drift(standard, {"rules": {}}) == issues((
-        OXLINT,
-        "rules.eslint/no-console",
-        "rules.eslint/no-console is `off`, weaker than `warn`; fix: set it to `warn`",
-    ))
+    assert resolved_drift(standard, {"rules": {}}) == issues(
+        Drift(
+            OXLINT,
+            "rules.eslint/no-console",
+            "rules.eslint/no-console is `off`, weaker than `warn`; fix: set it to `warn`",
+        )
+    )
 
 
 def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
@@ -298,11 +296,13 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
     project = standard | {
         "overrides": [{"files": ["src/**"], "rules": {"no-console": "off"}}]
     }
-    assert resolved_drift(standard, project) == issues((
-        OXLINT,
-        "overrides.src/**.eslint/no-console",
-        "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
-    ))
+    assert resolved_drift(standard, project) == issues(
+        Drift(
+            OXLINT,
+            "overrides.src/**.eslint/no-console",
+            "override for src/** sets eslint/no-console to `off`; fix: remove eslint/no-console from that override",
+        )
+    )
 
 
 def test_the_standard_s_own_ignore_patterns_are_no_drift() -> None:
@@ -343,28 +343,32 @@ def test_an_oxlint_config_importing_the_standard_must_extend_it() -> None:
 def test_an_unresolved_oxlint_config_has_no_evidence_of_drift() -> None:
     project = {OXLINT: "export default {};\n", "vitest.config.ts": KEPT_RUNS}
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == ()
+    assert FrozenList(found) == ()
 
 
 def test_a_project_without_a_vitest_config_runs_the_standard_s() -> None:
-    assert tuple(typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS))) == ()
+    assert (
+        FrozenList(typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS))) == ()
+    )
 
 
 def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
     project = {"vite.config.ts": "export default { test: {} };\n"}
-    found = tuple(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
+    found = FrozenList(
+        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    )
     assert found == issues(
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.fast",
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
         ),
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.full",
             "arbitrary `full` runs fewer than 1000 cases; fix: set its runs to at least 1000",
         ),
-        (
+        Drift(
             "vite.config.ts",
             "arbitrary.mutation",
             "arbitrary `mutation` runs fewer than 10 cases; fix: set its runs to at least 10",
@@ -374,17 +378,17 @@ def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
 
 def test_typescript_project_that_weakens_every_check() -> None:
     project = {
-        "tsconfig.json": json.dumps({
+        "tsconfig.json": dumps({
             "compilerOptions": {
                 "strict": False,
                 "noImplicitAny": False,
                 "target": False,
             }
         }),
-        "stryker.config.json": json.dumps({
+        "stryker.config.json": dumps({
             "mutate": ["src/**", "!src/**/*.test.ts", "!src/skip.ts", "lib/**"]
         }),
-        "knip.jsonc": json.dumps({
+        "knip.jsonc": dumps({
             "ignore": ["dist/**", "gen/**"],
             "ignoreDependencies": "lodash",
             "other": ["x"],
@@ -393,24 +397,26 @@ def test_typescript_project_that_weakens_every_check() -> None:
             "fast: { runs: 9 }, full: { runs: 5000 }, mutation: { runs: 10 }"
         ),
     }
-    found = tuple(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
+    found = FrozenList(
+        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    )
     assert found == issues(
-        (
+        Drift(
             "tsconfig.json",
             "compilerOptions.strict",
             "compilerOptions.strict is false; fix: set it to true",
         ),
-        (
+        Drift(
             "tsconfig.json",
             "compilerOptions.noImplicitAny",
             "compilerOptions.noImplicitAny is false; fix: set it to true",
         ),
-        (
+        Drift(
             "stryker.config.json",
             "mutate:!src/skip.ts",
             "mutate adds `!src/skip.ts`; fix: remove `!src/skip.ts` from mutate",
         ),
-        (
+        Drift(
             "vitest.config.ts",
             "arbitrary.fast",
             "arbitrary `fast` runs fewer than 10 cases; fix: set its runs to at least 10",
@@ -436,20 +442,22 @@ def test_typescript_project_that_weakens_every_check() -> None:
 
 
 def test_typescript_strict_off_without_a_standard_flag() -> None:
-    standards = dict(TYPESCRIPT_STANDARDS) | {
-        "packages/typescript/config/tsconfig.base.json": json.dumps({
+    standards = {**TYPESCRIPT_STANDARDS} | {
+        "packages/typescript/config/tsconfig.base.json": dumps({
             "compilerOptions": {}
         })
     }
     project = {
-        "tsconfig.json": json.dumps({"compilerOptions": {"strict": False}}),
+        "tsconfig.json": dumps({"compilerOptions": {"strict": False}}),
         "vitest.config.ts": KEPT_RUNS,
     }
-    assert tuple(typescript_drift(snapshot(project, standards))) == issues((
-        "tsconfig.json",
-        "compilerOptions.strict",
-        "compilerOptions.strict is false; fix: set it to true",
-    ))
+    assert FrozenList(typescript_drift(snapshot(project, standards))) == issues(
+        Drift(
+            "tsconfig.json",
+            "compilerOptions.strict",
+            "compilerOptions.strict is false; fix: set it to true",
+        )
+    )
 
 
 def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
@@ -457,11 +465,13 @@ def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
         "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     }
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == issues((
-        "tsconfig.json",
-        "compilerOptions.strict",
-        "compilerOptions.strict is false; fix: set it to true",
-    ))
+    assert FrozenList(found) == issues(
+        Drift(
+            "tsconfig.json",
+            "compilerOptions.strict",
+            "compilerOptions.strict is false; fix: set it to true",
+        )
+    )
 
 
 @pytest.mark.parametrize(
@@ -482,11 +492,11 @@ def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
 
 def test_typescript_knip_json_is_checked() -> None:
     project = {
-        "knip.json": json.dumps({"ignore": ["gen/**"]}),
+        "knip.json": dumps({"ignore": ["gen/**"]}),
         "vitest.config.ts": KEPT_RUNS,
     }
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert tuple(found) == refused((
+    assert FrozenList(found) == refused((
         "knip.json",
         "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
@@ -512,12 +522,12 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
     stage: str, config: Mapping[str, object], setting: str
 ) -> None:
     inspection = {"extendsStandard": True, stage: [config]}
-    resolved = {f"{OXLINT}#inspection": json.dumps(inspection)}
+    resolved = {f"{OXLINT}#inspection": dumps(inspection)}
     path = (
         OXLINT if stage == "project" else f"packages/typescript/config/{OXLINT}"
     )
     with pytest.raises(ValueError, match=f"^{path}: {setting}"):
-        _ = tuple(
+        _ = FrozenList(
             typescript_drift(
                 snapshot(
                     {OXLINT: EXTENDING}, TYPESCRIPT_STANDARDS, (), resolved
@@ -529,7 +539,7 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
 def test_a_pnpm_workspace_is_refused() -> None:
     files = ("package.json", "pnpm-workspace.yaml")
     found = typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS, files))
-    assert tuple(found) == refused((
+    assert FrozenList(found) == refused((
         "pnpm-workspace.yaml",
         (
             "declares pnpm workspaces, which knip reads in place of package.json's,"
@@ -540,26 +550,26 @@ def test_a_pnpm_workspace_is_refused() -> None:
 
 
 def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
-    standards = dict(TYPESCRIPT_STANDARDS) | {
-        "packages/typescript/config/tsconfig.base.json": json.dumps({
+    standards = {**TYPESCRIPT_STANDARDS} | {
+        "packages/typescript/config/tsconfig.base.json": dumps({
             "compilerOptions": {}
         })
     }
-    project = {"tsconfig.json": json.dumps({"compilerOptions": {"strict": 1}})}
+    project = {"tsconfig.json": dumps({"compilerOptions": {"strict": 1}})}
     with pytest.raises(
         InvalidInputError,
         match=r"^tsconfig.json: compilerOptions.strict must be a boolean$",
     ):
-        _ = tuple(typescript_drift(snapshot(project, standards)))
+        _ = FrozenList(typescript_drift(snapshot(project, standards)))
 
 
 def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
-    resolved = {OXLINT: json.dumps({"rules": {"no-console": "allow"}})}
+    resolved = {OXLINT: dumps({"rules": {"no-console": "allow"}})}
     found = typescript_drift(
         snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
     )
-    assert tuple(found) == ()
+    assert FrozenList(found) == ()
 
 
 @pytest.mark.parametrize(
@@ -570,10 +580,10 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
 ) -> None:
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
     resolved = {OXLINT: "{}", f"packages/typescript/config/{OXLINT}": "{}"} | {
-        side: json.dumps({"rules": {"no-console": "loud"}})
+        side: dumps({"rules": {"no-console": "loud"}})
     }
     with pytest.raises(InvalidInputError, match=f"^{side}: rules.no-console"):
-        _ = tuple(
+        _ = FrozenList(
             typescript_drift(
                 snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
             )

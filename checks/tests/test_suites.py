@@ -140,8 +140,10 @@ def test_packages_are_only_for_a_language_that_declares_them() -> None:
 
 
 def test_repeated_names_are_reported_and_the_first_kept() -> None:
-    suite = '[[check]]\nname = "a"\ncommand = ["{}"]\n'
-    loaded = load(suite.format("first") + suite.format("second"), "rust", ())
+    template = '[[check]]\nname = "a"\ncommand = ["{}"]\n'
+    loaded = load(
+        template.format("first") + template.format("second"), "rust", ()
+    )
     assert loaded.problems == (
         "checks.toml: check 2 repeats the name `a`; fix: give each check its own name",
     )
@@ -185,8 +187,8 @@ def test_a_suite_names_the_pinned_tools_it_runs() -> None:
     assert loaded.problems == ()
     suite, *_ = loaded.entries
     assert suite.tools == ("DX", "NODE")
-    suite, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
-    assert suite.tools == ()
+    conductor, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
+    assert conductor.tools == ()
 
 
 PINNING: Final = """\

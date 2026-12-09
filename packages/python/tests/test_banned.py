@@ -1,8 +1,9 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.exceptions import RULES
+from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
@@ -19,7 +20,7 @@ def fields(
     rule: str = SENTINEL,
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return {
         "file": path,
         "range": {"start": {"line": line, "column": 4}},
@@ -37,7 +38,7 @@ def finding(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> str:
-    return json.dumps(fields(path, line, rule, metadata, severity))
+    return dumps(fields(path, line, rule, metadata, severity))
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
@@ -130,12 +131,12 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
     assert live.status == 0
     stale = run(one, (path,), exceptions)
     assert stale.status == 1
-    assert tuple(
+    assert FrozenList(
         label
         for label, _, _ in (line.partition(": ") for line in stale.lines[:-1])
     ) == (
         f"exceptions.toml (src/*.py, {rule})",
         f"exceptions.toml ({path}, {rule})",
     )
-    assert tuple(found.rule for found in stale.findings) == (RULES, RULES)
+    assert FrozenList(found.rule for found in stale.findings) == (RULES, RULES)
     assert run("", ("other.py",), exceptions).status == 0

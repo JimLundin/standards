@@ -1,6 +1,7 @@
-import shutil
-import subprocess
 from pathlib import Path
+from shutil import rmtree, which
+from subprocess import PIPE, STDOUT, CompletedProcess
+from subprocess import run as run_process
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -10,7 +11,7 @@ from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.plan.declaration import Command, Context
 
-type ProcessResult = subprocess.CompletedProcess[str]
+type ProcessResult = CompletedProcess[str]
 
 
 def run(
@@ -19,7 +20,7 @@ def run(
     stdin: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProcessResult:
-    return subprocess.run(
+    return run_process(
         arguments,
         input=stdin,
         capture_output=True,
@@ -31,17 +32,17 @@ def run(
 
 
 def pipe(payload: bytes, *arguments: str) -> int:
-    return subprocess.run(arguments, input=payload, check=False).returncode
+    return run_process(arguments, input=payload, check=False).returncode
 
 
 def started(invocation: Invocation) -> Finished:
     merged = invocation.merged
     try:
-        done = subprocess.run(
+        done = run_process(
             invocation.argv,
             input=invocation.stdin,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT if merged else subprocess.PIPE,
+            stdout=PIPE,
+            stderr=STDOUT if merged else PIPE,
             cwd=invocation.cwd,
             env=invocation.env,
             check=False,
@@ -57,14 +58,14 @@ def started(invocation: Invocation) -> Finished:
 
 
 def located(program: str, environment: Mapping[str, str]) -> str | None:
-    return shutil.which(program, path=environment.get("PATH"))
+    return which(program, path=environment.get("PATH"))
 
 
 SUBPROCESSES: Final = Tools(started, located)
 
 
 def removed(path: str) -> None:
-    shutil.rmtree(path, ignore_errors=True)
+    rmtree(path, ignore_errors=True)
 
 
 def invoked(

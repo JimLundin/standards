@@ -23,10 +23,11 @@ def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
 def findings(
     texts: Mapping[str, str], exceptions: str | None = None
 ) -> FrozenList[str]:
-    files = FrozenOrderedDict(texts)
-    if exceptions is not None:
-        files |= {"exceptions.toml": exceptions}
-    *found, _ = checked(tuple(texts), files).lines
+    files = FrozenOrderedDict({
+        **texts,
+        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+    })
+    *found, _ = checked(FrozenList(texts), files).lines
     return FrozenList(found)
 
 
@@ -275,7 +276,9 @@ def test_a_completed_stale_exception_is_reported_under_structure() -> None:
             "exceptions.toml": entry("a.py", "STR001"),
         }),
     )
-    assert tuple(found.rule for found in outcome.findings) == ("structure",)
+    assert FrozenList(found.rule for found in outcome.findings) == (
+        "structure",
+    )
 
 
 ALIASED: Final = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"

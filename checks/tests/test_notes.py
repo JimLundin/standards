@@ -1,5 +1,5 @@
-import os
 from concurrent.futures import ProcessPoolExecutor
+from os import defpath, devnull
 from pathlib import Path
 from typing import Final
 
@@ -26,8 +26,8 @@ SPREAD: Final = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
 SPACE: Final = 2**160
 FAN: Final = 2
 ENVIRONMENT: Final = FrozenOrderedDict({
-    "PATH": os.defpath,
-    "GIT_CONFIG_GLOBAL": os.devnull,
+    "PATH": defpath,
+    "GIT_CONFIG_GLOBAL": devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
 })
 UNFOUND: Final = FrozenOrderedDict({"PATH": ""})

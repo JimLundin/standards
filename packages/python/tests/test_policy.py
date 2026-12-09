@@ -250,7 +250,7 @@ def test_python_has_no_flaky_rule() -> None:
 
 def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
     excepted = {"exceptions.toml": entry("**", rule), **texts}
-    files = tuple(path for path in texts if path != "exceptions.toml")
+    files = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(run(Policy(PYTHON, STD, FrozenList(files)), excepted))
 
 

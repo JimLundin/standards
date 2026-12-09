@@ -1,0 +1,15 @@
+id: static-builtins
+valid:
+  - |
+    def build(compile):
+        return compile()
+  - |
+    pattern = re.compile("[a-z]+")
+  - "import math"
+invalid:
+  - |
+    from builtins import compile as build
+    build('1', 'input', 'eval')
+  - "code = compile(source, 'input', 'exec')"
+  - "module = __import__(name)"
+  - "module = builtins.__import__(name)"

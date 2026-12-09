@@ -1,11 +1,13 @@
-import re
-import shlex
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
+from re import Match
+from re import compile as regex
+from shlex import join
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet, OrderedSet
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import required
@@ -20,8 +22,8 @@ SUITE_KEYS: Final = FrozenOrderedSet((
     "paths",
     "packages",
 ))
-NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
-PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
+NAME: Final = regex(r"[a-z][a-z0-9-]*")
+PIN: Final = regex(r"\$([A-Z][A-Z0-9_]*)")
 SUITE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
 SUITE_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in SUITE_KEYS)
@@ -49,9 +51,7 @@ class Suites:
     problems: FrozenList[str]
 
 
-def unknown_keys(
-    fields: Mapping[str, object], known: FrozenOrderedSet[str]
-) -> str:
+def unknown_keys(fields: Mapping[str, object], known: OrderedSet[str]) -> str:
     return ", ".join(sorted(key for key in fields if key not in known))
 
 
@@ -179,6 +179,16 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
     generated: Recoverable[str]
 
 
+def repeats(
+    where: str, fields: SuiteFields, earlier: Sequence[str]
+) -> FrozenList[str]:
+    repeat = (
+        f"{where} repeats the name `{fields.get('name')}`; fix:"
+        " give each check its own name"
+    )
+    return FrozenList((repeat,) if fields.get("name") in earlier else ())
+
+
 def load(
     document: SuiteDocument | Malformed | None,
     language: str,
@@ -194,33 +204,42 @@ def load(
         for key in data
         if key not in TABLES
     )
-    names: FrozenList[str] = FrozenList()
-    suites: FrozenList[Suite] = FrozenList()
-    for index, entry in enumerate(data.get("check", ())):
-        fields = entry or SuiteFields()
-        where = f"{SUITES}: check {index + 1}"
-        found = FrozenList(
-            suite_problems(where, fields, language, packages, pinned)
-        )
-        if fields.get("name") in names:
-            found += (
-                (
-                    f"{where} repeats the name `{fields.get('name')}`; fix:"
-                    " give each check its own name"
+    entries = FrozenList(
+        entry or SuiteFields() for entry in data.get("check", ())
+    )
+    names = FrozenList(str(fields.get("name")) for fields in entries)
+    checked = FrozenList(
+        (
+            fields,
+            FrozenList((
+                *suite_problems(
+                    where := f"{SUITES}: check {index + 1}",
+                    fields,
+                    language,
+                    packages,
+                    pinned,
                 ),
-            )
-        names += (str(fields.get("name")),)
-        problems += found
-        if not found:
-            suites += (parse_suite(fields),)
-    return Suites(suites, problems)
+                *repeats(where, fields, names[:index]),
+            )),
+        )
+        for index, fields in enumerate(entries)
+    )
+    return Suites(
+        FrozenList(
+            parse_suite(fields) for fields, found in checked if not found
+        ),
+        FrozenList((
+            *problems,
+            *chain.from_iterable(found for _, found in checked),
+        )),
+    )
 
 
 def line(suite: Suite) -> str:
-    return shlex.join(suite.command)
+    return join(suite.command)
 
 
-def pin(suite: Suite, pins: Mapping[str, str], found: re.Match[str]) -> str:
+def pin(suite: Suite, pins: Mapping[str, str], found: Match[str]) -> str:
     name = found.group(1)
     return required(pins, name) if name in suite.tools else found.group()
 

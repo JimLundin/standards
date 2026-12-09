@@ -1,4 +1,5 @@
 from typing import Final
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from ordered.types import FrozenOrderedDict
@@ -29,7 +30,7 @@ def remembered(path: Path) -> FrozenOrderedDict[str, int]:
         return FrozenOrderedDict()
 
 
-def remember(path: Path, lasted: FrozenOrderedDict[str, int]) -> None:
+def remember(path: Path, lasted: Mapping[str, int]) -> None:
     written = path.with_name(f"{path.name}.{id(lasted)}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

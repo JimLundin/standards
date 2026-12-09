@@ -1,4 +1,33 @@
-import ast
+from ast import (
+    AST,
+    AnnAssign,
+    Assign,
+    AsyncFunctionDef,
+    Attribute,
+    Call,
+    ClassDef,
+    Compare,
+    Constant,
+    Dict,
+    DictComp,
+    FunctionDef,
+    In,
+    List,
+    ListComp,
+    Module,
+    Name,
+    NotIn,
+    Set,
+    SetComp,
+    Subscript,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    expr,
+    parse,
+    walk,
+)
+from ast import arguments as signature_arguments
 from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
@@ -54,9 +83,9 @@ NAMED_COLLECTIONS: Final = FrozenOrderedDict({
 })
 ITEM_AND_ELLIPSIS: Final = 2
 SET_CONSTRUCTORS: Final = FrozenOrderedSet(("set", "frozenset"))
-SET_BUILDERS: Final = FrozenOrderedDict[type[ast.expr], str]({
-    ast.Set: "a set literal",
-    ast.SetComp: "a set comprehension",
+SET_BUILDERS: Final = FrozenOrderedDict[type[expr], str]({
+    Set: "a set literal",
+    SetComp: "a set comprehension",
 })
 MUTABLE_TYPES: Final = FrozenOrderedSet((
     "list",
@@ -76,18 +105,18 @@ MUTABLE_TYPES: Final = FrozenOrderedSet((
     "defaultdict",
     "deque",
 ))
-MUTABLE_VALUES: Final = (ast.List, ast.Dict, ast.ListComp, ast.DictComp)
+MUTABLE_VALUES: Final = (List, Dict, ListComp, DictComp)
 MUTABLE_CONSTRUCTORS: Final = FrozenOrderedSet(("list", "dict", "bytearray"))
 
 
-def is_unfrozen_dataclass(decorator: ast.expr) -> bool:
+def is_unfrozen_dataclass(decorator: expr) -> bool:
     if name_of(decorator) != "dataclass":
         return False
     match decorator:
-        case ast.Call(keywords=keywords):
+        case Call(keywords=keywords):
             return not any(
                 keyword.arg == "frozen"
-                and isinstance(keyword.value, ast.Constant)
+                and isinstance(keyword.value, Constant)
                 and keyword.value.value is True
                 for keyword in keywords
             )
@@ -95,47 +124,47 @@ def is_unfrozen_dataclass(decorator: ast.expr) -> bool:
             return True
 
 
-def mutable_type(annotation: ast.expr) -> ast.expr | None:
+def mutable_type(annotation: expr) -> expr | None:
     return next(
         (
             node
-            for node in ast.walk(annotation)
-            if isinstance(node, ast.Name | ast.Attribute)
+            for node in walk(annotation)
+            if isinstance(node, Name | Attribute)
             and name_of(node) in MUTABLE_TYPES
         ),
         None,
     )
 
 
-def is_mutable_value(value: ast.expr | None) -> bool:
+def is_mutable_value(value: expr | None) -> bool:
     return isinstance(value, MUTABLE_VALUES) or (
-        isinstance(value, ast.Call)
-        and isinstance(value.func, ast.Name)
+        isinstance(value, Call)
+        and isinstance(value.func, Name)
         and value.func.id in MUTABLE_CONSTRUCTORS
     )
 
 
-def annotations(tree: ast.Module) -> Iterator[ast.expr]:
-    for node in ast.walk(tree):
+def annotations(tree: Module) -> Iterator[expr]:
+    for node in walk(tree):
         match node:
-            case ast.FunctionDef() | ast.AsyncFunctionDef():
+            case FunctionDef() | AsyncFunctionDef():
                 yield from (
                     parameter.annotation
                     for parameter in parameters(node.args)
                     if parameter.annotation is not None
                 )
-            case ast.ClassDef():
+            case ClassDef():
                 yield from (
                     statement.annotation
                     for statement in node.body
-                    if isinstance(statement, ast.AnnAssign)
+                    if isinstance(statement, AnnAssign)
                 )
             case _:
                 pass
 
 
-def node_annotations(node: ast.AST) -> Iterator[ast.expr]:
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+def node_annotations(node: AST) -> Iterator[expr]:
+    if isinstance(node, FunctionDef | AsyncFunctionDef):
         yield from filter(
             None,
             (
@@ -143,78 +172,76 @@ def node_annotations(node: ast.AST) -> Iterator[ast.expr]:
                 node.returns,
             ),
         )
-    if isinstance(node, ast.AnnAssign) and name_of(node.target) != "__slots__":
+    if isinstance(node, AnnAssign) and name_of(node.target) != "__slots__":
         yield node.annotation
-    if isinstance(node, ast.TypeAlias):
+    if isinstance(node, TypeAlias):
         yield node.value
-    if isinstance(node, ast.TypeVar) and node.bound is not None:
+    if isinstance(node, TypeVar) and node.bound is not None:
         yield node.bound
 
 
-def every_annotation(tree: ast.Module) -> Iterator[ast.expr]:
-    for node in ast.walk(tree):
+def every_annotation(tree: Module) -> Iterator[expr]:
+    for node in walk(tree):
         yield from node_annotations(node)
 
 
 def annotation_nodes(
-    annotation: ast.expr, anchor: ast.expr | None = None
-) -> Iterator[tuple[ast.expr, ast.expr]]:
-    for node in ast.walk(annotation):
+    annotation: expr, anchor: expr | None = None
+) -> Iterator[tuple[expr, expr]]:
+    for node in walk(annotation):
         yield from annotation_node(node, anchor)
 
 
 def annotation_node(
-    node: ast.AST, anchor: ast.expr | None
-) -> Iterator[tuple[ast.expr, ast.expr]]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+    node: AST, anchor: expr | None
+) -> Iterator[tuple[expr, expr]]:
+    if isinstance(node, Constant) and isinstance(node.value, str):
         for parsed in unquoted(node.value):
             yield from annotation_nodes(parsed, anchor or node)
-    elif isinstance(node, ast.expr):
+    elif isinstance(node, expr):
         yield node, anchor or node
 
 
-def is_homogeneous_tuple(node: ast.expr) -> bool:
-    if not isinstance(node, ast.Subscript) or not isinstance(
-        node.slice, ast.Tuple
-    ):
+def is_homogeneous_tuple(node: expr) -> bool:
+    if not isinstance(node, Subscript) or not isinstance(node.slice, Tuple):
         return False
     elements = node.slice.elts
     return (
         name_of(node.value) == "tuple"
         and len(elements) == ITEM_AND_ELLIPSIS
-        and isinstance(last := next(reversed(elements)), ast.Constant)
+        and isinstance(last := next(reversed(elements)), Constant)
         and last.value is Ellipsis
     )
 
 
-def membership_sets(tree: ast.Module) -> FrozenOrderedSet[int]:
+def membership_sets(tree: Module) -> FrozenOrderedSet[int]:
     return FrozenOrderedSet(
         id(right)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Compare)
+        for node in walk(tree)
+        if isinstance(node, Compare)
         for right in compress(
             node.comparators,
-            (isinstance(operator, ast.In | ast.NotIn) for operator in node.ops),
+            (isinstance(operator, In | NotIn) for operator in node.ops),
         )
-        if isinstance(right, ast.Set)
+        if isinstance(right, Set)
     )
 
 
-def built_set(node: ast.expr) -> str:
+def built_set(node: expr) -> str:
     if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
+        isinstance(node, Call)
+        and isinstance(node.func, Name)
         and node.func.id in SET_CONSTRUCTORS
     ):
         return f"`{node.func.id}()`"
     return SET_BUILDERS.get(type(node)) or ""
 
 
-def hash_ordered_sets(tree: ast.Module) -> Iterator[Finding]:
+def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
     rule = HASH_ORDERED_SET
     tested = membership_sets(tree)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.expr) or id(node) in tested:
+    for node in walk(tree):
+        if not isinstance(node, expr) or id(node) in tested:
             continue
         built = built_set(node)
         if not built:
@@ -223,8 +250,8 @@ def hash_ordered_sets(tree: ast.Module) -> Iterator[Finding]:
         yield Finding(node.lineno, node.col_offset, rule.code, message)
 
 
-def unordered_annotation(node: ast.expr, place: ast.expr) -> Finding | None:
-    name = name_of(node) if isinstance(node, ast.Name | ast.Attribute) else None
+def unordered_annotation(node: expr, place: expr) -> Finding | None:
+    name = name_of(node) if isinstance(node, Name | Attribute) else None
     if name is not None and name in UNORDERED_TYPES:
         rule = UNORDERED_ANNOTATION
         message = f"`{name}` {rule.advice}"
@@ -242,7 +269,7 @@ def unordered_annotation(node: ast.expr, place: ast.expr) -> Finding | None:
     return Finding(place.lineno, place.col_offset, rule.code, message)
 
 
-def unordered_annotations(tree: ast.Module) -> Iterator[Finding]:
+def unordered_annotations(tree: Module) -> Iterator[Finding]:
     yield from filter(
         None,
         (
@@ -253,10 +280,10 @@ def unordered_annotations(tree: ast.Module) -> Iterator[Finding]:
     )
 
 
-def unfrozen_dataclasses(tree: ast.Module) -> Iterator[Finding]:
+def unfrozen_dataclasses(tree: Module) -> Iterator[Finding]:
     rule = UNFROZEN_DATACLASS
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
+    for node in walk(tree):
+        if isinstance(node, ClassDef):
             yield from (
                 Finding(
                     decorator.lineno,
@@ -269,7 +296,7 @@ def unfrozen_dataclasses(tree: ast.Module) -> Iterator[Finding]:
             )
 
 
-def mutable_annotations(tree: ast.Module) -> Iterator[Finding]:
+def mutable_annotations(tree: Module) -> Iterator[Finding]:
     rule = MUTABLE_ANNOTATION
     for annotation in annotations(tree):
         found = mutable_type(annotation)
@@ -279,45 +306,46 @@ def mutable_annotations(tree: ast.Module) -> Iterator[Finding]:
         yield Finding(found.lineno, found.col_offset, rule.code, message)
 
 
-def mutable_globals(tree: ast.Module) -> Iterator[Finding]:
+def mutable_globals(tree: Module) -> Iterator[Finding]:
     rule = MUTABLE_GLOBAL
     yield from (
         Finding(statement.lineno, statement.col_offset, rule.code, rule.advice)
         for statement in tree.body
-        if isinstance(statement, ast.Assign | ast.AnnAssign)
+        if isinstance(statement, Assign | AnnAssign)
         and is_mutable_value(statement.value)
     )
 
 
-def is_field_lookup(node: ast.AST, receiver: str) -> bool:
+def is_field_lookup(node: AST, receiver: str) -> bool:
     match node:
-        case ast.Subscript(value=ast.Attribute(value=ast.Name(id=name))):
+        case Subscript(value=Attribute(value=Name(id=name))):
             return name == receiver
         case _:
             return False
 
 
-def own_lookups(owner: ast.ClassDef) -> Iterator[int]:
+def own_lookups(owner: ClassDef) -> Iterator[int]:
     for method in owner.body:
         match method:
-            case ast.FunctionDef(
-                name="__getitem__", args=ast.arguments(args=[receiver, *_])
+            case FunctionDef(
+                name="__getitem__",
+                args=signature_arguments(args=[receiver, *_]),
             ):
                 yield from (
                     id(node)
-                    for node in ast.walk(method)
+                    for node in walk(method)
                     if is_field_lookup(node, receiver.arg)
                 )
             case _:
                 pass
 
 
-def raw_element_accesses(tree: ast.Module) -> Iterator[Finding]:
+def raw_element_accesses(tree: Module) -> Iterator[Finding]:
     rule = RAW_ELEMENT_ACCESS
     own = FrozenOrderedSet(
         lookup
-        for owner in ast.walk(tree)
-        if isinstance(owner, ast.ClassDef)
+        for owner in walk(tree)
+        if isinstance(owner, ClassDef)
         for lookup in own_lookups(owner)
     )
     yield from (
@@ -327,7 +355,7 @@ def raw_element_accesses(tree: ast.Module) -> Iterator[Finding]:
     )
 
 
-def findings(tree: ast.Module) -> FrozenList[Finding]:
+def findings(tree: Module) -> FrozenList[Finding]:
     return FrozenList((
         *unfrozen_dataclasses(tree),
         *mutable_annotations(tree),
@@ -340,7 +368,7 @@ def findings(tree: ast.Module) -> FrozenList[Finding]:
 
 def run(sources: Mapping[str, str], exceptions: Exceptions) -> Outcome:
     found = FrozenOrderedDict(
-        (path, findings(ast.parse(text, filename=path)))
+        (path, findings(parse(text, filename=path)))
         for path, text in sources.items()
     )
     return completed("immutability", found, exceptions)

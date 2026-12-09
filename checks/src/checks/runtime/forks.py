@@ -1,10 +1,10 @@
-import os
-import sys
-import tempfile
-import traceback
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import batched
+from os import _exit, fork, waitpid, waitstatus_to_exitcode
+from sys import exception
+from tempfile import TemporaryFile
+from traceback import print_exception
 from typing import IO, Final, Never, final
 lazy from collections.abc import Callable, Sequence
 
@@ -28,27 +28,39 @@ class Forked:
     errors: IO[str]
 
 
+def flushed(forked: Forked, status: int) -> int:
+    forked.output.flush()
+    forked.errors.flush()
+    return status
+
+
 def ended(task: Task, shell: Shell, forked: Forked) -> Never:
-    status = UNFINISHED
     try:
-        status = task(
-            replace(shell, write=forked.output.write, tell=forked.errors.write)
+        _exit(
+            flushed(
+                forked,
+                task(
+                    replace(
+                        shell,
+                        write=forked.output.write,
+                        tell=forked.errors.write,
+                    )
+                ),
+            )
         )
     finally:
-        if error := sys.exception():
-            traceback.print_exception(error, file=forked.errors)
-        forked.output.flush()
-        forked.errors.flush()
-        os._exit(status)
+        if error := exception():
+            print_exception(error, file=forked.errors)
+        _exit(flushed(forked, UNFINISHED))
 
 
 def opened(stack: ExitStack) -> IO[str]:
-    return stack.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8"))
+    return stack.enter_context(TemporaryFile("w+", encoding="utf-8"))
 
 
 def forked(name: str, task: Task, shell: Shell, stack: ExitStack) -> Forked:
     output, errors = opened(stack), opened(stack)
-    started = Forked(name, os.fork(), output, errors)
+    started = Forked(name, fork(), output, errors)
     if started.pid == 0:
         ended(task, shell, started)
     return started
@@ -61,10 +73,10 @@ def told(file: IO[str], write: Callable[[str], object]) -> None:
 
 
 def joined(started: Forked, shell: Shell) -> int:
-    _, status = os.waitpid(started.pid, 0)
+    _, status = waitpid(started.pid, 0)
     told(started.output, shell.write)
     told(started.errors, shell.tell)
-    code = os.waitstatus_to_exitcode(status)
+    code = waitstatus_to_exitcode(status)
     return code if code >= 0 else UNFINISHED
 
 

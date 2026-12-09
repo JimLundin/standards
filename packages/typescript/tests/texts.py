@@ -121,13 +121,13 @@ def lint_audit(
 
 
 def mutation_run(
-    report: str, scope: str, cwd: str, files: FrozenList[str]
+    report: str, scope: str, cwd: str, files: Sequence[str]
 ) -> MutationRun:
     return MutationRun(
         decode_json(report, typescript_mutation.MutationReport),
         decode_json(scope, list[str]),
         cwd,
-        files=files,
+        files=FrozenList(files),
     )
 
 

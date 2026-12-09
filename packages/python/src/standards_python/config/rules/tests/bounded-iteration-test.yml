@@ -1,0 +1,43 @@
+id: bounded-iteration
+valid:
+  - |
+    def values():
+        for value in repeat(1, 3):
+            yield value
+  - |
+    def values():
+        for value in islice(count(), 3):
+            yield value
+  - |
+    def values():
+        for value in range(3):
+            yield value
+  - "total = text.count('a')"
+  - "values = iter(rows)"
+  - |
+    def clock():
+        ticks = count()
+        return lambda: float(next(ticks))
+invalid:
+  - |
+    def values():
+        for value in count():
+            yield value
+  - |
+    def values():
+        for value in cycle((1, 2)):
+            yield value
+  - |
+    def values():
+        for value in repeat(1):
+            yield value
+  - |
+    def values():
+        for value in itertools.count(5):
+            yield value
+  - |
+    def chunks(handle):
+        for chunk in iter(handle.read, b""):
+            yield chunk
+  - "total = sum(itertools.repeat(1))"
+  - "doubled = [tick * 2 for tick in count()]"

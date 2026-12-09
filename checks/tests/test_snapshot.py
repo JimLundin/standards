@@ -1,7 +1,8 @@
-import os
 from dataclasses import dataclass
+from os import defpath, devnull, fsdecode, fsencode
 from pathlib import Path
 from typing import Final, final
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -75,8 +76,8 @@ def output(
     directory: Path | str, *arguments: str, index: Path | None = None
 ) -> bytes:
     environment = FrozenOrderedDict({
-        "PATH": os.defpath,
-        "GIT_CONFIG_GLOBAL": os.devnull,
+        "PATH": defpath,
+        "GIT_CONFIG_GLOBAL": devnull,
         **({"GIT_INDEX_FILE": str(index)} if index else {}),
     })
     argv = FrozenList(("git", "-C", str(directory), *arguments))
@@ -206,11 +207,11 @@ def names(text: bytes) -> FrozenList[str]:
     return FrozenList(path for path in text.decode().split("\0") if path)
 
 
-def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+def paths(entries: Sequence[Entry]) -> FrozenList[str]:
     return FrozenList(entry.path for entry in entries)
 
 
-def at(entries: FrozenList[Entry], path: str) -> Entry:
+def at(entries: Sequence[Entry], path: str) -> Entry:
     return next(entry for entry in entries if entry.path == path)
 
 
@@ -438,7 +439,7 @@ def test_a_path_that_is_not_utf8_keeps_its_bytes(
     oracle: Oracle, root: Path
 ) -> None:
     name = b"latin-\xff.txt"
-    odd = Path(os.fsdecode(os.fsencode(root) + b"/" + name))
+    odd = Path(fsdecode(fsencode(root) + b"/" + name))
     _ = odd.write_bytes(b"bytes\n")
     taken = assert_agrees_with_git(oracle, root)
     assert name + b"\0" in records(taken.worktree)

@@ -1,7 +1,7 @@
-import shutil
 import sys
-import tempfile
 from pathlib import Path
+from shutil import rmtree
+from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -27,14 +27,14 @@ def example(case: Case) -> FrozenOrderedDict[str, str]:
 
 
 def main(chosen: Sequence[str]) -> int:
-    scratch = Path(tempfile.mkdtemp(prefix="recorded."))
+    scratch = Path(mkdtemp(prefix="recorded."))
     recorder = Recorder(example, RECORDED, OUTPUTS)
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )
     names = record(recorder, cases, scratch, gated("python"))
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
-    shutil.rmtree(scratch)
+    rmtree(scratch)
     return 0
 
 

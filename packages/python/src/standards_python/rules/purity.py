@@ -1,11 +1,36 @@
-import ast
-import re
-from typing import Final
+from ast import (
+    AST,
+    AnnAssign,
+    AsyncFunctionDef,
+    Attribute,
+    ClassDef,
+    Constant,
+    FunctionDef,
+    If,
+    Import,
+    ImportFrom,
+    Load,
+    Module,
+    Name,
+    TypeVar,
+    expr,
+    parse,
+    stmt,
+    walk,
+)
+from dataclasses import dataclass
+from re import compile as regex
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
@@ -118,7 +143,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
-LAYER: Final = re.compile(r"[\w.]+")
+LAYER: Final = regex(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
 SHELL_EFFECT: Final = "call it in the shell and pass its result into the core"
 ONLY_DATA: Final = (
@@ -136,12 +161,23 @@ def layer_contracts(
     )
 
 
+def contract_cores(contract: ImportContract) -> FrozenList[str]:
+    layers = FrozenList(
+        found.group()
+        for found in LAYER.finditer(next(reversed(contract.layers), ""))
+    )
+    return FrozenList(
+        f"{container}.{layer}"
+        for container in contract.containers
+        for layer in layers
+    )
+
+
 def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     return FrozenList(
-        f"{container}.{found.group()}"
+        core
         for contract in layer_contracts(pyproject)
-        for container in contract.containers
-        for found in LAYER.finditer(next(reversed(contract.layers), ""))
+        for core in contract_cores(contract)
     )
 
 
@@ -165,20 +201,27 @@ def in_shell(path: str, cores: Sequence[str]) -> bool:
     return bool(cores) and not within(source(path).module, cores)
 
 
-def type_checking(test: ast.expr) -> bool:
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+def type_checking(test: expr) -> bool:
+    return (isinstance(test, Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, Attribute) and test.attr == "TYPE_CHECKING"
     )
 
 
-def typing_only(tree: ast.Module) -> FrozenOrderedSet[tuple[int, int]]:
+def guarded_imports(block: If) -> FrozenOrderedSet[tuple[int, int]]:
     return FrozenOrderedSet(
         (node.lineno, node.col_offset)
-        for block in ast.walk(tree)
-        if isinstance(block, ast.If) and type_checking(block.test)
         for statement in block.body
-        for node in ast.walk(statement)
-        if isinstance(node, ast.Import | ast.ImportFrom)
+        for node in walk(statement)
+        if isinstance(node, Import | ImportFrom)
+    )
+
+
+def typing_only(tree: Module) -> FrozenOrderedSet[tuple[int, int]]:
+    return FrozenOrderedSet(
+        position
+        for block in walk(tree)
+        if isinstance(block, If) and type_checking(block.test)
+        for position in guarded_imports(block)
     )
 
 
@@ -188,30 +231,38 @@ def pure_members(members: Sequence[str], pure: Sequence[str]) -> bool:
     )
 
 
+def pure_import(name: str, members: Sequence[str], pure: Sequence[str]) -> bool:
+    return within(name, pure) or pure_members(members, pure)
+
+
 def import_findings(
-    tree: ast.Module, origin: Source, pure: Sequence[str]
+    tree: Module, origin: Source, pure: Sequence[str]
 ) -> Iterator[Finding]:
     typed = typing_only(tree)
     yield from (
         Finding(
-            node.lineno,
-            node.col_offset,
+            found.statement.lineno,
+            found.statement.col_offset,
             "PUR001",
             (
-                f"the core imports `{name}`; fix: import it in the shell and"
-                f" pass its results into the core, or, if `{name}` is pure, a"
-                f" `PUR001:{name}` exception with its reason"
+                f"the core imports `{found.module}`; fix: import it in the"
+                " shell and pass its results into the core, or, if"
+                f" `{found.module}` is pure, a `PUR001:{found.module}`"
+                " exception with its reason"
             ),
-            scope=name,
+            scope=found.module,
         )
-        for node, name, members in imported(tree, origin)
-        if (node.lineno, node.col_offset) not in typed
-        and not within(name, pure)
-        and not pure_members(members, pure)
+        for found in imported(tree, origin)
+        if (found.statement.lineno, found.statement.col_offset) not in typed
+        and not pure_import(found.module, found.members, pure)
     )
 
 
-def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
+def effect_builtin(node: Name) -> bool:
+    return isinstance(node.ctx, Load) and node.id in EFFECT_BUILTINS
+
+
+def builtin_findings(tree: Module) -> Iterator[Finding]:
     yield from (
         Finding(
             node.lineno,
@@ -219,27 +270,25 @@ def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
             "PUR002",
             f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
         )
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Name)
-        and isinstance(node.ctx, ast.Load)
-        and node.id in EFFECT_BUILTINS
+        for node in walk(tree)
+        if isinstance(node, Name) and effect_builtin(node)
     )
 
 
-def ports(tree: ast.Module) -> FrozenOrderedSet[str]:
+def ports(tree: Module) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         node.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef)
+        for node in walk(tree)
+        if isinstance(node, ClassDef)
         and (
             any(
-                isinstance(base, ast.Name | ast.Attribute)
+                isinstance(base, Name | Attribute)
                 and name_of(base) in PORT_BASES
                 for base in node.bases
             )
             or any(
                 keyword.arg == "metaclass"
-                and isinstance(keyword.value, ast.Name | ast.Attribute)
+                and isinstance(keyword.value, Name | Attribute)
                 and name_of(keyword.value) == "ABCMeta"
                 for keyword in node.keywords
             )
@@ -247,21 +296,21 @@ def ports(tree: ast.Module) -> FrozenOrderedSet[str]:
     )
 
 
-def names(annotation: ast.expr | None) -> Iterator[str]:
+def names(annotation: expr | None) -> Iterator[str]:
     if annotation is None:
         return
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         yield from node_names(node)
 
 
-def node_names(node: ast.AST) -> Iterator[str]:
+def node_names(node: AST) -> Iterator[str]:
     match node:
-        case ast.Constant(value=str() as text):
+        case Constant(value=str() as text):
             for parsed in unquoted(text):
                 yield from names(parsed)
-        case ast.Name():
+        case Name():
             yield node.id
-        case ast.Attribute():
+        case Attribute():
             yield node.attr
         case _:
             pass
@@ -273,62 +322,67 @@ def is_public(name: str) -> bool:
     )
 
 
-def parameter_annotations(node: ast.FunctionDef) -> Iterator[ast.expr | None]:
+def parameter_annotations(node: FunctionDef) -> Iterator[expr | None]:
     yield from (argument.annotation for argument in parameters(node.args))
 
 
-def bounds(node: ast.FunctionDef | ast.ClassDef) -> Iterator[ast.expr | None]:
+def bounds(node: FunctionDef | ClassDef) -> Iterator[expr | None]:
     for parameter in node.type_params:
-        if isinstance(parameter, ast.TypeVar):
+        if isinstance(parameter, TypeVar):
             yield parameter.bound
 
 
-type ApiInput = tuple[str, ast.stmt, Iterator[ast.expr | None]]
+@final
+@dataclass(frozen=True, slots=True)
+class ApiInput:
+    name: str
+    node: stmt
+    annotations: FrozenList[expr | None]
 
 
 def api_inputs(
-    body: Sequence[ast.stmt], *, in_class: bool = False
+    body: Sequence[stmt], *, in_class: bool = False
 ) -> Iterator[ApiInput]:
     for node in body:
         yield from api_input(node, in_class=in_class)
 
 
-def api_input(node: ast.stmt, *, in_class: bool) -> Iterator[ApiInput]:
-    if isinstance(node, ast.FunctionDef) and is_public(node.name):
-        yield (
+def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
+    if isinstance(node, FunctionDef) and is_public(node.name):
+        yield ApiInput(
             node.name,
             node,
-            iter((*parameter_annotations(node), *bounds(node))),
+            FrozenList((*parameter_annotations(node), *bounds(node))),
         )
-    elif isinstance(node, ast.ClassDef) and is_public(node.name):
-        yield node.name, node, bounds(node)
+    elif isinstance(node, ClassDef) and is_public(node.name):
+        yield ApiInput(node.name, node, FrozenList(bounds(node)))
         yield from api_inputs(node.body, in_class=True)
     elif (
         in_class
-        and isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
+        and isinstance(node, AnnAssign)
+        and isinstance(node.target, Name)
         and is_public(node.target.id)
     ):
-        yield node.target.id, node, iter((node.annotation,))
+        yield ApiInput(node.target.id, node, FrozenList((node.annotation,)))
 
 
 def api_findings(
-    tree: ast.Module, local_ports: FrozenOrderedSet[str]
+    tree: Module, local_ports: OrderedSet[str]
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
-    for name, node, annotations in api_inputs(tree.body):
+    for given in api_inputs(tree.body):
         taken = dict.fromkeys(
             found
-            for annotation in annotations
+            for annotation in given.annotations
             for found in names(annotation)
             if found in forbidden
         )
         yield from (
             Finding(
-                node.lineno,
-                node.col_offset,
+                given.node.lineno,
+                given.node.col_offset,
                 "PUR003",
-                f"`{name}` takes `{found}`; {ONLY_DATA}",
+                f"`{given.name}` takes `{found}`; {ONLY_DATA}",
             )
             for found in taken
         )
@@ -339,13 +393,13 @@ def api_findings(
             "PUR003",
             f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
         )
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AsyncFunctionDef)
+        for node in walk(tree)
+        if isinstance(node, AsyncFunctionDef)
     )
 
 
 def check(
-    trees: Mapping[str, ast.Module],
+    trees: Mapping[str, Module],
     cores: Sequence[str],
     trusted: Sequence[str] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
@@ -385,7 +439,7 @@ def run(
 ) -> Outcome:
     cores = core_modules(pyproject)
     trees = FrozenOrderedDict(
-        (path, ast.parse(text, filename=path))
+        (path, parse(text, filename=path))
         for path, text in sources.items()
         if in_core(path, cores)
     )

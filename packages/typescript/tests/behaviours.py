@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -15,7 +15,7 @@ from tests.cases import BASELINE, EXAMPLE, RECORDED
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = (EXAMPLE / "packages/core/src/index.ts").read_text()
+INDEX: Final = required(BASELINE, "packages/core/src/index.ts")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -57,11 +57,11 @@ def piped(manifest: str) -> FrozenOrderedDict[str, str]:
     keys = FrozenList(fields)
     at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
     piping = {
-        **dict(tuple(fields.items())[:at]),
+        **FrozenOrderedDict(FrozenList(fields.items())[:at]),
         "scripts": {"pipe": "wasm-pack build ../crates/web"},
-        **dict(tuple(fields.items())[at:]),
+        **FrozenOrderedDict(FrozenList(fields.items())[at:]),
     }
-    return FrozenOrderedDict({manifest: f"{json.dumps(piping, indent=2)}\n"})
+    return FrozenOrderedDict({manifest: f"{dumps(piping, indent=2)}\n"})
 
 
 def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
@@ -101,7 +101,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = (EXAMPLE / "knip.json").read_text()
+KNIP: Final = required(BASELINE, "knip.json")
 
 
 def exporting_every_source() -> str:
@@ -652,7 +652,7 @@ def unused_package() -> str:
     )
     dependencies = required(manifest, "devDependencies")
     assert isinstance(dependencies, dict)
-    return json.dumps({
+    return dumps({
         **manifest,
         "devDependencies": {**dependencies, "picocolors": "1.1.1"},
     })
@@ -912,7 +912,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         "unused",
         {
             **CLI,
-            "knip.json": json.dumps({
+            "knip.json": dumps({
                 **decode_json(KNIP, KnipFields),
                 "entry": ["src/cli.ts!"],
             }),
@@ -1163,9 +1163,9 @@ export default { rules: different.extends[0].rules };
         "own-subpaths",
         "lint",
         {
-            CORE_MANIFEST: (EXAMPLE / CORE_MANIFEST)
-            .read_text()
-            .replace(EXPORTED, EXPORTED + IMPORTS),
+            CORE_MANIFEST: required(BASELINE, CORE_MANIFEST).replace(
+                EXPORTED, EXPORTED + IMPORTS
+            ),
             "packages/core/src/internal/greet.ts": (
                 "export const greet = (name: string): string => `Hi, ${name}`;\n"
             ),
@@ -1234,7 +1234,7 @@ export default { rules: different.extends[0].rules };
             FLAGS: "export const flags = (left, right) => left | right;\n",
             **exception(FLAGS, "lint/eslint/no-bitwise"),
         },
-        tuple(path for path in BASELINE if path != ".gitignore"),
+        FrozenList(path for path in BASELINE if path != ".gitignore"),
     ),
     behaviour(
         "project-override",

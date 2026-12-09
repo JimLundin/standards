@@ -15,6 +15,7 @@ from checks.plan.selection import Selection
 from checks.plan.tools import cache_parts
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
+from ordered.types import FrozenList
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, PINS, calls
@@ -62,7 +63,7 @@ class Npm:
             tools=gates.faked(
                 partial(self.run, cache.parent / CALLS), *missing
             ),
-            XDG_CACHE_HOME=str(cache),
+            environment={"XDG_CACHE_HOME": str(cache)},
         )
         return replace(found, standards=str(home))
 
@@ -192,7 +193,7 @@ def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
         LOCK,
         MANIFEST,
     ]
-    assert list(folder.parent.iterdir()) == [folder]
+    assert FrozenList(folder.parent.iterdir()) == (folder,)
     assert log.read_text(encoding="utf-8") == "npm said 0\n"
 
 
@@ -207,7 +208,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     )
     assert calls(tmp_path / "cache")
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
-    assert not list(tools_folder(given).parent.iterdir())
+    assert not FrozenList(tools_folder(given).parent.iterdir())
 
 
 def test_an_install_another_run_finished_first_is_used(
@@ -218,8 +219,8 @@ def test_an_install_another_run_finished_first_is_used(
     given = npm.at(home, tmp_path / "cache")
     assert installed_tools(given, str(tmp_path / "log")) == folder
     assert calls(tmp_path / "cache")
-    assert list(folder.iterdir()) == [folder / "node_modules"]
-    assert list(folder.parent.iterdir()) == [folder]
+    assert FrozenList(folder.iterdir()) == (folder / "node_modules",)
+    assert FrozenList(folder.parent.iterdir()) == (folder,)
 
 
 def test_without_npm_the_install_is_skipped_with_a_fix(
@@ -251,7 +252,9 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     (tmp_path / "project").mkdir()
     pins = (home / "tools.env").read_text(encoding="utf-8")
     write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
-    shell = gates.shell(tmp_path / "project", UV_PYTHON="unset")
+    shell = gates.shell(
+        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+    )
     found = checked(
         Part("typescript", "."),
         Selection(),

@@ -17,7 +17,12 @@ from checks.base.values import (
     required,
     summarized,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
@@ -68,8 +73,8 @@ NextestList: Final = TypedDict(
 
 def no_retry_needed(
     report: NextestList,
-    finished: FrozenOrderedSet[tuple[str, str]],
-    retried: FrozenOrderedSet[tuple[str, str]],
+    finished: OrderedSet[tuple[str, str]],
+    retried: OrderedSet[tuple[str, str]],
 ) -> bool:
     suites = report.get("rust-suites")
     if any(suite.status != "listed" for suite in suites.values()):
@@ -128,7 +133,7 @@ def nextest_run(report: XmlElement) -> NextestRun:
     )
 
 
-def ran_with(case: XmlElement, tags: FrozenOrderedSet[str]) -> bool:
+def ran_with(case: XmlElement, tags: OrderedSet[str]) -> bool:
     return any(child.tag in tags for child in case.children)
 
 

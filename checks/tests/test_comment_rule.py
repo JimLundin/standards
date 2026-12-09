@@ -1,4 +1,5 @@
-import re
+from re import compile as regex
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -47,7 +48,7 @@ def failed(found: Source) -> FrozenList[Issue]:
     ],
 )
 def test_a_licence_header_and_kept_comments_pass(
-    text: str, lines: FrozenList[str]
+    text: str, lines: Sequence[str]
 ) -> None:
     assert FrozenList(issue.path for issue in failed(source(text))) == lines
 
@@ -76,8 +77,8 @@ def test_record_format_lines_are_reported_once_in_order() -> None:
 
 def test_a_marker_names_the_tool_it_silences() -> None:
     tools = FrozenOrderedDict({
-        re.compile(r"# off"): "first",
-        re.compile(r"# skip"): "second",
+        regex(r"# off"): "first",
+        regex(r"# skip"): "second",
     })
     marked = FrozenOrderedDict({
         "a": FrozenList((Comment(2, "line", "# skip"),))
@@ -99,4 +100,7 @@ def test_used_attributes_are_the_lints_each_expect_names() -> None:
         Attribute(2, "allow", "(c)"),
     ))
     sources = FrozenOrderedDict({"a.rs": Source("", FrozenList(), attributes)})
-    assert tuple(used_attributes(sources)) == (("a.rs", "a"), ("a.rs", "b"))
+    assert FrozenList(used_attributes(sources)) == (
+        ("a.rs", "a"),
+        ("a.rs", "b"),
+    )

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -111,6 +112,23 @@ def parse_part(fields: PartFields) -> Part:
     )
 
 
+def entry_problems(
+    index: int,
+    fields: PartFields,
+    earlier: Sequence[str],
+    languages: Sequence[str],
+) -> FrozenList[str]:
+    where = f"{SUITES}: part {index + 1}"
+    repeat = (
+        f"{where} repeats the path `{fields.get('path')}`; fix:"
+        " declare each folder once"
+    )
+    return FrozenList((
+        *part_problems(where, fields, languages),
+        *((repeat,) if fields.get("path") in earlier else ()),
+    ))
+
+
 def load(
     document: PartDocument | Malformed | None, languages: Sequence[str]
 ) -> Parts:
@@ -118,25 +136,20 @@ def load(
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
         return Parts(FrozenList(), FrozenList((problem,)))
     data = document if document is not None else PartDocument()
-    problems: FrozenList[str] = FrozenList()
-    paths: FrozenList[str] = FrozenList()
-    parts: FrozenList[Part] = FrozenList()
-    for index, entry in enumerate(data.get("part", ())):
-        fields = entry or PartFields()
-        where = f"{SUITES}: part {index + 1}"
-        found = FrozenList(part_problems(where, fields, languages))
-        if fields.get("path") in paths:
-            found += (
-                (
-                    f"{where} repeats the path `{fields.get('path')}`; fix:"
-                    " declare each folder once"
-                ),
-            )
-        paths += (str(fields.get("path")),)
-        problems += found
-        if not found:
-            parts += (parse_part(fields),)
-    return Parts(parts, problems)
+    entries = FrozenList(
+        entry or PartFields() for entry in data.get("part", ())
+    )
+    paths = FrozenList(str(fields.get("path")) for fields in entries)
+    checked = FrozenList(
+        (fields, entry_problems(index, fields, paths[:index], languages))
+        for index, fields in enumerate(entries)
+    )
+    return Parts(
+        FrozenList(
+            parse_part(fields) for fields, found in checked if not found
+        ),
+        FrozenList(chain.from_iterable(found for _, found in checked)),
+    )
 
 
 def coverage(

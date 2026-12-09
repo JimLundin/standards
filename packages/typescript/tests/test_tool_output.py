@@ -51,7 +51,7 @@ def symbol(text: str) -> KnipSymbol:
 
 
 def test_unformatted_names_each_path_oxfmt_lists() -> None:
-    assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == tuple(
+    assert unformatted(("src/a.ts", "b c.ts", "", "src\\d.ts")) == FrozenList(
         Finding(
             "oxfmt",
             "not formatted as oxfmt formats it; fix: run oxfmt on it",

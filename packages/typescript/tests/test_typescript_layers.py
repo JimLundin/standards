@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
@@ -22,7 +22,7 @@ USE: Final = 'use "core", "shell" or "ui"'
 
 def manifest(layer: object = None) -> str:
     declared = {"standards": {"layer": layer}} if layer is not None else {}
-    return json.dumps({"name": "p", **declared})
+    return dumps({"name": "p", **declared})
 
 
 def test_layers_read_the_manifest_of_every_folder_above_a_file() -> None:
@@ -115,7 +115,7 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
 
 def named(name: str, layer: object = None) -> str:
     declared = {"standards": {"layer": layer}} if layer is not None else {}
-    return json.dumps({"name": name, **declared})
+    return dumps({"name": name, **declared})
 
 
 class ImportPath(TypedDict, total=False, extra_items=JsonValue):
@@ -282,7 +282,7 @@ def test_the_shell_and_the_ui_may_not_import_each_other() -> None:
 
 def test_a_package_named_by_no_string_is_left_out_of_the_layers_names() -> None:
     texts = {
-        "packages/io/package.json": json.dumps({
+        "packages/io/package.json": dumps({
             "name": 3,
             "standards": {"layer": "shell"},
         }),
@@ -317,7 +317,7 @@ def test_only_a_ui_package_bans_browser_globals() -> None:
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": {
                 "no-restricted-globals": [
                     "error",
@@ -340,7 +340,7 @@ def test_only_a_ui_package_bans_browser_globals() -> None:
         },
         {
             "files": ["packages/app/src/main.tsx"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "localStorage"),
         },
     )
@@ -482,7 +482,7 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
         ],
         "patterns": [
             {
-                "group": list(CORE_GROUP),
+                "group": [*CORE_GROUP],
                 "caseSensitive": True,
                 "message": CORE_MESSAGE,
                 "allowTypeImports": True,
@@ -713,12 +713,12 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     assert ui_bans(typescript_layers.ui_overrides(placements)) == (
         {
             "files": ["packages/app/**"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "document", "localStorage"),
         },
         {
             "files": ["packages/app/src/main.tsx"],
-            "excludeFiles": list(TOOLING),
+            "excludeFiles": [*TOOLING],
             "rules": browser_bans("window", "localStorage"),
         },
     )

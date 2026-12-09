@@ -108,6 +108,11 @@ def binary_package(binary: str) -> str:
     return package
 
 
+def failed_case(case: XmlElement) -> bool:
+    failures = (child.tag in TEST_FAILURES for child in case.children)
+    return case.tag == "testcase" and any(failures)
+
+
 def tests_failed(
     report: XmlElement | None, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str] | None:
@@ -119,8 +124,7 @@ def tests_failed(
         for suite in report.children
         if suite.tag == "testsuite"
         for case in suite.children
-        if case.tag == "testcase"
-        and any(child.tag in TEST_FAILURES for child in case.children)
+        if failed_case(case)
     )
     return None if any(name not in members for name in binaries) else binaries
 

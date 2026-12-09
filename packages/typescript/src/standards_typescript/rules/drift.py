@@ -1,6 +1,7 @@
-import json
-import re
-from typing import Final
+from dataclasses import dataclass
+from json import dumps
+from re import compile as regex
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import (
@@ -47,7 +48,7 @@ from standards_typescript.rules.typescript_config import (
     rule_severity,
 )
 
-VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_MODE_RUNS: Final = regex(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
 VITEST_CONFIGS_IN_ORDER_READ: Final = FrozenList((
     "vitest.config.ts",
@@ -144,11 +145,17 @@ def restricted(value: RuleSetting | None) -> FrozenList[str]:
     )
 
 
-def oxlint_overrides(
-    config: OxlintConfig,
-) -> FrozenOrderedSet[tuple[str, str, Severity]]:
+@final
+@dataclass(frozen=True, slots=True)
+class OxlintOverride:
+    files: str
+    rule: str
+    setting: Severity
+
+
+def oxlint_overrides(config: OxlintConfig) -> FrozenOrderedSet[OxlintOverride]:
     return FrozenOrderedSet(
-        (",".join(override.files), rule, severity_of(value))
+        OxlintOverride(",".join(override.files), rule, severity_of(value))
         for override in config.overrides
         for rule, value in override.rules.items()
     )
@@ -174,14 +181,17 @@ def oxlint_drift(
     yield from (
         drift(
             path,
-            f"overrides.{files}.{printed(rule)}",
-            f"override for {files} sets {printed(rule)} to `{setting}`",
-            f"remove {printed(rule)} from that override",
+            f"overrides.{found.files}.{printed(found.rule)}",
+            (
+                f"override for {found.files} sets {printed(found.rule)} to"
+                f" `{found.setting}`"
+            ),
+            f"remove {printed(found.rule)} from that override",
         )
-        for files, rule, setting in oxlint_overrides(project)
-        if (files, rule, setting) not in standard_overrides
-        and required(OXLINT_RANKS, setting)
-        < required(OXLINT_RANKS, severity_of(wanted.get(rule)))
+        for found in oxlint_overrides(project)
+        if found not in standard_overrides
+        and required(OXLINT_RANKS, found.setting)
+        < required(OXLINT_RANKS, severity_of(wanted.get(found.rule)))
     )
     options = project.options
     yield from (
@@ -189,10 +199,10 @@ def oxlint_drift(
             path,
             f"options.{name}",
             (
-                f"options.{name} is `{json.dumps(options.get(name))}`,"
-                f" not `{json.dumps(value)}`"
+                f"options.{name} is `{dumps(options.get(name))}`,"
+                f" not `{dumps(value)}`"
             ),
-            f"set it to `{json.dumps(value)}`",
+            f"set it to `{dumps(value)}`",
         )
         for name, value in standard.options.items()
         if options.get(name) != value
@@ -319,13 +329,16 @@ def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
         if switch in options and not isinstance(options.get(switch), bool):
             message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
             raise InvalidInputError(message)
-    switched_off = FrozenList(
+    turned_off = FrozenList(
         name
         for name, value in base.items()
         if value is True and options.get(name) is False
     )
-    if options.get("strict") is False and "strict" not in switched_off:
-        switched_off = FrozenList(("strict", *switched_off))
+    switched_off = (
+        FrozenList(("strict", *turned_off))
+        if options.get("strict") is False and "strict" not in turned_off
+        else turned_off
+    )
     yield from (
         drift(
             "tsconfig.json",

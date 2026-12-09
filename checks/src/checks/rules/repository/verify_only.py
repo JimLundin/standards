@@ -1,5 +1,7 @@
-import re
-from typing import Final
+from dataclasses import dataclass
+from re import Pattern
+from re import compile as regex
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -10,9 +12,9 @@ lazy from checks.rules.repository.run_steps import Job, StepFile
 RULE: Final = "workflows/verify-only"
 SKIPPED: Final = "workflows/skipped-check"
 MERGE_GROUP: Final = "merge_group"
-RUN: Final = re.compile(r"\bchecks run\b")
-VERIFY: Final = re.compile(r"\bchecks verify\b")
-CONDITION: Final = re.compile(
+RUN: Final = regex(r"\bchecks run\b")
+VERIFY: Final = regex(r"\bchecks verify\b")
+CONDITION: Final = regex(
     r"github\.event_name\s*(?P<sign>==|!=)\s*'(?P<event>[^']*)'"
 )
 FIX: Final = (
@@ -49,7 +51,7 @@ def allowed(job: Job, every: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def runs(job: Job, command: re.Pattern[str]) -> bool:
+def runs(job: Job, command: Pattern[str]) -> bool:
     return any(
         command.search(run)
         for step in job.get("steps", ())
@@ -72,7 +74,7 @@ def ran(path: str, file: StepFile) -> FrozenList[str]:
 def placeholders(path: str, file: StepFile) -> FrozenList[str]:
     every = events(file)
     jobs = file.get("jobs", {})
-    checks = tuple(
+    checks = FrozenList(
         f"{job.get('name', name)} / "
         for name, job in jobs.items()
         if runs(job, VERIFY)
@@ -80,10 +82,15 @@ def placeholders(path: str, file: StepFile) -> FrozenList[str]:
     return FrozenList(
         skipped(path, name, title)
         for name, job in jobs.items()
-        if MERGE_GROUP in every
+        if (title := job.get("name", "")).startswith(checks)
+        and is_placeholder(job, every)
+    )
+
+
+def is_placeholder(job: Job, every: Sequence[str]) -> bool:
+    return (
+        MERGE_GROUP in every
         and not runs(job, VERIFY)
-        and (title := job.get("name"))
-        and title.startswith(checks)
         and MERGE_GROUP not in allowed(job, every)
     )
 
@@ -97,9 +104,17 @@ def skipped(path: str, job: str, title: str) -> str:
     )
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class StepFinding:
+    rule: str
+    path: str
+    line: str
+
+
 def findings(
     files: Mapping[str, StepFile | Malformed],
-) -> FrozenList[tuple[str, str, str]]:
+) -> FrozenList[StepFinding]:
     parsed = FrozenOrderedDict(
         (path, file)
         for path, file in files.items()
@@ -107,12 +122,12 @@ def findings(
     )
     return FrozenList((
         *(
-            (RULE, path, found)
+            StepFinding(RULE, path, found)
             for path, file in parsed.items()
             for found in ran(path, file)
         ),
         *(
-            (SKIPPED, path, found)
+            StepFinding(SKIPPED, path, found)
             for path, file in parsed.items()
             for found in placeholders(path, file)
         ),

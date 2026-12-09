@@ -1,0 +1,62 @@
+id: rewrap-the-domain-type
+valid:
+  - |
+    from typing import NewType
+
+    Money = NewType("Money", Decimal)
+    Rate = NewType("Rate", Decimal)
+
+    def discounted(total: Money, *, rate: Rate) -> Money:
+        return Money(total * (1 - rate))
+  - |
+    from collections.abc import Sequence
+    from typing import NewType
+
+    Index = NewType("Index", int)
+
+    def filtered(start: Index, *, lines: Sequence[str]) -> int:
+        return len(lines) + 1
+  - |
+    from typing import NewType
+
+    Money = NewType("Money", Decimal)
+
+    def larger(total: Money, *, other: Money) -> Money:
+        return total
+  - |
+    def discounted(total: Decimal, *, rate: Decimal) -> Decimal:
+        return total * (1 - rate)
+  - |
+    from typing import NewType
+
+    Money = NewType("Money", Decimal)
+    Count = NewType("Count", int)
+
+    def doubled(total: Money, *, times: Count) -> str:
+        return total * times
+invalid:
+  - |
+    from typing import NewType
+
+    Money = NewType("Money", Decimal)
+    Rate = NewType("Rate", Decimal)
+
+    def discounted(total: Money, *, rate: Rate) -> Decimal:
+        return total * (1 - rate)
+  - |
+    from typing import NewType
+
+    Money = NewType("Money", Decimal)
+
+    def net(total: Money, *, refund: Money) -> Decimal:
+        if refund:
+            return total - refund
+        return total * 2
+  - |
+    from typing import NewType
+
+    Count = NewType("Count", int)
+    Money = NewType("Money", Decimal)
+
+    def scaled(times: int, *, rows: Count, total: Money) -> Decimal:
+        return 2 * total

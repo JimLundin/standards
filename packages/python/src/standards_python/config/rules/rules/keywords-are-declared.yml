@@ -1,0 +1,47 @@
+id: keywords-are-declared
+language: python
+severity: error
+message: "a `**kwargs` takes any keyword, so neither the reader nor the type checker knows what a call may pass"
+note: "write the keywords out after a `*`, annotate the bag `**options: Unpack[Options]` with a `TypedDict`, or forward a `ParamSpec` as `**kwargs: P.kwargs`"
+metadata:
+  category: banned
+ignores:
+  - "**/tests/**"
+  - "**/test_*.py"
+  - "**/conftest.py"
+utils:
+  unpack-import:
+    kind: import_from_statement
+    all:
+      - has: { field: module_name, regex: "^typing(_extensions)?$" }
+      - has:
+          any:
+            - kind: dotted_name
+              regex: "^Unpack$"
+              pattern: $UNPACK
+            - kind: aliased_import
+              all:
+                - has: { field: name, regex: "^Unpack$" }
+                - has: { field: alias, pattern: $UNPACK }
+  declared:
+    any:
+      - kind: attribute
+        regex: "[.]kwargs$"
+      - kind: subscript
+        has: { field: value, regex: "^(typing|typing_extensions)[.]Unpack$" }
+      - kind: generic_type
+        all:
+          - has: { kind: identifier, nthChild: 1, pattern: $UNPACK }
+          - inside: { kind: module, stopBy: end, has: { matches: unpack-import } }
+rule:
+  kind: function_definition
+  has:
+    field: parameters
+    has:
+      any:
+        - kind: dictionary_splat_pattern
+        - kind: typed_parameter
+          all:
+            - has: { kind: dictionary_splat_pattern }
+            - not: { has: { field: type, has: { matches: declared } } }
+  not: { matches: borrowed-signature }

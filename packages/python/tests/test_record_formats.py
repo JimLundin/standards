@@ -1,3 +1,5 @@
+lazy from collections.abc import Sequence
+
 import pytest
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
@@ -24,7 +26,7 @@ result.stdout.split('|')
     ],
 )
 def test_only_flags_delimiters_at_file_io(
-    file: str, text: str, expected: FrozenList[int]
+    file: str, text: str, expected: Sequence[int]
 ) -> None:
     assert FrozenList(record_lines(parse(file, text))) == expected
 
