@@ -162,7 +162,7 @@ def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
         "/std/oxlint.config.ts", "/work", files=FrozenList(files)
     )
-    return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
+    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
 
 
 def overrides(
@@ -336,6 +336,11 @@ def test_only_a_ui_package_bans_browser_globals() -> None:
                 ],
             },
         },
+        {
+            "files": ["packages/app/src/main.tsx"],
+            "excludeFiles": list(TOOLING),
+            "rules": browser_bans("window", "localStorage"),
+        },
     )
 
 
@@ -349,6 +354,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("a/**",), TOOLING),
         (("b/**",), TOOLING),
+        (("a/src/main.tsx", "b/src/main.tsx"), TOOLING),
     )
 
 
@@ -701,17 +707,14 @@ def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
 def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
     placements = typescript_layers.placed(files, manifests(SPLIT)).placements
-    mount = "packages/app/main.tsx"
-    package = {
-        "files": ["packages/app/**"],
-        "excludeFiles": list(TOOLING),
-        "rules": browser_bans("window", "document", "localStorage"),
-    }
-    assert ui_bans(typescript_layers.ui_overrides(placements)) == (package,)
-    assert ui_bans(typescript_layers.ui_overrides(placements, (mount,))) == (
-        package,
+    assert ui_bans(typescript_layers.ui_overrides(placements)) == (
         {
-            "files": [mount],
+            "files": ["packages/app/**"],
+            "excludeFiles": list(TOOLING),
+            "rules": browser_bans("window", "document", "localStorage"),
+        },
+        {
+            "files": ["packages/app/src/main.tsx"],
             "excludeFiles": list(TOOLING),
             "rules": browser_bans("window", "localStorage"),
         },

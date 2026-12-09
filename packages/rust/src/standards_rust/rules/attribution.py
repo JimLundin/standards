@@ -21,7 +21,7 @@ from standards_rust.rules.cargo import (
 )
 
 TESTS = FrozenOrderedSet(("test",))
-ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
+ANALYSES = FrozenOrderedSet(("core", "api"))
 REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
 FOUND_WHERE_OWNED = FrozenOrderedSet(("mutation",))
 TEST_FAILURES = FrozenOrderedSet(("failure", "error"))

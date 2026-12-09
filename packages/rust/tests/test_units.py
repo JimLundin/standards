@@ -48,7 +48,7 @@ PACKAGE_UNITS = FrozenList(
     for check in ("lint", "test")
     for name in ("proto", "client", "home", "app")
 )
-SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
+SUITE_SCOPED = FrozenOrderedSet(("format",))
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
@@ -253,7 +253,7 @@ def test_files_outside_every_package_rerun_every_package() -> None:
 def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
-    projects = ("exceptions", "format", "shell-share")
+    projects = ("exceptions", "format")
     before = keyed({**FILES, "CLAUDE.md": "doc"}, projects=projects)
     after = keyed({**edited(path), "CLAUDE.md": "doc"}, projects=projects)
     assert changed_keys(before, after) == ("exceptions .", "suite browser")
@@ -271,10 +271,10 @@ def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     ],
 )
 def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
-    projects = ("format", "shell-share")
+    projects = ("format",)
     before = keyed(projects=projects)
     after = keyed({**FILES, path: "changed"}, projects=projects)
-    assert FrozenOrderedSet(("format .", "shell-share .")) <= FrozenOrderedSet(
+    assert FrozenOrderedSet(("format .",)) <= FrozenOrderedSet(
         changed_keys(before, after)
     )
 
@@ -282,11 +282,11 @@ def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
 def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
     None
 ):
-    projects = ("format", "shell-share")
+    projects = ("format",)
     given = Given(metadata="{}")
     before = keyed(given=given, projects=projects)
     after = keyed(edited("web/src/app.ts"), given=given, projects=projects)
-    assert changed_keys(before, after) == ("format .", "shell-share .")
+    assert changed_keys(before, after) == ("format .",)
 
 
 def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (

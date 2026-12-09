@@ -4,7 +4,6 @@ lazy from collections.abc import Container
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import (
     PURITY,
-    SHELL,
     STRUCTURE_CODES,
     UNUSED,
     RuleKey,
@@ -31,9 +30,6 @@ def python_rule_is_known(rule: str, defined: Container[RuleKey]) -> bool:
 PYTHON_RULES = catalog(
     "python",
     (
-        Rule(
-            SHELL, "Shell functions stay simple and a small share of the code."
-        ),
         Family(
             "immutability", "Values are immutable once built.", IMMUTABILITY
         ),
