@@ -1,0 +1,12 @@
+id: receiver-import
+valid:
+  - "use std::iter;"
+  - "use std::iter::{self};"
+  - "use std::iter::once;"
+  - "mod std { pub(crate) mod iter { pub(crate) fn from_fn(source: External) -> External { source } } } fn own_import(source: External) -> External { use std::iter::from_fn; from_fn(source) }"
+invalid:
+  - "use std::iter::from_fn as construct;"
+  - "use std::iter::from_fn;"
+  - "use r#std::r#iter::r#from_fn;"
+  - "use std::iter::{once, from_fn};"
+  - "mod std { pub(crate) mod iter { pub(crate) fn from_fn(source: External) -> External { source } } } use ::std::iter::from_fn;"

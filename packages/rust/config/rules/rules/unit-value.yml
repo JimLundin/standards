@@ -1,0 +1,72 @@
+id: unit-value
+language: rust
+severity: error
+message: "`()` is a value here, passed to or stored in something this file declares"
+note: "end the fn with no return value, or name the state in a type of ours; `()` stays only as an argument of a fn, method or variant this file doesn't declare, such as `Ok(())` or `tx.send(())`, or as a field of a struct it doesn't declare"
+utils:
+  declared-type:
+    inside:
+      kind: source_file
+      stopBy: end
+      has:
+        stopBy: end
+        any:
+          - kind: struct_item
+          - kind: enum_item
+          - kind: union_item
+        has: { field: name, pattern: $NAME }
+  declared-fn:
+    inside:
+      kind: source_file
+      stopBy: end
+      has:
+        stopBy: end
+        kind: function_item
+        has: { field: name, pattern: $NAME }
+  own-callee:
+    any:
+      - all:
+          - kind: identifier
+            pattern: $NAME
+          - any:
+              - matches: declared-fn
+              - matches: declared-type
+      - all:
+          - kind: scoped_identifier
+          - any:
+              - has: { field: path, regex: ^Self$ }
+              - all:
+                  - has: { field: path, pattern: $NAME }
+                  - matches: declared-type
+      - all:
+          - kind: field_expression
+          - has: { field: field, pattern: $NAME }
+          - matches: declared-fn
+  foreign-call:
+    kind: call_expression
+    not:
+      has: { field: function, matches: own-callee }
+  foreign-struct:
+    all:
+      - kind: struct_expression
+      - has:
+          field: name
+          any:
+            - kind: type_identifier
+              pattern: $NAME
+            - kind: scoped_type_identifier
+              has: { field: name, pattern: $NAME }
+      - not:
+          matches: declared-type
+rule:
+  kind: unit_expression
+  not:
+    any:
+      - inside:
+          kind: arguments
+          inside: { matches: foreign-call }
+      - inside:
+          kind: field_initializer
+          inside:
+            kind: field_initializer_list
+            inside: { matches: foreign-struct }

@@ -1,0 +1,15 @@
+id: unit-value
+valid:
+  - "fn ready(tx: oneshot::Sender<()>) -> Result<(), Lost> { tx.send(()).map_err(Lost::from_unit)?; Ok(()) }"
+  - "fn signal() -> Watch { watch::channel(()) }"
+  - "fn wrap() -> Event { Event { done: () } }"
+  - "struct Done; fn finish() -> Result<Done, Lost> { Ok(()).map(|_| Done) }"
+invalid:
+  - "enum Done { Now(Signal) } fn finish() -> Done { Done::Now(()) }"
+  - "fn finish() -> Signal { let done = (); Signal::from(done) }"
+  - "fn finish() -> Signal { () }"
+  - "struct Holder { done: Signal } fn hold() -> Holder { Holder { done: () } }"
+  - "fn report(done: Signal) -> Reply { Reply::from(done) } fn run() -> Reply { report(()) }"
+  - "struct Link; impl Link { fn ping(&self, done: Signal) -> Reply { Reply::from(done) } fn run(&self) -> Reply { self.ping(()) } }"
+  - "struct Link; impl Link { fn new(done: Signal) -> Self { Self } } fn run() -> Link { Link::new(()) }"
+  - "enum Done { Now(Signal) } impl Done { fn now() -> Self { Self::Now(()) } }"

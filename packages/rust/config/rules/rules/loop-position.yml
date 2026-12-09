@@ -1,0 +1,20 @@
+id: loop-position
+language: rust
+severity: error
+message: "this `loop` is not the whole body of its function, after at most one `let mut` state"
+note: "move the `loop` into an actor's `run` fn whose body is the `loop`, after at most one `let mut state`; iterate a list with `for item in list { .. }` or an adapter chain"
+utils:
+  placed:
+    inside: { kind: block, inside: { kind: function_item, field: body } }
+    nthChild: { position: 1, reverse: true }
+    any:
+      - nthChild: 1
+      - all:
+          - nthChild: 2
+          - follows: { kind: let_declaration, has: { kind: mutable_specifier } }
+rule:
+  kind: loop_expression
+  not:
+    any:
+      - matches: placed
+      - inside: { kind: expression_statement, matches: placed }

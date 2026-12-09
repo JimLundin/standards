@@ -1,0 +1,57 @@
+id: keyed-table
+language: rust
+severity: error
+message: "this scan of a `const` table compares a row's field for equality, which is a keyed lookup"
+note: "write a `match` on the value, `match os { \"macos\" => .., _ => .. }`; a scan of a table stays for a predicate that tests the input against a row, such as `user_agent.contains(row.marker)`"
+utils:
+  screaming:
+    kind: identifier
+    regex: ^[A-Z][A-Z0-9_]*$
+  table-root:
+    any:
+      - matches: screaming
+      - all:
+          - kind: identifier
+          - pattern: $ROWS
+          - inside:
+              kind: block
+              stopBy: end
+              has:
+                kind: let_declaration
+                all:
+                  - has: { field: pattern, pattern: $ROWS }
+                  - has: { field: value, matches: screaming }
+  on-table:
+    kind: field_expression
+    has:
+      field: value
+      any:
+        - matches: table-root
+        - kind: call_expression
+          has:
+            field: function
+            matches: on-table
+  equality:
+    any:
+      - kind: binary_expression
+        has: { field: operator, regex: ^(==|!=)$ }
+      - kind: call_expression
+        has:
+          field: function
+          any:
+            - kind: field_expression
+              has: { field: field, regex: ^(eq|ne|cmp)$ }
+            - kind: scoped_identifier
+              has: { field: name, regex: ^(eq|ne|cmp)$ }
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        matches: on-table
+        has: { field: field, regex: ^(find|any|position)$ }
+    - has:
+        field: arguments
+        has:
+          kind: closure_expression
+          has: { stopBy: end, matches: equality }

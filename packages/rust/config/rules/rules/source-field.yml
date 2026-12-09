@@ -1,0 +1,37 @@
+id: source-field
+language: rust
+severity: error
+message: "`#[source]` here takes arguments, marks no field of a `thiserror` error, or marks a second cause in one error or variant"
+note: "write a plain `#[source]` on the one field of a `thiserror::Error` struct or variant that holds its cause"
+utils:
+  thiserror-type:
+    any:
+      - kind: struct_item
+      - kind: enum_item
+    follows:
+      kind: attribute_item
+      regex: ^#\[derive\([^)]*\bthiserror::Error\b
+      stopBy: { not: { kind: attribute_item } }
+  cause-attr: { kind: attribute_item, regex: "^#\\[(source|from)\\b" }
+  source-named: { kind: field_declaration, has: { field: name, regex: ^source$ } }
+rule:
+  kind: attribute_item
+  regex: ^#\[source\b
+  any:
+    - regex: ^#\[source\s*[(=\[{]
+    - not:
+        inside:
+          any:
+            - kind: field_declaration_list
+            - kind: ordered_field_declaration_list
+          inside: { stopBy: end, matches: thiserror-type }
+    - follows:
+        stopBy: end
+        any:
+          - matches: cause-attr
+          - matches: source-named
+    - precedes: { stopBy: end, matches: cause-attr }
+    - precedes:
+        stopBy: end
+        kind: field_declaration
+        precedes: { stopBy: end, matches: source-named }

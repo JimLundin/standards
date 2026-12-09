@@ -1,0 +1,20 @@
+id: count
+language: rust
+severity: error
+message: "this `filter_map(..).count()` builds an `Option` per item only to count the `Some`s"
+note: "count the matching items with `filter(|x| matches!(x, ..)).count()`"
+rule:
+  kind: call_expression
+  regex: \(\s*\)$
+  has:
+    field: function
+    kind: field_expression
+    all:
+      - has: { field: field, regex: ^count$ }
+      - has:
+          field: value
+          kind: call_expression
+          has:
+            field: function
+            kind: field_expression
+            has: { field: field, regex: ^filter_map$ }
