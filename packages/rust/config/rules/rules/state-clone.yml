@@ -1,0 +1,38 @@
+id: state-clone
+language: rust
+severity: error
+message: "this type derives `Clone`, and an `impl` of it in this file has a `&mut self` method"
+note: "keep state single: drop the `Clone` derive and share the state through its owner, or make the type data by replacing its `&mut self` methods with ones that take `self` and return the changed value"
+utils:
+  derives-clone:
+    kind: attribute_item
+    regex: ^#\[derive\([^)]*\bClone\b
+  mutating-impl:
+    kind: impl_item
+    has:
+      field: body
+      has:
+        kind: function_item
+        has:
+          field: parameters
+          has: { kind: self_parameter, regex: ^&\s*('\w+\s+)?mut\b }
+rule:
+  all:
+    - any:
+        - kind: struct_item
+        - kind: enum_item
+    - has: { field: name, pattern: $NAME }
+    - follows:
+        matches: derives-clone
+        stopBy: { not: { kind: attribute_item } }
+    - inside:
+        kind: source_file
+        has:
+          matches: mutating-impl
+          stopBy: end
+          has:
+            field: type
+            any:
+              - pattern: $NAME
+              - kind: generic_type
+                has: { field: type, pattern: $NAME }

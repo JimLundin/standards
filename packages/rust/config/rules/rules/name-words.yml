@@ -1,0 +1,61 @@
+id: name-words
+language: rust
+severity: error
+message: "this name has more than 3 words, or joins two with `and` or `or`"
+note: "name the one thing it holds or does in at most 3 words, `retry_delay` or `RetryDelay`; split a name joined by `and` or `or` into one definition per part"
+utils:
+  wordy:
+    any:
+      - regex: ^_*[A-Za-z0-9]+(_[A-Za-z0-9]+){3,}$
+      - regex: ^([A-Z][a-z0-9]+){4,}$
+      - regex: ^[a-z][a-z0-9]*([A-Z][a-z0-9]*){3,}$
+      - regex: _(and|or|AND|OR)_
+      - regex: "[a-z0-9](And|Or)[A-Z]"
+  test-fn:
+    follows:
+      kind: attribute_item
+      regex: ^#\[(\w+::)*test\b
+      stopBy: { not: { kind: attribute_item } }
+  trait-impl-fn:
+    inside:
+      kind: declaration_list
+      inside: { kind: impl_item, has: { field: trait, pattern: $TRAIT } }
+  bound:
+    any:
+      - inside: { kind: let_declaration, field: pattern }
+      - inside: { kind: parameter, field: pattern }
+      - inside: { kind: closure_parameters }
+  binding:
+    any:
+      - matches: bound
+      - inside: { kind: tuple_pattern, matches: bound }
+rule:
+  all:
+    - any:
+        - kind: identifier
+        - kind: type_identifier
+        - kind: field_identifier
+    - matches: wordy
+  any:
+    - inside:
+        field: name
+        any:
+          - kind: function_item
+            not:
+              any:
+                - matches: test-fn
+                - matches: trait-impl-fn
+          - kind: function_signature_item
+          - kind: struct_item
+          - kind: enum_item
+          - kind: union_item
+          - kind: enum_variant
+          - kind: field_declaration
+          - kind: trait_item
+          - kind: type_item
+          - kind: const_item
+          - kind: static_item
+          - kind: mod_item
+    - all:
+        - kind: identifier
+        - matches: binding

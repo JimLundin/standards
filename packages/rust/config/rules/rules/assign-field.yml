@@ -1,0 +1,21 @@
+id: assign-field
+language: rust
+severity: error
+message: "this assignment changes something other than a field of `self` in a `&mut self` method"
+note: "bind each new value to a new name, or keep the changing value in a field of a state struct and write `self.field = value` in one of its `&mut self` methods"
+rule:
+  any:
+    - kind: assignment_expression
+    - kind: compound_assignment_expr
+  not:
+    all:
+      - has:
+          field: left
+          kind: field_expression
+          has: { field: value, kind: self }
+      - inside:
+          kind: function_item
+          stopBy: end
+          has:
+            field: parameters
+            has: { kind: self_parameter, regex: ^&\s*('\w+\s+)?mut\b }

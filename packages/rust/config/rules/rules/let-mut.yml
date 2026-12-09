@@ -1,0 +1,31 @@
+id: let-mut
+language: rust
+severity: error
+message: "this `let mut` holds a std collection or `String`, which is then filled in place"
+note: "build the collection in one expression: an adapter chain ending in `collect`, a literal such as `Vec::from([a, b])`, or `format!` for a `String`"
+utils:
+  collection:
+    regex: ^(::)?((std|alloc)::(vec|string|collections)::)?(Vec|String|VecDeque|LinkedList|HashMap|HashSet|BTreeMap|BTreeSet|BinaryHeap)\b
+rule:
+  kind: let_declaration
+  has: { kind: mutable_specifier }
+  any:
+    - has: { field: type, matches: collection }
+    - has:
+        field: value
+        any:
+          - kind: call_expression
+            has:
+              field: function
+              any:
+                - kind: scoped_identifier
+                  has: { field: path, matches: collection }
+                - kind: generic_function
+                  has: { field: function, kind: scoped_identifier, has: { field: path, matches: collection } }
+          - kind: macro_invocation
+            has: { field: macro, regex: ^(vec|format)$ }
+          - kind: call_expression
+            has:
+              field: function
+              kind: field_expression
+              has: { field: field, regex: ^(to_vec|to_string|collect)$ }
