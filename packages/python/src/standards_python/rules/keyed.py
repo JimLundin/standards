@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenOrderedSet
+from standards_runtime.ordered import FrozenOrderedSet
 
 
 @final

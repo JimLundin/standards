@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 from checks.base.exceptions import Issue
 from checks.base.values import Outcome
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from standards_testkit.fixes import (
     assert_each_names_the_fix,

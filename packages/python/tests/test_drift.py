@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.schema import InvalidInputError
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.snapshots import Snapshots
 lazy from checks.base.exceptions import Issue

@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.tool_lock import (
     LOCKED,

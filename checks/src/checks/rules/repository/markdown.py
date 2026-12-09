@@ -2,7 +2,7 @@ from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import MARKDOWN
 from checks.base.stale import reported

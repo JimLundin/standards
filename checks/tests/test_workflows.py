@@ -2,7 +2,7 @@ from json import dumps
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 

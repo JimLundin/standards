@@ -5,7 +5,7 @@ import pytest
 from checks.base.git_index import Entry, Snapshot, project_entries
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Literal, final
 
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 type Kind = Literal["line", "block", "doc", "docstring"]
 

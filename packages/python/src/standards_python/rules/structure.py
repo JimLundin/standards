@@ -33,7 +33,11 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
 from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 

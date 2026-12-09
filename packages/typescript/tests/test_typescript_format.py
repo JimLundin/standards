@@ -6,7 +6,7 @@ import pytest
 from checks.base.git_index import File
 from checks.base.schema import Malformed
 from checks.plan import units
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import manifests
 lazy from checks.base.package_json import PackageManifest, WorkspacePackages
 

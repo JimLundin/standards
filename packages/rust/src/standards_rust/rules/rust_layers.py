@@ -4,7 +4,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from standards_rust.rules.cargo import (
     CargoPackage,

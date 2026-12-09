@@ -25,7 +25,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
-from ordered.types import (
+from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
@@ -82,7 +82,7 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "math",
     "numbers",
     "operator",
-    "ordered",
+    "standards_runtime",
     "pydantic",
     "random",
     "re",

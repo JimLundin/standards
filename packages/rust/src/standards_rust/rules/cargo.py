@@ -16,7 +16,7 @@ from checks.base.schema import (
     valid,
 )
 from checks.base.values import normalized, reach
-from ordered.types import (
+from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

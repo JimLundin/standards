@@ -9,7 +9,11 @@ from checks.base.schema import valid
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, required
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.helpers import entry, excepted, lines, load
 lazy from checks.base.exceptions import Exceptions
 

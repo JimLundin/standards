@@ -4,7 +4,11 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 FORMATS: Final = FrozenOrderedSet((61,))
 

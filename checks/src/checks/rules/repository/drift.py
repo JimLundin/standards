@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, Records, Schema, decoded

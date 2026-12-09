@@ -7,7 +7,11 @@ lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
 

@@ -12,10 +12,6 @@ valid:
   - "BUFFER = bytearray()"
   - "keys = dict.fromkeys(rows)"
   - "names = archive.list(rows)"
-  - |
-    class FrozenOrderedDict[K, V](OrderedMapping[K, V]):
-        def __init__(self, items: Iterable[tuple[K, V]] = ()) -> None:
-            self._items = MappingProxyType(dict(items))
 invalid:
   - "listed = f(list(rows))"
   - "index = defaultdict(int)"

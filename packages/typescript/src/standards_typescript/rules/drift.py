@@ -24,7 +24,11 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES

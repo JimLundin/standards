@@ -12,7 +12,7 @@ from checks.gates.shared import policy_judged
 from checks.rules.repository import policy
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
 lazy from standards_testkit.catalogued import Case, Recorded
 

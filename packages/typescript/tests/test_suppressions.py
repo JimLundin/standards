@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
 

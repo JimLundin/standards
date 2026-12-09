@@ -3,7 +3,7 @@ from re import escape, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from checks.base.values import required
 lazy from checks.plan.selection import Mode

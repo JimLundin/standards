@@ -1,7 +1,7 @@
 from typing import Final
 
 from checks.base.values import Finding, Verdict
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.rust_layers import Layers
 from standards_rust.rules.verdicts import (

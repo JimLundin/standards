@@ -1,7 +1,7 @@
 from typing import Final
 
 from checks.runtime import schemas
-from ordered.types import FrozenOrderedSet
+from standards_runtime.ordered import FrozenOrderedSet
 from standards_testkit.declarations import declared_schemas
 
 import standards_rust.rules

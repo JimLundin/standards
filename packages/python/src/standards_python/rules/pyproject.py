@@ -2,8 +2,8 @@ from collections.abc import Mapping, Sequence
 from typing import Final, TypedDict
 
 from checks.base.schema import Malformed, Schema, TomlValue, valid
-from ordered.types import FrozenOrderedDict
 from pydantic import BaseModel, Field
+from standards_runtime.ordered import FrozenOrderedDict, FrozenOrderedSet
 
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
@@ -73,6 +73,10 @@ class Uv(BaseModel, frozen=True):
     ]()
 
 
+class Standards(BaseModel, frozen=True):
+    companion: bool = False
+
+
 class PythonTools(BaseModel, frozen=True):
     ruff: Ruff = Field(default_factory=Ruff)
     basedpyright: Basedpyright | None = None
@@ -81,6 +85,7 @@ class PythonTools(BaseModel, frozen=True):
     importlinter: ImportLinter = Field(default_factory=ImportLinter)
     vulture: Mapping[str, TomlValue] | None = None
     uv: Uv = Field(default_factory=Uv)
+    standards: Standards = Field(default_factory=Standards)
 
 
 class Project(BaseModel, frozen=True):
@@ -101,6 +106,15 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
+COMPANION_RULES: Final = FrozenOrderedSet((
+    "FURB180",
+    "IMM004",
+    "IMM005",
+    "IMM006",
+    "PUR003",
+    "immutable-constructors",
+    "variadic-tuple",
+))
 PYPROJECT: Final[Schema[Pyproject]] = Schema("Pyproject", "toml")
 
 
@@ -110,3 +124,11 @@ def load_pyproject(
     if document is None:
         return Pyproject()
     return valid(document, origin=path)
+
+
+def skipped_rules(
+    document: Pyproject | Malformed | None,
+) -> FrozenOrderedSet[str]:
+    if load_pyproject(document).tool.standards.companion:
+        return COMPANION_RULES
+    return FrozenOrderedSet()

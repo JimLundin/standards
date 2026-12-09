@@ -1,7 +1,11 @@
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry
 

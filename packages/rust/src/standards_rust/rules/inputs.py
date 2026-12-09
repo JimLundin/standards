@@ -6,7 +6,11 @@ from checks.base.exceptions import EXCEPTIONS, named
 from checks.base.values import any_match
 from checks.plan import units
 from checks.plan.suites import SUITES, owned_by_suites
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
 lazy from checks.plan.suites import Suites

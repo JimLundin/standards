@@ -7,7 +7,7 @@ lazy from collections.abc import Iterator
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 DOCUMENTS: Final = 2
 RELATIVE_PATH: Final = 1

@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import (
     EXCEPTIONS,

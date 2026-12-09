@@ -1,6 +1,6 @@
 from typing import Final
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import EXCEPTION_DOCUMENT, Issue
 from checks.base.schema import Wanted

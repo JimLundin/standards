@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.catalog import CORE
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 

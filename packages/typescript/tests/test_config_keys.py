@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Final
 
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 from standards_testkit.gates import context as context_of
 from standards_testkit.planned import config_keys
 from standards_testkit.unit_keys import changed_keys

@@ -16,7 +16,11 @@ from checks.plan.units import (
     pins_of,
     project_inputs,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.helpers import (
     entry,
     exception_document,

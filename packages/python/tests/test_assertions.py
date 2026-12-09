@@ -3,7 +3,7 @@ from typing import Final
 lazy from pathlib import Path
 
 from checks.runtime.process import run
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import decode_json
 
 from standards_python.gates.python import STANDARD as CONFIG

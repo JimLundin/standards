@@ -32,7 +32,11 @@ from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -51,7 +55,7 @@ UNFROZEN_DATACLASS: Final = Rule(
 )
 MUTABLE_ANNOTATION: Final = Rule(
     "IMM002",
-    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from ordered.types, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
 MUTABLE_GLOBAL: Final = Rule(
     "IMM003",
@@ -62,9 +66,11 @@ HASH_ORDERED_SET: Final = Rule(
 )
 UNORDERED_ANNOTATION: Final = Rule(
     "IMM005",
-    "promises no order; fix: use OrderedSet or OrderedCollection from ordered.types, or Container for membership only",
+    "promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.ordered, or Container for membership only",
 )
-UNNAMED_COLLECTION: Final = Rule("IMM006", "has a name in ordered.types")
+UNNAMED_COLLECTION: Final = Rule(
+    "IMM006", "has a name in standards_runtime.ordered"
+)
 RAW_ELEMENT_ACCESS: Final = Rule(
     "IMM007",
     "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",

@@ -5,7 +5,7 @@ from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import Recorder, gated, record
 lazy from standards_testkit.catalogued import Case

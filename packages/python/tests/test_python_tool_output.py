@@ -6,7 +6,7 @@ import pytest
 from checks.base.markup import XmlElement
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.tool_output import (
     failed_case,

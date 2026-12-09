@@ -5,7 +5,11 @@ from typing import Final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes

@@ -18,7 +18,7 @@ from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS

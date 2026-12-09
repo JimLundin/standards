@@ -5,7 +5,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import closed_record
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 PROJECT: Final = "/project"
 LOGS: Final = "/logs"

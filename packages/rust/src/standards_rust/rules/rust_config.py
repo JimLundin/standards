@@ -4,7 +4,7 @@ from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
 from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 lazy from checks.base.exceptions import Exceptions
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]

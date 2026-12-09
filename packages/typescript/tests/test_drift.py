@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Outcome
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load
 from standards_testkit.snapshots import Snapshots

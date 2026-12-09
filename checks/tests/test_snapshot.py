@@ -5,7 +5,11 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.git_index import (
     Entry,

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import final
 
-lazy from ordered.types import FrozenList, FrozenOrderedDict
+lazy from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 
 @final

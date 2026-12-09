@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.schema import JsonValue, Malformed, Schema, valid
 from checks.base.values import Outcome, absolute
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_layers

@@ -1,7 +1,7 @@
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.markup import XmlElement
 from checks.base.schema import InvalidInputError

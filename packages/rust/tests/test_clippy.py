@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 from checks.base.schema import InvalidInputError
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 from standards_rust.rules.clippy import PLAIN, POINTERS, ClippyBan, rendered
 from tests.texts import clippy_config

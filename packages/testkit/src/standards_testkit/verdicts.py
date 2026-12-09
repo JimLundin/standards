@@ -2,7 +2,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.values import Verdict
 from checks.plan.declaration import Command
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 lazy from checks.plan.declaration import Context, Unit
 
 

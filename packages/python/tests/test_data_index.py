@@ -14,7 +14,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.data_index import (
     assigned_value,
@@ -91,9 +91,9 @@ def test_reference(
         ("re.Match", True),
         ("typing.List", True),
         ("collections.abc.Sequence", True),
-        ("ordered.types.FrozenList", True),
-        ("ordered.FrozenList", False),
-        ("ordered.other.FrozenList", False),
+        ("standards_runtime.ordered.FrozenList", True),
+        ("standards_runtime.FrozenList", False),
+        ("standards_runtime.other.FrozenList", False),
         ("List", False),
     ],
 )

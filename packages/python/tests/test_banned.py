@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.exceptions import RULES
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 

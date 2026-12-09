@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.exceptions import Issue
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.snapshots import Snapshots

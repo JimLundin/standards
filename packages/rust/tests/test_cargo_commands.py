@@ -1,6 +1,10 @@
 from typing import Final
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from standards_rust.rules.cargo_commands import (
     LIBRARY,

@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_python.gates.python import STANDARD_MODULES
 from standards_python.rules.module_reach import module_reaches

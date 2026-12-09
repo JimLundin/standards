@@ -5,7 +5,7 @@ from typing import Final
 
 import pygit2
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, repository

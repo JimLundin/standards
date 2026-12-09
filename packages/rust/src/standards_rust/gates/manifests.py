@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 from checks.base.schema import InvalidInputError, Malformed, valid
 from checks.runtime.decoder import decode_toml
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet
 
 from standards_rust.rules.manifests import (
     LAYOUT,

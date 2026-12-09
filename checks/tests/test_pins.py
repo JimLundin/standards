@@ -1,4 +1,4 @@
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 from checks.plan.units import pins_of
 

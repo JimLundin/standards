@@ -16,7 +16,7 @@ from checks.base.values import (
     required,
     summarized,
 )
-from ordered.types import (
+from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

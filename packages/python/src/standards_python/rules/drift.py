@@ -30,7 +30,11 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.schema import TomlValue
 

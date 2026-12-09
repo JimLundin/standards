@@ -1,15 +1,16 @@
+from dataclasses import replace
 from functools import partial
 from typing import Final, Protocol, Unpack
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.exceptions import Exceptions
 from checks.gates.judging import exceptions_at, read, ruled, texts
 from checks.runtime.decoder import decode_toml, optional
-lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome, Verdict
 lazy from checks.plan.declaration import Context, Selected
 
-from standards_python.rules.pyproject import Pyproject
+from standards_python.rules.pyproject import Pyproject, skipped_rules
 
 PYPROJECT: Final = "pyproject.toml"
 
@@ -35,11 +36,17 @@ def pyproject_at(root: str) -> Manifest:
     )
 
 
+def declared_exceptions(root: str) -> Exceptions:
+    return replace(
+        exceptions_at(root), skipped=skipped_rules(pyproject_at(root))
+    )
+
+
 def sourced(
     context: Context, *, files: Sequence[str], judge: SourcesJudge
 ) -> Outcome:
     root = context.project
-    return judge(texts(root, paths=files), exceptions=exceptions_at(root))
+    return judge(texts(root, paths=files), exceptions=declared_exceptions(root))
 
 
 def checked(

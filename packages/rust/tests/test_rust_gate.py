@@ -13,7 +13,7 @@ from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.worktrees import repository, write

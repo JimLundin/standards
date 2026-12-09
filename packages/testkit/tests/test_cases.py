@@ -6,7 +6,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.catalog import CORE, Family, Rule, catalog
 from checks.base.values import Finding, Outcome
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_testkit.cases import example_files, ran
 from standards_testkit.catalogued import (

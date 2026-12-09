@@ -4,7 +4,7 @@ from typing import Final
 import pytest
 from checks.base.values import Outcome
 from checks.rules.repository.policy import Policy, paths
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, lines, load
 

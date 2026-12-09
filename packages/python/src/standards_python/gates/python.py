@@ -55,7 +55,11 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -71,6 +75,7 @@ from standards_python.gates.sourced import (
     Manifest,
     SourceJudge,
     checked,
+    declared_exceptions,
     pyproject_at,
     sourced,
 )
@@ -273,8 +278,9 @@ def ruff_of(context: Context) -> FrozenList[str]:
 def config_line(
     context: Context, *, shell: Sequence[str] = (), excepted: bool = True
 ) -> str:
-    entries = exceptions_at(context.project).entries if excepted else ()
-    return ruff_config(entries, shell=shell)
+    declared = declared_exceptions(context.project)
+    entries = declared.entries if excepted else ()
+    return ruff_config(entries, shell=shell, skipped=declared.skipped)
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
@@ -744,7 +750,7 @@ def scanned(
         judge=lambda: banned.run(
             report,
             sources=texts(context.project, paths=files),
-            exceptions=exceptions_at(context.project),
+            exceptions=declared_exceptions(context.project),
             records=known(ast_grep.wanted(report)),
             standard=STANDARD_MODULES,
         ),

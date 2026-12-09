@@ -4,7 +4,7 @@ from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
 from checks.base.schema import Malformed, Schema, TomlValue, valid
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 POINTERS: Final = FrozenList((
     "alloc::boxed::Box",

@@ -5,8 +5,8 @@ from tomllib import TOMLDecodeError, loads
 from typing import Final, Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered.types import FrozenList
 from pydantic import TypeAdapter, ValidationError
+from standards_runtime.ordered import FrozenList
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source

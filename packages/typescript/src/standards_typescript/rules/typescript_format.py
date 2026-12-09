@@ -13,7 +13,11 @@ from checks.base.package_json import (
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import matches, required
 from checks.plan import units
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")

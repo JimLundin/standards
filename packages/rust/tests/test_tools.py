@@ -4,7 +4,7 @@ lazy from pathlib import Path
 from checks.cli import package_of
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME, Pins, read_pins
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language

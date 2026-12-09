@@ -7,7 +7,7 @@ from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed, read_pins
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from standards_testkit.gates import (
     PINS,

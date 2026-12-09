@@ -4,7 +4,7 @@ import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue
 from checks.base.values import required
-from ordered.types import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import entry, load
 

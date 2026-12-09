@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import File
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from standards_rust.rules.cargo import (
     CargoMetadata,

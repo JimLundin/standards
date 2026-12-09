@@ -1,6 +1,6 @@
 from typing import Final
 
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import entry, load
 
 from checks.base.exceptions import EXCEPTIONS

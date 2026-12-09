@@ -16,7 +16,7 @@ from checks.plan.suites import SuiteDocument, Suites
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 

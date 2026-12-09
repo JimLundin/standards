@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import Records, Wanted
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.public_items import (
     PublicDocument,

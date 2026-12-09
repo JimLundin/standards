@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import Finding, Outcome, required
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import entry, excepted
 
 from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run

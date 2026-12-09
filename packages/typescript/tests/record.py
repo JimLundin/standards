@@ -7,7 +7,7 @@ from typing import Final
 lazy from collections.abc import Callable, Sequence
 
 from checks.runtime.process import run
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.recordings import Recorder, gated, record
 
 from standards_typescript.gates import typescript as gate

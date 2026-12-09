@@ -2,7 +2,7 @@ from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 
 from checks.base.values import Verdict
 lazy from checks.base.values import Finding

@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.values import Finding, Outcome, required
 from checks.rules.repository.policy import Policy, paths
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import entry, lines, load
 
 from standards_python.gates.python import HOME as PY

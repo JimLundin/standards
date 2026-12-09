@@ -8,7 +8,7 @@ from checks.base.values import required
 from checks.cli import package_of
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, read_pins, unpinned
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write

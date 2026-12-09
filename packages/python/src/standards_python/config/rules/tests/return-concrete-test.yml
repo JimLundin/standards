@@ -13,7 +13,7 @@ valid:
     def doubled(rows: Iterable[int]) -> Iterator[int]:
         return (row * 2 for row in rows)
   - |
-    from ordered.types import FrozenOrderedDict
+    from standards_runtime.ordered import FrozenOrderedDict
 
     def indexed(rows: Iterable[str]) -> FrozenOrderedDict[str, int]:
         return FrozenOrderedDict((row, 1) for row in rows)

@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 from standards_typescript.rules.typescript_config import (
     OxlintConfig,

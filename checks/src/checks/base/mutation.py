@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 MUTATION_SCORE: Final = 80
 

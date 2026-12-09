@@ -7,7 +7,11 @@ from checks.base.imports import Module, source
 from checks.plan import units
 from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.gates import context as context_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_SUITES, context, files, labelled

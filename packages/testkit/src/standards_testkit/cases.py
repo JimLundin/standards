@@ -2,7 +2,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Mapping
 
 from checks.runtime.git import listed, repository
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
 from standards_testkit.catalogued import reported, within

@@ -8,7 +8,11 @@ from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, Verdict, matches, normalized
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.reports import stryker_tally

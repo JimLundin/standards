@@ -6,15 +6,19 @@ from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
 from checks.base.schema import InvalidInputError
 from checks.base.sides import language_of
-from checks.gates.judging import exceptions_at, texts
+from checks.gates.judging import texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
 from checks.runtime.process import invoked
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 
-from standards_python.gates.sourced import PYPROJECT, pyproject_at
+from standards_python.gates.sourced import (
+    PYPROJECT,
+    declared_exceptions,
+    pyproject_at,
+)
 from standards_python.rules import purity
 from standards_python.rules.dependencies import (
     dependency_roots,
@@ -87,6 +91,6 @@ def pure(context: Context, *, files: Sequence[str]) -> Outcome:
     return purity.run(
         pyproject_at(root),
         sources=texts(root, paths=files),
-        exceptions=exceptions_at(root),
+        exceptions=declared_exceptions(root),
         trusted=trusted_cores(context),
     )

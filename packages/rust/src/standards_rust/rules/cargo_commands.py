@@ -5,7 +5,11 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import required
 from checks.plan.tools import PLACEHOLDER
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.plan.tools import Tool
 
 PROPTEST: Final = "PROPTEST_CASES"

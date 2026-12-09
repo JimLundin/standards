@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from ordered.types import (
+from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

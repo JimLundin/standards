@@ -65,7 +65,11 @@ from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.git_index import File
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected

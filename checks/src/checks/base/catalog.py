@@ -5,7 +5,7 @@ from re import compile as regex
 from typing import Final, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Container, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import (
     COMMENT,

@@ -15,7 +15,7 @@ from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit import gates, verdicts
 from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, decode_json, entry
@@ -472,6 +472,15 @@ def test_the_python_rules_run_in_process_and_report_findings(
     assert found.message in log(given, check="immutability")
     assert ran(given, "purity") == Verdict("passed")
     assert ran(given, "structure") == Verdict("passed")
+
+
+def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
+    write(root, files={"src/a.py": "x = {1}\n"})
+    assert ran(context(root), "immutability").status == "failed"
+    write(
+        root, files={"pyproject.toml": "[tool.standards]\ncompanion = true\n"}
+    )
+    assert ran(context(root), "immutability") == Verdict("passed")
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:

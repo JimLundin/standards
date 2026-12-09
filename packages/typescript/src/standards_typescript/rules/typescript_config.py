@@ -9,7 +9,7 @@ from checks.base.schema import (
     Schema,
     valid,
 )
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]

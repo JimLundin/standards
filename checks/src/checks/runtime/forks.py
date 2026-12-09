@@ -8,7 +8,7 @@ from traceback import print_exception
 from typing import IO, Final, Never, final
 lazy from collections.abc import Callable, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.runtime import pool
 lazy from checks.runtime.shell import Shell

@@ -8,7 +8,7 @@ from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.pins import read_pins
 from checks.runtime.shell import Shell
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Package
 

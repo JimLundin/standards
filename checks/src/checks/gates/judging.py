@@ -1,7 +1,11 @@
 from pathlib import Path
 lazy from collections.abc import Callable, Iterable
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import InvalidInputError

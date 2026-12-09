@@ -1,6 +1,6 @@
 from ast import Expr, If, ImportFrom, expr, parse, walk
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.imports import (
     ImportStatement,

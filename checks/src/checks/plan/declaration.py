@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot

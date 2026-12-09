@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.rules.repository.policy import Policy, paths
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import entry, lines, load
 

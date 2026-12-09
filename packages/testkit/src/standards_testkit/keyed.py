@@ -5,7 +5,7 @@ from checks.base.git_index import Entry, File, Snapshot, project
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
 from checks.plan.suites import Suites
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 

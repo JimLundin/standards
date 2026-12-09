@@ -3,9 +3,9 @@ from datetime import date, datetime, time
 from typing import Annotated, Final, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))

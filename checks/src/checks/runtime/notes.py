@@ -3,7 +3,11 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.plan.declaration import Invocation
 from checks.runtime.git import IDENTITY, annotate, annotated, has_remote, top

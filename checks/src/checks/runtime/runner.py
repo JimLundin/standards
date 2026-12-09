@@ -6,7 +6,11 @@ from pathlib import Path
 from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.values import Verdict
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget

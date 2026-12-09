@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
-from ordered.types import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet, OrderedSet
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):

@@ -2,14 +2,14 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.recordings import recorded
 
 CORE: Final = "src/tally/core.py"
 SHELL: Final = "src/tally/shell.py"
 HEAD: Final = """\
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 
 def words(text: str) -> FrozenList[str]:
@@ -168,7 +168,7 @@ TALLY: Final = """\
 name = "tally"
 version = "0.1.0"
 requires-python = ">=3.15"
-dependencies = ["ordered"]
+dependencies = ["standards-runtime"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

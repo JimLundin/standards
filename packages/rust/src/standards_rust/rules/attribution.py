@@ -5,7 +5,11 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.stale import STALE
 from checks.base.values import DRIVE, Finding, Verdict, normalized, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 

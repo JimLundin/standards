@@ -3,7 +3,11 @@ from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries

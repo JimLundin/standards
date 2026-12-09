@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 from checks.base.catalog import supported_kind
 from checks.base.values import required
-from ordered.types import FrozenOrderedDict
+from standards_runtime.ordered import FrozenOrderedDict
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 

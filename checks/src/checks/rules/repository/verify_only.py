@@ -4,7 +4,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import Malformed
 lazy from checks.rules.repository.run_steps import Job, StepFile

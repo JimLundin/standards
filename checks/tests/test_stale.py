@@ -1,4 +1,4 @@
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import entry, load
 
 from checks.base.stale import Finding, reported, stale_exceptions

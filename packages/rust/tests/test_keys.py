@@ -4,7 +4,7 @@ from checks.plan import units
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.suites import line
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import load as load_exceptions
 from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import TRUE, context, files, labelled

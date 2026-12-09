@@ -3,7 +3,11 @@ from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.schema import (
     JsonValue,
@@ -167,9 +171,12 @@ class Issue:
 class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
+    skipped: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
     def covers(self, rule: ExceptionKey, *, path: str) -> bool:
-        return any(entry.covers(rule, path=path) for entry in self.entries)
+        return any(
+            rule_covers(skipped, found=rule) for skipped in self.skipped
+        ) or any(entry.covers(rule, path=path) for entry in self.entries)
 
     def paths(self, rule: str) -> FrozenList[str]:
         return FrozenList(

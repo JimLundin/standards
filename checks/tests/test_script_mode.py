@@ -1,6 +1,10 @@
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.helpers import entry, load
 
 from checks.base.git_index import File

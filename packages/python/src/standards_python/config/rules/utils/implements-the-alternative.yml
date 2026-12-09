@@ -1,7 +1,0 @@
-id: implements-the-alternative
-language: python
-rule:
-  inside:
-    kind: class_definition
-    stopBy: end
-    has: { field: name, regex: "^Frozen(List|OrderedDict|OrderedSet)$" }

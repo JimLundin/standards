@@ -4,7 +4,7 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
 
 from checks.base.catalog import Family, catalog

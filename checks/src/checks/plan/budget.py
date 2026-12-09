@@ -2,7 +2,7 @@ from hashlib import sha256
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.plan.results import PASSING
 lazy from checks.plan.results import Status

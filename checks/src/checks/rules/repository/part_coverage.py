@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import PARTS
 from checks.base.sides import language_of

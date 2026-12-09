@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.values import Outcome, matches, required
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import (
     decode_json,
     decode_toml,
@@ -70,6 +70,18 @@ def test_ruff_config_lets_the_shell_take_effects() -> None:
         "S404",
         "S603",
     )
+
+
+def test_ruff_config_lets_the_companion_skip_its_ruff_rules() -> None:
+    line = ruff_config(
+        (), skipped=FrozenOrderedSet(("FURB180", "IMM004", "no-dataclass"))
+    )
+    lint = decode_toml(line, schema=Ruff).get("lint", {})
+    ignores = lint.get("extend-per-file-ignores", {})
+    assert {glob: FrozenList(rules) for glob, rules in ignores.items()} == {
+        **ruff_ignores({}),
+        "**": ("FURB180",),
+    }
 
 
 def ignored_in(path: str) -> FrozenList[str]:

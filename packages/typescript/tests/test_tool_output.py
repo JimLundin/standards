@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
-from ordered.types import FrozenList
+from standards_runtime.ordered import FrozenList
 from standards_testkit.helpers import decode_json
 
 from standards_typescript.rules.tool_output import (

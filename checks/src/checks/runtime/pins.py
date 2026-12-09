@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required

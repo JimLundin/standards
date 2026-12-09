@@ -5,7 +5,7 @@ description = "The standards' TypeScript language: its gate, rules and units"
 requires-python = ">=3.15"
 dependencies = [
     "checks",
-    "ordered",
+    "standards-runtime",
     "pydantic>=2.13",
     "tree-sitter>=0.27.0",
     "tree-sitter-typescript>=0.23.2",
@@ -34,7 +34,7 @@ required-version = ">=0.13"
 
 [tool.uv.sources]
 checks = { workspace = true }
-ordered = { path = "../../python/ordered", editable = true }
+standards-runtime = { path = "../../python/runtime", editable = true }
 standards-testkit = { workspace = true }
 
 [tool.importlinter]

@@ -6,7 +6,11 @@ from re import escape
 from typing import Final, Protocol, Unpack, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES

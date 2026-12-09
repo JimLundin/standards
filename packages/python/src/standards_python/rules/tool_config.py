@@ -8,7 +8,12 @@ from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.ordered import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -21,6 +26,8 @@ TEST_IGNORES: Final = FrozenList((
     "magic-value-comparison",
 ))
 EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
+ALL_FILES: Final = "**"
+EVERY_RULE_APPLIES: Final = FrozenOrderedSet[str]()
 
 
 type Ignores = FrozenOrderedDict[str, FrozenList[str]]
@@ -32,11 +39,18 @@ def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
 
 
 def ruff_config(
-    entries: Sequence[ExceptionEntry], *, shell: Sequence[str] = ()
+    entries: Sequence[ExceptionEntry],
+    *,
+    shell: Sequence[str] = (),
+    skipped: OrderedSet[str] = EVERY_RULE_APPLIES,
 ) -> str:
+    companion = FrozenList(
+        rule for rule in skipped if PYTHON_RULES.kind(rule) == "ruff"
+    )
     ignored: Ignores = FrozenOrderedDict((
         *((glob, TEST_IGNORES) for glob in tests_of("python")),
         *((path, EFFECTS) for path in shell),
+        *(((ALL_FILES, companion),) if companion else ()),
     ))
     rules = reduce(
         with_ignore,

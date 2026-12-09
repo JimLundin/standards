@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, optional
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import manifests
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed

@@ -5,7 +5,7 @@ lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import absolute, normalized, required
-from ordered.types import (
+from standards_runtime.ordered import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

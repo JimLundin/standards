@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.ordered import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
