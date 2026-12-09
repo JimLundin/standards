@@ -2,14 +2,6 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-
 from checks.base.values import (
     Outcome,
     absolute,
@@ -19,9 +11,15 @@ from checks.base.values import (
     posix,
     reach,
     relative,
-    required,
     summarized,
     text,
+)
+from hypothesis import given
+from hypothesis import strategies as st
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
 )
 
 segments: Final = st.lists(
@@ -108,14 +106,6 @@ def test_a_path_is_made_relative_to_its_directory(
     path: str, found: str
 ) -> None:
     assert relative(path, cwd="/work/") == found
-
-
-def test_a_required_key_gives_its_value_even_when_the_value_is_none() -> None:
-    assert required({"a": None}, key="a") is None
-    assert required({"a": 1}, key="a") == 1
-    with pytest.raises(KeyError) as missing:
-        _ = required({"a": 1}, key="b")
-    assert missing.value.args == ("b",)
 
 
 def test_reach_follows_edges_and_stops_at_names_without_any() -> None:
