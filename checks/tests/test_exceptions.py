@@ -2,6 +2,7 @@ from typing import Final
 
 import pytest
 from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
 from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
@@ -83,7 +84,7 @@ def test_an_exception_leaves_other_rules_and_paths(
     assert not exceptions_for(excepted).covers(rule, path=path)
 
 
-def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
+def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
     document = valid(
         validate_payload({"exception": [fields]}, schema=ExceptionDocument)
     )
@@ -94,8 +95,8 @@ def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
 
 def test_parse_entry_strips_fields() -> None:
     fields: TomlValue = {"path": " src/** ", "rule": " E501", "reason": "long "}
-    assert parse_entry(0, fields) == ExceptionEntry(
-        path="src/**", rule="E501", reason="long"
+    assert parse_entry(0, fields) == Ok(
+        value=ExceptionEntry(path="src/**", rule="E501", reason="long")
     )
 
 
@@ -107,15 +108,14 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
         "zeta": 1,
         "alpha": 2,
     }
-    issue = parse_entry(2, fields)
-    assert isinstance(issue, Issue)
-    assert issue == Issue(
+    issue = Issue(
         path="exceptions.toml",
         message=(
             "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
             " leaving only path, rule, reason and names"
         ),
     )
+    assert parse_entry(2, fields) == Err(error=issue)
     assert_names_the_fix(issue.message)
 
 
@@ -126,11 +126,13 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
         "reason": "r",
         "names": [" Mapping.keys", "Mapping.values"],
     }
-    assert parse_entry(0, fields) == ExceptionEntry(
-        path="a.py",
-        rule="unused",
-        reason="r",
-        names=FrozenList(("Mapping.keys", "Mapping.values")),
+    assert parse_entry(0, fields) == Ok(
+        value=ExceptionEntry(
+            path="a.py",
+            rule="unused",
+            reason="r",
+            names=FrozenList(("Mapping.keys", "Mapping.values")),
+        )
     )
 
 
@@ -144,8 +146,7 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
         "reason": "r",
         "names": names,
     }
-    issue = parse_entry(1, fields)
-    assert issue == Issue(
+    issue = Issue(
         path="exceptions.toml",
         message=(
             "exception 2 needs `names` as a list of item names such as"
@@ -153,7 +154,7 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
             " or remove `names`"
         ),
     )
-    assert isinstance(issue, Issue)
+    assert parse_entry(1, fields) == Err(error=issue)
     assert_names_the_fix(issue.message)
 
 
@@ -164,15 +165,14 @@ def test_only_an_unused_exception_takes_names() -> None:
         "reason": "r",
         "names": ["f"],
     }
-    issue = parse_entry(0, fields)
-    assert issue == Issue(
+    issue = Issue(
         path="exceptions.toml",
         message=(
             "exception 1 names items, which only rule `unused` takes; fix:"
             " remove `names`"
         ),
     )
-    assert isinstance(issue, Issue)
+    assert parse_entry(0, fields) == Err(error=issue)
     assert_names_the_fix(issue.message)
 
 
@@ -186,11 +186,8 @@ def test_only_an_unused_exception_takes_names() -> None:
     ],
 )
 def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
-    issue = parse_entry(0, fields)
-    assert isinstance(issue, Issue)
-    assert issue == Issue(
-        path="exceptions.toml", message=f"exception 1 {NEEDS}"
-    )
+    issue = Issue(path="exceptions.toml", message=f"exception 1 {NEEDS}")
+    assert parse_entry(0, fields) == Err(error=issue)
     assert_names_the_fix(issue.message)
 
 

@@ -1,6 +1,6 @@
 from dataclasses import field
 from re import compile as regex
-from typing import Final, TypedDict, final
+from typing import Final, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.ordered import (
@@ -9,6 +9,7 @@ from standards_runtime.ordered import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.schema import (
     JsonValue,
@@ -193,25 +194,29 @@ class Excepted(TypedDict, closed=True):
 
 def parse_names(
     where: str, *, rule: str, names: Sequence[str] | None
-) -> FrozenList[str] | Issue:
+) -> Result[FrozenList[str], Issue]:
     if rule != UNUSED:
-        return Issue(
-            path=EXCEPTIONS,
-            message=(
-                f"{where} names items, which only rule `unused` takes; fix:"
-                " remove `names`"
-            ),
+        return Err(
+            error=Issue(
+                path=EXCEPTIONS,
+                message=(
+                    f"{where} names items, which only rule `unused` takes;"
+                    " fix: remove `names`"
+                ),
+            )
         )
     texts = FrozenList(item.strip() for item in names or ())
     if texts and all(texts):
-        return texts
-    return Issue(
-        path=EXCEPTIONS,
-        message=(
-            f"{where} needs `names` as a list of item names such as"
-            " `Class.method`; fix: give each name as a non-empty string,"
-            " or remove `names`"
-        ),
+        return Ok(value=texts)
+    return Err(
+        error=Issue(
+            path=EXCEPTIONS,
+            message=(
+                f"{where} needs `names` as a list of item names such as"
+                " `Class.method`; fix: give each name as a non-empty string,"
+                " or remove `names`"
+            ),
+        )
     )
 
 
@@ -221,37 +226,48 @@ def trimmed_field(value: str | None) -> str:
 
 def parse_entry(
     index: int, *, entry: ExceptionFields | None
-) -> ExceptionEntry | Issue:
+) -> Result[ExceptionEntry, Issue]:
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
     if unknown := sorted(
         key for key in fields if key not in FIELDS and key != NAMES
     ):
         keys = ", ".join(unknown)
-        return Issue(
-            path=EXCEPTIONS,
-            message=(
-                f"{where} has unknown keys: {keys}; fix: remove them, leaving"
-                " only path, rule, reason and names"
-            ),
+        return Err(
+            error=Issue(
+                path=EXCEPTIONS,
+                message=(
+                    f"{where} has unknown keys: {keys}; fix: remove them,"
+                    " leaving only path, rule, reason and names"
+                ),
+            )
         )
     path = trimmed_field(fields.get("path"))
     rule = trimmed_field(fields.get("rule"))
     reason = trimmed_field(fields.get("reason"))
     if not (path and rule and reason):
-        return Issue(
-            path=EXCEPTIONS,
-            message=(
-                f"{where} needs a path, a rule and a reason; fix: give it a non-empty"
-                " `path`, `rule` and `reason`"
-            ),
+        return Err(
+            error=Issue(
+                path=EXCEPTIONS,
+                message=(
+                    f"{where} needs a path, a rule and a reason; fix: give it"
+                    " a non-empty `path`, `rule` and `reason`"
+                ),
+            )
         )
     if NAMES not in fields:
-        return ExceptionEntry(path=path, rule=rule, reason=reason)
-    names = parse_names(where, rule=rule, names=fields.get("names"))
-    if isinstance(names, Issue):
-        return names
-    return ExceptionEntry(path=path, rule=rule, reason=reason, names=names)
+        return Ok(value=ExceptionEntry(path=path, rule=rule, reason=reason))
+    match named := parse_names(where, rule=rule, names=fields.get("names")):
+        case Ok(value=names):
+            return Ok(
+                value=ExceptionEntry(
+                    path=path, rule=rule, reason=reason, names=names
+                )
+            )
+        case Err():
+            return named
+        case _:
+            assert_never(named)
 
 
 class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
@@ -283,10 +299,10 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         for index, entry in enumerate(data.get("exception", ()))
     )
     entries = FrozenList(
-        result for result in results if not isinstance(result, Issue)
+        result.value for result in results if isinstance(result, Ok)
     )
     problems = FrozenList(
-        result for result in results if isinstance(result, Issue)
+        result.error for result in results if isinstance(result, Err)
     )
     unknown = FrozenList(
         Issue(path=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
