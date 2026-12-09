@@ -7,7 +7,7 @@ from checks.base.catalog import CORE, Family, Rule, catalog
 from checks.base.values import Finding, Outcome
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_testkit.cases import example_files, laid, ran
+from standards_testkit.cases import example_files, ran
 from standards_testkit.catalogued import (
     Case,
     Found,
@@ -97,22 +97,6 @@ def example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tracked(work)
     write(work, {"untracked.py": "B = 2\n"})
     return work
-
-
-def test_laying_a_case_puts_its_files_over_the_examples_tracked_files(
-    example: Path,
-) -> None:
-    case = Case(
-        "shell",
-        "shell",
-        FrozenOrderedDict({"src/a.py": "A = 3\n", "src/b.py": "C = 4\n"}),
-    )
-
-    assert laid(example, case) == {
-        "pyproject.toml": "[project]\n",
-        "src/a.py": "A = 3\n",
-        "src/b.py": "C = 4\n",
-    }
 
 
 def test_an_example_in_a_folder_of_its_repository_lists_its_own_files(

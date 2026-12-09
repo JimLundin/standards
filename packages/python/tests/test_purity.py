@@ -8,7 +8,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from tests.texts import core_modules
+from tests.texts import core_modules, shell_paths
 from tests.texts import purity_run as run
 
 ONLY_DATA = (
@@ -81,6 +81,11 @@ def findings(
 )
 def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
     assert core_modules(pyproject) == expected
+
+
+def test_shell_paths_are_the_layered_modules_outside_the_core() -> None:
+    paths = ("src/app/shell.py", "src/app/core/m.py", "tests/test_m.py")
+    assert shell_paths(PYPROJECT, paths) == ("src/app/shell.py",)
 
 
 @pytest.mark.parametrize(

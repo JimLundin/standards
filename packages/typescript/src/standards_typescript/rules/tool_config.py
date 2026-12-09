@@ -124,7 +124,9 @@ def oxlint_config(
     placed = typescript_layers.placed(setup.files, read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
-    overrides = "".join(oxlint_override(entry) for entry in exceptions.entries)
+    overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
+        oxlint_override(entry) for entry in exceptions.entries
+    )
     source = (
         f"{imports}\n"
         "export default {\n"
