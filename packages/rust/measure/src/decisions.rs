@@ -7,7 +7,7 @@ use syn::visit::{self, Visit};
 use syn::{
     Attribute, BinOp, Block, Expr, ExprBinary, ExprForLoop, ExprIf, ExprMatch,
     ExprWhile, File, Ident, ImplItemFn, Item, ItemFn, ItemImpl, ItemMod, Local,
-    LocalInit, Macro, PatGuard, Stmt, Token, TraitItemFn,
+    Macro, PatGuard, Stmt, Token, TraitItemFn,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -107,9 +107,7 @@ impl<'ast> Visit<'ast> for Counter {
     }
 
     fn visit_expr_match(&mut self, expr: &'ast ExprMatch) {
-        if expr.arms.len() > 1 {
-            self.0 += 1;
-        }
+        self.0 += expr.arms.iter().skip(1).take(1).count();
         visit::visit_expr_match(self, expr);
     }
 
@@ -129,12 +127,11 @@ impl<'ast> Visit<'ast> for Counter {
     }
 
     fn visit_local(&mut self, local: &'ast Local) {
-        if let Some(LocalInit {
-            diverge: Some(_), ..
-        }) = &local.init
-        {
-            self.0 += 1;
-        }
+        self.0 += local
+            .init
+            .iter()
+            .filter_map(|init| init.diverge.as_ref())
+            .count();
         visit::visit_local(self, local);
     }
 

@@ -2,7 +2,7 @@ id: bool-position
 language: rust
 severity: error
 message: "`bool` is a type here, where it leaves the state it holds unnamed"
-note: name the states in an enum of ours; `bool` stays only as a predicate fn's return type or a `const`'s type
+note: name the states in an enum of ours; `bool` stays only as a predicate fn's return type, a `const`'s type, or a field of a clap or serde type
 rule:
   kind: primitive_type
   regex: ^bool$
@@ -11,3 +11,13 @@ rule:
       - inside: { kind: function_item, field: return_type }
       - inside: { kind: function_signature_item, field: return_type }
       - inside: { kind: const_item, field: type }
+      - inside:
+          kind: field_declaration
+          stopBy: end
+          inside:
+            any: [{ kind: struct_item }, { kind: enum_item }]
+            stopBy: end
+            follows:
+              kind: attribute_item
+              regex: ^#\[derive\(.*\b(Parser|Args|Serialize|Deserialize)\b
+              stopBy: { not: { kind: attribute_item } }
