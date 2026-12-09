@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 UNSCORED: Final = FrozenOrderedDict({

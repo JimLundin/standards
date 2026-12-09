@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.values import Finding
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (

@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue
 from checks.base.values import required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded

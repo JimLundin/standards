@@ -1,6 +1,6 @@
 lazy from collections.abc import Mapping
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

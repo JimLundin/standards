@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))

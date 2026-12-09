@@ -8,7 +8,7 @@ from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 lazy from markdown_it.token import Token
 

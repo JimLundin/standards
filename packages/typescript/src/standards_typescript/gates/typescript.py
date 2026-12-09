@@ -65,7 +65,7 @@ from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

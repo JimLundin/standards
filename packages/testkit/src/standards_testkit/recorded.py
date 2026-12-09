@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import closed_record
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 PROJECT: Final = "/project"

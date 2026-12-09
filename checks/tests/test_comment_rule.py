@@ -2,7 +2,7 @@ from re import compile as regex
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import Issue

@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from tests.texts import cargo_known, read_metadata

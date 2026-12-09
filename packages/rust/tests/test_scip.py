@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.schema import InvalidInputError
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_rust.rules.scip import (
     Descriptor,

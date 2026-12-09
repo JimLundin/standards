@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base import ast_grep
 from checks.base.exceptions import RULES, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 lazy from checks.base.schema import Records
 lazy from checks.base.values import Outcome
 

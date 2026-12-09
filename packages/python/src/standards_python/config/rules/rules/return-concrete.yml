@@ -2,7 +2,7 @@ id: return-concrete
 language: python
 severity: error
 message: "the return type promises a mutable container, so a caller may change what it was handed"
-note: "return a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from `standards_runtime.ordered`"
+note: "return a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from `standards_runtime.collections`"
 metadata:
   category: banned
 utils:

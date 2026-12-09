@@ -1,7 +1,7 @@
 from typing import final
 
 from standards_runtime.records import record
-lazy from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+lazy from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 @final

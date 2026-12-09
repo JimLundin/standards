@@ -23,7 +23,7 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

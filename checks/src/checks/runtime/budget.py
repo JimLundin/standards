@@ -3,7 +3,7 @@ from os import getpid, kill
 from signal import ITIMER_REAL, SIGALRM, SIGKILL, setitimer, signal
 lazy from collections.abc import Generator, Sequence
 
-lazy from standards_runtime.ordered import FrozenList
+lazy from standards_runtime.collections import FrozenList
 
 from checks.plan.budget import descendants, parents_of
 from checks.runtime.process import run

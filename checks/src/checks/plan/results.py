@@ -1,7 +1,7 @@
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
 from checks.base.schema import closed_record

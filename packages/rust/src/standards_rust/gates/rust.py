@@ -49,7 +49,7 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected, Step

@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 

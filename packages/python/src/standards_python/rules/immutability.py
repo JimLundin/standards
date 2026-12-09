@@ -32,7 +32,7 @@ from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
@@ -52,7 +52,7 @@ from standards_python.rules.python_source import (
 
 MUTABLE_ANNOTATION: Final = Rule(
     code="IMM002",
-    advice="in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.ordered, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+    advice="in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
 MUTABLE_GLOBAL: Final = Rule(
     code="IMM003",
@@ -63,10 +63,10 @@ HASH_ORDERED_SET: Final = Rule(
 )
 UNORDERED_ANNOTATION: Final = Rule(
     code="IMM005",
-    advice="promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.ordered, or Container for membership only",
+    advice="promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.collections, or Container for membership only",
 )
 UNNAMED_COLLECTION: Final = Rule(
-    code="IMM006", advice="has a name in standards_runtime.ordered"
+    code="IMM006", advice="has a name in standards_runtime.collections"
 )
 RAW_ELEMENT_ACCESS: Final = Rule(
     code="IMM007",

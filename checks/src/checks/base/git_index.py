@@ -3,7 +3,7 @@ from fnmatch import fnmatchcase
 from typing import final
 lazy from collections.abc import Sequence
 
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 
 

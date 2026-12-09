@@ -6,7 +6,7 @@ from re import escape
 from typing import Final, Protocol, Unpack, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

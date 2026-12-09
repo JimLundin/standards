@@ -2,7 +2,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 lazy from checks.base.sides import Language
 

@@ -13,7 +13,7 @@ from checks.base.schema import (
     Wanted,
 )
 from checks.base.values import Finding, Outcome, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted
 
 from standards_typescript.rules import knip

@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.rules.repository.policy import Policy
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import entry, lines
 
 from standards_python.rules.drift import PYTHON

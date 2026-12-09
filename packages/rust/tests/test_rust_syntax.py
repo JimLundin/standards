@@ -1,7 +1,7 @@
 from typing import Final
 
 from checks.rules.repository.policy import Policy
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import entry
 
 from standards_rust.rules.catalog import RUST_RULES

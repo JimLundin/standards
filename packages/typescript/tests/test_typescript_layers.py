@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Outcome, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, manifests
 
 from standards_typescript.rules import typescript_layers

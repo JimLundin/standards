@@ -4,7 +4,7 @@ from shlex import quote
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

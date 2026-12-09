@@ -1,7 +1,7 @@
 from typing import Final
 
 import pytest
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 from standards_testkit.fixes import (
     assert_each_names_the_fix,

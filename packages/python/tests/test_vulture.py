@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, excepted, lines, load
 lazy from checks.base.sides import Side

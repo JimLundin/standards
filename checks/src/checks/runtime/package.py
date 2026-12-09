@@ -2,7 +2,7 @@ from dataclasses import field
 from typing import Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 lazy from checks.base.comments import Source

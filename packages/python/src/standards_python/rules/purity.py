@@ -24,7 +24,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

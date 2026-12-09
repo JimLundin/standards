@@ -7,7 +7,7 @@ from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

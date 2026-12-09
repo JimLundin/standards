@@ -6,7 +6,7 @@ from checks.base.git_index import Entry, File, Snapshot
 from checks.plan import units
 from checks.plan.declaration import Context, Unit
 from checks.plan.keys import Facts, Keys
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.helpers import entry, exception_document
 from standards_testkit.keyed import (

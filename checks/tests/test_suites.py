@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites
 

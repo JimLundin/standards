@@ -5,7 +5,7 @@ from subprocess import run as run_process
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.verdicts import NOT_STARTED

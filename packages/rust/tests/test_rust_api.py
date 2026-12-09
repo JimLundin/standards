@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import JsonValue, Wanted
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 

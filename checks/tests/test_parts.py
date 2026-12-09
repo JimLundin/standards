@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.gates import shell
 from standards_testkit.helpers import STANDARDS, load_suites

@@ -4,7 +4,7 @@ lazy from collections.abc import Sequence
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

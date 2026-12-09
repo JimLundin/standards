@@ -4,7 +4,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 import tree_sitter_rust
 from checks.base.comments import Attribute, Comment, Source
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
 
 type SyntaxNode = Node

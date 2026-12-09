@@ -11,7 +11,7 @@ from ast import (
 from typing import final
 lazy from collections.abc import Mapping
 
-from standards_runtime.ordered import FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedSet
 from standards_runtime.records import record
 
 

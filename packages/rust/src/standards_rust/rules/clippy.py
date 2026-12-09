@@ -3,7 +3,7 @@ from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
 from checks.base.schema import Malformed, Schema, TomlValue, valid
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 POINTERS: Final = FrozenList((

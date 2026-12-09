@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

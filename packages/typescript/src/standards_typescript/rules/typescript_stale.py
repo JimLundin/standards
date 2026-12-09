@@ -6,7 +6,7 @@ from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
 from standards_typescript.rules.catalog import (

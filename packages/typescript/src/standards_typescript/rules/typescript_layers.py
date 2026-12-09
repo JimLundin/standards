@@ -9,7 +9,7 @@ from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

@@ -7,7 +7,7 @@ from typing import Final
 lazy from collections.abc import Callable, Generator, Sequence
 lazy from pathlib import Path
 
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 FOLDER: Final = "slots"
 PAUSE: Final = 0.1

@@ -2,7 +2,7 @@ from json import dumps
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import manifests
 from standards_testkit.unit_keys import files_of
 

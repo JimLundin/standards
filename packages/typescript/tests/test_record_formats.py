@@ -1,7 +1,7 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from tree_sitter import Parser
 
 from standards_typescript.rules.policy import (

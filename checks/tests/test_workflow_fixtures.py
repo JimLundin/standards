@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from standards_runtime.ordered import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry, gated
 from standards_testkit.worktrees import write
 

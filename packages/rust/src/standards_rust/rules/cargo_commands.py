@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import required
 from checks.plan.tools import PLACEHOLDER
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

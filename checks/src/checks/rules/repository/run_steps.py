@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final, TypedDict, final
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
 from checks.base.schema import JsonValue, Malformed, Schema

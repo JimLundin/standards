@@ -7,7 +7,7 @@ from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
 from checks.runtime import process
 from checks.runtime.decoder import decode_json
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_typescript.gates.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (

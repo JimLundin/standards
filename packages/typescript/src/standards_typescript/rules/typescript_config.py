@@ -9,7 +9,7 @@ from checks.base.schema import (
     Schema,
     valid,
 )
-from standards_runtime.ordered import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
 from standards_runtime.records import record
 
 type RuleSetting = JsonValue

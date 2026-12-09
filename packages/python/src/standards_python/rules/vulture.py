@@ -28,7 +28,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches, posix, required, text
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

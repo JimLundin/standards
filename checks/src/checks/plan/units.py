@@ -6,7 +6,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

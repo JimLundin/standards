@@ -8,7 +8,7 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,

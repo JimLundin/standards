@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.schema import Malformed
 from checks.base.sides import language_of, side_of
 from checks.base.values import normalized
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
 

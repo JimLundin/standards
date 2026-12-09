@@ -3,7 +3,7 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import Issue
 lazy from checks.base.comments import Comment, Source

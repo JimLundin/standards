@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, relative
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
 
 FAILURES: Final = FrozenOrderedSet(("failure", "error"))

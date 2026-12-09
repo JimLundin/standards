@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
 lazy from checks.base.schema import JsonValue

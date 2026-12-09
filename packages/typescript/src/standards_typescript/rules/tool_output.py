@@ -5,7 +5,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 COMPILED: Final = regex(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"

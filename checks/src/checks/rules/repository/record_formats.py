@@ -1,7 +1,7 @@
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedSet
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
 

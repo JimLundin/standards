@@ -13,7 +13,7 @@ from checks.base.package_json import (
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import matches, required
 from checks.plan import units
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

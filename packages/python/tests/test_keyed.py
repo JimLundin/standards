@@ -1,6 +1,6 @@
 from typing import Final
 
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_python.rules.keyed import KeyedField, keyed
 

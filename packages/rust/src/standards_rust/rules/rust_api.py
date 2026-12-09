@@ -5,7 +5,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted

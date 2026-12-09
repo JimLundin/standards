@@ -15,7 +15,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 lazy from checks.base.exceptions import ExceptionKey
 

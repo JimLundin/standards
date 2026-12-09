@@ -1,7 +1,7 @@
 import pytest
 from checks.base.comments import Attribute, Comment
 from checks.rules.repository.policy import is_source
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from tree_sitter import Node, Parser, Point
 
 from standards_rust.rules.drift import RUST as CONFIGURATION

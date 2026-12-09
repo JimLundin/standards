@@ -10,7 +10,7 @@ from checks.gates.judging import texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
 from checks.runtime.process import invoked
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 

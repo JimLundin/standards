@@ -2,7 +2,7 @@ from dataclasses import field, replace
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

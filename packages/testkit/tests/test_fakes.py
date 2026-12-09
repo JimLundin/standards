@@ -2,7 +2,7 @@ from pathlib import PurePath
 from typing import Final
 
 from checks.plan.selection import Selection
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_testkit.contexts import logs_of
 from standards_testkit.fakes import chosen, edited, keys_of, path_of

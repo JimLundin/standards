@@ -5,7 +5,7 @@ from checks.base.comments import Attribute
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
 from checks.rules.repository.suppressions import used_attributes
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
 

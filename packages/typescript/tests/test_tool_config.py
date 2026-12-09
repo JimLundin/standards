@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, lines, load
 
 from standards_typescript.rules import tool_config

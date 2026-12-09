@@ -3,7 +3,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
 from standards_rust.rules.rustdoc import (

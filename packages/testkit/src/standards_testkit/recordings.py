@@ -18,7 +18,7 @@ from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
 from standards_runtime import records
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS

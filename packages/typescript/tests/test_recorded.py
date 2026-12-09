@@ -1,5 +1,5 @@
 from checks.runtime.pins import read_pins
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recordings import stale
 

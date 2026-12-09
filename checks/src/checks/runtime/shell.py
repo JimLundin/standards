@@ -3,7 +3,7 @@ lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 from standards_runtime.records import record
-lazy from standards_runtime.ordered import FrozenOrderedDict
+lazy from standards_runtime.collections import FrozenOrderedDict
 
 lazy from checks.plan.declaration import Tools
 lazy from checks.runtime.notes import Failure

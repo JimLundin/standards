@@ -11,7 +11,7 @@ from checks.rules.repository.drift import (
     missing,
     present,
 )
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES

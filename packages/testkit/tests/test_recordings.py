@@ -4,7 +4,7 @@ from typing import Final
 import pytest
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.runtime.pins import read_pins
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.gates import AT_PINS, faked

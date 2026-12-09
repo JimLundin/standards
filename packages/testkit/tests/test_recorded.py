@@ -1,5 +1,5 @@
 import pytest
-from standards_runtime.ordered import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
 
 from standards_testkit.recorded import (
     Output,

@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records

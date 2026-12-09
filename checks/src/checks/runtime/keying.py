@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

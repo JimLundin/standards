@@ -4,7 +4,7 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import RULES
 from checks.base.imports import source
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

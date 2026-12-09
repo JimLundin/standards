@@ -42,7 +42,7 @@ from itertools import chain, islice
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
@@ -73,7 +73,7 @@ TYPE_MODULES: Final = FrozenOrderedSet((
     "collections",
     "collections.abc",
     "contextlib",
-    "standards_runtime.ordered",
+    "standards_runtime.collections",
     "types",
     "typing",
     "typing_extensions",

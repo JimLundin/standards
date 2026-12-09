@@ -5,7 +5,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import required
 from checks.runtime.git import git as run_git
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit.helpers import gated
 

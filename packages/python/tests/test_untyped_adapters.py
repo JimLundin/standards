@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.rules.repository.policy import Policy
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON

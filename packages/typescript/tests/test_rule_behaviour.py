@@ -3,7 +3,7 @@ from typing import Final
 
 import pytest
 from checks.base.values import required
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 lazy from checks.base.values import Finding, Outcome
 
 from tests.behaviours import (

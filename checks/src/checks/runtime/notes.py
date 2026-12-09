@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
 from standards_runtime import records
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

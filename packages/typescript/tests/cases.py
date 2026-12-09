@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import example_files
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS

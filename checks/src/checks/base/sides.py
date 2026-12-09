@@ -1,6 +1,6 @@
 from typing import Final, Literal, final
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 from checks.base.values import matches, required

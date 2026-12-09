@@ -5,7 +5,7 @@ from checks.plan import declaration
 from checks.plan.keys import Facts, keys
 from checks.plan.units import pins_of
 from checks.runtime.keying import config_split
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.package import Package

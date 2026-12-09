@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import reach
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from standards_rust.rules.cargo import (
     Artifact,

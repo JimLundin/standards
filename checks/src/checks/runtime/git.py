@@ -5,7 +5,7 @@ from typing import Final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

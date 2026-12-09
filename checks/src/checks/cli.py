@@ -11,7 +11,7 @@ from time import monotonic
 from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 from checks.base.schema import InvalidInputError, valid

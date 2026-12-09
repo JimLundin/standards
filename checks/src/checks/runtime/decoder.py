@@ -6,7 +6,7 @@ from typing import Final, Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from pydantic import TypeAdapter, ValidationError
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source

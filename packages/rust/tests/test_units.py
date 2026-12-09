@@ -16,7 +16,7 @@ from checks.plan.units import (
     pins_of,
     project_inputs,
 )
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

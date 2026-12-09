@@ -13,7 +13,7 @@ import pytest
 from checks.base.values import Finding, required
 from checks.runtime.git import git as run_git
 from checks.runtime.process import run as started
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

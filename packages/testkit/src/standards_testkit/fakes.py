@@ -6,7 +6,7 @@ from checks.base.git_index import project
 from checks.plan.declaration import Command, Unit
 from checks.plan.selection import Selection
 from checks.plan.units import digest
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 lazy from checks.base.git_index import Snapshot
 lazy from checks.plan.declaration import Environment

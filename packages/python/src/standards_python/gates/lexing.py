@@ -2,7 +2,7 @@ from functools import partial
 from tokenize import TokenError, TokenInfo, generate_tokens, tok_name
 lazy from collections.abc import Iterator, Mapping
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from standards_python.rules.mutmut import Lexeme, diff_side, rewords
 

@@ -6,7 +6,7 @@ import pytest
 from checks.base.mutation import Tally
 from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Finding, Outcome, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
 lazy from checks.base.package_json import Manifests
 

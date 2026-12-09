@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

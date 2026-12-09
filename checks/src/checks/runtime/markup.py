@@ -3,7 +3,7 @@ lazy from collections.abc import Iterator, Mapping
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.markup import XmlElement
 from checks.base.schema import InvalidInputError

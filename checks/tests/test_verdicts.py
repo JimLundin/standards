@@ -1,7 +1,7 @@
 from typing import Final
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 
 from checks.base.values import Finding, Verdict
 from checks.plan.verdicts import (

@@ -5,7 +5,7 @@ from checks.base.exceptions import EXCEPTIONS, named
 from checks.base.values import any_match
 from checks.plan import units
 from checks.plan.suites import SUITES, owned_by_suites
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

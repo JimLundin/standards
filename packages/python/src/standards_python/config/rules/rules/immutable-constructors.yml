@@ -2,7 +2,7 @@ id: immutable-constructors
 language: python
 severity: error
 message: a call of a mutable container's constructor builds a container that anyone holding it can change
-note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.ordered"
+note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections"
 metadata:
   category: banned
 utils:

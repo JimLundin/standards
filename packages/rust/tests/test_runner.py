@@ -6,7 +6,7 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 

@@ -4,7 +4,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json
 
 from checks.base.schema import InvalidInputError

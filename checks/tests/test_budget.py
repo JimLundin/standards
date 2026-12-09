@@ -2,7 +2,7 @@ from os import kill
 from sys import executable
 
 import pytest
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.plan.budget import (
     CEILING,

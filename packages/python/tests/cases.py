@@ -2,14 +2,14 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.recordings import recorded
 
 CORE: Final = "src/tally/core.py"
 SHELL: Final = "src/tally/shell.py"
 HEAD: Final = """\
-from standards_runtime.ordered import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 def words(text: str) -> FrozenList[str]:

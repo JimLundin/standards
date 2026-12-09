@@ -4,7 +4,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import required
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 lazy from checks.base.git_index import Entry
 
 CONFTEST: Final = "conftest.py"

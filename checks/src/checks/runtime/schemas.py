@@ -1,7 +1,7 @@
 from typing import Final, Protocol
 lazy from collections.abc import Sequence
 
-from standards_runtime.ordered import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
 
 from checks.base.ast_grep import AST_GREP_RECORD, AstGrepRecord
 from checks.base.exceptions import (

@@ -7,7 +7,7 @@ from shlex import join
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet, OrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet, OrderedSet
 from standards_runtime.records import record
 
 from checks.base.schema import Malformed, Recoverable, TomlValue

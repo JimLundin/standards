@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.values import Outcome, matches, required
-from standards_runtime.ordered import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import (
     decode_json,
     decode_toml,

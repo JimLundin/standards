@@ -6,7 +6,7 @@ from checks.gates.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
-from standards_runtime.ordered import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write

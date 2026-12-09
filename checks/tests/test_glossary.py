@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from markdown_it.token import Token
-lazy from standards_runtime.ordered import FrozenList
+lazy from standards_runtime.collections import FrozenList
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of

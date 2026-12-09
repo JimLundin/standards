@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from standards_runtime.ordered import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
 
 from checks.plan.budget import durations_of, durations_text, place_of
 from checks.runtime.cache import cache_root

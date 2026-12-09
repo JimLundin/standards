@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.imports import Module, edges_of, parsings, source
 from checks.base.values import reach
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

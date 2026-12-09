@@ -7,7 +7,7 @@ from checks.base.imports import Module, source
 from checks.plan import units
 from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,

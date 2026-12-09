@@ -3,7 +3,7 @@ from typing import Final, TypedDict
 
 from checks.base.schema import Malformed, Schema, TomlValue, valid
 from pydantic import BaseModel, Field
-from standards_runtime.ordered import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False

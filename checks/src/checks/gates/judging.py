@@ -1,7 +1,7 @@
 from pathlib import Path
 lazy from collections.abc import Callable, Iterable
 
-from standards_runtime.ordered import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
