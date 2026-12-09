@@ -69,7 +69,7 @@ def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
 
 def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
     tree = ast.parse("import a.b\nfrom .d import e\n")
-    assert list(named(ast.walk(tree), Source("app.core"))) == [
+    assert list(named(FrozenList(ast.walk(tree)), Source("app.core"))) == [
         "a.b",
         "a",
         "app.d",

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -70,7 +70,7 @@ def resolve(node: ast.ImportFrom, origin: Source) -> str:
 
 
 def statements(
-    nodes: Iterable[ast.AST], origin: Source
+    nodes: Sequence[ast.AST], origin: Source
 ) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
     for node in nodes:
         match node:
@@ -91,7 +91,7 @@ def statements(
 def imported(
     tree: ast.Module, origin: Source
 ) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
-    return statements(ast.walk(tree), origin)
+    return statements(FrozenList(ast.walk(tree)), origin)
 
 
 def enclosing(name: str) -> Iterator[str]:
@@ -99,7 +99,7 @@ def enclosing(name: str) -> Iterator[str]:
     yield from (".".join(parts[:end]) for end in range(len(parts), 0, -1))
 
 
-def named(nodes: Iterable[ast.AST], origin: Source) -> Iterator[str]:
+def named(nodes: Sequence[ast.AST], origin: Source) -> Iterator[str]:
     for _, module, members in statements(nodes, origin):
         yield from enclosing(module)
         yield from members
@@ -111,7 +111,7 @@ def launches(node: ast.AST) -> bool:
     )
 
 
-def importing(nodes: Iterable[ast.AST], origin: Source) -> bool:
+def importing(nodes: Sequence[ast.AST], origin: Source) -> bool:
     return any(
         top in DYNAMIC
         for _, module, _ in statements(nodes, origin)
@@ -138,13 +138,16 @@ def scanned(text: str) -> Scan | None:
 
 @cache
 def parsed(module: Module) -> Parsed | None:
-    found = scanned(module.text)
-    if found is None:
-        return None
-    return Parsed(
-        FrozenList(FrozenOrderedSet(named(found.imports, module.origin))),
-        found.launches or importing(found.imports, module.origin),
-    )
+    match scanned(module.text):
+        case Scan() as found:
+            return Parsed(
+                FrozenList(
+                    FrozenOrderedSet(named(found.imports, module.origin))
+                ),
+                found.launches or importing(found.imports, module.origin),
+            )
+        case None:
+            return None
 
 
 def paths_of(modules: Sequence[Module]) -> FrozenOrderedDict[str, str]:
