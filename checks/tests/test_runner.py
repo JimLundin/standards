@@ -23,6 +23,7 @@ from standards_testkit.runner import (
     read,
     recorded,
     started,
+    synced_run,
     told,
     write,
 )
@@ -590,24 +591,25 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     assert notes.lookup(origin) == tuple(recorded(work))
     gate = FakeGate(FrozenList((unit("lint"),)))
     there = replace(started(work, gate), project=str(cloned(work)))
-    assert run(there, host(work)) == 0
+    assert synced_run(there, host(work)) == 0
     assert told(work, 0).statuses() == (("lint", ".", "recorded"),)
 
 
-def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
+def test_passes_that_cannot_be_pushed_fail_the_run_and_are_named(
     work: Path,
 ) -> None:
     repo = repository(str(work / "project"))
     assert repo is not None
     _ = repo.remotes.create("origin", str(work / "missing.git"))
     found = gated(work, (unit("lint"),))
-    assert found.status == 0
+    assert found.status == 2
     assert found.stderr.startswith("git fetch failed: ")
     assert f"\n{UNSTORED}: git push failed: " in found.stderr
-    assert len(recorded(work)) == 1
+    ((key, message),) = recorded(work).items()
+    assert found.stderr.endswith(f"\n{UNSTORED}: {key} {message}\n")
     again = gated(work, (unit("lint"),))
-    assert again.stderr.startswith("git fetch failed: ")
-    assert f"\n{UNSTORED}: git push failed: " in again.stderr
+    assert again.status == 2
+    assert again.stderr.endswith(f"\n{UNSTORED}: {key} {message}\n")
 
 
 def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:

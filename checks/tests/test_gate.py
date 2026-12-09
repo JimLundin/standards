@@ -30,7 +30,8 @@ from checks.plan.declaration import (
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
-from checks.runtime.git import git, resolved
+from checks.runtime import notes
+from checks.runtime.git import IDENTITY, git, resolved
 from checks.runtime.pins import (
     RUNTIME,
     decode_pins,
@@ -40,6 +41,7 @@ from checks.runtime.pins import (
     standards,
     unpinned,
 )
+from checks.runtime.process import SUBPROCESSES
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
@@ -164,6 +166,50 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     assert ran(tmp_path, "run", *gone, known=known) == 2
     (closing,) = capsys.readouterr().out.splitlines()
     assert_lines_name_the_fix(decode_json(closing, RunResult).errors)
+
+
+def counting() -> tuple[Tools, list[FrozenList[str]]]:
+    seen: list[FrozenList[str]] = []
+
+    def counted(invocation: Invocation) -> Finished:
+        program, *_ = invocation.argv
+        if program != "git":
+            return placed(invocation)
+        seen.append(invocation.argv)
+        return SUBPROCESSES.run(invocation)
+
+    return faked(counted), seen
+
+
+def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    origin = str(tmp_path / "origin.git")
+    _ = git(GIT, str(tmp_path), "init", "-q", "--bare", origin)
+    project = tmp_path / "project"
+    _ = git(GIT, str(tmp_path), "init", "-q", str(project))
+    _ = git(GIT, str(project), "remote", "add", "origin", origin)
+    for path in ("a", "b"):
+        (project / path).mkdir()
+        _ = (project / path / "lib.rs").write_text(path, encoding="utf-8")
+    part = '[[part]]\nlanguage = "rust"\npath = "{}"\n'
+    _ = (project / "checks.toml").write_text(
+        part.format("a") + part.format("b"), encoding="utf-8"
+    )
+    known = declared(Unit("lint", "project", Command(FrozenList(("lint",)))))
+    tools, seen = counting()
+    assert every(shell(project, tools, known, **GIT), "run", ()) == 0
+    assert seen == [
+        ("git", *IDENTITY, *called)
+        for called in (
+            ("fetch", "origin", notes.REFSPEC),
+            ("ls-remote", "--exit-code", "origin", notes.REF),
+            ("push", "origin", notes.REF),
+        )
+    ]
+    assert not capsys.readouterr().err
+    listed = git(GIT, origin, "notes", "--ref=checks", "list")
+    assert len(listed.stdout.splitlines()) == 2
 
 
 def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
