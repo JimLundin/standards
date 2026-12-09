@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -16,12 +17,12 @@ from checks.rules.docs.doc_links import (
 )
 lazy from checks.base.values import Outcome
 
-INDEX = (
+INDEX: Final = (
     "100644 a 0\tREADME.md\0"
     "100644 b 0\tdocs/guide.md\0"
     "100644 c 0\tdocs/image.png\0"
 )
-GUIDE = "# What's new?\n"
+GUIDE: Final = "# What's new?\n"
 
 
 def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
@@ -185,7 +186,7 @@ def test_a_code_span_naming_a_renamed_file_fails_on_its_line() -> None:
     )
 
 
-ROOTED = "`docs/image.png` `image.png` `guide.md` `./guide.md:3`"
+ROOTED: Final = "`docs/image.png` `image.png` `guide.md` `./guide.md:3`"
 
 
 def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (

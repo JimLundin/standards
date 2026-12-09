@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import valid
@@ -42,9 +43,9 @@ lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.rust_layers import Layers
 
-KINDS = rust_gate.KINDS
-known = rust_gate.known
-staged = rust_gate.staged
+KINDS: Final = rust_gate.KINDS
+known: Final = rust_gate.known
+staged: Final = rust_gate.staged
 
 
 def metadata(text: str | None) -> MetadataPayload | Malformed | None:

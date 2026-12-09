@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -8,8 +9,8 @@ lazy from checks.base.values import Outcome
 
 from standards_python.rules.structure import run
 
-WRAPS = "STR001 `f` adds no behaviour; inline it"
-TARGET = "def g(x):\n    return x + 1\n\n"
+WRAPS: Final = "STR001 `f` adds no behaviour; inline it"
+TARGET: Final = "def g(x):\n    return x + 1\n\n"
 
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
@@ -35,7 +36,7 @@ def test_clean_sources_pass() -> None:
     assert outcome.status == 0
 
 
-WRAPPERS = (
+WRAPPERS: Final = (
     (f"{TARGET}def f(x):\n    return g(x)\n", "4:1"),
     ("def f(x):\n    return x\n", "1:1"),
     (f"{TARGET}async def f(x, y):\n    return g(y, x)\n", "4:1"),
@@ -54,13 +55,13 @@ def test_a_trivial_wrapper_is_reported(source: str, expected: str) -> None:
     assert outcome.status == 1
 
 
-PACKAGE = FrozenOrderedDict({
+PACKAGE: Final = FrozenOrderedDict({
     "pkg/__init__.py": "",
     "pkg/a.py": TARGET,
     "pkg/b.py": "from pkg.a import g\n\ndef f(x):\n    return g(x)\n",
     "pkg/c.py": "from . import a\n\ndef f(x):\n    return a.g(x)\n",
 })
-NAMESPACE_PACKAGE = FrozenOrderedDict({
+NAMESPACE_PACKAGE: Final = FrozenOrderedDict({
     "src/pkg/a.py": TARGET,
     "src/pkg/b.py": "from pkg.a import g\n\ndef f(x):\n    return g(x)\n",
     "src/pkg/c.py": "from .a import g\n\ndef f(x):\n    return g(x)\n",
@@ -81,7 +82,7 @@ def test_a_wrapper_of_a_function_in_a_namespace_package_under_src() -> None:
     )
 
 
-KEPT_WRAPPERS = (
+KEPT_WRAPPERS: Final = (
     "from ext import g\n\ndef f(x):\n    return g(x)\n",
     "def f(x):\n    return g(x)\n",
     f"{TARGET}@cache\ndef f(x):\n    return g(x)\n",
@@ -111,7 +112,7 @@ def test_a_wrapper_with_a_reason_to_exist_is_not_reported(source: str) -> None:
     assert findings({"m.py": source}) == ()
 
 
-WRAPPER = "def f(x):\n    return x\n"
+WRAPPER: Final = "def f(x):\n    return x\n"
 
 
 def test_an_exception_drops_the_findings_in_its_paths() -> None:
@@ -127,7 +128,7 @@ def test_an_exception_for_another_rule_drops_nothing() -> None:
     )
 
 
-ELIF_CHAIN = """\
+ELIF_CHAIN: Final = """\
 def f(x):
     if x == 1:  # 1
         return 1
@@ -139,7 +140,7 @@ def f(x):
         for y in x:  # 1 + 2
             {}
 """
-BOOLEAN_RUN = """\
+BOOLEAN_RUN: Final = """\
 def f(a, b, c, d):
     if a and b and c or d:  # 1, and three operators
         return 1
@@ -148,7 +149,7 @@ def f(a, b, c, d):
             continue  # 1
     return 0
 """
-NESTED_FUNCTION = """\
+NESTED_FUNCTION: Final = """\
 def f(xs):
     def g(x):
         if x:  # 1
@@ -163,7 +164,7 @@ def f(xs):
                 break  # 1
     return xs
 """
-CLAUSES = """\
+CLAUSES: Final = """\
 def f(xs):
     for x in xs:  # 1
         try:
@@ -176,7 +177,7 @@ def f(xs):
         while xs:  # 1 + 2
             pass
 """
-ELSE_IF = """\
+ELSE_IF: Final = """\
 def f(x):
     for y in x:  # 1
         pass
@@ -194,7 +195,7 @@ def complex_function(score: int) -> str:
     return f"STR002 `f` has cognitive complexity {score}, above 10; flatten it"
 
 
-ABOVE_THE_LIMIT = (
+ABOVE_THE_LIMIT: Final = (
     (ELIF_CHAIN.format("break  # 1"), 11),
     (BOOLEAN_RUN.format("a or b or c"), 11),
     (NESTED_FUNCTION.format("x if x else None  # 1"), 11),
@@ -202,7 +203,7 @@ ABOVE_THE_LIMIT = (
     (ELIF_CHAIN.format("pass").replace("x == 3:  #", "x and y:  # 1,"), 11),
     (ELSE_IF, 11),
 )
-AT_THE_LIMIT = (
+AT_THE_LIMIT: Final = (
     ELIF_CHAIN.format("pass"),
     BOOLEAN_RUN.format("a or b"),
     NESTED_FUNCTION.format("None"),
@@ -277,9 +278,9 @@ def test_a_completed_stale_exception_is_reported_under_structure() -> None:
     assert tuple(found.rule for found in outcome.findings) == ("structure",)
 
 
-ALIASED = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"
-DOTTED = "import a.b.c\n\ndef f(x):\n    return a.b.c.g(x)\n"
-RESOLVED_CALLS = (
+ALIASED: Final = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"
+DOTTED: Final = "import a.b.c\n\ndef f(x):\n    return a.b.c.g(x)\n"
+RESOLVED_CALLS: Final = (
     ({"src/a/b/c.py": TARGET, "src/m.py": ALIASED}, ("src/m.py:3:1",)),
     ({"src/a/b/c.py": TARGET, "src/m.py": DOTTED}, ("src/m.py:3:1",)),
     (
@@ -309,11 +310,11 @@ def test_a_wrapper_resolves_what_it_calls(
     assert located == expected
 
 
-SHADOWED = "import g.h\n\ndef f(x):\n    return g(x)\n"
-REDEFINED = (
+SHADOWED: Final = "import g.h\n\ndef f(x):\n    return g(x)\n"
+REDEFINED: Final = (
     "import g.h\n\ndef g(x):\n    return x + 1\n\ndef f(x):\n    return g(x)\n"
 )
-LAST_BINDING = (
+LAST_BINDING: Final = (
     ({"m.py": f"{TARGET}{SHADOWED}"}, ()),
     (
         {"m.py": f"{TARGET}from ext import g\n\ndef f(x):\n    return g(x)\n"},
@@ -348,7 +349,7 @@ def test_an_unparsable_source_names_its_file() -> None:
     assert raised.value.filename == "m.py"
 
 
-ELIF_BODY = """\
+ELIF_BODY: Final = """\
 def f(x):
     if a:  # 1
         pass
@@ -358,7 +359,7 @@ def f(x):
                 if e:  # 1 + 4
                     pass
 """
-FOR_ELSE_BODY = """\
+FOR_ELSE_BODY: Final = """\
 def f(x):
     for i in x:  # 1
         pass
@@ -368,7 +369,7 @@ def f(x):
                 if c:  # 1 + 4
                     pass
 """
-NESTED_CLAUSES = (
+NESTED_CLAUSES: Final = (
     ELIF_BODY,
     FOR_ELSE_BODY,
     FOR_ELSE_BODY.replace("for i in x:", "while x:"),

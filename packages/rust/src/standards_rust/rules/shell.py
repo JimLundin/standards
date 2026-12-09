@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass, field, replace
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import (
@@ -36,7 +37,7 @@ from standards_rust.rules.cargo import (
     source_of,
 )
 
-MEASURED_KINDS = FrozenOrderedSet((
+MEASURED_KINDS: Final = FrozenOrderedSet((
     "bin",
     "lib",
     "rlib",
@@ -47,10 +48,12 @@ MEASURED_KINDS = FrozenOrderedSet((
 ))
 
 
-CARGO = "Cargo.toml"
+CARGO: Final = "Cargo.toml"
 
 
-RUST_MEASURE = "make the file parse as Rust so rust-decisions measures it"
+RUST_MEASURE: Final = (
+    "make the file parse as Rust so rust-decisions measures it"
+)
 
 
 def package_targets(package: CargoPackage) -> FrozenList[tuple[str, bool]]:
@@ -69,6 +72,7 @@ def targets(metadata: CargoMetadata) -> FrozenOrderedDict[str, bool]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class DecisionRecord:
     path: str
@@ -86,7 +90,7 @@ class MissingMeasurementsError(InvalidInputError):
         )
 
 
-DECISION_RECORD: Schema[DecisionRecord] = Schema("DecisionRecord")
+DECISION_RECORD: Final[Schema[DecisionRecord]] = Schema("DecisionRecord")
 
 
 def measured(
@@ -139,6 +143,7 @@ def records(
     return FrozenList(dict.fromkeys(found))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Measured:
     metadata: MetadataPayload | Malformed | None

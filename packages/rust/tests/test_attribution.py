@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -9,7 +10,7 @@ from ordered.types import FrozenList
 from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from tests.texts import cargo_known, read_metadata
 
-ROOT = "/work"
+ROOT: Final = "/work"
 
 
 def member(
@@ -31,7 +32,7 @@ def member(
     }
 
 
-METADATA = json.dumps({
+METADATA: Final = json.dumps({
     "workspace_root": ROOT,
     "packages": [
         member("proto"),
@@ -40,8 +41,8 @@ METADATA = json.dumps({
         member("app", "client", source="web/rust-target.inc"),
     ],
 })
-SELECTED = ("proto", "client", "home", "app")
-STALE = Finding(
+SELECTED: Final = ("proto", "client", "home", "app")
+STALE: Final = Finding(
     "stale-exception", "(x, box) matches no finding", "exceptions.toml"
 )
 
@@ -74,7 +75,7 @@ def built(*names: str, messages: Sequence[str] = ()) -> str:
     )
 
 
-EVERY = built(*SELECTED)
+EVERY: Final = built(*SELECTED)
 
 
 def evidence(
@@ -115,7 +116,7 @@ def junit(**suites: str) -> str:
     return f'<testsuites name="nextest-run">{rows}</testsuites>'
 
 
-NEXTEST = junit(
+NEXTEST: Final = junit(
     proto=case("tests::round_trip"),
     client__wire=case("tests::encodes", "failure"),
     home=case("tests::waits", "error"),
@@ -279,7 +280,7 @@ def test_a_failure_outside_the_selected_packages_records_nothing() -> None:
     assert attributed("lint", "1", evidence(records), ("proto", "client")) == ()
 
 
-ROOTED = json.dumps({
+ROOTED: Final = json.dumps({
     "workspace_root": ROOT,
     "packages": [
         {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
@@ -16,6 +16,7 @@ type Identifier = int | str
 type Member = tuple[Identifier, str, bool, bool]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PublicSpan:
     filename: str = "?"
@@ -23,27 +24,31 @@ class PublicSpan:
     end: Sequence[int] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StructInner:
     kind: JsonValue = None
     fields: Sequence[Identifier] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class EnumInner:
     variants: Sequence[Identifier] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TraitInner:
     items: Sequence[Identifier] = ()
 
 
-ImplInner = TypedDict(
+ImplInner: Final = TypedDict(
     "ImplInner", {"for": JsonValue, "items": Sequence[Identifier]}, total=False
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PublicInner:
     struct: StructInner | None = None
@@ -58,6 +63,7 @@ class PublicInner:
     macro: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PublicEntry:
     crate_id: int
@@ -67,14 +73,16 @@ class PublicEntry:
     visibility: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PublicDocument:
     index: Mapping[str, PublicEntry]
 
 
-PUBLIC_DOCUMENT: Schema[PublicDocument] = Schema("PublicDocument")
+PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema("PublicDocument")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PublicItem:
     name: str
@@ -250,6 +258,7 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class UnreadDocument:
     version: int | None

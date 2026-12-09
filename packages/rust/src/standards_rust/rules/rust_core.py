@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 lazy from collections.abc import Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
@@ -27,20 +27,22 @@ from standards_rust.rules.rust_api import Finding
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
-NO_POINTER = (
+NO_POINTER: Final = (
     f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"
 )
-BUILDS_NO_STD = "make the core build under `#![no_std]`, moving what needs std into the shell"
-DISALLOWED = "clippy::disallowed_types"
-QUOTED = re.compile(r"`([^`]+)`")
-NO_STD = re.compile(r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]")
-STD = re.compile(r"\bextern\s+crate\s+std\b")
-TEST_ONLY = "#[cfg(test)]"
-UNCONDITIONAL = (
+BUILDS_NO_STD: Final = "make the core build under `#![no_std]`, moving what needs std into the shell"
+DISALLOWED: Final = "clippy::disallowed_types"
+QUOTED: Final = re.compile(r"`([^`]+)`")
+NO_STD: Final = re.compile(
+    r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]"
+)
+STD: Final = re.compile(r"\bextern\s+crate\s+std\b")
+TEST_ONLY: Final = "#[cfg(test)]"
+UNCONDITIONAL: Final = (
     "the root doesn't declare `#![no_std]` unconditionally; fix: put"
     " `#![no_std]` at the top of the root"
 )
-TESTS_ONLY = (
+TESTS_ONLY: Final = (
     f"`extern crate std` outside `{TEST_ONLY}`; fix: put `{TEST_ONLY}` on"
     " the line before it, and move the I/O into the shell"
 )
@@ -171,6 +173,7 @@ def sources_of(
     return FrozenList(dict.fromkeys((*roots, *core_files(found, files))))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CoreRun:
     metadata: CargoMetadata

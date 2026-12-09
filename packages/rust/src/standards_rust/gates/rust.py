@@ -4,6 +4,7 @@ import tempfile
 from functools import partial
 from itertools import starmap
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Callable, Sequence
 
 from checks.base.exceptions import FLAKY, Exceptions
@@ -173,7 +174,7 @@ from standards_rust.rules.verdicts import (
 lazy from standards_rust.rules.cargo import CargoMetadata
 lazy from standards_rust.rules.rust_layers import Layers
 
-KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(ARTIFACT, Artifact),
     schemas.declared(BOUND_PAYLOAD, BoundPayload),
     schemas.declared(CARGO_CONFIG, CargoConfig),
@@ -189,7 +190,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
     schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
 ))
-STANDARD_POLICY = Standard(
+STANDARD_POLICY: Final = Standard(
     RUST, rust_drift, rust_wanted, Readers(parse, rust_sources, suppressions)
 )
 
@@ -202,20 +203,20 @@ def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
     return schemas.staged(KINDS, want)
 
 
-MANIFEST = "Cargo.toml"
-CORE_TARGET = "wasm32v1-none"
-UNINSTALLED = "may not be installed"
-TOOLCHAINS = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
-RUST_PIN = "RUST"
-COMPONENTS = "clippy,rustfmt,rust-analyzer"
-RUST_TOOLCHAIN = Tool(
+MANIFEST: Final = "Cargo.toml"
+CORE_TARGET: Final = "wasm32v1-none"
+UNINSTALLED: Final = "may not be installed"
+TOOLCHAINS: Final = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
+RUST_PIN: Final = "RUST"
+COMPONENTS: Final = "clippy,rustfmt,rust-analyzer"
+RUST_TOOLCHAIN: Final = Tool(
     RUST_PIN,
     FrozenList(("rustup", "which", "--toolchain", "{}", "rust-analyzer")),
     f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
 )
-CLIPPY_CONFIGS = FrozenList(("clippy.toml", ".clippy.toml"))
-RUSTFMT_CONFIGS = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
-BANS = FrozenList((
+CLIPPY_CONFIGS: Final = FrozenList(("clippy.toml", ".clippy.toml"))
+RUSTFMT_CONFIGS: Final = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
+BANS: Final = FrozenList((
     "-D",
     "clippy::disallowed_types",
     "-D",
@@ -223,25 +224,25 @@ BANS = FrozenList((
     "-D",
     "clippy::disallowed_macros",
 ))
-FLAGS = FrozenOrderedDict({
+FLAGS: Final = FrozenOrderedDict({
     "allow": "-A",
     "warn": "-W",
     "deny": "-D",
     "forbid": "-F",
 })
-NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
-INDEX = "index.scip"
-INDEX_SETTINGS = '{"cfg": {"setTest": false}}\n'
-DECIDER = "rust-decisions"
-DECISIONS = "decisions.jsonl"
-SHELL_FILES = "shell-files.json"
-PENDING = "shell-files-pending.json"
-MUTANTS = "cargo-mutants"
-MACHETE = "cargo-machete"
-TESTER = f"cargo-{NEXTEST}"
-UNREAD_SHELL = Verdict("failed", "could not read the shell files")
-PASSED = Verdict("passed")
-RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
+NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
+INDEX: Final = "index.scip"
+INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
+DECIDER: Final = "rust-decisions"
+DECISIONS: Final = "decisions.jsonl"
+SHELL_FILES: Final = "shell-files.json"
+PENDING: Final = "shell-files-pending.json"
+MUTANTS: Final = "cargo-mutants"
+MACHETE: Final = "cargo-machete"
+TESTER: Final = f"cargo-{NEXTEST}"
+UNREAD_SHELL: Final = Verdict("failed", "could not read the shell files")
+PASSED: Final = Verdict("passed")
+RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
 
 
 def cargo(pin: str, command: str) -> Tool:
@@ -1235,7 +1236,7 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
     ))
 
 
-RULES = FrozenOrderedDict[str, Rule[MeasuredJudge]]({
+RULES: Final = FrozenOrderedDict[str, Rule[MeasuredJudge]]({
     "shell": Rule(rust_shell.run, scope="packages"),
     "shell-share": Rule(shared_shell, inputs=suite_scoped_inputs),
 })
@@ -1276,6 +1277,6 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(found.packages)
 
 
-LANGUAGE = Package(
+LANGUAGE: Final = Package(
     "rust", tools, units, toolchain, workspace_packages, suite_packages=True
 )

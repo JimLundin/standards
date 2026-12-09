@@ -1,11 +1,11 @@
-from typing import TypedDict
+from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
 from checks.base.schema import JsonValue
 from checks.base.values import required
 from ordered.types import FrozenOrderedDict
 
-LOCKED = FrozenOrderedDict({
+LOCKED: Final = FrozenOrderedDict({
     "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
     "@effect/tsgo": "EFFECT_TSGO",
     "knip": "KNIP",

@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -45,7 +46,7 @@ def test_filter_vulture_drops_findings_in_files_excepted_from_unused() -> None:
     )
 
 
-TEST_MODULE = """\
+TEST_MODULE: Final = """\
 def setup_module():
     pass
 
@@ -65,14 +66,14 @@ class TestRuns:
 def helper():
     pass
 """
-RUN_BY_PYTEST = (
+RUN_BY_PYTEST: Final = (
     "1: unused function 'setup_module'",
     "5: unused function 'test_runs'",
     "9: unused class 'TestRuns'",
     "10: unused method 'setup_method'",
     "13: unused method 'test_runs'",
 )
-HELPER = "17: unused function 'helper'"
+HELPER: Final = "17: unused function 'helper'"
 
 
 def filtered_tests(path: str) -> FrozenList[str]:
@@ -99,7 +100,7 @@ def test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects() -> 
     )
 
 
-UNCOLLECTED = """\
+UNCOLLECTED: Final = """\
 class Helper:
     def test_method(self):
         pass
@@ -109,7 +110,7 @@ def outer():
     def test_inner():
         pass
 """
-UNCOLLECTED_FINDINGS = (
+UNCOLLECTED_FINDINGS: Final = (
     "1: unused class 'Helper'",
     "2: unused method 'test_method'",
     "6: unused function 'outer'",
@@ -128,7 +129,7 @@ def test_filter_vulture_keeps_test_names_pytest_never_collects_in_a_test_module(
     assert lines(swept({path: UNCOLLECTED}, stdin, "tests", path)) == found
 
 
-NESTED_TEST_CLASS = """\
+NESTED_TEST_CLASS: Final = """\
 class TestOuter:
     class TestInner:
         def test_runs(self):
@@ -153,8 +154,8 @@ def test_filter_vulture_reads_the_modules_pytest_collects() -> None:
     assert vulture_paths(paths, load(None)) == ("tests/test_a.py",)
 
 
-ORDERED = "src/ordered/_ordered.py"
-ORDERED_SOURCE = """\
+ORDERED: Final = "src/ordered/_ordered.py"
+ORDERED_SOURCE: Final = """\
 class OrderedMapping:
     def keys(self):
         return ()
@@ -167,9 +168,11 @@ class OrderedMapping:
 def _never_called():
     return 1
 """
-KEYS = f"{ORDERED}:2: unused method 'keys' (60% confidence)"
-VALUES = f"{ORDERED}:5: unused property 'values' (60% confidence)"
-NEVER_CALLED = f"{ORDERED}:10: unused function '_never_called' (60% confidence)"
+KEYS: Final = f"{ORDERED}:2: unused method 'keys' (60% confidence)"
+VALUES: Final = f"{ORDERED}:5: unused property 'values' (60% confidence)"
+NEVER_CALLED: Final = (
+    f"{ORDERED}:10: unused function '_never_called' (60% confidence)"
+)
 
 
 def named_entry(path: str, names: Sequence[str]) -> str:
@@ -232,8 +235,8 @@ def test_names_in_a_file_vulture_did_not_read_are_not_reported() -> None:
     assert lines(outcome) == ()
 
 
-PROBE = "src/ordered/test_probe.py"
-PROBE_SOURCE = """\
+PROBE: Final = "src/ordered/test_probe.py"
+PROBE_SOURCE: Final = """\
 from ordered._ordered import OrderedMapping
 
 
@@ -261,8 +264,8 @@ def stale_name(path: str, name: str) -> str:
     )
 
 
-BOTH = "src/ordered/*.py"
-TESTS_ONLY = "src/ordered/test_*.py"
+BOTH: Final = "src/ordered/*.py"
+TESTS_ONLY: Final = "src/ordered/test_*.py"
 
 
 def test_a_name_is_stale_only_on_the_side_that_holds_its_item() -> None:
@@ -314,8 +317,8 @@ def test_vulture_stale_broad_entries_require_a_completed_scope() -> None:
     assert "exceptions.toml (src/a.py, unused)" in second
 
 
-MIXED = ("app/core.py", "tests/test_core.py")
-UNUSED_F = "app/core.py:5: unused function 'f' (60% confidence)\n"
+MIXED: Final = ("app/core.py", "tests/test_core.py")
+UNUSED_F: Final = "app/core.py:5: unused function 'f' (60% confidence)\n"
 
 
 @pytest.mark.parametrize(
@@ -375,8 +378,8 @@ def test_items_name_every_binding_by_its_enclosing_scopes() -> None:
     assert items("class A: x = 1\n") == ("A", "A.x")
 
 
-SOURCE = "class A:\n    def f(self):\n        pass\n"
-UNUSED_METHOD = "unused method 'f' (60% confidence)"
+SOURCE: Final = "class A:\n    def f(self):\n        pass\n"
+UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
 
 
 @pytest.mark.parametrize(

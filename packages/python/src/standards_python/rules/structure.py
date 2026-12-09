@@ -1,7 +1,7 @@
 import ast
 from dataclasses import dataclass, replace
 from itertools import starmap
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
@@ -25,14 +25,15 @@ if TYPE_CHECKING:
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 
-RECEIVERS = FrozenOrderedSet(("self", "cls"))
+RECEIVERS: Final = FrozenOrderedSet(("self", "cls"))
 
 
-TRIVIAL_WRAPPER = Rule(STR001, "adds no behaviour; inline it")
-COGNITIVE_COMPLEXITY = Rule(STR002, "flatten it")
-COGNITIVE_LIMIT = 10
+TRIVIAL_WRAPPER: Final = Rule(STR001, "adds no behaviour; inline it")
+COGNITIVE_COMPLEXITY: Final = Rule(STR002, "flatten it")
+COGNITIVE_LIMIT: Final = 10
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Definition:
     name: str
@@ -40,6 +41,7 @@ class Definition:
     owner: ast.ClassDef | None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Module:
     path: str

@@ -1,4 +1,5 @@
 import re
+from typing import Final
 
 import pytest
 from checks.base.values import required
@@ -39,9 +40,9 @@ from tests.behaviours import (
 from tests.cases import laid
 from tests.judges import JUDGES, judged
 
-CASING = "packages/core/src/casing.ts"
-NAMED_HELPER = "packages/core/test/named.ts"
-CORE_MANIFEST = "packages/core/package.json"
+CASING: Final = "packages/core/src/casing.ts"
+NAMED_HELPER: Final = "packages/core/test/named.ts"
+CORE_MANIFEST: Final = "packages/core/package.json"
 
 
 def outcome(name: str, unit: str = "") -> Outcome:

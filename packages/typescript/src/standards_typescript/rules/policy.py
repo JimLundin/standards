@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import tree_sitter_typescript
 from checks.base.comments import Comment, Source
@@ -27,41 +27,44 @@ if TYPE_CHECKING:
 
 type SyntaxNode = Node
 
-TYPESCRIPT = Language(tree_sitter_typescript.language_typescript())
-TSX = Language(tree_sitter_typescript.language_tsx())
-WITHOUT_JSX = FrozenList((".ts", ".mts", ".cts"))
+TYPESCRIPT: Final = Language(tree_sitter_typescript.language_typescript())
+TSX: Final = Language(tree_sitter_typescript.language_tsx())
+WITHOUT_JSX: Final = FrozenList((".ts", ".mts", ".cts"))
 
-MARKERS = FrozenOrderedDict({
+MARKERS: Final = FrozenOrderedDict({
     r"@ts-(?:ignore|expect-error|nocheck)": "tsc",
     r"Stryker\s+(?:disable|restore)": "Stryker",
     r"(?:c8|istanbul|node:coverage)\s+ignore": "coverage",
     r"(?:es|ox)lint-(?:disable|enable)": "oxlint",
     r"prettier-ignore": "oxfmt",
 })
-OPENING = r"(?://|/\*)\s*"
-MARKER = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})")
-TOOLS = FrozenOrderedDict({
+OPENING: Final = r"(?://|/\*)\s*"
+MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})")
+TOOLS: Final = FrozenOrderedDict({
     re.compile(rf"{OPENING}(?:{pattern})"): tool
     for pattern, tool in MARKERS.items()
 })
-DIRECTIVE = re.compile(r"///\s*<reference\b")
-KNIP_TAG = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
-WRITES = FrozenOrderedSet((
+DIRECTIVE: Final = re.compile(r"///\s*<reference\b")
+KNIP_TAG: Final = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
+WRITES: Final = FrozenOrderedSet((
     "fs.writeFile",
     "fs.writeFileSync",
     "fs.promises.writeFile",
 ))
-READS = FrozenOrderedSet((
+READS: Final = FrozenOrderedSet((
     "fs.readFile",
     "fs.readFileSync",
     "fs.promises.readFile",
 ))
-WRAPPERS = FrozenOrderedSet((
+WRAPPERS: Final = FrozenOrderedSet((
     "await_expression",
     "non_null_expression",
     "parenthesized_expression",
 ))
-NODE_MODULES = FrozenOrderedDict({"fs": "fs", "fs/promises": "fs.promises"})
+NODE_MODULES: Final = FrozenOrderedDict({
+    "fs": "fs",
+    "fs/promises": "fs.promises",
+})
 
 
 def node_text(node: Node) -> str:

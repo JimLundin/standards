@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -23,7 +24,7 @@ from standards_rust.rules.cargo import (
 )
 from tests.texts import cargo_records, read_metadata
 
-ROOT = "C:\\work"
+ROOT: Final = "C:\\work"
 
 
 def member(
@@ -43,7 +44,7 @@ def member(
     }
 
 
-METADATA = json.dumps({
+METADATA: Final = json.dumps({
     "workspace_root": ROOT,
     "packages": [
         member("proto"),

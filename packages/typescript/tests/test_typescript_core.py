@@ -1,4 +1,5 @@
 from hashlib import sha256
+from typing import Final
 
 import pytest
 from checks.base.git_index import Entry, Snapshot, project_entries
@@ -18,8 +19,12 @@ from standards_typescript.rules.typescript_format import (
 )
 from tests.texts import vitest_report
 
-PATHS = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))
-OWNERS = FrozenOrderedDict({"a.ts": ".", "web/b.ts": "web", "api/c.ts": "api"})
+PATHS: Final = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))
+OWNERS: Final = FrozenOrderedDict({
+    "a.ts": ".",
+    "web/b.ts": "web",
+    "api/c.ts": "api",
+})
 
 
 def test_no_selection_formats_every_path() -> None:

@@ -1,4 +1,5 @@
 import re
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import required
@@ -6,13 +7,13 @@ from checks.plan.tools import PLACEHOLDER
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.plan.tools import Tool
 
-PROPTEST = "PROPTEST_CASES"
-PROPTEST_CASES = FrozenOrderedDict({PROPTEST: "1024"})
-LIBRARY = "lib.rs"
-SOURCES = "src"
-NEXTEST = "nextest"
-MUTATED = FrozenOrderedSet((0, 2, 3))
-MUTANTS_PROFILE = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
+PROPTEST: Final = "PROPTEST_CASES"
+PROPTEST_CASES: Final = FrozenOrderedDict({PROPTEST: "1024"})
+LIBRARY: Final = "lib.rs"
+SOURCES: Final = "src"
+NEXTEST: Final = "nextest"
+MUTATED: Final = FrozenOrderedSet((0, 2, 3))
+MUTANTS_PROFILE: Final = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
 
 
 def wraps_sccache(environment: FrozenOrderedDict[str, str]) -> bool:

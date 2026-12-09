@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -8,8 +9,8 @@ from standards_testkit.helpers import entry, lines
 from standards_python.rules.drift import PYTHON
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-RESHAPE = (
+STD: Final = "C:/standards"
+RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
@@ -20,7 +21,9 @@ from checks.base.values import (
     text,
 )
 
-segments = st.lists(st.sampled_from(("a", "b", ".", "..", "")), max_size=6)
+segments: Final = st.lists(
+    st.sampled_from(("a", "b", ".", "..", "")), max_size=6
+)
 
 
 def test_defaults_are_empty() -> None:

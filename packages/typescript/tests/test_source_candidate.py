@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -13,18 +14,18 @@ from standards_typescript.rules.source_candidate import (
     standalone_config,
 )
 
-CLOSED: Mapping[str, JsonValue] = FrozenOrderedDict({
+CLOSED: Final[Mapping[str, JsonValue]] = FrozenOrderedDict({
     "noResolve": True,
     "types": [],
     "module": "esnext",
     "libReplacement": False,
     "strict": True,
 })
-CONFIG: Mapping[str, JsonValue] = FrozenOrderedDict({
+CONFIG: Final[Mapping[str, JsonValue]] = FrozenOrderedDict({
     "compilerOptions": {**CLOSED},
     "files": ["src/a.ts", "src/b.ts"],
 })
-LISTING = FrozenList((
+LISTING: Final = FrozenList((
     File("tsconfig.json", "100644 a"),
     File("src/a.ts", "100644 b"),
     File("src/b.ts", "100755 c"),

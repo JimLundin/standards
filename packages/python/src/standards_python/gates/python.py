@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import Final, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
@@ -137,11 +138,11 @@ from standards_python.rules.tool_output import (
 from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
-KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(pyproject.PYPROJECT, Pyproject),
 ))
-HOME = Path(str(files("standards_python"))).as_posix()
-STANDARD_POLICY = Standard(
+HOME: Final = Path(str(files("standards_python"))).as_posix()
+STANDARD_POLICY: Final = Standard(
     replace(PYTHON, home=HOME),
     python_drift,
     python_wanted,
@@ -157,23 +158,23 @@ def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
     return schemas.staged(KINDS, want)
 
 
-LOCK = "uv.lock"
-CONTRACTS = ".importlinter"
-NO_LOCK = Verdict("skipped", "no uv.lock")
-NO_UV = Verdict("skipped", "uv not installed", "install uv")
-NO_FORK = Verdict(
+LOCK: Final = "uv.lock"
+CONTRACTS: Final = ".importlinter"
+NO_LOCK: Final = Verdict("skipped", "no uv.lock")
+NO_UV: Final = Verdict("skipped", "uv not installed", "install uv")
+NO_FORK: Final = Verdict(
     "skipped", "mutmut needs os.fork", "run it on Linux, macOS or WSL"
 )
-UV_RUN = FrozenList(("uv", "run", "--frozen", "-q"))
-FORK = "import os; os.fork"
-ENVIRONMENT = "import sys; print(sys.executable)"
-MUTMUT_SHELL = (
+UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
+FORK: Final = "import os; os.fork"
+ENVIRONMENT: Final = "import sys; print(sys.executable)"
+MUTMUT_SHELL: Final = (
     "import sys; from mutmut.configuration import config;"
     " given = sys.argv[1:]; split = given.index('--');"
     " config().do_not_mutate.extend(given[:split]);"
     " from mutmut.__main__ import cli; cli(['run', *given[split + 1:]])"
 )
-MUTMUT_DIFFS = (
+MUTMUT_DIFFS: Final = (
     "import json, sys; from pathlib import Path;"
     " from mutmut.mutation.diff_apply import get_diff_for_mutant as diff;"
     " metas = {path: Path(f'mutants/{path}.meta') for path in sys.argv[1:]};"
@@ -182,9 +183,10 @@ MUTMUT_DIFFS = (
     " for key in json.loads(meta.read_text())['exit_code_by_key']}))"
     " for path, meta in metas.items() if meta.is_file()]"
 )
-NOTHING_MATCHES = b"Filtered for specific mutants, but nothing matches"
+NOTHING_MATCHES: Final = b"Filtered for specific mutants, but nothing matches"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Sides:
     files: FrozenList[str]
@@ -243,7 +245,7 @@ def workspace_lock(context: Context) -> str:
     return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
-STANDARD = Path(HOME, PYTHON_STANDARD).as_posix()
+STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
@@ -638,7 +640,7 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     ))
 
 
-RULES: FrozenOrderedDict[str, Rule[SourceJudge]] = FrozenOrderedDict({
+RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(partial(sourced, immutability.run)),
     "purity": Rule(pure, inputs=purity_inputs),
     "shell": Rule(partial(manifested, python_shell.run), side="sources"),
@@ -874,4 +876,6 @@ def units(context: Context) -> FrozenList[Unit]:
     ))
 
 
-LANGUAGE = Package("python", tools, units, toolchain, generated=workspace_lock)
+LANGUAGE: Final = Package(
+    "python", tools, units, toolchain, generated=workspace_lock
+)

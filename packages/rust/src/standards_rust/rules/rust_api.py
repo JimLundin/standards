@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
@@ -25,7 +25,7 @@ from standards_rust.rules.rustdoc import (
 if TYPE_CHECKING:
     from checks.base.schema import Records, Wanted
 
-ALLOWED = FrozenOrderedSet((
+ALLOWED: Final = FrozenOrderedSet((
     "core::borrow::Borrow",
     "core::clone::Clone",
     "core::cmp::Eq",
@@ -46,13 +46,14 @@ ALLOWED = FrozenOrderedSet((
     "core::marker::Sized",
     "core::marker::Sync",
 ))
-ONLY_DATA = (
+ONLY_DATA: Final = (
     "; fix: take the plain values it would give, and keep the trait, closure"
     " or future in the shell, or, if it can't apply, an `api` exception with"
     " its reason"
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     path: str

@@ -1,15 +1,24 @@
 import ast
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from ordered.types import FrozenList
 
-MODULE = "(module)"
-BRANCHES = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.BoolOp)
+MODULE: Final = "(module)"
+BRANCHES: Final = (
+    ast.If,
+    ast.IfExp,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.BoolOp,
+)
 
 type Defined = ast.FunctionDef | ast.AsyncFunctionDef
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Function:
     path: str
@@ -18,6 +27,7 @@ class Function:
     decisions: int
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Failure:
     path: str

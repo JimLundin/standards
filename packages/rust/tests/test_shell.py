@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -30,14 +31,14 @@ from tests.texts import measured_of, read_metadata
 from tests.texts import shell_measured as measured
 from tests.texts import shell_records as records
 
-MOVE = (
+MOVE: Final = (
     "; fix: move the decisions into pure functions of the core and call them"
     " from the shell, or, if it can't apply, a `shell` exception with its"
     " reason"
 )
 
 
-ROOT = "C:\\work"
+ROOT: Final = "C:\\work"
 
 
 def target(path: str, *kinds: str) -> Mapping[str, object]:
@@ -56,7 +57,7 @@ def package(
     }
 
 
-APP = package(
+APP: Final = package(
     "app",
     target("src/main.rs", "bin"),
     target("src/lib.rs", "lib"),
@@ -65,10 +66,10 @@ APP = package(
 )
 
 
-IO = package("io", target("io/src/lib.rs", "rlib"), layer="shell")
+IO: Final = package("io", target("io/src/lib.rs", "rlib"), layer="shell")
 
 
-METADATA = json.dumps({"workspace_root": ROOT, "packages": [APP, IO]})
+METADATA: Final = json.dumps({"workspace_root": ROOT, "packages": [APP, IO]})
 
 
 def record(root: str, path: str, line: int, decisions: int) -> str:
@@ -378,7 +379,7 @@ def test_an_excessive_share_keeps_function_exceptions_live() -> None:
     assert status == 0
 
 
-CASES = (
+CASES: Final = (
     ((2, 0), (8,)),
     ((3, 2, 3), (9,)),
     ((2, 2, 2), (15,)),

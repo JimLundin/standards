@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.rules.repository.shell import functions
@@ -7,7 +8,7 @@ lazy from ordered.types import FrozenList
 from standards_python.rules.shell import PYTHON_MEASURE
 from tests.texts import python_records, python_run, python_share_run
 
-LAYERED = """\
+LAYERED: Final = """\
 [[tool.importlinter.contracts]]
 type = "layers"
 containers = ["app"]
@@ -15,7 +16,7 @@ layers = ["shell", "core"]
 """
 
 
-THIN = "def run(a):\n    return a or 1\n"
+THIN: Final = "def run(a):\n    return a or 1\n"
 
 
 def python_outcome(
@@ -66,14 +67,14 @@ def test_a_python_file_that_does_not_parse_names_the_python_fix() -> None:
     )
 
 
-MOVE = (
+MOVE: Final = (
     "; fix: move the decisions into pure functions of the core and call them"
     " from the shell, or, if it can't apply, a `shell` exception with its"
     " reason"
 )
 
 
-THICK = "def run(a, b, c):\n    if a:\n        pass\n    if b:\n        pass\n    return c or a\n"
+THICK: Final = "def run(a, b, c):\n    if a:\n        pass\n    if b:\n        pass\n    return c or a\n"
 
 
 def test_a_python_project_without_a_layers_contract_has_no_shell() -> None:

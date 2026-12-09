@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Callable, Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -51,17 +52,18 @@ lazy from checks.runtime.package import Run
 type Keys = FrozenOrderedDict[tuple[str, str], str]
 type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
-UNSTORED = "passes not stored"
-UNFETCHED = (
+UNSTORED: Final = "passes not stored"
+UNFETCHED: Final = (
     "could not fetch recorded passes; fix: give this checkout access to"
     " origin's refs/notes/checks"
 )
-UNREAD = (
+UNREAD: Final = (
     "could not read recorded passes; fix: verify in a Git worktree whose"
     " refs/notes/checks is a notes ref"
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Host:
     environment: FrozenOrderedDict[str, str]
@@ -74,6 +76,7 @@ class Host:
     ceiling: int = CEILING
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Session:
     run: Run
@@ -84,12 +87,14 @@ class Session:
     durations: Path
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Lookup:
     keys: FrozenList[str] | None = field(default_factory=FrozenList)
     fetched: bool = True
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class State:
     keyed: Keyed
@@ -101,6 +106,7 @@ class State:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Ran:
     verdict: Verdict
@@ -108,6 +114,7 @@ class Ran:
     seconds: float | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Reached:
     kind: Kind

@@ -2,7 +2,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -10,8 +10,8 @@ from ordered.types import FrozenList, FrozenOrderedSet
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import required
 
-SUITES = "checks.toml"
-SUITE_KEYS = FrozenOrderedSet((
+SUITES: Final = "checks.toml"
+SUITE_KEYS: Final = FrozenOrderedSet((
     "name",
     "command",
     "tools",
@@ -20,16 +20,17 @@ SUITE_KEYS = FrozenOrderedSet((
     "paths",
     "packages",
 ))
-NAME = re.compile(r"[a-z][a-z0-9-]*")
-PIN = re.compile(r"\$([A-Z][A-Z0-9_]*)")
-SUITE = "[[check]]"
-TABLES = FrozenOrderedSet(("check", "part", "docs", "generated"))
-SUITE_KEY_NAMES = ", ".join(f"`{key}`" for key in SUITE_KEYS)
-STRINGS = (
+NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
+PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
+SUITE: Final = "[[check]]"
+TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
+SUITE_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in SUITE_KEYS)
+STRINGS: Final = (
     "must be a list of strings; fix: write it as a list of non-empty strings"
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Suite:
     name: str
@@ -41,6 +42,7 @@ class Suite:
     packages: FrozenList[str] = field(default_factory=FrozenList)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Suites:
     entries: FrozenList[Suite]

@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.plan.declaration import Context
@@ -16,8 +17,8 @@ from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import held, repository, write
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-CALLS = "calls"
+PINS: Final = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+CALLS: Final = "calls"
 
 
 def entered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

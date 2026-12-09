@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
     from checks.base.comments import Comment, Source
 
-REASON = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
+REASON: Final = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
 
 
 def silences(tool: str) -> str:

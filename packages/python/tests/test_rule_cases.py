@@ -1,4 +1,5 @@
 from pathlib import PurePosixPath
+from typing import Final
 lazy from collections.abc import Callable, Mapping
 
 import pytest
@@ -41,7 +42,7 @@ from tests.cases import CASES, EXAMPLE, SCANS
 type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
 
-ROOT = "/project"
+ROOT: Final = "/project"
 
 
 def python_files(project: Project, *sides: str) -> FrozenList[str]:
@@ -168,7 +169,7 @@ def actionlinted(case: Case, project: Project) -> Outcome:
     )
 
 
-JUDGES = FrozenOrderedDict[str, Judge]({
+JUDGES: Final = FrozenOrderedDict[str, Judge]({
     "exceptions": policed,
     "immutability": immutable,
     "lint": linted,

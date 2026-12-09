@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue, RuleKey
@@ -7,7 +9,7 @@ from standards_testkit.helpers import entry, load
 
 from standards_python.rules.catalog import PYTHON_RULES
 
-CATALOGS = FrozenOrderedDict({"python": PYTHON_RULES})
+CATALOGS: Final = FrozenOrderedDict({"python": PYTHON_RULES})
 
 
 def test_python_rules_validate_against_their_definitions() -> None:

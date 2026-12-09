@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -13,7 +14,7 @@ from standards_testkit.unit_keys import Given, files_of
 from standards_typescript.rules.source_candidate import source_candidate
 from standards_typescript.rules.typescript_format import workspace_format
 
-TSCONFIG = (
+TSCONFIG: Final = (
     '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
     '"module":"esnext","libReplacement":false}}'
 )

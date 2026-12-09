@@ -1,15 +1,18 @@
 import re
+from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import SHELL, UNUSED
 
-API = "api"
-UNUSED_MEMBERS = "unused-members"
+API: Final = "api"
+UNUSED_MEMBERS: Final = "unused-members"
 
-OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
-OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
-MEMBER = re.compile(rf"{UNUSED_MEMBERS}:[\w$]+\.\S+")
-TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
+OXLINT_PLUGIN: Final = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
+OXLINT: Final = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+MEMBER: Final = re.compile(rf"{UNUSED_MEMBERS}:[\w$]+\.\S+")
+TYPESCRIPT_PURITY: Final = re.compile(
+    r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)"
+)
 
 
 def oxlint_rule(rule: str) -> str:
@@ -17,7 +20,7 @@ def oxlint_rule(rule: str) -> str:
     return found.group(1) if found else ""
 
 
-TYPESCRIPT_RULES = catalog(
+TYPESCRIPT_RULES: Final = catalog(
     "typescript",
     (
         Rule(API, "A core module's public API takes and returns only data."),

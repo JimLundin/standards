@@ -2,6 +2,7 @@ import sys
 from functools import partial
 from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
+from typing import Final
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -35,15 +36,19 @@ lazy from checks.plan.selection import Mode
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
-LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
-MEASURE = (
+LANGUAGES: Final[FrozenList[Language]] = FrozenList((
+    "python",
+    "rust",
+    "typescript",
+))
+MEASURE: Final = (
     "npm ci --prefix /s/packages/typescript/config/measure"
     " && npm install -g /s/packages/typescript/config/measure"
 )
-STRYKER = (
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
-ABSENT = FrozenList(("no-such-program-of-checks",))
+ABSENT: Final = FrozenList(("no-such-program-of-checks",))
 
 
 @pytest.fixture

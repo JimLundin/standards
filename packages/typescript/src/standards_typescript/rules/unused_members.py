@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.sides import side_of
@@ -26,13 +27,14 @@ class Use(Enum):
     NONE = "none"
 
 
-KINDS = FrozenOrderedDict({
+KINDS: Final = FrozenOrderedDict({
     "class": "public class member",
     "interface": "interface property",
     "object": "property of an exported object",
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     path: str

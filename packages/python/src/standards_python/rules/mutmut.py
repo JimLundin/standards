@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
@@ -14,7 +15,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_python.rules.python_source import stale_entries, stale_finding
 
-KILLED = "killed"
+KILLED: Final = "killed"
 
 
 def mutant_names(module: str) -> FrozenList[str]:
@@ -28,6 +29,7 @@ def mutant_patterns(modules: Sequence[str]) -> FrozenList[str]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutmutMetadata:
     exit_code_by_key: Mapping[str, int | None]
@@ -41,26 +43,28 @@ def mutant_diffs(path: str) -> str:
     return f"mutants/{path}.diffs"
 
 
-STATUS_BY_EXIT_CODE: FrozenOrderedDict[int | None, str] = FrozenOrderedDict({
-    1: KILLED,
-    3: KILLED,
-    0: "survived",
-    5: "no tests",
-    2: "check was interrupted by user",
-    None: "not checked",
-    33: "no tests",
-    34: "skipped",
-    35: "suspicious",
-    36: "timeout",
-    37: "caught by type check",
-    -24: "timeout",
-    24: "timeout",
-    152: "timeout",
-    255: "timeout",
-    -11: "segfault",
-    -9: "segfault",
-})
-FATE_BY_STATUS: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
+STATUS_BY_EXIT_CODE: Final[FrozenOrderedDict[int | None, str]] = (
+    FrozenOrderedDict({
+        1: KILLED,
+        3: KILLED,
+        0: "survived",
+        5: "no tests",
+        2: "check was interrupted by user",
+        None: "not checked",
+        33: "no tests",
+        34: "skipped",
+        35: "suspicious",
+        36: "timeout",
+        37: "caught by type check",
+        -24: "timeout",
+        24: "timeout",
+        152: "timeout",
+        255: "timeout",
+        -11: "segfault",
+        -9: "segfault",
+    })
+)
+FATE_BY_STATUS: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
     KILLED: "killed",
     "timeout": "killed",
     "segfault": "killed",
@@ -69,20 +73,21 @@ FATE_BY_STATUS: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
     "suspicious": "survived",
     "no tests": "uncovered",
 })
-INCOMPLETE = FrozenOrderedSet((
+INCOMPLETE: Final = FrozenOrderedSet((
     "not checked",
     "check was interrupted by user",
     "skipped",
 ))
 
-TEXT = FrozenOrderedSet(("STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE"))
-LAYOUT = FrozenOrderedSet(("NL", "NEWLINE", "COMMENT", "ENDMARKER"))
+TEXT: Final = FrozenOrderedSet(("STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE"))
+LAYOUT: Final = FrozenOrderedSet(("NL", "NEWLINE", "COMMENT", "ENDMARKER"))
 
 
 def status_of(code: int | None) -> str:
     return STATUS_BY_EXIT_CODE.get(code, "suspicious")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Lexeme:
     kind: str
@@ -116,6 +121,7 @@ def rewords(before: Sequence[Lexeme], after: Sequence[Lexeme]) -> bool:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutmutResult:
     key: str
@@ -136,6 +142,7 @@ class MutmutResult:
         return self.incomplete() or self.fate() in {"survived", "uncovered"}
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutmutRun:
     log: str
@@ -154,6 +161,7 @@ def module_results(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ModuleScore:
     path: str
@@ -187,12 +195,14 @@ def module_score(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StaleMutation:
     finding: Reported
     entry: ExceptionEntry
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutmutJudgement:
     scores: FrozenList[ModuleScore]

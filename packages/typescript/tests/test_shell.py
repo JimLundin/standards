@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -16,7 +17,7 @@ lazy from ordered.types import FrozenList
 from standards_typescript.rules.shell import PACKAGE, TYPESCRIPT_MEASURE
 from tests.texts import typescript_records, typescript_run, typescript_share_run
 
-MOVE = (
+MOVE: Final = (
     "; fix: move the decisions into pure functions of the core and call them"
     " from the shell, or, if it can't apply, a `shell` exception with its"
     " reason"
@@ -209,7 +210,7 @@ def test_an_unmeasured_file_keeps_its_typescript_exception_live() -> None:
     assert typescript_outcome(unread, exceptions=excepted) == (("no shell",), 0)
 
 
-CASES = (
+CASES: Final = (
     ((2, 0), (8,)),
     ((3, 2, 3), (9,)),
     ((2, 2, 2), (15,)),

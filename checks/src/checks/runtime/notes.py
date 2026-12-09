@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Iterable
 
 from ordered.types import FrozenList
@@ -7,16 +8,17 @@ from ordered.types import FrozenList
 from checks.runtime.git import annotate, annotated, git, has_remote, top
 lazy from checks.runtime.git import Repository
 
-REF = "refs/notes/checks"
-FETCHED = "refs/notes/origin/checks"
-REFSPEC = f"+{REF}:{FETCHED}"
-UNION = "cat_sort_uniq"
-PUSH_ATTEMPTS = 3
-REF_ABSENT = 2
-KEY = re.compile(r"[0-9a-fA-F]{40}")
-USERINFO = re.compile(r"(?<=://)[^/\s]+@")
+REF: Final = "refs/notes/checks"
+FETCHED: Final = "refs/notes/origin/checks"
+REFSPEC: Final = f"+{REF}:{FETCHED}"
+UNION: Final = "cat_sort_uniq"
+PUSH_ATTEMPTS: Final = 3
+REF_ABSENT: Final = 2
+KEY: Final = re.compile(r"[0-9a-fA-F]{40}")
+USERINFO: Final = re.compile(r"(?<=://)[^/\s]+@")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Failure:
     operation: str

@@ -1,4 +1,5 @@
 import hashlib
+from typing import Final
 
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
@@ -12,12 +13,12 @@ from checks.rules.repository.part_coverage import (
     gates,
 )
 
-ADVICE = (
+ADVICE: Final = (
     "is python source that no `[[part]]` in checks.toml gates; fix: declare a"
     " part of that language whose `path` holds it, or move it into one"
 )
-STALE = "matches no finding; fix: remove the entry"
-ISSUE = "Found 1 issues"
+STALE: Final = "matches no finding; fix: remove the entry"
+ISSUE: Final = "Found 1 issues"
 
 
 def test_coverage_version_hashes_each_path_ended_by_nul() -> None:

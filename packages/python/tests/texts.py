@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep
@@ -19,8 +20,8 @@ from standards_python.rules import tool_config as python_tool_config
 from standards_python.rules import tool_output as python_output
 from standards_python.rules.pyproject import Pyproject
 
-KINDS = python_gate.KINDS
-known = python_gate.known
+KINDS: Final = python_gate.KINDS
+known: Final = python_gate.known
 
 
 def pyproject(text: str | None) -> Pyproject | Malformed | None:

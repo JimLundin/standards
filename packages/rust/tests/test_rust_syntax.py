@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry
@@ -9,7 +11,7 @@ from standards_rust.rules.sources import rust_source
 from tests.texts import clippy_config
 from tests.texts import policy_run as run
 
-BANS = clippy_config(
+BANS: Final = clippy_config(
     'disallowed-types = [{ path = "serde_json::Value", reason = "fix: use a declared type" }]'
 ).disallowed_types
 

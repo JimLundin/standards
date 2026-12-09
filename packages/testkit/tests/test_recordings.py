@@ -1,5 +1,6 @@
 import os
 import sys
+from typing import Final, final
 lazy from pathlib import Path
 
 import pytest
@@ -24,9 +25,9 @@ from standards_testkit.recordings import (
 )
 from standards_testkit.worktrees import repository, write
 
-VERSIONS = read_pins(STANDARDS).versions
-RUN = '{"status":"passed","errors":[],"logs":"/l","record":"run"}'
-CASE = Case(
+VERSIONS: Final = read_pins(STANDARDS).versions
+RUN: Final = '{"status":"passed","errors":[],"logs":"/l","record":"run"}'
+CASE: Final = Case(
     "F401",
     "lint",
     FrozenOrderedDict({"src/a.py": "import os\n"}),
@@ -107,13 +108,14 @@ def tool(argv: FrozenList[str], output: str) -> int:
     return 1
 
 
+@final
 class Tools:
     @staticmethod
     def run(argv: FrozenList[str], output: str) -> int:
         return tool(argv, output)
 
 
-TOOLS = Tools()
+TOOLS: Final = Tools()
 
 
 def logging(tmp_path: Path, edit: str = "") -> Gate:

@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -15,7 +16,7 @@ from standards_typescript.rules.typescript_measure import (
 )
 from tests.texts import records
 
-CORE = "packages/core"
+CORE: Final = "packages/core"
 
 
 def compact(record: Mapping[str, object]) -> str:

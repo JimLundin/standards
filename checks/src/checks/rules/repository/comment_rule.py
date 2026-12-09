@@ -1,6 +1,6 @@
 import re
 from itertools import groupby, takewhile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -12,12 +12,12 @@ if TYPE_CHECKING:
 
     from checks.base.comments import Comment, Source
 
-RESHAPE = (
+RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"
 )
-LICENCE = re.compile(r"SPDX-License-Identifier|Copyright")
+LICENCE: Final = re.compile(r"SPDX-License-Identifier|Copyright")
 
 
 def run_start(pair: tuple[int, Comment]) -> int:

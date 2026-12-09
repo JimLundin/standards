@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -14,7 +16,7 @@ def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
     )
 
 
-EXPANDING_ENTITIES = "".join((
+EXPANDING_ENTITIES: Final = "".join((
     '<!DOCTYPE a [<!ENTITY a0 "xxxxxxxxxx">',
     *(
         f'<!ENTITY a{level} "{f"&a{level - 1};" * 10}">'

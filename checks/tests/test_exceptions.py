@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import (
@@ -24,9 +26,9 @@ from checks.base.schema import TomlValue, valid
 from checks.base.values import required
 from checks.runtime.decoder import validate as validate_payload
 
-CATALOGS = FrozenOrderedDict({"go": catalog("go", ())})
+CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", ())})
 
-NEEDS = (
+NEEDS: Final = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
     " `rule` and `reason`"
 )
@@ -301,7 +303,7 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
     )
 
 
-UNUSED_RULES = catalog("fake", (Rule("unused", "Every item is used."),))
+UNUSED_RULES: Final = catalog("fake", (Rule("unused", "Every item is used."),))
 
 
 def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:

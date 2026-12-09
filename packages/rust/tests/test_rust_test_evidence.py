@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -291,7 +292,7 @@ def test_mutation_ignores_path_coverage_omitted_by_the_tool_scope() -> None:
     assert mutated(texts).status == 0
 
 
-CAUGHT = mutation_report("src/lib.rs", "mutant", "CaughtMutant")
+CAUGHT: Final = mutation_report("src/lib.rs", "mutant", "CaughtMutant")
 
 
 @pytest.mark.parametrize(

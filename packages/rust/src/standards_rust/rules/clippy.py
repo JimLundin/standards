@@ -1,30 +1,30 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
 from checks.base.schema import Malformed, Schema, TomlValue, valid
 from ordered.types import FrozenList, FrozenOrderedDict
 
-POINTERS = FrozenList((
+POINTERS: Final = FrozenList((
     "alloc::boxed::Box",
     "alloc::rc::Rc",
     "alloc::rc::Weak",
     "alloc::sync::Arc",
     "alloc::sync::Weak",
 ))
-KEEP_PLAIN = (
+KEEP_PLAIN: Final = (
     "keep a recursive type's parts in a `Vec` and refer to them by index"
 )
-PLAIN = f"the core holds plain values; fix: {KEEP_PLAIN}"
-BAN_KEYS = FrozenList((
+PLAIN: Final = f"the core holds plain values; fix: {KEEP_PLAIN}"
+BAN_KEYS: Final = FrozenList((
     "disallowed-types",
     "disallowed-methods",
     "disallowed-macros",
 ))
 
 
-BanOptions = TypedDict(
+BanOptions: Final = TypedDict(
     "BanOptions",
     {
         "path": str,
@@ -38,7 +38,7 @@ BanOptions = TypedDict(
 
 type BanSetting = str | BanOptions
 
-ClippyPayload = TypedDict(
+ClippyPayload: Final = TypedDict(
     "ClippyPayload",
     {
         "disallowed-types": Sequence[BanSetting],
@@ -50,6 +50,7 @@ ClippyPayload = TypedDict(
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ClippyBan:
     path: str
@@ -61,6 +62,7 @@ class ClippyBan:
         )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ClippyConfig:
     disallowed_types: FrozenList[ClippyBan]
@@ -80,7 +82,7 @@ def ban(value: BanSetting) -> ClippyBan:
     )
 
 
-CLIPPY: Schema[ClippyPayload] = Schema("ClippyPayload", "toml")
+CLIPPY: Final[Schema[ClippyPayload]] = Schema("ClippyPayload", "toml")
 
 
 def clippy_config(document: ClippyPayload | Malformed) -> ClippyConfig:

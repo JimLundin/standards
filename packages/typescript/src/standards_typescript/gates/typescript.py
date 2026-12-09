@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, UNUSED, Exceptions
@@ -170,7 +170,7 @@ from standards_typescript.rules.typescript_stale import (
     LintRule,
 )
 
-KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
+KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(KNIP_FIELDS, KnipFields),
     schemas.declared(MEASUREMENT, Measurement),
     schemas.declared(OXLINT_INSPECTION, OxlintInspection),
@@ -179,7 +179,7 @@ KINDS: Kinds = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(STRYKER_FIELDS, StrykerFields),
     schemas.declared(TSCONFIG, TsConfig),
 ))
-STANDARD_POLICY = Standard(
+STANDARD_POLICY: Final = Standard(
     TYPESCRIPT,
     typescript_drift,
     typescript_wanted,
@@ -195,16 +195,16 @@ def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
     return schemas.staged(KINDS, want)
 
 
-EFFECT = "npm install effect@{} && npm install -D @effect/vitest@{}"
-STRYKER = (
+EFFECT: Final = "npm install effect@{} && npm install -D @effect/vitest@{}"
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
-TOOLS = f"{CONFIG}/tools"
-MANIFEST = PACKAGE
-LOCK = "package-lock.json"
-STANDARD = CONFIG
-OWN_PARTS = ("fixtures/", "measure/")
-LOCKS = FrozenOrderedSet((
+TOOLS: Final = f"{CONFIG}/tools"
+MANIFEST: Final = PACKAGE
+LOCK: Final = "package-lock.json"
+STANDARD: Final = CONFIG
+OWN_PARTS: Final = ("fixtures/", "measure/")
+LOCKS: Final = FrozenOrderedSet((
     "package-lock.json",
     "npm-shrinkwrap.json",
     "pnpm-lock.yaml",
@@ -212,17 +212,17 @@ LOCKS = FrozenOrderedSet((
     "bun.lock",
     "bun.lockb",
 ))
-REGULAR = FrozenOrderedSet(("100644", "100755"))
-COMPILER = "tsconfig.json"
-OXLINT = "oxlint.config.ts"
-OXFMT_CONFIG = ".oxfmtrc.json"
-RULES_FOLDER = f"{CONFIG}/rules"
-SGCONFIG = "sgconfig.yml"
-NO_NODE = Verdict("skipped", "node not installed", "install Node")
-NO_NPM = Verdict(
+REGULAR: Final = FrozenOrderedSet(("100644", "100755"))
+COMPILER: Final = "tsconfig.json"
+OXLINT: Final = "oxlint.config.ts"
+OXFMT_CONFIG: Final = ".oxfmtrc.json"
+RULES_FOLDER: Final = f"{CONFIG}/rules"
+SGCONFIG: Final = "sgconfig.yml"
+NO_NODE: Final = Verdict("skipped", "node not installed", "install Node")
+NO_NPM: Final = Verdict(
     "skipped", "npm not installed", "install Node, which brings npm"
 )
-SCRIPTS = FrozenList((
+SCRIPTS: Final = FrozenList((
     "*.ts",
     "*.tsx",
     "*.mts",
@@ -232,51 +232,51 @@ SCRIPTS = FrozenList((
     "*.cjs",
     "*.jsx",
 ))
-LINT_TOOLS = FrozenList((
+LINT_TOOLS: Final = FrozenList((
     "OXLINT",
     "OXLINT_TSGOLINT",
     "CLOUDFLARE_OXLINT_CONFIG",
     "TYPESCRIPT",
     "EFFECT_TSGO",
 ))
-TSGOLINT = "checks-tsgolint"
-TSGOLINT_PATH = "OXLINT_TSGOLINT_PATH"
-RESOLVE_TSGOLINT = (
+TSGOLINT: Final = "checks-tsgolint"
+TSGOLINT_PATH: Final = "OXLINT_TSGOLINT_PATH"
+RESOLVE_TSGOLINT: Final = (
     "require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}"
     '/tsgolint${process.platform === "win32" ? ".exe" : ""}`)'
 )
-MEASURE = "measure.jsonl"
-MEASURED_STATUS = f"{MEASURE}.status"
-SIDES = "measure-sides"
-WITNESS = "tests.outside-program"
-WORKSPACE_CONFIGS = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
-PRUNED = FrozenOrderedSet((".git", "node_modules"))
-MEASURE_TOOLS = FrozenList(("TS_MEASURE",))
-STRYKER_CONFIGS = FrozenList(
+MEASURE: Final = "measure.jsonl"
+MEASURED_STATUS: Final = f"{MEASURE}.status"
+SIDES: Final = "measure-sides"
+WITNESS: Final = "tests.outside-program"
+WORKSPACE_CONFIGS: Final = FrozenOrderedSet(("tsconfig.json", "jsconfig.json"))
+PRUNED: Final = FrozenOrderedSet((".git", "node_modules"))
+MEASURE_TOOLS: Final = FrozenList(("TS_MEASURE",))
+STRYKER_CONFIGS: Final = FrozenList(
     f"{prefix}.{kind}.{extension}"
     for prefix in ("stryker", ".stryker")
     for kind in ("conf", "config")
     for extension in ("json", "js", "mjs", "cjs")
 )
-STRYKER_FALLBACK = f"{knip.CACHE}/stryker-fallback.json"
-STRYKER_CORE = "node_modules/@stryker-mutator/core"
-STRYKER_SCOPE = "stryker-scope.config.mjs"
-KNIP_HINTS = "knip-hints.mjs"
-HINTS_SUFFIX = ".hints.json"
-STRYKER_TOOLS = FrozenList(("STRYKER", "VITEST", "EFFECT"))
-NO_STRYKER = Verdict(
+STRYKER_FALLBACK: Final = f"{knip.CACHE}/stryker-fallback.json"
+STRYKER_CORE: Final = "node_modules/@stryker-mutator/core"
+STRYKER_SCOPE: Final = "stryker-scope.config.mjs"
+KNIP_HINTS: Final = "knip-hints.mjs"
+HINTS_SUFFIX: Final = ".hints.json"
+STRYKER_TOOLS: Final = FrozenList(("STRYKER", "VITEST", "EFFECT"))
+NO_STRYKER: Final = Verdict(
     "skipped",
     "@stryker-mutator/core not installed",
     "install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
 )
-NO_MANIFEST = Verdict("skipped", "no package.json, so nothing to mutate")
-NO_SCRIPTS = Verdict("skipped", "no script the Stryker config mutates")
-VITEST = "node_modules/vitest"
-VITEST_CONFIGS = FrozenList(("vitest.config.*", "vite.config.*"))
-VITEST_FILES = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
-VITEST_CONFIG = f"{knip.CACHE}/vitest.config.ts"
-VITEST_TOOLS = FrozenList(("VITEST", "EFFECT"))
-NO_VITEST = Verdict(
+NO_MANIFEST: Final = Verdict("skipped", "no package.json, so nothing to mutate")
+NO_SCRIPTS: Final = Verdict("skipped", "no script the Stryker config mutates")
+VITEST: Final = "node_modules/vitest"
+VITEST_CONFIGS: Final = FrozenList(("vitest.config.*", "vite.config.*"))
+VITEST_FILES: Final = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
+VITEST_CONFIG: Final = f"{knip.CACHE}/vitest.config.ts"
+VITEST_TOOLS: Final = FrozenList(("VITEST", "EFFECT"))
+NO_VITEST: Final = Verdict(
     "skipped", "vitest not installed", "install it with npm install -D vitest"
 )
 
@@ -289,7 +289,7 @@ def installed(pin: str, script: str, install: str) -> Tool:
     return Tool(pin, FrozenList(("node", "-p", script)), install)
 
 
-PROJECT_TOOLS = FrozenOrderedDict({
+PROJECT_TOOLS: Final = FrozenOrderedDict({
     "vitest": FrozenList((
         installed(
             "VITEST",
@@ -662,6 +662,7 @@ def oxlint_folder(context: Context, tools: Path) -> Path:
     return run
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Oxlint:
     context: Context
@@ -1092,6 +1093,7 @@ def untyped_rules(oxlint: Oxlint, config: str) -> str:
     return rules.as_posix()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class AuditPaths:
     main: tuple[str, str]
@@ -1279,6 +1281,7 @@ def knip_outcome(report: str, status: int) -> Outcome:
     return Outcome(status=status, findings=found)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Knip:
     context: Context
@@ -1452,7 +1455,7 @@ def entry_points(context: Context, measures: str, lines: Records) -> Outcome:
     return typescript_entry.run(measures, found, lines)
 
 
-RULES = FrozenOrderedDict[str, Rule[MeasureJudge]]({
+RULES: Final = FrozenOrderedDict[str, Rule[MeasureJudge]]({
     "api": Rule(partial(against_exceptions, typescript_api.run)),
     "shell": Rule(partial(against_exceptions, typescript_shell.typescript_run)),
     "shell-share": Rule(
@@ -1562,6 +1565,7 @@ def layer_maps_at(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Stryker:
     context: Context
@@ -1841,7 +1845,7 @@ def units(context: Context) -> FrozenList[Unit]:
     ))
 
 
-LANGUAGE = Package(
+LANGUAGE: Final = Package(
     "typescript",
     tools,
     units,

@@ -1,15 +1,17 @@
 import json
 from dataclasses import dataclass
 from functools import reduce
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import closed_record
 from ordered.types import FrozenList, FrozenOrderedDict
 
-PROJECT = "/project"
-LOGS = "/logs"
+PROJECT: Final = "/project"
+LOGS: Final = "/logs"
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Output:
@@ -17,6 +19,7 @@ class Output:
     text: str
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Recording:

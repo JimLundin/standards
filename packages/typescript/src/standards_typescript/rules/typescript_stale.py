@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
@@ -21,11 +21,12 @@ from standards_typescript.rules.typescript_layers import (
     within,
 )
 
-RULE = re.compile(r"([^()]+)\(([^()]+)\)")
-IMPORT = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
-RESTRICTED = f"lint/eslint/{IMPORT_RULE}"
+RULE: Final = re.compile(r"([^()]+)\(([^()]+)\)")
+IMPORT: Final = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
+RESTRICTED: Final = f"lint/eslint/{IMPORT_RULE}"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Diagnostic:
     filename: str
@@ -34,6 +35,7 @@ class Diagnostic:
     help: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class LintReport:
     diagnostics: Sequence[Diagnostic]
@@ -74,6 +76,7 @@ def purity_findings(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Audit:
     report: LintReport | Malformed
@@ -95,6 +98,7 @@ def lint_report(
     return diagnostics, unchecked
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class LintRule:
     scope: str
@@ -102,6 +106,7 @@ class LintRule:
     type_aware: bool
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class LintAudit:
     main: Audit
@@ -177,6 +182,7 @@ class KnipIssue(TypedDict, extra_items=JsonValue):
     file: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class KnipReport:
     issues: Sequence[KnipIssue]

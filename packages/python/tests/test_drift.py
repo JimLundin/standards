@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
@@ -16,10 +17,10 @@ from standards_python.rules.drift import (
 )
 from tests.texts import KINDS
 
-snapshot = Snapshots(KINDS, python_wanted)
+snapshot: Final = Snapshots(KINDS, python_wanted)
 
 
-STANDARD_PYPROJECT = """
+STANDARD_PYPROJECT: Final = """
 [tool.ruff]
 preview = true
 [tool.ruff.lint]
@@ -43,14 +44,14 @@ exhaustive = true
 """
 
 
-STANDARD_CONFTEST = """
+STANDARD_CONFTEST: Final = """
 from hypothesis import settings
 settings.register_profile("fast", max_examples=10)
 settings.register_profile("full", max_examples=1000)
 """
 
 
-PYTHON_STANDARDS = FrozenOrderedDict({
+PYTHON_STANDARDS: Final = FrozenOrderedDict({
     PYTHON_STANDARD: STANDARD_PYPROJECT,
     CONFTEST_STANDARD: STANDARD_CONFTEST,
 })
@@ -102,7 +103,7 @@ def test_python_project_without_sections_reports_what_it_needs() -> None:
     )
 
 
-WEAK_PYPROJECT = """
+WEAK_PYPROJECT: Final = """
 [tool.ruff]
 exclude = ["a"]
 extend-exclude = ["b"]
@@ -140,7 +141,7 @@ exhaustive = true
 """
 
 
-WEAK_CONFTEST = """
+WEAK_CONFTEST: Final = """
 from hypothesis import settings
 settings.register_profile("fast", max_examples=9)
 settings.register_profile("full", max_examples=5000)

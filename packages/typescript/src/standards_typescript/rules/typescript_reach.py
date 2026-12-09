@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import load_package_json
@@ -20,7 +21,7 @@ from standards_typescript.rules.typescript_layers import (
     specifiers,
 )
 
-TWINS = FrozenOrderedDict({
+TWINS: Final = FrozenOrderedDict({
     ".js": ".ts",
     ".jsx": ".tsx",
     ".mjs": ".mts",
@@ -28,6 +29,7 @@ TWINS = FrozenOrderedDict({
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Project:
     scripts: FrozenOrderedSet[str]

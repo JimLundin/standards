@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.schema import InvalidInputError
 from ordered.types import FrozenList
@@ -62,7 +64,7 @@ def test_index_reads_each_document_and_its_occurrences() -> None:
     ]
 
 
-FIXED = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
+FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
 
 
 @pytest.mark.parametrize(

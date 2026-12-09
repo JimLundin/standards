@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -27,11 +28,13 @@ from checks.plan.selection import (
 )
 from checks.plan.suites import Suite, Suites
 
-MEMBERS = FrozenList(("proto", "client", "app"))
-COMMIT = Selection()
-VERIFY = Selection("verify")
-CONTEXT = Context("/project", "/standards", FrozenOrderedDict(), None, "/logs")
-HERE = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
+MEMBERS: Final = FrozenList(("proto", "client", "app"))
+COMMIT: Final = Selection()
+VERIFY: Final = Selection("verify")
+CONTEXT: Final = Context(
+    "/project", "/standards", FrozenOrderedDict(), None, "/logs"
+)
+HERE: Final = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
 
 
 def here(context: Context) -> bool:
@@ -447,7 +450,7 @@ def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
     )
 
 
-CHECKS_TOML = """
+CHECKS_TOML: Final = """
 [[check]]
 name = "scrub"
 command = ["tools/scrub.py", "--check"]
@@ -545,14 +548,14 @@ def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
 
 type Placed = FrozenOrderedDict[tuple[str, str], str]
 
-BEFORE: Placed = FrozenOrderedDict({
+BEFORE: Final[Placed] = FrozenOrderedDict({
     ("lint", "a"): "1",
     ("lint", "b"): "2",
     ("lint", "."): "3",
     ("lint", "@sources"): "4",
     ("types", "c"): "5",
 })
-NONE: Placed = FrozenOrderedDict()
+NONE: Final[Placed] = FrozenOrderedDict()
 
 
 def changed(**given: str) -> Placed:

@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, final
 
 from ordered.types import FrozenList
 
 type Kind = Literal["line", "block", "doc", "docstring"]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Comment:
     line: int
@@ -14,6 +15,7 @@ class Comment:
     precedes: str = ""
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Attribute:
     line: int
@@ -21,6 +23,7 @@ class Attribute:
     arguments: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Source:
     text: str

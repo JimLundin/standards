@@ -1,14 +1,14 @@
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Annotated, TypeIs
+from typing import Annotated, Final, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
 
-closed_record = with_config(ConfigDict(extra="forbid"))
-camel_record = with_config(ConfigDict(alias_generator=to_camel))
+closed_record: Final = with_config(ConfigDict(extra="forbid"))
+camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
 
 
 type JsonValue = (
@@ -43,17 +43,20 @@ type Recoverable[T] = Annotated[
 ]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Malformed:
     message: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Schema[T]:
     name: str
     form: str = "json"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Wanted:
     schema: Schema[object]
@@ -85,6 +88,7 @@ def allows_untyped(value: object) -> bool:
     return is_schema_sequence(value) and any(map(allows_untyped, value))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Refusal:
     origin: str
@@ -122,7 +126,7 @@ def valid[T](record: T | Malformed, origin: str = "") -> T:
     return record
 
 
-ABSENT = object()
+ABSENT: Final = object()
 
 
 def is_record[T](
@@ -158,7 +162,7 @@ def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
     )
 
 
-JSON_TABLE: Schema[dict[str, JsonValue]] = Schema("dict[str, JsonValue]")
-JSONC_TABLE: Schema[dict[str, JsonValue]] = Schema(
+JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema("dict[str, JsonValue]")
+JSONC_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
     "commented dict[str, JsonValue]", "jsonc"
 )

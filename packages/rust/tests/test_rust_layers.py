@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Outcome
@@ -9,7 +10,7 @@ from standards_rust.rules.rust_layers import UNLISTED, Layers
 from tests.texts import layered
 from tests.texts import layers_run as run
 
-CORELESS = (
+CORELESS: Final = (
     "has binaries but no no_std library to hold the pure core; fix: add a"
     " `#![no_std]` library package for the core, or set"
     ' package.metadata.standards.layer = "shell" on this package'

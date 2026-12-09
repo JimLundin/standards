@@ -1,5 +1,6 @@
 from dataclasses import dataclass, replace
 from functools import partial
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -43,18 +44,19 @@ from standards_rust.rules.inputs import (
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 
-PACKAGE_UNITS = FrozenList(
+PACKAGE_UNITS: Final = FrozenList(
     f"{check} {name}"
     for check in ("lint", "test")
     for name in ("proto", "client", "home", "app")
 )
-SUITE_SCOPED = FrozenOrderedSet(("format", "shell-share"))
+SUITE_SCOPED: Final = FrozenOrderedSet(("format", "shell-share"))
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
     return project_inputs(found.rust_inputs, None, found.shared)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Given:
     language: Language = "rust"
@@ -159,7 +161,7 @@ def rerun(*paths: str) -> FrozenList[str]:
     return changed_keys(keyed(), keyed(edited(*paths)))
 
 
-PROJECT_UNITS = ("exceptions .", "format .")
+PROJECT_UNITS: Final = ("exceptions .", "format .")
 
 
 def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:

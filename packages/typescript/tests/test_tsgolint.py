@@ -1,4 +1,5 @@
 import json
+from typing import Final
 
 import pytest
 from checks.base.schema import InvalidInputError, Malformed
@@ -19,8 +20,8 @@ def merged() -> MergedConfig:
     }
 
 
-ORIGINAL = "/p/tsconfig.standards-original.json"
-ROOT_FILES = ("src/a.ts", "/p/pkg/src/b.ts", "/p/top.ts", "/q/z.ts")
+ORIGINAL: Final = "/p/tsconfig.standards-original.json"
+ROOT_FILES: Final = ("src/a.ts", "/p/pkg/src/b.ts", "/p/top.ts", "/q/z.ts")
 
 
 def headless() -> HeadlessPayload:
@@ -40,8 +41,8 @@ def headless() -> HeadlessPayload:
     }
 
 
-MERGED = merged()
-PAYLOAD = headless()
+MERGED: Final = merged()
+PAYLOAD: Final = headless()
 
 
 def given(resolved: ResolvedConfig | Malformed) -> Overlay:

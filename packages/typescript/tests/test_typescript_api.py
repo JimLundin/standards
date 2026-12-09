@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.values import required
@@ -8,8 +9,8 @@ lazy from checks.base.values import Outcome
 
 from tests.texts import typescript_api_run
 
-RECORDS = "measure.jsonl"
-ONLY_DATA = "; the core's API takes only data"
+RECORDS: Final = "measure.jsonl"
+ONLY_DATA: Final = "; the core's API takes only data"
 
 
 def reached(path: str, line: int, name: str, api: str) -> str:

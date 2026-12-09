@@ -3,24 +3,24 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import PurePosixPath
-from typing import TypedDict
+from typing import Final, TypedDict, final
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
 from checks.base.schema import JsonValue, Malformed, Schema
 
-RULE = "workflows/run"
-COMPOSITE = "composite"
-SHELL = "bash"
-EXPRESSION = "${{"
-REDIRECTS = FrozenOrderedSet((">", ">>"))
-OPERATOR = re.compile(r"[();<>|&]+")
-SINGLE = r"'[^']*'"
-DOUBLE = r'"(?:\\.|[^"\\])*"'
-WORD = rf"""(?:{SINGLE}|{DOUBLE}|\\.|[^\s();<>|&'"\\])+"""
-TOKEN = re.compile(rf"""[();<>|&]+|{WORD}|['"]""")
-QUOTES = FrozenOrderedSet(("'", '"'))
-KEYWORDS = FrozenOrderedSet((
+RULE: Final = "workflows/run"
+COMPOSITE: Final = "composite"
+SHELL: Final = "bash"
+EXPRESSION: Final = "${{"
+REDIRECTS: Final = FrozenOrderedSet((">", ">>"))
+OPERATOR: Final = re.compile(r"[();<>|&]+")
+SINGLE: Final = r"'[^']*'"
+DOUBLE: Final = r'"(?:\\.|[^"\\])*"'
+WORD: Final = rf"""(?:{SINGLE}|{DOUBLE}|\\.|[^\s();<>|&'"\\])+"""
+TOKEN: Final = re.compile(rf"""[();<>|&]+|{WORD}|['"]""")
+QUOTES: Final = FrozenOrderedSet(("'", '"'))
+KEYWORDS: Final = FrozenOrderedSet((
     "if",
     "for",
     "while",
@@ -34,15 +34,15 @@ KEYWORDS = FrozenOrderedSet((
     "source",
     ".",
 ))
-ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
-SUBSTITUTION = re.compile(r"`|\$\(")
-OPERATED = re.compile(r"\$\{(?!\{|\w+\})")
-SHELLS = "bash|sh|zsh|dash|ksh|pwsh"
-INTERPRETER = re.compile(
+ASSIGNMENT: Final = re.compile(r"[A-Za-z_]\w*\+?=")
+SUBSTITUTION: Final = re.compile(r"`|\$\(")
+OPERATED: Final = re.compile(r"\$\{(?!\{|\w+\})")
+SHELLS: Final = "bash|sh|zsh|dash|ksh|pwsh"
+INTERPRETER: Final = re.compile(
     rf"(?:python|pypy|node|deno|bun|perl|ruby|php|{SHELLS})[\d.]*"
 )
-CODE_FLAGS = FrozenOrderedSet(("-c", "-e", "-p", "--eval", "--print"))
-FIX = (
+CODE_FLAGS: Final = FrozenOrderedSet(("-c", "-e", "-p", "--eval", "--print"))
+FIX: Final = (
     "fix: run one command a line with plain arguments, and move any logic"
     " into a Python script or command of the project that the step runs"
 )
@@ -61,7 +61,7 @@ class Defaults(TypedDict, total=False, extra_items=JsonValue):
     run: RunDefaults
 
 
-Job = TypedDict(
+Job: Final = TypedDict(
     "Job",
     {
         "steps": Sequence[Step],
@@ -98,9 +98,10 @@ class StepFile(TypedDict, total=False, extra_items=JsonValue):
     runs: Runs
 
 
-STEP_FILE: Schema[StepFile] = Schema("StepFile", "yaml")
+STEP_FILE: Final[Schema[StepFile]] = Schema("StepFile", "yaml")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Located:
     place: str

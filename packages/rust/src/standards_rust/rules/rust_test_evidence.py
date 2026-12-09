@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from itertools import starmap
 from pathlib import PurePosixPath
-from typing import Literal, TypedDict
+from typing import Final, Literal, TypedDict, final
 lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
@@ -20,44 +20,46 @@ from checks.base.values import (
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
 
-FLAKY_RUNS = FrozenOrderedSet(("flakyFailure", "flakyError"))
-TEST_OUTCOMES = FrozenOrderedDict({
+FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
+TEST_OUTCOMES: Final = FrozenOrderedDict({
     "failure": "nextest:failure",
     "error": "nextest:error",
     **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
 })
-UNFINISHED = FrozenOrderedSet(("failure", "error", "skipped"))
-RETRIES = FrozenOrderedSet((
+UNFINISHED: Final = FrozenOrderedSet(("failure", "error", "skipped"))
+RETRIES: Final = FrozenOrderedSet((
     "flakyFailure",
     "flakyError",
     "rerunFailure",
     "rerunError",
 ))
-MISSED = "cargo-mutants:missed"
-MUTATION_FATES: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
+MISSED: Final = "cargo-mutants:missed"
+MUTATION_FATES: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
     "CaughtMutant": "killed",
     "Timeout": "killed",
     "MissedMutant": "survived",
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FilterMatch:
     status: Literal["matches", "mismatch"]
 
 
-ListedTest = TypedDict(
+ListedTest: Final = TypedDict(
     "ListedTest", {"filter-match": FilterMatch}, extra_items=JsonValue
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TestSuite:
     status: str
     testcases: Mapping[str, ListedTest]
 
 
-NextestList = TypedDict(
+NextestList: Final = TypedDict(
     "NextestList",
     {"rust-suites": Mapping[str, TestSuite]},
     extra_items=JsonValue,
@@ -91,6 +93,7 @@ def junit_cases(report: XmlElement) -> FrozenList[tuple[str, XmlElement]]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class NextestRun:
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
@@ -160,16 +163,19 @@ def flaky_run(
     return summarized(FrozenList(map(issue_line, issues)))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Position:
     line: int
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Span:
     start: Position
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Mutant:
     file: str
@@ -182,6 +188,7 @@ class Mutated(TypedDict, extra_items=JsonValue):
     Mutant: Mutant
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Trial:
     scenario: Literal["Baseline"] | Mutated
@@ -195,11 +202,13 @@ class Trial:
     ]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutationReport:
     outcomes: Sequence[Trial]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutantsRun:
     mutants: Sequence[Mutant] | Malformed

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Records, Wanted, accepted, decoded
@@ -33,18 +33,18 @@ if TYPE_CHECKING:
 
     from standards_rust.rules.rust_config import CargoLints, Lint, LintLevel
 
-ALLOW_RANK = 0
-DENY_RANK = 2
-RANKS = FrozenOrderedDict({
+ALLOW_RANK: Final = 0
+DENY_RANK: Final = 2
+RANKS: Final = FrozenOrderedDict({
     "allow": ALLOW_RANK,
     "warn": 1,
     "expect": 1,
     "deny": DENY_RANK,
     "forbid": 3,
 })
-PROPTEST_CASES = 16
+PROPTEST_CASES: Final = 16
 
-RUST_FILES = FrozenList((
+RUST_FILES: Final = FrozenList((
     "Cargo.toml",
     "clippy.toml",
     ".clippy.toml",
@@ -147,13 +147,13 @@ def clippy_drift(
         )
 
 
-CONFIG = "packages/rust/config"
-MEASURE = "packages/rust/measure"
-CARGO_FRAGMENT = f"{CONFIG}/Cargo.fragment.toml"
-CLIPPY_STANDARD = f"{CONFIG}/clippy.toml"
-MUTANTS = ".cargo/mutants.toml"
-NEXTEST = ".config/nextest.toml"
-CARGO_SETTINGS = ".cargo/config.toml"
+CONFIG: Final = "packages/rust/config"
+MEASURE: Final = "packages/rust/measure"
+CARGO_FRAGMENT: Final = f"{CONFIG}/Cargo.fragment.toml"
+CLIPPY_STANDARD: Final = f"{CONFIG}/clippy.toml"
+MUTANTS: Final = ".cargo/mutants.toml"
+NEXTEST: Final = ".config/nextest.toml"
+CARGO_SETTINGS: Final = ".cargo/config.toml"
 
 
 def project_clippy(snapshot: Snapshot) -> str | None:
@@ -253,7 +253,7 @@ def rust_sources(
     yield from test_module_issues(parsed)
 
 
-RUST = Configuration(
+RUST: Final = Configuration(
     FrozenList((".rs",)),
     RUST_FILES,
     FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),

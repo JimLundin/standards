@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from ordered.types import FrozenOrderedDict
@@ -54,7 +56,7 @@ def rules(**settings: JsonValue) -> FrozenOrderedDict[str, JsonValue]:
     return FrozenOrderedDict(settings)
 
 
-CONFIG = OxlintConfig(
+CONFIG: Final = OxlintConfig(
     categories=rules(correctness="error", style=0),
     rules=rules(eqeqeq=["deny", "smart"]),
     overrides=(
@@ -105,7 +107,7 @@ def test_an_unreadable_config_is_refused() -> None:
         _ = oxlint_inspection_of(Malformed("bad"), "p.json", "s.json")
 
 
-LOUD = OxlintConfig(categories=rules(style="loud"))
+LOUD: Final = OxlintConfig(categories=rules(style="loud"))
 
 
 @pytest.mark.parametrize(

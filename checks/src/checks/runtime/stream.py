@@ -1,10 +1,11 @@
 import json
 from dataclasses import asdict
+from typing import Final
 lazy from collections.abc import Callable
 
 lazy from checks.plan.results import RunResult, UnitResult
 
-COMPACT = (",", ":")
+COMPACT: Final = (",", ":")
 
 
 def emit(

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import StrEnum, auto
+from typing import Final, final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -10,18 +11,20 @@ from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 
-LIMIT = 2
-SHARE = 0.25
-FLOOR = 20
-SHARED = "the shell makes"
-MOVE = (
+LIMIT: Final = 2
+SHARE: Final = 0.25
+FLOOR: Final = 20
+SHARED: Final = "the shell makes"
+MOVE: Final = (
     "; fix: move the decisions into pure functions of the core and call them"
     " from the shell, or, if it can't apply, a `shell` exception with its"
     " reason"
 )
-UNMEASURED = "cannot be measured"
-MEASURE_EXCEPTION = "or, if it can't apply, a `shell` exception with its reason"
-SHELL_SHARE = "shell-share"
+UNMEASURED: Final = "cannot be measured"
+MEASURE_EXCEPTION: Final = (
+    "or, if it can't apply, a `shell` exception with its reason"
+)
+SHELL_SHARE: Final = "shell-share"
 
 
 class Role(StrEnum):
@@ -37,6 +40,7 @@ def described(role: Role) -> str:
             return "the component"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Function:
     path: str
@@ -47,6 +51,7 @@ class Function:
     role: Role
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Failure:
     path: str

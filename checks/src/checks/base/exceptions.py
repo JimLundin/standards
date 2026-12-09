@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -18,27 +18,27 @@ from checks.base.schema import (
 from checks.base.sides import SIDES, language_of, side_of
 from checks.base.values import matches, within
 
-EXCEPTIONS = "exceptions.toml"
-FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
-NAMES = "names"
-SHELL = "shell"
-FLAKY = "flaky"
-MUTATION = "mutation"
-COMMENT = "comment"
-RECORD_FORMAT = "record-format"
-MODE = "mode"
-SHELL_SCRIPT = "shell-script"
-YAML_CONFIG = "yaml-config"
-PARTS = "parts"
-MARKDOWN = "markdown"
-UNUSED = "unused"
-STR001 = "STR001"
-STR002 = "STR002"
-STRUCTURE_CODES = FrozenOrderedSet((STR001, STR002))
-RULES = "rules"
-PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
-STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
-NAMED = FrozenOrderedSet((
+EXCEPTIONS: Final = "exceptions.toml"
+FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
+NAMES: Final = "names"
+SHELL: Final = "shell"
+FLAKY: Final = "flaky"
+MUTATION: Final = "mutation"
+COMMENT: Final = "comment"
+RECORD_FORMAT: Final = "record-format"
+MODE: Final = "mode"
+SHELL_SCRIPT: Final = "shell-script"
+YAML_CONFIG: Final = "yaml-config"
+PARTS: Final = "parts"
+MARKDOWN: Final = "markdown"
+UNUSED: Final = "unused"
+STR001: Final = "STR001"
+STR002: Final = "STR002"
+STRUCTURE_CODES: Final = FrozenOrderedSet((STR001, STR002))
+RULES: Final = "rules"
+PURITY: Final = re.compile(r"PUR\d{3}(?::[\w.]+)?")
+STRUCTURE_KEY: Final = re.compile(r"(STR\d{3})(?::([^:]+))?")
+NAMED: Final = FrozenOrderedSet((
     SHELL,
     FLAKY,
     MUTATION,
@@ -51,7 +51,7 @@ NAMED = FrozenOrderedSet((
     MARKDOWN,
     UNUSED,
 ))
-RULE_KEY = re.compile(
+RULE_KEY: Final = re.compile(
     rf"(?!(?:{'|'.join(NAMED)})$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 )
 
@@ -60,6 +60,7 @@ def qualified_key(code: str, qualifier: str) -> str:
     return f"{code}:{qualifier}" if qualifier else code
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StructureKey:
     code: str
@@ -77,6 +78,7 @@ class StructureKey:
         )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RuleKey:
     rule_id: str
@@ -139,6 +141,7 @@ def rule_covers(excepted: str, found: ExceptionKey) -> bool:
     return excepted == found
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ExceptionEntry:
     path: str
@@ -150,6 +153,7 @@ class ExceptionEntry:
         return rule_covers(self.rule, rule) and matches(path, self.path)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Issue:
     path: str
@@ -158,6 +162,7 @@ class Issue:
     entry: str = ""
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Exceptions:
     entries: FrozenList[ExceptionEntry]
@@ -249,7 +254,7 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
     exception: Sequence[Recoverable[ExceptionFields]]
 
 
-EXCEPTION_DOCUMENT: Schema[ExceptionDocument] = Schema(
+EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(
     "ExceptionDocument", "toml"
 )
 
@@ -318,7 +323,9 @@ class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
 
 
-RULE_DEFINITION: Schema[RuleDefinition] = Schema("RuleDefinition", "yaml")
+RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(
+    "RuleDefinition", "yaml"
+)
 
 
 def rule_wanted(

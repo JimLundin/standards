@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ordered.types import FrozenOrderedSet
 
@@ -7,16 +7,22 @@ from checks.base.exceptions import RECORD_FORMAT, Issue
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-TRIMS = FrozenOrderedSet(("strip", "rstrip", "trim", "trim_end", "trimEnd"))
-JOINS = FrozenOrderedSet(("join",))
-SPLITS = FrozenOrderedSet((
+TRIMS: Final = FrozenOrderedSet((
+    "strip",
+    "rstrip",
+    "trim",
+    "trim_end",
+    "trimEnd",
+))
+JOINS: Final = FrozenOrderedSet(("join",))
+SPLITS: Final = FrozenOrderedSet((
     "split",
     "splitn",
     "rsplit",
     "split_once",
     "rsplit_once",
 ))
-DELIMITERS = FrozenOrderedSet((",", "|", ";", ":", "=", "\t", r"\t"))
+DELIMITERS: Final = FrozenOrderedSet((",", "|", ";", ":", "=", "\t", r"\t"))
 
 
 def record_format_issues(lines: Mapping[str, Sequence[int]]) -> Iterator[Issue]:

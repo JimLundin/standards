@@ -8,7 +8,7 @@ from contextlib import chdir
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import cast
+from typing import Final, cast, final
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -35,7 +35,7 @@ lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.pins import Pins
 
-LANGUAGES = "standards.languages"
+LANGUAGES: Final = "standards.languages"
 
 
 def languages() -> FrozenList[str]:
@@ -185,6 +185,7 @@ def parser() -> ArgumentParser:
     return found
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Commanded:
     command: Mode

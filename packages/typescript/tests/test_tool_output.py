@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
@@ -19,7 +21,7 @@ from standards_typescript.rules.tool_output import (
 )
 from tests.texts import knip, oxlint
 
-DIAGNOSTIC = """{
+DIAGNOSTIC: Final = """{
     "message": "no",
     "code": "eslint(no-var)",
     "severity": "error",
@@ -29,8 +31,8 @@ DIAGNOSTIC = """{
         {"span": {"line": 9, "column": 1}}
     ]
 }"""
-BARE = '{"message": "bare", "severity": "warning", "filename": "b.ts"}'
-ROW = """{
+BARE: Final = '{"message": "bare", "severity": "warning", "filename": "b.ts"}'
+ROW: Final = """{
     "file": "src\\\\a.ts",
     "owners": [{"name": "team"}],
     "exports": [{"name": "x", "line": 4}, {"name": "y"}],

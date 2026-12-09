@@ -1,35 +1,37 @@
 import re
 from dataclasses import dataclass
 from itertools import dropwhile
+from typing import Final, final
 lazy from collections.abc import Iterator
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
 from ordered.types import FrozenList, FrozenOrderedDict
 
-DOCUMENTS = 2
-RELATIVE_PATH = 1
-OCCURRENCES = 2
-RANGE = 1
-SYMBOL = 2
-ROLES = 3
-DEFINITION = 1
-IMPORT = 2
-VARINT = 0
-LENGTH = 2
-WIDTHS = FrozenOrderedDict({1: 8, 5: 4})
-PAYLOAD_BITS = 0x7F
-CONTINUED = 0x80
-LONGEST_VARINT = 10
-SYMBOL_WORDS = 5
-DESCRIPTOR_PATTERN = (
+DOCUMENTS: Final = 2
+RELATIVE_PATH: Final = 1
+OCCURRENCES: Final = 2
+RANGE: Final = 1
+SYMBOL: Final = 2
+ROLES: Final = 3
+DEFINITION: Final = 1
+IMPORT: Final = 2
+VARINT: Final = 0
+LENGTH: Final = 2
+WIDTHS: Final = FrozenOrderedDict({1: 8, 5: 4})
+PAYLOAD_BITS: Final = 0x7F
+CONTINUED: Final = 0x80
+LONGEST_VARINT: Final = 10
+SYMBOL_WORDS: Final = 5
+DESCRIPTOR_PATTERN: Final = (
     r"\[(?P<parameter>(?:`[^`]*`|[^\]`])*)\]"
     r"|(?P<name>`[^`]*`|[^/#.!:(\[`]*)"
     r"(?:(?P<method>\([^)]*\)\.)|(?P<suffix>[/#.!:]))"
 )
-DESCRIPTOR = re.compile(DESCRIPTOR_PATTERN)
+DESCRIPTOR: Final = re.compile(DESCRIPTOR_PATTERN)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Occurrence:
     line: int
@@ -46,12 +48,14 @@ class Occurrence:
         return bool(self.roles & IMPORT)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Document:
     path: str
     occurrences: FrozenList[Occurrence]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Field:
     number: int
@@ -65,8 +69,8 @@ class MalformedIndexError(InvalidInputError):
         super().__init__(f"the SCIP index {problem}")
 
 
-VARINT_END = "ends inside a varint"
-FIELD_END = "ends inside a field"
+VARINT_END: Final = "ends inside a varint"
+FIELD_END: Final = "ends inside a field"
 
 
 def varint(data: bytes, start: int) -> tuple[int, int]:
@@ -158,12 +162,14 @@ def index(data: bytes) -> FrozenList[Document]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Descriptor:
     name: str
     suffix: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Implementation:
     target: str
@@ -184,6 +190,7 @@ def descriptors(text: str) -> FrozenList[Descriptor]:
     return FrozenList(map(descriptor, DESCRIPTOR.finditer(text)))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Symbol:
     package: str

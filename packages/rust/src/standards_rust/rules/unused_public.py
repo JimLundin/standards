@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
@@ -15,17 +16,17 @@ from standards_rust.rules.public_items import PublicItem, UnreadDocument
 from standards_rust.rules.scip import Document, Occurrence, Symbol, base
 from standards_rust.rules.scip import symbol as parsed
 
-TEST_FOLDERS = FrozenOrderedSet(("tests", "benches"))
-NOT_STARTED = 127
-UNKNOWN_BINARY = "Unknown binary 'rust-analyzer'"
-NO_CARGO = Verdict("skipped", "cargo not installed", "install cargo")
-NO_ANALYZER = Verdict(
+TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
+NOT_STARTED: Final = 127
+UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"
+NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
+NO_ANALYZER: Final = Verdict(
     "skipped",
     "rust-analyzer not installed",
     "rustup component add rust-analyzer",
 )
-NO_LIBRARIES = Verdict("passed", "no unpublished libraries")
-UNINDEXED = Verdict(
+NO_LIBRARIES: Final = Verdict("passed", "no unpublished libraries")
+UNINDEXED: Final = Verdict(
     "failed",
     (
         "rust-analyzer could not index the workspace, or rustdoc could not"
@@ -41,6 +42,7 @@ class Use(Enum):
     UNKNOWN = "unknown"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Library:
     package: str
@@ -48,6 +50,7 @@ class Library:
     items: FrozenList[PublicItem] | UnreadDocument
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Reference:
     package: str
@@ -90,6 +93,7 @@ def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Workspace:
     texts: FrozenOrderedDict[str, str]
@@ -327,6 +331,7 @@ def message(item: PublicItem, use: Use, package: str) -> str:
             )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     path: str

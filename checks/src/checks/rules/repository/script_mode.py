@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from shlex import quote
+from typing import Final, final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -15,6 +16,7 @@ lazy from checks.base.git_index import File
 lazy from checks.base.values import Outcome
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Modes:
     index: FrozenList[File]
@@ -24,8 +26,22 @@ class Modes:
     shebangs: FrozenOrderedDict[str, str]
 
 
-SHELL_SUFFIXES = FrozenOrderedSet((".sh", ".bash", ".zsh", ".ksh", ".fish"))
-SHELLS = FrozenOrderedSet(("sh", "bash", "zsh", "dash", "ksh", "ash", "fish"))
+SHELL_SUFFIXES: Final = FrozenOrderedSet((
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".ksh",
+    ".fish",
+))
+SHELLS: Final = FrozenOrderedSet((
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ksh",
+    "ash",
+    "fish",
+))
 
 
 def mode_version(index: bytes, worktree: bytes, exceptions: str | None) -> str:
@@ -81,22 +97,22 @@ def shell_scripts(
     )
 
 
-SHELL_ADVICE = (
+SHELL_ADVICE: Final = (
     "is a shell script; fix: rewrite it in Python, or, if it can't apply, a"
     f" `{SHELL_SCRIPT}` exception with its reason"
 )
 
 
-YAML_SUFFIXES = FrozenOrderedSet((".yml", ".yaml"))
-GITHUB_YAML = FrozenList((
+YAML_SUFFIXES: Final = FrozenOrderedSet((".yml", ".yaml"))
+GITHUB_YAML: Final = FrozenList((
     ".github/workflows/*",
     ".github/actions/*/action.yml",
     ".github/actions/*/action.yaml",
     "action.yml",
     "action.yaml",
 ))
-AST_GREP_CONFIGS = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
-YAML_ADVICE = (
+AST_GREP_CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
+YAML_ADVICE: Final = (
     "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML, a"
     f" `{YAML_CONFIG}` exception with its reason"
 )

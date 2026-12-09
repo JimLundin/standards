@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -11,12 +12,12 @@ lazy from checks.base.values import Outcome
 from tests.texts import core_modules
 from tests.texts import purity_run as run
 
-ONLY_DATA = (
+ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"
 )
 
-ASYNC = "fix: make it a plain `def` and await in the shell"
+ASYNC: Final = "fix: make it a plain `def` and await in the shell"
 
 
 def imports(module: str) -> str:
@@ -27,7 +28,7 @@ def imports(module: str) -> str:
     )
 
 
-PYPROJECT = """
+PYPROJECT: Final = """
 [[tool.importlinter.contracts]]
 type = "layers"
 containers = ["app"]
@@ -281,8 +282,10 @@ def test_findings_sort_by_position() -> None:
     ) == ("PUR002", "PUR001")
 
 
-IMPURE = "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
-API = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
+IMPURE: Final = (
+    "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
+)
+API: Final = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 
 
 def codes(code: str, exceptions: str | None) -> FrozenList[str]:

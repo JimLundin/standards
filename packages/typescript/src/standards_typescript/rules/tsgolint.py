@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
@@ -46,6 +46,7 @@ class ResolvedConfig(TypedDict, extra_items=JsonValue):
     files: NotRequired[Sequence[str]]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Overlay:
     merged_path: str
@@ -56,6 +57,7 @@ class Overlay:
     cwd: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Launch:
     binary: str

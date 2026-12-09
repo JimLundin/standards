@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed
@@ -6,9 +7,9 @@ from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedSet
 lazy from checks.base.git_index import File
 
-REGULAR = FrozenOrderedSet(("100644", "100755"))
-COMPILER = "tsconfig.json"
-REDIRECTED_RESOLUTION = FrozenOrderedSet((
+REGULAR: Final = FrozenOrderedSet(("100644", "100755"))
+COMPILER: Final = "tsconfig.json"
+REDIRECTED_RESOLUTION: Final = FrozenOrderedSet((
     "baseUrl",
     "paths",
     "plugins",

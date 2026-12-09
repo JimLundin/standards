@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.base.git_index import Entry, Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -22,7 +24,7 @@ from tests.texts import (
     workspace_sourced,
 )
 
-SOURCED = """
+SOURCED: Final = """
 [tool.uv.sources]
 near = { path = "../near" }
 Member_One = { workspace = true }
@@ -70,7 +72,7 @@ def test_a_requirement_names_its_distribution() -> None:
     assert not requirement(">=1")
 
 
-REQUIRING = """
+REQUIRING: Final = """
 [project]
 dependencies = ["Run_Time>=1"]
 [dependency-groups]
@@ -151,7 +153,7 @@ def test_manifest_folders_leave_out_the_project_itself() -> None:
     assert manifest_folders(snapshot(""), ".") == ("app", "lib")
 
 
-DEPENDENT = """
+DEPENDENT: Final = """
 [project]
 name = "app"
 dependencies = ["lib", "unsourced"]

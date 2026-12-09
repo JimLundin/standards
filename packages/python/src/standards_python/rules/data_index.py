@@ -1,6 +1,6 @@
 import ast
 from itertools import chain, islice
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 type Bindings = Mapping[str, str]
 
-TYPE_BUILTINS = FrozenOrderedSet((
+TYPE_BUILTINS: Final = FrozenOrderedSet((
     "dict",
     "frozenset",
     "list",
@@ -17,7 +17,7 @@ TYPE_BUILTINS = FrozenOrderedSet((
     "tuple",
     "type",
 ))
-TYPE_ARGUMENT_BUILTINS = TYPE_BUILTINS | FrozenOrderedSet((
+TYPE_ARGUMENT_BUILTINS: Final = TYPE_BUILTINS | FrozenOrderedSet((
     "bool",
     "bytes",
     "complex",
@@ -26,7 +26,7 @@ TYPE_ARGUMENT_BUILTINS = TYPE_BUILTINS | FrozenOrderedSet((
     "object",
     "str",
 ))
-TYPE_MODULES = FrozenOrderedSet((
+TYPE_MODULES: Final = FrozenOrderedSet((
     "builtins",
     "collections",
     "collections.abc",
@@ -36,12 +36,12 @@ TYPE_MODULES = FrozenOrderedSet((
     "typing",
     "typing_extensions",
 ))
-TYPE_REFERENCES = FrozenOrderedSet((
+TYPE_REFERENCES: Final = FrozenOrderedSet((
     "class",
     "concurrent.futures.Future",
     "re.Match",
 ))
-REGEX_RESULTS = FrozenOrderedDict[str, str]((
+REGEX_RESULTS: Final = FrozenOrderedDict[str, str]((
     ("re.compile", "pattern"),
     ("re.finditer", "matches"),
     ("pattern.finditer", "matches"),
@@ -51,16 +51,21 @@ REGEX_RESULTS = FrozenOrderedDict[str, str]((
         for method in ("fullmatch", "match", "search")
     ),
 ))
-MATCH_TYPES = FrozenOrderedSet(("re.Match", "typing.Match"))
-PATTERN_TYPES = FrozenOrderedSet(("re.Pattern", "typing.Pattern"))
-TYPE_ALIASES = FrozenOrderedSet((
+MATCH_TYPES: Final = FrozenOrderedSet(("re.Match", "typing.Match"))
+PATTERN_TYPES: Final = FrozenOrderedSet(("re.Pattern", "typing.Pattern"))
+TYPE_ALIASES: Final = FrozenOrderedSet((
     "typing.TypeAlias",
     "typing_extensions.TypeAlias",
 ))
-CASTS = FrozenOrderedSet(("typing.cast", "typing_extensions.cast"))
-COMPREHENSIONS = ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
-FUNCTIONS = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
-LEXICAL_SCOPES = ast.ClassDef | FUNCTIONS | COMPREHENSIONS
+CASTS: Final = FrozenOrderedSet(("typing.cast", "typing_extensions.cast"))
+COMPREHENSIONS: Final = (
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
+FUNCTIONS: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+LEXICAL_SCOPES: Final = (ast.ClassDef, *FUNCTIONS, *COMPREHENSIONS)
 
 
 def reference(node: ast.expr | None, bindings: Bindings) -> str:
@@ -283,7 +288,7 @@ def candidate(node: ast.Subscript, bindings: Bindings) -> bool:
 def runtime_nodes(
     node: ast.AST, bindings: Bindings, annotations: FrozenOrderedSet[int]
 ) -> Iterator[ast.Subscript]:
-    if isinstance(node, ast.Module | LEXICAL_SCOPES):
+    if isinstance(node, (ast.Module, *LEXICAL_SCOPES)):
         bindings = scoped_bindings(node, bindings)
     contexts = FrozenList(type_contexts(node, bindings))
     if contexts:

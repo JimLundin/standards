@@ -1,8 +1,11 @@
 import re
+from typing import Final
 
-STRING = r'"(?:\\.|[^"\\])*"'
-COMMENTS = re.compile(rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", re.DOTALL)
-TRAILING = re.compile(
+STRING: Final = r'"(?:\\.|[^"\\])*"'
+COMMENTS: Final = re.compile(
+    rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", re.DOTALL
+)
+TRAILING: Final = re.compile(
     rf"(?P<value>{STRING}|[\w}}\]])(?P<space>\s*),(?=\s*[}}\]])|{STRING}",
     re.DOTALL,
 )

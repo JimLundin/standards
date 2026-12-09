@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.stale import shown
@@ -11,12 +12,12 @@ from standards_typescript.rules.typescript_layers import Layer
 from standards_typescript.rules.typescript_measure import Entry
 from tests.texts import entry_run
 
-SHELL = "packages/shell"
-UI = "packages/ui"
-ADMIN = "packages/admin"
-SHELL_MANIFEST = '{"standards":{"layer":"shell"}}'
-UI_MANIFEST = '{"standards":{"layer":"ui"}}'
-PACKAGES = FrozenOrderedDict({
+SHELL: Final = "packages/shell"
+UI: Final = "packages/ui"
+ADMIN: Final = "packages/admin"
+SHELL_MANIFEST: Final = '{"standards":{"layer":"shell"}}'
+UI_MANIFEST: Final = '{"standards":{"layer":"ui"}}'
+PACKAGES: Final = FrozenOrderedDict({
     f"{SHELL}/package.json": SHELL_MANIFEST,
     f"{UI}/package.json": UI_MANIFEST,
     f"{ADMIN}/package.json": UI_MANIFEST,
@@ -50,7 +51,7 @@ def create_root(root: str, path: str, line: int) -> str:
     return entry("createRoot", "ui", root, (path, line), provider=True)
 
 
-FUNCTION = json.dumps({
+FUNCTION: Final = json.dumps({
     "decisions": 1,
     "function": "main",
     "layer": "shell",

@@ -1,3 +1,5 @@
+from typing import Final
+
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
 
@@ -13,7 +15,7 @@ from checks.rules.repository.shell import (
 )
 from tests.texts import exclusions
 
-MOVE = (
+MOVE: Final = (
     "; fix: move the decisions into pure functions of the core and call them"
     " from the shell, or, if it can't apply, a `shell` exception with its"
     " reason"
@@ -70,7 +72,7 @@ def test_a_manifest_share_run_reports_only_its_manifest_exception_stale() -> (
     )
 
 
-UNMEASURED = (
+UNMEASURED: Final = (
     "cannot be measured: no parse; fix: fix the syntax, or, if it can't"
     " apply, a `shell` exception with its reason"
 )

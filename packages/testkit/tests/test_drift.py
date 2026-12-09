@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Iterator
 
 import pytest
@@ -9,8 +10,8 @@ lazy from checks.rules.repository.drift import Snapshot
 from standards_testkit.drift import issues, refused
 from standards_testkit.snapshots import Snapshots
 
-FIRST = '{"a": 1}'
-SECOND = '{"b": 2}'
+FIRST: Final = '{"a": 1}'
+SECOND: Final = '{"b": 2}'
 
 
 def wanted(snapshot: Snapshot) -> Iterator[Wanted]:

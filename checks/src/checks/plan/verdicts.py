@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
@@ -6,8 +7,8 @@ from ordered.types import FrozenList
 from checks.base.values import Verdict
 lazy from checks.base.values import Finding
 
-NOT_STARTED = 127
-FAILED = Verdict("failed")
+NOT_STARTED: Final = 127
+FAILED: Final = Verdict("failed")
 
 
 class StoppedError(Exception):

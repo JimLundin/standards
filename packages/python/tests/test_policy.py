@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -10,18 +11,18 @@ from standards_python.gates.python import HOME as PY
 from standards_python.gates.python import STANDARD_POLICY
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-PYTHON = STANDARD_POLICY.configuration
-NEEDS = (
+STD: Final = "C:/standards"
+PYTHON: Final = STANDARD_POLICY.configuration
+NEEDS: Final = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
     " `rule` and `reason`"
 )
-UNTRACKED = (
+UNTRACKED: Final = (
     "path matches no tracked file; fix: point the path at a tracked file,"
     " or remove the entry"
 )
-STALE = "matches no drift; fix: remove the entry"
-UNKNOWN_PYTHON = "unknown rule for python; fix: name a rule the python checks print, or remove the entry"
+STALE: Final = "matches no drift; fix: remove the entry"
+UNKNOWN_PYTHON: Final = "unknown rule for python; fix: name a rule the python checks print, or remove the entry"
 
 
 def test_paths_list_project_then_standard_files() -> None:

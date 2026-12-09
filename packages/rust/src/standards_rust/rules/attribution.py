@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.stale import STALE
@@ -20,14 +21,15 @@ from standards_rust.rules.cargo import (
     workspace,
 )
 
-TESTS = FrozenOrderedSet(("test",))
-ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
-REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
-FOUND_WHERE_OWNED = FrozenOrderedSet(("mutation",))
-TEST_FAILURES = FrozenOrderedSet(("failure", "error"))
-ERROR = "error"
+TESTS: Final = FrozenOrderedSet(("test",))
+ANALYSES: Final = FrozenOrderedSet(("core", "api", "shell"))
+REACHED_ONLY_WHERE_BUILT: Final = FrozenOrderedSet(("lint", "core"))
+FOUND_WHERE_OWNED: Final = FrozenOrderedSet(("mutation",))
+TEST_FAILURES: Final = FrozenOrderedSet(("failure", "error"))
+ERROR: Final = "error"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Evidence:
     built: str = ""

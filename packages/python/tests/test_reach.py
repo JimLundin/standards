@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
@@ -6,14 +7,14 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.reach import Located, located, reached
 
-SOURCES = FrozenList((
+SOURCES: Final = FrozenList((
     "src/app/__init__.py",
     "src/app/core.py",
     "src/app/shell.py",
     "src/app/deep/__init__.py",
     "src/app/deep/leaf.py",
 ))
-FILES = FrozenOrderedDict({
+FILES: Final = FrozenOrderedDict({
     "src/app/__init__.py": "",
     "src/app/core.py": "from .deep import leaf\n",
     "src/app/shell.py": "import app.core\n",

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 from checks.cli import package_of
@@ -11,11 +12,11 @@ lazy from checks.base.sides import Language
 from standards_rust.gates import rust
 from standards_rust.rules.cargo_commands import install_fix, program_of
 
-PINS = Pins(
+PINS: Final = Pins(
     python="3.15.2",
     versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
 )
-NODE = Tool(
+NODE: Final = Tool(
     "NODE",
     FrozenList(("node", "--version")),
     "nvm install {}, or another way to put Node {} on PATH",
@@ -54,7 +55,7 @@ def test_a_tool_without_a_pin_or_a_declaration_is_installed_by_name() -> None:
     )
 
 
-PROJECT = STANDARDS.as_posix()
+PROJECT: Final = STANDARDS.as_posix()
 
 
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
@@ -90,7 +91,7 @@ def test_a_project_with_its_own_toolchain_needs_no_rust_pin(
     assert "RUST" not in pins_checked("rust", tmp_path.as_posix())
 
 
-RUSTUP = (
+RUSTUP: Final = (
     f"rustup toolchain install {{}} --component {rust.COMPONENTS}"
     f" --target {rust.CORE_TARGET}"
 )

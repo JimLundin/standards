@@ -2,6 +2,7 @@ import re
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -28,19 +29,21 @@ from checks.plan.declaration import Context, Sources, Unit
 from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 
-PYTHON_FILES = FrozenOrderedDict({
+PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",
     "tests/test_core.py": "a2",
     ".github/workflows/ci.yml": "a3",
     "exceptions.toml": "a4",
     "README.md": "a5",
 })
-MIXED = '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
-NAMED = (
+MIXED: Final = (
+    '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
+)
+NAMED: Final = (
     '[[exception]]\npath = "tests/test_core.py"\nrule = "unused"\n'
     'names = ["helper"]\nreason = "r"\n'
 )
-READING_SUITES = """
+READING_SUITES: Final = """
 [[check]]
 name = "cases"
 command = ["true"]
@@ -80,7 +83,7 @@ def python_keys(
     })
 
 
-PYTHON_UNITS = (
+PYTHON_UNITS: Final = (
     unit("format", "RUFF"),
     unit("lint"),
     Unit("unused", "project", TRUE, side="sources"),
@@ -205,12 +208,12 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     assert keys(facts(), outside, (unit("lint"),), NO_SUITES) == Keys()
 
 
-LANGUAGE_NAMES = re.compile(
+LANGUAGE_NAMES: Final = re.compile(
     r"\b(python|rust|typescript|cargo|npm|uv)\b", re.IGNORECASE
 )
 
 
-HOST_INTERPRETER = "pins.py"
+HOST_INTERPRETER: Final = "pins.py"
 
 
 def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
@@ -313,12 +316,12 @@ def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
     assert tuple(labelled(found)) == ("api .",)
 
 
-PACKAGES = FrozenOrderedDict({
+PACKAGES: Final = FrozenOrderedDict({
     "proto": "proto inputs",
     "client": "client inputs",
     "app": "app inputs",
 })
-PACKAGE_SUITES = """
+PACKAGE_SUITES: Final = """
 [[check]]
 name = "wasm"
 command = ["tools/wasm.sh"]
@@ -360,13 +363,13 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     }
 
 
-SHARED = "checks/src/checks/base/shared.py"
-APART = "checks/src/checks/base/apart.py"
-RULE = "packages/python/src/standards_python/rules/rule.py"
-RUNNER = "checks/src/checks/runtime/runner.py"
-TEST = "tests/test_core.py"
-IMPORTS_SHARED = "from checks.base import shared\n"
-OWN_SUITE = load(READING_SUITES, "python", None)
+SHARED: Final = "checks/src/checks/base/shared.py"
+APART: Final = "checks/src/checks/base/apart.py"
+RULE: Final = "packages/python/src/standards_python/rules/rule.py"
+RUNNER: Final = "checks/src/checks/runtime/runner.py"
+TEST: Final = "tests/test_core.py"
+IMPORTS_SHARED: Final = "from checks.base import shared\n"
+OWN_SUITE: Final = load(READING_SUITES, "python", None)
 
 
 def ruled(_: Context) -> str | None:

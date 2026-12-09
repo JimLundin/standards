@@ -1,6 +1,6 @@
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -12,17 +12,20 @@ from checks.base.values import Finding, Outcome, matches, posix, required
 lazy from checks.base.exceptions import Exceptions
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Position:
     line: int
     column: int
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Span:
     start: Position
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Metadata:
     min_file_count: int = 0
@@ -39,6 +42,7 @@ class AstGrepRecord(TypedDict, extra_items=JsonValue):
     metadata: NotRequired[Metadata]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Match:
     path: str
@@ -49,6 +53,7 @@ class Match:
     min_file_count: int = 0
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Scanned:
     report: str
@@ -56,7 +61,7 @@ class Scanned:
     rules: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
-AST_GREP_RECORD: Schema[AstGrepRecord] = Schema("AstGrepRecord")
+AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
 
 
 def fixed(message: str, note: str | None) -> str:

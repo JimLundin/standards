@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -11,12 +12,12 @@ lazy from checks.base.values import Outcome
 from standards_typescript.rules import unused_members
 from tests.texts import measures_known
 
-RECORDS = "measure.jsonl"
-SOURCE = "packages/core/src/a.ts"
-OTHER = "packages/core/src/b.ts"
-TEST = "packages/core/src/a.test.ts"
-FIXTURE = "packages/core/test/project.ts"
-FIX = "fix: delete it, or, if code outside the project reads it"
+RECORDS: Final = "measure.jsonl"
+SOURCE: Final = "packages/core/src/a.ts"
+OTHER: Final = "packages/core/src/b.ts"
+TEST: Final = "packages/core/src/a.test.ts"
+FIXTURE: Final = "packages/core/test/project.ts"
+FIX: Final = "fix: delete it, or, if code outside the project reads it"
 
 
 def member(
@@ -58,7 +59,7 @@ def finding(name: str, kind: str, users: str, line: int) -> str:
     )
 
 
-PLANTED = "\n".join((
+PLANTED: Final = "\n".join((
     member("Runner.run", "class", (OTHER,), 1),
     member("Runner.check", "class", (TEST,), 2),
     member("Runner.stop", "class", (), 3),

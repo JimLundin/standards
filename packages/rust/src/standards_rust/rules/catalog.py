@@ -1,18 +1,21 @@
 import re
+from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import FLAKY, SHELL
 
 from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
 
-API = "api"
-BOX = "box"
-UNUSED_PUBLIC = "unused-public"
+API: Final = "api"
+BOX: Final = "box"
+UNUSED_PUBLIC: Final = "unused-public"
 
-RUST_LINT = re.compile(r"(?:clippy::)?[a-z_]+")
-PUBLIC_ITEM = re.compile(rf"{UNUSED_PUBLIC}:[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)?")
+RUST_LINT: Final = re.compile(r"(?:clippy::)?[a-z_]+")
+PUBLIC_ITEM: Final = re.compile(
+    rf"{UNUSED_PUBLIC}:[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)?"
+)
 
-RUST_RULES = catalog(
+RUST_RULES: Final = catalog(
     "rust",
     (
         Rule(API, "A core library's public API takes and returns only data."),

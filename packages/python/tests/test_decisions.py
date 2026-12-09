@@ -1,4 +1,5 @@
 import textwrap
+from typing import Final
 
 import pytest
 from ordered.types import FrozenList
@@ -11,14 +12,14 @@ from standards_python.rules.decisions import (
     records,
 )
 
-GUARDED = """\
+GUARDED: Final = """\
 match a:
     case 1 if b:
         pass
     case _:
         pass
 """
-HANDLERS = """\
+HANDLERS: Final = """\
 try:
     pass
 except ValueError:
@@ -77,7 +78,7 @@ def test_each_kind_of_decision_counts_in_its_function(
     assert counted(body) == decisions
 
 
-SOURCE = """\
+SOURCE: Final = """\
 import sys
 
 LIMIT = 1 if sys.argv else 2
@@ -119,7 +120,7 @@ def test_functions_and_methods_are_records_and_the_rest_is_the_module() -> None:
     ))
 
 
-NESTED = """\
+NESTED: Final = """\
 def outer(a):
     @wrap(a or 1)
     def inner(b):

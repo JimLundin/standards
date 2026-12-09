@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from standards_typescript.rules.typescript_measure import Record
 
-ONLY_DATA = "; the core's API takes only data"
+ONLY_DATA: Final = "; the core's API takes only data"
 
 
 def finding(item: Reached | Failure) -> Reported:

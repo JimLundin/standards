@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
@@ -18,10 +18,10 @@ from standards_rust.rules.cargo import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-UNLISTED = "the project has no Cargo.toml"
-LAYER = "package.metadata.standards.layer"
-USE = f'fix: set {LAYER} to "core" or "shell"'
-CORELESS = (
+UNLISTED: Final = "the project has no Cargo.toml"
+LAYER: Final = "package.metadata.standards.layer"
+USE: Final = f'fix: set {LAYER} to "core" or "shell"'
+CORELESS: Final = (
     "has binaries but no no_std library to hold the pure core; fix: add a"
     " `#![no_std]` library package for the core, or set"
     f' {LAYER} = "shell" on this package'
@@ -60,6 +60,7 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
     return listing(libraries)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Layers:
     libraries: FrozenList[str] = field(default_factory=FrozenList)

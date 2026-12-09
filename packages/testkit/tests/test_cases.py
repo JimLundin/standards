@@ -1,4 +1,5 @@
 import re
+from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
@@ -20,14 +21,16 @@ from standards_testkit.catalogued import (
 from standards_testkit.recorded import overlaid
 from standards_testkit.worktrees import repository, tracked, write
 
-SHELL = Rule("shell", "Shell functions stay simple.")
-STRUCTURE = Family("structure", "A function stays small.", re.compile(r"STR\d"))
-OTHER = Family("ruff", "Code passes ruff.", re.compile(r".*"))
-RULES = catalog("python", (SHELL, STRUCTURE, OTHER))
-FAILING = Case(
+SHELL: Final = Rule("shell", "Shell functions stay simple.")
+STRUCTURE: Final = Family(
+    "structure", "A function stays small.", re.compile(r"STR\d")
+)
+OTHER: Final = Family("ruff", "Code passes ruff.", re.compile(r".*"))
+RULES: Final = catalog("python", (SHELL, STRUCTURE, OTHER))
+FAILING: Final = Case(
     "shell", "shell", findings=FrozenList((Found("shell", "a.py", 1),))
 )
-PASSING = Case("shell", "shell")
+PASSING: Final = Case("shell", "shell")
 
 
 def test_a_case_with_findings_is_named_failing_and_expects_them() -> None:

@@ -1,4 +1,5 @@
 from pathlib import PurePosixPath
+from typing import Final
 lazy from collections.abc import Callable, Mapping
 
 from checks.base import ast_grep
@@ -44,14 +45,14 @@ type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
 type Measure = Callable[[str, Exceptions, Records], Outcome]
 
-MEASURES = FrozenOrderedDict[str, Measure]({
+MEASURES: Final = FrozenOrderedDict[str, Measure]({
     "api": typescript_api.run,
     "shell": typescript_shell.typescript_run,
     "shell-share": typescript_shell.typescript_share_run,
     "unused-members": unused_members.run,
 })
-INSPECTION = "oxlint.inspection.json"
-RESOLVED = FrozenOrderedDict({
+INSPECTION: Final = "oxlint.inspection.json"
+RESOLVED: Final = FrozenOrderedDict({
     gate.OXLINT: "oxlint.project.json",
     f"{gate.OXLINT}#inspection": INSPECTION,
     f"{gate.STANDARD}/{gate.OXLINT}": "oxlint.standard.json",
@@ -230,7 +231,7 @@ def policed(case: Case, project: Project) -> Outcome:
     return policy_judged(asked, gate.STANDARD_POLICY, gate.KINDS, found)
 
 
-JUDGES = FrozenOrderedDict[str, Judge]({
+JUDGES: Final = FrozenOrderedDict[str, Judge]({
     "api": measures,
     "entry": entered,
     "exceptions": policed,

@@ -1,14 +1,15 @@
 import re
 from pathlib import PurePosixPath
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import required
 from ordered.types import FrozenList
 lazy from checks.base.git_index import Entry
 
-CONFTEST = "conftest.py"
-FULL_PROFILE = re.compile(r'register_profile\(\s*"full"')
-IMPORTS = (
+CONFTEST: Final = "conftest.py"
+FULL_PROFILE: Final = re.compile(r'register_profile\(\s*"full"')
+IMPORTS: Final = (
     "from importlinter.cli import lint_imports_command\nlint_imports_command()"
 )
 

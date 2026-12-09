@@ -2,16 +2,17 @@ import re
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import closed_record
 
-DRIVE = re.compile(r"[A-Za-z]:/")
+DRIVE: Final = re.compile(r"[A-Za-z]:/")
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Finding:
@@ -21,6 +22,7 @@ class Finding:
     line: int | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Verdict:
     status: Literal["passed", "failed", "flaky", "skipped"]
@@ -33,6 +35,7 @@ class Verdict:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Outcome:
     lines: FrozenList[str] = field(default_factory=FrozenList)
@@ -99,6 +102,7 @@ def stamped_status(stamp: str, measured: Sequence[str]) -> int | None:
     return int(next(iter(lines)))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Missing:
     pass

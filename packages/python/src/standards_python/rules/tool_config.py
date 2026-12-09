@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
@@ -14,7 +14,7 @@ from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import concluded, stale_found
 
-TEST_IGNORES = FrozenList((
+TEST_IGNORES: Final = FrozenList((
     "assert",
     "implicit-namespace-package",
     "magic-value-comparison",
@@ -42,6 +42,7 @@ class RuffFinding(TypedDict, extra_items=JsonValue):
     filename: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RuffRun:
     files: str

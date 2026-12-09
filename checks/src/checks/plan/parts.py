@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -20,10 +20,11 @@ from checks.rules.repository.part_coverage import Gated
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.selection import Mode
 
-PART_KEYS = FrozenOrderedSet(("language", "path", "checks"))
-PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
+PART_KEYS: Final = FrozenOrderedSet(("language", "path", "checks"))
+PART_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in PART_KEYS)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Part:
     language: str
@@ -31,6 +32,7 @@ class Part:
     checks: FrozenList[str] = field(default_factory=FrozenList)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Parts:
     entries: FrozenList[Part]
@@ -155,7 +157,7 @@ def coverage(
     )
 
 
-RERUN = (
+RERUN: Final = (
     "checks verify: a check has no pass; fix: run `checks run` on this tree"
     " and push"
 )

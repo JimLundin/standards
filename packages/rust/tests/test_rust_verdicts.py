@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.base.values import Finding, Verdict
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -12,10 +14,10 @@ from standards_rust.rules.verdicts import (
     nextest_verdict,
 )
 
-MISSING = Verdict("skipped", "cargo not installed", "install cargo")
-LIBRARIES = FrozenList(("core", "model"))
-RUN = Finding("nextest:failure", "app t: boom")
-LISTED = Finding("stale-exception", "no test matches")
+MISSING: Final = Verdict("skipped", "cargo not installed", "install cargo")
+LIBRARIES: Final = FrozenList(("core", "model"))
+RUN: Final = Finding("nextest:failure", "app t: boom")
+LISTED: Final = Finding("stale-exception", "no test matches")
 
 
 def test_the_library_checks_and_their_fixed_verdicts() -> None:

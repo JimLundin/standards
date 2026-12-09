@@ -1,8 +1,10 @@
 from dataclasses import dataclass
+from typing import final
 
 lazy from ordered.types import FrozenList, FrozenOrderedDict
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class XmlElement:
     tag: str

@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import (
@@ -17,10 +18,11 @@ from checks.base.schema import (
 from checks.base.values import normalized, reach
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-LAYERS = FrozenOrderedSet(("core", "shell"))
-LIBRARY_KINDS = FrozenOrderedSet(("lib", "rlib"))
+LAYERS: Final = FrozenOrderedSet(("core", "shell"))
+LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Package:
     name: str
@@ -28,6 +30,7 @@ class Package:
     dependencies: FrozenList[str] = field(default_factory=FrozenList)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Library:
     name: str
@@ -52,6 +55,7 @@ def folder(path: str) -> str:
     return PurePosixPath(normalized(path)).parent.as_posix()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TargetPayload:
     name: str | None = None
@@ -59,21 +63,25 @@ class TargetPayload:
     kind: Sequence[str] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CargoDependency:
     path: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StandardsMetadata:
     layer: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PackageMetadata:
     standards: StandardsMetadata = StandardsMetadata()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class PackagePayload:
     name: str
@@ -84,6 +92,7 @@ class PackagePayload:
     publish: Sequence[str] | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MetadataPayload:
     workspace_root: str = ""
@@ -91,6 +100,7 @@ class MetadataPayload:
     packages: Sequence[PackagePayload] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Target:
     name: str | None
@@ -98,6 +108,7 @@ class Target:
     kinds: FrozenList[str]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CargoPackage:
     name: str
@@ -109,6 +120,7 @@ class CargoPackage:
     publishable: bool = True
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CargoMetadata:
     root: str
@@ -228,6 +240,7 @@ def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class DiagnosticSpan:
     file_name: str
@@ -235,11 +248,13 @@ class DiagnosticSpan:
     line_start: int | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class DiagnosticCode:
     code: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Diagnostic:
     message: str
@@ -249,31 +264,35 @@ class Diagnostic:
     rendered: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class DiagnosticTarget:
     src_path: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CargoRecord:
     reason: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Artifact:
     manifest_path: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class CompilerMessage:
     target: DiagnosticTarget
     message: Diagnostic
 
 
-CARGO_RECORD: Schema[CargoRecord] = Schema("CargoRecord")
-ARTIFACT: Schema[Artifact] = Schema("Artifact")
-COMPILER_MESSAGE: Schema[CompilerMessage] = Schema("CompilerMessage")
-DETAILED: FrozenOrderedDict[str, Schema[object]] = FrozenOrderedDict({
+CARGO_RECORD: Final[Schema[CargoRecord]] = Schema("CargoRecord")
+ARTIFACT: Final[Schema[Artifact]] = Schema("Artifact")
+COMPILER_MESSAGE: Final[Schema[CompilerMessage]] = Schema("CompilerMessage")
+DETAILED: Final[FrozenOrderedDict[str, Schema[object]]] = FrozenOrderedDict({
     "compiler-artifact": ARTIFACT,
     "compiler-message": COMPILER_MESSAGE,
 })

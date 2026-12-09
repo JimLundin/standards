@@ -1,10 +1,12 @@
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
+from typing import final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class File:
     path: str
@@ -31,6 +33,7 @@ def listing(text: str) -> FrozenList[File]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Entry:
     path: str
@@ -39,6 +42,7 @@ class Entry:
     stage: int = 0
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     root: str

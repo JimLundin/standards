@@ -1,10 +1,12 @@
+from typing import Final
+
 import pytest
 from checks.base.catalog import supported_kind
 from checks.base.exceptions import RuleKey
 
 from standards_python.rules.catalog import PYTHON_RULES, python_rule_is_known
 
-RULES = (RuleKey("bare-except"),)
+RULES: Final = (RuleKey("bare-except"),)
 
 
 @pytest.mark.parametrize(

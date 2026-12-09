@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -13,12 +14,12 @@ lazy from checks.base.git_index import File
 lazy from checks.base.imports import Module
 lazy from checks.plan.suites import Suite
 
-VERSION = "1"
-PROJECT = "."
-SOURCE_CANDIDATE = "@sources"
-SHA1_OBJECT_NAME_LENGTH = 40
-PIN = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
-READ_BY_NO_CHECK = FrozenList((
+VERSION: Final = "1"
+PROJECT: Final = "."
+SOURCE_CANDIDATE: Final = "@sources"
+SHA1_OBJECT_NAME_LENGTH: Final = 40
+PIN: Final = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
+READ_BY_NO_CHECK: Final = FrozenList((
     "**/*.md",
     "docs/**",
     "**/LICENSE*",
@@ -27,6 +28,7 @@ READ_BY_NO_CHECK = FrozenList((
 ))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Context:
     language: str
@@ -39,6 +41,7 @@ class Context:
     code: str = ""
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Code:
     modules: FrozenOrderedDict[str, str] = field(
@@ -69,6 +72,7 @@ def key(context: Context, check: str, scope: str, inputs: str) -> str:
     ]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Owned:
     files: FrozenList[File]

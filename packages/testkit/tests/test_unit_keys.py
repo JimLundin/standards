@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.git_index import Entry, File, Snapshot
 from checks.plan.declaration import Command, Context, Unit
@@ -12,9 +14,9 @@ from standards_testkit.unit_keys import (
     snapshot,
 )
 
-BLOB = "a1" + "0" * 38
-TRUE = Command(FrozenList(("true",)))
-LINT = Unit("lint", "project", TRUE, tools=FrozenList(("NODE",)))
+BLOB: Final = "a1" + "0" * 38
+TRUE: Final = Command(FrozenList(("true",)))
+LINT: Final = Unit("lint", "project", TRUE, tools=FrozenList(("NODE",)))
 
 
 def test_a_snapshot_tracks_every_file_and_links_claude_md() -> None:

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.stale import reported
@@ -20,10 +21,10 @@ from standards_typescript.rules.typescript_measure import (
     records,
 )
 
-RUN_MAIN = "runMain"
-CREATE_ROOT = "createRoot"
-LIMIT = 1
-ENTRY = "entry"
+RUN_MAIN: Final = "runMain"
+CREATE_ROOT: Final = "createRoot"
+LIMIT: Final = 1
+ENTRY: Final = "entry"
 
 
 def beyond(

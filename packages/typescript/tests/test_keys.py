@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.plan import units
 from checks.plan.declaration import Sources, Unit
 from checks.plan.keys import keys
@@ -19,13 +21,13 @@ from standards_typescript.rules.source_candidate import (
     source_candidate_inputs,
 )
 
-TSCONFIG = (
+TSCONFIG: Final = (
     '{"files":["app.ts"],"compilerOptions":{"types":[],"noResolve":true,'
     '"module":"esnext","libReplacement":false}}'
 )
 
 
-TYPESCRIPT_FILES = FrozenOrderedDict({
+TYPESCRIPT_FILES: Final = FrozenOrderedDict({
     "app.ts": "a1",
     "app.spec.ts": "a2",
     "tsconfig.json": "a3",

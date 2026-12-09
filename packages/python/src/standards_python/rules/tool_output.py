@@ -1,4 +1,4 @@
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
@@ -6,9 +6,9 @@ from checks.base.values import Finding, Outcome, relative
 from ordered.types import FrozenList, FrozenOrderedSet
 lazy from checks.base.markup import XmlElement
 
-FAILURES = FrozenOrderedSet(("failure", "error"))
-REPORTED = FrozenOrderedSet(("error", "warning"))
-DIAGNOSTICS = "generalDiagnostics"
+FAILURES: Final = FrozenOrderedSet(("failure", "error"))
+REPORTED: Final = FrozenOrderedSet(("error", "warning"))
+DIAGNOSTICS: Final = "generalDiagnostics"
 
 
 class Location(TypedDict, extra_items=JsonValue):

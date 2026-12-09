@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList
@@ -7,9 +8,10 @@ from ordered.types import FrozenList
 from checks.base.values import required
 lazy from checks.plan.selection import Mode
 
-PLACEHOLDER = "{}"
+PLACEHOLDER: Final = "{}"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Tool:
     pin: str

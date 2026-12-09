@@ -1,13 +1,14 @@
 import sys
+from typing import Final
 
 import pytest
 
 from checks.runtime.process import TimedOutError, pipe, run
 
-PAYLOAD = b"first\nsecond\n"
-ECHOED = 0
-DIFFERENT = 3
-COMPARE = (
+PAYLOAD: Final = b"first\nsecond\n"
+ECHOED: Final = 0
+DIFFERENT: Final = 3
+COMPARE: Final = (
     "import sys\n"
     f"raise SystemExit({ECHOED} if sys.stdin.buffer.read() == sys.argv[1].encode()"
     f" else {DIFFERENT})"
@@ -24,8 +25,8 @@ def test_pipe_returns_a_failing_programs_status() -> None:
     assert pipe(PAYLOAD, sys.executable, "-c", COMPARE, "other") == DIFFERENT
 
 
-HANG = "import time; time.sleep(30)"
-PRINT = "print('done')"
+HANG: Final = "import time; time.sleep(30)"
+PRINT: Final = "print('done')"
 
 
 def test_run_raises_timed_out_naming_the_command_past_its_timeout() -> None:

@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -37,7 +38,7 @@ def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
     return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
 
 
-OXLINT_CONFIG = """import config from "file:///std/oxlint.config.ts";
+OXLINT_CONFIG: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
 
 export default {
@@ -166,12 +167,12 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     }
 
 
-SCORED = (
+SCORED: Final = (
     " thresholds: { ...config?.thresholds, break: null },"
     " mutator: { ...config?.mutator, excludedMutations:"
     ' [...(config?.mutator?.excludedMutations ?? []), ...["StringLiteral"]] },'
 )
-STRYKER_PREAMBLE = (
+STRYKER_PREAMBLE: Final = (
     'import schema from "../../@stryker-mutator/core/schema/stryker-schema.json"'
     ' with { type: "json" };\n'
     "const configured = config?.mutate;\n"
@@ -204,7 +205,7 @@ def test_stryker_audit_keeps_excepted_files() -> None:
     }
 
 
-LAYER_MAP = json.dumps([
+LAYER_MAP: Final = json.dumps([
     {
         "layer": "shell",
         "folder": "packages/shell",
@@ -226,7 +227,7 @@ LAYER_MAP = json.dumps([
         "path": "packages/ui/src/my view.tsx",
     },
 ])
-OUTER = (
+OUTER: Final = (
     "!packages/shell/main.ts",
     "!packages/ui/src/view.tsx",
     "!packages/ui/src/my view.tsx",
@@ -307,7 +308,7 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
     }
 
 
-UI_ROOT = json.dumps({
+UI_ROOT: Final = json.dumps({
     "entry": "createRoot",
     "layer": "ui",
     "line": 3,
@@ -315,20 +316,20 @@ UI_ROOT = json.dumps({
     "root": ".",
     "provider": True,
 })
-UI_TEXTS = FrozenOrderedDict({
+UI_TEXTS: Final = FrozenOrderedDict({
     "package.json": json.dumps({"name": "p", "standards": {"layer": "ui"}}),
     "logs/measure.jsonl": f"{UI_ROOT}\n",
     "exceptions.toml": entry("src/a.tsx", "lint/eslint/no-restricted-globals")
     + entry("src/b.tsx", "lint/eslint/no-bitwise")
     + entry("src/c.tsx", "lint/eslint/no-restricted-imports"),
 })
-UI_SETUP = OxlintSetup(
+UI_SETUP: Final = OxlintSetup(
     "/std/oxlint.config.ts",
     "/work",
     files=FrozenList(("src/main.tsx",)),
     mounts="logs/measure.jsonl",
 )
-LAYER_HEAD = """import config from "file:///std/oxlint.config.ts";
+LAYER_HEAD: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
 
 export default {
@@ -336,7 +337,7 @@ export default {
 	ignorePatterns: config.ignorePatterns,
 	options: { respectEslintDisableDirectives: config.options?.respectEslintDisableDirectives ?? standard.options?.respectEslintDisableDirectives },
 """
-LAYER_RULES_OFF = (
+LAYER_RULES_OFF: Final = (
     (
         '\t\t{ files: ["src/a.tsx"], rules: { "eslint/no-restricted-globals": "off" } },'
     ),

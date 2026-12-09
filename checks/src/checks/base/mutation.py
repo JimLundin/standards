@@ -1,13 +1,14 @@
 from collections import Counter
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-MUTATION_SCORE = 80
+MUTATION_SCORE: Final = 80
 
 type Fate = Literal["killed", "survived", "uncovered"]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Tally:
     killed: int = 0

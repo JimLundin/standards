@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Final
 
 import pytest
 from checks.base.values import Verdict
@@ -25,7 +26,7 @@ from standards_testkit.helpers import STANDARDS
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
-STUB = "#!/bin/sh\necho stub\n"
+STUB: Final = "#!/bin/sh\necho stub\n"
 
 
 @pytest.fixture

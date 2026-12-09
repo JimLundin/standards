@@ -1,4 +1,5 @@
 import json
+from typing import Final
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -9,9 +10,9 @@ from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.runtime.schemas import KINDS, known
 
-RULE = "pub-field-private-struct"
-MESSAGE = "a `pub` field on a private struct reaches no further"
-NO_FILES = FrozenList[str]()
+RULE: Final = "pub-field-private-struct"
+MESSAGE: Final = "a `pub` field on a private struct reaches no further"
+NO_FILES: Final = FrozenList[str]()
 
 
 def fields(**changed: object) -> dict[str, object]:

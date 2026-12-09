@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -8,8 +9,8 @@ from standards_testkit.helpers import entry, lines
 from standards_rust.rules.drift import RUST
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-RESHAPE = (
+STD: Final = "C:/standards"
+RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"
@@ -42,7 +43,7 @@ def test_an_inner_doc_comment_atop_a_library_root_fails() -> None:
     )
 
 
-SAFE = (
+SAFE: Final = (
     "fn f() {\n"
     "    // SAFETY: g has no preconditions\n"
     "    // beyond its signature.\n"
@@ -62,7 +63,7 @@ def test_a_safety_comment_passes_only_directly_before_an_unsafe_block() -> None:
     assert checked({"a.rs": SAFE}) == failed("a.rs:7", "a.rs:9", "a.rs:10")
 
 
-HEADER = "// SPDX-License-Identifier: MIT\n// Copyright 2026 Someone\n"
+HEADER: Final = "// SPDX-License-Identifier: MIT\n// Copyright 2026 Someone\n"
 
 
 def test_a_licence_header_further_down_fails() -> None:

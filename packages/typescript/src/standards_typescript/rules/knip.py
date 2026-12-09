@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
@@ -40,25 +40,26 @@ from ordered.types import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.config_data import json_table
 
-CONFIGS = FrozenList(("knip.json", "knip.jsonc"))
-FILES = FrozenList((*CONFIGS, MANIFEST))
-ROOT = "."
-CACHE = "node_modules/.cache/standards"
-WRITTEN = FrozenOrderedDict({
+CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
+FILES: Final = FrozenList((*CONFIGS, MANIFEST))
+ROOT: Final = "."
+CACHE: Final = "node_modules/.cache/standards"
+WRITTEN: Final = FrozenOrderedDict({
     "production": f"{CACHE}/knip.json",
     "tests": f"{CACHE}/knip-tests.json",
     "production-audit": f"{CACHE}/knip-audit.json",
     "tests-audit": f"{CACHE}/knip-tests-audit.json",
 })
-ENTRY = "entry"
-WORKSPACES = "workspaces"
-DECLARED = FrozenList(("$schema", ENTRY, WORKSPACES))
-WILDCARDS = "*?[{("
-PRODUCTION = "!"
-REMOVE = "remove it"
-IGNORED = FrozenList(("ignoreBinaries", "ignoreDependencies"))
+ENTRY: Final = "entry"
+WORKSPACES: Final = "workspaces"
+DECLARED: Final = FrozenList(("$schema", ENTRY, WORKSPACES))
+WILDCARDS: Final = "*?[{("
+PRODUCTION: Final = "!"
+REMOVE: Final = "remove it"
+IGNORED: Final = FrozenList(("ignoreBinaries", "ignoreDependencies"))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Refusal:
     where: str
@@ -71,7 +72,7 @@ class WorkspaceFields(TypedDict, total=False, extra_items=JsonValue):
     entry: str | Sequence[str]
 
 
-KnipFields = TypedDict(
+KnipFields: Final = TypedDict(
     "KnipFields",
     {
         "$schema": str,
@@ -85,6 +86,7 @@ KnipFields = TypedDict(
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Config:
     path: str
@@ -92,7 +94,7 @@ class Config:
     fields: KnipFields
 
 
-KNIP_FIELDS: Schema[KnipFields] = Schema("KnipFields", "data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema("KnipFields", "data")
 
 
 def written_as(path: str) -> Schema[dict[str, JsonValue]]:
@@ -358,7 +360,7 @@ def production_config(
     }
 
 
-CONFIGURED = FrozenOrderedDict({
+CONFIGURED: Final = FrozenOrderedDict({
     "production": production_config,
     "tests": tests_config,
 })
@@ -378,6 +380,7 @@ def with_fallback_stryker(
     }
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class KnipSetup:
     mode: str

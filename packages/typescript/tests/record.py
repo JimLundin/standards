@@ -3,6 +3,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Callable, Sequence
 
 from checks.gates import shared
@@ -14,11 +15,11 @@ from standards_typescript.gates import typescript as gate
 from tests.behaviours import BEHAVIOURS
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS, laid
 
-COMMAND = (
+COMMAND: Final = (
     "(cd packages/typescript && uv run --frozen -q python -m tests.record)"
 )
-KNIP = FrozenList(("KNIP",))
-OUTPUTS = FrozenOrderedDict({
+KNIP: Final = FrozenList(("KNIP",))
+OUTPUTS: Final = FrozenOrderedDict({
     **dict.fromkeys(
         (
             "oxlint.json",
@@ -49,7 +50,7 @@ OUTPUTS = FrozenOrderedDict({
     "measure.jsonl": FrozenList(("TS_MEASURE",)),
     **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
 })
-LAUNCHERS = FrozenList((
+LAUNCHERS: Final = FrozenList((
     Launcher(gate, "captured", captured),
     Launcher(gate, "appended", appended),
     Launcher(shared, "captured", captured),

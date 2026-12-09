@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
@@ -9,7 +10,7 @@ from checks.base.values import required
 from checks.runtime.git import git
 from checks.runtime.process import inherited
 
-RUNNER_IN_JOB_ENV = """\
+RUNNER_IN_JOB_ENV: Final = """\
 on: push
 jobs:
   build:
@@ -19,7 +20,7 @@ jobs:
     steps:
       - run: echo "$SCRATCH"
 """
-RUNNER_IN_STEP_ENV = """\
+RUNNER_IN_STEP_ENV: Final = """\
 on: push
 jobs:
   build:
@@ -31,7 +32,7 @@ jobs:
       - run: import os
         shell: python
 """
-UNQUOTED = """\
+UNQUOTED: Final = """\
 on: push
 jobs:
   build:
@@ -39,16 +40,18 @@ jobs:
     steps:
       - run: echo $HOME
 """
-IGNORING_EVERY_ERROR = """\
+IGNORING_EVERY_ERROR: Final = """\
 paths:
   .github/workflows/**/*.yml:
     ignore:
       - .+
 """
-UVX_ON_THE_MACHINE = (
+UVX_ON_THE_MACHINE: Final = (
     '#!/bin/sh\nexec "$(PATH=${PATH#*:} command -v uvx)" "$@"\n'
 )
-MACHINE_TOOL = "#!/bin/sh\necho '<stdin>:1:1: from the machine'\nexit 1\n"
+MACHINE_TOOL: Final = (
+    "#!/bin/sh\necho '<stdin>:1:1: from the machine'\nexit 1\n"
+)
 
 
 def verdicts(

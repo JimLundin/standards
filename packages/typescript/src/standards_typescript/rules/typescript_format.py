@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import (
@@ -15,10 +16,10 @@ from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
 
-LITERAL_OR_SINGLE_WILDCARD = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
-UNSAFE_ARGUMENT = re.compile(r"[*?\[\]{}\\]|^[-!]")
-SCRIPTS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
-CONFIGS = (".oxfmtrc.json", ".oxfmtrc.jsonc")
+LITERAL_OR_SINGLE_WILDCARD: Final = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
+UNSAFE_ARGUMENT: Final = re.compile(r"[*?\[\]{}\\]|^[-!]")
+SCRIPTS: Final = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+CONFIGS: Final = (".oxfmtrc.json", ".oxfmtrc.jsonc")
 
 
 def independently_formatted(path: str) -> bool:
@@ -108,6 +109,7 @@ def config_flags(configs: Sequence[str], standard: str) -> FrozenList[str]:
     return FrozenList(() if configs else (f"--config={standard}",))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Formatting:
     scopes: FrozenOrderedDict[str, str] = field(

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ lazy from checks.base.sides import Language
 
 from standards_typescript.gates import typescript
 
-MEASURED = (STANDARDS / "packages/typescript/config/measure").as_posix()
+MEASURED: Final = (STANDARDS / "packages/typescript/config/measure").as_posix()
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
@@ -26,11 +27,11 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     assert all(tool.version and tool.install for tool in declared)
 
 
-MEASURE = (
+MEASURE: Final = (
     "npm ci --prefix /s/packages/typescript/config/measure"
     " && npm install -g /s/packages/typescript/config/measure"
 )
-STRYKER = (
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 

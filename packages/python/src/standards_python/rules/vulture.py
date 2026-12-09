@@ -1,5 +1,6 @@
 import ast
 from dataclasses import dataclass, replace
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import (
@@ -18,7 +19,7 @@ from checks.base.values import Outcome, listing, matches, posix, required, text
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.sides import Side
 
-PYTEST_HOOKS = FrozenOrderedDict({
+PYTEST_HOOKS: Final = FrozenOrderedDict({
     "function": FrozenOrderedSet((
         "setup_module",
         "teardown_module",
@@ -34,6 +35,7 @@ PYTEST_HOOKS = FrozenOrderedDict({
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Scope:
     name: str
@@ -77,6 +79,7 @@ def qualified(found: Sequence[Scope], line: int, name: str) -> str:
     return ".".join((*(scope.name for scope in enclosing), name))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     line: str
@@ -170,6 +173,7 @@ def items(text: str) -> FrozenList[str]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Swept:
     side: Side

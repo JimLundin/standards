@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -8,15 +9,15 @@ from standards_testkit.helpers import STANDARDS
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import recorded
 
-INDEX = "packages/core/src/index.ts"
-CASING = "packages/core/src/casing.ts"
-LIMITS = "packages/core/src/limits.ts"
-PROMISED = "packages/core/src/promised.ts"
-MASKED = "packages/core/src/masked.ts"
-REACTED = "packages/core/src/reacted.ts"
-ROUTE = "packages/shell/src/route.ts"
-BANNER = "packages/core/src/banner.tsx"
-HEAD = """\
+INDEX: Final = "packages/core/src/index.ts"
+CASING: Final = "packages/core/src/casing.ts"
+LIMITS: Final = "packages/core/src/limits.ts"
+PROMISED: Final = "packages/core/src/promised.ts"
+MASKED: Final = "packages/core/src/masked.ts"
+REACTED: Final = "packages/core/src/reacted.ts"
+ROUTE: Final = "packages/shell/src/route.ts"
+BANNER: Final = "packages/core/src/banner.tsx"
+HEAD: Final = """\
 import { Schema } from "effect";
 
 const Greeting = Schema.Struct({ name: Schema.String });
@@ -25,13 +26,13 @@ type Greeting = typeof Greeting.Type;
 
 const GreetingJson = Schema.fromJsonString(Greeting);
 """
-PROMISE = """\
+PROMISE: Final = """\
 export const promised = (): Promise<number> => Promise.resolve(1);
 """
-DATA = """\
+DATA: Final = """\
 export const doubled = (count: number): number => count + count;
 """
-THREE_DECISIONS = """\
+THREE_DECISIONS: Final = """\
 export const route = (path: string, verbose: boolean): string => {
 \tif (path === "") {
 \t\treturn "root";
@@ -39,7 +40,7 @@ export const route = (path: string, verbose: boolean): string => {
 \treturn verbose && path.length > 1 ? path : "short";
 };
 """
-TWO_DECISIONS = """\
+TWO_DECISIONS: Final = """\
 export const route = (path: string, verbose: boolean): string => {
 \tif (path === "") {
 \t\treturn "root";
@@ -47,64 +48,64 @@ export const route = (path: string, verbose: boolean): string => {
 \treturn verbose ? path : "short";
 };
 """
-BITWISE = """\
+BITWISE: Final = """\
 export const masked = (left: number, right: number): number => left & right;
 """
-ADDED = """\
+ADDED: Final = """\
 export const masked = (left: number, right: number): number => left + right;
 """
-REACT_IMPORT = """\
+REACT_IMPORT: Final = """\
 import { version } from "react";
 
 export const reactVersion: string = version;
 """
-EFFECT_IMPORT = """\
+EFFECT_IMPORT: Final = """\
 import { Schema } from "effect";
 
 export const Name = Schema.String;
 """
-LOWER = """\
+LOWER: Final = """\
 const lower = (name: string): string => name.toLowerCase();
 
 export { lower };
 """
-LOWERED = """\
+LOWERED: Final = """\
 import { lower } from "./casing.ts";
 """
-LOWERED_GREET = """
+LOWERED_GREET: Final = """
 const greet = (greeting: Greeting): string => `Hello, ${lower(greeting.name)}`;
 
 export { Greeting, GreetingJson, greet };
 """
-BOUNDS = """\
+BOUNDS: Final = """\
 const limits = { high: 2, low: 1 };
 
 export { limits };
 """
-BOUNDED = """\
+BOUNDED: Final = """\
 import { limits } from "./limits.ts";
 """
-LOW_GREET = """
+LOW_GREET: Final = """
 const greet = (greeting: Greeting): string =>
   `Hello, ${greeting.name.slice(limits.low)}`;
 
 export { Greeting, GreetingJson, greet };
 """
-BOTH_GREET = """
+BOTH_GREET: Final = """
 const greet = (greeting: Greeting): string =>
   `Hello, ${greeting.name.slice(limits.low, limits.high)}`;
 
 export { Greeting, GreetingJson, greet };
 """
 
-UNTYPED_BANNER = """\
+UNTYPED_BANNER: Final = """\
 import { Schema } from "effect";
 
 export const Title = Schema.Any;
 
 export const Banner = () => <h1>Hello</h1>;
 """
-TYPED_BANNER = """\
+TYPED_BANNER: Final = """\
 import { Schema } from "effect";
 
 export const Title = Schema.String;
@@ -112,13 +113,13 @@ export const Title = Schema.String;
 export const Banner = () => <h1>Hello</h1>;
 """
 
-STATE = "packages/core/src/state.ts"
-THROWN = """\
+STATE: Final = "packages/core/src/state.ts"
+THROWN: Final = """\
 export const thrown = (reason: string): never => {
 \tthrow new Error(reason);
 };
 """
-FAILED = """\
+FAILED: Final = """\
 import { Data, Effect } from "effect";
 
 export class Failed extends Data.TaggedError("Failed")<{
@@ -128,7 +129,7 @@ export class Failed extends Data.TaggedError("Failed")<{
 export const failed = (reason: string): Effect.Effect<never, Failed> =>
 \tEffect.fail(new Failed({ reason }));
 """
-TRIED = """\
+TRIED: Final = """\
 export const tried = (run: () => string, fallback: string): string => {
 \ttry {
 \t\treturn run();
@@ -137,7 +138,7 @@ export const tried = (run: () => string, fallback: string): string => {
 \t}
 };
 """
-CAUGHT = """\
+CAUGHT: Final = """\
 import { Effect } from "effect";
 
 export const caught = (run: () => string): Effect.Effect<string> =>
@@ -145,60 +146,66 @@ export const caught = (run: () => string): Effect.Effect<string> =>
 \t\tEffect.catch(() => Effect.succeed("fallback")),
 \t);
 """
-COUNTER = """\
+COUNTER: Final = """\
 let count = 0;
 
 export const bump = (): number => count + 1;
 """
-CONSTANT = """\
+CONSTANT: Final = """\
 const count = 0;
 
 export const bump = (): number => count + 1;
 """
-NAMES = """\
+NAMES: Final = """\
 export const names = ["Ada"];
 """
-CONSTANT_NAMES = """\
+CONSTANT_NAMES: Final = """\
 export const names = ["Ada"] as const;
 """
-LISTED = """\
+LISTED: Final = """\
 export const first = (names: string[]): string | undefined => names[0];
 """
-READONLY_LISTED = """\
+READONLY_LISTED: Final = """\
 export const first = (names: readonly string[]): string | undefined => names[0];
 """
-COUNTED = """\
+COUNTED: Final = """\
 export interface Counted {
 \tcount: number;
 }
 """
-READONLY_COUNTED = """\
+READONLY_COUNTED: Final = """\
 export interface Counted {
 \treadonly count: number;
 }
 """
-PLAIN = "export class Greeter {}\n"
-PARSED = "export const parsed = (text: string): unknown => JSON.parse(text);\n"
-DECODED = """\
+PLAIN: Final = "export class Greeter {}\n"
+PARSED: Final = (
+    "export const parsed = (text: string): unknown => JSON.parse(text);\n"
+)
+DECODED: Final = """\
 import { Schema } from "effect";
 
 export const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
 """
-RESPONDED = "export const read = (response: Response) => response.json();\n"
-TEXTED = "export const read = (response: Response) => response.text();\n"
-HOOKED = 'import React from "react";\n\nexport const hook = React.useEffect;\n'
-FRAGMENT = (
+RESPONDED: Final = (
+    "export const read = (response: Response) => response.json();\n"
+)
+TEXTED: Final = "export const read = (response: Response) => response.text();\n"
+HOOKED: Final = (
+    'import React from "react";\n\nexport const hook = React.useEffect;\n'
+)
+FRAGMENT: Final = (
     'import React from "react";\n\nexport const fragment = React.Fragment;\n'
 )
-LOADED = 'import { load } from "js-yaml";\n\nexport { load };\n'
-DUMPED = 'import { dump } from "js-yaml";\n\nexport { dump };\n'
+LOADED: Final = 'import { load } from "js-yaml";\n\nexport { load };\n'
+DUMPED: Final = 'import { dump } from "js-yaml";\n\nexport { dump };\n'
 
 
-RECORDED = Path(__file__).parent / "recorded"
-SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
-CONFIG = STANDARDS / "packages/typescript/config"
-EXAMPLE = CONFIG / "fixtures/compliant"
-BASELINE = example_files(EXAMPLE) | FrozenOrderedDict(
+RECORDED: Final = Path(__file__).parent / "recorded"
+SCANS: Final = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
+CONFIG: Final = STANDARDS / "packages/typescript/config"
+EXAMPLE: Final = CONFIG / "fixtures/compliant"
+BASELINE: Final = example_files(EXAMPLE) | FrozenOrderedDict(
     (name, (CONFIG / name).read_text(encoding="utf-8"))
     for name in ("stryker.config.json", "tsconfig.base.json")
 )
@@ -225,7 +232,7 @@ def case(
     )
 
 
-CASES = FrozenList((
+CASES: Final = FrozenList((
     case(
         "api",
         "api",

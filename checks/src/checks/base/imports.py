@@ -2,6 +2,7 @@ import ast
 from dataclasses import dataclass
 from functools import cache
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -9,17 +10,19 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from checks.base.sides import language_of
 from checks.base.values import posix
 
-DYNAMIC = FrozenOrderedSet(("importlib", "runpy", "subprocess"))
-DUNDER_IMPORT = "__import__"
-MODULE_FLAG = "-m"
+DYNAMIC: Final = FrozenOrderedSet(("importlib", "runpy", "subprocess"))
+DUNDER_IMPORT: Final = "__import__"
+MODULE_FLAG: Final = "-m"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Source:
     module: str
     package: bool = False
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Module:
     path: str
@@ -27,6 +30,7 @@ class Module:
     text: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Parsed:
     names: FrozenList[str]

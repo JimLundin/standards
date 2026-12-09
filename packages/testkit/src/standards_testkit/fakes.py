@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
@@ -10,15 +11,16 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Snapshot
 lazy from checks.plan.results import RunResult, UnitResult
 
-PINS = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
+PINS: Final = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
 
 
-ABSENT = "no-such-program-of-checks"
+ABSENT: Final = "no-such-program-of-checks"
 
 
-PASS = Command(FrozenList(("pass",)))
+PASS: Final = Command(FrozenList(("pass",)))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Told:
     units: FrozenList[UnitResult]

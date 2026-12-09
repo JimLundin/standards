@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 from xml.parsers import expat
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -23,24 +23,27 @@ if TYPE_CHECKING:
 
     from checks.base.values import Outcome
 
-AVOID = re.compile(r"^_Avoid_:[ \t]*(.*)$")
-TERM = re.compile(r"^\*\*(.+?)\*\*:\s*")
-QUALIFIER = re.compile(r"^(?:as|which)\s", re.IGNORECASE)
-SVG_LABELS = FrozenOrderedSet(("text", "title", "desc"))
-AUTOLINK = "autolink"
+AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
+TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
+QUALIFIER: Final = re.compile(r"^(?:as|which)\s", re.IGNORECASE)
+SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc"))
+AUTOLINK: Final = "autolink"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Term:
     preferred: str
     avoided: FrozenList[re.Pattern[str]]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Avoided:
     aliases: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Label:
     text: str

@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.rules.repository.policy import Policy, paths
 from ordered.types import FrozenList
@@ -8,17 +10,17 @@ from standards_rust.rules.drift import RUST
 from standards_rust.rules.policy import INLINE_TESTS, WRAPPED_TESTS
 from tests.texts import policy_run as run
 
-STD = "C:/standards"
-NEEDS = (
+STD: Final = "C:/standards"
+NEEDS: Final = (
     "needs a path, a rule and a reason; fix: give it a non-empty `path`,"
     " `rule` and `reason`"
 )
-UNTRACKED = (
+UNTRACKED: Final = (
     "path matches no tracked file; fix: point the path at a tracked file,"
     " or remove the entry"
 )
-STALE = "matches no drift; fix: remove the entry"
-UNKNOWN = "unknown rule for rust; fix: name a rule the rust checks print, or remove the entry"
+STALE: Final = "matches no drift; fix: remove the entry"
+UNKNOWN: Final = "unknown rule for rust; fix: name a rule the rust checks print, or remove the entry"
 
 
 def test_policy_validates_rust_exceptions() -> None:

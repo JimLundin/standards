@@ -1,5 +1,5 @@
 import json
-from typing import TypedDict
+from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -17,7 +17,7 @@ from standards_typescript.rules.tool_config import (
 )
 from tests.texts import layers_of, oxlint_read
 
-USE = 'use "core", "shell" or "ui"'
+USE: Final = 'use "core", "shell" or "ui"'
 
 
 def manifest(layer: object = None) -> str:
@@ -125,7 +125,7 @@ class ImportPath(TypedDict, total=False, extra_items=JsonValue):
     message: str
 
 
-TYPE_IMPORTS = '"allowTypeImports": true'
+TYPE_IMPORTS: Final = '"allowTypeImports": true'
 
 
 class ImportPattern(TypedDict, extra_items=JsonValue):
@@ -139,7 +139,7 @@ class Restriction(TypedDict, total=False, extra_items=JsonValue):
     patterns: Sequence[ImportPattern]
 
 
-ImportRules = TypedDict(
+ImportRules: Final = TypedDict(
     "ImportRules", {"no-restricted-imports": tuple[str, Restriction]}
 )
 
@@ -198,19 +198,19 @@ def scope(
     )
 
 
-TOOLING = (
+TOOLING: Final = (
     "**/*.test.{ts,tsx}",
     "**/test/**",
     "**/*.config.{ts,tsx,mts,js,mjs}",
     "**/vitest.setup.ts",
 )
-NESTED = FrozenOrderedDict({
+NESTED: Final = FrozenOrderedDict({
     "package.json": named("root"),
     "packages/io/package.json": named("@w/io", "shell"),
     "packages/io/pure/package.json": named("@w/pure"),
     "packages/app/package.json": named("@w/app", "ui"),
 })
-NESTED_FILES = (
+NESTED_FILES: Final = (
     "x.ts",
     "packages/io/a.ts",
     "packages/io/pure/b.ts",
@@ -243,8 +243,10 @@ def test_each_package_restricts_imports_in_its_files_alone() -> None:
     )
 
 
-IN_ATOMS = "an effect in a component: run it in an atom of effect/reactivity"
-EFFECT_HOOKS = FrozenOrderedDict({
+IN_ATOMS: Final = (
+    "an effect in a component: run it in an atom of effect/reactivity"
+)
+EFFECT_HOOKS: Final = FrozenOrderedDict({
     "name": "react",
     "importNames": ["useEffect", "useLayoutEffect"],
     "message": IN_ATOMS,
@@ -298,7 +300,7 @@ def test_the_ui_may_not_import_reacts_effect_hooks() -> None:
     assert restriction(only) == {"paths": [EFFECT_HOOKS]}
 
 
-IN_BROWSER = "a browser global in a component: reach it in an atom over @effect/platform-browser"
+IN_BROWSER: Final = "a browser global in a component: reach it in an atom over @effect/platform-browser"
 
 
 def ui_bans(config: str) -> FrozenList[UiOverride]:
@@ -352,13 +354,13 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
     )
 
 
-CORE_MESSAGE = (
+CORE_MESSAGE: Final = (
     "the core imports only core packages, Effect's pure data modules and"
     " HTTP API and RPC definitions; another module takes a purity:<module>"
     " exception"
 )
-UNORDERED = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
-CORE_GROUP = (
+UNORDERED: Final = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
+CORE_GROUP: Final = (
     "**",
     "!./**",
     "!#*",
@@ -629,7 +631,7 @@ def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
     assert layers_of((), {}) == Outcome(FrozenList(("[]",)))
 
 
-SPLIT = FrozenOrderedDict({
+SPLIT: Final = FrozenOrderedDict({
     "packages/io/package.json": named("@w/io", "shell"),
     "packages/app/package.json": named("@w/app", "ui"),
 })

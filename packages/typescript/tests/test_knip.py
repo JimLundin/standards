@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -18,9 +19,9 @@ from standards_testkit.helpers import decode_json, entry, excepted
 from standards_typescript.rules import knip
 from tests.texts import knip_run
 
-WRITTEN = "node_modules/.cache/standards/knip.json"
-WRITTEN_TESTS = "node_modules/.cache/standards/knip-tests.json"
-TESTS = (
+WRITTEN: Final = "node_modules/.cache/standards/knip.json"
+WRITTEN_TESTS: Final = "node_modules/.cache/standards/knip-tests.json"
+TESTS: Final = (
     "**/test/**",
     "**/tests/**",
     "**/__tests__/**",
@@ -176,7 +177,7 @@ def hint(name: str, workspace: str | None, key: str) -> knip.KnipHint:
     return {"type": key, "identifier": name, "workspace": workspace}
 
 
-HINTS = (
+HINTS: Final = (
     hint("[src/main.ts]", None, "entry-top-level"),
     hint("cargo", "packages/web", "ignoreDependencies"),
     hint("wasm-pack", "packages/web", "ignoreDependencies"),

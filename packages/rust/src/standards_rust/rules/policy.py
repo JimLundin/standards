@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.exceptions import Exceptions, Issue
 from checks.base.values import matches, required
@@ -31,19 +31,19 @@ if TYPE_CHECKING:
 
     from standards_rust.rules.sources import SyntaxNode
 
-SAFETY = re.compile(r"(?://|/\*)\s*SAFETY:")
-SUPPRESSING = re.compile(r"\b(allow|expect|skip)\b")
-FORBIDDEN_ATTRIBUTES = FrozenOrderedSet((
+SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")
+FORBIDDEN_ATTRIBUTES: Final = FrozenOrderedSet((
     "allow",
     "mutants::skip",
     "rustfmt::skip",
 ))
-LINT_FIX = (
+LINT_FIX: Final = (
     "silences a lint; fix: change the code so the lint passes, or, if it"
     " can't apply, `#[expect]` it with an exception for the lint and its"
     " reason"
 )
-ATTRIBUTE_FIXES = FrozenOrderedDict({
+ATTRIBUTE_FIXES: Final = FrozenOrderedDict({
     "mutants::skip": (
         "hides code from cargo-mutants; fix: test the code so its mutants"
         " die, or, if they can't, a `mutation` exception with its reason"
@@ -52,21 +52,21 @@ ATTRIBUTE_FIXES = FrozenOrderedDict({
         "hides code from rustfmt; fix: drop it and let rustfmt format the code"
     ),
 })
-INLINE_TESTS = (
+INLINE_TESTS: Final = (
     "inline test module; fix: move its tests to `tests/` to test the public"
     " API, or to a file of their own, such as `tests.rs`, declared with"
     " `#[cfg(test)] mod tests;`"
 )
-INTEGRATION_TESTS = "**/tests/**"
-WRAPPED_TESTS = (
+INTEGRATION_TESTS: Final = "**/tests/**"
+WRAPPED_TESTS: Final = (
     "test-only module in a file under `tests/`, which cargo builds only for"
     " tests; fix: replace the wrapper with `#![cfg(test)]` at the top of the"
     " file when its helpers need clippy's test allowances, or drop it and"
     " keep the tests"
 )
-WRITES = FrozenOrderedSet(("std::fs::write",))
-READS = FrozenOrderedSet(("std::fs::read_to_string",))
-WRAPPERS = FrozenOrderedSet((
+WRITES: Final = FrozenOrderedSet(("std::fs::write",))
+READS: Final = FrozenOrderedSet(("std::fs::read_to_string",))
+WRAPPERS: Final = FrozenOrderedSet((
     "await_expression",
     "parenthesized_expression",
     "reference_expression",

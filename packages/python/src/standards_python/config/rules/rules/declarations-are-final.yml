@@ -7,12 +7,14 @@ utils:
   final-name:
     any: [{ kind: identifier }, { kind: attribute }]
     regex: "^(typing[.])?(Final|final)$"
+  open-name:
+    regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|ABC|TypedDict|NamedTuple|Enum|StrEnum|IntEnum|Flag|IntFlag|BaseModel|RootModel|Collection|Container|Iterable|Iterator|Reversible|Sequence|Mapping|Set|AbstractSet|KeysView|ValuesView|ItemsView|Hashable|Sized)$"
   open-base:
     any:
       - any: [{ kind: identifier }, { kind: attribute }]
-        regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|ABC|TypedDict|NamedTuple|Enum|StrEnum|IntEnum|Flag|IntFlag)$"
+        matches: open-name
       - kind: subscript
-        has: { field: value, regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*Protocol$" }
+        has: { field: value, matches: open-name }
       - kind: keyword_argument
         all:
           - has: { field: name, regex: "^metaclass$" }

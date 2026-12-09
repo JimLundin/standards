@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Finding
@@ -23,8 +24,8 @@ from standards_rust.rules.tool_output import (
 )
 from tests.texts import compiler_messages
 
-ROOT = "/work"
-MAIN = "/work/app/src/main.rs"
+ROOT: Final = "/work"
+MAIN: Final = "/work/app/src/main.rs"
 
 
 def span(

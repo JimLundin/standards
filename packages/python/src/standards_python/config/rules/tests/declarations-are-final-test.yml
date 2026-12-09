@@ -71,6 +71,15 @@ valid:
 
     class Point(NamedTuple):
         x: int
+  - |
+    from collections.abc import KeysView
+    from pydantic import BaseModel
+
+    class Project(BaseModel, frozen=True):
+        name: str
+
+    class OrderedKeysView[K](KeysView[K]):
+        pass
 invalid:
   - |
     LIMIT = 3

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from typing import final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.runtime import schemas
@@ -12,6 +13,7 @@ from standards_testkit.drift import bare
 type Want = Callable[[Snapshot], Iterable[Wanted]]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Snapshots:
     kinds: Kinds

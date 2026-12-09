@@ -1,9 +1,13 @@
+from typing import Final
+
 from hypothesis import given
 from hypothesis import strategies as st
 
 from tally.core import counts, report, words
 
-texts = st.lists(st.sampled_from(("a", "B", "c")), max_size=8).map(" ".join)
+texts: Final = st.lists(st.sampled_from(("a", "B", "c")), max_size=8).map(
+    " ".join
+)
 
 
 def test_words_are_lowered_and_split_on_whitespace() -> None:

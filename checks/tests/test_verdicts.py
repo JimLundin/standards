@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList
 
@@ -14,8 +16,8 @@ from checks.plan.verdicts import (
     succeeded,
 )
 
-MISSING = Verdict("skipped", "tool not installed", "install the tool")
-FINDING = Finding("rule", "message", "a.ts", 3)
+MISSING: Final = Verdict("skipped", "tool not installed", "install the tool")
+FINDING: Final = Finding("rule", "message", "a.ts", 3)
 
 
 def stopped_with(error: pytest.ExceptionInfo[StoppedError]) -> Verdict:

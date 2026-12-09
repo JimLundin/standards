@@ -1,5 +1,6 @@
 import json
 from dataclasses import asdict, replace
+from typing import Final
 
 import pytest
 from standards_testkit.helpers import decode_json
@@ -16,7 +17,7 @@ from checks.plan.results import (
 )
 from checks.runtime.stream import emit
 
-SKIPPED = (
+SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
     '"scope":".","key":"3f9c","status":"skipped",'
     '"reason":"cargo-machete not installed","fix":"install cargo-machete",'

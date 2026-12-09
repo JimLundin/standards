@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass, replace
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -12,9 +13,10 @@ from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
 lazy from checks.base.exceptions import Exceptions, Issue
 
-SHELLCHECK_CODE = re.compile(r"\bSC\d+\b")
+SHELLCHECK_CODE: Final = re.compile(r"\bSC\d+\b")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ActionlintError:
     message: str
@@ -28,7 +30,7 @@ def actionlint_failed(status: int, errors: str) -> bool:
     return status > 1 or (status == 1 and not errors)
 
 
-ACTIONLINT_ERROR: Schema[ActionlintError] = Schema("ActionlintError")
+ACTIONLINT_ERROR: Final[Schema[ActionlintError]] = Schema("ActionlintError")
 
 
 def reported_lines(errors: str) -> FrozenList[str]:

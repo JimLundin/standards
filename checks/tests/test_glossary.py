@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -9,7 +10,7 @@ from checks.rules.docs.doc_links import scope_of
 from checks.rules.docs.glossary import documents, markdown_parts, run
 lazy from checks.base.values import Outcome
 
-GLOSSARY = (
+GLOSSARY: Final = (
     "# Terms\n\n"
     "## Core\n\n"
     "The part that makes decisions.\n"
@@ -20,14 +21,14 @@ GLOSSARY = (
     "**Factory reset**:\n"
     "Restores the defaults.\n"
 )
-INDEX = (
+INDEX: Final = (
     "100644 a 0\tGLOSSARY.md\0"
     "100644 b 0\tdocs/guide.md\0"
     "100644 c 0\tdocs/figure.svg\0"
     "100644 d 0\tother/README.md\0"
     "100644 e 0\tother/GLOSSARY.md\0"
 )
-COMMAND = "docs/"
+COMMAND: Final = "docs/"
 
 
 def checked(prefix: str, texts: Mapping[str, str]) -> Outcome:
@@ -143,7 +144,7 @@ def test_malformed_svg_reports_its_location() -> None:
     )
 
 
-TERMS = (
+TERMS: Final = (
     "## Core\n\n"
     "_Avoid_: factory, `X-ray`, X, ``\n\n"
     "## Reset factory\n\n"

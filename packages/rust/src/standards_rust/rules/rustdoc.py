@@ -1,35 +1,40 @@
 import json
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-FORMATS = FrozenOrderedSet((61,))
+FORMATS: Final = FrozenOrderedSet((61,))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocEnvelope:
     format_version: int | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocSpan:
     filename: str = "?"
     begin: Sequence[JsonValue] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocPath:
     path: Sequence[JsonValue] = ()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TypeOwner:
     generics: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TypeAlias:
     generics: JsonValue = None
@@ -50,6 +55,7 @@ class ObjectPayload(TypedDict, extra_items=JsonValue):
     traits: Sequence[BoundPayload]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Implementation:
     generics: JsonValue = None
@@ -59,16 +65,19 @@ class Implementation:
     blanket_impl: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Signature:
     inputs: JsonValue = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FunctionHeader:
     is_async: bool = False
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Function:
     generics: JsonValue = None
@@ -76,6 +85,7 @@ class Function:
     header: FunctionHeader = FunctionHeader()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocInner:
     function: Function = Function()
@@ -88,6 +98,7 @@ class RustdocInner:
     impl: Implementation = Implementation()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocItem:
     crate_id: int
@@ -96,28 +107,33 @@ class RustdocItem:
     span: RustdocSpan | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RustdocPayload:
     index: Mapping[str, RustdocItem]
     paths: Mapping[str, RustdocPath]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Reference:
     id: str
     path: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TraitObject:
     traits: FrozenList[Reference]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TraitBound:
     trait: Reference
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FunctionPointer:
     pass
@@ -126,15 +142,15 @@ class FunctionPointer:
 type Effect = TraitObject | TraitBound | FunctionPointer
 
 
-UNKNOWN_TRAIT = "<unknown trait>"
+UNKNOWN_TRAIT: Final = "<unknown trait>"
 
 
 def reference(trait: TraitReference) -> Reference:
     return Reference(str(trait.get("id")), trait.get("path", UNKNOWN_TRAIT))
 
 
-OBJECT_PAYLOAD: Schema[ObjectPayload] = Schema("ObjectPayload", "data")
-BOUND_PAYLOAD: Schema[BoundPayload] = Schema("BoundPayload", "data")
+OBJECT_PAYLOAD: Final[Schema[ObjectPayload]] = Schema("ObjectPayload", "data")
+BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema("BoundPayload", "data")
 
 
 def unchecked(node: JsonValue) -> Iterator[Wanted]:
@@ -185,6 +201,7 @@ def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
                 yield from effects(value, records)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Item:
     name: str
@@ -247,6 +264,7 @@ def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Crate:
     items: FrozenList[Item]
@@ -256,13 +274,14 @@ class Crate:
         return self.paths.get(trait.id) or trait.path
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class UnsupportedFormat:
     version: int | None
 
 
-RUSTDOC_ENVELOPE: Schema[RustdocEnvelope] = Schema("RustdocEnvelope")
-RUSTDOC_PAYLOAD: Schema[RustdocPayload] = Schema("RustdocPayload")
+RUSTDOC_ENVELOPE: Final[Schema[RustdocEnvelope]] = Schema("RustdocEnvelope")
+RUSTDOC_PAYLOAD: Final[Schema[RustdocPayload]] = Schema("RustdocPayload")
 
 
 def crate_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:

@@ -1,7 +1,7 @@
 import os
 from hashlib import sha256
 from pathlib import Path
-from typing import TypedDict
+from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
 import pytest
@@ -31,10 +31,10 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT = required(PINS, "OXFMT")
-KNIP = required(PINS, "KNIP")
-SOURCE = STANDARDS / TOOLS
-NPM = """\
+OXFMT: Final = required(PINS, "OXFMT")
+KNIP: Final = required(PINS, "KNIP")
+SOURCE: Final = STANDARDS / TOOLS
+NPM: Final = """\
 #!/bin/sh
 printf '%s\\n' "$*" >>"$CALLS"
 while [ "$#" -gt 0 ]; do

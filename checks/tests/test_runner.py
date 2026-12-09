@@ -2,6 +2,7 @@ import os
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Mapping
 
 import pygit2
@@ -45,9 +46,9 @@ lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 
-FAIL = Command(FrozenList(("fail",)))
-EDIT = Command(FrozenList(("edit", "app.py")))
-SUITE = """\
+FAIL: Final = Command(FrozenList(("fail",)))
+EDIT: Final = Command(FrozenList(("edit", "app.py")))
+SUITE: Final = """\
 [[check]]
 name = "scrub"
 command = ["scrub", "--check", "--at=$NODE"]
@@ -628,7 +629,7 @@ def test_a_program_is_looked_for_along_the_path_it_would_run_with(
     assert not present(ABSENT, here)
 
 
-PLAN = Selection("verify")
+PLAN: Final = Selection("verify")
 
 
 def workspace() -> FakeGate:
@@ -847,6 +848,7 @@ def test_a_failed_command_without_a_reason_names_its_last_line(
     assert failing.reason == "/usr/bin"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FixtureLanguage:
     edges: FrozenOrderedDict[str, FrozenList[str]]

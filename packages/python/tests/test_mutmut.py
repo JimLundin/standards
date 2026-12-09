@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -26,10 +27,10 @@ from standards_python.rules.mutmut import (
     status_of,
 )
 
-KEY = "app.core.x_f__mutmut_1"
-RECORDED = Path(__file__).parent / "mutmut"
-TESTKIT = "src/standards_testkit/recorded.py"
-GATE_ONCE = "src/checks/rules/repository/gate_once.py"
+KEY: Final = "app.core.x_f__mutmut_1"
+RECORDED: Final = Path(__file__).parent / "mutmut"
+TESTKIT: Final = "src/standards_testkit/recorded.py"
+GATE_ONCE: Final = "src/checks/rules/repository/gate_once.py"
 
 
 def recorded_run(name: str, path: str) -> MutmutRun:

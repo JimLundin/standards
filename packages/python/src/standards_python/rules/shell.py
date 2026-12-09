@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.rules.repository.shell import (
@@ -16,8 +17,8 @@ from standards_python.rules import decisions as python_decisions
 from standards_python.rules.purity import core_modules, in_shell
 lazy from standards_python.rules.pyproject import Pyproject
 
-PYPROJECT = "pyproject.toml"
-PYTHON_MEASURE = "make the file parse as Python"
+PYPROJECT: Final = "pyproject.toml"
+PYTHON_MEASURE: Final = "make the file parse as Python"
 
 
 def item(

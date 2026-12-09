@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
 from checks.base.schema import Records, Schema, Wanted, accepted, closed_record
@@ -9,6 +9,7 @@ from pydantic import RootModel
 lazy from standards_typescript.rules.typescript_layers import Layer
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Function:
@@ -20,6 +21,7 @@ class Function:
     decisions: int
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Entry:
@@ -32,6 +34,7 @@ class Entry:
     start: int = 0
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Reached:
@@ -43,6 +46,7 @@ class Reached:
     api: str
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Failure:
@@ -52,6 +56,7 @@ class Failure:
     error: str
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Member:
@@ -64,6 +69,7 @@ class Member:
     kind: Literal["class", "interface", "object"]
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class Reference:
@@ -79,7 +85,7 @@ class Measurement(RootModel[Record]):
     pass
 
 
-MEASUREMENT: Schema[Measurement] = Schema("Measurement")
+MEASUREMENT: Final[Schema[Measurement]] = Schema("Measurement")
 
 
 def numbered(text: str) -> FrozenList[tuple[int, str]]:

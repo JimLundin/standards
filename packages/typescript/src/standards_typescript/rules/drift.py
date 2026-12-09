@@ -1,6 +1,6 @@
 import json
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.schema import (
     InvalidInputError,
@@ -51,16 +51,16 @@ if TYPE_CHECKING:
     from checks.base.exceptions import Exceptions, Issue
 
 
-VITEST_MODE_RUNS = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
-VITEST_CONFIGS_IN_ORDER_READ = FrozenList((
+VITEST_CONFIGS_IN_ORDER_READ: Final = FrozenList((
     "vitest.config.ts",
     "vite.config.ts",
 ))
 
-PNPM_WORKSPACE = "pnpm-workspace.yaml"
+PNPM_WORKSPACE: Final = "pnpm-workspace.yaml"
 
-TYPESCRIPT_FILES = FrozenList((
+TYPESCRIPT_FILES: Final = FrozenList((
     "oxlint.config.ts",
     "tsconfig.json",
     "stryker.config.json",
@@ -70,16 +70,22 @@ TYPESCRIPT_FILES = FrozenList((
     "vite.config.ts",
 ))
 
-PRINTED_PLUGIN_NAMES = FrozenOrderedDict({
+PRINTED_PLUGIN_NAMES: Final = FrozenOrderedDict({
     "jsx_a11y": "jsx-a11y",
     "react_perf": "react-perf",
 })
 
-REACT_HOOKS_RULES = FrozenOrderedSet(("rules-of-hooks", "exhaustive-deps"))
+REACT_HOOKS_RULES: Final = FrozenOrderedSet((
+    "rules-of-hooks",
+    "exhaustive-deps",
+))
 
-RESTRICTED = FrozenList(("no-restricted-globals", "no-restricted-imports"))
+RESTRICTED: Final = FrozenList((
+    "no-restricted-globals",
+    "no-restricted-imports",
+))
 
-STANDARD_OXLINT = "#standards/oxlint"
+STANDARD_OXLINT: Final = "#standards/oxlint"
 
 
 def printed(configured: str) -> str:
@@ -255,17 +261,17 @@ def stryker_drift(
     )
 
 
-TSCONFIG: Schema[TsConfig] = Schema("TsConfig", "jsonc")
+TSCONFIG: Final[Schema[TsConfig]] = Schema("TsConfig", "jsonc")
 
-OXLINT = "oxlint.config.ts"
+OXLINT: Final = "oxlint.config.ts"
 
-CONFIG = "packages/typescript/config"
+CONFIG: Final = "packages/typescript/config"
 
-TSCONFIG_BASE = f"{CONFIG}/tsconfig.base.json"
+TSCONFIG_BASE: Final = f"{CONFIG}/tsconfig.base.json"
 
-STRYKER = "stryker.config.json"
+STRYKER: Final = "stryker.config.json"
 
-STRYKER_STANDARD = f"{CONFIG}/{STRYKER}"
+STRYKER_STANDARD: Final = f"{CONFIG}/{STRYKER}"
 
 
 def compiler_options(
@@ -382,7 +388,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
 
 
-TYPESCRIPT = Configuration(
+TYPESCRIPT: Final = Configuration(
     FrozenList((".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs")),
     TYPESCRIPT_FILES,
     FrozenList((

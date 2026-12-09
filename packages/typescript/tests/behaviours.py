@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue
@@ -11,19 +12,19 @@ from standards_testkit.recordings import recorded
 from standards_typescript.rules.knip import KnipFields
 from tests.cases import BASELINE, EXAMPLE, RECORDED
 
-DEPENDENCIES = FrozenList(("dependencies", "devDependencies"))
+DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX = (EXAMPLE / "packages/core/src/index.ts").read_text()
+INDEX: Final = (EXAMPLE / "packages/core/src/index.ts").read_text()
 
 
-CASING = """export const upper = (text: string): string => text.toUpperCase();
+CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
 
 export const lower = (text: string): string => text.toLowerCase();
 """
 
 
-CASED = """import { describe, expect, it } from "@effect/vitest";
+CASED: Final = """import { describe, expect, it } from "@effect/vitest";
 import { lower } from "./casing.ts";
 
 describe(lower, () => {
@@ -46,7 +47,7 @@ def casing(imported: str, name: str) -> FrozenOrderedDict[str, str]:
     })
 
 
-HELPER = FrozenOrderedDict({
+HELPER: Final = FrozenOrderedDict({
     "packages/core/test/named.ts": 'export const named = "Ada";\n'
 })
 
@@ -75,7 +76,7 @@ def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
     })
 
 
-NAMED = """import { describe, expect, it } from "@effect/vitest";
+NAMED: Final = """import { describe, expect, it } from "@effect/vitest";
 import { named } from "../test/named.ts";
 
 describe("named", () => {
@@ -87,7 +88,7 @@ describe("named", () => {
 """
 
 
-CLI = FrozenOrderedDict({
+CLI: Final = FrozenOrderedDict({
     "src/cli.ts": (
         'import { Effect } from "effect";\n'
         'import { shout } from "./extra.ts";\n'
@@ -100,7 +101,7 @@ CLI = FrozenOrderedDict({
 })
 
 
-KNIP = (EXAMPLE / "knip.json").read_text()
+KNIP: Final = (EXAMPLE / "knip.json").read_text()
 
 
 def exporting_every_source() -> str:
@@ -121,7 +122,7 @@ def depending_on_vue() -> str:
     return text.replace(used, f'{used},\n    "vue": "3.5.13"')
 
 
-GENERATED = FrozenOrderedDict({
+GENERATED: Final = FrozenOrderedDict({
     "packages/core/src/core.ts": (
         "export const kept = 1;\n\nexport const spare = 2;\n"
     ),
@@ -150,7 +151,7 @@ def with_unused_dev_dependency() -> str:
     return text.replace(used, f'{used},\n    "left-pad": "1.3.0"')
 
 
-TABBED = """export const double = (value: number): number => {
+TABBED: Final = """export const double = (value: number): number => {
 \treturn value * 2;
 };
 """
@@ -166,31 +167,31 @@ def unsorted_package() -> str:
     return "".join(lines)
 
 
-DEFERRED = """export const defer = (task: () => void): void => {
+DEFERRED: Final = """export const defer = (task: () => void): void => {
 	queueMicrotask(task);
 };
 """
 
 
-STARTED = """export const start = (load: () => Promise<void>): void => {
+STARTED: Final = """export const start = (load: () => Promise<void>): void => {
 	load();
 };
 """
 
 
-MASKED = """export const masked = (left: number, right: number): number => left & right;
+MASKED: Final = """export const masked = (left: number, right: number): number => left & right;
 """
 
 
-TIMED = """export const now = (): number => Date.now();
+TIMED: Final = """export const now = (): number => Date.now();
 """
 
 
-NEGATED = """export const negated = (value: boolean): boolean => !value;
+NEGATED: Final = """export const negated = (value: boolean): boolean => !value;
 """
 
 
-BOOLEAN_ASSERTIONS = """import { describe, expect, it } from "@effect/vitest";
+BOOLEAN_ASSERTIONS: Final = """import { describe, expect, it } from "@effect/vitest";
 import { negated } from "./negated.ts";
 
 describe(negated, () => {
@@ -207,11 +208,11 @@ describe(negated, () => {
 """
 
 
-DOUBLED = """export const doubled = (value: number): number => value + value;
+DOUBLED: Final = """export const doubled = (value: number): number => value + value;
 """
 
 
-EQUALITY_ASSERTIONS = """import { describe, expect, it } from "@effect/vitest";
+EQUALITY_ASSERTIONS: Final = """import { describe, expect, it } from "@effect/vitest";
 import { doubled } from "./doubled.ts";
 
 describe(doubled, () => {
@@ -228,7 +229,7 @@ describe(doubled, () => {
 """
 
 
-TAGGED = """interface Tagged {
+TAGGED: Final = """interface Tagged {
   readonly _tag: string;
 }
 
@@ -236,7 +237,7 @@ export const tag = (value: Tagged): string => value._tag;
 """
 
 
-ADAPTED = """import { Effect } from "effect";
+ADAPTED: Final = """import { Effect } from "effect";
 
 export const adapted = (
   load: (name: string) => Promise<string>,
@@ -246,7 +247,7 @@ export const adapted = (
 """
 
 
-COMBINED = """import { Effect } from "effect";
+COMBINED: Final = """import { Effect } from "effect";
 
 const trimmed = (value: string): Effect.Effect<string> =>
   Effect.map(Effect.succeed(value), (text) => text.trim());
@@ -260,13 +261,13 @@ export { each, trimmed };
 """
 
 
-ENTRY_CALL = """import { Effect } from "effect";
+ENTRY_CALL: Final = """import { Effect } from "effect";
 
 Effect.runSync(Effect.void);
 """
 
 
-HOOKED = """import type { ReactElement } from "react";
+HOOKED: Final = """import type { ReactElement } from "react";
 import { useState } from "react";
 
 interface Shown {
@@ -283,7 +284,7 @@ export const Hooked = (props: Shown): ReactElement | undefined => {
 """
 
 
-PICTURED = """import type { ReactElement } from "react";
+PICTURED: Final = """import type { ReactElement } from "react";
 
 const source = "ada.png";
 
@@ -291,7 +292,7 @@ export const Pictured = (): ReactElement => <img src={source} />;
 """
 
 
-INDEXED = """import type { ReactElement } from "react";
+INDEXED: Final = """import type { ReactElement } from "react";
 
 interface Names {
 	readonly names: ReadonlyArray<string>;
@@ -307,7 +308,7 @@ export const Indexed = (props: Names): ReactElement => (
 """
 
 
-PRESSED = """import type { ReactElement } from "react";
+PRESSED: Final = """import type { ReactElement } from "react";
 
 interface Presses {
 	readonly onPress: () => void;
@@ -322,7 +323,7 @@ export const Pressed = (props: Presses): ReactElement => {
 """
 
 
-FLOATING = """import { Console } from "effect";
+FLOATING: Final = """import { Console } from "effect";
 
 export const start = (): void => {
   Console.log("started");
@@ -330,17 +331,17 @@ export const start = (): void => {
 """
 
 
-MISTYPED = """export const count: number = "one";
+MISTYPED: Final = """export const count: number = "one";
 """
 
 
-RETURNED = """export const returned = async (
+RETURNED: Final = """export const returned = async (
 	load: () => Promise<number>,
 ): Promise<number> => load();
 """
 
 
-OWNED = """import { Data } from "effect";
+OWNED: Final = """import { Data } from "effect";
 
 class Missing extends Data.TaggedError("Missing")<{
 	readonly path: string;
@@ -350,7 +351,7 @@ export const owned = (value: unknown): boolean => value instanceof Missing;
 """
 
 
-TESTED = """import { greet } from "./index.ts";
+TESTED: Final = """import { greet } from "./index.ts";
 import { expect, {name} } from "{module}";
 
 {name}("greets", () => {
@@ -359,7 +360,7 @@ import { expect, {name} } from "{module}";
 """
 
 
-EXTENDING = """import standard from "#standards/oxlint";
+EXTENDING: Final = """import standard from "#standards/oxlint";
 
 const config = {
 	extends: [standard],
@@ -370,35 +371,35 @@ export default config;
 """
 
 
-LAYERS = FrozenList(("core", "shell", "ui"))
+LAYERS: Final = FrozenList(("core", "shell", "ui"))
 
 
-AWAITED = """export const awaited = async (load: () => Promise<string>): Promise<string> => {
+AWAITED: Final = """export const awaited = async (load: () => Promise<string>): Promise<string> => {
 	const loaded = await load();
 	return loaded;
 };
 """
 
 
-PROMISED = """export const promised = (value: string): Promise<string> =>
+PROMISED: Final = """export const promised = (value: string): Promise<string> =>
 	new Promise((resolve) => {
 		resolve(value);
 	});
 """
 
 
-CHAINED = """export const chained = (load: () => Promise<string>): Promise<string> =>
+CHAINED: Final = """export const chained = (load: () => Promise<string>): Promise<string> =>
 	load().then((loaded) => loaded.trim());
 """
 
 
-LOGGED = """export const logged = (text: string): void => {
+LOGGED: Final = """export const logged = (text: string): void => {
 	console.log(text);
 };
 """
 
 
-BANS = FrozenOrderedDict({
+BANS: Final = FrozenOrderedDict({
     "awaited": ("oxc(no-async-await)", AWAITED),
     "promised": ("promise(avoid-new)", PROMISED),
     "chained": ("eslint(no-restricted-properties)", CHAINED),
@@ -419,7 +420,7 @@ BANS = FrozenOrderedDict({
 })
 
 
-EFFECTFUL = """import { Clock, Effect, Random } from "effect";
+EFFECTFUL: Final = """import { Clock, Effect, Random } from "effect";
 
 const loaded = (load: () => Promise<string>): Effect.Effect<string, string> =>
 	Effect.tryPromise({ catch: () => "unloaded", try: load });
@@ -430,7 +431,7 @@ export { loaded, rolled, stamped };
 """
 
 
-NODE_IMPORTS = FrozenOrderedDict({
+NODE_IMPORTS: Final = FrozenOrderedDict({
     "packages/core/src/read.ts": (
         'import { readFileSync } from "node:fs";\n\n'
         "export const read = (path: string): string =>"
@@ -450,14 +451,14 @@ def importing(module: str) -> str:
     return f'import {{ greet }} from "{module}";\n\nexport const greeting = greet;\n'
 
 
-CROSSINGS = FrozenOrderedDict({
+CROSSINGS: Final = FrozenOrderedDict({
     "packages/core/src/crossing.ts": "@fixture/shell",
     "packages/ui/src/crossing.ts": "@fixture/shell",
     "packages/shell/src/crossing.ts": "@fixture/ui",
 })
 
 
-PROJECT_IMPORTS = """import standard from "#standards/oxlint";
+PROJECT_IMPORTS: Final = """import standard from "#standards/oxlint";
 
 export default {
 	extends: [standard],
@@ -485,34 +486,34 @@ export default {
 """
 
 
-EFFECT_MODULE = """import { succeed } from "effect/Effect";
+EFFECT_MODULE: Final = """import { succeed } from "effect/Effect";
 
 export const one = succeed(1);
 """
 
 
-HASHED = """import { empty } from "effect/HashMap";
+HASHED: Final = """import { empty } from "effect/HashMap";
 
 export const none = empty<string, number>();
 """
 
 
-REACTED = """import { version } from "react";
+REACTED: Final = """import { version } from "react";
 
 export const reactVersion: string = version;
 """
 
 
-SUBPATH = """import { greet } from "{module}";
+SUBPATH: Final = """import { greet } from "{module}";
 
 export const {name} = (name: string): string => greet(name);
 """
 
 
-EXPORTED = '"exports": "./src/index.ts",\n'
+EXPORTED: Final = '"exports": "./src/index.ts",\n'
 
 
-IMPORTS = """  "imports": {
+IMPORTS: Final = """  "imports": {
     "#greet": "./src/internal/greet.ts",
     "#internal/*": "./src/internal/*"
   },
@@ -527,7 +528,7 @@ def component(name: str, imports: str, body: str) -> str:
     )
 
 
-EFFECTED = """import type { ReactElement } from "react";
+EFFECTED: Final = """import type { ReactElement } from "react";
 import { {hook} } from "react";
 
 interface Shown {
@@ -543,7 +544,7 @@ export const {name} = ({ onShow }: Shown): ReactElement => {
 """
 
 
-UI_BANS = FrozenOrderedDict({
+UI_BANS: Final = FrozenOrderedDict({
     "packages/ui/src/effected.tsx": (
         "eslint(no-restricted-imports)",
         EFFECTED.replace("{hook}", "useEffect").replace("{name}", "Effected"),
@@ -571,7 +572,7 @@ UI_BANS = FrozenOrderedDict({
 })
 
 
-TOGGLED = """import { useCallback, useState } from "react";
+TOGGLED: Final = """import { useCallback, useState } from "react";
 import { AsyncResult } from "effect/reactivity";
 import type { ReactElement } from "react";
 import { greeting } from "./greeting.ts";
@@ -591,7 +592,7 @@ export const Toggled = (): ReactElement => {
 """
 
 
-EVERYWHERE = FrozenOrderedDict({
+EVERYWHERE: Final = FrozenOrderedDict({
     "fetched.ts": (
         "eslint(no-restricted-globals)",
         'export const fetched = (): Promise<Response> => fetch("/");\n',
@@ -615,12 +616,12 @@ EVERYWHERE = FrozenOrderedDict({
 })
 
 
-TITLED = """export const titled = (): string =>
+TITLED: Final = """export const titled = (): string =>
 	`${document.title} ${window.name} ${localStorage.length}`;
 """
 
 
-ROUTED = """export const route = (path: string, verbose: boolean): string => {
+ROUTED: Final = """export const route = (path: string, verbose: boolean): string => {
 	if (path === "") {
 		return "root";
 	}
@@ -629,7 +630,7 @@ ROUTED = """export const route = (path: string, verbose: boolean): string => {
 """
 
 
-BADGED = """import { Option } from "effect";
+BADGED: Final = """import { Option } from "effect";
 import type { ReactElement } from "react";
 
 interface Counted {
@@ -647,7 +648,7 @@ export const Badge = (props: Counted): ReactElement => (
 """
 
 
-THICK = FrozenOrderedDict({
+THICK: Final = FrozenOrderedDict({
     "packages/shell/src/route.ts": ROUTED,
     "packages/ui/src/badge.tsx": BADGED,
 })
@@ -667,21 +668,21 @@ def branching(name: str, count: int) -> str:
     )
 
 
-SHARED = FrozenOrderedDict({
+SHARED: Final = FrozenOrderedDict({
     "packages/core/src/branches.ts": branching("core", 7),
     "packages/shell/src/branches.ts": branching("shell", 2),
     "packages/ui/src/branches.ts": branching("ui", 1),
 })
 
 
-RUN_AGAIN = """import { Effect } from "effect";
+RUN_AGAIN: Final = """import { Effect } from "effect";
 import { NodeRuntime } from "@effect/platform-node";
 
 NodeRuntime.runMain(Effect.void);
 """
 
 
-MOUNT_AGAIN = """import { RegistryProvider } from "@effect/atom-react";
+MOUNT_AGAIN: Final = """import { RegistryProvider } from "@effect/atom-react";
 import { Welcome } from "./welcome.tsx";
 import { createRoot } from "react-dom/client";
 
@@ -693,7 +694,7 @@ createRoot(document.body).render(
 """
 
 
-UNDATA = FrozenOrderedDict({
+UNDATA: Final = FrozenOrderedDict({
     "packages/core/src/payload.ts": (
         "export interface Payload {\n"
         "\treadonly bytes: Uint8Array;\n"
@@ -770,7 +771,7 @@ def unused_package() -> str:
     })
 
 
-KINDS_OF_RULE = FrozenList((
+KINDS_OF_RULE: Final = FrozenList((
     (
         "packages/core/src/deferred.ts",
         "eslint(no-restricted-globals)",
@@ -783,7 +784,7 @@ KINDS_OF_RULE = FrozenList((
     ),
     ("packages/core/src/masked.ts", "eslint(no-bitwise)", MASKED),
 ))
-REACT_PLUGINS = FrozenList((
+REACT_PLUGINS: Final = FrozenList((
     ("packages/core/src/hooked.tsx", "react-hooks(rules-of-hooks)", HOOKED),
     ("packages/core/src/pictured.tsx", "jsx-a11y(alt-text)", PICTURED),
     ("packages/core/src/indexed.tsx", "react(no-array-index-key)", INDEXED),
@@ -793,43 +794,43 @@ REACT_PLUGINS = FrozenList((
         PRESSED,
     ),
 ))
-TAGGED_PATH = "packages/core/src/tagged.ts"
-PRIVATE_PATH = "packages/core/src/private.ts"
-TEST_CALLS = FrozenList((
+TAGGED_PATH: Final = "packages/core/src/tagged.ts"
+PRIVATE_PATH: Final = "packages/core/src/private.ts"
+TEST_CALLS: Final = FrozenList((
     "packages/shell/src/entry.test.ts",
     "packages/shell/test/entry.ts",
 ))
-EXCEPTED = "packages/core/src/excepted.ts"
-UNEXCEPTED = "packages/core/src/unexcepted.ts"
-TESTED_PATH = "packages/core/src/tested.test.ts"
-HOOKED_PATH = "packages/core/src/hooked.tsx"
-BANNED = FrozenOrderedDict(
+EXCEPTED: Final = "packages/core/src/excepted.ts"
+UNEXCEPTED: Final = "packages/core/src/unexcepted.ts"
+TESTED_PATH: Final = "packages/core/src/tested.test.ts"
+HOOKED_PATH: Final = "packages/core/src/hooked.tsx"
+BANNED: Final = FrozenOrderedDict(
     (f"packages/{layer}/src/{name}.ts", (rule, text))
     for layer in LAYERS
     for name, (rule, text) in BANS.items()
 )
-EFFECTFUL_PATHS = FrozenList(
+EFFECTFUL_PATHS: Final = FrozenList(
     f"packages/{layer}/src/effectful.ts" for layer in ("shell", "ui")
 )
-READ = "packages/core/src/read.ts"
-FOLDER = "packages/core/src"
-ALLOWED_IMPORT = f"{FOLDER}/allowed.ts"
-TOGGLED_PATH = "packages/ui/src/toggled.tsx"
-UI_EVERYWHERE = FrozenOrderedDict(
+READ: Final = "packages/core/src/read.ts"
+FOLDER: Final = "packages/core/src"
+ALLOWED_IMPORT: Final = f"{FOLDER}/allowed.ts"
+TOGGLED_PATH: Final = "packages/ui/src/toggled.tsx"
+UI_EVERYWHERE: Final = FrozenOrderedDict(
     (f"packages/{layer}/src/{name}", found)
     for layer in ("core", "ui")
     for name, found in EVERYWHERE.items()
 )
-TITLED_PATHS = FrozenList(
+TITLED_PATHS: Final = FrozenList(
     f"packages/{layer}/src/titled.ts" for layer in ("core", "shell")
 )
-MAIN = "packages/ui/src/main.tsx"
-EMPTY_PROVIDER = """import { RegistryProvider as Provider } from "@effect/atom-react";
+MAIN: Final = "packages/ui/src/main.tsx"
+EMPTY_PROVIDER: Final = """import { RegistryProvider as Provider } from "@effect/atom-react";
 import { createRoot as mount } from "react-dom/client";
 
 mount(globalThis.document.body).render(<Provider />);
 """
-MOUNT_DOCUMENT = FrozenOrderedDict({
+MOUNT_DOCUMENT: Final = FrozenOrderedDict({
     MAIN: MOUNT_AGAIN.replace(
         "document.body", "Date.now() ? document.body : globalThis.document.body"
     )
@@ -838,15 +839,15 @@ MOUNT_DOCUMENT = FrozenOrderedDict({
         "export const body = document.body ?? globalThis.document.body;\n"
     ),
 })
-CREATE_ELEMENT = """import { RegistryProvider as Provider } from "@effect/atom-react";
+CREATE_ELEMENT: Final = """import { RegistryProvider as Provider } from "@effect/atom-react";
 import { Welcome } from "./welcome.tsx";
 import { createElement as element } from "react";
 import { createRoot as mount } from "react-dom/client";
 
 mount(globalThis.document.body).render(element(Provider, {}, element(Welcome)));
 """
-INDEXED_SOURCE = "packages/core/src/indexed.ts"
-COMPILER_OPTIONS = FrozenOrderedDict({
+INDEXED_SOURCE: Final = "packages/core/src/indexed.ts"
+COMPILER_OPTIONS: Final = FrozenOrderedDict({
     "tsconfig.json": """{
   // The project compiler option is overridden by the standard's config.
   "extends": "./tsconfig.base.json",
@@ -862,9 +863,9 @@ export { first, present };
 """,
     "packages/shell/src/floating.ts": FLOATING,
 })
-SHARED_SOURCE = "packages/core/shared/values.ts"
-SEPARATE_SOURCE = "packages/core/separate/indexed.ts"
-ROOT_MEMBERS = FrozenOrderedDict({
+SHARED_SOURCE: Final = "packages/core/shared/values.ts"
+SEPARATE_SOURCE: Final = "packages/core/separate/indexed.ts"
+ROOT_MEMBERS: Final = FrozenOrderedDict({
     "tsconfig.json": """{
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
@@ -906,11 +907,11 @@ export const present = (values: Values, index: number): boolean =>
   values[index] !== undefined;
 """,
 })
-PURITY = "packages/core/src/purity.ts"
-CLEAN = 'export const version = "42";\n'
-LOCAL_ROOT = "packages/core/src"
-LOCAL_PATHS = FrozenList(("selected.ts", "ordinary.ts", "ignored.ts"))
-LOCAL_PLUGINS = FrozenOrderedDict({
+PURITY: Final = "packages/core/src/purity.ts"
+CLEAN: Final = 'export const version = "42";\n'
+LOCAL_ROOT: Final = "packages/core/src"
+LOCAL_PATHS: Final = FrozenList(("selected.ts", "ordinary.ts", "ignored.ts"))
+LOCAL_PLUGINS: Final = FrozenOrderedDict({
     "oxlint.config.ts": """import { config } from "./lint-settings.mjs";
 export default config;
 """,
@@ -941,9 +942,9 @@ export const config = {
         for path in LOCAL_PATHS
     },
 })
-FLAGS = "src/flags.mjs"
-UI_EXTRA = "packages/ui/src/extra.ts"
-OVERRIDDEN = """import shared from "#standards/oxlint";
+FLAGS: Final = "src/flags.mjs"
+UI_EXTRA: Final = "packages/ui/src/extra.ts"
+OVERRIDDEN: Final = """import shared from "#standards/oxlint";
 
 export default {
   extends: [shared],
@@ -960,8 +961,8 @@ export default {
   ],
 };
 """
-BROWSER_GLOBAL = "lint/eslint/no-restricted-globals"
-MISSING_PLUGIN = """import shared from "#standards/oxlint";
+BROWSER_GLOBAL: Final = "lint/eslint/no-restricted-globals"
+MISSING_PLUGIN: Final = """import shared from "#standards/oxlint";
 
 export default {
   extends: [shared],
@@ -969,15 +970,15 @@ export default {
   rules: { "no-bitwise": "warn" },
 };
 """
-TABBED_PATH = "packages/core/src/tabbed.ts"
-CORE_MANIFEST = "packages/core/package.json"
-MISTYPED_PATH = "packages/core/src/mistyped.ts"
-FLOATING_PATH = "packages/shell/src/floating.ts"
-SHELL_MAIN = "packages/shell/main.ts"
-UI_AGAIN = "packages/ui/src/again.tsx"
+TABBED_PATH: Final = "packages/core/src/tabbed.ts"
+CORE_MANIFEST: Final = "packages/core/package.json"
+MISTYPED_PATH: Final = "packages/core/src/mistyped.ts"
+FLOATING_PATH: Final = "packages/shell/src/floating.ts"
+SHELL_MAIN: Final = "packages/shell/main.ts"
+UI_AGAIN: Final = "packages/ui/src/again.tsx"
 
 
-BEHAVIOURS = FrozenOrderedDict((
+BEHAVIOURS: Final = FrozenOrderedDict((
     behaviour(
         "only-a-test-imports", "unused", casing("upper", "upper(greeting.name)")
     ),

@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.rules.repository.shell import (
     Failure,
     Function,
@@ -13,9 +15,9 @@ lazy from checks.base.values import Outcome
 from standards_typescript.rules import typescript_measure
 from standards_typescript.rules.typescript_layers import OUTER_LAYERS, Layer
 
-PACKAGE = "package.json"
+PACKAGE: Final = "package.json"
 
-TYPESCRIPT_MEASURE = "make the file part of the TypeScript project so typescript-measure measures it"
+TYPESCRIPT_MEASURE: Final = "make the file part of the TypeScript project so typescript-measure measures it"
 
 
 def typescript_item(

@@ -1,6 +1,6 @@
 import ast
 from itertools import compress
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -21,30 +21,30 @@ if TYPE_CHECKING:
     from checks.base.values import Outcome
 
 
-UNFROZEN_DATACLASS = Rule(
+UNFROZEN_DATACLASS: Final = Rule(
     "IMM001", "dataclass is not frozen=True; fix: pass `frozen=True` to it"
 )
-MUTABLE_ANNOTATION = Rule(
+MUTABLE_ANNOTATION: Final = Rule(
     "IMM002",
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from ordered.types, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
 )
-MUTABLE_GLOBAL = Rule(
+MUTABLE_GLOBAL: Final = Rule(
     "IMM003",
     "mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
 )
-HASH_ORDERED_SET = Rule(
+HASH_ORDERED_SET: Final = Rule(
     "IMM004", "iterates in hash order, which changes per process"
 )
-UNORDERED_ANNOTATION = Rule(
+UNORDERED_ANNOTATION: Final = Rule(
     "IMM005",
     "promises no order; fix: use OrderedSet or OrderedCollection from ordered.types, or Container for membership only",
 )
-UNNAMED_COLLECTION = Rule("IMM006", "has a name in ordered.types")
-RAW_ELEMENT_ACCESS = Rule(
+UNNAMED_COLLECTION: Final = Rule("IMM006", "has a name in ordered.types")
+RAW_ELEMENT_ACCESS: Final = Rule(
     "IMM007",
     "raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
 )
-UNORDERED_TYPES = FrozenOrderedSet((
+UNORDERED_TYPES: Final = FrozenOrderedSet((
     "AbstractSet",
     "Collection",
     "FrozenSet",
@@ -52,17 +52,17 @@ UNORDERED_TYPES = FrozenOrderedSet((
     "frozenset",
     "set",
 ))
-NAMED_COLLECTIONS = FrozenOrderedDict({
+NAMED_COLLECTIONS: Final = FrozenOrderedDict({
     "MappingProxyType": "FrozenOrderedDict[K, V]",
     "frozendict": "FrozenOrderedDict[K, V]",
 })
-ITEM_AND_ELLIPSIS = 2
-SET_CONSTRUCTORS = FrozenOrderedSet(("set", "frozenset"))
-SET_BUILDERS = FrozenOrderedDict[type[ast.expr], str]({
+ITEM_AND_ELLIPSIS: Final = 2
+SET_CONSTRUCTORS: Final = FrozenOrderedSet(("set", "frozenset"))
+SET_BUILDERS: Final = FrozenOrderedDict[type[ast.expr], str]({
     ast.Set: "a set literal",
     ast.SetComp: "a set comprehension",
 })
-MUTABLE_TYPES = FrozenOrderedSet((
+MUTABLE_TYPES: Final = FrozenOrderedSet((
     "list",
     "dict",
     "set",
@@ -80,8 +80,8 @@ MUTABLE_TYPES = FrozenOrderedSet((
     "defaultdict",
     "deque",
 ))
-MUTABLE_VALUES = (ast.List, ast.Dict, ast.ListComp, ast.DictComp)
-MUTABLE_CONSTRUCTORS = FrozenOrderedSet(("list", "dict", "bytearray"))
+MUTABLE_VALUES: Final = (ast.List, ast.Dict, ast.ListComp, ast.DictComp)
+MUTABLE_CONSTRUCTORS: Final = FrozenOrderedSet(("list", "dict", "bytearray"))
 
 
 def is_unfrozen_dataclass(decorator: ast.expr) -> bool:
