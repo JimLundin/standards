@@ -1,0 +1,27 @@
+id: declared-class-hooks
+language: python
+severity: error
+message: "a class hook or a metaclass changes how a class or its attributes behave out of sight of the class body"
+note: "declare the fields on the class, and build a changed value with `dataclasses.replace` or a named constructor"
+metadata:
+  category: banned
+rule:
+  any:
+    - kind: function_definition
+      has:
+        field: name
+        regex: "^__(setattr|delattr|init_subclass|set_name|get|set|delete)__$"
+    - kind: keyword_argument
+      inside:
+        kind: argument_list
+        inside:
+          kind: class_definition
+          field: superclasses
+      all:
+        - has:
+            field: name
+            regex: "^metaclass$"
+        - not:
+            has:
+              field: value
+              regex: "^(abc[.])?ABCMeta$"

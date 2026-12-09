@@ -1,3 +1,4 @@
+from functools import partial
 from tokenize import TokenError, TokenInfo, generate_tokens, tok_name
 lazy from collections.abc import Iterator, Mapping
 
@@ -8,9 +9,8 @@ from standards_python.rules.mutmut import Lexeme, diff_side, rewords
 
 def tokens(text: str) -> Iterator[TokenInfo]:
     try:
-        yield from generate_tokens(
-            iter(text.splitlines(keepends=True)).__next__
-        )
+        lines = iter(text.splitlines(keepends=True))
+        yield from generate_tokens(partial(next, lines, ""))
     except TokenError:
         return
 

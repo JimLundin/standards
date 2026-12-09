@@ -1,0 +1,26 @@
+id: namespaces-are-declared
+language: python
+severity: error
+message: "a whole namespace, from `dir`, `locals`, `globals` or `__dict__`, or a class that answers for any name, hides which names the code depends on"
+note: "name each attribute the code reads, and declare each field the class holds"
+metadata:
+  category: banned
+rule:
+  any:
+    - kind: call
+      has:
+        field: function
+        kind: identifier
+        regex: "^(dir|locals|globals)$"
+    - kind: attribute
+      has:
+        field: attribute
+        regex: "^__dict__$"
+    - kind: function_definition
+      has:
+        field: name
+        regex: "^__(getattr|getattribute|dir)__$"
+      inside:
+        kind: block
+        inside:
+          kind: class_definition

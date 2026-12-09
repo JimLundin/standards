@@ -5,7 +5,6 @@ lazy from collections.abc import Callable
 
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Tools
-from checks.plan.units import pins_of
 from checks.runtime.git import worktree
 from checks.runtime.pins import read_pins
 from checks.runtime.shell import Shell
@@ -17,7 +16,7 @@ from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import held
 
-PINS: Final = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+PINS: Final = read_pins(STANDARDS).versions
 CALLS: Final = "calls"
 
 type Faked = Callable[[Invocation], Finished]
