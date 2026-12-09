@@ -4,11 +4,6 @@ rule = "mutation"
 reason = "equivalent-mutant: the mutants of run and of pipe that turn check=False into check=None or drop the argument; subprocess.run takes None as false and defaults to False, and ruff requires the argument written out"
 
 [[exception]]
-path = "src/checks/rules/docs/doc_links.py"
-rule = "FBT001"
-reason = "third-party-shape: markdown-it calls an inline rule callback with its lookahead flag as a positional bool"
-
-[[exception]]
 path = "src/checks/rules/docs/glossary.py"
 rule = "unused"
 names = [
