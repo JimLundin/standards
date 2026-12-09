@@ -1033,11 +1033,10 @@ def test_rule_cases_test_the_selected_rules_of_each_config(
     pinned = (
         f"-q --from ast-grep-cli=={required(PINS, 'AST_GREP')} ast-grep test"
     )
+    tested = f"{pinned} --config {{}}/sgconfig.yml --skip-snapshot-tests"
     assert log(given, "rule-cases").splitlines() == [
-        f"{pinned} --config a/sgconfig.yml --skip-snapshot-tests --filter"
-        " ^(?:x\\.y|w)$",
-        f"{pinned} --config b/sgconfig.yml --skip-snapshot-tests --filter"
-        " ^(?:z)$",
+        f"{tested.format('a')} --filter ^(?:x\\.y|w)$",
+        f"{tested.format('b')} --filter ^(?:z)$",
     ]
     assert ran(unit, given, chosen[:2]) == Verdict("passed")
     monkeypatch.setenv("PATH", str(root / "nowhere"))

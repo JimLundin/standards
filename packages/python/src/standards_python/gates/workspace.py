@@ -63,7 +63,7 @@ def python_inputs(context: Context) -> str:
                 entry
                 for entry in project_entries(context.snapshot)
                 if language_of(entry.path) == "python"
-                or entry.path in (PYPROJECT, EXCEPTIONS)
+                or entry.path in {PYPROJECT, EXCEPTIONS}
             )
         )
     )
