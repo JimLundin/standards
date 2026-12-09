@@ -75,6 +75,7 @@ UNORDERED = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
 EFFECT_HOOKS = FrozenList(("useEffect", "useLayoutEffect"))
 IN_ATOMS = "an effect in a component: run it in an atom of effect/reactivity"
 BROWSER = FrozenList(("window", "document", "localStorage"))
+MOUNT = "src/main.tsx"
 IN_BROWSER = "a browser global in a component: reach it in an atom over @effect/platform-browser"
 APART = FrozenOrderedDict({
     Layer.SHELL: (
@@ -99,7 +100,6 @@ class Package:
     folder: str
     name: str
     layer: Layer
-    library: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,9 +151,7 @@ def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Unknown(folder, json.dumps(value))
-    return Package(
-        folder, data.get("name") or "", layer, standards.get("library") is True
-    )
+    return Package(folder, data.get("name") or "", layer)
 
 
 def nearest(file: str, manifests: Manifests) -> str:
@@ -598,9 +596,16 @@ def shell_overrides(placed: Sequence[Placement]) -> str:
     )
 
 
-def ui_overrides(
-    placed: Sequence[Placement], mounts: Sequence[str] = ()
-) -> str:
+def mount_of(folder: str) -> str:
+    return f"{folder}/{MOUNT}" if folder else MOUNT
+
+
+def ui_overrides(placed: Sequence[Placement]) -> str:
+    mounts = FrozenList(
+        mount_of(package.folder)
+        for package in packages_of(placed)
+        if package.layer == Layer.UI
+    )
     return in_ui(placed, ui_bans()) + (
         scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
     )

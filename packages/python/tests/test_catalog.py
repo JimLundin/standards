@@ -16,7 +16,6 @@ RULES = (RuleKey("bare-except"),)
         ("bare-except", True),
         ("print-call", False),
         ("E501", True),
-        ("shell", True),
     ],
 )
 def test_a_python_rule_is_known_by_its_code_or_its_rule_rule(

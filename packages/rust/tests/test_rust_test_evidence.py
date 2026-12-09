@@ -63,13 +63,13 @@ def test_a_run_without_a_report_found_nothing() -> None:
     assert nextest_run(junit(case("passes"))) == NextestRun()
 
 
-def mutated(texts: Mapping[str, str], *unchecked: str) -> Outcome:
+def mutated(texts: Mapping[str, str]) -> Outcome:
     ran = mutants_run(
         required(texts, "mutants.json"),
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )
-    return mutation_run(ran, unchecked, excepted(texts))
+    return mutation_run(ran, excepted(texts))
 
 
 def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
@@ -245,9 +245,11 @@ def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
 
 
 def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
-    entries = entry("src/lib.rs", "mutation") + entry("src/main.rs", "mutation")
-    texts = {"exceptions.toml": entries, "mutants.json": "[]"}
-    outcome = mutated(texts, "src/main.rs")
+    texts = {
+        "exceptions.toml": entry("src/lib.rs", "mutation"),
+        "mutants.json": "[]",
+    }
+    outcome = mutated(texts)
     first, summary = outcome.lines
     assert "exceptions.toml (src/lib.rs, mutation)" in first
     assert summary == "Found 1 issues"
@@ -256,7 +258,7 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
             {"file": "src/lib.rs", "name": "mutant", "package": "app"}
         ])
     }
-    outcome = mutated(texts, "src/main.rs")
+    outcome = mutated(texts)
     assert outcome.status == 1
     assert all("exceptions.toml" not in line for line in outcome.lines)
 

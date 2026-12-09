@@ -16,7 +16,6 @@ from checks.gates.shared import (
     duplication,
     repository_units,
     stopping,
-    unchanged,
     volume,
     workflow,
 )
@@ -541,16 +540,6 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
         _ = accepted(given, "lint", lambda: Outcome(FrozenList(("bad",)), 1))
     assert stop.value.verdict == Verdict("failed")
     assert log(given, "lint") == "bad\n"
-
-
-def test_unchanged_stops_only_on_drift(tmp_path: Path) -> None:
-    given = Context(str(tmp_path), str(STANDARDS), PINS, None, str(tmp_path))
-    unchanged(given, "api", drift=False)
-    assert not (tmp_path / "api.log").exists()
-    with pytest.raises(StoppedError) as stop:
-        unchanged(given, "api", drift=True)
-    assert stop.value.verdict.status == "failed"
-    assert "changed" in log(given, "api")
 
 
 def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(

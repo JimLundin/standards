@@ -29,14 +29,6 @@ def sourced(
     return judge(texts(root, files), exceptions_at(root))
 
 
-def manifested(
-    judge: Callable[[Manifest, Sources, Exceptions], Outcome],
-    root: str,
-    files: Sequence[str],
-) -> Outcome:
-    return judge(pyproject_at(root), texts(root, files), exceptions_at(root))
-
-
 def checked(
     check: str,
     judge: SourceJudge,
