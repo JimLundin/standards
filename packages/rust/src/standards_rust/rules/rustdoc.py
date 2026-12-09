@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 from typing import Final, TypedDict, final
-lazy from collections.abc import Iterator, Mapping, Sequence, Set
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -246,7 +246,7 @@ def skipped_impl(implementation: Implementation) -> bool:
     )
 
 
-def foreign(implementation: Implementation, local: Set[str]) -> bool:
+def foreign(implementation: Implementation, local: Container[str]) -> bool:
     trait = implementation.trait
     return skipped_impl(implementation) or (
         trait is not None and str(trait.get("id")) not in local

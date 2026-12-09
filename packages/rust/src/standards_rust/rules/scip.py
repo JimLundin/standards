@@ -75,11 +75,15 @@ FIELD_END: Final = "ends inside a field"
 
 def varint(data: bytes, start: int) -> tuple[int, int]:
     window = data[start : start + LONGEST_VARINT]
-    ends = (offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED)
-    if (end := next(ends, None)) is None:
+    ends = (
+        offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED
+    )
+    if not (end := next(ends, 0)):
         raise MalformedIndexError(VARINT_END)
     payload = enumerate(window[:end])
-    value = sum((byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload)
+    value = sum(
+        (byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload
+    )
     return value, start + end
 
 

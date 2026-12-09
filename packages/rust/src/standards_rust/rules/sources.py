@@ -44,9 +44,7 @@ def opens_unsafe(statement: Node) -> bool:
 
 def walked(start: Node, step: Callable[[Node], Node | None]) -> Iterator[Node]:
     trail = accumulate(
-        repeat(None),
-        lambda node, _: None if node is None else step(node),
-        initial=step(start),
+        repeat(None), lambda node, _: node and step(node), initial=step(start)
     )
     for node in trail:
         if node is None:
@@ -56,7 +54,9 @@ def walked(start: Node, step: Callable[[Node], Node | None]) -> Iterator[Node]:
 
 def preceded(comment: Node) -> str:
     later = walked(comment, lambda node: node.next_named_sibling)
-    sibling = next(dropwhile(lambda node: node.type in RUST_COMMENTS, later), None)
+    sibling = next(
+        dropwhile(lambda node: node.type in RUST_COMMENTS, later), None
+    )
     if sibling is None:
         return ""
     if sibling.type in STATEMENTS and opens_unsafe(sibling):

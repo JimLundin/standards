@@ -45,10 +45,14 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
-    coreless = () if libraries else FrozenList(
-        f"{manifest(root, package)}: {CORELESS}"
-        for package in packages
-        if "bin" in target_kinds(package) and not package.shell
+    coreless = (
+        ()
+        if libraries
+        else FrozenList(
+            f"{manifest(root, package)}: {CORELESS}"
+            for package in packages
+            if "bin" in target_kinds(package) and not package.shell
+        )
     )
     if issues := (*layer_issues(root, packages), *coreless):
         return Outcome(FrozenList(issues), 1)

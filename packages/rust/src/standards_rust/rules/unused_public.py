@@ -118,7 +118,9 @@ class Workspace:
             if reference.is_use
         )
 
-    def in_package(self, name: str, package: str) -> Iterator[tuple[str, Symbol]]:
+    def in_package(
+        self, name: str, package: str
+    ) -> Iterator[tuple[str, Symbol]]:
         return (
             (symbol, found)
             for symbol in self.named.get(name, ())
