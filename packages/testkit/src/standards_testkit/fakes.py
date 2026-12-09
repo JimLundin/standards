@@ -68,7 +68,7 @@ def edited(argv: Sequence[str]) -> FrozenList[str]:
 
 
 def chosen(selection: Selection | None) -> Selection:
-    return selection or Selection("commit")
+    return selection or Selection()
 
 
 def path_of(path: PurePath | str | None) -> str:

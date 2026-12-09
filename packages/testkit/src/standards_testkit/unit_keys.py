@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping
 from checks.base.git_index import Entry, File, Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
-lazy from checks.plan.results import Tier
 
 ROOT = "/work"
 FILES = FrozenOrderedDict({
@@ -37,31 +36,23 @@ FILES = FrozenOrderedDict({
 })
 PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES = """
-[[suite]]
+[[check]]
 name = "scrub"
 command = ["tools/scrub.py", "--check"]
-[[suite.when]]
-tier = "commit"
 paths = ["tools/scrub.py", "docs/**/*.txt"]
 
-[[suite]]
+[[check]]
 name = "wasm"
 command = ["tools/wasm.sh"]
-[[suite.when]]
-tier = "commit"
 packages = ["client"]
 
-[[suite]]
+[[check]]
 name = "browser"
 command = ["tools/e2e.sh"]
 tools = ["NODE"]
 owns = ["web/**", "crates/app/web/**"]
-[[suite.when]]
-tier = "step"
 packages = ["app"]
 paths = ["tools/e2e.sh", "fixtures/**"]
-[[suite.when]]
-tier = "release"
 """
 
 
@@ -85,7 +76,6 @@ def files_of(files: Mapping[str, str]) -> FrozenList[File]:
 @dataclass(frozen=True, slots=True)
 class Given:
     language: Language = "rust"
-    tier: Tier = "commit"
     standards: str = "tree"
     toolchain: str = "cargo 1.95.0-nightly"
     generated: str = ""

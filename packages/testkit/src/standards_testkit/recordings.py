@@ -1,5 +1,5 @@
 from contextlib import ExitStack, chdir, redirect_stdout
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -8,6 +8,7 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pygit2
 from checks import cli
 from checks.base.schema import valid
+from checks.plan.parts import Part
 from checks.plan.results import RunResult
 from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
@@ -38,7 +39,7 @@ EDITS = (
 )
 
 type Statuses = dict[str, int]
-type Gate = Callable[[Path, str, str], str]
+type Gate = Callable[[Path, str], str]
 type Launch = Callable[..., int]
 
 
@@ -59,9 +60,6 @@ class Recorder:
     folder: Path
     outputs: Mapping[str, Sequence[str]]
     launchers: Sequence[Launcher]
-    tiers: Mapping[str, str] = field(
-        default_factory=FrozenOrderedDict[str, str]
-    )
     prepare: Callable[[Path], None] = unprepared
 
 
@@ -118,11 +116,12 @@ def watching(launch: Launch, statuses: Statuses) -> Launch:
 
 
 def gated(language: str) -> Gate:
-    def gate(project: Path, tier: str, unit: str) -> str:
+    def gate(project: Path, unit: str) -> str:
         printed = StringIO()
-        flags = (f"--checks={unit}", "--no-cache", str(project))
+        part = Part(language, str(project), FrozenList((unit,)))
+        pins = read_pins(STANDARDS)
         with redirect_stdout(printed), chdir(Path.cwd()):
-            _ = cli.gate((language, tier, *flags))
+            _ = cli.checked(part, "run", STANDARDS, pins)
         return run_logs(printed.getvalue())
 
     return gate
@@ -146,7 +145,6 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
     tracked(project)
     recorder.prepare(project)
     statuses: Statuses = {}
-    tier = recorder.tiers.get(case.unit, "commit")
     with ExitStack() as stack:
         patches = FrozenList(
             mock.patch.object(
@@ -157,7 +155,7 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
             for launcher in recorder.launchers
         )
         _ = FrozenList(stack.enter_context(patch) for patch in patches)
-        logs = Path(gate(project, tier, case.unit))
+        logs = Path(gate(project, case.unit))
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,

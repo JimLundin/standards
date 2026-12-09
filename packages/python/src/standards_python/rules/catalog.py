@@ -18,7 +18,7 @@ STRUCTURE = re.compile(rf"STR\d{{3}}(?::{IDENTIFIER}(?:\.{IDENTIFIER})*)?")
 RUFF = re.compile(r"(?!STR)[A-Z]+[0-9]*")
 
 
-def python_rule_is_known(rule: str, defined: Container[RuleKey]) -> bool:
+def python_rule_is_known(rule: str, _defined: Container[RuleKey]) -> bool:
     match read_python_key(rule):
         case StructureKey(code=code):
             return code in STRUCTURE_CODES

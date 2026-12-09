@@ -140,13 +140,13 @@ def suite_problems(
         )
     yield from command_problems(where, command)
     yield from tool_problems(where, fields.get("tools", ()), pinned)
-    for key, example in (
-        ("owns", "web/**"),
-        ("reads", "shared/**"),
-        ("paths", "src/**"),
-        ("packages", "core"),
+    for key, value, example in (
+        ("owns", fields.get("owns", ()), "web/**"),
+        ("reads", fields.get("reads", ()), "shared/**"),
+        ("paths", fields.get("paths", ()), "src/**"),
+        ("packages", fields.get("packages", ()), "core"),
     ):
-        if texts(fields.get(key, ())) is None:
+        if texts(value) is None:
             yield f'{where} {key} {STRINGS}, such as `{key} = ["{example}"]`'
     yield from package_problems(where, fields, language, packages)
 
@@ -155,10 +155,11 @@ def parse_suite(fields: SuiteFields) -> Suite:
     return Suite(
         str(fields.get("name")),
         texts(fields.get("command")) or FrozenList(),
-        *(
-            texts(fields.get(key)) or FrozenList()
-            for key in ("tools", "owns", "reads", "paths", "packages")
-        ),
+        texts(fields.get("tools")) or FrozenList(),
+        texts(fields.get("owns")) or FrozenList(),
+        texts(fields.get("reads")) or FrozenList(),
+        texts(fields.get("paths")) or FrozenList(),
+        texts(fields.get("packages")) or FrozenList(),
     )
 
 

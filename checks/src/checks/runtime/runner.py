@@ -424,8 +424,9 @@ def verified(session: Session, state: State) -> int:
         _ = session.host.tell(
             f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
         )
-    statuses = FrozenList(result.status for result in unproven)
-    return exit_code(run_status(statuses, planned.errors))
+    return exit_code(
+        run_status(FrozenList(r.status for r in unproven), planned.errors)
+    )
 
 
 def carried(session: Session, state: State) -> State:
