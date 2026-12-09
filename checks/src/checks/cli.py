@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast
-lazy from collections.abc import Callable, Iterator, Sequence
+lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
-from checks.plan.parts import PartDocument, failures, staged
+from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
@@ -33,7 +33,7 @@ from checks.runtime.pins import (
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_part
 lazy from checks.plan.parts import Part, Parts
-lazy from checks.plan.selection import Mode
+lazy from checks.plan.selection import Mode, Stage
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES = "standards.languages"
@@ -167,16 +167,24 @@ def every(mode: Mode, given: Sequence[str]) -> int:
     return all_checked(mode, parts) if parts is not None else 2
 
 
-def stages(
+def stage_checked(
+    mode: Mode, stage: Stage, parts: Sequence[Part], home: Path, pins: Pins
+) -> FrozenList[int]:
+    return FrozenList(
+        checked(part, Selection(mode, part.checks or None, stage), home, pins)
+        for part in parts
+    )
+
+
+def staged(
     mode: Mode, parts: Sequence[Part], home: Path, pins: Pins
-) -> Iterator[FrozenList[int]]:
+) -> FrozenList[int]:
+    statuses = FrozenList[int]()
     for stage in required(STAGES, mode):
-        yield FrozenList(
-            checked(
-                part, Selection(mode, part.checks or None, stage), home, pins
-            )
-            for part in parts
-        )
+        statuses = stage_checked(mode, stage, parts, home, pins)
+        if any(statuses):
+            break
+    return statuses
 
 
 def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
@@ -185,7 +193,7 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = staged(stages(mode, parts, home, pins))
+    statuses = staged(mode, parts, home, pins)
     complain(failures(mode, parts, statuses))
     return max(statuses, default=0)
 
