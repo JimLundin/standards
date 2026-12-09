@@ -1,0 +1,7 @@
+id: construct-expr-continue
+language: rust
+severity: error
+message: "a `continue`"
+note: "skip the item in the iterator, with `filter` or `filter_map`"
+rule:
+  kind: continue_expression

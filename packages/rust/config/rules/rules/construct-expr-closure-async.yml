@@ -1,0 +1,8 @@
+id: construct-expr-closure-async
+language: rust
+severity: error
+message: "an async closure"
+note: "pass a closure whose body is an `async` block, or an `async fn`"
+rule:
+  kind: closure_expression
+  regex: '^(static\s+)?async\b'

@@ -1,0 +1,11 @@
+id: construct-item-static
+language: rust
+severity: error
+message: "a `static` item"
+note: "write a `const`"
+rule:
+  kind: static_item
+  not:
+    any:
+      - has: { kind: mutable_specifier }
+      - matches: in-foreign-block

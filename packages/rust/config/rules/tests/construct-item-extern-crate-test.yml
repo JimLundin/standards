@@ -1,0 +1,5 @@
+id: construct-item-extern-crate
+valid:
+  - "use std::ops::BitXor;"
+invalid:
+  - "extern crate alloc;"

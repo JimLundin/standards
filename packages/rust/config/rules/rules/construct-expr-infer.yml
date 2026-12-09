@@ -1,0 +1,9 @@
+id: construct-expr-infer
+language: rust
+severity: error
+message: "an `_` in expression position"
+note: "bind the value with `let _ =`, or name it"
+rule:
+  kind: identifier
+  regex: '^_$'
+  not: { inside: { kind: use_as_clause } }

@@ -1,0 +1,7 @@
+id: construct-expr-unsafe
+language: rust
+severity: error
+message: "an `unsafe` block"
+note: "call a safe API that does the same"
+rule:
+  kind: unsafe_block

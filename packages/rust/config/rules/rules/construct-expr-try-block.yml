@@ -1,0 +1,7 @@
+id: construct-expr-try-block
+language: rust
+severity: error
+message: "a `try` block"
+note: "move the fallible steps into a function that returns a `Result`, and apply `?` there"
+rule:
+  kind: try_block

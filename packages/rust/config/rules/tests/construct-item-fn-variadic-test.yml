@@ -1,0 +1,5 @@
+id: construct-item-fn-variadic
+valid:
+  - "fn sum(values: &[u8]) -> Option<u8> { values.iter().copied().reduce(u8::wrapping_add) }"
+invalid:
+  - 'unsafe extern "C" fn print(format: Text, ...) -> Count { count(format) }'

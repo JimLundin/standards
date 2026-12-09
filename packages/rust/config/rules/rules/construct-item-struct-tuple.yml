@@ -1,0 +1,16 @@
+id: construct-item-struct-tuple
+language: rust
+severity: error
+message: "a tuple struct with no field or with several unnamed fields"
+note: "name the fields in a struct with named fields; a struct of one unnamed field, a newtype, stays allowed"
+rule:
+  kind: struct_item
+  has:
+    field: body
+    kind: ordered_field_declaration_list
+    any:
+      - not: { has: { field: type, pattern: $_ } }
+      - has:
+          nthChild:
+            position: 2
+            ofRule: { not: { any: [{ kind: visibility_modifier }, { kind: attribute_item }] } }

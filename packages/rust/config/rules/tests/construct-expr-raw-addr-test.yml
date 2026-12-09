@@ -1,0 +1,7 @@
+id: construct-expr-raw-addr
+valid:
+  - "fn borrow(value: &Code) -> &u8 { &value.0 }"
+  - "fn change(value: &mut Code) -> &mut u8 { &mut value.0 }"
+invalid:
+  - "fn address(value: &Code) -> Address { Address::from(&raw const value.0) }"
+  - "fn address(value: &mut Code) -> Address { Address::from(&raw mut value.0) }"

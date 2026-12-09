@@ -1,0 +1,7 @@
+id: construct-item-union
+language: rust
+severity: error
+message: "a union"
+note: "write an enum with a variant per case"
+rule:
+  kind: union_item

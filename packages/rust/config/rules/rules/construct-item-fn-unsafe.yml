@@ -1,0 +1,8 @@
+id: construct-item-fn-unsafe
+language: rust
+severity: error
+message: "an `unsafe fn`"
+note: "write the function without `unsafe`"
+rule:
+  kind: function_modifiers
+  regex: '\bunsafe\b'

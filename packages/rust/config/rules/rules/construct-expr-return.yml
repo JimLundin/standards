@@ -1,0 +1,7 @@
+id: construct-expr-return
+language: rust
+severity: error
+message: "a `return`"
+note: "end the function with its value as the last expression, and branch with `match` or `?`"
+rule:
+  kind: return_expression

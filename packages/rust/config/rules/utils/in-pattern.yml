@@ -1,0 +1,21 @@
+id: in-pattern
+language: rust
+rule:
+  any:
+    - all:
+        - inside: { kind: match_pattern }
+        - not: { inside: { kind: match_pattern, field: condition } }
+    - inside:
+        any:
+          - kind: or_pattern
+          - kind: tuple_pattern
+          - kind: tuple_struct_pattern
+          - kind: slice_pattern
+          - kind: captured_pattern
+          - kind: reference_pattern
+          - kind: closure_parameters
+    - inside: { kind: field_pattern, field: pattern }
+    - inside: { kind: let_condition, field: pattern }
+    - inside: { kind: let_declaration, field: pattern }
+    - inside: { kind: parameter, field: pattern }
+    - inside: { kind: for_expression, field: pattern }

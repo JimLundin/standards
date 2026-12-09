@@ -1,0 +1,5 @@
+id: construct-unknown-expr
+valid:
+  - "fn ports(first: u16, last: u16) -> Vec<u16> { RangeInclusive::new(first, last).collect() }"
+invalid:
+  - "fn ports() -> Ports { Ports::from(gen { yield 1; }) }"

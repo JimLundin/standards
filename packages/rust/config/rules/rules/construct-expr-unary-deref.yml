@@ -1,0 +1,8 @@
+id: construct-expr-unary-deref
+language: rust
+severity: error
+message: "a `*` dereference"
+note: "copy with a method such as `copied` or `cloned`, or bind the value with a `&` pattern"
+rule:
+  kind: unary_expression
+  regex: '^\*'

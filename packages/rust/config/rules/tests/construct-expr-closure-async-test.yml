@@ -1,0 +1,6 @@
+id: construct-expr-closure-async
+valid:
+  - "fn tasks(urls: Vec<Url>) -> Tasks { urls.into_iter().map(|url| async move { fetch(url).await }).collect() }"
+invalid:
+  - "fn tasks(urls: Vec<Url>) -> Tasks { urls.into_iter().map(async |url| fetch(url).await).collect() }"
+  - "fn tasks(urls: Vec<Url>) -> Tasks { urls.into_iter().map(async move |url| fetch(url).await).collect() }"

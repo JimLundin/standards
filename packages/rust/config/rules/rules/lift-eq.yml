@@ -10,7 +10,7 @@ rule:
     - pattern: $L.cmp($R).$M()
     - pattern: $T::$M($P, $R)
 constraints:
-  M: { regex: ^(is_)?(eq|ne|lt|le|gt|ge)$ }
+  M: { regex: '^(is_)?(eq|ne|lt|le|gt|ge)$' }
   T: { regex: ^(PartialEq|PartialOrd|Ord)$ }
 transform:
   NAME: { replace: { source: $M, replace: ^is_, by: "" } }

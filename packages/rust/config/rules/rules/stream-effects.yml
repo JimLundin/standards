@@ -6,7 +6,7 @@ note: "run the effects in order with `for item in list { f(item).await?; }`"
 utils:
   stream:
     kind: call_expression
-    has: { field: function, regex: ^((::)?(\w+::)*stream::)?iter$ }
+    has: { field: function, regex: '^((::)?(\w+::)*stream::)?iter$' }
   from-stream:
     any:
       - has: { matches: stream, stopBy: end }

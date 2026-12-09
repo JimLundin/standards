@@ -1,0 +1,18 @@
+id: construct-macro
+valid:
+  - 'fn line(name: &str) -> String { format!("{name}!") }'
+  - 'fn put(out: &mut Out, size: u64) -> fmt::Result { write!(out, "{size}")?; writeln!(out) }'
+  - "fn active(mode: Mode) -> Active { Active::from(matches!(mode, Mode::Active)) }"
+  - 'const NAME: &str = env!("CARGO_PKG_NAME");'
+  - 'const SCHEMA: &str = include_str!("schema.json");'
+  - 'fn line(name: &str) -> String { std::format!("{name}!") }'
+  - "#[test] fn constants_are_evaluated() { assert_eq!(ACTIVE.value(), 7); assert_ne!(IDLE, 1); }"
+  - "#[cfg(test)] mod tests { fn check() { assert_eq!(IDLE, 0); } }"
+  - "#[tokio::test(flavor = \"multi_thread\")] async fn connects() { assert_eq!(connect().await, Done); }"
+invalid:
+  - 'const fn panic_instead_of_error() -> Code { panic!("missing code") }'
+  - "fn view() -> Element { rsx! { div {} } }"
+  - "fn check() { assert_eq!(IDLE, 0); }"
+  - "#[test] fn holds() { assert!(IDLE == 0); }"
+  - "fn hits(t: &Type) -> Vec<Hit> { vec![mark(t)] }"
+  - 'fn log(name: &str) { tracing::info!("{name}"); }'

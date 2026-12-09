@@ -1,0 +1,6 @@
+id: construct-generics-hrtb
+valid:
+  - "fn apply(step: impl Fn(&u8) -> u8) -> u8 { step(&1) }"
+invalid:
+  - "fn apply<F: for<'a> Fn(&'a u8) -> u8>(step: F) -> u8 { step(&1) }"
+  - "struct Handler { run: for<'a> fn(&'a Job) -> Done }"

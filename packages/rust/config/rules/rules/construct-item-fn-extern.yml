@@ -1,0 +1,8 @@
+id: construct-item-fn-extern
+language: rust
+severity: error
+message: "a function with an explicit ABI"
+note: "drop the `extern` and its ABI string"
+rule:
+  kind: extern_modifier
+  inside: { kind: function_modifiers }

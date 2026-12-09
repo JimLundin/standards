@@ -1,0 +1,5 @@
+id: construct-item-union
+valid:
+  - "enum Value { Byte(u8), Word(u16) }"
+invalid:
+  - "union Value { byte: u8, word: u16 }"

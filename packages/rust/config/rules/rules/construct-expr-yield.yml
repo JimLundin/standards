@@ -1,0 +1,7 @@
+id: construct-expr-yield
+language: rust
+severity: error
+message: "a `yield`"
+note: "build the sequence with an iterator adapter chain"
+rule:
+  kind: yield_expression

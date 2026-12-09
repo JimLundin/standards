@@ -1,0 +1,10 @@
+id: construct-item-impl-type
+language: rust
+severity: error
+message: "an associated type in an impl"
+note: "implement a trait without associated types, or write the methods on an inherent impl"
+rule:
+  kind: type_item
+  inside:
+    kind: declaration_list
+    inside: { kind: impl_item }

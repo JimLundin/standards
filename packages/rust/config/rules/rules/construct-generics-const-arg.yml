@@ -1,0 +1,16 @@
+id: construct-generics-const-arg
+language: rust
+severity: error
+message: "a const generic argument"
+note: "pass the value as a function argument, or use a type whose size is fixed"
+rule:
+  inside: { kind: type_arguments }
+  any:
+    - kind: integer_literal
+    - kind: negative_literal
+    - kind: float_literal
+    - kind: boolean_literal
+    - kind: char_literal
+    - kind: string_literal
+    - kind: raw_string_literal
+    - kind: block

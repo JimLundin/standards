@@ -1,0 +1,8 @@
+id: construct-expr-block-labeled
+language: rust
+severity: error
+message: "a labeled block"
+note: "move the block into a function and leave it with its value, or branch with `match`"
+rule:
+  kind: block
+  has: { kind: label }

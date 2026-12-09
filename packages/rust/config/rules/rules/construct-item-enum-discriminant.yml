@@ -1,0 +1,8 @@
+id: construct-item-enum-discriminant
+language: rust
+severity: error
+message: "an explicit enum discriminant"
+note: "drop the `= value` and map the variant to its value in a `match`"
+rule:
+  kind: enum_variant
+  has: { field: value, pattern: $_ }

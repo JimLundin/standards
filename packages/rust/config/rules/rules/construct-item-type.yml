@@ -1,0 +1,14 @@
+id: construct-item-type
+language: rust
+severity: error
+message: "a type alias"
+note: "write the type out, or wrap it in a newtype of ours"
+rule:
+  kind: type_item
+  not:
+    inside:
+      kind: declaration_list
+      inside:
+        any:
+          - kind: impl_item
+          - kind: trait_item

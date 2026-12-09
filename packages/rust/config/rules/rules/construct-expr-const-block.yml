@@ -1,0 +1,8 @@
+id: construct-expr-const-block
+language: rust
+severity: error
+message: "a `const` block"
+note: "name the value in a `const` item"
+rule:
+  kind: const_block
+  not: { matches: in-pattern }

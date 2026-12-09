@@ -1,0 +1,7 @@
+id: construct-type-never
+language: rust
+severity: error
+message: "the `!` type"
+note: "return a `Result` with an error of ours"
+rule:
+  kind: never_type

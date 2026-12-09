@@ -1,0 +1,8 @@
+id: construct-attribute
+language: rust
+severity: error
+message: "an attribute outside `derive`, `test` and `cfg`"
+note: "drop the attribute; a lint level belongs in `exceptions.toml`"
+rule:
+  kind: attribute
+  not: { regex: '^(derive|test|cfg)\s*(\(|$)' }

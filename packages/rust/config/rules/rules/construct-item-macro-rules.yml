@@ -1,0 +1,7 @@
+id: construct-item-macro-rules
+language: rust
+severity: error
+message: "a `macro_rules!` definition"
+note: "write a function"
+rule:
+  kind: macro_definition

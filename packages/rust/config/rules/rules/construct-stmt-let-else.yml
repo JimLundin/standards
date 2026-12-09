@@ -1,0 +1,8 @@
+id: construct-stmt-let-else
+language: rust
+severity: error
+message: "a `let … else`"
+note: "write a `match` with an arm per case"
+rule:
+  kind: let_declaration
+  has: { field: alternative, pattern: $_ }

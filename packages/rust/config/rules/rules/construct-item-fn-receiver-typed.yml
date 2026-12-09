@@ -1,0 +1,8 @@
+id: construct-item-fn-receiver-typed
+language: rust
+severity: error
+message: "a `self` receiver with an explicit type"
+note: "write `self`, `&self` or `&mut self`"
+rule:
+  kind: parameter
+  has: { field: pattern, kind: self }

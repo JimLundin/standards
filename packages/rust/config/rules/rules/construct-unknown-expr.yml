@@ -1,0 +1,7 @@
+id: construct-unknown-expr
+language: rust
+severity: error
+message: "an expression outside the known constructs, a `gen` block"
+note: "build the sequence with an iterator adapter chain"
+rule:
+  kind: gen_block

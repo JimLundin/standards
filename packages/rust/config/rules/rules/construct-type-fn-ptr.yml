@@ -1,0 +1,8 @@
+id: construct-type-fn-ptr
+language: rust
+severity: error
+message: "a function pointer type"
+note: "name the cases in an enum of ours and dispatch them with a `match`"
+rule:
+  kind: function_type
+  not: { has: { field: trait, pattern: $_ } }

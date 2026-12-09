@@ -1,0 +1,8 @@
+id: construct-pat-lit-bool
+language: rust
+severity: error
+message: "a `true` or `false` pattern"
+note: "match on an enum of ours that names the two states"
+rule:
+  kind: boolean_literal
+  matches: in-pattern

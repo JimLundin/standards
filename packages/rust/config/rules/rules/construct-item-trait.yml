@@ -1,0 +1,7 @@
+id: construct-item-trait
+language: rust
+severity: error
+message: "a trait definition"
+note: "write the behaviour as functions over an enum of ours, which a `match` dispatches"
+rule:
+  kind: trait_item

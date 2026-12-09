@@ -1,0 +1,9 @@
+id: construct-generics-hrtb
+language: rust
+severity: error
+message: "a higher-ranked bound, `for<'a>`"
+note: "take a concrete type of ours"
+rule:
+  any:
+    - kind: higher_ranked_trait_bound
+    - kind: for_lifetimes

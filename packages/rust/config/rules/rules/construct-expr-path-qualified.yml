@@ -1,0 +1,8 @@
+id: construct-expr-path-qualified
+language: rust
+severity: error
+message: "a qualified path in an expression, such as `<T as Trait>::item`"
+note: "call the item through its type or trait path, `Type::item` or `Trait::item`"
+rule:
+  kind: bracketed_type
+  inside: { kind: scoped_identifier, field: path }

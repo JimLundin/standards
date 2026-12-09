@@ -1,0 +1,6 @@
+id: construct-stmt-let-else
+valid:
+  - "fn cancel(open: Option<Approval>) { if let Some(approval) = open { approval.cancel(); } }"
+  - "fn code(value: u8) -> Code { let code = Code(value); code }"
+invalid:
+  - "fn cancel(open: Option<Approval>) -> Done { let Some(approval) = open else { return Done::Nothing; }; approval.cancel() }"

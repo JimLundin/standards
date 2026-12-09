@@ -1,0 +1,7 @@
+id: construct-generics-where
+language: rust
+severity: error
+message: "a `where` clause"
+note: "take a concrete type of ours"
+rule:
+  kind: where_clause

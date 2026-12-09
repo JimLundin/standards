@@ -1,0 +1,8 @@
+id: construct-type-path-qualified
+language: rust
+severity: error
+message: "a qualified path type, such as `<T as Trait>::Assoc`"
+note: "name the concrete type"
+rule:
+  kind: bracketed_type
+  inside: { kind: scoped_type_identifier, field: path }

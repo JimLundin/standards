@@ -1,0 +1,8 @@
+id: construct-type-infer
+language: rust
+severity: error
+message: "an `_` type"
+note: "write the type out"
+rule:
+  kind: type_identifier
+  regex: '^_$'

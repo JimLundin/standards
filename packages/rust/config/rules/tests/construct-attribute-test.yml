@@ -1,0 +1,14 @@
+id: construct-attribute
+valid:
+  - "#[derive(Debug, Clone)] struct Seq(u64);"
+  - "#[test] fn constants_are_evaluated() { assert_eq!(IDLE, 0); }"
+  - "#[cfg(test)] mod tests { use super::code; }"
+  - "#![cfg(test)]"
+  - '#[cfg(target_family = "wasm")] fn start() { run(); }'
+invalid:
+  - "#![allow(clippy::useless_format)]"
+  - "#![allow(dead_code)]"
+  - "#[must_use] fn code(mode: Mode) -> Code { Code::new(mode) }"
+  - "#[cfg_attr(test, derive(Debug))] struct Seq(u64);"
+  - "#[tokio::test] async fn connects() { connect().await; }"
+  - "#[component] fn View() -> Element { rsx! { div {} } }"

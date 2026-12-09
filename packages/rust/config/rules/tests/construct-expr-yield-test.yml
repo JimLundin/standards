@@ -1,0 +1,5 @@
+id: construct-expr-yield
+valid:
+  - "fn ports(first: u16, last: u16) -> Vec<u16> { RangeInclusive::new(first, last).collect() }"
+invalid:
+  - "fn ports() -> Ports { let counter = #[coroutine] || { yield 1; }; Ports::from(counter) }"

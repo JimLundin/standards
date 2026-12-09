@@ -1,0 +1,7 @@
+id: construct-item-use-rename
+valid:
+  - "use std::ops::BitXor;"
+  - "use std::fmt;"
+invalid:
+  - "use std::fmt::Result as FmtResult;"
+  - "use std::io::{Read as _, Write};"

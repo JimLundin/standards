@@ -1,0 +1,5 @@
+id: construct-item-static-mut
+valid:
+  - "const LIMIT: u8 = 7;"
+invalid:
+  - "static mut COUNT: u8 = 0;"

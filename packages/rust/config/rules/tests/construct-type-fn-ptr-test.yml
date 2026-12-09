@@ -1,0 +1,6 @@
+id: construct-type-fn-ptr
+valid:
+  - "fn apply(values: &[u8], step: impl Fn(u8) -> u8) -> Vec<u8> { values.iter().copied().map(step).collect() }"
+invalid:
+  - "fn apply(values: &[u8], step: fn(u8) -> u8) -> Vec<u8> { values.iter().copied().map(step).collect() }"
+  - "struct Handler { run: fn(Job) -> Done }"

@@ -1,0 +1,10 @@
+id: construct-item-struct-tuple
+valid:
+  - "struct Code(u8);"
+  - "pub(crate) struct Add {}"
+  - "struct Id(pub Ulid);"
+  - "enum Reply { Done(u8, u16) }"
+invalid:
+  - "struct Pair(u8, u16);"
+  - "struct Empty();"
+  - "pub struct Span(pub usize, pub usize);"

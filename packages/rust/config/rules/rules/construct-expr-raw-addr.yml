@@ -1,0 +1,8 @@
+id: construct-expr-raw-addr
+language: rust
+severity: error
+message: "a raw address, `&raw const` or `&raw mut`"
+note: "borrow with `&` or `&mut`"
+rule:
+  kind: reference_expression
+  regex: '^&\s*raw\s+(const|mut)\b'

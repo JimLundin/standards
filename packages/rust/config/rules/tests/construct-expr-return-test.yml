@@ -1,0 +1,5 @@
+id: construct-expr-return
+valid:
+  - "const fn code(mode: Mode) -> Code { match mode { Mode::Active => Code::new(7), Mode::Idle => Code::new(0) } }"
+invalid:
+  - "const fn early_return(value: Code) -> Code { return value; }"

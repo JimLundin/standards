@@ -1,0 +1,9 @@
+id: construct-pat-ident-ref
+valid:
+  - "fn name(host: &Host) -> &Name { match host { Host { name, .. } => name } }"
+  - "fn touch(slot: &mut Option<Job>) { if let Some(ref mut job) = slot { job.touch(); } }"
+  - "fn touch(host: &mut Host) { let Host { ref mut name, .. } = host; name.touch(); }"
+invalid:
+  - "fn name(host: Host) -> Name { match host { Host { ref name, .. } => name.clone() } }"
+  - "fn name(open: Option<Host>) { if let Some(ref host) = open { host.ping(); } }"
+  - "fn name(host: Host) -> Name { let Host { ref name, .. } = host; name.clone() }"

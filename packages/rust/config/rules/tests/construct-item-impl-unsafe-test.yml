@@ -1,0 +1,6 @@
+id: construct-item-impl-unsafe
+valid:
+  - "impl Code { const fn new(value: u8) -> Self { Self(value) } }"
+  - "impl Display for Code { fn fmt(&self, f: &mut Formatter) -> fmt::Result { write!(f, \"{}\", self.0) } }"
+invalid:
+  - "unsafe impl Send for Handle {}"

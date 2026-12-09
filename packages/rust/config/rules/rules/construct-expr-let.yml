@@ -1,0 +1,7 @@
+id: construct-expr-let
+language: rust
+severity: error
+message: "a `let` inside a condition chain"
+note: "match on a tuple of the values, or nest an `if let` with no `else`"
+rule:
+  kind: let_chain

@@ -1,0 +1,17 @@
+id: in-test
+language: rust
+rule:
+  any:
+    - inside:
+        stopBy: end
+        any:
+          - kind: function_item
+          - kind: mod_item
+        follows:
+          stopBy: { not: { kind: attribute_item } }
+          kind: attribute_item
+          regex: '^#\[(test|tokio::test(\(.*\))?|cfg\(\s*test\s*\))\]$'
+    - inside:
+        stopBy: end
+        kind: source_file
+        has: { kind: inner_attribute_item, regex: '^#!\[cfg\(\s*test\s*\)\]$' }

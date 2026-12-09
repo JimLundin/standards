@@ -5,7 +5,7 @@ message: "this `include_str!` is not the whole initializer of a `const`, or its 
 note: "embed the file once as `const NAME: &str = include_str!(\"file\");` and read it through `NAME`"
 rule:
   kind: macro_invocation
-  has: { field: macro, regex: ^((::)?(std|core)::)?include_str$ }
+  has: { field: macro, regex: '^((::)?(std|core)::)?include_str$' }
   not:
     all:
       - inside: { kind: const_item, field: value }

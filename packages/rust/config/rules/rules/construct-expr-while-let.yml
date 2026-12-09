@@ -1,0 +1,12 @@
+id: construct-expr-while-let
+language: rust
+severity: error
+message: "a `while let` loop"
+note: "iterate with an adapter chain or a `for` over an iterator"
+rule:
+  kind: while_expression
+  has:
+    field: condition
+    any:
+      - kind: let_condition
+      - kind: let_chain

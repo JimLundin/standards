@@ -1,0 +1,7 @@
+id: construct-item-trait
+valid:
+  - "impl Display for Code { fn fmt(&self, f: &mut Formatter) -> fmt::Result { write!(f, \"{}\", self.0) } }"
+  - "enum Shape { Circle(Radius), Square(Side) }"
+invalid:
+  - "trait Area { fn area(&self) -> u64; }"
+  - "pub(crate) trait Marker {}"

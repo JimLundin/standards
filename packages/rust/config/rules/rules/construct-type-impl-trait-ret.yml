@@ -1,0 +1,8 @@
+id: construct-type-impl-trait-ret
+language: rust
+severity: error
+message: "an `impl Trait` in a return type"
+note: "return the concrete type"
+rule:
+  kind: abstract_type
+  not: { inside: { kind: parameters, stopBy: end } }

@@ -1,0 +1,7 @@
+id: construct-generics-assoc-binding
+language: rust
+severity: error
+message: "an associated item binding, such as `Trait<Item = T>`"
+note: "take a concrete type of ours"
+rule:
+  kind: type_binding

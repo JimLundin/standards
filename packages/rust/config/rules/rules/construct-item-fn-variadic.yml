@@ -1,0 +1,7 @@
+id: construct-item-fn-variadic
+language: rust
+severity: error
+message: "a variadic function parameter"
+note: "take a slice of the values"
+rule:
+  kind: variadic_parameter

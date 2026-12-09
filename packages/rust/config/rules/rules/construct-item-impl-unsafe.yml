@@ -1,0 +1,8 @@
+id: construct-item-impl-unsafe
+language: rust
+severity: error
+message: "an `unsafe impl`"
+note: "implement only traits that are safe to implement"
+rule:
+  kind: impl_item
+  regex: '^unsafe\b'
