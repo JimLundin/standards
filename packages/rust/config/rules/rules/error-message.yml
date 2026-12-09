@@ -1,0 +1,36 @@
+id: error-message
+language: rust
+severity: error
+message: "this error variant has no single `#[error(\"...\")]` message, or forwards one with `#[error(transparent)]`"
+note: "give each variant, or an error struct, one `#[error(\"...\")]` that says what failed, as in `#[error(\"reading {0}\")]`"
+utils:
+  attrs-end: { not: { kind: attribute_item } }
+  error-attr: { kind: attribute_item, regex: "^#\\[error\\b" }
+  thiserror-type:
+    follows:
+      kind: attribute_item
+      regex: ^#\[derive\([^)]*\bthiserror::Error\b
+      stopBy: { matches: attrs-end }
+rule:
+  all:
+    - any:
+        - all:
+            - kind: struct_item
+            - matches: thiserror-type
+        - kind: enum_variant
+          inside:
+            kind: enum_variant_list
+            inside: { kind: enum_item, matches: thiserror-type }
+    - any:
+        - not:
+            follows: { matches: error-attr, stopBy: { matches: attrs-end } }
+        - follows:
+            all:
+              - matches: error-attr
+              - not: { regex: '^#\[error\(\s*"' }
+            stopBy: { matches: attrs-end }
+        - follows:
+            all:
+              - matches: error-attr
+              - follows: { matches: error-attr, stopBy: { matches: attrs-end } }
+            stopBy: { matches: attrs-end }

@@ -1,0 +1,24 @@
+id: receiver-value
+language: rust
+severity: error
+message: "this `std::iter::from_fn` is kept or passed as a value, not called"
+note: "call it in place as the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`"
+rule:
+  kind: scoped_identifier
+  regex: ^(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn$
+  not:
+    any:
+      - inside: { kind: use_declaration, stopBy: end }
+      - inside:
+          kind: call_expression
+          stopBy:
+            not:
+              any:
+                - kind: parenthesized_expression
+                - kind: generic_function
+      - all:
+          - not: { regex: '^::' }
+          - inside:
+              kind: source_file
+              stopBy: end
+              has: { kind: mod_item, stopBy: end, has: { field: name, regex: ^(r#)?std$ } }

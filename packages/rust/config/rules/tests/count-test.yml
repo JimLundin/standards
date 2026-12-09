@@ -1,0 +1,7 @@
+id: count
+valid:
+  - "fn finished(events: &[Event]) -> usize { events.iter().filter(|e| matches!(e.kind, Kind::TurnFinished)).count() }"
+  - "fn kinds(events: &[Event]) -> Vec<Kind> { events.iter().filter_map(Event::kind).collect() }"
+invalid:
+  - "fn counted(events: &[Event]) -> usize { events.iter().filter_map(|e| match e.kind { Kind::TurnFinished => Some(()), _ => None }).count() }"
+  - "fn named(events: &[Event]) -> usize { events.iter().filter_map(Event::kind).count() }"
