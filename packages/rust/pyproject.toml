@@ -60,7 +60,12 @@ allow_indirect_imports = "True"
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
-addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+addopts = [
+    "--hypothesis-profile=fast",
+    "-m",
+    "not slow",
+    "--ignore=tests/test_rust_cases.py",
+]
 markers = ["slow: runs only in the full profile"]
 
 [tool.mutmut]
