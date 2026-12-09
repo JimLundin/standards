@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -13,6 +14,7 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Gated:
     language: str

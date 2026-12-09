@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import gated
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Case:
     files: FrozenOrderedDict[str, str]
@@ -15,8 +17,8 @@ class Case:
     dependencies: str = ""
 
 
-MODULES = "pub mod fail;\npub mod pass;\n"
-MANIFEST = """[package]
+MODULES: Final = "pub mod fail;\npub mod pass;\n"
+MANIFEST: Final = """[package]
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
@@ -31,7 +33,7 @@ publish = false
 [dependencies]
 {dependencies}"""
 
-CASES = FrozenOrderedDict({
+CASES: Final = FrozenOrderedDict({
     "pub": Case(
         FrozenOrderedDict({
             "src/lib.rs": (

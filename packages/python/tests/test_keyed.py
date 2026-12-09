@@ -1,8 +1,10 @@
+from typing import Final
+
 from standards_python.rules.keyed import keyed
 
-RECORD = """\
+RECORD: Final = """\
 import typing
-from typing import TypedDict
+from typing import Final, TypedDict
 
 
 class Record(TypedDict):

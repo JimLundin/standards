@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -13,11 +13,19 @@ type Status = Literal[
 ]
 type RunStatus = Literal["passed", "failed", "error"]
 
-FAILING: FrozenOrderedSet[Status] = FrozenOrderedSet(("failed", "unproven"))
-PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
-EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
+FAILING: Final[FrozenOrderedSet[Status]] = FrozenOrderedSet((
+    "failed",
+    "unproven",
+))
+PASSING: Final[FrozenOrderedSet[Status]] = FrozenOrderedSet(("passed", "flaky"))
+EXIT_CODES: Final[FrozenList[RunStatus]] = FrozenList((
+    "passed",
+    "failed",
+    "error",
+))
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class UnitResult:
@@ -43,6 +51,7 @@ class UnitResult:
             raise ValueError(message)
 
 
+@final
 @closed_record
 @dataclass(frozen=True, slots=True)
 class RunResult:

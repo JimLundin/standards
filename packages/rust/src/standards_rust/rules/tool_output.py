@@ -1,4 +1,5 @@
 from pathlib import PurePath
+from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.values import Finding
@@ -13,9 +14,9 @@ from standards_rust.rules.cargo import (
 )
 lazy from standards_rust.rules.cargo import Diagnostic
 
-REPORTED = FrozenList(("error", "warning"))
-ABORTING = "aborting due to"
-EMITTED = ("warning emitted", "warnings emitted")
+REPORTED: Final = FrozenList(("error", "warning"))
+ABORTING: Final = "aborting due to"
+EMITTED: Final = ("warning emitted", "warnings emitted")
 
 
 def primary(message: Diagnostic) -> DiagnosticSpan | None:

@@ -1,4 +1,5 @@
 from pathlib import PurePosixPath
+from typing import Final
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -9,14 +10,14 @@ from checks.base.values import Finding
 from checks.rules.docs.doc_links import is_markdown
 lazy from checks.base.values import Outcome
 
-BUDGETS = FrozenOrderedDict[str, int]((
+BUDGETS: Final = FrozenOrderedDict[str, int]((
     ("AGENTS.md", 15),
     ("CLAUDE.md", 15),
     ("README.md", 20),
     ("PRINCIPLES.md", 30),
     ("GLOSSARY.md", 40),
 ))
-FIX = "fix: put behaviour in tests, names or types, and research in a research issue"
+FIX: Final = "fix: put behaviour in tests, names or types, and research in a research issue"
 
 
 def over(text: str, budget: int) -> str | None:

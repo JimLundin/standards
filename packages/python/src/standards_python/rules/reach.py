@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.imports import Module, edges_of, parsings, source
@@ -6,9 +7,10 @@ from checks.base.values import reach
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.imports import Parsed
 
-CONFTEST = "conftest.py"
+CONFTEST: Final = "conftest.py"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Located:
     folder: str

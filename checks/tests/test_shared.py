@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pygit2
@@ -36,9 +37,9 @@ from checks.plan.verdicts import FAILED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
 
-SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
-WORKFLOW = ".github/workflows/ci.yml"
-UVX = """\
+SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
+WORKFLOW: Final = ".github/workflows/ci.yml"
+UVX: Final = """\
 #!/bin/sh
 printf '%s\n' "$*" >&2
 case "$*" in
@@ -47,18 +48,18 @@ esac
 printf '%s' "$ERRORS"
 exit "${LINT_STATUS:-0}"
 """
-UNQUOTED = (
+UNQUOTED: Final = (
     '{"message":"shellcheck reported issue in this script: SC2086:info:1:6:'
     ' Double quote to prevent globbing","filepath":".github/workflows/ci.yml",'
     '"line":6,"column":9,"kind":"shellcheck"}\n'
 )
-GLOSSARY = """\
+GLOSSARY: Final = """\
 # Glossary
 
 **Run**: the checks a part runs.
 _Avoid_: pipeline
 """
-PASSED = "All checks passed\n"
+PASSED: Final = "All checks passed\n"
 
 
 @pytest.fixture
@@ -623,8 +624,8 @@ def test_mode_passes_yaml_the_repository_excepts(root: Path) -> None:
     assert "matches no finding" in log(stale, "mode")
 
 
-ACTION = ".github/actions/build/action.yml"
-SCRIPTED = """\
+ACTION: Final = ".github/actions/build/action.yml"
+SCRIPTED: Final = """\
 runs:
   using: composite
   steps:
@@ -654,7 +655,7 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     assert ran(workflow(excepted), excepted) == Verdict("passed")
 
 
-PARTS = """\
+PARTS: Final = """\
 [[part]]
 language = "python"
 path = "app"
@@ -668,7 +669,7 @@ language = "python"
 path = "."
 checks = ["mode"]
 """
-SOURCES = FrozenOrderedDict({
+SOURCES: Final = FrozenOrderedDict({
     "app/main.py": "",
     "crates/core/src/lib.rs": "",
     "crates/core/Cargo.toml": "",
@@ -759,8 +760,14 @@ def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
     assert ran(unit, bare) == Verdict("skipped", "no Git worktree")
 
 
-ROOT_CHECKS = FrozenList(("doc-links", "glossary", "markdown", "mode", "parts"))
-BRANCHED_PARTS = """\
+ROOT_CHECKS: Final = FrozenList((
+    "doc-links",
+    "glossary",
+    "markdown",
+    "mode",
+    "parts",
+))
+BRANCHED_PARTS: Final = """\
 [[part]]
 language = "python"
 path = "a"
@@ -774,7 +781,7 @@ language = "python"
 path = "."
 checks = ["doc-links", "glossary", "markdown", "mode", "parts"]
 """
-BRANCH_BASE = FrozenOrderedDict({
+BRANCH_BASE: Final = FrozenOrderedDict({
     "checks.toml": BRANCHED_PARTS,
     "GLOSSARY.md": GLOSSARY,
     "README.md": "[a](a/README.md) [b](b/README.md#b)\n",
@@ -784,16 +791,16 @@ BRANCH_BASE = FrozenOrderedDict({
     "b/README.md": "# B\n",
     "b/lib.py": "",
 })
-BRANCH_A = FrozenOrderedDict({
+BRANCH_A: Final = FrozenOrderedDict({
     "a/README.md": "# A\n\nA run.\n",
     "a/app.py": "A = 1\n",
     "a/new.py": "",
 })
-BRANCH_B = FrozenOrderedDict({
+BRANCH_B: Final = FrozenOrderedDict({
     "b/README.md": "# B\n\nB run.\n",
     "b/lib.py": "B = 1\n",
 })
-SELECTIONS = FrozenOrderedDict({
+SELECTIONS: Final = FrozenOrderedDict({
     "a": Selection("verify"),
     "b": Selection("verify"),
     ".": Selection("verify", ROOT_CHECKS),

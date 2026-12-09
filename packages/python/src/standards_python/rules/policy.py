@@ -2,7 +2,7 @@ import ast
 import re
 from io import StringIO
 from tokenize import COMMENT, TokenError, generate_tokens
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.comments import Comment, Source
 from checks.base.values import required
@@ -24,8 +24,13 @@ if TYPE_CHECKING:
     from checks.base.exceptions import Exceptions, Issue
     from checks.rules.repository.drift import Snapshot
 
-DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-MARKERS = FrozenOrderedDict({
+DOCUMENTED: Final = (
+    ast.Module,
+    ast.ClassDef,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+)
+MARKERS: Final = FrozenOrderedDict({
     r"noqa\b": "ruff",
     r"ruff\s*:": "ruff",
     r"type\s*:\s*ignore": "basedpyright",
@@ -36,13 +41,13 @@ MARKERS = FrozenOrderedDict({
     r"isort\s*:\s*skip": "ruff",
     r"scbc\s+(?:ignore|boundary)\b": "scb-check",
 })
-OPENING = r"#\s*"
-MARKER = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})", re.IGNORECASE)
-TOOLS = FrozenOrderedDict({
+OPENING: Final = r"#\s*"
+MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})", re.IGNORECASE)
+TOOLS: Final = FrozenOrderedDict({
     re.compile(rf"{OPENING}(?:{pattern})", re.IGNORECASE): tool
     for pattern, tool in MARKERS.items()
 })
-TYPE_COMMENT = re.compile(r"#\s*type\s*:")
+TYPE_COMMENT: Final = re.compile(r"#\s*type\s*:")
 
 
 def python_syntax(text: str) -> ast.Module | None:

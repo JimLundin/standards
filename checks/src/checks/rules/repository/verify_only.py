@@ -1,4 +1,5 @@
 import re
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -6,19 +7,19 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.schema import Malformed
 lazy from checks.rules.repository.run_steps import Job, StepFile
 
-RULE = "workflows/verify-only"
-SKIPPED = "workflows/skipped-check"
-MERGE_GROUP = "merge_group"
-RUN = re.compile(r"\bchecks run\b")
-VERIFY = re.compile(r"\bchecks verify\b")
-CONDITION = re.compile(
+RULE: Final = "workflows/verify-only"
+SKIPPED: Final = "workflows/skipped-check"
+MERGE_GROUP: Final = "merge_group"
+RUN: Final = re.compile(r"\bchecks run\b")
+VERIFY: Final = re.compile(r"\bchecks verify\b")
+CONDITION: Final = re.compile(
     r"github\.event_name\s*(?P<sign>==|!=)\s*'(?P<event>[^']*)'"
 )
-FIX = (
+FIX: Final = (
     "fix: run `checks run` locally and push its passes, and have CI run only"
     " `checks verify`"
 )
-PLACEHOLDER = (
+PLACEHOLDER: Final = (
     "fix: put the pull request's placeholder in a workflow that triggers only"
     " on `pull_request`"
 )

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenOrderedDict
@@ -30,7 +31,7 @@ def declared[T](schema: Schema[T], kind: type[T]) -> tuple[str, type[object]]:
     return schema.name, kind
 
 
-KINDS: Kinds = FrozenOrderedDict((
+KINDS: Final[Kinds] = FrozenOrderedDict((
     declared(ACTIONLINT_ERROR, ActionlintError),
     declared(AST_GREP_RECORD, AstGrepRecord),
     declared(EXCEPTION_DOCUMENT, ExceptionDocument),
@@ -39,7 +40,7 @@ KINDS: Kinds = FrozenOrderedDict((
     declared(RULE_DEFINITION, RuleDefinition),
     declared(STEP_FILE, StepFile),
 ))
-FORMS: FrozenOrderedDict[str, Decode] = FrozenOrderedDict({
+FORMS: Final[FrozenOrderedDict[str, Decode]] = FrozenOrderedDict({
     "json": decode_json,
     "jsonc": decode_jsonc,
     "toml": decode_toml,

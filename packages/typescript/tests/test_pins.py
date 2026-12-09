@@ -12,7 +12,7 @@ from standards_typescript.rules.config_data import json_table
 from standards_typescript.rules.tool_lock import LOCKED
 
 
-class NpmLock(TypedDict):
+class NpmLock(TypedDict, extra_items=JsonValue):
     packages: Mapping[str, Mapping[str, JsonValue]]
 
 

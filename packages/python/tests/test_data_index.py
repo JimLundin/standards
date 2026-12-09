@@ -1,4 +1,5 @@
 import ast
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -20,7 +21,7 @@ from standards_python.rules.data_index import (
     type_contexts,
 )
 
-MODULES = FrozenOrderedDict({
+MODULES: Final = FrozenOrderedDict({
     "re": "re",
     "typing": "typing",
     "typing_extensions": "typing_extensions",

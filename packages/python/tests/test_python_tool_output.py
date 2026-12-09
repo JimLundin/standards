@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -19,9 +20,9 @@ from standards_python.rules.tool_output import (
 )
 from tests.texts import ruff_findings, type_findings
 
-ROOT = "/work"
-FOUND = Finding("E501", "line too long", "a.py", 3)
-STALE = Outcome(
+ROOT: Final = "/work"
+FOUND: Final = Finding("E501", "line too long", "a.py", 3)
+STALE: Final = Outcome(
     FrozenList(("exceptions.toml: stale",)),
     1,
     findings=FrozenList((Finding("exceptions", "stale", "exceptions.toml"),)),
@@ -140,8 +141,8 @@ def test_type_findings_refuse_a_report_of_another_shape(report: str) -> None:
         _ = type_findings(report, ROOT)
 
 
-FAILED = element("failure", message="assert 1 == 2")
-FAILING = element(
+FAILED: Final = element("failure", message="assert 1 == 2")
+FAILING: Final = element(
     "testcase",
     FAILED,
     classname="tests.test_a",
@@ -149,12 +150,16 @@ FAILING = element(
     file="tests/test_a.py",
     line="4",
 )
-PASSING = element("testcase", classname="tests.test_a", name="test_passes")
-BROKEN = element(
+PASSING: Final = element(
+    "testcase", classname="tests.test_a", name="test_passes"
+)
+BROKEN: Final = element(
     "testcase", element("error"), classname="", name="tests.test_b"
 )
-SKIPPED = element("testcase", element("skipped", message="later"), name="s")
-REPORT = element(
+SKIPPED: Final = element(
+    "testcase", element("skipped", message="later"), name="s"
+)
+REPORT: Final = element(
     "testsuites",
     element("testsuite", PASSING, FAILING, element("properties")),
     BROKEN,

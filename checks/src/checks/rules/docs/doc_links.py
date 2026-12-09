@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 from unicodedata import category
 from urllib.parse import unquote, urlsplit
 
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from checks.base.values import Outcome
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Link:
     destination: str
@@ -30,6 +31,7 @@ class Link:
     anchor: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Span:
     line: int
@@ -37,6 +39,7 @@ class Span:
     path: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Scope:
     prefix: str
@@ -77,8 +80,8 @@ def is_markdown(path: str) -> bool:
     return path.lower().endswith((".md", ".markdown"))
 
 
-SOURCE_BREAK = "source_break"
-SLUG_PUNCTUATION = FrozenOrderedSet(" _-")
+SOURCE_BREAK: Final = "source_break"
+SLUG_PUNCTUATION: Final = FrozenOrderedSet(" _-")
 
 
 def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
@@ -191,7 +194,7 @@ def anchors(source: str) -> FrozenOrderedSet[str]:
     )
 
 
-PATH_EXTENSIONS = (
+PATH_EXTENSIONS: Final = (
     ".py",
     ".rs",
     ".ts",
@@ -205,9 +208,9 @@ PATH_EXTENSIONS = (
     ".env",
     ".lock",
 )
-NOT_A_PATH = re.compile(r"\s|[*?\[\]{}<>]|://|^[-/~]")
-SPAN_FIX = "fix: name a path that exists, or drop the code span"
-LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
+NOT_A_PATH: Final = re.compile(r"\s|[*?\[\]{}<>]|://|^[-/~]")
+SPAN_FIX: Final = "fix: name a path that exists, or drop the code span"
+LINE_SUFFIX: Final = re.compile(r":\d+(?:-\d+)?$")
 
 
 def span_path(content: str) -> str | None:

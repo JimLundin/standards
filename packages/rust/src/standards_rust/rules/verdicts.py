@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.values import Verdict
@@ -7,9 +8,9 @@ lazy from checks.base.values import Finding
 
 from standards_rust.rules.rust_layers import Layers
 
-LIBRARY_CHECKS = FrozenList(("core", "api"))
-NO_LIBRARIES = Verdict("passed", "no libraries")
-UNDESCRIBED = Verdict(
+LIBRARY_CHECKS: Final = FrozenList(("core", "api"))
+NO_LIBRARIES: Final = Verdict("passed", "no libraries")
+UNDESCRIBED: Final = Verdict(
     "skipped",
     "no libraries, as the Cargo manifests could not be read",
     "make each Cargo.toml parse",

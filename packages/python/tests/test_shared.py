@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 lazy from pathlib import Path
 
 import pytest
@@ -13,13 +14,13 @@ lazy from checks.plan.declaration import Context, Unit
 from standards_python.gates import python as python_gate
 from tests.texts import KINDS
 
-PASSED = "All checks passed\n"
+PASSED: Final = "All checks passed\n"
 
 
-PROBE = "ab12"
+PROBE: Final = "ab12"
 
 
-TAG = f"[DEBUG-{PROBE}]"
+TAG: Final = f"[DEBUG-{PROBE}]"
 
 
 @pytest.fixture

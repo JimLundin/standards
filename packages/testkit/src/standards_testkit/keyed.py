@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot, project
@@ -8,15 +9,15 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
-TRUE = Command(FrozenList(("true",)))
-VERSIONS = FrozenOrderedDict({
+TRUE: Final = Command(FrozenList(("true",)))
+VERSIONS: Final = FrozenOrderedDict({
     "NODE": "26.13.1",
     "DX": "0.7.10",
     "RUFF": "0.17.6",
     "ACTIONLINT": "1.7.12",
     "SHELLCHECK": "0.11.0",
 })
-NO_SUITES = Suites(FrozenList(), FrozenList())
+NO_SUITES: Final = Suites(FrozenList(), FrozenList())
 
 
 def snapshot(

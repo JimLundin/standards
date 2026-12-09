@@ -1,15 +1,15 @@
 import re
-from typing import NotRequired, TypedDict
+from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Sequence
 
-from checks.base.schema import Malformed, valid
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
 from ordered.types import FrozenList, FrozenOrderedDict
 
-COMPILED = re.compile(
+COMPILED: Final = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
-KNIP_KINDS = FrozenOrderedDict({
+KNIP_KINDS: Final = FrozenOrderedDict({
     "files": "unused file",
     "subpaths": "unused subpath",
     "dependencies": "unused dependency",
@@ -31,16 +31,16 @@ KNIP_KINDS = FrozenOrderedDict({
 })
 
 
-class OxlintSpan(TypedDict):
+class OxlintSpan(TypedDict, extra_items=JsonValue):
     line: int
     column: int
 
 
-class OxlintLabel(TypedDict):
+class OxlintLabel(TypedDict, extra_items=JsonValue):
     span: OxlintSpan
 
 
-class OxlintDiagnostic(TypedDict):
+class OxlintDiagnostic(TypedDict, extra_items=JsonValue):
     message: str
     code: NotRequired[str]
     severity: str
@@ -48,11 +48,11 @@ class OxlintDiagnostic(TypedDict):
     labels: NotRequired[Sequence[OxlintLabel]]
 
 
-class OxlintReport(TypedDict):
+class OxlintReport(TypedDict, extra_items=JsonValue):
     diagnostics: Sequence[OxlintDiagnostic]
 
 
-class KnipSymbol(TypedDict):
+class KnipSymbol(TypedDict, extra_items=JsonValue):
     name: str
     namespace: NotRequired[str]
     line: NotRequired[int]
@@ -65,7 +65,7 @@ class KnipRow(TypedDict, extra_items=KnipIssues):
     file: str
 
 
-class KnipJson(TypedDict):
+class KnipJson(TypedDict, extra_items=JsonValue):
     issues: Sequence[KnipRow]
 
 

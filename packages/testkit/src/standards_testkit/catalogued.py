@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.catalog import CORE
@@ -6,9 +7,10 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 
-NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
+NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Found:
     rule: str
@@ -16,21 +18,24 @@ class Found:
     line: int | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Ran:
     statuses: FrozenList[str]
     findings: FrozenList[Found] = field(default_factory=FrozenList)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Recorded:
     output: str
     status: int = 0
 
 
-NO_RECORDS: FrozenOrderedDict[str, Recorded] = FrozenOrderedDict()
+NO_RECORDS: Final[FrozenOrderedDict[str, Recorded]] = FrozenOrderedDict()
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Case:
     rule: str

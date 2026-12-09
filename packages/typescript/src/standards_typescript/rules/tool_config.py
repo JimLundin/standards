@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass, field, replace
-from typing import Literal, TypedDict
+from typing import Final, Literal, TypedDict, final
 from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
@@ -14,13 +14,15 @@ from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.catalog import oxlint_rule
 from standards_typescript.rules.typescript_layers import Mapped
 
-OXLINT_CONFIG = "node_modules/.cache/standards/oxlint.config.mjs"
+OXLINT_CONFIG: Final = "node_modules/.cache/standards/oxlint.config.mjs"
 
-OXLINT_AUDIT = "node_modules/.cache/standards/oxlint.audit.mjs"
+OXLINT_AUDIT: Final = "node_modules/.cache/standards/oxlint.audit.mjs"
 
-OXLINT_AUDIT_IMPORTS = "node_modules/.cache/standards/oxlint.audit-imports.mjs"
+OXLINT_AUDIT_IMPORTS: Final = (
+    "node_modules/.cache/standards/oxlint.audit-imports.mjs"
+)
 
-OXLINT_IMPORTS = "node_modules/.cache/standards/oxlint.imports.mjs"
+OXLINT_IMPORTS: Final = "node_modules/.cache/standards/oxlint.imports.mjs"
 
 
 def oxlint_override(entry: ExceptionEntry) -> str:
@@ -74,6 +76,7 @@ def oxlint_layer_config(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class OxlintSetup:
     config: str
@@ -99,6 +102,7 @@ def oxlint_inspected(setup: OxlintSetup, inspection: str) -> Outcome:
     return oxlint_inspection(inspection, setup.shared(), setup.imports())
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class OxlintRead:
     texts: Mapping[str, str]
@@ -154,6 +158,7 @@ class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
     vitest: Mapping[str, JsonValue]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StrykerConfig:
     fields: StrykerFields
@@ -163,7 +168,7 @@ class StrykerConfig:
 
 type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
 
-STRYKER_FIELDS: Schema[StrykerFields] = Schema("StrykerFields")
+STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema("StrykerFields")
 
 
 def stryker_config_of(
@@ -189,13 +194,13 @@ def mutation_exclusions(
     return FrozenList(f"!{glob}" for glob in (*excepted, *outer_files))
 
 
-STRYKER_JS_CONFIG = "node_modules/.cache/standards/stryker.config.mjs"
+STRYKER_JS_CONFIG: Final = "node_modules/.cache/standards/stryker.config.mjs"
 
-STRYKER_AUDIT_CONFIG = "node_modules/.cache/standards/stryker.audit.mjs"
+STRYKER_AUDIT_CONFIG: Final = "node_modules/.cache/standards/stryker.audit.mjs"
 
-TEXT_MUTATORS = FrozenList(("StringLiteral",))
+TEXT_MUTATORS: Final = FrozenList(("StringLiteral",))
 
-SCORED = ", " + ", ".join((
+SCORED: Final = ", " + ", ".join((
     "thresholds: { ...config?.thresholds, break: null }",
     (
         "mutator: { ...config?.mutator, excludedMutations:"
@@ -263,6 +268,7 @@ def stryker_wrapper(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StrykerSetup:
     config: str
