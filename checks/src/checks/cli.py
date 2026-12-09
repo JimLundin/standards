@@ -168,20 +168,25 @@ def every(mode: Mode, given: Sequence[str]) -> int:
 
 def stage_checked(
     mode: Mode, stage: Stage, parts: Sequence[Part], home: Path, pins: Pins
-) -> FrozenList[int]:
-    return FrozenList(
-        checked(part, Selection(mode, part.checks or None, stage), home, pins)
+) -> FrozenOrderedDict[str, int]:
+    return FrozenOrderedDict(
+        (
+            part.path,
+            checked(
+                part, Selection(mode, part.checks or None, stage), home, pins
+            ),
+        )
         for part in parts
     )
 
 
 def staged(
     mode: Mode, parts: Sequence[Part], home: Path, pins: Pins
-) -> FrozenList[int]:
-    statuses = FrozenList[int]()
+) -> FrozenOrderedDict[str, int]:
+    statuses = FrozenOrderedDict[str, int]()
     for stage in required(STAGES, mode):
         statuses = stage_checked(mode, stage, parts, home, pins)
-        if any(statuses):
+        if any(statuses.values()):
             break
     return statuses
 
@@ -193,8 +198,8 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
         return 2
     os.environ.update(selected(pins))
     statuses = staged(mode, parts, home, pins)
-    complain(failures(mode, parts, statuses))
-    return max(statuses, default=0)
+    complain(failures(mode, statuses))
+    return max(statuses.values(), default=0)
 
 
 def parser() -> ArgumentParser:
