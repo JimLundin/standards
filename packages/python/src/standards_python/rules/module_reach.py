@@ -1,4 +1,4 @@
-from ast import Attribute, Import, Module, parse, walk
+from ast import AST, Attribute, Import, Module, parse, walk
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -86,6 +86,13 @@ def reaches(
                 pass
 
 
+def import_prefixes(node: AST) -> Iterator[str]:
+    if isinstance(node, Import):
+        yield from (
+            prefix for alias in node.names for prefix in prefixes(alias.name)
+        )
+
+
 def module_findings(
     path: str, text: str, owned: Container[str]
 ) -> Iterator[Finding]:
@@ -93,13 +100,7 @@ def module_findings(
     names = module_names(tree, owned)
     known = FrozenOrderedSet((
         *(prefix for module in names.values() for prefix in prefixes(module)),
-        *(
-            prefix
-            for node in walk(tree)
-            if isinstance(node, Import)
-            for alias in node.names
-            for prefix in prefixes(alias.name)
-        ),
+        *(prefix for node in walk(tree) for prefix in import_prefixes(node)),
     ))
     yield from reaches(tree, names, known)
 

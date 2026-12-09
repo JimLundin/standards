@@ -158,9 +158,7 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
     if text is None:
         return FrozenOrderedDict()
     return FrozenOrderedDict(
-        profile
-        for node in walk(parse(text))
-        for profile in profiles(node)
+        profile for node in walk(parse(text)) for profile in profiles(node)
     )
 
 

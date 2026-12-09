@@ -248,9 +248,18 @@ def whole_phrase(phrase: str) -> Pattern[str]:
     return regex(rf"(?<!\w){words}(?!\w)", IGNORECASE)
 
 
-def term_matches(term: Term, text: str) -> Iterator[tuple[int, int, str, str]]:
+@final
+@dataclass(frozen=True, slots=True, order=True)
+class Occurrence:
+    start: int
+    end: int
+    replacement: str
+    matched: str
+
+
+def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
     return (
-        (match.start(), match.end(), term.preferred, match.group())
+        Occurrence(match.start(), match.end(), term.preferred, match.group())
         for avoided in term.avoided
         for match in avoided.finditer(text)
     )
@@ -270,12 +279,15 @@ def findings(
     occurrences = sorted(
         match for term in glossary for match in term_matches(term, label.text)
     )
-    for left, right, replacement, matched in occurrences:
-        if any(first <= left and right <= last for first, last in preferred):
+    for found in occurrences:
+        if any(
+            first <= found.start and found.end <= last
+            for first, last in preferred
+        ):
             continue
-        line = label.line_at(left)
-        used = " ".join(matched.split())
-        yield f'{path}:{line}: "{used}"; fix: use "{replacement}"'
+        line = label.line_at(found.start)
+        used = " ".join(found.matched.split())
+        yield f'{path}:{line}: "{used}"; fix: use "{found.replacement}"'
 
 
 def document_findings(

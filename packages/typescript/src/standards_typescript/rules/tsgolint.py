@@ -73,7 +73,7 @@ def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
 
 
 def scoped(
-    scope: FileRules, root_files: FrozenOrderedSet[str], cwd: str, *, root: bool
+    scope: FileRules, root_files: OrderedSet[str], cwd: str, *, root: bool
 ) -> FrozenList[FileRules]:
     return with_files(
         scope,

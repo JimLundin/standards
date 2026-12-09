@@ -1,10 +1,10 @@
-from sys import exception
-from traceback import print_exception
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import batched
 from os import _exit, fork, waitpid, waitstatus_to_exitcode
+from sys import exception
 from tempfile import TemporaryFile
+from traceback import print_exception
 from typing import IO, Final, Never, final
 lazy from collections.abc import Callable, Sequence
 
