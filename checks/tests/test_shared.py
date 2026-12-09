@@ -60,7 +60,6 @@ GLOSSARY = """\
 _Avoid_: pipeline
 """
 PASSED = "All checks passed\n"
-NOTHING_ADDED = ""
 
 
 @pytest.fixture
