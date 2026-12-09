@@ -289,6 +289,44 @@ def mutable_globals(tree: ast.Module) -> Iterator[Finding]:
     )
 
 
+def is_field_lookup(node: ast.AST, receiver: str) -> bool:
+    match node:
+        case ast.Subscript(value=ast.Attribute(value=ast.Name(id=name))):
+            return name == receiver
+        case _:
+            return False
+
+
+def own_lookups(owner: ast.ClassDef) -> Iterator[int]:
+    for method in owner.body:
+        match method:
+            case ast.FunctionDef(
+                name="__getitem__", args=ast.arguments(args=[receiver, *_])
+            ):
+                yield from (
+                    id(node)
+                    for node in ast.walk(method)
+                    if is_field_lookup(node, receiver.arg)
+                )
+            case _:
+                pass
+
+
+def raw_element_accesses(tree: ast.Module) -> Iterator[Finding]:
+    rule = RAW_ELEMENT_ACCESS
+    own = FrozenOrderedSet(
+        lookup
+        for owner in ast.walk(tree)
+        if isinstance(owner, ast.ClassDef)
+        for lookup in own_lookups(owner)
+    )
+    yield from (
+        Finding(node.lineno, node.col_offset, rule.code, rule.advice)
+        for node in subscriptions(tree, FrozenList(every_annotation(tree)))
+        if id(node) not in own
+    )
+
+
 def findings(tree: ast.Module) -> FrozenList[Finding]:
     return FrozenList((
         *unfrozen_dataclasses(tree),
@@ -296,15 +334,7 @@ def findings(tree: ast.Module) -> FrozenList[Finding]:
         *mutable_globals(tree),
         *hash_ordered_sets(tree),
         *unordered_annotations(tree),
-        *(
-            Finding(
-                node.lineno,
-                node.col_offset,
-                RAW_ELEMENT_ACCESS.code,
-                RAW_ELEMENT_ACCESS.advice,
-            )
-            for node in subscriptions(tree, FrozenList(every_annotation(tree)))
-        ),
+        *raw_element_accesses(tree),
     ))
 
 

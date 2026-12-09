@@ -1,0 +1,16 @@
+id: operator-item-access
+language: python
+severity: error
+message: "`operator.getitem` and `itemgetter` index a container by key or position out of sight, as a raw subscript does"
+note: "use a named field, mapping lookup, iteration, or unpacking"
+metadata:
+  category: banned
+rule:
+  any:
+    - kind: attribute
+      regex: "^operator[.](getitem|itemgetter)$"
+    - kind: identifier
+      regex: "^(getitem|itemgetter)$"
+      not:
+        inside:
+          kind: attribute
