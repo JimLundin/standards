@@ -1,0 +1,33 @@
+id: fn-lines
+language: rust
+severity: error
+message: "this fn runs past 40 lines, from its `fn` line to its closing brace"
+note: "split it into named steps, or make it a dispatcher, one `match` or `select!` whose arms are each one expression or call; move a table literal into a `const`"
+utils:
+  one-expression-arms:
+    any:
+      - kind: match_expression
+        not:
+          has:
+            field: body
+            has:
+              kind: match_arm
+              has: { field: value, kind: block, has: { nthChild: 2 } }
+      - kind: macro_invocation
+        has: { field: macro, regex: (^|::)select$ }
+        regex: ^[^;]*$
+  dispatcher:
+    kind: block
+    has:
+      nthChild: 1
+      any:
+        - matches: one-expression-arms
+        - kind: expression_statement
+          has: { matches: one-expression-arms }
+    not:
+      has: { nthChild: 2 }
+rule:
+  kind: function_item
+  regex: ^(?:[^\n]*\n){40,}
+  not:
+    has: { field: body, matches: dispatcher }

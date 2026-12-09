@@ -1,0 +1,16 @@
+id: predicate-name
+valid:
+  - "fn is_empty(events: &[Event]) -> bool { events.is_empty() }"
+  - "impl Issue { fn is(&self, key: IssueKey) -> bool { self.key == key } }"
+  - "fn has_finished(events: &[Event]) -> bool { events.iter().any(|e| matches!(e.kind, Kind::TurnFinished)) }"
+  - "fn can_resume(session: &Session) -> bool { matches!(session.live, Live::Paused) }"
+  - "trait Retry { fn should_retry(&self, attempt: Attempt) -> bool; }"
+  - "fn finished(events: &[Event]) -> usize { events.iter().filter(|e| matches!(e.kind, Kind::TurnFinished)).count() }"
+  - "fn seen(events: &[Event], seq: HostSeq) -> Option<&Event> { events.iter().find(|e| e.seq == seq) }"
+  - "impl PartialEq for HostSeq { fn eq(&self, other: &Self) -> bool { self.0 == other.0 } }"
+invalid:
+  - "fn same(a: HostSeq, b: HostSeq) -> bool { a == b }"
+  - "fn done(next: &Event) -> bool { matches!(next.kind, Kind::TurnFinished) }"
+  - "trait Retry { fn retry(&self, attempt: Attempt) -> bool; }"
+  - "impl Session { fn live(&self) -> bool { matches!(self.live, Live::On) } }"
+  - "fn island(name: &str) -> bool { name.is_empty() }"

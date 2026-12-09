@@ -1,0 +1,19 @@
+id: let-mut
+valid:
+  - 'fn command() -> Command { let mut cmd = Command::new("ls"); cmd.kill_on_drop(true); cmd }'
+  - "async fn race(first: Attempt) -> Result<Connection, Lost> { let Attempt { endpoint, mut connecting } = first; let _ = endpoint; connecting.poll().await }"
+  - "fn count(n: u64) -> Option<u64> { let mut total = n; total.checked_add(1) }"
+  - "fn hosts(a: Host, b: Host) -> Vec<Host> { let hosts = Vec::from([a, b]); hosts }"
+  - "fn names(hosts: &[Host]) -> Vec<Name> { let names: Vec<Name> = hosts.iter().map(Host::name).collect(); names }"
+  - "fn drain(mut rx: Inbox) { let _ = rx.try_recv(); }"
+  - "fn hasher(seed: u64) -> u64 { let mut hasher = DefaultHasher::new(); seed.hash(&mut hasher); hasher.finish() }"
+invalid:
+  - "async fn body(mut reader: Reader) -> Result<Vec<u8>, Lost> { let mut buf = Vec::new(); reader.read_to_end(&mut buf).await.map_err(Lost::Read)?; Ok(buf) }"
+  - "fn hits(t: &Type) -> Vec<Hit> { let mut hits = vec![]; hits.push(mark(t)); hits }"
+  - "fn line(name: &str) -> String { let mut line = String::new(); line.push_str(name); line }"
+  - "fn index(rows: &[Row]) -> BTreeMap<Key, Row> { let mut map = BTreeMap::new(); map.extend(rows.iter().map(Row::entry)); map }"
+  - "fn index(rows: &[Row]) -> Index { let mut map: HashMap<Key, Row> = HashMap::default(); map.clear(); Index(map) }"
+  - "fn sizes(count: usize) -> Vec<u64> { let mut sizes = Vec::<u64>::with_capacity(count); sizes.push(0); sizes }"
+  - "fn names(hosts: &[Host]) -> Vec<Name> { let mut names: Vec<Name> = hosts.iter().map(Host::name).collect(); names.sort(); names }"
+  - "fn label(name: &str) -> String { let mut label = name.to_string(); label.push('!'); label }"
+  - "fn queue() -> Queue { let mut queue = std::collections::VecDeque::new(); queue.push_back(Job::First); Queue(queue) }"
