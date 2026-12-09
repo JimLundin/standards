@@ -1,0 +1,16 @@
+id: choose-default
+valid:
+  - "fn port(config: &Config) -> u16 { config.port.unwrap_or(8080) }"
+  - "fn name(config: &Config) -> &str { config.name.as_deref().unwrap_or(\"anonymous\") }"
+  - "fn retry(config: &Config) -> Retry { config.retry.unwrap_or(Retry::FIRST) }"
+  - "fn limit(config: &Config) -> u8 { config.limit.unwrap_or(LIMIT) }"
+  - "fn seq(found: Option<Seq>, last: Seq) -> Seq { found.unwrap_or(last) }"
+  - "fn offset(config: &Config) -> i32 { config.offset.unwrap_or(-1) }"
+  - "fn label(config: &Config) -> &Label { config.label.as_ref().unwrap_or(&DEFAULT_LABEL) }"
+  - "fn host(config: &Config) -> Host { match config.host.clone() { Some(host) => host, None => Host::local() } }"
+invalid:
+  - "fn host(config: &Config) -> Host { config.host.clone().unwrap_or(Host::local()) }"
+  - "fn name(config: &Config) -> String { config.name.clone().unwrap_or(String::new()) }"
+  - "fn seq(found: Option<Seq>, last: Seq) -> Seq { found.unwrap_or(last.next()) }"
+  - "fn label(config: &Config) -> Label { config.label.unwrap_or(Label { text: TEXT }) }"
+  - "fn limit(config: &Config, base: u8) -> u8 { config.limit.unwrap_or(base + 1) }"

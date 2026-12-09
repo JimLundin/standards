@@ -1,0 +1,28 @@
+id: choose-default
+language: rust
+severity: error
+message: "`unwrap_or` computes its default here, even when the value is present"
+note: "pass `unwrap_or` a literal, a constant or a path, `unwrap_or(Retry::FIRST)`; for a computed default write a `match` whose arm computes it"
+rule:
+  pattern: $VALUE.unwrap_or($DEFAULT)
+constraints:
+  DEFAULT:
+    not:
+      any:
+        - kind: identifier
+        - kind: scoped_identifier
+        - kind: self
+        - kind: unit_expression
+        - kind: integer_literal
+        - kind: float_literal
+        - kind: char_literal
+        - kind: string_literal
+        - kind: raw_string_literal
+        - kind: boolean_literal
+        - kind: unary_expression
+          regex: ^-
+          has: { any: [{ kind: integer_literal }, { kind: float_literal }] }
+        - kind: reference_expression
+          has:
+            field: value
+            any: [{ kind: identifier }, { kind: scoped_identifier }, { kind: string_literal }]
