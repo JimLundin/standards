@@ -7,7 +7,11 @@ from checks.base.values import within
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.schema import Malformed
 
-from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.pyproject import (
+    ImportContract,
+    Pyproject,
+    load_pyproject,
+)
 from standards_python.rules.python_source import (
     Finding,
     completed,
@@ -125,14 +129,37 @@ ONLY_DATA = (
 )
 
 
-def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+def layer_contracts(
+    pyproject: Pyproject | Malformed | None,
+) -> FrozenList[ImportContract]:
     contracts = load_pyproject(pyproject).tool.importlinter.contracts
     return FrozenList(
+        contract for contract in contracts if contract.type == "layers"
+    )
+
+
+def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+    return FrozenList(
         f"{container}.{found.group()}"
-        for contract in contracts
-        if contract.type == "layers"
+        for contract in layer_contracts(pyproject)
         for container in contract.containers
         for found in LAYER.finditer(next(reversed(contract.layers), ""))
+    )
+
+
+def shell_paths(
+    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+) -> FrozenList[str]:
+    cores = core_modules(pyproject)
+    containers = FrozenList(
+        container
+        for contract in layer_contracts(pyproject)
+        for container in contract.containers
+    )
+    return FrozenList(
+        path
+        for path in paths
+        if within(source(path).module, containers) and in_shell(path, cores)
     )
 
 

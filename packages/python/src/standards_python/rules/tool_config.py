@@ -19,12 +19,16 @@ TEST_IGNORES = FrozenList((
     "implicit-namespace-package",
     "magic-value-comparison",
 ))
+EFFECTS = FrozenList(("TID251", "S404", "S603"))
 
 
-def ruff_config(entries: Sequence[ExceptionEntry]) -> str:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict(
-        (glob, TEST_IGNORES) for glob in tests_of("python")
-    )
+def ruff_config(
+    entries: Sequence[ExceptionEntry], shell: Sequence[str] = ()
+) -> str:
+    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict((
+        *((glob, TEST_IGNORES) for glob in tests_of("python")),
+        *((path, EFFECTS) for path in shell),
+    ))
     for entry in entries:
         if PYTHON_RULES.kind(entry.rule) == "ruff":
             known = rules.get(entry.path, FrozenList())
