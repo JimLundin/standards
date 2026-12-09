@@ -11,14 +11,7 @@ from checks.base.imports import Module, importable, source
 from checks.base.sides import side_of
 from checks.plan import units
 from checks.plan.declaration import Context
-from checks.plan.keys import (
-    GENERATED,
-    Facts,
-    claimed,
-    filed,
-    keys,
-    modules_of,
-)
+from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
