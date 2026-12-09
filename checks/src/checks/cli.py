@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
-from typing import cast
+from typing import Final, cast, final
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -37,7 +37,7 @@ lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
 lazy from checks.runtime.pins import Pins
 
-LANGUAGES = "standards.languages"
+LANGUAGES: Final = "standards.languages"
 
 
 def declared(found: object, source: str) -> Package:
@@ -235,6 +235,7 @@ def parser() -> ArgumentParser:
     return found
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Commanded:
     command: Mode

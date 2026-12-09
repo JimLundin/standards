@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Callable, Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -28,26 +29,24 @@ from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
 from checks.base.values import matches
 
-WORKFLOWS = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
-DRIFT = re.compile(r"drift:.*", re.DOTALL)
-UNPATHED = FrozenOrderedSet(("drift", FLAKY))
-KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
+WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+DRIFT: Final = re.compile(r"drift:.*", re.DOTALL)
+UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
+KNIP_PATTERN: Final = re.compile(r"[*+\\(|{^$]")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Rule:
-    id: str
+    kind: str
     statement: str
     exceptable: bool = True
 
     def accepts(self, rule: str) -> bool:
-        return rule == self.id
-
-    @property
-    def kind(self) -> str:
-        return self.id
+        return rule == self.kind
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Family:
     kind: str
@@ -59,7 +58,7 @@ class Family:
         return self.pattern.fullmatch(rule) is not None
 
 
-RULE_FAMILY = Family(
+RULE_FAMILY: Final = Family(
     RULES, "Code avoids the shapes the ast-grep rules ban.", RULE_KEY
 )
 
@@ -72,7 +71,7 @@ def known_to_entries(_rule: str, _defined: Container[RuleKey]) -> bool:
     return True
 
 
-CORE: FrozenList[Entry] = FrozenList((
+CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(
         MUTATION,
         f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
@@ -97,6 +96,7 @@ CORE: FrozenList[Entry] = FrozenList((
 ))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Catalog:
     language: str

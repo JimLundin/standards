@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.rules.repository.policy import Policy
 from ordered.types import FrozenList
@@ -6,13 +8,13 @@ from standards_testkit.helpers import entry
 from standards_python.rules.drift import PYTHON
 from tests.texts import policy_run as run
 
-PATH = "src/settings.py"
-IMPORTS = """\
+PATH: Final = "src/settings.py"
+IMPORTS: Final = """\
 import pydantic as pd
 import typing as t
 import typing_extensions as te
 from pydantic import TypeAdapter
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 """
 
 

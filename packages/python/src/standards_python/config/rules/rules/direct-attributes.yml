@@ -1,0 +1,51 @@
+id: direct-attributes
+language: python
+severity: error
+message: a property only returns an attribute a reader can already reach or that can't change
+note: "delete the property and read the attribute; name the field for what the property was called"
+utils:
+  passthrough:
+    kind: block
+    not: { has: { nthChild: 2 } }
+    has:
+      kind: return_statement
+      has:
+        kind: attribute
+        pattern: self.$ATTRIBUTE
+  frozen-record:
+    kind: class_definition
+    inside:
+      kind: decorated_definition
+      has:
+        kind: decorator
+        has:
+          kind: call
+          all:
+            - has: { field: function, matches: dataclass-name }
+            - has: { field: arguments, matches: frozen-flag }
+rule:
+  kind: function_definition
+  all:
+    - has: { field: name, pattern: $PROPERTY }
+    - has: { field: body, matches: passthrough }
+    - inside:
+        kind: decorated_definition
+        has: { kind: decorator, regex: "^@property$" }
+    - any:
+        - has:
+            field: body
+            has: { kind: return_statement, has: { kind: attribute, has: { field: attribute, regex: "^[^_]" } } }
+        - inside: { kind: class_definition, stopBy: end, matches: frozen-record }
+    - not:
+        inside:
+          kind: block
+          stopBy: end
+          has:
+            kind: decorated_definition
+            has:
+              kind: decorator
+              has:
+                kind: attribute
+                all:
+                  - has: { field: object, pattern: $PROPERTY }
+                  - has: { field: attribute, regex: "^(setter|deleter)$" }

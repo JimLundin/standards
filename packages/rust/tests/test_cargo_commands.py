@@ -1,3 +1,5 @@
+from typing import Final
+
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_rust.rules.cargo_commands import (
@@ -15,8 +17,8 @@ from standards_rust.rules.cargo_commands import (
     wraps_sccache,
 )
 
-CARGO = FrozenList(("cargo", "+nightly"))
-CONFIG = "/standards/packages/rust/config/mutants.toml"
+CARGO: Final = FrozenList(("cargo", "+nightly"))
+CONFIG: Final = "/standards/packages/rust/config/mutants.toml"
 
 
 def test_the_property_tests_run_their_release_cases() -> None:

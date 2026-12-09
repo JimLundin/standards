@@ -1,12 +1,13 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 
-ROOT = "/work"
-FILES = FrozenOrderedDict({
+ROOT: Final = "/work"
+FILES: Final = FrozenOrderedDict({
     "Cargo.toml": "a1",
     "Cargo.lock": "a2",
     "README.md": "a3",
@@ -34,8 +35,8 @@ FILES = FrozenOrderedDict({
     "crates/app/web/data.json": "f6",
     "web/rust-target.inc": "f7",
 })
-PINS = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
-SUITES = """
+PINS: Final = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
+SUITES: Final = """
 [[check]]
 name = "scrub"
 command = ["tools/scrub.py", "--check"]
@@ -73,6 +74,7 @@ def files_of(files: Mapping[str, str]) -> FrozenList[File]:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Given:
     language: Language = "rust"

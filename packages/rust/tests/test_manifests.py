@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 from checks.base.schema import Malformed
@@ -14,7 +15,7 @@ from standards_rust.rules.cargo import (
     TargetPayload,
 )
 
-WORKSPACE = """\
+WORKSPACE: Final = """\
 [workspace]
 members = ["crates/*", "tool"]
 
@@ -25,7 +26,7 @@ serde = "1"
 [workspace.package]
 publish = false
 """
-APP = """\
+APP: Final = """\
 [package]
 name = "my-app"
 publish = { workspace = true }

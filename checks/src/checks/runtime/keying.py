@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -19,17 +20,19 @@ lazy from checks.base.git_index import Entry, File
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.package import Package, Run
 
-CORE = "checks"
-PACKAGES = "packages"
-RUNNER = "checks.runtime.runner"
+CORE: Final = "checks"
+PACKAGES: Final = "packages"
+RUNNER: Final = "checks.runtime.runner"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Declared:
     toolchain: str
     units: FrozenList[Unit]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Keyed:
     project: Project
@@ -44,6 +47,7 @@ def read(folder: str, name: str) -> str | None:
     return path.read_bytes().decode().replace("\r\n", "\n")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Standards:
     files: str

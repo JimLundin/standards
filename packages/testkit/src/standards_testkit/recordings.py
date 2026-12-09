@@ -36,8 +36,8 @@ from standards_testkit.recorded import (
 from standards_testkit.worktrees import tracked, write
 lazy from standards_testkit.catalogued import Case
 
-SUFFIX = ".json"
-EDITS = (
+SUFFIX: Final = ".json"
+EDITS: Final = (
     pygit2.enums.FileStatus.WT_MODIFIED
     | pygit2.enums.FileStatus.WT_DELETED
     | pygit2.enums.FileStatus.WT_TYPECHANGE
@@ -52,6 +52,7 @@ def unprepared(_: Path) -> None:
     return None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Recorder:
     laid: Callable[[Case], Mapping[str, str]]

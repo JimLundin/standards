@@ -1,6 +1,7 @@
 import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Final
 
 import pygit2
 import pytest
@@ -11,10 +12,10 @@ from checks.runtime.git import IDENTITY, repository
 from checks.runtime.process import run
 lazy from checks.runtime.git import Repository
 
-FIRST = "1" * 40
-SECOND = "2" * 40
-THIRD = "ab" * 20
-REJECT = """\
+FIRST: Final = "1" * 40
+SECOND: Final = "2" * 40
+THIRD: Final = "ab" * 20
+REJECT: Final = """\
 #!/bin/sh
 echo attempt >>"$GIT_DIR/attempts"
 [ "$(wc -l <"$GIT_DIR/attempts")" -gt {rejections} ]

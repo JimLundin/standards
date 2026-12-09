@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import (
@@ -14,20 +14,21 @@ from ordered.types import FrozenOrderedDict
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]
 
-OXLINT_RANKS: Mapping[Severity, int] = FrozenOrderedDict({
+OXLINT_RANKS: Final[Mapping[Severity, int]] = FrozenOrderedDict({
     "off": 0,
     "allow": 0,
     "warn": 1,
     "error": 2,
     "deny": 2,
 })
-NUMERIC_LEVELS: Mapping[int, Severity] = FrozenOrderedDict({
+NUMERIC_LEVELS: Final[Mapping[int, Severity]] = FrozenOrderedDict({
     0: "off",
     1: "warn",
     2: "deny",
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class OxlintOverride:
     files: Sequence[str] = ()
@@ -36,6 +37,7 @@ class OxlintOverride:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class OxlintConfig:
     categories: Mapping[str, JsonValue] = field(
@@ -53,6 +55,7 @@ class OxlintConfig:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class OxlintInspection:
     extends_standard: bool = field(metadata={"alias": "extendsStandard"})
@@ -93,8 +96,8 @@ def reject_severity(path: str, setting: str, value: JsonValue) -> None:
     raise InvalidInputError(message)
 
 
-OXLINT_INSPECTION: Schema[OxlintInspection] = Schema("OxlintInspection")
-OXLINT_SETTINGS: Schema[OxlintConfig] = Schema("OxlintConfig")
+OXLINT_INSPECTION: Final[Schema[OxlintInspection]] = Schema("OxlintInspection")
+OXLINT_SETTINGS: Final[Schema[OxlintConfig]] = Schema("OxlintConfig")
 
 
 def oxlint_inspection_of(
@@ -116,6 +119,7 @@ def oxlint_config_of(
     return config
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TsConfig:
     compiler_options: Mapping[str, JsonValue] = field(

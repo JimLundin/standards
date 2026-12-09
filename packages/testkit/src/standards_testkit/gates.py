@@ -16,8 +16,8 @@ from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import held
 
-PINS = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-CALLS = "calls"
+PINS: Final = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
+CALLS: Final = "calls"
 
 type Faked = Callable[[Invocation], Finished]
 

@@ -12,8 +12,8 @@ from checks.plan.parts import Part, PartDocument, Parts, load
 from checks.runtime.decoder import decode_toml, optional
 from tests.test_gate import KNOWN
 
-LANGUAGES = ("python", "rust", "typescript")
-DECLARED = """
+LANGUAGES: Final = ("python", "rust", "typescript")
+DECLARED: Final = """
 [[part]]
 language = "python"
 path = "checks"
@@ -23,7 +23,7 @@ language = "python"
 path = "."
 checks = ["workflows", "doc-links"]
 """
-SUITE = """
+SUITE: Final = """
 [[check]]
 name = "fixtures"
 command = ["pytest"]
@@ -122,22 +122,22 @@ FOLDER = (
     "has no relative folder in `path`; fix: set `path` to the folder of the"
     ' part from the root, such as `path = "checks"`, or `"."` for the root'
 )
-LANGUAGE = "has no known language; fix: set `language` to `python` or `rust` or `typescript`"
-LIST = (
+LANGUAGE: Final = "has no known language; fix: set `language` to `python` or `rust` or `typescript`"
+LIST: Final = (
     "must be a list of strings; fix: write it as a list of non-empty strings"
     " of lowercase letters, digits and -, such as"
 )
-BAD_LISTS = '[[part]]\nlanguage = "rust"\npath = "a"\nchecks = ["A"]\n'
-REPEATED = (
+BAD_LISTS: Final = '[[part]]\nlanguage = "rust"\npath = "a"\nchecks = ["A"]\n'
+REPEATED: Final = (
     '[[part]]\nlanguage = "rust"\npath = "a"\n'
     '[[part]]\nlanguage = "rust"\npath = "b"\n'
     '[[part]]\nlanguage = "go"\npath = "a"'
 )
-TWO_BAD = '[[part]]\nlanguage = "go"\npath = "a"\n[[part]]\nlanguage = "rust"\npath = "/b"'
-REPEATS = (
+TWO_BAD: Final = '[[part]]\nlanguage = "go"\npath = "a"\n[[part]]\nlanguage = "rust"\npath = "/b"'
+REPEATS: Final = (
     "checks.toml: part 3 repeats the path `a`; fix: declare each folder once"
 )
-UNKNOWN = (
+UNKNOWN: Final = (
     "checks.toml: part 1 has unknown keys: name; fix: remove them, keeping"
     " `language`, `path`, `checks`"
 )

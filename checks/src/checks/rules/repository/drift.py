@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from checks.base.catalog import Catalog
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     files: FrozenList[str]
@@ -21,6 +22,7 @@ class Snapshot:
     records: Records = field(default_factory=FrozenOrderedDict)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Configuration:
     extensions: FrozenList[str]

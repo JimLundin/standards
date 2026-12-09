@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -16,11 +17,11 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import STANDARDS, Gated, entry, gated
 lazy from checks.plan.results import UnitResult
 
-TYPESCRIPT = STANDARDS / "packages/typescript/config"
-FIXTURES = TYPESCRIPT / "fixtures"
-COMPLIANT = "compliant"
-COPIED = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-OUTCOMES = FrozenOrderedDict({
+TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
+FIXTURES: Final = TYPESCRIPT / "fixtures"
+COMPLIANT: Final = "compliant"
+COPIED: Final = FrozenList(("stryker.config.json", "tsconfig.base.json"))
+OUTCOMES: Final = FrozenOrderedDict({
     "passed": "ok",
     "recorded": "ok",
     "flaky": "flaky",
@@ -28,11 +29,12 @@ OUTCOMES = FrozenOrderedDict({
     "failed": "FAIL",
     "unproven": "FAIL",
 })
-NO_FILES: FrozenOrderedDict[str, str] = FrozenOrderedDict()
+NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
+ANSI: Final = re.compile(r"\x1b\[[0-9;]*m")
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Verdict:
     outcome: str
@@ -41,6 +43,7 @@ class Verdict:
     count: int = 0
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Checked:
     status: int
@@ -54,6 +57,7 @@ class Checked:
         )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Fixtures:
     root: Path
@@ -250,7 +254,7 @@ def test_fixture_projects_share_a_baseline_and_isolate_changes(
     assert not git(baseline, "ls-remote", "origin", "refs/heads/overlay")
 
 
-RUNS = """import { Arbitrary, Effect, Schema } from "effect";
+RUNS: Final = """import { Arbitrary, Effect, Schema } from "effect";
 import { expect, it } from "@effect/vitest";
 
 const runs = Effect.map(
@@ -275,13 +279,13 @@ it.effect(
 """
 
 
-OWN_VITEST = FrozenOrderedDict(
+OWN_VITEST: Final = FrozenOrderedDict(
     (name, (TYPESCRIPT / name).read_text())
     for name in ("vitest.config.ts", "vitest.setup.ts")
 )
 
 
-MUTATED_RUNS = """import { Arbitrary, Effect, Schema } from "effect";
+MUTATED_RUNS: Final = """import { Arbitrary, Effect, Schema } from "effect";
 import { expect, it } from "@effect/vitest";
 import { greet } from "./index.ts";
 
@@ -296,14 +300,14 @@ it.effect("checks the cases of a mode of the standard", () =>
   }),
 );
 """
-FULL_RUNS = FrozenOrderedDict({
+FULL_RUNS: Final = FrozenOrderedDict({
     "packages/core/src/runs.test.ts": RUNS.replace("{fast}", "1000").replace(
         "{slow}", "1000"
     )
 })
 
 
-STATIC_CHECKS = FrozenList((
+STATIC_CHECKS: Final = FrozenList((
     "exceptions",
     "rules",
     "workflows",
@@ -318,7 +322,7 @@ STATIC_CHECKS = FrozenList((
     "unused",
 ))
 
-TESTED_CHECKS = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
+TESTED_CHECKS: Final = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
 
 
 def assert_workflows_only_skipped(run: Checked) -> None:
@@ -410,14 +414,14 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
     assert "counted mutants killed) passes" in mutation.findings
 
 
-BROKEN = FrozenOrderedDict({
+BROKEN: Final = FrozenOrderedDict({
     "format": "packages/core/src/tabbed.ts",
     "lint": "packages/core/src/masked.ts",
     "types": "packages/core/src/mistyped.ts",
     "unused": "packages/core/src/casing.ts",
     "exceptions": "packages/core/src/suppressed.ts",
 })
-BREAKS = FrozenOrderedDict({
+BREAKS: Final = FrozenOrderedDict({
     "packages/core/src/tabbed.ts": (
         "export const double = (value: number): number => {\n"
         "\treturn value * 2;\n"
@@ -448,7 +452,7 @@ def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
         assert path in verdict.findings, (unit, verdict)
 
 
-FAILING_TEST = """import { describe, expect, it } from "@effect/vitest";
+FAILING_TEST: Final = """import { describe, expect, it } from "@effect/vitest";
 import { greet } from "./index.ts";
 
 describe(greet, () => {
@@ -458,7 +462,7 @@ describe(greet, () => {
   });
 });
 """
-HELPER = "packages/core/test/named.ts"
+HELPER: Final = "packages/core/test/named.ts"
 
 
 def test_a_tree_failing_unused_tests_fails_before_its_tests_run(

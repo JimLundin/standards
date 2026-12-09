@@ -1,29 +1,30 @@
 import ast
+from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
 from ordered.types import FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
-ADVICE = (
+ADVICE: Final = (
     "untyped decoder; fix: supply a schema that "
     "declares the payload and its field types"
 )
-ANNOTATED = FrozenOrderedSet((
+ANNOTATED: Final = FrozenOrderedSet((
     "typing.Annotated",
     "typing_extensions.Annotated",
 ))
-TYPE_ADAPTERS = FrozenOrderedSet((
+TYPE_ADAPTERS: Final = FrozenOrderedSet((
     "pydantic.TypeAdapter",
     "pydantic.type_adapter.TypeAdapter",
 ))
-MSGSPEC = FrozenOrderedSet(
+MSGSPEC: Final = FrozenOrderedSet(
     f"msgspec.{codec}.{name}"
     for codec in ("json", "msgpack", "yaml", "toml")
     for name in ("decode", "Decoder")
 )
-DECODERS = TYPE_ADAPTERS | MSGSPEC
-BARE_TYPES = FrozenOrderedSet((
+DECODERS: Final = TYPE_ADAPTERS | MSGSPEC
+BARE_TYPES: Final = FrozenOrderedSet((
     "collections.abc.Mapping",
     "collections.abc.Sequence",
     "dict",

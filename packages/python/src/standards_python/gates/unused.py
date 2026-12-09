@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast, final
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix, required
@@ -49,12 +49,12 @@ class Scan(Protocol):
     def get_unused_code(self) -> list[Item]: ...
 
 
-CORE = vars(import_module("vulture.core"))
-NOQA = vars(import_module("vulture.noqa"))
-IGNORED = cast(
+CORE: Final = vars(import_module("vulture.core"))
+NOQA: Final = vars(import_module("vulture.noqa"))
+IGNORED: Final = cast(
     "Callable[[Path, str], bool]", required(CORE, "_ignore_variable")
 )
-ARGUMENT_CONFIDENCE = 100
+ARGUMENT_CONFIDENCE: Final = 100
 
 
 def private(name: str) -> bool:
@@ -151,6 +151,7 @@ def findings(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Reach:
     callers: FrozenList[str]

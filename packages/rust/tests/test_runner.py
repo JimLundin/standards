@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 import pytest
@@ -12,10 +13,10 @@ from standards_rust.rules.attribution import Evidence, passed
 from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 
-SELECTED = ("proto", "client", "home", "app")
+SELECTED: Final = ("proto", "client", "home", "app")
 
 
-NEXTEST = (
+NEXTEST: Final = (
     '<testsuites name="nextest-run">'
     '<testsuite name="proto"><testcase name="tests::round_trip"/></testsuite>'
     '<testsuite name="client::wire"><testcase name="tests::encodes">'

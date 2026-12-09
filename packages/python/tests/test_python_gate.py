@@ -3,6 +3,7 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Final
 
 import pytest
 from checks.base.schema import JsonValue
@@ -44,7 +45,7 @@ JUNIT = """\
 <testcase classname="" name="tests.test_b"><error message="collection failure"/></testcase>
 </testsuite></testsuites>
 """
-FAILED = Verdict(
+FAILED: Final = Verdict(
     "failed",
     findings=FrozenList((
         Finding(
@@ -56,7 +57,7 @@ FAILED = Verdict(
         Finding("pytest:error", "tests.test_b: collection failure"),
     )),
 )
-STATIC = (
+STATIC: Final = (
     "exceptions",
     "rules",
     "workflows",
@@ -725,7 +726,7 @@ def test_mutation_credits_each_module_without_its_own_survivor(
     assert credited(verdict, other).findings == (stale,)
 
 
-REWORDED = """\
+REWORDED: Final = """\
 --- src/app/core.py
 +++ src/app/core.py
 @@ -1,2 +1,2 @@
@@ -755,7 +756,7 @@ def test_mutation_leaves_reworded_mutants_out_of_the_score(root: Path) -> None:
     )
 
 
-LAYERS = """\
+LAYERS: Final = """\
 [[tool.importlinter.contracts]]
 type = "layers"
 containers = ["app"]
@@ -811,10 +812,10 @@ def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
     assert ran(missing, "mutation") == NO_UV
 
 
-LIBRARY = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
-USER = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
-EXTRA = "def never_called():\n    return 1\n"
-ABLE = """\
+LIBRARY: Final = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
+USER: Final = "from app.library import helper\n\nhelper()\n\n\ndef dead():\n    return 3\n"
+EXTRA: Final = "def never_called():\n    return 1\n"
+ABLE: Final = """\
 def test_never_called():
     return 1
 
@@ -822,21 +823,21 @@ def test_never_called():
 class NeverTested:
     pass
 """
-NOQA_IN_STRINGS = """\
+NOQA_IN_STRINGS: Final = """\
 MARKER = "# noqa"
 
 
 def quiet(marker: str = "# noqa") -> str:
     return marker
 """
-IGNORED_ARGUMENTS = """\
+IGNORED_ARGUMENTS: Final = """\
 def handle(_event: int, _: int) -> int:
     return 1
 
 
 _ = handle(1, 2)
 """
-UNCOLLECTED_TESTS = """\
+UNCOLLECTED_TESTS: Final = """\
 class Helper:
     def test_method(self):
         pass

@@ -1,10 +1,11 @@
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import TypedDict
+from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
 import pytest
+from checks.base.schema import JsonValue
 from checks.base.values import Verdict, required
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
@@ -78,7 +79,7 @@ def at_versions(declared: str, resolved: str) -> ToolsLock:
     )
 
 
-class Manifest(TypedDict):
+class Manifest(TypedDict, extra_items=JsonValue):
     dependencies: Mapping[str, str]
 
 

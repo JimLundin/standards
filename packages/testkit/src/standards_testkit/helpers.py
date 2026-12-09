@@ -2,6 +2,7 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
@@ -19,13 +20,14 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
-STANDARDS = next(
+STANDARDS: Final = next(
     folder
     for folder in Path(__file__).resolve().parents
     if (folder / "tools.env").is_file()
 )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Gated:
     status: int

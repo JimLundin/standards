@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -11,9 +12,9 @@ from checks.plan.tools import Tool, mismatch, probe
 from checks.plan.units import pins_of
 lazy from checks.runtime.shell import Shell
 
-PINS = "tools.env"
-PYTHON = "PYTHON"
-RUNTIME = FrozenList((
+PINS: Final = "tools.env"
+PYTHON: Final = "PYTHON"
+RUNTIME: Final = FrozenList((
     Tool("UV", FrozenList(("uv", "--version")), "uv self update {}"),
     Tool(
         "PYTHON",
@@ -23,6 +24,7 @@ RUNTIME = FrozenList((
 ))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Pins:
     python: str

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -64,7 +65,7 @@ def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
     ) in loaded.problems
 
 
-PYTHON_FILES = FrozenOrderedDict({
+PYTHON_FILES: Final = FrozenOrderedDict({
     "pyproject.toml": "a1",
     "exceptions.toml": "a2",
     "uv.lock": "a3",
@@ -79,7 +80,7 @@ def side_unit(check: str, side: Side | None = None) -> Unit:
     return Unit(check, "project", TRUE, side=side)
 
 
-PYTHON_UNITS = (
+PYTHON_UNITS: Final = (
     side_unit("lint"),
     side_unit("unused", "sources"),
     side_unit("unused-tests", "tests"),
@@ -125,7 +126,7 @@ def test_the_config_reruns_both_sides() -> None:
         assert python_rerun(path) == ("lint", "unused", "unused-tests"), path
 
 
-MODULE_FILES = FrozenOrderedDict({
+MODULE_FILES: Final = FrozenOrderedDict({
     **PYTHON_FILES,
     "pkg/shell.py": "b3",
     "README.md": "d1",
@@ -134,14 +135,14 @@ MODULE_FILES = FrozenOrderedDict({
 })
 
 
-MODULES = ("pkg/core.py", "pkg/shell.py")
+MODULES: Final = ("pkg/core.py", "pkg/shell.py")
 
 
 def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
     return Unit(check, "modules", TRUE, packages=FrozenList(modules))
 
 
-MUTATION = module_unit("mutation")
+MUTATION: Final = module_unit("mutation")
 
 
 def module_keys(
@@ -246,7 +247,7 @@ def test_a_named_unused_exception_keys_its_files_on_both_sides() -> None:
     assert changed_keys(before, after) == ("lint", "unused-tests")
 
 
-WORKFLOW_FILES = FrozenOrderedDict({
+WORKFLOW_FILES: Final = FrozenOrderedDict({
     **PYTHON_FILES,
     ".github/workflows/ci.yml": "d1",
     ".github/actions/setup/action.yml": "d2",
@@ -316,13 +317,16 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
     )
 
 
-SUITE_FILES = FrozenList((
+SUITE_FILES: Final = FrozenList((
     File("tools/check.py", "100644 a"),
     File("web/app.ts", "100644 b"),
     File("src/lib.rs", "100644 c"),
 ))
-SUITE_PACKAGES = FrozenOrderedDict({"app": "app inputs", "core": "core inputs"})
-SCOPED = Suite(
+SUITE_PACKAGES: Final = FrozenOrderedDict({
+    "app": "app inputs",
+    "core": "core inputs",
+})
+SCOPED: Final = Suite(
     "e2e",
     FrozenList(("e2e",)),
     owns=FrozenList(("web/**",)),

@@ -1,6 +1,7 @@
 import io
 import json
 from dataclasses import dataclass
+from typing import final
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
@@ -32,11 +33,13 @@ def test_read_normalizes_windows_line_endings(tmp_path: Path) -> None:
     assert read(FrozenList((a,))) == {a: "one\ntwo\n"}
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Sent:
     source_overrides: Mapping[str, str]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Extending:
     extends: Sequence[str]

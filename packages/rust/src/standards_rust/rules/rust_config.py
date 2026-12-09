@@ -1,6 +1,6 @@
 import json
 from collections.abc import Mapping, Sequence
-from typing import Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
 from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
@@ -10,7 +10,7 @@ lazy from checks.base.exceptions import Exceptions
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
 
-class LintOptions(TypedDict):
+class LintOptions(TypedDict, extra_items=TomlValue):
     level: LintLevel
     priority: NotRequired[int]
 
@@ -32,7 +32,7 @@ class DependencySpec(TypedDict, total=False, extra_items=TomlValue):
 type CargoDependencies = Mapping[str, str | DependencySpec]
 
 
-class CargoInherited(TypedDict):
+class CargoInherited(TypedDict, extra_items=TomlValue):
     workspace: bool
 
 
@@ -56,7 +56,7 @@ class CargoPackageTable(TypedDict, total=False, extra_items=TomlValue):
     metadata: CargoMetadataTable
 
 
-CargoTarget = TypedDict(
+CargoTarget: Final = TypedDict(
     "CargoTarget",
     {"name": str, "path": str, "crate-type": Sequence[str], "proc-macro": bool},
     total=False,
@@ -64,7 +64,7 @@ CargoTarget = TypedDict(
 )
 
 
-CargoPlatform = TypedDict(
+CargoPlatform: Final = TypedDict(
     "CargoPlatform",
     {
         "dependencies": CargoDependencies,
@@ -87,7 +87,7 @@ class CargoWorkspace(TypedDict, total=False, extra_items=TomlValue):
     package: CargoSharedPackage
 
 
-CargoManifest = TypedDict(
+CargoManifest: Final = TypedDict(
     "CargoManifest",
     {
         "lints": CargoLints,
@@ -108,7 +108,7 @@ CargoManifest = TypedDict(
 )
 
 
-class CargoEnvValue(TypedDict):
+class CargoEnvValue(TypedDict, extra_items=TomlValue):
     value: str | int
 
 
@@ -141,10 +141,10 @@ class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
 
 
-CARGO_MANIFEST: Schema[CargoManifest] = Schema("CargoManifest", "toml")
-CARGO_CONFIG: Schema[CargoConfig] = Schema("CargoConfig", "toml")
-NEXTEST_CONFIG: Schema[NextestConfig] = Schema("NextestConfig", "toml")
-MUTANTS_CONFIG: Schema[MutantsConfig] = Schema("MutantsConfig", "toml")
+CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema("CargoManifest", "toml")
+CARGO_CONFIG: Final[Schema[CargoConfig]] = Schema("CargoConfig", "toml")
+NEXTEST_CONFIG: Final[Schema[NextestConfig]] = Schema("NextestConfig", "toml")
+MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema("MutantsConfig", "toml")
 
 
 def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:

@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.exceptions import Issue
 from checks.base.values import Outcome
@@ -10,7 +12,7 @@ from standards_testkit.fixes import (
     assert_names_the_fix,
 )
 
-RESHAPE = (
+RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"

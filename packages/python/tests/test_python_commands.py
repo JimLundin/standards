@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.git_index import Entry
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -9,7 +11,7 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 
-PINS = FrozenOrderedDict({"IMPORT_LINTER": "2.5"})
+PINS: Final = FrozenOrderedDict({"IMPORT_LINTER": "2.5"})
 
 
 def test_conftests_are_the_tracked_files_named_conftest() -> None:

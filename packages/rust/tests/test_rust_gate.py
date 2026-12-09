@@ -3,6 +3,7 @@ import json
 import os
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -77,9 +78,9 @@ ORDER = (
 )
 
 
-RUST = required(PINS, "RUST")
-TOOLCHAIN = f"+{RUST}"
-SHELL = '[package.metadata.standards]\nlayer = "shell"\n'
+RUST: Final = required(PINS, "RUST")
+TOOLCHAIN: Final = f"+{RUST}"
+SHELL: Final = '[package.metadata.standards]\nlayer = "shell"\n'
 
 
 def finished(
@@ -995,8 +996,8 @@ def test_a_flaky_exception_no_test_needed_fails_the_tests(
     assert last_line(nextest, "test").startswith("test: ")
 
 
-MISSED_FILE = "app/src/main.rs"
-MISSED_NAME = "replace main with ()"
+MISSED_FILE: Final = "app/src/main.rs"
+MISSED_NAME: Final = "replace main with ()"
 
 
 def missed() -> dict[str, str]:
@@ -1135,7 +1136,7 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
     assert "(app/src/skipped.rs, mutation)" in release.log("mutation")
 
 
-RUST_MANIFEST = """\
+RUST_MANIFEST: Final = """\
 [package]
 name = "fixture"
 version = "0.1.0"
@@ -1148,13 +1149,13 @@ keywords = ["testing"]
 categories = ["development-tools"]
 publish = false
 """
-RUST_LIBRARY = """\
+RUST_LIBRARY: Final = """\
 #[must_use]
 pub const fn answer() -> i32 {
     7
 }
 """
-UNWRAPPING_INTEGRATION_TEST = """\
+UNWRAPPING_INTEGRATION_TEST: Final = """\
 fn parsed(value: Option<i32>) -> i32 {
     value.unwrap()
 }
@@ -1256,7 +1257,7 @@ def analyzer_installed() -> bool:
     )
 
 
-UNUSED_LIBRARY = """\
+UNUSED_LIBRARY: Final = """\
 pub fn only_tests() -> u8 { 1 }
 pub struct Inner { pub shown: u8, pub hidden: u8 }
 pub fn make() -> Inner { Inner { shown: 1, hidden: 2 } }
@@ -1278,7 +1279,7 @@ macro_rules! helpers { () => { pub fn helper() -> u8 { 0 } }; }
 pub mod one { helpers!(); }
 pub mod two { helpers!(); }
 """
-UNUSED_APP = """\
+UNUSED_APP: Final = """\
 use lib_a::Speak as _;
 struct Cat;
 impl lib_a::Other for Cat { fn other(&self) -> u8 { 5 } }

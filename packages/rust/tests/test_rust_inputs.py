@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
@@ -12,10 +13,12 @@ from standards_rust.rules.cargo import (
 )
 from standards_rust.rules.inputs import Reads, suite_files, unresolved
 
-LIBRARY = "crates/core/src/lib.rs"
-PACKAGES = (Package("core", "crates/core"),)
-OUTSIDE = "outside/lib.rs"
-READS = Reads(("inputs/**",), ("links/**", "**/alias", OUTSIDE), ("shared/**",))
+LIBRARY: Final = "crates/core/src/lib.rs"
+PACKAGES: Final = (Package("core", "crates/core"),)
+OUTSIDE: Final = "outside/lib.rs"
+READS: Final = Reads(
+    ("inputs/**",), ("links/**", "**/alias", OUTSIDE), ("shared/**",)
+)
 
 
 def blob(mode: str) -> str:
@@ -33,7 +36,7 @@ def package(source: str | None) -> CargoPackage:
     )
 
 
-METADATA = CargoMetadata(
+METADATA: Final = CargoMetadata(
     "/work", None, FrozenList((package(f"/work/{LIBRARY}"),))
 )
 

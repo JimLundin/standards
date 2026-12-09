@@ -2,6 +2,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -11,8 +12,10 @@ lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS
 
-COMMAND = "(cd packages/python && uv run --frozen -q python -m tests.record)"
-OUTPUTS = FrozenOrderedDict({
+COMMAND: Final = (
+    "(cd packages/python && uv run --frozen -q python -m tests.record)"
+)
+OUTPUTS: Final = FrozenOrderedDict({
     "ruff.json": FrozenList(("RUFF",)),
     **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
     "actionlint.jsonl": FrozenList(("ACTIONLINT", "SHELLCHECK")),

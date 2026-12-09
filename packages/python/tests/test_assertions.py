@@ -1,4 +1,5 @@
 import sys
+from typing import Final
 lazy from pathlib import Path
 
 from checks.runtime.process import run
@@ -8,7 +9,7 @@ from standards_testkit.helpers import decode_json
 from standards_python.gates.python import STANDARD as CONFIG
 from standards_python.rules.tool_output import RuffFinding
 
-UNITTEST = """\
+UNITTEST: Final = """\
 import unittest
 
 
@@ -17,7 +18,7 @@ class TestTotal(unittest.TestCase):
         total = sum((1, 1))
         self.assertTrue(total == 2)
 """
-PYTEST = """\
+PYTEST: Final = """\
 def test_total() -> None:
     total = sum((1, 1))
     assert total == 2

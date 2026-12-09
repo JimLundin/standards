@@ -1,3 +1,4 @@
+from typing import Final
 lazy from pathlib import Path
 
 from ordered.types import FrozenOrderedDict
@@ -8,7 +9,7 @@ from checks.runtime.git import origin_of, prefix_of, top
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.package import Run
 
-FOLDER = "durations"
+FOLDER: Final = "durations"
 
 
 def location(repo: Repository | None, run: Run) -> Path:

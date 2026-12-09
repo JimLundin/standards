@@ -15,7 +15,7 @@ lazy from checks.base.sides import Language
 
 from standards_typescript.gates import typescript
 
-FIXTURE = (
+FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"
 ).as_posix()
 

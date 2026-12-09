@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Literal, final
 lazy from collections.abc import Callable, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -44,6 +44,7 @@ class Tools:
 NO_TOOLS = Tools(lambda _: Finished(NOT_STARTED), lambda _program, _env: None)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Context:
     project: str
@@ -57,6 +58,7 @@ class Context:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Command:
     argv: FrozenList[str]
@@ -71,6 +73,7 @@ def program_path(command: Command) -> str:
     return str(PurePosixPath(command.cwd, program))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Sources:
     host: str
@@ -79,6 +82,7 @@ class Sources:
     inputs: Fingerprint
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Rule[Judge]:
     judge: Judge
@@ -87,6 +91,7 @@ class Rule[Judge]:
     inputs: Fingerprint | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Unit:
     check: str

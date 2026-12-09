@@ -1,5 +1,5 @@
 import ast
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
         Ruff,
     )
 
-WEAK = FrozenOrderedSet((
+WEAK: Final = FrozenOrderedSet((
     "off",
     "none",
     "info",
@@ -176,12 +176,12 @@ def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
     )
 
 
-CONFIG = "config"
-PYTHON_STANDARD = f"{CONFIG}/pyproject.toml"
-CONFTEST_STANDARD = f"{CONFIG}/conftest.py"
-RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
-RULES_FOLDER = f"{CONFIG}/rules/rules"
-RULES_CORE_CONFIG = f"{CONFIG}/rules-core/sgconfig.yml"
+CONFIG: Final = "config"
+PYTHON_STANDARD: Final = f"{CONFIG}/pyproject.toml"
+CONFTEST_STANDARD: Final = f"{CONFIG}/conftest.py"
+RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
+RULES_FOLDER: Final = f"{CONFIG}/rules/rules"
+RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
 def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
@@ -284,7 +284,7 @@ def python_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     )
 
 
-PYTHON = Configuration(
+PYTHON: Final = Configuration(
     FrozenList((".py", ".pyw")),
     FrozenList(("pyproject.toml",)),
     FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),

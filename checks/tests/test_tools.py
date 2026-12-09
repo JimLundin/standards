@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
@@ -6,11 +8,11 @@ from checks.base.schema import InvalidInputError
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
 from checks.runtime.pins import Pins, decode_pins
 
-PINS = Pins(
+PINS: Final = Pins(
     python="3.15.2",
     versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
 )
-NODE = Tool(
+NODE: Final = Tool(
     "NODE",
     FrozenList(("node", "--version")),
     "nvm install {}, or another way to put Node {} on PATH",

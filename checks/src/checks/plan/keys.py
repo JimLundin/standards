@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from functools import partial
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -20,9 +21,12 @@ lazy from checks.plan.suites import Suites
 
 type Keyed = tuple[tuple[str, str], str]
 
-GENERATED = "could not fingerprint generated inputs; fix: regenerate the inputs"
+GENERATED: Final = (
+    "could not fingerprint generated inputs; fix: regenerate the inputs"
+)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Facts:
     language: str
@@ -35,6 +39,7 @@ class Facts:
     gate: FrozenList[str] = field(default_factory=FrozenList)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Listed:
     files: FrozenList[File]
@@ -43,6 +48,7 @@ class Listed:
     paired_unused: bool
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Keys:
     keys: FrozenOrderedDict[tuple[str, str], str] = field(

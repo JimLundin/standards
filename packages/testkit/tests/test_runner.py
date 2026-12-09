@@ -1,4 +1,5 @@
 import os
+from typing import Final
 lazy from pathlib import Path
 
 import pygit2
@@ -29,7 +30,7 @@ from standards_testkit.runner import (
     write,
 )
 
-FAIL = Command(FrozenList(("fail",)))
+FAIL: Final = Command(FrozenList(("fail",)))
 
 
 @pytest.fixture

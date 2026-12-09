@@ -1,14 +1,14 @@
 from collections.abc import Mapping, Sequence
-from typing import TypedDict
+from typing import Final, TypedDict
 
 from checks.base.schema import Malformed, Schema, TomlValue, valid
 from ordered.types import FrozenOrderedDict
 from pydantic import BaseModel, Field
 
-TidyImports = TypedDict(
+TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
 )
-RuffLint = TypedDict(
+RuffLint: Final = TypedDict(
     "RuffLint",
     {
         "select": Sequence[str],
@@ -21,7 +21,7 @@ RuffLint = TypedDict(
     },
     total=False,
 )
-Ruff = TypedDict(
+Ruff: Final = TypedDict(
     "Ruff",
     {
         "lint": RuffLint,
@@ -101,7 +101,7 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
-PYPROJECT: Schema[Pyproject] = Schema("Pyproject", "toml")
+PYPROJECT: Final[Schema[Pyproject]] = Schema("Pyproject", "toml")
 
 
 def load_pyproject(

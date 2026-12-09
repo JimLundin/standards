@@ -1,4 +1,5 @@
 import json
+from typing import Final
 
 import pytest
 from ordered.types import FrozenList
@@ -10,7 +11,7 @@ from checks.base.values import Finding, Outcome
 from checks.rules.repository.workflows import actionlint_failed
 from tests.texts import workflows_run as run
 
-FINDING = json.dumps({
+FINDING: Final = json.dumps({
     "message": 'context "runner" is not allowed here',
     "filepath": ".github/workflows/ci.yml",
     "line": 7,
@@ -48,8 +49,8 @@ def test_an_excepted_finding_is_not_reported() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)))
 
 
-ACTION = "action.yml"
-SCRIPTED = """\
+ACTION: Final = "action.yml"
+SCRIPTED: Final = """\
 runs:
   using: composite
   steps:
@@ -69,7 +70,7 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
     assert excepted == Outcome(FrozenList(("All checks passed",)))
 
 
-SHELLCHECK = json.dumps({
+SHELLCHECK: Final = json.dumps({
     "message": (
         "shellcheck reported issue in this script: SC2086:info:1:6: Double"
         " quote to prevent globbing and word splitting"

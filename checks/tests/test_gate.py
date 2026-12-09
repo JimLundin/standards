@@ -43,8 +43,12 @@ lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
 
-LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
-STRYKER = (
+LANGUAGES: Final[FrozenList[Language]] = FrozenList((
+    "python",
+    "rust",
+    "typescript",
+))
+STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 ABSENT = FrozenList(("no-such-program-of-checks",))
