@@ -1,0 +1,46 @@
+id: happy-path-is-flat
+valid:
+  - |
+    def written(rows, path):
+        if not rows:
+            return None
+        print(path)
+        return len(rows)
+  - |
+    def written(rows, path):
+        found = len(rows)
+        if found:
+            print(path)
+  - |
+    def written(rows, path):
+        found = len(rows)
+        if not found:
+            print(path)
+            raise ValueError
+  - |
+    def written(rows, path):
+        if rows:
+            print(path)
+            print(len(rows))
+        else:
+            print(path)
+            print(rows)
+invalid:
+  - |
+    def written(rows, path):
+        found = len(rows)
+        if found:
+            print(path)
+            print(found)
+  - |
+    def written(rows):
+        for row in rows:
+            if row:
+                print(row)
+                print(len(row))
+  - |
+    def drained(queue):
+        while queue:
+            if queue.peek():
+                print(queue.pop())
+                print(len(queue))

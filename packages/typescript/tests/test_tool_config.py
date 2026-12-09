@@ -20,7 +20,6 @@ from standards_typescript.rules.tool_config import (
     file_url,
     oxlint_config,
     oxlint_inspected,
-    oxlint_paths,
     stryker_config,
 )
 from standards_typescript.rules.tool_config import (
@@ -35,7 +34,7 @@ from tests.texts import (
 
 
 def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
-    return oxlint_config(setup, oxlint_read(setup, texts), excepted(texts))
+    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
 
 
 OXLINT_CONFIG: Final = """import config from "file:///std/oxlint.config.ts";
@@ -308,26 +307,14 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
     }
 
 
-UI_ROOT: Final = json.dumps({
-    "entry": "createRoot",
-    "layer": "ui",
-    "line": 3,
-    "path": "src/main.tsx",
-    "root": ".",
-    "provider": True,
-})
 UI_TEXTS: Final = FrozenOrderedDict({
     "package.json": json.dumps({"name": "p", "standards": {"layer": "ui"}}),
-    "logs/measure.jsonl": f"{UI_ROOT}\n",
     "exceptions.toml": entry("src/a.tsx", "lint/eslint/no-restricted-globals")
     + entry("src/b.tsx", "lint/eslint/no-bitwise")
     + entry("src/c.tsx", "lint/eslint/no-restricted-imports"),
 })
 UI_SETUP: Final = OxlintSetup(
-    "/std/oxlint.config.ts",
-    "/work",
-    files=FrozenList(("src/main.tsx",)),
-    mounts="logs/measure.jsonl",
+    "/std/oxlint.config.ts", "/work", files=FrozenList(("src/main.tsx",))
 )
 LAYER_HEAD: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
@@ -348,7 +335,7 @@ LAYER_RULES_OFF: Final = (
 
 
 def layer_overrides(*, audit: bool) -> FrozenList[str]:
-    read = oxlint_read(UI_SETUP, UI_TEXTS)
+    read = oxlint_read(UI_TEXTS)
     outcome = oxlint_config(UI_SETUP, read, excepted(UI_TEXTS), audit=audit)
     written = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
     assert lines(outcome) == (
@@ -362,15 +349,6 @@ def layer_overrides(*, audit: bool) -> FrozenList[str]:
     *found, end, close = overrides.splitlines()
     assert (end, close) == ("\t],", "};")
     return FrozenList(found)
-
-
-def test_oxlint_reads_the_ui_mounts_it_measured() -> None:
-    assert oxlint_paths(UI_SETUP) == (
-        "logs/measure.jsonl",
-        "src/package.json",
-        "package.json",
-        "src/main.tsx",
-    )
 
 
 def test_a_ui_mount_may_reach_the_document_and_layer_exceptions_hold() -> None:

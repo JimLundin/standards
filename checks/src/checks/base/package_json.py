@@ -13,7 +13,6 @@ class WorkspacePackages(TypedDict, total=False, extra_items=JsonValue):
 
 class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
     layer: JsonValue
-    library: Recoverable[bool]
 
 
 class PackageManifest(TypedDict, total=False, extra_items=JsonValue):

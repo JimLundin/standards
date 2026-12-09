@@ -84,6 +84,7 @@ IN_ATOMS: Final = (
     "an effect in a component: run it in an atom of effect/reactivity"
 )
 BROWSER: Final = FrozenList(("window", "document", "localStorage"))
+MOUNT: Final = "src/main.tsx"
 IN_BROWSER: Final = "a browser global in a component: reach it in an atom over @effect/platform-browser"
 APART: Final = FrozenOrderedDict({
     Layer.SHELL: (
@@ -110,7 +111,6 @@ class Package:
     folder: str
     name: str
     layer: Layer
-    library: bool = False
 
 
 @final
@@ -164,9 +164,7 @@ def package_at(manifests: Manifests, folder: str) -> Package | Unknown:
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Unknown(folder, json.dumps(value))
-    return Package(
-        folder, data.get("name") or "", layer, standards.get("library") is True
-    )
+    return Package(folder, data.get("name") or "", layer)
 
 
 def nearest(file: str, manifests: Manifests) -> str:
@@ -183,7 +181,7 @@ def placed(files: Sequence[str], manifests: Manifests) -> Placed:
             case Package() as package:
                 placements = (*found.placements, Placement(file, package))
                 found = replace(found, placements=FrozenList(placements))
-            case Unknown() as unknown:
+            case unknown:
                 found = replace(
                     found, unknown=found.unknown | FrozenOrderedSet((unknown,))
                 )
@@ -361,6 +359,7 @@ def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
 IMPORT_RULE: Final = "no-restricted-imports"
 GLOBAL_RULE: Final = "no-restricted-globals"
 PROPERTY_RULE: Final = "no-restricted-properties"
+NODE_MODULES_RULE: Final = "import/no-nodejs-modules"
 LAYER_LINT_RULES: Final = FrozenOrderedSet(
     f"eslint/{rule}" for rule in (IMPORT_RULE, GLOBAL_RULE, PROPERTY_RULE)
 )
@@ -548,9 +547,10 @@ def adjusted(
             allowed_imports(placement, exceptions),
             relative_imports(placement, packages, texts.get(placement.file)),
         )
-        if policy.allowed or policy.relative:
-            files = grouped.get(policy, FrozenList())
-            grouped |= {policy: FrozenList((*files, placement.file))}
+        if not policy.allowed and not policy.relative:
+            continue
+        files = grouped.get(policy, FrozenList())
+        grouped |= {policy: FrozenList((*files, placement.file))}
     return grouped
 
 
@@ -597,9 +597,29 @@ def in_ui(placed: Sequence[Placement], rules: str) -> str:
     )
 
 
-def ui_overrides(
-    placed: Sequence[Placement], mounts: Sequence[str] = ()
-) -> str:
+def shell_overrides(placed: Sequence[Placement]) -> str:
+    packages = packages_of(placed)
+    return "".join(
+        (
+            f'\t\t{{"files": {json.dumps([folder_glob(package.folder)])},'
+            f' "excludeFiles": {json.dumps(list(nested_in(package, packages)))},'
+            f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
+        )
+        for package in packages
+        if package.layer == Layer.SHELL
+    )
+
+
+def mount_of(folder: str) -> str:
+    return f"{folder}/{MOUNT}" if folder else MOUNT
+
+
+def ui_overrides(placed: Sequence[Placement]) -> str:
+    mounts = FrozenList(
+        mount_of(package.folder)
+        for package in packages_of(placed)
+        if package.layer == Layer.UI
+    )
     return in_ui(placed, ui_bans()) + (
         scoped(mounts, (), ui_bans(mount=True)) if mounts else ""
     )

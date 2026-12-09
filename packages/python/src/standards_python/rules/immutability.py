@@ -121,18 +121,21 @@ def is_mutable_value(value: ast.expr | None) -> bool:
 
 def annotations(tree: ast.Module) -> Iterator[ast.expr]:
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            yield from (
-                parameter.annotation
-                for parameter in parameters(node.args)
-                if parameter.annotation is not None
-            )
-        elif isinstance(node, ast.ClassDef):
-            yield from (
-                statement.annotation
-                for statement in node.body
-                if isinstance(statement, ast.AnnAssign)
-            )
+        match node:
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                yield from (
+                    parameter.annotation
+                    for parameter in parameters(node.args)
+                    if parameter.annotation is not None
+                )
+            case ast.ClassDef():
+                yield from (
+                    statement.annotation
+                    for statement in node.body
+                    if isinstance(statement, ast.AnnAssign)
+                )
+            case _:
+                pass
 
 
 def node_annotations(node: ast.AST) -> Iterator[ast.expr]:
@@ -218,9 +221,10 @@ def hash_ordered_sets(tree: ast.Module) -> Iterator[Finding]:
         if not isinstance(node, ast.expr) or id(node) in tested:
             continue
         built = built_set(node)
-        if built:
-            message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
-            yield Finding(node.lineno, node.col_offset, rule.code, message)
+        if not built:
+            continue
+        message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
+        yield Finding(node.lineno, node.col_offset, rule.code, message)
 
 
 def unordered_annotation(node: ast.expr, place: ast.expr) -> Finding | None:
@@ -273,9 +277,10 @@ def mutable_annotations(tree: ast.Module) -> Iterator[Finding]:
     rule = MUTABLE_ANNOTATION
     for annotation in annotations(tree):
         found = mutable_type(annotation)
-        if found is not None:
-            message = f"mutable type `{name_of(found)}` {rule.advice}"
-            yield Finding(found.lineno, found.col_offset, rule.code, message)
+        if found is None:
+            continue
+        message = f"mutable type `{name_of(found)}` {rule.advice}"
+        yield Finding(found.lineno, found.col_offset, rule.code, message)
 
 
 def mutable_globals(tree: ast.Module) -> Iterator[Finding]:

@@ -1,5 +1,5 @@
 import json
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
@@ -38,8 +38,10 @@ executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
     assert decode_json(encoded, dict[str, JsonValue]) == expected
 
 
-def ruff_ignores(texts: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
-    line = ruff_config(excepted(texts).entries)
+def ruff_ignores(
+    texts: Mapping[str, str], shell: Sequence[str] = ()
+) -> Mapping[str, FrozenList[str]]:
+    line = ruff_config(excepted(texts).entries, shell)
     config = decode_toml(line, Ruff)
     lint = config.get("lint", {})
     ignores = lint.get("extend-per-file-ignores", {})
@@ -59,6 +61,11 @@ def test_ruff_config_groups_rules_by_path() -> None:
     ignores = ruff_ignores(texts)
     assert required(ignores, "a.py") == ("E501", "T201")
     assert required(ignores, "b.py") == ("F401",)
+
+
+def test_ruff_config_lets_the_shell_take_effects() -> None:
+    ignores = ruff_ignores({}, ("src/app/shell.py",))
+    assert required(ignores, "src/app/shell.py") == ("TID251", "S404", "S603")
 
 
 def ignored_in(path: str) -> FrozenList[str]:

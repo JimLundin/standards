@@ -12,7 +12,7 @@ from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import InvalidInputError, JsonValue, valid
-from checks.base.sides import language_of, side_of
+from checks.base.sides import LANGUAGES, language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.judging import (
     exceptions_at,
@@ -68,7 +68,6 @@ from standards_python.gates.sourced import (
     Manifest,
     SourceJudge,
     checked,
-    manifested,
     pyproject_at,
     sourced,
 )
@@ -80,7 +79,6 @@ from standards_python.rules import (
     purity,
     pyproject,
 )
-from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
     called_side,
@@ -252,9 +250,11 @@ def ruff_of(context: Context) -> FrozenList[str]:
     return FrozenList(("uvx", "-q", f"ruff@{required(context.pins, 'RUFF')}"))
 
 
-def config_line(context: Context, *, excepted: bool = True) -> str:
+def config_line(
+    context: Context, shell: Sequence[str] = (), *, excepted: bool = True
+) -> str:
     entries = exceptions_at(context.project).entries if excepted else ()
-    return ruff_config(entries)
+    return ruff_config(entries, shell)
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
@@ -327,8 +327,9 @@ def linted(
     sources: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
     try:
-        excepted = config_line(context)
-        defaults = config_line(context, excepted=False)
+        shell = purity.shell_paths(pyproject_at(context.project), sources)
+        excepted = config_line(context, shell)
+        defaults = config_line(context, shell, excepted=False)
     except InvalidInputError as error:
         return undecoded(context, "lint", error)
     status = into(
@@ -643,21 +644,15 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(partial(sourced, immutability.run)),
     "purity": Rule(pure, inputs=purity_inputs),
-    "shell": Rule(partial(manifested, python_shell.run), side="sources"),
-    "shell-share": Rule(
-        partial(manifested, python_shell.share_run), side="sources"
-    ),
     "structure": Rule(partial(sourced, structure_rule.run)),
 })
 
 
 def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
-    files = found.sources if row.side == "sources" else found.files
     return Unit(
         check,
         row.scope,
-        partial(checked, check, row.judge, files),
-        side=row.side,
+        partial(checked, check, row.judge, found.files),
         inputs=row.inputs,
     )
 
@@ -857,6 +852,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, found.files),
+            (*required(LANGUAGES, "python").files, PYPROJECT),
         ),
         Unit("format", "project", formatted, tools=FrozenList(("RUFF",))),
         Unit(

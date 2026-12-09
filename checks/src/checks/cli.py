@@ -14,9 +14,10 @@ lazy from collections.abc import Callable, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
+from checks.base.values import required
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
-from checks.plan.selection import Selection
+from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
 from checks.runtime import process
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -32,7 +33,7 @@ from checks.runtime.pins import (
 from checks.runtime.runner import Host
 from checks.runtime.runner import run as run_part
 lazy from checks.plan.parts import Part, Parts
-lazy from checks.plan.selection import Mode
+lazy from checks.plan.selection import Mode, Stage
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES: Final = "standards.languages"
@@ -94,14 +95,14 @@ def blocked(
 
 
 def launched(
-    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+    found: Package, part: Part, selection: Selection, home: Path, pins: Pins
 ) -> int:
     with chdir(part.path):
-        if blocked(found, part, mode, home, pins):
+        if blocked(found, part, selection.mode, home, pins):
             return 2
         started = Run(
             package=found,
-            selection=Selection(mode, part.checks or None),
+            selection=selection,
             project=str(Path.cwd()),
             home=str(home),
             pins=pins.versions,
@@ -110,13 +111,13 @@ def launched(
         return run_part(started, host(pins))
 
 
-def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
+def checked(part: Part, selection: Selection, home: Path, pins: Pins) -> int:
     try:
         found = package_of(part.language)
     except InvalidInputError as error:
         complain((f"{part.path}: {error}",))
         return 2
-    return launched(found, part, mode, home, pins)
+    return launched(found, part, selection, home, pins)
 
 
 def read_parts() -> Parts | None:
@@ -131,8 +132,7 @@ def read_parts() -> Parts | None:
 
 def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
     paths = FrozenList(part.path for part in loaded.entries)
-    unknown = FrozenList(path for path in given if path not in paths)
-    if unknown:
+    if unknown := FrozenList(path for path in given if path not in paths):
         complain(
             FrozenList(
                 (
@@ -163,7 +163,32 @@ def pinned(mode: Mode, home: Path) -> Pins | None:
 
 def every(mode: Mode, given: Sequence[str]) -> int:
     parts = declared_parts(given)
-    return 2 if parts is None else all_checked(mode, parts)
+    return all_checked(mode, parts) if parts is not None else 2
+
+
+def stage_checked(
+    mode: Mode, stage: Stage, parts: Sequence[Part], home: Path, pins: Pins
+) -> FrozenOrderedDict[str, int]:
+    return FrozenOrderedDict(
+        (
+            part.path,
+            checked(
+                part, Selection(mode, part.checks or None, stage), home, pins
+            ),
+        )
+        for part in parts
+    )
+
+
+def staged(
+    mode: Mode, parts: Sequence[Part], home: Path, pins: Pins
+) -> FrozenOrderedDict[str, int]:
+    statuses = FrozenOrderedDict[str, int]()
+    for stage in required(STAGES, mode):
+        statuses = stage_checked(mode, stage, parts, home, pins)
+        if any(statuses.values()):
+            break
+    return statuses
 
 
 def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
@@ -172,9 +197,9 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
-    complain(failures(mode, parts, statuses))
-    return max(statuses, default=0)
+    statuses = staged(mode, parts, home, pins)
+    complain(failures(mode, statuses))
+    return max(statuses.values(), default=0)
 
 
 def parser() -> ArgumentParser:

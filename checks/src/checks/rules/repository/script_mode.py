@@ -1,4 +1,3 @@
-import hashlib
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
@@ -42,12 +41,6 @@ SHELLS: Final = FrozenOrderedSet((
     "ash",
     "fish",
 ))
-
-
-def mode_version(index: bytes, worktree: bytes, exceptions: str | None) -> str:
-    digests = (hashlib.sha256(index), hashlib.sha256(worktree))
-    found = ":".join(digest.hexdigest() for digest in digests)
-    return f"{found}:{exceptions or 'missing'}"
 
 
 def violations(

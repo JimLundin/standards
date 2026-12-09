@@ -22,7 +22,7 @@ from standards_rust.rules.cargo import (
 )
 
 TESTS: Final = FrozenOrderedSet(("test",))
-ANALYSES: Final = FrozenOrderedSet(("core", "api", "shell"))
+ANALYSES: Final = FrozenOrderedSet(("core", "api"))
 REACHED_ONLY_WHERE_BUILT: Final = FrozenOrderedSet(("lint", "core"))
 FOUND_WHERE_OWNED: Final = FrozenOrderedSet(("mutation",))
 TEST_FAILURES: Final = FrozenOrderedSet(("failure", "error"))

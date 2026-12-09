@@ -22,6 +22,7 @@ from checks.plan.selection import (
     Passes,
     Plan,
     Scoped,
+    chosen_suites,
     chosen_units,
     credited,
     declared_status,
@@ -354,15 +355,17 @@ def through(session: Session, state: State) -> State:
     after = state
     for unit in chosen_units(session.run.selection, session.declared.units):
         after = checked(session, after, unit)
-    for suite in after.keyed.project.suites.entries:
+    suites = after.keyed.project.suites.entries
+    for suite in chosen_suites(session.run.selection, suites):
         after = suited(session, after, suite)
     return after
 
 
 def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
-    if failed is not None:
-        told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
-        _ = host.tell(told)
+    if failed is None:
+        return
+    told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
+    _ = host.tell(told)
 
 
 def fetched(repo: Repository | None, host: Host) -> Lookup:
@@ -386,13 +389,14 @@ def unread(found: Lookup, run: Run) -> FrozenList[str]:
     )
 
 
-def stored(session: Session, state: State) -> Failure | None:
+def stored(session: Session) -> Failure | None:
     repo = session.repo
-    return notes.push(repo) if state.written and repo else None
+    running = session.run.selection.mode == "run"
+    return notes.push(repo) if running and repo else None
 
 
 def finished(session: Session, state: State) -> int:
-    complained(session.host, stored(session, state), f"{UNSTORED}: ")
+    complained(session.host, stored(session), f"{UNSTORED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
@@ -439,10 +443,9 @@ def verified(session: Session, state: State) -> int:
 
 
 def carried(session: Session, state: State) -> State:
-    errors = state.errors + selection_errors(
+    if errors := state.errors + selection_errors(
         session.run.selection, state.keyed.project, session.declared.units
-    )
-    if errors:
+    ):
         return replace(state, errors=errors)
     return through(session, state)
 

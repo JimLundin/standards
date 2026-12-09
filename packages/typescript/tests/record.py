@@ -47,7 +47,6 @@ OUTPUTS: Final = FrozenOrderedDict({
     ),
     "oxfmt.txt": FrozenList(("OXFMT",)),
     "effect-tsgo.txt": FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
-    "measure.jsonl": FrozenList(("TS_MEASURE",)),
     **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
 })
 LAUNCHERS: Final = FrozenList((

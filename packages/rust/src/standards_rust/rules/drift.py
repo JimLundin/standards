@@ -148,7 +148,6 @@ def clippy_drift(
 
 
 CONFIG: Final = "packages/rust/config"
-MEASURE: Final = "packages/rust/measure"
 CARGO_FRAGMENT: Final = f"{CONFIG}/Cargo.fragment.toml"
 CLIPPY_STANDARD: Final = f"{CONFIG}/clippy.toml"
 MUTANTS: Final = ".cargo/mutants.toml"
@@ -183,14 +182,13 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
             snapshot.standards.get(CARGO_FRAGMENT) or "",
         )
     )
-    lints = cargo_lints(
+    if lints := cargo_lints(
         accepted(
             snapshot.records,
             CARGO_MANIFEST,
             snapshot.project.get("Cargo.toml") or "",
         )
-    )
-    if lints:
+    ):
         yield from rust_lint_drift(fragment, lints)
     clippy = project_clippy(snapshot)
     if clippy is not None:

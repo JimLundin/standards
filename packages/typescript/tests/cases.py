@@ -11,11 +11,9 @@ from standards_testkit.recordings import recorded
 
 INDEX: Final = "packages/core/src/index.ts"
 CASING: Final = "packages/core/src/casing.ts"
-LIMITS: Final = "packages/core/src/limits.ts"
 PROMISED: Final = "packages/core/src/promised.ts"
 MASKED: Final = "packages/core/src/masked.ts"
 REACTED: Final = "packages/core/src/reacted.ts"
-ROUTE: Final = "packages/shell/src/route.ts"
 BANNER: Final = "packages/core/src/banner.tsx"
 HEAD: Final = """\
 import { Schema } from "effect";
@@ -25,28 +23,6 @@ const Greeting = Schema.Struct({ name: Schema.String });
 type Greeting = typeof Greeting.Type;
 
 const GreetingJson = Schema.fromJsonString(Greeting);
-"""
-PROMISE: Final = """\
-export const promised = (): Promise<number> => Promise.resolve(1);
-"""
-DATA: Final = """\
-export const doubled = (count: number): number => count + count;
-"""
-THREE_DECISIONS: Final = """\
-export const route = (path: string, verbose: boolean): string => {
-\tif (path === "") {
-\t\treturn "root";
-\t}
-\treturn verbose && path.length > 1 ? path : "short";
-};
-"""
-TWO_DECISIONS: Final = """\
-export const route = (path: string, verbose: boolean): string => {
-\tif (path === "") {
-\t\treturn "root";
-\t}
-\treturn verbose ? path : "short";
-};
 """
 BITWISE: Final = """\
 export const masked = (left: number, right: number): number => left & right;
@@ -74,26 +50,6 @@ import { lower } from "./casing.ts";
 """
 LOWERED_GREET: Final = """
 const greet = (greeting: Greeting): string => `Hello, ${lower(greeting.name)}`;
-
-export { Greeting, GreetingJson, greet };
-"""
-BOUNDS: Final = """\
-const limits = { high: 2, low: 1 };
-
-export { limits };
-"""
-BOUNDED: Final = """\
-import { limits } from "./limits.ts";
-"""
-LOW_GREET: Final = """
-const greet = (greeting: Greeting): string =>
-  `Hello, ${greeting.name.slice(limits.low)}`;
-
-export { Greeting, GreetingJson, greet };
-"""
-BOTH_GREET: Final = """
-const greet = (greeting: Greeting): string =>
-  `Hello, ${greeting.name.slice(limits.low, limits.high)}`;
 
 export { Greeting, GreetingJson, greet };
 """
@@ -234,22 +190,6 @@ def case(
 
 CASES: Final = FrozenList((
     case(
-        "api",
-        "api",
-        {PROMISED: PROMISE},
-        "api-promise",
-        Found("api", PROMISED, 1),
-    ),
-    case("api", "api", {PROMISED: DATA}, "api-data"),
-    case(
-        "shell",
-        "shell",
-        {ROUTE: THREE_DECISIONS},
-        "shell-three",
-        Found("shell", ROUTE, 1),
-    ),
-    case("shell", "shell", {ROUTE: TWO_DECISIONS}, "shell-two"),
-    case(
         "lint/eslint/no-bitwise",
         "lint",
         {MASKED: BITWISE},
@@ -376,18 +316,5 @@ CASES: Final = FrozenList((
         "unused",
         {CASING: LOWER, INDEX: LOWERED + HEAD + LOWERED_GREET},
         "lowered",
-    ),
-    case(
-        "unused-members:limits.high",
-        "unused-members",
-        {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + LOW_GREET},
-        "members-low",
-        Found("unused-members:limits.high", LIMITS, 1),
-    ),
-    case(
-        "unused-members:limits.high",
-        "unused-members",
-        {LIMITS: BOUNDS, INDEX: BOUNDED + HEAD + BOTH_GREET},
-        "members-both",
     ),
 ))

@@ -1,4 +1,3 @@
-import hashlib
 from typing import Final
 
 from ordered.types import FrozenList
@@ -6,12 +5,7 @@ from standards_testkit.helpers import entry, load
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Finding, Outcome
-from checks.rules.repository.part_coverage import (
-    Gated,
-    checked,
-    coverage_version,
-    gates,
-)
+from checks.rules.repository.part_coverage import Gated, checked, gates
 
 ADVICE: Final = (
     "is python source that no `[[part]]` in checks.toml gates; fix: declare a"
@@ -19,12 +13,6 @@ ADVICE: Final = (
 )
 STALE: Final = "matches no finding; fix: remove the entry"
 ISSUE: Final = "Found 1 issues"
-
-
-def test_coverage_version_hashes_each_path_ended_by_nul() -> None:
-    assert coverage_version(("a.py", "b\udcff.py")) == (
-        hashlib.sha256(b"a.py\0b\xff.py\0").hexdigest()
-    )
 
 
 def test_the_root_part_gates_its_language_everywhere() -> None:

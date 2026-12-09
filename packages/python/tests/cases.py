@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
-from standards_testkit.helpers import STANDARDS
 from standards_testkit.recordings import recorded
 
 CORE: Final = "src/tally/core.py"
@@ -26,31 +25,6 @@ def counts(text: str) -> FrozenOrderedDict[str, int]:
 
 def report(text: str) -> str:
     return "".join(f"{word} {count}\\n" for word, count in counts(text).items())
-"""
-THREE_DECISIONS: Final = """\
-import sys
-
-from tally.core import report
-
-
-def main() -> None:
-    text = sys.stdin.read()
-    if text.startswith("a"):
-        if text.endswith("b"):
-            if "c" in text:
-                _ = sys.stdout.write(report(text))
-"""
-TWO_DECISIONS: Final = """\
-import sys
-
-from tally.core import report
-
-
-def main() -> None:
-    text = sys.stdin.read()
-    if text.startswith("a"):
-        if text.endswith("b"):
-            _ = sys.stdout.write(report(text))
 """
 MUTABLE_PARAMETER: Final = """
 
@@ -189,18 +163,86 @@ jobs:
       - run: uv run --locked python -m pytest
 """
 PYPROJECT: Final = "pyproject.toml"
+TALLY: Final = """\
+[project]
+name = "tally"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = ["ordered"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff", "basedpyright", "vulture", "import-linter",
+    "pytest", "coverage", "hypothesis",
+    "mutmut; sys_platform != 'win32'",
+]
+
+[tool.uv]
+required-version = ">=0.13"
+
+[tool.importlinter]
+root_package = "tally"
+
+[[tool.importlinter.contracts]]
+name = "the shell is above the core"
+type = "layers"
+containers = ["tally"]
+layers = ["(__main__)", "shell", "core"]
+exhaustive = true
+
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+markers = ["slow: runs only in the full profile"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args = ["--hypothesis-profile=mutation"]
+"""
+TALLY_SHELL: Final = """\
+import sys
+
+from tally.core import report
+
+
+def main() -> None:
+    _ = sys.stdout.write(report(sys.stdin.read()))
+"""
+CONFTEST: Final = """\
+from hypothesis import settings
+
+settings.register_profile("fast", max_examples=10)
+settings.register_profile("full", max_examples=1000)
+settings.register_profile(
+    "mutation", max_examples=10, deadline=None, derandomize=True
+)
+"""
 PROFILE: Final = "--hypothesis-profile=fast"
 ADDOPTS: Final = f"drift:tool.pytest.addopts:{PROFILE}"
 
 
+EXAMPLE: Final = FrozenOrderedDict({
+    PYPROJECT: TALLY,
+    "src/tally/__init__.py": "",
+    "src/tally/__main__.py": "from tally.shell import main\n\nmain()\n",
+    CORE: HEAD,
+    SHELL: TALLY_SHELL,
+    "tests/conftest.py": CONFTEST,
+    "tests/test_core.py": "",
+})
+
+
 def without_profile() -> str:
-    text = (STANDARDS / "python/examples/tally" / PYPROJECT).read_text()
-    return text.replace(f'"{PROFILE}", ', "")
+    return TALLY.replace(f'"{PROFILE}", ', "")
 
 
 RECORDED: Final = Path(__file__).parent / "recorded"
 SCANS: Final = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
-EXAMPLE: Final = STANDARDS / "python/examples/tally"
 
 
 def case(
@@ -221,8 +263,6 @@ def case(
 
 
 CASES: Final = FrozenList((
-    case("shell", "shell", {SHELL: THREE_DECISIONS}, Found("shell", SHELL, 6)),
-    case("shell", "shell", {SHELL: TWO_DECISIONS}),
     case(
         "IMM002",
         "immutability",
