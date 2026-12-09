@@ -2,7 +2,6 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
-from types import SimpleNamespace
 from typing import Final, final
 from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
@@ -187,35 +186,42 @@ def markdown_labels(
         )
 
 
+@final
+class SvgTarget:
+    __slots__: tuple[str, ...] = ("labels", "line", "open_tags", "parts")
+
+    def __init__(self) -> None:
+        self.line = 1
+        self.open_tags: list[str] = []
+        self.parts: list[tuple[int, str]] = []
+        self.labels: list[Label] = []
+
+    def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
+        _, _, local = tag.rpartition("}")
+        if self.open_tags or local in SVG_LABELS:
+            self.open_tags.append(tag)
+
+    def end(self, _tag: str) -> None:
+        del self.open_tags[-1:]
+        if self.open_tags or not self.parts:
+            return
+        self.labels.append(label_at(self.parts))
+        self.parts.clear()
+
+    def data(self, content: str) -> None:
+        if self.open_tags:
+            self.parts.append((self.line, content))
+
+
 def svg_labels(source: str) -> FrozenList[Label]:
-    open_tags: list[str] = []
-    line = 1
-    parts: list[tuple[int, str]] = []
-    labels: list[Label] = []
-
-    def start(tag: str, _attributes: Mapping[str, str]) -> None:
-        if open_tags or tag.rpartition("}")[2] in SVG_LABELS:
-            open_tags.append(tag)
-
-    def end(_tag: str) -> None:
-        del open_tags[-1:]
-        if not open_tags and parts:
-            labels.append(label_at(parts))
-            parts.clear()
-
-    def data(content: str) -> None:
-        if open_tags:
-            parts.append((line, content))
-
-    parser = DefusedXMLParser(
-        target=SimpleNamespace(start=start, end=end, data=data)
-    )
+    target = SvgTarget()
+    parser = DefusedXMLParser(target=target)
     for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        line = number
+        target.line = number
         parser.feed(chunk)
         parser.flush()
     _ = parser.close()
-    return FrozenList(labels)
+    return FrozenList(target.labels)
 
 
 def whole_phrase(phrase: str) -> re.Pattern[str]:

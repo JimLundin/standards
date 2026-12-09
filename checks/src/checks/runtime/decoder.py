@@ -1,7 +1,7 @@
 import re
 import tomllib
 from functools import cache
-from typing import Final, Protocol
+from typing import Final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList
@@ -83,10 +83,7 @@ def decode_toml[T](text: str, schema: type[T]) -> T | Malformed:
 type Resolvers = Mapping[str, Sequence[tuple[str, re.Pattern[str]]]]
 
 
-class YamlLoad(Protocol):
-    def __call__(
-        self, stream: str, loader: type[yaml.SafeLoader], /
-    ) -> object: ...
+type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
 
 
 def _core_loader(implicit: Resolvers) -> type[yaml.SafeLoader]:

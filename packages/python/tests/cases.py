@@ -264,10 +264,7 @@ def scaled(amount: Decimal) -> Decimal:
 
 def stepped(steps: int) -> str:
     body = "    total += 1\n" * (steps - 1)
-    return (
-        "\n\ndef counted(text: str) -> None:\n"
-        f"    total = len(text)\n{body}"
-    )
+    return f"\n\ndef counted(text: str) -> None:\n    total = len(text)\n{body}"
 
 
 EXAMPLE: Final = FrozenOrderedDict({

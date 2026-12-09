@@ -46,9 +46,9 @@ class Extending:
 
 def fake_tsgolint(project: Path) -> Path:
     binary = project / "tsgolint"
+    received = project / "received.json"
     _ = binary.write_text(
-        f'#!/bin/sh\ncat >"{project}/received.json"\n'
-        f'echo "$*" >"{project}/arguments"\n'
+        f'#!/bin/sh\ncat >"{received}"\necho "$*" >"{project}/arguments"\n'
     )
     binary.chmod(0o755)
     return binary
