@@ -1,0 +1,39 @@
+id: closures-return-values
+valid:
+  - |
+    def counted(items):
+        def step(carried, item):
+            return carried + item
+
+        return reduce(step, items, 0)
+  - |
+    TOTAL = 0
+
+    def counted(item):
+        global TOTAL
+        TOTAL += item
+invalid:
+  - |
+    def counted(items):
+        total = 0
+
+        def step(item):
+            nonlocal total
+            total += item
+
+        for item in items:
+            step(item)
+        return total
+  - |
+    def counted(items):
+        total = 0
+        seen = 0
+
+        def step(item):
+            nonlocal total, seen
+            total += item
+            seen += 1
+
+        for item in items:
+            step(item)
+        return (total, seen)

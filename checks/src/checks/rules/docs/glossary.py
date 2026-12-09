@@ -1,7 +1,8 @@
-import re
 from dataclasses import dataclass
-from itertools import accumulate, pairwise, takewhile
+from itertools import accumulate, islice, pairwise, takewhile
 from pathlib import PurePosixPath
+from re import IGNORECASE, Pattern, escape
+from re import compile as regex
 from typing import Final, final
 from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
@@ -20,9 +21,9 @@ from checks.rules.docs.doc_links import (
 )
 lazy from checks.base.values import Outcome
 
-AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
-TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
-QUALIFIER: Final = re.compile(r"^(?:as|which)\s", re.IGNORECASE)
+AVOID: Final = regex(r"^_Avoid_:[ \t]*(.*)$")
+TERM: Final = regex(r"^\*\*(.+?)\*\*:\s*")
+QUALIFIER: Final = regex(r"^(?:as|which)\s", IGNORECASE)
 SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc"))
 AUTOLINK: Final = "autolink"
 
@@ -31,7 +32,7 @@ AUTOLINK: Final = "autolink"
 @dataclass(frozen=True, slots=True)
 class Term:
     preferred: str
-    avoided: FrozenList[re.Pattern[str]]
+    avoided: FrozenList[Pattern[str]]
 
 
 @final
@@ -132,18 +133,35 @@ def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
         )
 
 
+type Preference = tuple[str | None, str | Avoided | None]
+
+
+def carried(state: Preference, declared: str | Avoided) -> Preference:
+    preferred, previous = state
+    kept = previous if isinstance(previous, str) and previous else preferred
+    return kept, declared
+
+
 def terms(tokens: Sequence[Token]) -> Iterator[Term]:
-    preferred: str | None = None
-    for declared in declarations(tokens):
+    states = accumulate(declarations(tokens), carried, initial=(None, None))
+    for preferred, declared in islice(states, 1, None):
         if isinstance(declared, Avoided):
             yield from avoided(preferred, declared.aliases)
         elif declared:
-            preferred = declared
-            yield Term(preferred, FrozenList())
+            yield Term(declared, FrozenList())
+
+
+def advance(token: Token) -> int:
+    match token.type:
+        case "softbreak" | "hardbreak":
+            return 1
+        case _ if token.type == SOURCE_BREAK:
+            return len(token.content)
+        case _:
+            return 0
 
 
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
-    line = start
     children = inline.children or []
     hidden = FrozenOrderedSet(
         index + 1
@@ -151,6 +169,7 @@ def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
         if token.type == "link_open" and token.markup == AUTOLINK
     )
     for index, token in enumerate(children):
+        line = start + sum(map(advance, islice(children, index)))
         match token.type:
             case "text" if index in hidden:
                 yield line, "\x00"
@@ -158,12 +177,10 @@ def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
                 yield line, token.content
             case "softbreak" | "hardbreak":
                 yield line, "\n"
-                line += 1
             case "code_inline" | "image":
                 yield line, "\x00"
             case _:
-                if token.type == SOURCE_BREAK:
-                    line += len(token.content)
+                pass
 
 
 def markdown_labels(
@@ -202,7 +219,7 @@ class SvgTarget:
             self.open_tags.append(tag)
 
     def end(self, _tag: str) -> None:
-        del self.open_tags[-1:]
+        self.open_tags[-1:] = []
         if self.open_tags or not self.parts:
             return
         self.labels.append(label_at(self.parts))
@@ -224,16 +241,16 @@ def svg_labels(source: str) -> FrozenList[Label]:
     return FrozenList(target.labels)
 
 
-def whole_phrase(phrase: str) -> re.Pattern[str]:
-    words = r"\s+".join(re.escape(word) for word in phrase.split())
-    return re.compile(rf"(?<!\w){words}(?!\w)", re.IGNORECASE)
+def whole_phrase(phrase: str) -> Pattern[str]:
+    words = r"\s+".join(escape(word) for word in phrase.split())
+    return regex(rf"(?<!\w){words}(?!\w)", IGNORECASE)
 
 
 def findings(
     path: str,
     label: Label,
     glossary: Sequence[Term],
-    protections: Sequence[re.Pattern[str]],
+    protections: Sequence[Pattern[str]],
 ) -> Iterator[str]:
     preferred = FrozenList(
         match.span()
@@ -259,7 +276,7 @@ def document_findings(
     source: str,
     tokens: Sequence[Token],
     glossary: Sequence[Term],
-    protections: Sequence[re.Pattern[str]],
+    protections: Sequence[Pattern[str]],
 ) -> Iterator[str]:
     try:
         labels = (

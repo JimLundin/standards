@@ -1,6 +1,6 @@
-import re
 from dataclasses import dataclass
 from pathlib import Path
+from re import search
 from typing import Final, final
 
 import pytest
@@ -41,7 +41,7 @@ class Versioned:
 
 def required_version(invocation: Invocation) -> Finished:
     *_, script = invocation.argv
-    found = re.search(r"require\('(.+)'\)", script)
+    found = search(r"require\('(.+)'\)", script)
     manifest = Path(invocation.cwd, found.group(1) if found else "")
     if not manifest.is_file():
         return Finished(1)

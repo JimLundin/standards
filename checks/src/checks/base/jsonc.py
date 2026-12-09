@@ -1,23 +1,22 @@
-import re
+from re import DOTALL, Match, sub
+from re import compile as regex
 from typing import Final
 
 STRING: Final = r'"(?:\\.|[^"\\])*"'
-COMMENTS: Final = re.compile(
-    rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", re.DOTALL
-)
-TRAILING: Final = re.compile(
+COMMENTS: Final = regex(rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL)
+TRAILING: Final = regex(
     rf"(?P<value>{STRING}|[\w}}\]])(?P<space>\s*),(?=\s*[}}\]])|{STRING}",
-    re.DOTALL,
+    DOTALL,
 )
 
 
-def blank_comment(match: re.Match[str]) -> str:
+def blank_comment(match: Match[str]) -> str:
     if match.group("comment") is None:
         return match.group()
-    return re.sub(r"[^\r\n]", " ", match.group())
+    return sub(r"[^\r\n]", " ", match.group())
 
 
-def drop_comma(match: re.Match[str]) -> str:
+def drop_comma(match: Match[str]) -> str:
     value = match.group("value")
     return value + match.group("space") if value is not None else match.group()
 

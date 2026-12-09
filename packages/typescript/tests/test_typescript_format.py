@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -118,7 +118,7 @@ def test_a_pattern_with_any_other_part_is_unsupported(pattern: str) -> None:
 
 
 NAMED: Final = FrozenOrderedDict({
-    "package.json": json.dumps({"workspaces": ["packages/*"]}),
+    "package.json": dumps({"workspaces": ["packages/*"]}),
     "packages/a/package.json": '{"name": "a"}',
     "packages/b/package.json": '{"name": "b"}',
 })
@@ -143,7 +143,7 @@ def test_a_member_missing_its_manifest_leaves_no_scopes() -> None:
 def test_a_hidden_or_installed_member_leaves_no_scopes(member: str) -> None:
     path = f"{member}/package.json"
     texts: Mapping[str, str] = {
-        "package.json": json.dumps({"workspaces": ["*"]}),
+        "package.json": dumps({"workspaces": ["*"]}),
         path: '{"name": "hidden"}',
     }
     assert scopes(tracked("package.json", path), manifests(texts)) == ()
@@ -159,7 +159,7 @@ def test_a_path_is_owned_by_its_deepest_scope() -> None:
 
 
 WORKSPACE: Final = FrozenOrderedDict({
-    "package.json": json.dumps({"workspaces": ["packages/*"]}),
+    "package.json": dumps({"workspaces": ["packages/*"]}),
     "packages/a/package.json": '{"name":"a"}',
     "packages/b/package.json": '{"name":"b"}',
 })

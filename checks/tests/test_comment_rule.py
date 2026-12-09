@@ -1,4 +1,4 @@
-import re
+from re import compile as regex
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -76,8 +76,8 @@ def test_record_format_lines_are_reported_once_in_order() -> None:
 
 def test_a_marker_names_the_tool_it_silences() -> None:
     tools = FrozenOrderedDict({
-        re.compile(r"# off"): "first",
-        re.compile(r"# skip"): "second",
+        regex(r"# off"): "first",
+        regex(r"# skip"): "second",
     })
     marked = FrozenOrderedDict({
         "a": FrozenList((Comment(2, "line", "# skip"),))

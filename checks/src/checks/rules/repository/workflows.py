@@ -1,5 +1,5 @@
-import re
 from dataclasses import dataclass, replace
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -13,7 +13,7 @@ from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
 lazy from checks.base.exceptions import Exceptions, Issue
 
-SHELLCHECK_CODE: Final = re.compile(r"\bSC\d+\b")
+SHELLCHECK_CODE: Final = regex(r"\bSC\d+\b")
 
 
 @final

@@ -1,6 +1,6 @@
-import io
-import json
 from dataclasses import dataclass
+from io import StringIO
+from json import dumps
 from typing import final
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
@@ -59,7 +59,7 @@ def launcher_of(project: Path, source: str) -> Path:
     root = project.as_posix()
     merged = project / "merged.json"
     _ = merged.write_text(
-        json.dumps({
+        dumps({
             "extends": [
                 f"{root}/tsconfig.json",
                 "/standard/tsconfig.base.json",
@@ -73,7 +73,7 @@ def launcher_of(project: Path, source: str) -> Path:
     resolved = project / "resolved.json"
     _ = resolved.write_text('{"files": []}')
     _ = (project / "launcher.json").write_text(
-        json.dumps({
+        dumps({
             "binary": str(fake_tsgolint(project)),
             "merged": str(merged),
             "included": str(included),
@@ -96,7 +96,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         "report_syntactic": True,
         "report_semantic": True,
     }
-    sent = io.StringIO(json.dumps(payload))
+    sent = StringIO(dumps(payload))
     assert launched((str(launcher), "headless"), sent, root) == 0
     assert not capsysbinary.readouterr().out
     assert (project / "arguments").read_text() == "headless\n"
@@ -113,5 +113,5 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
 def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert launched(("headless",), io.StringIO(), str(tmp_path)) == 2
+    assert launched(("headless",), StringIO(), str(tmp_path)) == 2
     assert "the file of its settings" in capsys.readouterr().err

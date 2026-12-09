@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -134,7 +134,7 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
 def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     texts = {
         "exceptions.toml": entry("src/skip.ts", "mutation"),
-        "stryker.json": json.dumps({"testRunner": "vitest"}),
+        "stryker.json": dumps({"testRunner": "vitest"}),
     }
     setup = StrykerSetup(
         "stryker.json",
@@ -204,7 +204,7 @@ def test_stryker_audit_keeps_excepted_files() -> None:
     }
 
 
-LAYER_MAP: Final = json.dumps([
+LAYER_MAP: Final = dumps([
     {
         "layer": "shell",
         "folder": "packages/shell",
@@ -260,7 +260,7 @@ def test_mutation_rejects_an_invalid_layer_map() -> None:
 def test_a_stryker_config_rejects_non_string_globs() -> None:
     with pytest.raises(InvalidInputError, match=r"^stryker\.json: .*mutate"):
         _ = stryker_config_of(
-            json.dumps({"mutate": ["src/**", 3]}), path="stryker.json"
+            dumps({"mutate": ["src/**", 3]}), path="stryker.json"
         )
 
 
@@ -269,7 +269,7 @@ def test_a_missing_stryker_config_reads_as_empty() -> None:
 
 
 def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
-    text = json.dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
+    text = dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
     config = stryker_config_of(text)
     assert config == StrykerConfig(
         decode_json(text, StrykerFields),
@@ -308,7 +308,7 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
 
 
 UI_TEXTS: Final = FrozenOrderedDict({
-    "package.json": json.dumps({"name": "p", "standards": {"layer": "ui"}}),
+    "package.json": dumps({"name": "p", "standards": {"layer": "ui"}}),
     "exceptions.toml": entry("src/a.tsx", "lint/eslint/no-restricted-globals")
     + entry("src/b.tsx", "lint/eslint/no-bitwise")
     + entry("src/c.tsx", "lint/eslint/no-restricted-imports"),

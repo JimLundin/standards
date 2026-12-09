@@ -1,4 +1,4 @@
-import re
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
@@ -23,9 +23,9 @@ from standards_testkit.worktrees import repository, tracked, write
 
 SHELL: Final = Rule("shell", "Shell functions stay simple.")
 STRUCTURE: Final = Family(
-    "structure", "A function stays small.", re.compile(r"STR\d")
+    "structure", "A function stays small.", regex(r"STR\d")
 )
-OTHER: Final = Family("ruff", "Code passes ruff.", re.compile(r".*"))
+OTHER: Final = Family("ruff", "Code passes ruff.", regex(r".*"))
 RULES: Final = catalog("python", (SHELL, STRUCTURE, OTHER))
 FAILING: Final = Case(
     "shell", "shell", findings=FrozenList((Found("shell", "a.py", 1),))

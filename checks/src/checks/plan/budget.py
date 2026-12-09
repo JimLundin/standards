@@ -1,4 +1,4 @@
-import hashlib
+from hashlib import sha256
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -35,7 +35,7 @@ def over_budget(elapsed: int, budget: int, log: str) -> str:
 
 def place_of(origin: str, prefix: str, language: str) -> str:
     place = f"{origin} {prefix} {language}"
-    return hashlib.sha256(place.encode()).hexdigest()[:32]
+    return sha256(place.encode()).hexdigest()[:32]
 
 
 def durations_of(text: str) -> FrozenOrderedDict[str, int]:

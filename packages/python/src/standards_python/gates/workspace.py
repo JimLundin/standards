@@ -1,4 +1,4 @@
-import hashlib
+from hashlib import sha256
 from pathlib import Path
 lazy from collections.abc import Sequence
 
@@ -75,7 +75,7 @@ def purity_inputs(context: Context) -> str | None:
     return digest((
         python_inputs(context),
         *(
-            hashlib.sha256(pyproject.read_bytes()).hexdigest()
+            sha256(pyproject.read_bytes()).hexdigest()
             for dependency in found
             if (pyproject := dependency / PYPROJECT).is_file()
         ),

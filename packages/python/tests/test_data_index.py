@@ -1,4 +1,15 @@
-import ast
+from ast import (
+    AnnAssign,
+    Expr,
+    Import,
+    ListComp,
+    Subscript,
+    expr,
+    parse,
+    stmt,
+    unparse,
+    walk,
+)
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -28,18 +39,18 @@ MODULES: Final = FrozenOrderedDict({
 })
 
 
-def expression(text: str) -> ast.expr:
-    return ast.parse(text, mode="eval").body
+def expression(text: str) -> expr:
+    return parse(text, mode="eval").body
 
 
-def statement(text: str) -> ast.stmt:
-    (node,) = ast.parse(text).body
+def statement(text: str) -> stmt:
+    (node,) = parse(text).body
     return node
 
 
-def subscript(text: str) -> ast.Subscript:
+def subscript(text: str) -> Subscript:
     node = expression(text)
-    assert isinstance(node, ast.Subscript)
+    assert isinstance(node, Subscript)
     return node
 
 
@@ -49,9 +60,9 @@ def bound(text: str) -> FrozenList[tuple[str, str]]:
 
 def contexts(text: str) -> FrozenList[str]:
     match statement(text):
-        case ast.Expr(value=node) | node:
+        case Expr(value=node) | node:
             return FrozenList(
-                ast.unparse(context) for context in type_contexts(node, MODULES)
+                unparse(context) for context in type_contexts(node, MODULES)
             )
 
 
@@ -157,7 +168,7 @@ def test_bound_targets(text: str, expected: Sequence[tuple[str, str]]) -> None:
 )
 def test_imported_module(text: str, expected: tuple[str, str]) -> None:
     node = statement(text)
-    assert isinstance(node, ast.Import)
+    assert isinstance(node, Import)
     (alias,) = node.names
     assert imported_module(alias) == expected
 
@@ -199,7 +210,7 @@ def test_assignments(text: str, expected: Sequence[tuple[str, str]]) -> None:
 
 def test_assignments_bind_comprehension_targets() -> None:
     comprehension = expression("[m for m in re.finditer('a', b)]")
-    assert isinstance(comprehension, ast.ListComp)
+    assert isinstance(comprehension, ListComp)
     (generator,) = comprehension.generators
     assert FrozenList(assignments(generator, MODULES)) == (("m", "match"),)
 
@@ -210,22 +221,22 @@ def test_assignments_bind_walrus_targets() -> None:
 
 
 def test_scope_sees_later_imports() -> None:
-    tree = ast.parse("Alias = typing.List\nimport typing\n")
+    tree = parse("Alias = typing.List\nimport typing\n")
     assert scoped_bindings(tree, {}) == {"Alias": "class", "typing": "typing"}
 
 
 def test_scope_forgets_conflicting_bindings() -> None:
-    tree = ast.parse("import re\nfound = re.compile('a')\nfound = 1\n")
+    tree = parse("import re\nfound = re.compile('a')\nfound = 1\n")
     assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
 
 
 def test_scope_forgets_bindings_that_disagree_with_earlier_ones() -> None:
-    tree = ast.parse("import re\nfound = 1\nfound = re.compile('a')\n")
+    tree = parse("import re\nfound = 1\nfound = re.compile('a')\n")
     assert scoped_bindings(tree, {}) == {"re": "re", "found": ""}
 
 
 def test_scope_keeps_agreeing_bindings() -> None:
-    tree = ast.parse(
+    tree = parse(
         "import re\nfound = re.compile('a')\nfound = re.compile('b')\n"
     )
     assert scoped_bindings(tree, {}) == {"re": "re", "found": "pattern"}
@@ -303,10 +314,8 @@ def test_type_contexts(text: str, expected: Sequence[str]) -> None:
 
 
 def test_subscriptions_keep_outer_annotations_in_typed_scopes() -> None:
-    tree = ast.parse("class A(Base):\n    field: Box[int]\n")
+    tree = parse("class A(Base):\n    field: Box[int]\n")
     annotations = FrozenList(
-        node.annotation
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AnnAssign)
+        node.annotation for node in walk(tree) if isinstance(node, AnnAssign)
     )
     assert FrozenList(subscriptions(tree, annotations)) == ()

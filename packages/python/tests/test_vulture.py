@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -176,7 +176,7 @@ NEVER_CALLED: Final = (
 
 
 def named_entry(path: str, names: Sequence[str]) -> str:
-    return entry(path, "unused") + f"names = {json.dumps(list(names))}\n"
+    return entry(path, "unused") + f"names = {dumps(list(names))}\n"
 
 
 def filtered(

@@ -1,4 +1,4 @@
-import sys
+from sys import executable
 lazy from pathlib import Path
 
 from checks.runtime.git import git
@@ -18,7 +18,7 @@ def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:
         '"manifest_path":"/project/member/Cargo.toml"}],'
         '"workspace_root":"/project"}'
     )
-    result = run(sys.executable, "-c", f"print({metadata!r})")
+    result = run(executable, "-c", f"print({metadata!r})")
     assert result.returncode == 0
     packages = workspace(read_metadata(result.stdout))
     assert tuple((package.name, package.path) for package in packages) == (

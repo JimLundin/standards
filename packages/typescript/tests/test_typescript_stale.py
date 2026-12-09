@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -61,7 +61,7 @@ def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
 
 
 def oxlint_report(*diagnostics: Mapping[str, str]) -> str:
-    return json.dumps({"diagnostics": diagnostics})
+    return dumps({"diagnostics": diagnostics})
 
 
 def test_lint_and_purity_exceptions_each_need_a_matching_diagnostic() -> None:
@@ -123,7 +123,7 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
     texts = {
         EXCEPTIONS: entry(GLOB, "unused") + entry(PATH, "unused"),
         MAIN: '{"issues":[]}',
-        IMPORTS: json.dumps({
+        IMPORTS: dumps({
             "issues": [{"file": PATH, "exports": [{"name": "f"}]}]
         }),
     }
@@ -142,10 +142,7 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
 
 
 def test_a_file_below_the_score_keeps_a_mutation_exception_live() -> None:
-    texts = {
-        EXCEPTIONS: entry(GLOB, "mutation"),
-        MAIN_FILES: json.dumps([PATH]),
-    }
+    texts = {EXCEPTIONS: entry(GLOB, "mutation"), MAIN_FILES: dumps([PATH])}
     for statuses, status in (
         (("Survived",), 0),
         (("NoCoverage",), 0),
@@ -154,7 +151,7 @@ def test_a_file_below_the_score_keeps_a_mutation_exception_live() -> None:
         (("Killed", "Timeout", "Killed", "Killed", "Survived"), 1),
     ):
         mutants = [{"status": found} for found in statuses]
-        report = json.dumps({"files": {PATH: {"mutants": mutants}}})
+        report = dumps({"files": {PATH: {"mutants": mutants}}})
         assert mutated({**texts, MAIN: report}).status == status
 
 
@@ -168,7 +165,7 @@ def test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate
     }
     assert mutated(texts).status == 0
     done = mutated(
-        {**texts, MAIN_FILES: json.dumps([f"/project/{PATH}"])}, "/project"
+        {**texts, MAIN_FILES: dumps([f"/project/{PATH}"])}, "/project"
     )
     assert done.status == 1
 
@@ -247,12 +244,12 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
         {"file": PATH, "exports": "f"},
     ))
     for issue in issues:
-        report = json.dumps({"issues": [issue]})
+        report = dumps({"issues": [issue]})
         assert stale_knip((report,), excepted(texts)).lines == (
             stale_lint(PATH, "unused"),
             "Found 1 issues",
         )
-    live = json.dumps({
+    live = dumps({
         "issues": [{"file": f"./{PATH}", "owners": [], "types": ["T"]}]
     })
     assert stale_knip((live,), excepted(texts)).status == 0
@@ -356,15 +353,12 @@ def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
 
 
 def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
-    texts = {
-        EXCEPTIONS: entry(PATH, "mutation"),
-        MAIN_FILES: json.dumps([PATH]),
-    }
+    texts = {EXCEPTIONS: entry(PATH, "mutation"), MAIN_FILES: dumps([PATH])}
     for status, lines in (
         ("Pending", ()),
         ("Killed", (stale_lint(PATH, "mutation"), "Found 1 issues")),
     ):
-        report = json.dumps({
+        report = dumps({
             "files": {f"./{PATH}": {"mutants": [{"status": status}]}}
         })
         assert mutated({**texts, MAIN: report}).lines == lines

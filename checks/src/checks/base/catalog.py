@@ -1,6 +1,7 @@
-import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from re import DOTALL, Pattern
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Callable, Container, Sequence
 
@@ -29,10 +30,10 @@ from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
 from checks.base.values import matches
 
-WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
-DRIFT: Final = re.compile(r"drift:.*", re.DOTALL)
+WORKFLOWS: Final = regex(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+DRIFT: Final = regex(r"drift:.*", DOTALL)
 UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
-KNIP_PATTERN: Final = re.compile(r"[*+\\(|{^$]")
+KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
 
 
 @final
@@ -51,7 +52,7 @@ class Rule:
 class Family:
     kind: str
     statement: str
-    pattern: re.Pattern[str]
+    pattern: Pattern[str]
     exceptable: bool = True
 
     def accepts(self, rule: str) -> bool:

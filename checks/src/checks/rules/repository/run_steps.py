@@ -1,8 +1,8 @@
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import PurePosixPath
+from re import compile as regex
 from typing import Final, TypedDict, final
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -14,11 +14,11 @@ COMPOSITE: Final = "composite"
 SHELL: Final = "bash"
 EXPRESSION: Final = "${{"
 REDIRECTS: Final = FrozenOrderedSet((">", ">>"))
-OPERATOR: Final = re.compile(r"[();<>|&]+")
+OPERATOR: Final = regex(r"[();<>|&]+")
 SINGLE: Final = r"'[^']*'"
 DOUBLE: Final = r'"(?:\\.|[^"\\])*"'
 WORD: Final = rf"""(?:{SINGLE}|{DOUBLE}|\\.|[^\s();<>|&'"\\])+"""
-TOKEN: Final = re.compile(rf"""[();<>|&]+|{WORD}|['"]""")
+TOKEN: Final = regex(rf"""[();<>|&]+|{WORD}|['"]""")
 QUOTES: Final = FrozenOrderedSet(("'", '"'))
 KEYWORDS: Final = FrozenOrderedSet((
     "if",
@@ -34,11 +34,11 @@ KEYWORDS: Final = FrozenOrderedSet((
     "source",
     ".",
 ))
-ASSIGNMENT: Final = re.compile(r"[A-Za-z_]\w*\+?=")
-SUBSTITUTION: Final = re.compile(r"`|\$\(")
-OPERATED: Final = re.compile(r"\$\{(?!\{|\w+\})")
+ASSIGNMENT: Final = regex(r"[A-Za-z_]\w*\+?=")
+SUBSTITUTION: Final = regex(r"`|\$\(")
+OPERATED: Final = regex(r"\$\{(?!\{|\w+\})")
 SHELLS: Final = "bash|sh|zsh|dash|ksh|pwsh"
-INTERPRETER: Final = re.compile(
+INTERPRETER: Final = regex(
     rf"(?:python|pypy|node|deno|bun|perl|ruby|php|{SHELLS})[\d.]*"
 )
 CODE_FLAGS: Final = FrozenOrderedSet(("-c", "-e", "-p", "--eval", "--print"))

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -118,25 +119,39 @@ def load(
         problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
         return Parts(FrozenList(), FrozenList((problem,)))
     data = document if document is not None else PartDocument()
-    problems: FrozenList[str] = FrozenList()
-    paths: FrozenList[str] = FrozenList()
-    parts: FrozenList[Part] = FrozenList()
-    for index, entry in enumerate(data.get("part", ())):
-        fields = entry or PartFields()
-        where = f"{SUITES}: part {index + 1}"
-        found = FrozenList(part_problems(where, fields, languages))
-        if fields.get("path") in paths:
-            found += (
-                (
-                    f"{where} repeats the path `{fields.get('path')}`; fix:"
-                    " declare each folder once"
-                ),
-            )
-        paths += (str(fields.get("path")),)
-        problems += found
-        if not found:
-            parts += (parse_part(fields),)
-    return Parts(parts, problems)
+    entries = FrozenList(
+        entry or PartFields() for entry in data.get("part", ())
+    )
+    found = FrozenList(
+        (fields, entry_problems(index, fields, entries, languages))
+        for index, fields in enumerate(entries)
+    )
+    return Parts(
+        FrozenList(
+            parse_part(fields) for fields, problems in found if not problems
+        ),
+        FrozenList(problem for _, problems in found for problem in problems),
+    )
+
+
+def entry_problems(
+    index: int,
+    fields: PartFields,
+    entries: Sequence[PartFields],
+    languages: Sequence[str],
+) -> FrozenList[str]:
+    where = f"{SUITES}: part {index + 1}"
+    earlier = FrozenList(
+        str(entry.get("path")) for entry in islice(entries, index)
+    )
+    repeated = (
+        f"{where} repeats the path `{fields.get('path')}`; fix: declare each"
+        " folder once"
+    )
+    return FrozenList((
+        *part_problems(where, fields, languages),
+        *((repeated,) if fields.get("path") in earlier else ()),
+    ))
 
 
 def coverage(

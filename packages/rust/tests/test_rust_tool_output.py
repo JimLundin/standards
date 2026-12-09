@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -42,7 +42,7 @@ def record(
     spans: Sequence[Mapping[str, object]] = (),
     rendered: str | None = None,
 ) -> str:
-    return json.dumps({
+    return dumps({
         "reason": "compiler-message",
         "target": {"src_path": MAIN},
         "message": {
@@ -64,7 +64,7 @@ def diagnostic(text: str, *spans: DiagnosticSpan) -> Diagnostic:
 
 
 def test_compiler_messages_keep_only_compiler_messages() -> None:
-    artifact = json.dumps({
+    artifact = dumps({
         "reason": "compiler-artifact",
         "manifest_path": "/work/app/Cargo.toml",
     })
@@ -147,7 +147,7 @@ def test_clippy_findings_keep_reported_levels_with_a_primary_span() -> None:
 def test_compiler_messages_decode_the_diagnostic() -> None:
     (found,) = messages(record("x", spans=(span(line=None),), rendered="r"))
     assert found.message == decode_json(
-        json.dumps({
+        dumps({
             "message": "x",
             "level": "error",
             "code": {"code": "clippy::unwrap_used"},

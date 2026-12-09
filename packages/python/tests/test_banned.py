@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -37,7 +37,7 @@ def finding(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> str:
-    return json.dumps(fields(path, line, rule, metadata, severity))
+    return dumps(fields(path, line, rule, metadata, severity))
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:

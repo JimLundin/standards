@@ -1,7 +1,8 @@
-import fcntl
-import os
-import time
 from contextlib import contextmanager
+from fcntl import LOCK_EX, LOCK_NB, flock
+from os import O_CREAT, O_RDWR, close, process_cpu_count
+from os import open as open_descriptor
+from time import sleep
 from typing import Final
 lazy from collections.abc import Callable, Generator, Sequence
 lazy from pathlib import Path
@@ -13,15 +14,15 @@ PAUSE: Final = 0.1
 
 
 def cores() -> int:
-    return os.process_cpu_count() or 1
+    return process_cpu_count() or 1
 
 
 def held(path: Path) -> FrozenList[int]:
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    descriptor = open_descriptor(path, O_RDWR | O_CREAT, 0o600)
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        flock(descriptor, LOCK_EX | LOCK_NB)
     except BlockingIOError:
-        os.close(descriptor)
+        close(descriptor)
         return FrozenList()
     return FrozenList((descriptor,))
 
@@ -40,18 +41,16 @@ def granted(
     folder: Path,
     wanted: int | None = None,
     size: int | None = None,
-    pause: Callable[[float], object] = time.sleep,
+    pause: Callable[[float], object] = sleep,
 ) -> Generator[int]:
     count = size or cores()
     folder.mkdir(parents=True, exist_ok=True)
     paths = [folder / str(index) for index in range(count)]
     limit = min(wanted or count, count)
-    descriptors = taken(paths, limit)
-    while not descriptors:
+    while not (descriptors := taken(paths, limit)):
         _ = pause(PAUSE)
-        descriptors = taken(paths, limit)
     try:
         yield len(descriptors)
     finally:
         for descriptor in descriptors:
-            os.close(descriptor)
+            close(descriptor)

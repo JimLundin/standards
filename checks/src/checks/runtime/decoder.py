@@ -1,6 +1,7 @@
-import re
-import tomllib
 from functools import cache
+from re import Pattern
+from re import compile as regex
+from tomllib import TOMLDecodeError, loads
 from typing import Final
 lazy from collections.abc import Callable, Mapping, Sequence
 
@@ -17,9 +18,9 @@ from checks.base.schema import (
     refusal_message,
 )
 
-NON_JSON_NUMBER: Final = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
+NON_JSON_NUMBER: Final = regex(rf"{STRING}|(?P<number>NaN|-?Infinity)")
 BOOL: Final = "tag:yaml.org,2002:bool"
-CORE_BOOL: Final = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
+CORE_BOOL: Final = regex(r"^(?:true|True|TRUE|false|False|FALSE)$")
 
 
 @cache
@@ -72,15 +73,15 @@ def validate[T](value: object, schema: type[T]) -> T | Malformed:
 
 def decode_toml[T](text: str, schema: type[T]) -> T | Malformed:
     try:
-        contents: object = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as error:
+        contents: object = loads(text)
+    except TOMLDecodeError as error:
         return Malformed(
             f"Invalid TOML at line {error.lineno}, column {error.colno}"
         )
     return validate(contents, schema)
 
 
-type Resolvers = Mapping[str, Sequence[tuple[str, re.Pattern[str]]]]
+type Resolvers = Mapping[str, Sequence[tuple[str, Pattern[str]]]]
 
 
 type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]

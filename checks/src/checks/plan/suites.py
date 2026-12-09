@@ -1,9 +1,11 @@
-import re
-import shlex
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import islice
+from re import Match
+from re import compile as regex
+from shlex import join
 from typing import Final, TypedDict, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -20,8 +22,8 @@ SUITE_KEYS: Final = FrozenOrderedSet((
     "paths",
     "packages",
 ))
-NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
-PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
+NAME: Final = regex(r"[a-z][a-z0-9-]*")
+PIN: Final = regex(r"\$([A-Z][A-Z0-9_]*)")
 SUITE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
 SUITE_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in SUITE_KEYS)
@@ -194,33 +196,51 @@ def load(
         for key in data
         if key not in TABLES
     )
-    names: FrozenList[str] = FrozenList()
-    suites: FrozenList[Suite] = FrozenList()
-    for index, entry in enumerate(data.get("check", ())):
-        fields = entry or SuiteFields()
-        where = f"{SUITES}: check {index + 1}"
-        found = FrozenList(
-            suite_problems(where, fields, language, packages, pinned)
-        )
-        if fields.get("name") in names:
-            found += (
-                (
-                    f"{where} repeats the name `{fields.get('name')}`; fix:"
-                    " give each check its own name"
+    entries = FrozenList(
+        entry or SuiteFields() for entry in data.get("check", ())
+    )
+    found = FrozenList(
+        (
+            fields,
+            FrozenList((
+                *suite_problems(
+                    f"{SUITES}: check {index + 1}",
+                    fields,
+                    language,
+                    packages,
+                    pinned,
                 ),
-            )
-        names += (str(fields.get("name")),)
-        problems += found
-        if not found:
-            suites += (parse_suite(fields),)
-    return Suites(suites, problems)
+                *repeated_name(index, fields, islice(entries, index)),
+            )),
+        )
+        for index, fields in enumerate(entries)
+    )
+    return Suites(
+        FrozenList(
+            parse_suite(fields) for fields, listed in found if not listed
+        ),
+        FrozenList((
+            *problems,
+            *(problem for _, listed in found for problem in listed),
+        )),
+    )
+
+
+def repeated_name(
+    index: int, fields: SuiteFields, earlier: Iterable[SuiteFields]
+) -> Iterator[str]:
+    if fields.get("name") in (str(entry.get("name")) for entry in earlier):
+        yield (
+            f"{SUITES}: check {index + 1} repeats the name"
+            f" `{fields.get('name')}`; fix: give each check its own name"
+        )
 
 
 def line(suite: Suite) -> str:
-    return shlex.join(suite.command)
+    return join(suite.command)
 
 
-def pin(suite: Suite, pins: Mapping[str, str], found: re.Match[str]) -> str:
+def pin(suite: Suite, pins: Mapping[str, str], found: Match[str]) -> str:
     name = found.group(1)
     return required(pins, name) if name in suite.tools else found.group()
 

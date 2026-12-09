@@ -1,9 +1,9 @@
-import json
-import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
+from json import dumps
 from pathlib import Path
+from shutil import copytree
 from typing import Final, final
 
 import pytest
@@ -107,7 +107,7 @@ class Fake:
         if program in self.missing:
             return Finished(NOT_STARTED)
         with (project.parent / gates.CALLS).open("a", encoding="utf-8") as seen:
-            _ = seen.write(f"{json.dumps(invocation.argv)}\n")
+            _ = seen.write(f"{dumps(invocation.argv)}\n")
         given = " ".join(arguments)
         reports = (found for found in arguments if found.startswith(JUNIT_AT))
         if (path := next(reports, None)) and self.report is not None:
@@ -146,7 +146,7 @@ class Fake:
 
     def mutated(self, cwd: Path) -> Finished:
         if self.mutants is not None:
-            _ = shutil.copytree(self.mutants, cwd / "mutants")
+            _ = copytree(self.mutants, cwd / "mutants")
         if self.meta is not None:
             path, text = self.meta
             write(cwd / "mutants", {f"{path}.meta": text})
@@ -314,7 +314,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
 
 
 def ruff(path: Path, code: str | None, row: int) -> str:
-    return json.dumps([
+    return dumps([
         {
             "code": code,
             "name": "line-too-long",
@@ -390,7 +390,7 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
         for severity in ("error", "information")
     ]
     report = {"version": "1", "generalDiagnostics": diagnostics}
-    fake = Fake(status=1, probed=json.dumps(report))
+    fake = Fake(status=1, probed=dumps(report))
     given = faked(root, fake)
     assert ran(given, "types") == Verdict(
         "failed",
@@ -492,7 +492,7 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
         "message": "use enumerate",
         "metadata": {},
     }
-    fake = Fake(probed=f"{json.dumps(match)}\n")
+    fake = Fake(probed=f"{dumps(match)}\n")
     verdict = ran(faked(root, fake), "rules")
     assert verdict.findings == (
         Finding("for-range-len", "use enumerate", "a.py", 1),
@@ -688,7 +688,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
 
 
 def meta(codes: Mapping[str, int | None]) -> str:
-    return json.dumps({"exit_code_by_key": codes})
+    return dumps({"exit_code_by_key": codes})
 
 
 def test_mutation_credits_each_module_without_its_own_survivor(
@@ -753,7 +753,7 @@ def test_mutation_leaves_reworded_mutants_out_of_the_score(root: Path) -> None:
             "uv.lock": "",
             core: "",
             f"mocked/{core}.meta": meta({key: 0}),
-            f"mocked/{core}.diffs": json.dumps({key: REWORDED}),
+            f"mocked/{core}.diffs": dumps({key: REWORDED}),
         },
     )
     given = faked(root, Fake(mutants=root / "mocked"))

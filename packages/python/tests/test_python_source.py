@@ -1,4 +1,4 @@
-import ast
+from ast import parse
 
 import pytest
 
@@ -12,7 +12,7 @@ from standards_python.rules.python_source import dotted, name_of
 def test_dotted_names_only_plain_attribute_chains(
     text: str, expected: str | None
 ) -> None:
-    assert dotted(ast.parse(text, mode="eval").body) == expected
+    assert dotted(parse(text, mode="eval").body) == expected
 
 
 @pytest.mark.parametrize(
@@ -22,4 +22,4 @@ def test_dotted_names_only_plain_attribute_chains(
 def test_name_of_names_the_called_or_last_attribute(
     text: str, expected: str | None
 ) -> None:
-    assert name_of(ast.parse(text, mode="eval").body) == expected
+    assert name_of(parse(text, mode="eval").body) == expected

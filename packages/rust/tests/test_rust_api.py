@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -94,14 +94,14 @@ def implementation(
 
 
 def document(index: Mapping[str, object], version: int = 61) -> str:
-    return json.dumps({
+    return dumps({
         "format_version": version,
         "index": dict(index),
         "paths": dict(PATHS),
     })
 
 
-METADATA: Final = json.dumps({
+METADATA: Final = dumps({
     "target_directory": "C:\\work\\target",
     "packages": [
         {
@@ -235,7 +235,7 @@ def test_only_types_outside_function_pointers_are_decoded() -> None:
     }
     assert not tuple(unchecked(inside))
     assert tuple(unchecked([{"dyn_trait": traits}, inside])) == (
-        Wanted(OBJECT_PAYLOAD, json.dumps(traits)),
+        Wanted(OBJECT_PAYLOAD, dumps(traits)),
     )
 
 

@@ -1,5 +1,5 @@
-import json
 from collections.abc import Mapping, Sequence
+from json import dumps
 from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
@@ -187,7 +187,7 @@ def nextest_config(exceptions: Exceptions) -> FrozenList[str]:
         for glob in exceptions.paths(FLAKY)
         for line in (
             "[[profile.default.overrides]]",
-            f"filter = {json.dumps(f'test(#{glob})')}",
+            f"filter = {dumps(f'test(#{glob})')}",
             "retries = 1",
         )
     )

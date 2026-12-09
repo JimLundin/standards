@@ -1,4 +1,4 @@
-import re
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
@@ -27,8 +27,8 @@ from standards_rust.rules.sources import (
 from standards_rust.rules.use_paths import rust_imports
 lazy from standards_rust.rules.sources import SyntaxNode
 
-SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
-SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")
+SAFETY: Final = regex(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING: Final = regex(r"\b(allow|expect|skip)\b")
 FORBIDDEN_ATTRIBUTES: Final = FrozenOrderedSet((
     "allow",
     "mutants::skip",
@@ -71,8 +71,8 @@ WRAPPERS: Final = FrozenOrderedSet((
 
 
 def unwrapped(node: SyntaxNode) -> SyntaxNode:
-    while node.type in WRAPPERS:
-        node = next(reversed(node.named_children))
+    if node.type in WRAPPERS:
+        return unwrapped(next(reversed(node.named_children)))
     return node
 
 
@@ -115,13 +115,16 @@ def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
     )
 
 
+def untrimmed(node: SyntaxNode) -> SyntaxNode:
+    found = unwrapped(node)
+    name, receiver = method(found)
+    if name in TRIMS and receiver is not None:
+        return untrimmed(receiver)
+    return found
+
+
 def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
-    node = unwrapped(node)
-    name, receiver = method(node)
-    while name in TRIMS and receiver is not None:
-        node = unwrapped(receiver)
-        name, receiver = method(node)
-    callee = function(node)
+    callee = function(untrimmed(node))
     return callee is not None and bound_path(callee, bindings) in READS
 
 

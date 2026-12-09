@@ -1,4 +1,4 @@
-import tokenize
+from tokenize import TokenError, TokenInfo, generate_tokens, tok_name
 lazy from collections.abc import Iterator, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -6,18 +6,18 @@ from ordered.types import FrozenList, FrozenOrderedSet
 from standards_python.rules.mutmut import Lexeme, diff_side, rewords
 
 
-def tokens(text: str) -> Iterator[tokenize.TokenInfo]:
+def tokens(text: str) -> Iterator[TokenInfo]:
     try:
-        yield from tokenize.generate_tokens(
+        yield from generate_tokens(
             iter(text.splitlines(keepends=True)).__next__
         )
-    except tokenize.TokenError:
+    except TokenError:
         return
 
 
 def lexemes(text: str) -> FrozenList[Lexeme]:
     return FrozenList(
-        Lexeme(tokenize.tok_name.get(token.type, ""), token.string)
+        Lexeme(tok_name.get(token.type, ""), token.string)
         for token in tokens(text)
     )
 

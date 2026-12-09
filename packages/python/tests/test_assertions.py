@@ -1,4 +1,4 @@
-import sys
+from sys import executable
 from typing import Final
 lazy from pathlib import Path
 
@@ -29,7 +29,7 @@ def ruff_codes(folder: Path, text: str) -> FrozenList[str | None]:
     path = folder / "test_total.py"
     _ = path.write_text(text, encoding="utf-8")
     done = run(
-        sys.executable,
+        executable,
         "-m",
         "ruff",
         "check",

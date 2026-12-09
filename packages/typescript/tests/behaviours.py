@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -61,7 +61,7 @@ def piped(manifest: str) -> FrozenOrderedDict[str, str]:
         "scripts": {"pipe": "wasm-pack build ../crates/web"},
         **dict(tuple(fields.items())[at:]),
     }
-    return FrozenOrderedDict({manifest: f"{json.dumps(piping, indent=2)}\n"})
+    return FrozenOrderedDict({manifest: f"{dumps(piping, indent=2)}\n"})
 
 
 def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
@@ -652,7 +652,7 @@ def unused_package() -> str:
     )
     dependencies = required(manifest, "devDependencies")
     assert isinstance(dependencies, dict)
-    return json.dumps({
+    return dumps({
         **manifest,
         "devDependencies": {**dependencies, "picocolors": "1.1.1"},
     })
@@ -912,7 +912,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         "unused",
         {
             **CLI,
-            "knip.json": json.dumps({
+            "knip.json": dumps({
                 **decode_json(KNIP, KnipFields),
                 "entry": ["src/cli.ts!"],
             }),

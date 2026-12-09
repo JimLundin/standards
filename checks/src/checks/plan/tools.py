@@ -1,5 +1,5 @@
-import re
 from dataclasses import dataclass
+from re import escape, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -24,8 +24,8 @@ def probed(mode: Mode, tools: Sequence[Tool]) -> FrozenList[Tool]:
 
 
 def at_pin(found: str, pin: str) -> bool:
-    pattern = rf"[^0-9.]{re.escape(pin)}[^0-9.]"
-    return re.search(pattern, f" {found} ") is not None
+    pattern = rf"[^0-9.]{escape(pin)}[^0-9.]"
+    return search(pattern, f" {found} ") is not None
 
 
 def probe(tool: Tool, pins: Mapping[str, str]) -> FrozenList[str]:

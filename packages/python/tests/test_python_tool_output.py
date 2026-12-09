@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -60,7 +60,7 @@ def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
 
 
 def test_ruff_findings_decode_the_json_report() -> None:
-    report = json.dumps([
+    report = dumps([
         {
             "code": "E501",
             "message": "line too long",
@@ -120,7 +120,7 @@ def diagnostic(severity: str, **fields: object) -> Mapping[str, object]:
 
 
 def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
-    report = json.dumps({
+    report = dumps({
         "generalDiagnostics": [
             diagnostic(
                 "error", rule="reportArgumentType", range={"start": {"line": 2}}

@@ -1,4 +1,31 @@
-import ast
+from ast import (
+    AST,
+    AsyncFor,
+    AsyncFunctionDef,
+    BoolOp,
+    Break,
+    Call,
+    ClassDef,
+    Constant,
+    Continue,
+    ExceptHandler,
+    Expr,
+    For,
+    FunctionDef,
+    If,
+    IfExp,
+    Import,
+    ImportFrom,
+    Name,
+    Return,
+    Try,
+    TryStar,
+    While,
+    expr,
+    iter_child_nodes,
+    parse,
+    stmt,
+)
 from dataclasses import dataclass, replace
 from itertools import starmap
 from typing import Final, final
@@ -20,7 +47,7 @@ from standards_python.rules.python_source import (
     parameters,
 )
 
-type Function = ast.FunctionDef | ast.AsyncFunctionDef
+type Function = FunctionDef | AsyncFunctionDef
 
 RECEIVERS: Final = FrozenOrderedSet(("self", "cls"))
 
@@ -34,8 +61,8 @@ COGNITIVE_LIMIT: Final = 10
 @dataclass(frozen=True, slots=True)
 class Definition:
     name: str
-    node: Function | ast.ClassDef
-    owner: ast.ClassDef | None
+    node: Function | ClassDef
+    owner: ClassDef | None
 
 
 @final
@@ -47,12 +74,12 @@ class Module:
     definitions: FrozenList[Definition]
 
 
-def modules_imported(statement: ast.Import) -> Iterator[tuple[str, str]]:
+def modules_imported(statement: Import) -> Iterator[tuple[str, str]]:
     yield from (imported_module(alias) for alias in statement.names)
 
 
 def names_imported(
-    statement: ast.ImportFrom, origin: Source
+    statement: ImportFrom, origin: Source
 ) -> Iterator[tuple[str, str]]:
     resolved = resolve(statement, origin)
     for alias in statement.names:
@@ -60,30 +87,28 @@ def names_imported(
         yield alias.asname or alias.name, name
 
 
-def imported(statement: ast.stmt, origin: Source) -> Iterator[tuple[str, str]]:
+def imported(statement: stmt, origin: Source) -> Iterator[tuple[str, str]]:
     match statement:
-        case ast.Import():
+        case Import():
             yield from modules_imported(statement)
-        case ast.ImportFrom():
+        case ImportFrom():
             yield from names_imported(statement, origin)
         case _:
             pass
 
 
 def bindings(
-    body: Sequence[ast.stmt], origin: Source
+    body: Sequence[stmt], origin: Source
 ) -> Iterator[tuple[str, str | None]]:
     for statement in body:
-        if isinstance(
-            statement, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
-        ):
+        if isinstance(statement, ClassDef | FunctionDef | AsyncFunctionDef):
             yield statement.name, None
         else:
             yield from imported(statement, origin)
 
 
 def imports_bound(
-    body: Sequence[ast.stmt], origin: Source
+    body: Sequence[stmt], origin: Source
 ) -> FrozenOrderedDict[str, str]:
     last = FrozenOrderedDict(bindings(body, origin))
     return FrozenOrderedDict(
@@ -92,15 +117,15 @@ def imports_bound(
 
 
 def definitions(
-    body: Sequence[ast.stmt], prefix: str, owner: ast.ClassDef | None
+    body: Sequence[stmt], prefix: str, owner: ClassDef | None
 ) -> Iterator[Definition]:
     for statement in body:
         match statement:
-            case ast.ClassDef():
+            case ClassDef():
                 name = f"{prefix}.{statement.name}"
                 yield Definition(name, statement, None)
                 yield from definitions(statement.body, name, statement)
-            case ast.FunctionDef() | ast.AsyncFunctionDef():
+            case FunctionDef() | AsyncFunctionDef():
                 name = f"{prefix}.{statement.name}"
                 yield Definition(name, statement, owner)
                 yield from definitions(statement.body, name, None)
@@ -109,7 +134,7 @@ def definitions(
 
 
 def parsed(path: str, text: str) -> Module:
-    tree = ast.parse(text, filename=path)
+    tree = parse(text, filename=path)
     origin = source(path)
     imports = imports_bound(tree.body, origin)
     name = origin.module
@@ -129,18 +154,18 @@ def candidates(name: str, module: Module) -> Iterator[str]:
             yield f"{module.name}.{name}"
 
 
-def returned(function: Function) -> ast.expr | None:
+def returned(function: Function) -> expr | None:
     statements = FrozenList(
         statement
         for statement in function.body
         if not (
-            isinstance(statement, ast.Expr)
-            and isinstance(statement.value, ast.Constant)
+            isinstance(statement, Expr)
+            and isinstance(statement.value, Constant)
             and isinstance(statement.value.value, str)
         )
     )
     only = next(iter(statements)) if len(statements) == 1 else None
-    return only.value if isinstance(only, ast.Return) else None
+    return only.value if isinstance(only, Return) else None
 
 
 def forwarded(definition: Definition, function: Function) -> FrozenList[str]:
@@ -152,10 +177,7 @@ def forwarded(definition: Definition, function: Function) -> FrozenList[str]:
 
 
 def calls_through(
-    value: ast.Call,
-    definition: Definition,
-    module: Module,
-    symbols: Container[str],
+    value: Call, definition: Definition, module: Module, symbols: Container[str]
 ) -> bool:
     name = dotted(value.func)
     target = (
@@ -176,9 +198,9 @@ def kept(definition: Definition, function: Function) -> bool:
     )
 
 
-def passes_exactly(call: ast.Call, names: Sequence[str]) -> bool:
+def passes_exactly(call: Call, names: Sequence[str]) -> bool:
     arguments = FrozenList(
-        argument.id for argument in call.args if isinstance(argument, ast.Name)
+        argument.id for argument in call.args if isinstance(argument, Name)
     )
     return (
         bool(names)
@@ -196,8 +218,8 @@ def trivial_wrapper(
 ) -> Finding | None:
     value = returned(function)
     names = forwarded(definition, function)
-    wraps = (isinstance(value, ast.Name) and value.id in names) or (
-        isinstance(value, ast.Call)
+    wraps = (isinstance(value, Name) and value.id in names) or (
+        isinstance(value, Call)
         and passes_exactly(value, names)
         and calls_through(value, definition, module, symbols)
     )
@@ -208,19 +230,17 @@ def trivial_wrapper(
     return Finding(function.lineno, function.col_offset, rule.code, message)
 
 
-def scored(nodes: Sequence[ast.AST], nesting: int) -> int:
+def scored(nodes: Sequence[AST], nesting: int) -> int:
     return sum(cognitive(node, nesting) for node in nodes)
 
 
-def clause(body: Sequence[ast.stmt], nesting: int) -> int:
+def clause(body: Sequence[stmt], nesting: int) -> int:
     return 1 + nesting + scored(body, nesting + 1) if body else 0
 
 
-def alternatives(branch: ast.If, nesting: int) -> int:
+def alternatives(branch: If, nesting: int) -> int:
     match branch.orelse:
-        case (ast.If(col_offset=column) as chained,) if (
-            column == branch.col_offset
-        ):
+        case (If(col_offset=column) as chained,) if column == branch.col_offset:
             heads = (chained.test, *chained.body)
             return (
                 1
@@ -232,39 +252,37 @@ def alternatives(branch: ast.If, nesting: int) -> int:
             return clause(body, nesting)
 
 
-def flow_break(node: ast.AST, nesting: int) -> int | None:
+def flow_break(node: AST, nesting: int) -> int | None:
     match node:
-        case ast.If(test=test, body=body):
+        case If(test=test, body=body):
             heads = (test, *body)
             tail = alternatives(node, nesting + 1)
         case (
-            ast.For(target=target, iter=iterable, body=body, orelse=orelse)
-            | ast.AsyncFor(
-                target=target, iter=iterable, body=body, orelse=orelse
-            )
+            For(target=target, iter=iterable, body=body, orelse=orelse)
+            | AsyncFor(target=target, iter=iterable, body=body, orelse=orelse)
         ):
             heads = (target, iterable, *body)
             tail = clause(orelse, nesting + 1)
-        case ast.While(test=test, body=body, orelse=orelse):
+        case While(test=test, body=body, orelse=orelse):
             heads = (test, *body)
             tail = clause(orelse, nesting + 1)
-        case ast.ExceptHandler() | ast.IfExp():
-            heads = FrozenList(ast.iter_child_nodes(node))
+        case ExceptHandler() | IfExp():
+            heads = FrozenList(iter_child_nodes(node))
             tail = 0
         case _:
             return None
     return 1 + nesting + scored(heads, nesting + 1) + tail
 
 
-def cognitive(node: ast.AST, nesting: int) -> int:
+def cognitive(node: AST, nesting: int) -> int:
     match node:
-        case ast.BoolOp(values=values):
+        case BoolOp(values=values):
             return len(values) - 1 + scored(values, nesting)
-        case ast.Break() | ast.Continue():
+        case Break() | Continue():
             return 1
         case (
-            ast.Try(body=body, handlers=handlers, orelse=orelse, finalbody=end)
-            | ast.TryStar(
+            Try(body=body, handlers=handlers, orelse=orelse, finalbody=end)
+            | TryStar(
                 body=body, handlers=handlers, orelse=orelse, finalbody=end
             )
         ):
@@ -276,7 +294,7 @@ def cognitive(node: ast.AST, nesting: int) -> int:
             return (
                 score
                 if score is not None
-                else scored(FrozenList(ast.iter_child_nodes(node)), nesting)
+                else scored(FrozenList(iter_child_nodes(node)), nesting)
             )
 
 
@@ -298,7 +316,7 @@ def function_findings(
     definition: Definition, module: Module, symbols: Container[str]
 ) -> Iterator[Finding]:
     function = definition.node
-    if isinstance(function, ast.ClassDef):
+    if isinstance(function, ClassDef):
         return
     qualifier = definition.name.removeprefix(f"{module.name}.")
     found = filter(

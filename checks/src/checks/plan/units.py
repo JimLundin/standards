@@ -1,7 +1,8 @@
-import hashlib
-import json
-import re
 from dataclasses import dataclass, field
+from hashlib import sha256
+from json import dumps
+from re import MULTILINE
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -18,7 +19,7 @@ VERSION: Final = "1"
 PROJECT: Final = "."
 SOURCE_CANDIDATE: Final = "@sources"
 SHA1_OBJECT_NAME_LENGTH: Final = 40
-PIN: Final = re.compile(r"^([A-Z_]+)=(.*)$", re.MULTILINE)
+PIN: Final = regex(r"^([A-Z_]+)=(.*)$", MULTILINE)
 READ_BY_NO_CHECK: Final = FrozenList((
     "**/*.md",
     "docs/**",
@@ -58,7 +59,7 @@ class Code:
 
 
 def digest(fields: Sequence[str]) -> str:
-    return hashlib.sha256(json.dumps([VERSION, *fields]).encode()).hexdigest()
+    return sha256(dumps([VERSION, *fields]).encode()).hexdigest()
 
 
 def key(context: Context, check: str, scope: str, inputs: str) -> str:

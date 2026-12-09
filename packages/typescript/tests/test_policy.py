@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 
 import pytest
@@ -85,7 +85,7 @@ KNIP_FILES: Final = ("src/a.ts", "src/cli.ts", "packages/core/src/main.ts")
 
 
 def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
-    texts = {"knip.json": json.dumps(config), "exceptions.toml": exceptions}
+    texts = {"knip.json": dumps(config), "exceptions.toml": exceptions}
     return lines(run(Policy(TYPESCRIPT, STD, FrozenList(KNIP_FILES)), texts))
 
 

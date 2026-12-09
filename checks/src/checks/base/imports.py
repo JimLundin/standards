@@ -1,6 +1,7 @@
-import ast
+from ast import AST, Constant, Import, ImportFrom, Name, parse, stmt, walk
+from ast import Module as ParsedModule
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, reduce
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -40,7 +41,7 @@ class Parsed:
 @final
 @dataclass(frozen=True, slots=True)
 class Scan:
-    imports: FrozenList[ast.Import | ast.ImportFrom]
+    imports: FrozenList[Import | ImportFrom]
     launches: bool
 
 
@@ -59,26 +60,29 @@ def source(path: str) -> Source:
     return Source(module, package=package)
 
 
-def resolve(node: ast.ImportFrom, origin: Source) -> str:
+def resolve(node: ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
-    enclosing, _, _ = origin.module.rpartition(".")
-    base = origin.module if origin.package else enclosing
-    for _ in range(node.level - 1):
-        base, _, _ = base.rpartition(".")
+    package = origin.module if origin.package else parent(origin.module, 0)
+    base = reduce(parent, range(node.level - 1), package)
     return ".".join(part for part in (base, node.module) if part)
 
 
+def parent(module: str, _step: int) -> str:
+    enclosing, _, _ = module.rpartition(".")
+    return enclosing
+
+
 def statements(
-    nodes: Sequence[ast.AST], origin: Source
-) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
+    nodes: Sequence[AST], origin: Source
+) -> Iterator[tuple[stmt, str, FrozenList[str]]]:
     for node in nodes:
         match node:
-            case ast.Import():
+            case Import():
                 yield from (
                     (node, alias.name, FrozenList()) for alias in node.names
                 )
-            case ast.ImportFrom():
+            case ImportFrom():
                 module = resolve(node, origin)
                 members = FrozenList(
                     f"{module}.{alias.name}" for alias in node.names
@@ -89,9 +93,9 @@ def statements(
 
 
 def imported(
-    tree: ast.Module, origin: Source
-) -> Iterator[tuple[ast.stmt, str, FrozenList[str]]]:
-    return statements(FrozenList(ast.walk(tree)), origin)
+    tree: ParsedModule, origin: Source
+) -> Iterator[tuple[stmt, str, FrozenList[str]]]:
+    return statements(FrozenList(walk(tree)), origin)
 
 
 def enclosing(name: str) -> Iterator[str]:
@@ -99,19 +103,19 @@ def enclosing(name: str) -> Iterator[str]:
     yield from (".".join(parts[:end]) for end in range(len(parts), 0, -1))
 
 
-def named(nodes: Sequence[ast.AST], origin: Source) -> Iterator[str]:
+def named(nodes: Sequence[AST], origin: Source) -> Iterator[str]:
     for _, module, members in statements(nodes, origin):
         yield from enclosing(module)
         yield from members
 
 
-def launches(node: ast.AST) -> bool:
-    return (isinstance(node, ast.Name) and node.id == DUNDER_IMPORT) or (
-        isinstance(node, ast.Constant) and node.value == MODULE_FLAG
+def launches(node: AST) -> bool:
+    return (isinstance(node, Name) and node.id == DUNDER_IMPORT) or (
+        isinstance(node, Constant) and node.value == MODULE_FLAG
     )
 
 
-def importing(nodes: Sequence[ast.AST], origin: Source) -> bool:
+def importing(nodes: Sequence[AST], origin: Source) -> bool:
     return any(
         top in DYNAMIC
         for _, module, _ in statements(nodes, origin)
@@ -122,15 +126,13 @@ def importing(nodes: Sequence[ast.AST], origin: Source) -> bool:
 @cache
 def scanned(text: str) -> Scan | None:
     try:
-        tree = ast.parse(text)
+        tree = parse(text)
     except SyntaxError:
         return None
-    nodes = FrozenList(ast.walk(tree))
+    nodes = FrozenList(walk(tree))
     return Scan(
         FrozenList(
-            node
-            for node in nodes
-            if isinstance(node, ast.Import | ast.ImportFrom)
+            node for node in nodes if isinstance(node, Import | ImportFrom)
         ),
         any(launches(node) for node in nodes),
     )

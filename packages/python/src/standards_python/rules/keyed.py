@@ -1,38 +1,47 @@
-import ast
+from ast import (
+    AnnAssign,
+    Attribute,
+    ClassDef,
+    Constant,
+    Module,
+    Name,
+    parse,
+    walk,
+)
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenOrderedSet
 
 
-def typed_dict(node: ast.ClassDef) -> bool:
+def typed_dict(node: ClassDef) -> bool:
     return any(
-        (isinstance(base, ast.Name) and base.id == "TypedDict")
-        or (isinstance(base, ast.Attribute) and base.attr == "TypedDict")
+        (isinstance(base, Name) and base.id == "TypedDict")
+        or (isinstance(base, Attribute) and base.attr == "TypedDict")
         for base in node.bases
     )
 
 
-def key_fields(tree: ast.Module) -> FrozenOrderedSet[tuple[int, str]]:
+def key_fields(tree: Module) -> FrozenOrderedSet[tuple[int, str]]:
     return FrozenOrderedSet(
         (statement.lineno, statement.target.id)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef) and typed_dict(node)
+        for node in walk(tree)
+        if isinstance(node, ClassDef) and typed_dict(node)
         for statement in node.body
-        if isinstance(statement, ast.AnnAssign)
-        and isinstance(statement.target, ast.Name)
+        if isinstance(statement, AnnAssign)
+        and isinstance(statement.target, Name)
     )
 
 
-def strings(tree: ast.Module) -> FrozenOrderedSet[str]:
+def strings(tree: Module) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        for node in walk(tree)
+        if isinstance(node, Constant) and isinstance(node.value, str)
     )
 
 
 def keyed(sources: Mapping[str, str]) -> FrozenOrderedSet[tuple[str, int, str]]:
-    trees = {path: ast.parse(text) for path, text in sources.items()}
+    trees = {path: parse(text) for path, text in sources.items()}
     named = FrozenOrderedSet(
         text for tree in trees.values() for text in strings(tree)
     )

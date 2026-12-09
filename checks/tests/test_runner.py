@@ -1,7 +1,7 @@
-import os
-import sys
 from dataclasses import dataclass, replace
+from os import defpath, devnull, pathsep
 from pathlib import Path
+from sys import executable
 from typing import Final, final
 lazy from collections.abc import Mapping
 
@@ -49,10 +49,7 @@ lazy from checks.plan.tools import Tool
 
 FAIL: Final = Command(FrozenList(("fail",)))
 EDIT: Final = Command(FrozenList(("edit", "app.py")))
-GIT: Final = FrozenOrderedDict({
-    "PATH": os.defpath,
-    "GIT_CONFIG_GLOBAL": os.devnull,
-})
+GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 SUITE: Final = """\
 [[check]]
 name = "scrub"
@@ -488,7 +485,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     _, suite = seen
     assert suite.cwd == str(work / "project")
     assert suite.env == {
-        "PATH": f"/pinned/bin{os.pathsep}/usr/bin",
+        "PATH": f"/pinned/bin{pathsep}/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
         "NODE": "26.13.1",
         "LANG": "sv",
@@ -528,11 +525,10 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
             '["scrub"', '["tools/scrub"'
         ),
     )
-    asked = FrozenList[tuple[str, str]]()
+    asked: list[tuple[str, str]] = []
 
     def asking(program: str, environment: Mapping[str, str]) -> str:
-        nonlocal asked
-        asked += ((program, environment.get("PATH", "")),)
+        asked.append((program, environment.get("PATH", "")))
         return program
 
     local = Command(FrozenList(("bin/pass",)), cwd="a")
@@ -545,12 +541,12 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
         ("scrub", "scrub", "passed"),
         ("local", "local", "passed"),
     )
-    suite_path = f"/pinned/bin{os.pathsep}/usr/bin"
-    assert asked == (
+    suite_path = f"/pinned/bin{pathsep}/usr/bin"
+    assert asked == [
         (str(work / "project/a/bin/pass"), "/usr/bin"),
         ("scrub", suite_path),
         (str(work / "project/tools/scrub"), suite_path),
-    )
+    ]
 
 
 def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
@@ -633,7 +629,7 @@ def test_a_logged_command_writes_both_streams_to_its_log(
     script = "import os, sys; print(os.getcwd()); sys.stderr.write(os.environ['A']); sys.exit(3)"
     log = tmp_path / "run.log"
     command = Command(
-        FrozenList((sys.executable, "-c", script)),
+        FrozenList((executable, "-c", script)),
         FrozenOrderedDict({"A": "given"}),
         str(tmp_path),
     )
@@ -850,7 +846,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
 
 
 def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
-    argv = FrozenList((sys.executable, "-c", "import time; time.sleep(30)"))
+    argv = FrozenList((executable, "-c", "import time; time.sleep(30)"))
     log = str(Path(context.logs, "slow.log"))
     done = logged(SUBPROCESSES, Command(argv), log)
     return Verdict("passed" if done == 0 else "failed")

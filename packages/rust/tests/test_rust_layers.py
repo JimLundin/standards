@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -32,7 +32,7 @@ def package(
 
 
 def metadata(*packages: Mapping[str, object]) -> str:
-    return json.dumps({"workspace_root": "C:\\work", "packages": packages})
+    return dumps({"workspace_root": "C:\\work", "packages": packages})
 
 
 def core_libraries(*packages: Mapping[str, object]) -> Outcome:

@@ -1,4 +1,4 @@
-import re
+from re import escape, search
 from typing import Final
 
 import pytest
@@ -309,7 +309,7 @@ def test_lint_and_types_use_the_standard_compiler_options() -> None:
     types = outcome("compiler-options-types")
     text = "\n".join(types.lines)
     assert not passes(types)
-    assert re.search(rf"{re.escape(INDEXED_SOURCE)}\(.*error TS2322", text)
+    assert search(rf"{escape(INDEXED_SOURCE)}\(.*error TS2322", text)
     assert text.count("error TS377001") == 1
 
 
@@ -324,7 +324,7 @@ def test_root_members_take_precedence_over_nearer_compiler_configs() -> None:
     types = outcome("root-members-types")
     text = "\n".join(types.lines)
     assert not passes(types)
-    assert re.search(rf"{re.escape(INDEXED_SOURCE)}\(.*error TS2322", text)
+    assert search(rf"{escape(INDEXED_SOURCE)}\(.*error TS2322", text)
     assert f"{SEPARATE_SOURCE}(" not in text
     assert "error TS2307" not in text
 

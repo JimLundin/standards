@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -313,7 +313,7 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(json.dumps({"index": dict(RUSTDOC)}), PublicDocument)
+    document = decode_json(dumps({"index": dict(RUSTDOC)}), PublicDocument)
     assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)

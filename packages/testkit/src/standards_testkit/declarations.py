@@ -1,5 +1,5 @@
-import pkgutil
 from importlib import import_module
+from pkgutil import iter_modules
 lazy from collections.abc import Mapping
 lazy from types import ModuleType
 
@@ -16,7 +16,7 @@ def declared_schemas(*packages: ModuleType) -> FrozenOrderedSet[Schema[object]]:
     return FrozenOrderedSet(
         value
         for package in packages
-        for module in pkgutil.iter_modules(package.__path__)
+        for module in iter_modules(package.__path__)
         for value in members(f"{package.__name__}.{module.name}")
         if isinstance(value, Schema)
     )

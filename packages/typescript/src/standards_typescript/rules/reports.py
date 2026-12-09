@@ -121,10 +121,10 @@ def test_file(root: str, file: VitestFile) -> FrozenList[Finding]:
 
 
 def vitest(report: VitestReport | Malformed, root: str) -> FrozenList[Finding]:
-    report = valid(report)
+    checked = valid(report)
     return FrozenList(
         finding
-        for file in report.test_results
+        for file in checked.test_results
         for finding in test_file(root, file)
     )
 
@@ -143,10 +143,10 @@ def survivor(path: str, mutant: StrykerMutant) -> Finding:
 def stryker(
     report: StrykerReport | Malformed, root: str
 ) -> FrozenList[Finding]:
-    report = valid(report)
+    checked = valid(report)
     return FrozenList(
         survivor(relative(root, path), mutant)
-        for path, file in report.files.items()
+        for path, file in checked.files.items()
         for mutant in file.mutants
         if mutant.status in UNSCORED
     )

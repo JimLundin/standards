@@ -1,5 +1,5 @@
-import json
 from dataclasses import dataclass, field, replace
+from json import dumps
 from typing import Final, Literal, TypedDict, final
 from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
@@ -29,7 +29,7 @@ def oxlint_override(entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = json.dumps([entry.path]), json.dumps(rule)
+    files, key = dumps([entry.path]), dumps(rule)
 
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
@@ -45,8 +45,8 @@ def oxlint_inspection(path: str, shared: str, imports: str) -> Outcome:
     folder, _, _ = shared.rpartition("/")
     helper = file_url(f"{folder}/oxlint-inspection.config.mjs")
     source = (
-        f"{imports}import {{ inspectConfig }} from {json.dumps(helper)};\n\n"
-        f"inspectConfig({json.dumps(path)}, config, standard);\n"
+        f"{imports}import {{ inspectConfig }} from {dumps(helper)};\n\n"
+        f"inspectConfig({dumps(path)}, config, standard);\n"
         "export default config;\n"
     )
     wrapper = f"{path}.mjs"
@@ -86,8 +86,8 @@ class OxlintSetup:
     untyped: bool = False
 
     def imports(self) -> str:
-        config = json.dumps(file_url(absolute(self.config, self.cwd)))
-        shared = json.dumps(file_url(self.shared()))
+        config = dumps(file_url(absolute(self.config, self.cwd)))
+        shared = dumps(file_url(self.shared()))
         return f"import config from {config};\nimport standard from {shared};\n"
 
     def shared(self) -> str:
@@ -123,13 +123,12 @@ def oxlint_config(
         + (" typeAware: false," if setup.untyped else "")
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
-    if audit:
-        exceptions = replace(exceptions, entries=FrozenList())
+    applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
     placed = typescript_layers.placed(setup.files, read.manifests)
     if issues := typescript_layers.layer_issues(placed.unknown):
         return Outcome(issues, 1)
     overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
-        oxlint_override(entry) for entry in exceptions.entries
+        oxlint_override(entry) for entry in applied.entries
     )
     source = (
         f"{imports}\n"
@@ -139,17 +138,22 @@ def oxlint_config(
         f"\toverrides: [\n\t\t...(config.overrides ?? []),\n{overrides}\t],\n"
         "};\n"
     )
-    configs = FrozenOrderedDict({
-        OXLINT_AUDIT if audit else OXLINT_CONFIG: source
-    })
-    if layer := typescript_layers.import_overrides(
-        placed.placements, exceptions, texts
-    ) + typescript_layers.ui_overrides(placed.placements):
-        configs |= {
+    layer = typescript_layers.import_overrides(
+        placed.placements, applied, texts
+    ) + typescript_layers.ui_overrides(placed.placements)
+    layered = (
+        {
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
-                oxlint_layer_config(imports, layer, exceptions)
+                oxlint_layer_config(imports, layer, applied)
             )
         }
+        if layer
+        else {}
+    )
+    configs = FrozenOrderedDict({
+        OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
+        **layered,
+    })
     return Outcome(FrozenList(configs), writes=configs)
 
 
@@ -204,7 +208,7 @@ SCORED: Final = ", " + ", ".join((
     "thresholds: { ...config?.thresholds, break: null }",
     (
         "mutator: { ...config?.mutator, excludedMutations:"
-        f" [...(config?.mutator?.excludedMutations ?? []), ...{json.dumps(TEXT_MUTATORS)}] }}"
+        f" [...(config?.mutator?.excludedMutations ?? []), ...{dumps(TEXT_MUTATORS)}] }}"
     ),
 ))
 
@@ -213,7 +217,7 @@ def stryker_report(report: str) -> str:
     reporters = "config?.reporters ?? schema.properties.reporters.default"
     return ", " + ", ".join((
         f'reporters: [...new Set([...({reporters}), "json"])]',
-        f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
+        f"jsonReporter: {{ fileName: {dumps(report)} }}",
     ))
 
 
@@ -221,7 +225,7 @@ def stryker_audit(report: str) -> str:
     return ", " + ", ".join((
         'reporters: ["json", "standards-mutation-scope"]',
         'appendPlugins: [...(config?.appendPlugins ?? []), "./node_modules/.cache/standards/stryker-scope.config.mjs"]',
-        f"jsonReporter: {{ fileName: {json.dumps(report)} }}",
+        f"jsonReporter: {{ fileName: {dumps(report)} }}",
     ))
 
 
@@ -231,10 +235,10 @@ def stryker_wrapper(
     report: tuple[Literal["audit", "report"], str],
 ) -> Outcome:
     json_config = setup.config.endswith(".json")
-    config = json.dumps(file_url(absolute(setup.config, setup.cwd)))
+    config = dumps(file_url(absolute(setup.config, setup.cwd)))
     import_attributes = ' with { type: "json" }' if json_config else ""
     configured = (
-        (f"configFile: {json.dumps(setup.vitest)}",)
+        (f"configFile: {dumps(setup.vitest)}",)
         if json_config and setup.vitest
         else ()
     )
@@ -260,7 +264,7 @@ def stryker_wrapper(
         "const configured = config?.mutate;\n"
         "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
         'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
-        f"  ? {{ ...config, mutate: [...mutate, ...{json.dumps(excluded)}]{vitest}{SCORED}{audit} }}\n"
+        f"  ? {{ ...config, mutate: [...mutate, ...{dumps(excluded)}]{vitest}{SCORED}{audit} }}\n"
         "  : config;\n"
     )
     return Outcome(

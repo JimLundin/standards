@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -78,7 +78,7 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
     texts = {
         "exceptions.toml": entries,
         "junit.xml": junit(case("cases::first", "flakyFailure")),
-        "matches.json": json.dumps({
+        "matches.json": dumps({
             "rust-suites": {
                 "app": {
                     "status": "listed",
@@ -88,7 +88,7 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
                 }
             }
         }),
-        "empty.json": json.dumps({"rust-suites": {}}),
+        "empty.json": dumps({"rust-suites": {}}),
     }
     outcome = flaky(
         texts,
@@ -99,17 +99,17 @@ def test_nextest_checks_exceptions_against_the_tool_filter() -> None:
     first, summary = outcome.lines
     assert "exceptions.toml (old_*, flaky)" in first
     assert summary == "Found 1 issues"
-    texts |= {"junit.xml": junit(case("cases::first"))}
-    assert flaky(texts, ("cases::{first,second}", "matches.json")).status == 1
-    texts |= {"junit.xml": junit(case("cases::first", "failure"))}
-    assert flaky(texts, ("cases::{first,second}", "matches.json")).status == 0
+    passed = texts | {"junit.xml": junit(case("cases::first"))}
+    assert flaky(passed, ("cases::{first,second}", "matches.json")).status == 1
+    failed = texts | {"junit.xml": junit(case("cases::first", "failure"))}
+    assert flaky(failed, ("cases::{first,second}", "matches.json")).status == 0
 
 
 def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
     texts = {
         "exceptions.toml": entry("old_*", "flaky"),
         "junit.xml": junit(),
-        "report.json": json.dumps({
+        "report.json": dumps({
             "rust-suites": {"app": {"status": "skipped", "testcases": {}}}
         }),
     }
@@ -131,10 +131,10 @@ def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
     )
     texts = {
         "exceptions.toml": entries,
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/core.rs", "name": "mutant", "package": "app"}
         ]),
-        "outcomes.json": json.dumps({
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "mutant", "MissedMutant")
             ]
@@ -144,21 +144,23 @@ def test_mutation_findings_keep_overlapping_exceptions_live() -> None:
     first, summary = outcome.lines
     assert "exceptions.toml (src/other.rs, mutation)" in first
     assert summary == "Found 1 issues"
-    texts |= {
-        "outcomes.json": json.dumps({
+    caught = texts | {
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "mutant", "CaughtMutant")
             ]
         })
     }
-    assert next(reversed(mutated(texts).lines)) == "Found 3 issues"
-    _ = texts.pop("exceptions.toml")
-    assert mutated(texts).status == 0
+    assert next(reversed(mutated(caught).lines)) == "Found 3 issues"
+    unexcepted = {
+        path: text for path, text in caught.items() if path != "exceptions.toml"
+    }
+    assert mutated(unexcepted).status == 0
 
 
 def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
     texts = {
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/core.rs", "name": "missed", "package": "app"},
             {
                 "file": "src/core.rs",
@@ -168,7 +170,7 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
             },
             {"file": "src/core.rs", "name": "caught", "package": "app"},
         ]),
-        "outcomes.json": json.dumps({
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "missed", "MissedMutant"),
                 {
@@ -204,11 +206,11 @@ def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
         "unviable": "Unviable",
     }
     texts = {
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
             for name in summaries
         ]),
-        "outcomes.json": json.dumps({
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
                 for name, summary in summaries.items()
@@ -232,11 +234,11 @@ def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
     }
     texts = {
         "exceptions.toml": entry("src/core.rs", "mutation"),
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/core.rs", "name": name, "package": "app"}
             for name in summaries
         ]),
-        "outcomes.json": json.dumps({
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", name, summary)
                 for name, summary in summaries.items()
@@ -258,21 +260,21 @@ def test_mutation_distinguishes_no_mutants_from_an_incomplete_report() -> None:
     first, summary = outcome.lines
     assert "exceptions.toml (src/lib.rs, mutation)" in first
     assert summary == "Found 1 issues"
-    texts |= {
-        "mutants.json": json.dumps([
+    listed = texts | {
+        "mutants.json": dumps([
             {"file": "src/lib.rs", "name": "mutant", "package": "app"}
         ])
     }
-    outcome = mutated(texts)
-    assert outcome.status == 1
-    assert all("exceptions.toml" not in line for line in outcome.lines)
+    incomplete = mutated(listed)
+    assert incomplete.status == 1
+    assert all("exceptions.toml" not in line for line in incomplete.lines)
 
 
 def test_nextest_does_not_use_unrun_matching_tests_as_evidence() -> None:
     texts = {
         "exceptions.toml": entry("cases::*", "flaky"),
         "junit.xml": junit(case("cases::first")),
-        "report.json": json.dumps({
+        "report.json": dumps({
             "rust-suites": {
                 "app": {
                     "status": "listed",
@@ -291,7 +293,7 @@ def test_mutation_ignores_path_coverage_omitted_by_the_tool_scope() -> None:
     texts = {
         "exceptions.toml": entry("src/*.rs", "mutation"),
         "mutants.json": "[]",
-        "eligible.json": json.dumps([
+        "eligible.json": dumps([
             {"file": "src/lib.rs", "name": "omitted", "package": "app"}
         ]),
     }
@@ -315,18 +317,18 @@ def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
     outcomes: Sequence[Mapping[str, object]],
 ) -> None:
     texts = {
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/lib.rs", "name": "mutant", "package": "app"}
         ]),
-        "outcomes.json": json.dumps({"outcomes": outcomes}),
+        "outcomes.json": dumps({"outcomes": outcomes}),
     }
     assert mutated(texts).lines == (
         "cargo-mutants did not report a complete mutation run; fix: review the tool log",
         "Found 1 issues",
     )
     complete = [{"scenario": "Baseline", "summary": "Success"}, CAUGHT]
-    texts |= {"outcomes.json": json.dumps({"outcomes": complete})}
-    assert mutated(texts).lines == (
+    finished = texts | {"outcomes.json": dumps({"outcomes": complete})}
+    assert mutated(finished).lines == (
         "app: kill score 100% (1 of 1 counted mutants killed) passes",
         "All checks passed",
     )
@@ -335,25 +337,25 @@ def test_a_failed_trial_or_baseline_makes_the_run_incomplete(
 def test_a_mutation_exception_without_a_slash_matches_any_path_part() -> None:
     texts = {
         "exceptions.toml": entry("core.rs", "mutation"),
-        "mutants.json": json.dumps([
+        "mutants.json": dumps([
             {"file": "src/core.rs", "name": "mutant", "package": "app"}
         ]),
-        "outcomes.json": json.dumps({
+        "outcomes.json": dumps({
             "outcomes": [
                 mutation_report("src/core.rs", "mutant", "MissedMutant")
             ]
         }),
     }
     assert mutated(texts).status == 0
-    texts |= {"exceptions.toml": entry("lib.rs", "mutation")}
-    assert next(reversed(mutated(texts).lines)) == "Found 2 issues"
+    unmatched = texts | {"exceptions.toml": entry("lib.rs", "mutation")}
+    assert next(reversed(mutated(unmatched).lines)) == "Found 2 issues"
 
 
 def test_a_passed_test_with_output_is_evidence() -> None:
     texts = {
         "exceptions.toml": entry("cases::first", "flaky"),
         "junit.xml": junit(case("cases::first", "system-out")),
-        "report.json": json.dumps({
+        "report.json": dumps({
             "rust-suites": {
                 "app": {
                     "status": "listed",

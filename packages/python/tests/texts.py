@@ -6,11 +6,11 @@ from checks.base import ast_grep
 from checks.base.schema import JsonValue
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
+from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
-lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
 from standards_python.rules import banned, dependencies, purity
@@ -46,7 +46,12 @@ def type_findings(report: str, root: str) -> FrozenList[Finding]:
 def banned_run(
     report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    return banned.run(report, files, exceptions, known(ast_grep.wanted(report)))
+    return banned.run(
+        report,
+        FrozenOrderedDict((path, "") for path in files),
+        exceptions,
+        known(ast_grep.wanted(report)),
+    )
 
 
 def purity_run(

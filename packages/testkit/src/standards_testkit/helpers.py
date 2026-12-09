@@ -1,7 +1,7 @@
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+from sys import executable
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -60,7 +60,7 @@ def gated(
     status = logged(
         SUBPROCESSES,
         Command(
-            FrozenList((sys.executable, "-m", "checks", mode)),
+            FrozenList((executable, "-m", "checks", mode)),
             FrozenOrderedDict({**os.environ, **(environment or {})}),
             str(project.parent),
         ),

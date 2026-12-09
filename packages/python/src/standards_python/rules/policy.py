@@ -1,6 +1,19 @@
-import ast
-import re
+from ast import (
+    AsyncFunctionDef,
+    Attribute,
+    Call,
+    ClassDef,
+    Constant,
+    Expr,
+    FunctionDef,
+    Module,
+    expr,
+    walk,
+)
+from ast import parse as parse_python
 from io import StringIO
+from re import IGNORECASE
+from re import compile as regex
 from tokenize import COMMENT, TokenError, generate_tokens
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
@@ -21,12 +34,7 @@ lazy from checks.rules.repository.drift import Snapshot
 
 from standards_python.rules import untyped_adapters
 
-DOCUMENTED: Final = (
-    ast.Module,
-    ast.ClassDef,
-    ast.FunctionDef,
-    ast.AsyncFunctionDef,
-)
+DOCUMENTED: Final = (Module, ClassDef, FunctionDef, AsyncFunctionDef)
 MARKERS: Final = FrozenOrderedDict({
     r"noqa\b": "ruff",
     r"ruff\s*:": "ruff",
@@ -39,28 +47,28 @@ MARKERS: Final = FrozenOrderedDict({
     r"scbc\s+(?:ignore|boundary)\b": "scb-check",
 })
 OPENING: Final = r"#\s*"
-MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})", re.IGNORECASE)
+MARKER: Final = regex(rf"{OPENING}(?:{'|'.join(MARKERS)})", IGNORECASE)
 TOOLS: Final = FrozenOrderedDict({
-    re.compile(rf"{OPENING}(?:{pattern})", re.IGNORECASE): tool
+    regex(rf"{OPENING}(?:{pattern})", IGNORECASE): tool
     for pattern, tool in MARKERS.items()
 })
-TYPE_COMMENT: Final = re.compile(r"#\s*type\s*:")
+TYPE_COMMENT: Final = regex(r"#\s*type\s*:")
 
 
-def python_syntax(text: str) -> ast.Module | None:
+def python_syntax(text: str) -> Module | None:
     try:
-        return ast.parse(text)
+        return parse_python(text)
     except SyntaxError:
         return None
 
 
-def python_docstrings(text: str, tree: ast.Module) -> Iterator[Comment]:
+def python_docstrings(text: str, tree: Module) -> Iterator[Comment]:
     lines = text.splitlines()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not isinstance(node, DOCUMENTED) or not node.body:
             continue
         match next(iter(node.body)):
-            case ast.Expr(value=ast.Constant(value=str())) as first:
+            case Expr(value=Constant(value=str())) as first:
                 start, end = (
                     first.lineno - 1,
                     (first.end_lineno or first.lineno),
@@ -97,53 +105,57 @@ def parse(_file: str, text: str) -> Source:
     return Source(text, found, complete=tree is not None, syntax=tree)
 
 
-def python_delimiter(node: ast.expr) -> bool:
+def python_delimiter(node: expr) -> bool:
     return (
-        isinstance(node, ast.Constant)
+        isinstance(node, Constant)
         and isinstance(node.value, str)
         and node.value in DELIMITERS
     )
 
 
-def python_join(node: ast.expr) -> bool:
+def python_join(node: expr) -> bool:
     return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
+        isinstance(node, Call)
+        and isinstance(node.func, Attribute)
         and node.func.attr == "join"
         and python_delimiter(node.func.value)
     )
 
 
-def python_read(node: ast.expr) -> bool:
-    while (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in TRIMS
-    ):
-        node = node.func.value
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "read_text"
-    )
+def untrimmed(node: expr) -> expr:
+    match node:
+        case Call(func=Attribute(attr=attribute, value=value)) if (
+            attribute in TRIMS
+        ):
+            return untrimmed(value)
+        case _:
+            return node
 
 
-def python_written(call: ast.Call) -> bool:
+def python_read(node: expr) -> bool:
+    match untrimmed(node):
+        case Call(func=Attribute(attr="read_text")):
+            return True
+        case _:
+            return False
+
+
+def python_written(call: Call) -> bool:
     return any(python_join(arg) for arg in call.args[:1]) or any(
         item.arg == "data" and python_join(item.value) for item in call.keywords
     )
 
 
-def python_split(call: ast.Call) -> bool:
+def python_split(call: Call) -> bool:
     return any(python_delimiter(arg) for arg in call.args[:1]) or any(
         item.arg == "sep" and python_delimiter(item.value)
         for item in call.keywords
     )
 
 
-def python_match(call: ast.Call) -> bool:
+def python_match(call: Call) -> bool:
     callee = call.func
-    return isinstance(callee, ast.Attribute) and (
+    return isinstance(callee, Attribute) and (
         (callee.attr == "write_text" and python_written(call))
         or (
             callee.attr in SPLITS
@@ -154,9 +166,9 @@ def python_match(call: ast.Call) -> bool:
 
 
 def record_lines(source: Source) -> Iterator[int]:
-    if isinstance(source.syntax, ast.Module):
-        for node in ast.walk(source.syntax):
-            if isinstance(node, ast.Call) and python_match(node):
+    if isinstance(source.syntax, Module):
+        for node in walk(source.syntax):
+            if isinstance(node, Call) and python_match(node):
                 yield node.lineno
 
 

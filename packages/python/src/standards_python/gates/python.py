@@ -1,11 +1,11 @@
-import glob
-import hashlib
-import posixpath
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from glob import escape
+from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
+from posixpath import basename, relpath
 from typing import Final, final
 
 from checks.base import ast_grep
@@ -242,7 +242,7 @@ def workspace_lock(context: Context) -> str:
     lock = lock_of(context)
     if lock.parent == Path(context.project) or not lock.is_file():
         return ""
-    return hashlib.sha256(lock.read_bytes()).hexdigest()
+    return sha256(lock.read_bytes()).hexdigest()
 
 
 STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
@@ -553,7 +553,7 @@ def mutmut_run(
     names = ("--max-children", str(jobs), *mutant_patterns(modules))
     if not shell:
         return FrozenList((*UV_RUN, "mutmut", "run", *names))
-    patterns = FrozenList(map(glob.escape, shell))
+    patterns = FrozenList(map(escape, shell))
     return FrozenList((
         *UV_RUN,
         "python",
@@ -682,7 +682,7 @@ def scanned(
         "rules",
         lambda: banned.run(
             report,
-            files,
+            texts(context.project, files),
             exceptions_at(context.project),
             known(ast_grep.wanted(report)),
         ),
@@ -733,7 +733,7 @@ def callers(context: Context, side: Side) -> FrozenList[str]:
     if taken is None:
         return FrozenList()
     return FrozenList(
-        posixpath.relpath(entry.path, folder_of(taken))
+        relpath(entry.path, folder_of(taken))
         for entry in caller_entries(context, side)
     )
 
@@ -759,7 +759,7 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
         manifests = FrozenList(
             entry
             for entry in (context.snapshot.worktree if context.snapshot else ())
-            if posixpath.basename(entry.path) == PYPROJECT
+            if basename(entry.path) == PYPROJECT
         )
         return digest((
             python_inputs(context),

@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
@@ -83,7 +83,7 @@ def filter_mutmut(
 
 
 def meta(codes: Mapping[str, int | None]) -> str:
-    return json.dumps({"exit_code_by_key": codes})
+    return dumps({"exit_code_by_key": codes})
 
 
 @pytest.mark.parametrize(
@@ -259,7 +259,7 @@ def test_a_reworded_mutant_is_left_out_of_the_score() -> None:
     text = recorded_diff(
         "recorded", "standards_testkit.recorded.x_untouched__mutmut_3"
     )
-    diffs = {f"mutants/{path}.diffs": json.dumps({reworded: text})}
+    diffs = {f"mutants/{path}.diffs": dumps({reworded: text})}
     ran = mutmut_run("", {f"mutants/{path}.meta": meta(codes)}, diffs)
     judged = judge_mutmut(ran, (path,), load(None))
     (score,) = judged.scores

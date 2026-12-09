@@ -1,4 +1,42 @@
-import ast
+from ast import (
+    AST,
+    AnnAssign,
+    Assign,
+    AsyncFor,
+    AsyncFunctionDef,
+    Attribute,
+    BinOp,
+    BitOr,
+    Call,
+    ClassDef,
+    DictComp,
+    For,
+    FunctionDef,
+    GeneratorExp,
+    Import,
+    ImportFrom,
+    Lambda,
+    List,
+    ListComp,
+    Module,
+    Name,
+    NamedExpr,
+    ParamSpec,
+    SetComp,
+    Slice,
+    Starred,
+    Subscript,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    TypeVarTuple,
+    arg,
+    comprehension,
+    expr,
+    iter_child_nodes,
+    walk,
+)
+from ast import alias as import_alias
 from itertools import chain, islice
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -56,24 +94,19 @@ TYPE_ALIASES: Final = FrozenOrderedSet((
     "typing_extensions.TypeAlias",
 ))
 CASTS: Final = FrozenOrderedSet(("typing.cast", "typing_extensions.cast"))
-COMPREHENSIONS: Final = (
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
-FUNCTIONS: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
-LEXICAL_SCOPES: Final = (ast.ClassDef, *FUNCTIONS, *COMPREHENSIONS)
+COMPREHENSIONS: Final = (ListComp, SetComp, DictComp, GeneratorExp)
+FUNCTIONS: Final = (FunctionDef, AsyncFunctionDef, Lambda)
+LEXICAL_SCOPES: Final = (ClassDef, *FUNCTIONS, *COMPREHENSIONS)
 
 
-def reference(node: ast.expr | None, bindings: Bindings) -> str:
+def reference(node: expr | None, bindings: Bindings) -> str:
     match node:
-        case ast.Name(id=name):
+        case Name(id=name):
             builtin = "class" if name in TYPE_BUILTINS else ""
             return bindings.get(name, builtin)
-        case ast.Attribute(value=base, attr=attribute):
+        case Attribute(value=base, attr=attribute):
             return f"{reference(base, bindings)}.{attribute}"
-        case ast.Subscript(value=base):
+        case Subscript(value=base):
             return (
                 "class" if is_type_reference(reference(base, bindings)) else ""
             )
@@ -86,21 +119,21 @@ def is_type_reference(name: str) -> bool:
     return name in TYPE_REFERENCES or parent in TYPE_MODULES
 
 
-def regex_value(node: ast.expr | None, bindings: Bindings) -> str:
+def regex_value(node: expr | None, bindings: Bindings) -> str:
     match node:
-        case ast.Name(id=name):
+        case Name(id=name):
             return bindings.get(name, "")
-        case ast.Call(func=callee):
+        case Call(func=callee):
             return REGEX_RESULTS.get(reference(callee, bindings), "")
         case _:
             return ""
 
 
-def regex_annotation(node: ast.expr | None, bindings: Bindings) -> str:
+def regex_annotation(node: expr | None, bindings: Bindings) -> str:
     match node:
-        case ast.Subscript(value=base):
+        case Subscript(value=base):
             return regex_annotation(base, bindings)
-        case ast.BinOp(left=left, op=ast.BitOr(), right=right):
+        case BinOp(left=left, op=BitOr(), right=right):
             return regex_annotation(left, bindings) or regex_annotation(
                 right, bindings
             )
@@ -111,27 +144,27 @@ def regex_annotation(node: ast.expr | None, bindings: Bindings) -> str:
             return "pattern" if name in PATTERN_TYPES else ""
 
 
-def bound_targets(node: ast.expr, value: str) -> Iterator[tuple[str, str]]:
+def bound_targets(node: expr, value: str) -> Iterator[tuple[str, str]]:
     match node:
-        case ast.Name():
+        case Name():
             yield node.id, value
-        case ast.Tuple() | ast.List():
+        case Tuple() | List():
             for element in node.elts:
                 yield from bound_targets(element, "")
-        case ast.Starred():
+        case Starred():
             yield from bound_targets(node.value, "")
         case _:
             pass
 
 
-def imported_module(alias: ast.alias) -> tuple[str, str]:
+def imported_module(alias: import_alias) -> tuple[str, str]:
     if alias.asname:
         return alias.asname, alias.name
     local, _, _ = alias.name.partition(".")
     return local, local
 
 
-def assigned_value(node: ast.expr, bindings: Bindings) -> str:
+def assigned_value(node: expr, bindings: Bindings) -> str:
     return (
         "class"
         if is_type_reference(reference(node, bindings))
@@ -139,47 +172,45 @@ def assigned_value(node: ast.expr, bindings: Bindings) -> str:
     )
 
 
-def declarations(node: ast.AST) -> Iterator[tuple[str, str]]:
+def declarations(node: AST) -> Iterator[tuple[str, str]]:
     match node:
-        case ast.Import():
+        case Import():
             yield from (imported_module(alias) for alias in node.names)
-        case ast.ImportFrom():
+        case ImportFrom():
             yield from (
                 (alias.asname or alias.name, f"{node.module}.{alias.name}")
                 for alias in node.names
             )
-        case ast.ClassDef():
+        case ClassDef():
             yield node.name, "class"
-        case ast.TypeAlias():
+        case TypeAlias():
             yield from bound_targets(node.name, "class")
         case _:
             pass
 
 
-def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
+def assignments(node: AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
     match node:
-        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
+        case FunctionDef(name=name) | AsyncFunctionDef(name=name):
             yield name, ""
-        case ast.Assign(targets=targets, value=expression):
+        case Assign(targets=targets, value=expression):
             value = assigned_value(expression, bindings)
             yield from chain.from_iterable(
                 bound_targets(target, value) for target in targets
             )
-        case ast.NamedExpr(target=target, value=expression):
+        case NamedExpr(target=target, value=expression):
             yield from bound_targets(
                 target, assigned_value(expression, bindings)
             )
-        case ast.AnnAssign(
-            target=target, annotation=annotation, value=expression
-        ):
+        case AnnAssign(target=target, annotation=annotation, value=expression):
             value = regex_annotation(annotation, bindings) or regex_value(
                 expression, bindings
             )
             yield from bound_targets(target, value)
         case (
-            ast.For(target=target, iter=items)
-            | ast.AsyncFor(target=target, iter=items)
-            | ast.comprehension(target=target, iter=items)
+            For(target=target, iter=items)
+            | AsyncFor(target=target, iter=items)
+            | comprehension(target=target, iter=items)
         ):
             value = "match" if regex_value(items, bindings) == "matches" else ""
             yield from bound_targets(target, value)
@@ -187,31 +218,28 @@ def assignments(node: ast.AST, bindings: Bindings) -> Iterator[tuple[str, str]]:
             yield from declarations(node)
 
 
-def lexical_nodes(node: ast.AST) -> Iterator[ast.AST]:
-    for child in ast.iter_child_nodes(node):
+def lexical_nodes(node: AST) -> Iterator[AST]:
+    for child in iter_child_nodes(node):
         yield child
         if not isinstance(
-            child,
-            ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda,
+            child, ClassDef | FunctionDef | AsyncFunctionDef | Lambda
         ):
             yield from lexical_nodes(child)
 
 
-def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
+def scoped_bindings(node: AST, outer: Bindings) -> Bindings:
     nodes = FrozenList(lexical_nodes(node))
     declared = dict(chain.from_iterable(map(declarations, nodes)))
-    if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+    if isinstance(node, ClassDef | FunctionDef | AsyncFunctionDef):
         declared.update(
             (parameter.name, "class")
             for parameter in node.type_params
-            if isinstance(
-                parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple
-            )
+            if isinstance(parameter, TypeVar | ParamSpec | TypeVarTuple)
         )
     visible = dict(outer) | declared
     if isinstance(node, FUNCTIONS):
         parameters = (
-            child for child in ast.walk(node.args) if isinstance(child, ast.arg)
+            child for child in walk(node.args) if isinstance(child, arg)
         )
         for parameter in parameters:
             value = regex_annotation(parameter.annotation, visible)
@@ -226,21 +254,21 @@ def scoped_bindings(node: ast.AST, outer: Bindings) -> Bindings:
     return visible
 
 
-def type_argument(node: ast.expr, bindings: Bindings) -> bool:
-    if isinstance(node, ast.Tuple | ast.List):
+def type_argument(node: expr, bindings: Bindings) -> bool:
+    if isinstance(node, Tuple | List):
         return all(type_argument(item, bindings) for item in node.elts)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+    if isinstance(node, BinOp) and isinstance(node.op, BitOr):
         return type_argument(node.left, bindings) and type_argument(
             node.right, bindings
         )
-    if isinstance(node, ast.Subscript):
+    if isinstance(node, Subscript):
         return is_type_reference(reference(node.value, bindings))
-    if isinstance(node, ast.Name) and node.id not in bindings:
+    if isinstance(node, Name) and node.id not in bindings:
         return node.id in TYPE_ARGUMENT_BUILTINS
     return is_type_reference(reference(node, bindings))
 
 
-def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
+def imported_type_application(node: Subscript, bindings: Bindings) -> bool:
     base = reference(node.value, bindings)
     return (
         "." in base
@@ -249,21 +277,21 @@ def imported_type_application(node: ast.Subscript, bindings: Bindings) -> bool:
     )
 
 
-def type_contexts(node: ast.AST, bindings: Bindings) -> Iterator[ast.expr]:
+def type_contexts(node: AST, bindings: Bindings) -> Iterator[expr]:
     match node:
-        case ast.ClassDef():
+        case ClassDef():
             yield from node.bases
-        case ast.Assign(value=ast.Subscript() as value):
+        case Assign(value=Subscript() as value):
             yield value
-        case ast.AnnAssign():
+        case AnnAssign():
             yield from alias_values(node, bindings)
-        case ast.Call():
+        case Call():
             yield from call_type_contexts(node, bindings)
         case _:
             pass
 
 
-def alias_values(node: ast.AnnAssign, bindings: Bindings) -> Iterator[ast.expr]:
+def alias_values(node: AnnAssign, bindings: Bindings) -> Iterator[expr]:
     if (
         node.value is not None
         and reference(node.annotation, bindings) in TYPE_ALIASES
@@ -271,20 +299,18 @@ def alias_values(node: ast.AnnAssign, bindings: Bindings) -> Iterator[ast.expr]:
         yield node.value
 
 
-def call_type_contexts(
-    node: ast.Call, bindings: Bindings
-) -> Iterator[ast.expr]:
+def call_type_contexts(node: Call, bindings: Bindings) -> Iterator[expr]:
     if reference(node.func, bindings) in CASTS:
         yield from islice(node.args, 1)
         yield from (
             keyword.value for keyword in node.keywords if keyword.arg == "typ"
         )
-    if isinstance(node.func, ast.Subscript):
+    if isinstance(node.func, Subscript):
         yield node.func
 
 
-def candidate(node: ast.Subscript, bindings: Bindings) -> bool:
-    if isinstance(node.slice, ast.Slice):
+def candidate(node: Subscript, bindings: Bindings) -> bool:
+    if isinstance(node.slice, Slice):
         return False
     name = reference(node.value, bindings)
     return not (
@@ -293,37 +319,37 @@ def candidate(node: ast.Subscript, bindings: Bindings) -> bool:
 
 
 def runtime_nodes(
-    node: ast.AST, bindings: Bindings, annotations: FrozenOrderedSet[int]
-) -> Iterator[ast.Subscript]:
-    if isinstance(node, (ast.Module, *LEXICAL_SCOPES)):
-        bindings = scoped_bindings(node, bindings)
-    if contexts := FrozenList(type_contexts(node, bindings)):
-        annotations |= FrozenOrderedSet(
-            id(part)
-            for context in contexts
-            for part in ast.walk(context)
-            if isinstance(part, ast.Subscript)
-            and imported_type_application(part, bindings)
-        )
+    node: AST, bindings: Bindings, annotations: FrozenOrderedSet[int]
+) -> Iterator[Subscript]:
+    scoped = (
+        scoped_bindings(node, bindings)
+        if isinstance(node, (Module, *LEXICAL_SCOPES))
+        else bindings
+    )
+    annotated = annotations | FrozenOrderedSet(
+        id(part)
+        for context in type_contexts(node, scoped)
+        for part in walk(context)
+        if isinstance(part, Subscript)
+        and imported_type_application(part, scoped)
+    )
     if (
-        isinstance(node, ast.Subscript)
-        and id(node) not in annotations
-        and candidate(node, bindings)
+        isinstance(node, Subscript)
+        and id(node) not in annotated
+        and candidate(node, scoped)
     ):
         yield node
-    for child in ast.iter_child_nodes(node):
-        yield from runtime_nodes(child, bindings, annotations)
+    for child in iter_child_nodes(node):
+        yield from runtime_nodes(child, scoped, annotated)
 
 
 def subscriptions(
-    tree: ast.Module, annotations: Sequence[ast.expr]
-) -> Iterator[ast.Subscript]:
+    tree: Module, annotations: Sequence[expr]
+) -> Iterator[Subscript]:
     return runtime_nodes(
         tree,
         {},
         FrozenOrderedSet(
-            id(node)
-            for annotation in annotations
-            for node in ast.walk(annotation)
+            id(node) for annotation in annotations for node in walk(annotation)
         ),
     )

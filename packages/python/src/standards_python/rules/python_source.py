@@ -1,4 +1,5 @@
-import ast
+from ast import AST, Attribute, Call, Name, arg, expr, parse
+from ast import arguments as signature_arguments
 from dataclasses import dataclass, replace
 from itertools import starmap
 from typing import final
@@ -133,7 +134,7 @@ def completed(
     )
 
 
-def parameters(arguments: ast.arguments) -> FrozenList[ast.arg]:
+def parameters(arguments: signature_arguments) -> FrozenList[arg]:
     return FrozenList((
         *arguments.posonlyargs,
         *arguments.args,
@@ -142,26 +143,26 @@ def parameters(arguments: ast.arguments) -> FrozenList[ast.arg]:
     ))
 
 
-def unquoted(text: str) -> Iterator[ast.expr]:
+def unquoted(text: str) -> Iterator[expr]:
     try:
-        parsed = ast.parse(text, mode="eval")
+        parsed = parse(text, mode="eval")
     except SyntaxError:
         return
     yield parsed.body
 
 
-def dotted(node: ast.AST) -> str | None:
+def dotted(node: AST) -> str | None:
     match node:
-        case ast.Attribute(value=value, attr=attribute):
+        case Attribute(value=value, attr=attribute):
             base = dotted(value)
             return f"{base}.{attribute}" if base is not None else None
         case _:
-            return node.id if isinstance(node, ast.Name) else None
+            return node.id if isinstance(node, Name) else None
 
 
-def name_of(node: ast.AST) -> str | None:
+def name_of(node: AST) -> str | None:
     match node:
-        case ast.Name(id=name) | ast.Attribute(attr=name):
+        case Name(id=name) | Attribute(attr=name):
             return name
         case _:
-            return name_of(node.func) if isinstance(node, ast.Call) else None
+            return name_of(node.func) if isinstance(node, Call) else None

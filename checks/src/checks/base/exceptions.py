@@ -1,5 +1,6 @@
-import re
 from dataclasses import dataclass, field
+from itertools import starmap
+from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -35,8 +36,8 @@ STR001: Final = "STR001"
 STR002: Final = "STR002"
 STRUCTURE_CODES: Final = FrozenOrderedSet((STR001, STR002))
 RULES: Final = "rules"
-PURITY: Final = re.compile(r"PUR\d{3}(?::[\w.]+)?")
-STRUCTURE_KEY: Final = re.compile(r"(STR\d{3})(?::([^:]+))?")
+PURITY: Final = regex(r"PUR\d{3}(?::[\w.]+)?")
+STRUCTURE_KEY: Final = regex(r"(STR\d{3})(?::([^:]+))?")
 NAMED: Final = FrozenOrderedSet((
     FLAKY,
     MUTATION,
@@ -49,7 +50,7 @@ NAMED: Final = FrozenOrderedSet((
     MARKDOWN,
     UNUSED,
 ))
-RULE_KEY: Final = re.compile(
+RULE_KEY: Final = regex(
     rf"(?!(?:{'|'.join(NAMED)})$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 )
 
@@ -264,14 +265,15 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         )
         return Exceptions(FrozenList(), FrozenList((problem,)))
     data = document if document is not None else ExceptionDocument()
-    entries: FrozenList[ExceptionEntry] = FrozenList()
-    problems: FrozenList[Issue] = FrozenList()
-    for index, exception in enumerate(data.get("exception", ())):
-        result = parse_entry(index, exception)
-        if isinstance(result, Issue):
-            problems += (result,)
-        else:
-            entries += (result,)
+    results = FrozenList(
+        starmap(parse_entry, enumerate(data.get("exception", ())))
+    )
+    entries = FrozenList(
+        result for result in results if not isinstance(result, Issue)
+    )
+    problems = FrozenList(
+        result for result in results if isinstance(result, Issue)
+    )
     unknown = FrozenList(
         Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
         for key in data

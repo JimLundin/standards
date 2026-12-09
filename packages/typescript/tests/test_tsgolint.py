@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 
 import pytest
@@ -60,15 +60,15 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
     extended = {**MERGED, "extends": [ORIGINAL, "/s/base.json"]}
     overrides = {
         "/p/x.ts": "x",
-        "/p/tsconfig.json": json.dumps(extended),
+        "/p/tsconfig.json": dumps(extended),
         ORIGINAL: '{"include": ["src"]}',
     }
-    redirect = json.dumps({
+    redirect = dumps({
         "files": [],
         "references": [{"path": "/p/tsconfig.json"}],
     })
     files = ["/p/src/a.ts", "/p/env.d.ts", "/p/pkg/src/b.ts", "/p/top.ts"]
-    root = json.dumps({
+    root = dumps({
         **PAYLOAD,
         "configs": [
             {"file_paths": [*ROOT_FILES], "rules": [{"name": "r"}]},
@@ -78,14 +78,14 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
             **overrides,
             "/p/src/tsconfig.json": redirect,
             "/p/pkg/src/tsconfig.json": redirect,
-            "/p/tsconfig.json": json.dumps({
+            "/p/tsconfig.json": dumps({
                 **extended,
                 "include": [],
                 "files": [*files, "/q/z.ts"],
             }),
         },
     })
-    other = json.dumps({
+    other = dumps({
         **PAYLOAD,
         "configs": [
             {"file_paths": ["other/c.ts"], "rules": [{"name": "r"}]},
@@ -105,10 +105,10 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
     }
     extended = {**MERGED, "extends": [ORIGINAL, "/s/base.json"]}
     assert overlay(given({}), payload).lines == (
-        json.dumps({
+        dumps({
             **payload,
             "source_overrides": {
-                "/p/tsconfig.json": json.dumps({
+                "/p/tsconfig.json": dumps({
                     **extended,
                     "include": [],
                     "files": ["/p/top.ts"],
@@ -133,10 +133,10 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
         "source_overrides": None,
     }
     assert overlay(given(Malformed("bad")), payload).lines == (
-        json.dumps({
+        dumps({
             **payload,
             "source_overrides": {
-                "/p/tsconfig.json": json.dumps({
+                "/p/tsconfig.json": dumps({
                     **MERGED,
                     "extends": [ORIGINAL, "/s/base.json"],
                 }),

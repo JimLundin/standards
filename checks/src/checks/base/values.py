@@ -1,7 +1,7 @@
-import re
 from dataclasses import dataclass, field
 from functools import cache, reduce
 from pathlib import PurePosixPath
+from re import compile as regex
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -9,7 +9,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import closed_record
 
-DRIVE: Final = re.compile(r"[A-Za-z]:/")
+DRIVE: Final = regex(r"[A-Za-z]:/")
 
 
 @final
@@ -69,10 +69,10 @@ def normalized(path: str) -> str:
 
 
 def absolute(path: str, cwd: str) -> str:
-    path = posix(path)
-    if path.startswith("/") or DRIVE.match(path):
-        return path
-    return f"{posix(cwd)}/{path}"
+    given = posix(path)
+    if given.startswith("/") or DRIVE.match(given):
+        return given
+    return f"{posix(cwd)}/{given}"
 
 
 def relative(path: str, cwd: str) -> str:

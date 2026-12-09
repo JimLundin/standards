@@ -23,9 +23,10 @@ def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
 def findings(
     texts: Mapping[str, str], exceptions: str | None = None
 ) -> FrozenList[str]:
-    files = FrozenOrderedDict(texts)
-    if exceptions is not None:
-        files |= {"exceptions.toml": exceptions}
+    files = FrozenOrderedDict({
+        **texts,
+        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+    })
     *found, _ = checked(tuple(texts), files).lines
     return FrozenList(found)
 

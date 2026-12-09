@@ -1,11 +1,11 @@
-import os
-import re
-import shutil
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from hashlib import sha256
+from os import defpath, getenv, link, pathsep
 from pathlib import Path
+from re import compile as regex
+from shutil import copyfile, copytree, ignore_patterns
+from tempfile import mkdtemp
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -31,7 +31,7 @@ OUTCOMES: Final = FrozenOrderedDict({
 })
 NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
-ANSI: Final = re.compile(r"\x1b\[[0-9;]*m")
+ANSI: Final = regex(r"\x1b\[[0-9;]*m")
 
 
 @final
@@ -87,11 +87,11 @@ class Fixtures:
     def path(self) -> Mapping[str, str]:
         if self.blocked is None:
             return {}
-        inherited = os.getenv("PATH", os.defpath)
-        return {"PATH": f"{self.blocked}{os.pathsep}{inherited}"}
+        inherited = getenv("PATH", defpath)
+        return {"PATH": f"{self.blocked}{pathsep}{inherited}"}
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
-        work = Path(tempfile.mkdtemp(prefix=f"{tree}.", dir=self.root))
+        work = Path(mkdtemp(prefix=f"{tree}.", dir=self.root))
         project = work / "project"
         lay(self.template, work)
         if tree != COMPLIANT:
@@ -109,25 +109,25 @@ class Fixtures:
             _ = git(project, "add", "-A")
             if git(project, "diff", "--cached", "--name-only"):
                 _ = git(project, "commit", "-q", "-m", "overlay")
-        _ = shutil.copytree(
+        _ = copytree(
             self.template / "project" / "node_modules",
             project / "node_modules",
             symlinks=True,
-            copy_function=os.link,
+            copy_function=link,
         )
         return project
 
 
 def lay(source: Path, target: Path) -> None:
     if source.is_dir():
-        _ = shutil.copytree(
+        _ = copytree(
             source,
             target,
-            ignore=shutil.ignore_patterns("node_modules"),
+            ignore=ignore_patterns("node_modules"),
             dirs_exist_ok=True,
         )
     else:
-        _ = shutil.copyfile(source, target)
+        _ = copyfile(source, target)
 
 
 def finding_line(finding: Finding) -> str:

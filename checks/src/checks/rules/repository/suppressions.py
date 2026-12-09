@@ -1,4 +1,5 @@
-import re
+from re import Pattern
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -7,7 +8,7 @@ from ordered.types import FrozenList, FrozenOrderedSet
 from checks.base.exceptions import Issue
 lazy from checks.base.comments import Comment, Source
 
-REASON: Final = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
+REASON: Final = regex(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
 
 
 def silences(tool: str) -> str:
@@ -17,15 +18,14 @@ def silences(tool: str) -> str:
     )
 
 
-def silenced_tool(tools: Mapping[re.Pattern[str], str], marker: str) -> str:
+def silenced_tool(tools: Mapping[Pattern[str], str], marker: str) -> str:
     return next(
         tool for pattern, tool in tools.items() if pattern.search(marker)
     )
 
 
 def marker_issues(
-    tools: Mapping[re.Pattern[str], str],
-    markers: Mapping[str, Sequence[Comment]],
+    tools: Mapping[Pattern[str], str], markers: Mapping[str, Sequence[Comment]]
 ) -> Iterator[Issue]:
     yield from (
         Issue(

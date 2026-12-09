@@ -1,8 +1,8 @@
-import os
-import shutil
 import sys
-import tempfile
+from os import link
 from pathlib import Path
+from shutil import copytree, ignore_patterns, rmtree
+from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Callable, Sequence
 
@@ -52,9 +52,7 @@ OUTPUTS: Final = FrozenOrderedDict({
 
 def installed(scratch: Path) -> Path:
     template = scratch / "template"
-    _ = shutil.copytree(
-        EXAMPLE, template, ignore=shutil.ignore_patterns("node_modules")
-    )
+    _ = copytree(EXAMPLE, template, ignore=ignore_patterns("node_modules"))
     done = run(
         "npm",
         "ci",
@@ -70,18 +68,15 @@ def installed(scratch: Path) -> Path:
 
 def preparing(modules: Path) -> Callable[[Path], None]:
     def prepare(project: Path) -> None:
-        _ = shutil.copytree(
-            modules,
-            project / "node_modules",
-            symlinks=True,
-            copy_function=os.link,
+        _ = copytree(
+            modules, project / "node_modules", symlinks=True, copy_function=link
         )
 
     return prepare
 
 
 def main(chosen: Sequence[str]) -> int:
-    scratch = Path(tempfile.mkdtemp(prefix="recorded."))
+    scratch = Path(mkdtemp(prefix="recorded."))
     recorder = Recorder(laid, RECORDED, OUTPUTS, preparing(installed(scratch)))
     cases = FrozenList(
         case
@@ -90,7 +85,7 @@ def main(chosen: Sequence[str]) -> int:
     )
     names = record(recorder, cases, scratch, gated("typescript"))
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
-    shutil.rmtree(scratch)
+    rmtree(scratch)
     return 0
 
 

@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -56,7 +56,7 @@ def test_production_reports_the_unused_exports_of_entry_files() -> None:
 
 def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
     config = {"$schema": "s", "ignoreFiles": ["scripts/**"]}
-    assert production({"knip.jsonc": json.dumps(config)}) == {
+    assert production({"knip.jsonc": dumps(config)}) == {
         **config,
         "ignore": [],
         "workspaces": {".": {"entry": []}},
@@ -67,7 +67,7 @@ def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
 
 def test_an_unused_exception_s_path_is_ignored_in_production() -> None:
     texts = {
-        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "knip.json": dumps({"ignore": ["dist/**"]}),
         "exceptions.toml": entry("src/generated/**", "unused")
         + entry("src/a.ts", "lint/eslint/no-bitwise")
         + entry("pkg/a.py", "unused")
@@ -93,10 +93,7 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
         },
     }
     manifest = {"workspaces": ["./packages/*", "apps/*", "!apps/old"]}
-    texts = {
-        "knip.json": json.dumps(config),
-        "package.json": json.dumps(manifest),
-    }
+    texts = {"knip.json": dumps(config), "package.json": dumps(manifest)}
     assert required(production(texts), "workspaces") == {
         "packages/*": {"entry": []},
         "apps/*": {"entry": []},
@@ -110,7 +107,7 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
 def test_production_reads_the_workspaces_of_a_manifest_s_packages() -> None:
     manifest = {"workspaces": {"packages": ["packages/*"]}}
     assert required(
-        production({"package.json": json.dumps(manifest)}), "workspaces"
+        production({"package.json": dumps(manifest)}), "workspaces"
     ) == {"packages/*": {"entry": []}, ".": {"entry": []}}
 
 
@@ -118,7 +115,7 @@ def test_the_tests_run_ignores_the_exceptions_and_keeps_the_test_files() -> (
     None
 ):
     texts = {
-        "knip.json": json.dumps({"entry": ["src/cli.ts"]}),
+        "knip.json": dumps({"entry": ["src/cli.ts"]}),
         "exceptions.toml": entry("test/fixtures/**", "unused"),
     }
     assert written("tests", WRITTEN_TESTS, texts) == {
@@ -137,7 +134,7 @@ def ignoring(*names: str) -> Mapping[str, object]:
 
 def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
     texts = {
-        "knip.json": json.dumps({"entry": ["src/cli.ts!"]}),
+        "knip.json": dumps({"entry": ["src/cli.ts!"]}),
         "exceptions.toml": named("package.json", '["wasm-pack"]'),
     }
     assert required(production(texts), "workspaces") == {
@@ -154,8 +151,8 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
 def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
     config = {"workspaces": {"packages/*": {"entry": ["src/main.ts!"]}}}
     texts = {
-        "knip.json": json.dumps(config),
-        "package.json": json.dumps({"workspaces": ["packages/*"]}),
+        "knip.json": dumps(config),
+        "package.json": dumps({"workspaces": ["packages/*"]}),
         "exceptions.toml": named("packages/web/package.json", '["wasm-pack"]')
         + named("packages/web/package.json", '["cargo", "wasm-pack"]'),
     }
@@ -299,7 +296,7 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
         }
     }
     texts = {
-        "knip.json": json.dumps(config),
+        "knip.json": dumps(config),
         "exceptions.toml": named("packages/web/package.json", '["cargo"]')
         + named("apps/site/package.json", '["pnpm"]'),
     }
@@ -313,14 +310,14 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
 def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
     manifest = {"workspaces": {"nohoist": ["**/a"]}}
     assert required(
-        production({"package.json": json.dumps(manifest)}), "workspaces"
+        production({"package.json": dumps(manifest)}), "workspaces"
     ) == {".": {"entry": []}}
 
 
 def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
     path = "node_modules/.cache/standards/stryker.config.json"
     setup = knip.KnipSetup("tests", path)
-    texts = {"knip.json": json.dumps({"entry": ["a.ts!"]})}
+    texts = {"knip.json": dumps({"entry": ["a.ts!"]})}
     outcome = knip_run(setup, texts, excepted(texts))
     assert decode_json(
         required(outcome.writes, WRITTEN_TESTS), dict[str, JsonValue]
@@ -329,7 +326,7 @@ def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
 
 def test_an_audit_writes_the_config_without_the_exceptions() -> None:
     texts = {
-        "knip.json": json.dumps({"ignore": ["dist/**"]}),
+        "knip.json": dumps({"ignore": ["dist/**"]}),
         "exceptions.toml": entry("src/generated/**", "unused")
         + named("package.json", '["pnpm"]'),
     }

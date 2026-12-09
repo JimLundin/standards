@@ -1,4 +1,16 @@
-import ast
+from ast import (
+    AST,
+    AsyncFunctionDef,
+    Attribute,
+    ClassDef,
+    FunctionDef,
+    Name,
+    Store,
+    arg,
+    parse,
+    walk,
+)
+from ast import alias as import_alias
 from dataclasses import dataclass, replace
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -46,7 +58,7 @@ class Scope:
 
 def scopes(text: str) -> FrozenList[Scope]:
     try:
-        tree = ast.parse(text)
+        tree = parse(text)
     except SyntaxError:
         return FrozenList()
     return FrozenList(
@@ -59,10 +71,8 @@ def scopes(text: str) -> FrozenList[Scope]:
             node.lineno,
             node.end_lineno or node.lineno,
         )
-        for node in ast.walk(tree)
-        if isinstance(
-            node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
-        )
+        for node in walk(tree)
+        if isinstance(node, ClassDef | FunctionDef | AsyncFunctionDef)
     )
 
 
@@ -143,18 +153,18 @@ def drops(entry: ExceptionEntry, finding: Finding) -> bool:
     )
 
 
-def bound(node: ast.AST) -> FrozenList[tuple[int, str]]:
+def bound(node: AST) -> FrozenList[tuple[int, str]]:
     match node:
-        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
+        case ClassDef() | FunctionDef() | AsyncFunctionDef():
             return FrozenList(((node.lineno, node.name),))
-        case ast.Name(ctx=ast.Store()):
+        case Name(ctx=Store()):
             return FrozenList(((node.lineno, node.id),))
-        case ast.Attribute(ctx=ast.Store()):
+        case Attribute(ctx=Store()):
             return FrozenList(((node.lineno, node.attr),))
-        case ast.alias():
+        case import_alias():
             name, _, _ = (node.asname or node.name).partition(".")
             return FrozenList(((node.lineno, name),))
-        case ast.arg():
+        case arg():
             return FrozenList(((node.lineno, node.arg),))
         case _:
             return FrozenList()
@@ -162,13 +172,13 @@ def bound(node: ast.AST) -> FrozenList[tuple[int, str]]:
 
 def items(text: str) -> FrozenList[str]:
     try:
-        tree = ast.parse(text)
+        tree = parse(text)
     except SyntaxError:
         return FrozenList()
     found = scopes(text)
     return FrozenList(
         qualified(found, *binding)
-        for node in ast.walk(tree)
+        for node in walk(tree)
         for binding in bound(node)
     )
 

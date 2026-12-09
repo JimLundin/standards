@@ -1,7 +1,8 @@
-import re
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from re import IGNORECASE, escape
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -208,8 +209,8 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     assert keys(facts(), outside, (unit("lint"),), NO_SUITES) == Keys()
 
 
-LANGUAGE_NAMES: Final = re.compile(
-    r"\b(python|rust|typescript|cargo|npm|uv)\b", re.IGNORECASE
+LANGUAGE_NAMES: Final = regex(
+    r"\b(python|rust|typescript|cargo|npm|uv)\b", IGNORECASE
 )
 
 
@@ -447,7 +448,7 @@ def adapted(*given: object, **named: object) -> object:
 def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
     judge = partial(adapted, "check", Verdict, FrozenList(("a",)))
     assert list(modules_of(judge)) == [__name__, "checks.base.values"]
-    given = partial(adapted, judge=partial(re.escape, "x"))
+    given = partial(adapted, judge=partial(escape, "x"))
     assert list(modules_of(given)) == [__name__, "re"]
 
 

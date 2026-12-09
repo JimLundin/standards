@@ -1,0 +1,178 @@
+id: name-each-value
+valid:
+  - |
+    def cleaned(raw):
+        text = raw.strip()
+        return text
+  - |
+    def chosen(flag, left, right):
+        if flag:
+            found = left
+        else:
+            found = right
+        return found
+  - |
+    def chosen(kind, a, b, c):
+        if kind == "a":
+            found = a
+        elif kind == "b":
+            found = b
+        else:
+            found = c
+        return found
+  - |
+    def parsed(raw):
+        try:
+            found = int(raw)
+        except ValueError:
+            found = 0
+        return found
+  - |
+    def edited(node):
+        match node:
+            case nodes.AugAssign(target=nodes.Subscript() as target):
+                yield target
+            case nodes.Assign(targets=targets):
+                for target in targets:
+                    yield target
+  - |
+    def chosen(kind, a, b):
+        match kind:
+            case "a":
+                found = a
+            case _:
+                found = b
+        return found
+  - |
+    def checked(key, value):
+        if key not in ALLOWED:
+            message = f"{key!r} is not a keyword argument"
+            raise TypeError(message)
+        if value is None:
+            message = f"{key!r} needs a value"
+            raise TypeError(message)
+        return value
+  - |
+    def parsed(raw):
+        try:
+            found = int(raw)
+        except ValueError:
+            message = f"{raw!r} is not a number"
+            raise TypeError(message) from None
+        message = str(found)
+        return message
+  - |
+    class Held:
+        @property
+        def value(self):
+            return self._value
+
+        @value.setter
+        def value(self, given):
+            self._value = given
+  - |
+    class Held:
+        @overload
+        def at(self, key: int) -> int: ...
+
+        @overload
+        def at(self, key: str) -> str: ...
+
+        def at(self, key):
+            return key
+  - |
+    from a import found
+    from b import found
+  - |
+    def counted(pairs):
+        for _, first in pairs:
+            pass
+        for _, second in pairs:
+            pass
+        return (first, second)
+  - |
+    class Marker:
+        __qualname__ = "Marker"
+  - |
+    def choose():
+        value: int
+        value = 1
+        return value
+  - |
+    def outer(rows):
+        total = len(rows)
+
+        def inner(row):
+            total = row.size
+            return total
+
+        return inner
+invalid:
+  - |
+    def cleaned(raw):
+        text = raw.strip()
+        text = text.lower()
+        return text
+  - |
+    def cleaned(raw):
+        raw = raw.strip()
+        return raw
+  - |
+    def last_of(rows):
+        found = ""
+        for row in rows:
+            found = row.strip()
+        return found
+  - |
+    def named(rows, first):
+        label = first.name
+        for row in rows:
+            label = row.name
+            yield label
+  - |
+    def has_admin(users):
+        found = False
+        for user in users:
+            if user.is_admin:
+                found = True
+        return found
+  - |
+    def walked(rows, columns):
+        for cell in rows:
+            yield cell.value
+        for cell in columns:
+            yield cell.value
+  - |
+    def cleaned(rows):
+        for row in rows:
+            text = row.strip()
+            text = text.lower()
+            yield text
+  - |
+    def chosen(flag, left):
+        if flag:
+            found = left
+            found = found.lower()
+            return found
+        return None
+  - |
+    def counted(rows):
+        total = 0
+        total += len(rows)
+        return total
+  - |
+    def counted(total, rows):
+        total += len(rows)
+        return total
+  - |
+    def total_of(rows):
+        total = 0
+        for row in rows:
+            total += row
+        return total
+  - |
+    def drained(rows):
+        left = len(rows)
+        while left:
+            left = left - 1
+        return left

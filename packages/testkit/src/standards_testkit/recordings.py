@@ -1,9 +1,9 @@
 import os
 import sys
-import time
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
+from time import monotonic
 from typing import Final, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
@@ -136,7 +136,7 @@ def gated(language: str) -> Gate:
             tools=tools,
             home=STANDARDS,
             languages=cli.languages(),
-            clock=time.monotonic,
+            clock=monotonic,
             write=printed.write,
             tell=sys.stderr.write,
         )

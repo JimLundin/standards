@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -32,7 +32,7 @@ def member(
     }
 
 
-METADATA: Final = json.dumps({
+METADATA: Final = dumps({
     "workspace_root": ROOT,
     "packages": [
         member("proto"),
@@ -48,7 +48,7 @@ STALE: Final = Finding(
 
 
 def artifact(name: str) -> str:
-    return json.dumps({
+    return dumps({
         "reason": "compiler-artifact",
         "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
         "target": {"kind": ["lib"], "name": name},
@@ -57,7 +57,7 @@ def artifact(name: str) -> str:
 
 
 def message(source: str, level: str = "error") -> str:
-    return json.dumps({
+    return dumps({
         "reason": "compiler-message",
         "target": {"src_path": source},
         "message": {"message": "x", "level": level, "spans": []},
@@ -69,7 +69,7 @@ def failed(name: str) -> str:
 
 
 def built(*names: str, messages: Sequence[str] = ()) -> str:
-    finished = json.dumps({"reason": "build-finished", "success": False})
+    finished = dumps({"reason": "build-finished", "success": False})
     return "".join(
         f"{line}\n" for line in (*map(artifact, names), *messages, finished)
     )
@@ -235,18 +235,18 @@ def test_a_check_without_evidence_records_nothing_when_it_fails() -> None:
 
 
 def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
-    metadata = json.dumps({
+    metadata = dumps({
         "workspace_root": ROOT,
         "packages": [
             {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
             {"name": "lib", "manifest_path": f"{ROOT}/lib/Cargo.toml"},
         ],
     })
-    registry = json.dumps({
+    registry = dumps({
         "reason": "compiler-artifact",
         "manifest_path": "/home/u/.cargo/registry/src/syn-3.0.10/Cargo.toml",
     })
-    lib = json.dumps({
+    lib = dumps({
         "reason": "compiler-artifact",
         "manifest_path": f"{ROOT}/lib/Cargo.toml",
     })
@@ -256,7 +256,7 @@ def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
 
 
 def test_the_root_package_s_artifact_reaches_it() -> None:
-    metadata = json.dumps({
+    metadata = dumps({
         "workspace_root": ROOT,
         "packages": [
             {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
@@ -264,8 +264,7 @@ def test_the_root_package_s_artifact_reaches_it() -> None:
         ],
     })
     artifacts = "".join(
-        json.dumps({"reason": "compiler-artifact", "manifest_path": path})
-        + "\n"
+        dumps({"reason": "compiler-artifact", "manifest_path": path}) + "\n"
         for path in (f"{ROOT}/Cargo.toml", f"{ROOT}/lib/Cargo.toml")
     )
     given = evidence(f"{artifacts}{message(f'{ROOT}/lib/src/lib.rs')}\n")
@@ -279,7 +278,7 @@ def test_a_failure_outside_the_selected_packages_records_nothing() -> None:
     assert attributed("lint", "1", evidence(records), ("proto", "client")) == ()
 
 
-ROOTED: Final = json.dumps({
+ROOTED: Final = dumps({
     "workspace_root": ROOT,
     "packages": [
         {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},

@@ -1,7 +1,7 @@
-import os
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import count
+from os import pathsep
 from pathlib import Path
 from typing import final
 lazy from collections.abc import Callable, Mapping, Sequence
@@ -83,7 +83,7 @@ def appended(path: Path, text: str) -> None:
 
 def fake_run(logs: Path, invocation: Invocation) -> Finished:
     program, *_ = invocation.argv
-    first, *_ = invocation.env.get("PATH", "").split(os.pathsep)
+    first, *_ = invocation.env.get("PATH", "").split(pathsep)
     extra = invocation.env.get("EXTRA", "")
     appended(logs / "calls", f"{program}\n")
     for path in edited(invocation.argv):

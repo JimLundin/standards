@@ -1,6 +1,6 @@
-import re
 from dataclasses import replace
 from functools import partial
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping
 
@@ -37,7 +37,7 @@ from checks.runtime.package import Readers
 lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"
-TOOLS: Final = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
+TOOLS: Final = FrozenOrderedDict({regex(r"# allow"): "linter"})
 
 
 def numbered(text: str, prefix: str) -> Iterator[tuple[int, str]]:
@@ -113,8 +113,8 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
 RULES: Final = catalog(
     "fake",
     (
-        Family("rules", "No banned shapes.", re.compile(r"[a-z-]+")),
-        Family("attribute", "No lint fires.", re.compile(r"lint::.+")),
+        Family("rules", "No banned shapes.", regex(r"[a-z-]+")),
+        Family("attribute", "No lint fires.", regex(r"lint::.+")),
     ),
     defined,
 )
@@ -132,11 +132,11 @@ SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 
 
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
-    texts = {**SHARED, **texts}
+    shared = {**SHARED, **texts}
     held = schemas.staged(
-        schemas.KINDS, partial(standard_wanted, policy, STANDARD, texts)
+        schemas.KINDS, partial(standard_wanted, policy, STANDARD, shared)
     )
-    return standard_run(policy, STANDARD, texts, held)
+    return standard_run(policy, STANDARD, shared, held)
 
 
 def checked(

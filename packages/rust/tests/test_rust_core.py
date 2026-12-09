@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -37,7 +37,7 @@ def package(
     }
 
 
-METADATA: Final = json.dumps({
+METADATA: Final = dumps({
     "workspace_root": ROOT,
     "packages": [
         package("core", "lib"),
@@ -57,7 +57,7 @@ def diagnostic(
     owner: str = "core",
     file: str | None = CORE_ROOT,
 ) -> str:
-    return json.dumps({
+    return dumps({
         "reason": "compiler-message",
         "target": {"src_path": f"{ROOT}\\{owner}\\src\\lib.rs"},
         "message": {
@@ -98,9 +98,8 @@ def checked(
         "d.jsonl": "\n".join(diagnostics),
         CORE_ROOT: root,
         "core/src/a.rs": other,
+        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
     }
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
     outcome = core(texts)
     assert_findings_name_the_fix(outcome)
     return outcome
@@ -114,10 +113,10 @@ def test_the_core_sources_are_the_core_files_the_metadata_names() -> None:
 
 
 def test_a_clean_core_passes() -> None:
-    assert checked(json.dumps({"reason": "build-finished"}), "noise") == (
+    assert checked(dumps({"reason": "build-finished"}), "noise") == (
         Outcome(FrozenList(("no_std: core",)))
     )
-    empty = json.dumps({"workspace_root": ROOT, "packages": []})
+    empty = dumps({"workspace_root": ROOT, "packages": []})
     assert core({"m.json": empty}, ()) == Outcome(FrozenList(("no libraries",)))
 
 
@@ -147,8 +146,8 @@ def test_std_is_for_tests_only() -> None:
     first_line, *_ = checked(other=apart).lines
     assert first_line == f"core/src/a.rs:3: {TESTS_ONLY}"
     first = "extern crate std;\nfn f() {}\n#[cfg(test)]\n"
-    first_line, *_ = checked(other=first).lines
-    assert first_line == f"core/src/a.rs:1: {TESTS_ONLY}"
+    first_finding, *_ = checked(other=first).lines
+    assert first_finding == f"core/src/a.rs:1: {TESTS_ONLY}"
 
 
 def test_core_libraries_use_no_pointers() -> None:
@@ -168,7 +167,7 @@ def test_core_libraries_use_no_pointers() -> None:
 
 
 def test_diagnostics_after_a_compiled_artifact_are_read() -> None:
-    artifact = json.dumps({
+    artifact = dumps({
         "reason": "compiler-artifact",
         "manifest_path": f"{ROOT}\\core\\Cargo.toml",
     })
@@ -202,8 +201,8 @@ def test_build_errors_are_reported() -> None:
         f"{CORE_ROOT}:1: can't find crate for `std`; fix: {BUILDS_NO_STD}"
     )
     lineless = error.replace('"line_start": 7', '"line_start": null')
-    first_line, *_ = checked(lineless).lines
-    assert first_line == (
+    lineless_line, *_ = checked(lineless).lines
+    assert lineless_line == (
         f"{CORE_ROOT}:0: can't find crate for `std`; fix: {BUILDS_NO_STD}"
     )
 
@@ -218,7 +217,7 @@ def test_findings_sort_by_line() -> None:
 
 
 def test_every_core_library_is_named() -> None:
-    metadata = json.dumps({
+    metadata = dumps({
         "workspace_root": ROOT,
         "packages": [package("core", "lib"), package("wire", "rlib")],
     })
@@ -238,8 +237,8 @@ def test_a_completed_core_check_reports_a_stale_box_exception() -> None:
     assert completed.status == 1
     assert "exceptions.toml (core/**/*.rs, box)" in first
     assert core(texts).status == 0
-    texts |= {"d.jsonl": diagnostic("use of a disallowed type `alloc::rc::Rc`")}
-    assert core(texts, completed=True).status == 0
+    rc = diagnostic("use of a disallowed type `alloc::rc::Rc`")
+    assert core(texts | {"d.jsonl": rc}, completed=True).status == 0
 
 
 def test_a_completed_core_check_leaves_other_rules_exceptions_alone() -> None:

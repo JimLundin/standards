@@ -1,5 +1,6 @@
-import json
 from dataclasses import dataclass
+from functools import reduce
+from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
@@ -22,21 +23,28 @@ TEST_IGNORES: Final = FrozenList((
 EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
 
 
+type Ignores = FrozenOrderedDict[str, FrozenList[str]]
+
+
+def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
+    known = rules.get(entry.path, FrozenList())
+    return rules | {entry.path: FrozenList((*known, entry.rule))}
+
+
 def ruff_config(
     entries: Sequence[ExceptionEntry], shell: Sequence[str] = ()
 ) -> str:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict((
+    ignored: Ignores = FrozenOrderedDict((
         *((glob, TEST_IGNORES) for glob in tests_of("python")),
         *((path, EFFECTS) for path in shell),
     ))
-    for entry in entries:
-        if PYTHON_RULES.kind(entry.rule) != "ruff":
-            continue
-        known = rules.get(entry.path, FrozenList())
-        rules |= {entry.path: FrozenList((*known, entry.rule))}
+    rules = reduce(
+        with_ignore,
+        (entry for entry in entries if PYTHON_RULES.kind(entry.rule) == "ruff"),
+        ignored,
+    )
     pairs = ", ".join(
-        f"{json.dumps(path)} = {json.dumps(list(names))}"
-        for path, names in rules.items()
+        f"{dumps(path)} = {dumps(list(names))}" for path, names in rules.items()
     )
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
 
@@ -95,4 +103,4 @@ def basedpyright_config(
     if config is None:
         message = f"{path}: missing tool.basedpyright"
         raise KeyError(message)
-    return json.dumps({**config, "extraPaths": list(extra_paths)})
+    return dumps({**config, "extraPaths": list(extra_paths)})

@@ -1,7 +1,7 @@
-import os
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import partial, reduce
+from os import pathsep
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -194,7 +194,7 @@ def suite_command(host: Host, context: Context, suite: Suite) -> Command:
     pinned = context.environment | context.pins
     path = pinned.get("PATH", "")
     env = (
-        pinned | {"PATH": f"{host.interpreter}{os.pathsep}{path}"}
+        pinned | {"PATH": f"{host.interpreter}{pathsep}{path}"}
         if host.interpreter
         else pinned
     )
@@ -369,13 +369,14 @@ def suited(session: Session, state: State, suite: Suite) -> State:
 
 
 def through(session: Session, state: State) -> State:
-    after = state
-    for unit in chosen_units(session.run.selection, session.declared.units):
-        after = checked(session, after, unit)
-    suites = after.keyed.project.suites.entries
-    for suite in chosen_suites(session.run.selection, suites):
-        after = suited(session, after, suite)
-    return after
+    units = chosen_units(session.run.selection, session.declared.units)
+    unit_checked = reduce(partial(checked, session), units, state)
+    suites = unit_checked.keyed.project.suites.entries
+    return reduce(
+        partial(suited, session),
+        chosen_suites(session.run.selection, suites),
+        unit_checked,
+    )
 
 
 def complained(

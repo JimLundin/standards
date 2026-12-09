@@ -36,8 +36,8 @@ def test_every_other_python_file_is_a_source() -> None:
 def test_rust_tests_rs_files_and_files_under_tests_are_tests() -> None:
     for path in ("src/tests.rs", "src/foo_tests.rs", "tests/a.rs"):
         assert side_of(path) == "tests", path
-    for path in ("src/lib.rs", "src/test_core.rs", "src/testsuite.rs"):
-        assert side_of(path) == "sources", path
+    for source in ("src/lib.rs", "src/test_core.rs", "src/testsuite.rs"):
+        assert side_of(source) == "sources", source
 
 
 def test_a_file_that_is_not_python_has_no_side() -> None:

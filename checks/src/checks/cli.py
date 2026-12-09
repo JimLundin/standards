@@ -1,13 +1,13 @@
-import json
 import os
 import sys
-import tempfile
-import time
 from argparse import ArgumentParser
 from dataclasses import dataclass, replace
 from functools import partial
 from importlib.metadata import entry_points
+from json import dumps
 from pathlib import Path
+from tempfile import mkdtemp
+from time import monotonic
 from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
@@ -122,7 +122,7 @@ def launched(
         project=str(Path(shell.folder, part.path).resolve()),
         home=str(shell.home),
         pins=pins.versions,
-        logs=tempfile.mkdtemp(),
+        logs=mkdtemp(),
         tools=shell.tools,
         environment=shell.environment,
     )
@@ -224,12 +224,24 @@ def stage_checked(
 def staged(
     mode: Mode, parts: Sequence[Part], shell: Shell, pins: Pins
 ) -> FrozenOrderedDict[str, int]:
-    statuses = FrozenOrderedDict[str, int]()
-    for stage in required(STAGES, mode):
-        statuses = stage_checked(mode, stage, parts, shell, pins)
-        if any(statuses.values()):
-            break
-    return statuses
+    return stages_checked(mode, required(STAGES, mode), parts, shell, pins)
+
+
+def stages_checked(
+    mode: Mode,
+    stages: Sequence[Stage],
+    parts: Sequence[Part],
+    shell: Shell,
+    pins: Pins,
+) -> FrozenOrderedDict[str, int]:
+    match stages:
+        case [stage, *later]:
+            statuses = stage_checked(mode, stage, parts, shell, pins)
+            if any(statuses.values()) or not later:
+                return statuses
+            return stages_checked(mode, later, parts, shell, pins)
+        case _:
+            return FrozenOrderedDict[str, int]()
 
 
 def concluded(
@@ -284,7 +296,7 @@ class Commanded:
 
 def commanded(shell: Shell, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
-    command = valid(decode_json(json.dumps(parsed), Commanded))
+    command = valid(decode_json(dumps(parsed), Commanded))
     return every(shell, command.command, command.parts)
 
 
@@ -296,7 +308,7 @@ def main() -> int:
         tools=SUBPROCESSES,
         home=standards(),
         languages=languages(),
-        clock=time.monotonic,
+        clock=monotonic,
         write=told,
         tell=sys.stderr.write,
     )

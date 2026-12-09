@@ -1,4 +1,17 @@
-import ast
+from ast import (
+    Attribute,
+    Call,
+    Constant,
+    Import,
+    ImportFrom,
+    Load,
+    Module,
+    Name,
+    Store,
+    parse,
+    walk,
+)
+from ast import alias as import_alias
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
@@ -118,15 +131,15 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
         return FrozenOrderedDict()
     return FrozenOrderedDict(
         (name.value, examples.value)
-        for node in ast.walk(ast.parse(text))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
+        for node in walk(parse(text))
+        if isinstance(node, Call)
+        and isinstance(node.func, Attribute)
         and node.func.attr == "register_profile"
-        and isinstance(name := next(iter(node.args), None), ast.Constant)
+        and isinstance(name := next(iter(node.args), None), Constant)
         and isinstance(name.value, str)
         for keyword in node.keywords
         if keyword.arg == "max_examples"
-        and isinstance(examples := keyword.value, ast.Constant)
+        and isinstance(examples := keyword.value, Constant)
         and isinstance(examples.value, int)
     )
 
@@ -138,35 +151,35 @@ def layered(data: ImportLinter) -> bool:
     )
 
 
-def parsed(text: str) -> ast.Module:
+def parsed(text: str) -> Module:
     try:
-        return ast.parse(text)
+        return parse(text)
     except SyntaxError:
-        return ast.Module()
+        return Module()
 
 
 def binds_all(text: str) -> bool:
     return any(
-        isinstance(node, ast.Name)
+        isinstance(node, Name)
         and node.id == "__all__"
-        and isinstance(node.ctx, ast.Store)
-        for node in ast.walk(parsed(text))
+        and isinstance(node.ctx, Store)
+        for node in walk(parsed(text))
     )
 
 
-def hiding_aliases(file: str, text: str) -> Iterator[ast.alias]:
+def hiding_aliases(file: str, text: str) -> Iterator[import_alias]:
     module = parsed(text)
     read = FrozenOrderedSet(
         node.id
-        for node in ast.walk(module)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        for node in walk(module)
+        if isinstance(node, Name) and isinstance(node.ctx, Load)
     )
     _, _, filename = file.rpartition("/")
     package = filename == "__init__.py"
     return (
         alias
-        for node in ast.walk(module)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for node in walk(module)
+        if isinstance(node, (Import, ImportFrom))
         for alias in node.names
         if alias.asname == alias.name
         or (package and alias.asname and alias.asname not in read)

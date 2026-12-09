@@ -47,9 +47,11 @@ def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
 def findings(
     code: str, path: str = "src/app/core/m.py", exceptions: str | None = None
 ) -> FrozenList[str]:
-    texts = FrozenOrderedDict({"pyproject.toml": PYPROJECT, path: code})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
+    texts = FrozenOrderedDict({
+        "pyproject.toml": PYPROJECT,
+        path: code,
+        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+    })
     outcome = checked((path,), texts)
     assert_lines_name_the_fix(
         FrozenList(
