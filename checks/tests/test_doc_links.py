@@ -277,3 +277,15 @@ def test_an_inline_token_without_a_source_map_starts_on_the_first_line() -> (
     span = Token("code_inline", "code", 0, content="docs/gone.md")
     inline = Token("inline", "", 0, children=[span])
     assert [found.line for found in inline_spans(inline)] == [1]
+
+
+def test_a_skill_folder_link_is_checked() -> None:
+    texts = {
+        "index": "100644 a 0\t.agents/skills/build/SKILL.md\0",
+        ".agents/skills/build/SKILL.md": "[worker](WORKER.md)",
+    }
+
+    assert checked(texts).lines == (
+        ".agents/skills/build/SKILL.md: WORKER.md; fix: link to an existing project path",
+        "Found 1 issues",
+    )

@@ -85,7 +85,10 @@ CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(PARTS, "Every tracked source file belongs to a declared part."),
     Rule(
         MARKDOWN,
-        "A repository keeps only its few Markdown files, each within budget.",
+        (
+            "A repository keeps only its few Markdown files, each within"
+            " budget, and its agent skills' files under .agents/skills."
+        ),
         exceptable=False,
     ),
     Family(
