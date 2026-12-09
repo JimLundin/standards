@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 lazy from collections.abc import Sequence
 
-from checks.base.schema import Malformed, valid
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
@@ -36,7 +36,7 @@ def ruff_config(entries: Sequence[ExceptionEntry]) -> str:
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
 
 
-class RuffFinding(TypedDict):
+class RuffFinding(TypedDict, extra_items=JsonValue):
     code: str | None
     name: str | None
     filename: str

@@ -2,15 +2,9 @@ from dataclasses import dataclass
 from typing import Literal
 lazy from collections.abc import Sequence
 
-from checks.base.schema import (
-    JsonRoot,
-    Records,
-    Schema,
-    Wanted,
-    accepted,
-    closed_record,
-)
+from checks.base.schema import Records, Schema, Wanted, accepted, closed_record
 from ordered.types import FrozenList
+from pydantic import RootModel
 
 lazy from standards_typescript.rules.typescript_layers import Layer
 
@@ -81,7 +75,7 @@ class Reference:
 type Record = Entry | Reached | Failure | Function | Member | Reference
 
 
-class Measurement(JsonRoot[Record]):
+class Measurement(RootModel[Record]):
     pass
 
 

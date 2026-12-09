@@ -9,21 +9,21 @@ from checks.base.values import Outcome, absolute, listing, normalized
 from ordered.types import FrozenList, FrozenOrderedSet
 
 
-class CompilerOptions(TypedDict):
+class CompilerOptions(TypedDict, extra_items=JsonValue):
     typeRoots: Sequence[str]
 
 
-class MergedConfig(TypedDict):
+class MergedConfig(TypedDict, extra_items=JsonValue):
     extends: Sequence[str]
     compilerOptions: CompilerOptions
 
 
-class Rule(TypedDict):
+class Rule(TypedDict, extra_items=JsonValue):
     name: str
     options: NotRequired[JsonValue]
 
 
-class FileRules(TypedDict):
+class FileRules(TypedDict, extra_items=JsonValue):
     file_paths: Sequence[str]
     rules: Sequence[Rule]
 
@@ -42,7 +42,7 @@ def merged(project_config: str, standard_config: str, type_roots: str) -> str:
     return json.dumps(config)
 
 
-class ResolvedConfig(TypedDict):
+class ResolvedConfig(TypedDict, extra_items=JsonValue):
     files: NotRequired[Sequence[str]]
 
 

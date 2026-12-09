@@ -6,6 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import (
+    JsonValue,
     Malformed,
     Records,
     Recoverable,
@@ -313,7 +314,7 @@ def rule_files(
     )
 
 
-class RuleDefinition(TypedDict):
+class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
 
 

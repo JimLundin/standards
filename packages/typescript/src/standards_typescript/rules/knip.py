@@ -406,7 +406,7 @@ def run(
     )
 
 
-class KnipHint(TypedDict):
+class KnipHint(TypedDict, extra_items=JsonValue):
     type: str
     identifier: str
     workspace: NotRequired[str]

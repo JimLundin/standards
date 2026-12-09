@@ -7,7 +7,7 @@ from typing import TypedDict
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.schema import Malformed, Schema
+from checks.base.schema import JsonValue, Malformed, Schema
 
 RULE = "workflows/run"
 COMPOSITE = "composite"
@@ -48,16 +48,16 @@ FIX = (
 )
 
 
-class Step(TypedDict, total=False):
+class Step(TypedDict, total=False, extra_items=JsonValue):
     run: str
     shell: str
 
 
-class RunDefaults(TypedDict, total=False):
+class RunDefaults(TypedDict, total=False, extra_items=JsonValue):
     shell: str
 
 
-class Defaults(TypedDict, total=False):
+class Defaults(TypedDict, total=False, extra_items=JsonValue):
     run: RunDefaults
 
 
@@ -74,12 +74,12 @@ Job = TypedDict(
 )
 
 
-class Runs(TypedDict, total=False):
+class Runs(TypedDict, total=False, extra_items=JsonValue):
     using: str
     steps: Sequence[Step]
 
 
-class Trigger(TypedDict, total=False):
+class Trigger(TypedDict, total=False, extra_items=JsonValue):
     workflows: str | Sequence[str]
 
 
@@ -90,7 +90,7 @@ type Triggers = (
 )
 
 
-class StepFile(TypedDict, total=False):
+class StepFile(TypedDict, total=False, extra_items=JsonValue):
     name: str
     on: Triggers
     jobs: Mapping[str, Job]

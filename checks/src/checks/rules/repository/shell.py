@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, auto
 lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -25,8 +25,16 @@ SHELL_SHARE = "shell-share"
 
 
 class Role(StrEnum):
-    SHELL_FUNCTION = "the shell function"
-    COMPONENT = "the component"
+    SHELL_FUNCTION = auto()
+    COMPONENT = auto()
+
+
+def described(role: Role) -> str:
+    match role:
+        case Role.SHELL_FUNCTION:
+            return "the shell function"
+        case Role.COMPONENT:
+            return "the component"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +95,7 @@ def findings(
     over_limit = FrozenList(
         Reported(
             SHELL,
-            f"{item.role} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}",
+            f"{described(item.role)} `{item.name}` makes {item.decisions} decisions (limit {LIMIT}){MOVE}",
             item.path,
             item.line,
         )

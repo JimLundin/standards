@@ -7,6 +7,9 @@ valid:
         root: str
 
         def render(self) -> bytes: ...
+
+    class CsvRenderer(Renderer):
+        def render(self) -> bytes: ...
   - |
     class OrdersError(Exception):
         pass
@@ -25,6 +28,26 @@ valid:
         def read(self) -> T: ...
   - |
     class Plain:
+        pass
+  - |
+    from pydantic import BaseModel, RootModel
+
+    class Project(BaseModel, frozen=True):
+        name: str
+
+    class Lines(RootModel[tuple[str, ...]]):
+        pass
+  - |
+    from abc import ABCMeta
+    from collections.abc import Collection, Reversible, Set
+
+    class OrderedCollection[T](Reversible[T], Collection[T], metaclass=ABCMeta):
+        pass
+
+    class OrderedSet[T](Set[T], OrderedCollection[T], metaclass=ABCMeta):
+        pass
+
+    class FrozenOrderedSet[T](OrderedSet[T]):
         pass
 invalid:
   - |
@@ -56,12 +79,13 @@ invalid:
     class CsvExporter(Matcher, Exception):
         pass
   - |
-    from typing import Protocol
-
-    class Renderer(Protocol):
+    class Root:
         root: str
 
+    class Middle(Root):
         def render(self) -> bytes: ...
+  - |
+    from abc import ABCMeta
 
-    class CsvRenderer(Renderer):
-        def render(self) -> bytes: ...
+    class ExporterMeta(ABCMeta):
+        pass

@@ -1,6 +1,7 @@
 from typing import TypedDict
 lazy from collections.abc import Mapping
 
+from checks.base.schema import JsonValue
 from checks.base.values import required
 from ordered.types import FrozenOrderedDict
 
@@ -15,12 +16,12 @@ LOCKED = FrozenOrderedDict({
 })
 
 
-class LockedPackage(TypedDict, total=False):
+class LockedPackage(TypedDict, total=False, extra_items=JsonValue):
     version: str
     dependencies: Mapping[str, str]
 
 
-class ToolsLock(TypedDict):
+class ToolsLock(TypedDict, extra_items=JsonValue):
     packages: Mapping[str, LockedPackage]
 
 

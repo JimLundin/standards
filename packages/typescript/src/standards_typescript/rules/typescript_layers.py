@@ -1,7 +1,7 @@
 import json
 import re
 from dataclasses import dataclass, replace
-from enum import StrEnum
+from enum import StrEnum, auto
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, TypedDict
 
@@ -24,9 +24,9 @@ if TYPE_CHECKING:
 
 
 class Layer(StrEnum):
-    CORE = "core"
-    SHELL = "shell"
-    UI = "ui"
+    CORE = auto()
+    SHELL = auto()
+    UI = auto()
 
 
 UNDECLARED = Layer.CORE
@@ -114,7 +114,7 @@ class Placed:
     unknown: FrozenOrderedSet[Unknown]
 
 
-class Mapped(TypedDict):
+class Mapped(TypedDict, closed=True):
     layer: Layer
     folder: str
     path: str

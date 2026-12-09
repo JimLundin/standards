@@ -11,26 +11,26 @@ REPORTED = FrozenOrderedSet(("error", "warning"))
 DIAGNOSTICS = "generalDiagnostics"
 
 
-class Location(TypedDict):
+class Location(TypedDict, extra_items=JsonValue):
     row: int
 
 
-class RuffFinding(TypedDict):
+class RuffFinding(TypedDict, extra_items=JsonValue):
     code: str | None
     message: str
     filename: str
     location: Location | None
 
 
-class Position(TypedDict):
+class Position(TypedDict, extra_items=JsonValue):
     line: int
 
 
-class Span(TypedDict):
+class Span(TypedDict, extra_items=JsonValue):
     start: Position
 
 
-class Diagnostic(TypedDict):
+class Diagnostic(TypedDict, extra_items=JsonValue):
     file: str
     severity: str
     message: str

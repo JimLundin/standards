@@ -7,16 +7,16 @@ from checks.base.schema import JsonValue, Malformed, Recoverable, Schema, valid
 MANIFEST = "package.json"
 
 
-class WorkspacePackages(TypedDict, total=False):
+class WorkspacePackages(TypedDict, total=False, extra_items=JsonValue):
     packages: Sequence[str]
 
 
-class PackageStandards(TypedDict, total=False):
+class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
     layer: JsonValue
     library: Recoverable[bool]
 
 
-class PackageManifest(TypedDict, total=False):
+class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
     name: Recoverable[str]
     standards: Recoverable[PackageStandards]
     version: str

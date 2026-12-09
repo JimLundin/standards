@@ -31,26 +31,28 @@ class TypeOwner:
 
 
 @dataclass(frozen=True, slots=True)
-class TypeAlias(TypeOwner):
+class TypeAlias:
+    generics: JsonValue = None
     type: JsonValue = None
 
 
-class TraitReference(TypedDict, total=False):
+class TraitReference(TypedDict, total=False, extra_items=JsonValue):
     id: int | str
     path: str
     args: JsonValue
 
 
-class BoundPayload(TypedDict):
+class BoundPayload(TypedDict, extra_items=JsonValue):
     trait: TraitReference
 
 
-class ObjectPayload(TypedDict):
+class ObjectPayload(TypedDict, extra_items=JsonValue):
     traits: Sequence[BoundPayload]
 
 
 @dataclass(frozen=True, slots=True)
-class Implementation(TypeOwner):
+class Implementation:
+    generics: JsonValue = None
     trait: TraitReference | None = None
     items: Sequence[int | str] = ()
     is_synthetic: bool = False
@@ -68,7 +70,8 @@ class FunctionHeader:
 
 
 @dataclass(frozen=True, slots=True)
-class Function(TypeOwner):
+class Function:
+    generics: JsonValue = None
     sig: Signature = Signature()
     header: FunctionHeader = FunctionHeader()
 

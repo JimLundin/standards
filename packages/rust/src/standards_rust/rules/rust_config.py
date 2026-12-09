@@ -10,7 +10,7 @@ lazy from checks.base.exceptions import Exceptions
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
 
-class LintOptions(TypedDict):
+class LintOptions(TypedDict, extra_items=TomlValue):
     level: LintLevel
     priority: NotRequired[int]
 
@@ -32,7 +32,7 @@ class DependencySpec(TypedDict, total=False, extra_items=TomlValue):
 type CargoDependencies = Mapping[str, str | DependencySpec]
 
 
-class CargoInherited(TypedDict):
+class CargoInherited(TypedDict, extra_items=TomlValue):
     workspace: bool
 
 
@@ -108,7 +108,7 @@ CargoManifest = TypedDict(
 )
 
 
-class CargoEnvValue(TypedDict):
+class CargoEnvValue(TypedDict, extra_items=TomlValue):
     value: str | int
 
 

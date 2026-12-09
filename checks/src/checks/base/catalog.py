@@ -36,16 +36,12 @@ KNIP_PATTERN = re.compile(r"[*+\\(|{^$]")
 
 @dataclass(frozen=True, slots=True)
 class Rule:
-    id: str
+    kind: str
     statement: str
     exceptable: bool = True
 
     def accepts(self, rule: str) -> bool:
-        return rule == self.id
-
-    @property
-    def kind(self) -> str:
-        return self.id
+        return rule == self.kind
 
 
 @dataclass(frozen=True, slots=True)

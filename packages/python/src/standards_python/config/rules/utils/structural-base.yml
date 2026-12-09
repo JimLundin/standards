@@ -1,8 +1,35 @@
 id: structural-base
 language: python
+utils:
+  interface-name:
+    regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|TypedDict|NamedTuple|BaseModel|RootModel|Enum|StrEnum|IntEnum|Flag|ABC|object|tuple|frozenset|Collection|Container|Iterable|Iterator|Reversible|Sequence|Mapping|Set|AbstractSet|KeysView|ValuesView|ItemsView|Hashable|Sized|BaseException|[A-Za-z0-9_]*(Error|Exception|Warning))$"
+  abstract-class:
+    kind: class_definition
+    has:
+      field: superclasses
+      has:
+        any:
+          - kind: keyword_argument
+            all:
+              - has: { field: name, regex: "^metaclass$" }
+              - has: { field: value, regex: "^(abc[.])?ABCMeta$" }
+          - any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^(abc[.]|typing[.])?(ABC|Protocol)$"
 rule:
   any:
     - any: [{ kind: identifier }, { kind: attribute }]
-      regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(Protocol|TypedDict|NamedTuple|Enum|StrEnum|IntEnum|Flag|ABC|object|BaseException|[A-Za-z0-9_]*(Error|Exception|Warning))$"
+      matches: interface-name
     - kind: subscript
-      has: { field: value, regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*Protocol$" }
+      has: { field: value, matches: interface-name }
+    - all:
+        - any:
+            - kind: identifier
+              pattern: $ABSTRACT
+            - kind: subscript
+              has: { field: value, kind: identifier, pattern: $ABSTRACT }
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              matches: abstract-class
+              has: { field: name, pattern: $ABSTRACT }

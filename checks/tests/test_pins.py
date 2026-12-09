@@ -3,15 +3,16 @@ from typing import TypedDict
 from standards_testkit.helpers import STANDARDS, decode_json, decode_toml
 
 from checks.base.package_json import PackageManifest
+from checks.base.schema import JsonValue, TomlValue
 from checks.base.values import required
 from checks.plan.units import pins_of
 
 
-class PackageVersion(TypedDict):
+class PackageVersion(TypedDict, extra_items=JsonValue):
     version: str
 
 
-class ManifestVersion(TypedDict):
+class ManifestVersion(TypedDict, extra_items=TomlValue):
     package: PackageVersion
 
 

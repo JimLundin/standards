@@ -3,11 +3,10 @@ from typing import TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Outcome, required
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, manifests
-lazy from checks.base.schema import JsonValue
 
 from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.tool_config import (
@@ -119,7 +118,7 @@ def named(name: str, layer: object = None) -> str:
     return json.dumps({"name": name, **declared})
 
 
-class ImportPath(TypedDict, total=False):
+class ImportPath(TypedDict, total=False, extra_items=JsonValue):
     name: str
     allowImportNames: Sequence[str]
     importNames: Sequence[str]
@@ -129,13 +128,13 @@ class ImportPath(TypedDict, total=False):
 TYPE_IMPORTS = '"allowTypeImports": true'
 
 
-class ImportPattern(TypedDict):
+class ImportPattern(TypedDict, extra_items=JsonValue):
     group: Sequence[str]
     caseSensitive: bool
     message: str
 
 
-class Restriction(TypedDict, total=False):
+class Restriction(TypedDict, total=False, extra_items=JsonValue):
     paths: Sequence[ImportPath]
     patterns: Sequence[ImportPattern]
 
@@ -145,16 +144,15 @@ ImportRules = TypedDict(
 )
 
 
-class Scope(TypedDict):
+class ImportOverride(TypedDict, extra_items=JsonValue):
     files: Sequence[str]
     excludeFiles: Sequence[str]
-
-
-class ImportOverride(Scope):
     rules: ImportRules
 
 
-class UiOverride(Scope):
+class UiOverride(TypedDict, extra_items=JsonValue):
+    files: Sequence[str]
+    excludeFiles: Sequence[str]
     rules: Mapping[str, Sequence[JsonValue]]
 
 
@@ -191,7 +189,9 @@ def group(override: ImportOverride) -> FrozenList[str]:
     return FrozenList(pattern.get("group"))
 
 
-def scope(override: Scope) -> tuple[FrozenList[str], FrozenList[str]]:
+def scope(
+    override: ImportOverride | UiOverride,
+) -> tuple[FrozenList[str], FrozenList[str]]:
     return (
         FrozenList(override.get("files")),
         FrozenList(override.get("excludeFiles")),
@@ -477,6 +477,7 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
                 "group": list(CORE_GROUP),
                 "caseSensitive": True,
                 "message": CORE_MESSAGE,
+                "allowTypeImports": True,
             }
         ],
     }

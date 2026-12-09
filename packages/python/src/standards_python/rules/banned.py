@@ -17,7 +17,7 @@ from standards_python.rules.python_source import (
 
 def finding(match: ast_grep.Match) -> Finding:
     return Finding(
-        match.line, match.column, RULES, match.message, scope=match.rule_id
+        match.line, match.column, RULES, match.message, scope=match.rule
     )
 
 

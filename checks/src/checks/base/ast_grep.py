@@ -5,7 +5,7 @@ lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.schema import Records, Schema, Wanted, accepted
+from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
@@ -28,7 +28,7 @@ class Metadata:
     min_file_count: int = 0
 
 
-class AstGrepRecord(TypedDict):
+class AstGrepRecord(TypedDict, extra_items=JsonValue):
     file: str
     range: Span
     ruleId: str
@@ -44,13 +44,9 @@ class Match:
     path: str
     line: int
     column: int
-    rule_id: str
+    rule: str
     message: str
     min_file_count: int = 0
-
-    @property
-    def rule(self) -> str:
-        return self.rule_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,13 +99,13 @@ def parsed(report: str, records: Records) -> FrozenList[Match]:
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
-    in_file = Counter((match.rule_id, match.path) for match in found)
+    in_file = Counter((match.rule, match.path) for match in found)
     return FrozenList(
         sorted(
             (
                 match
                 for match in found
-                if required(in_file, (match.rule_id, match.path))
+                if required(in_file, (match.rule, match.path))
                 >= match.min_file_count
             ),
             key=lambda match: (match.path, match.line, match.column),

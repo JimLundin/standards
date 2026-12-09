@@ -6,7 +6,7 @@ from ordered.types import FrozenOrderedDict
 from pydantic import BaseModel, Field
 
 
-class BannedApiEntry(TypedDict):
+class BannedApiEntry(TypedDict, extra_items=TomlValue):
     msg: str
 
 
