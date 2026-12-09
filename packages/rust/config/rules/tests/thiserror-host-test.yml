@@ -1,0 +1,10 @@
+id: thiserror-host
+valid:
+  - "#[derive(Debug, thiserror::Error)] enum Lost { #[error(\"the peer closed\")] Closed } fn wait() -> Result<u8, Lost> { Err(Lost::Closed) }"
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading {0}\")] Read(String) }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad attribute\")] struct AttributeError { cause: External }"
+  - "#[derive(Debug)] enum Outcome { Done }"
+invalid:
+  - "#[derive(Debug, thiserror::Error)] enum Outcome { #[error(\"done\")] Done }"
+  - "#[derive(Debug, thiserror::Error)] enum Outcome { #[error(\"done\")] Done } fn wait() -> Result<Outcome, Lost> { Ok(Outcome::Done) }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"reading {0}\")] struct ReadError(String);"

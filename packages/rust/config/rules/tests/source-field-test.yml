@@ -1,0 +1,12 @@
+id: source-field
+valid:
+  - "#[derive(Debug, thiserror::Error)] pub enum LoadError { #[error(\"loading {path}\")] Io { path: String, #[source] cause: std::io::Error } }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad cause\")] struct CauseError { #[source] cause: External }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad cause\")] struct CauseError { #[source] source: External, path: String }"
+  - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading\")] Read(#[source] std::io::Error), #[error(\"parsing\")] Parse(#[source] Malformed) }"
+invalid:
+  - "struct NotError { #[source] cause: External }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[source] first: External, #[source] second: External }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad attribute\")] struct AttributeError { #[source(\"wrong\")] cause: External }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[source] first: External, source: External }"
+  - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[from] first: External, #[source] second: External }"

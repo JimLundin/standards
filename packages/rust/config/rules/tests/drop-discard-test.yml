@@ -1,0 +1,8 @@
+id: drop-discard
+valid:
+  - "fn answer(reply: oneshot::Sender<HostSeq>, head: HostSeq, guard: Lease) { let _ = reply.send(head); drop(guard); }"
+  - "fn release(guard: Lease) { std::mem::drop(guard); }"
+invalid:
+  - "fn answer(reply: oneshot::Sender<HostSeq>, head: HostSeq) { drop(reply.send(head)); }"
+  - "fn answer() { std::mem::drop(tokio::spawn(work())); }"
+  - "fn release(session: Session) { drop(session.lease); }"
