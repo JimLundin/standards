@@ -7,13 +7,12 @@ from typing import final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Finished, Invocation, Tools, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
 from checks.runtime.runner import Host, run
 from ordered.types import FrozenList, FrozenOrderedDict
-lazy import pytest
 lazy from checks.base.sides import Language
 lazy from checks.base.values import Verdict
 lazy from checks.plan.declaration import Context
@@ -81,38 +80,33 @@ def appended(path: Path, text: str) -> None:
         _ = output.write(text)
 
 
-def fake_runner(command: Command, log: str) -> int:
-    program, *_ = command.argv
-    first, *_ = command.env.get("PATH", "").split(os.pathsep)
-    extra = command.env.get("EXTRA", "")
-    write(Path(log), f"{' '.join(command.argv)}\n{first}\n{extra}\n")
-    appended(Path(log).parent / "calls", f"{program}\n")
-    for path in edited(command.argv):
-        appended(Path(command.cwd, path), "# edited\n")
-    return int(program == "fail")
+def fake_run(logs: Path, invocation: Invocation) -> Finished:
+    program, *_ = invocation.argv
+    first, *_ = invocation.env.get("PATH", "").split(os.pathsep)
+    extra = invocation.env.get("EXTRA", "")
+    appended(logs / "calls", f"{program}\n")
+    for path in edited(invocation.argv):
+        appended(Path(invocation.cwd, path), "# edited\n")
+    printed = f"{' '.join(invocation.argv)}\n{first}\n{extra}\n"
+    return Finished(int(program == "fail"), printed.encode())
 
 
-def host(tmp_path: Path, ceiling: int = 3600, **environment: str) -> Host:
+def fake_tools(logs: Path) -> Tools:
+    return Tools(partial(fake_run, logs), installed)
+
+
+def host(tmp_path: Path, ceiling: int = 3600) -> Host:
     ticks = count()
     return Host(
-        environment=FrozenOrderedDict({"PATH": "/usr/bin", **environment}),
         interpreter="/pinned/bin",
         clock=lambda: float(next(ticks)),
-        present=installed,
-        execute=fake_runner,
         write=partial(appended, tmp_path / "stdout"),
         tell=partial(appended, tmp_path / "stderr"),
         ceiling=ceiling,
     )
 
 
-def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    empty = tmp_path / "gitconfig"
-    write(empty, "")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+def checkout(tmp_path: Path) -> Path:
     _ = pygit2.init_repository(str(tmp_path / "home"))
     _ = pygit2.init_repository(str(tmp_path / "project"))
     write(tmp_path / "home/tools.env", "PYTHON=3.15.2\n")
@@ -136,7 +130,10 @@ def packaged(gate: FakeGate) -> Package:
 
 
 def started(
-    work: Path, gate: FakeGate, selection: Selection | None = None
+    work: Path,
+    gate: FakeGate,
+    selection: Selection | None = None,
+    **environment: str,
 ) -> Run:
     return Run(
         package=packaged(gate),
@@ -145,6 +142,12 @@ def started(
         home=str(work / "home"),
         pins=PINS,
         logs=str(work / "logs"),
+        tools=fake_tools(work / "logs"),
+        environment=FrozenOrderedDict({
+            "PATH": "/usr/bin",
+            "XDG_CACHE_HOME": str(work / "cache"),
+            **environment,
+        }),
     )
 
 
@@ -172,8 +175,9 @@ def gated(
     **environment: str,
 ) -> Told:
     given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    ran = host(work, ceiling, **environment)
-    status = run(started(work, given, selection), ran)
+    status = run(
+        started(work, given, selection, **environment), host(work, ceiling)
+    )
     return told(work, status)
 
 

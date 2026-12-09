@@ -6,10 +6,9 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Callable, Sequence
 
-from checks.gates import shared
-from checks.runtime.process import appended, captured, run
+from checks.runtime.process import run
 from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.recordings import Launcher, Recorder, gated, record
+from standards_testkit.recordings import Recorder, gated, record
 
 from standards_typescript.gates import typescript as gate
 from tests.behaviours import BEHAVIOURS
@@ -49,11 +48,6 @@ OUTPUTS: Final = FrozenOrderedDict({
     "effect-tsgo.txt": FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
     **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
 })
-LAUNCHERS: Final = FrozenList((
-    Launcher(gate, "captured", captured),
-    Launcher(gate, "appended", appended),
-    Launcher(shared, "captured", captured),
-))
 
 
 def installed(scratch: Path) -> Path:
@@ -88,9 +82,7 @@ def preparing(modules: Path) -> Callable[[Path], None]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="recorded."))
-    recorder = Recorder(
-        laid, RECORDED, OUTPUTS, LAUNCHERS, preparing(installed(scratch))
-    )
+    recorder = Recorder(laid, RECORDED, OUTPUTS, preparing(installed(scratch)))
     cases = FrozenList(
         case
         for case in (*CASES, *BEHAVIOURS.values())

@@ -1,0 +1,9 @@
+id: no-monkeypatch
+valid:
+  - "const greeting = greet(fakeClock);"
+  - "const handler = vi.fn();"
+invalid:
+  - 'vi.mock("./clock");'
+  - 'const spied = vi.spyOn(console, "log");'
+  - 'vi.stubGlobal("fetch", fake);'
+  - 'vi.stubEnv("NODE_ENV", "test");'

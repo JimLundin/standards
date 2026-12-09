@@ -38,8 +38,9 @@ from checks.plan.selection import (
 from checks.plan.suites import argv
 from checks.plan.units import SOURCE_CANDIDATE
 from checks.plan.verdicts import explained, verdict_of
-from checks.runtime import durations, notes, pool
+from checks.runtime import durations, notes, pool, process
 from checks.runtime.budget import OverBudgetError, bounded
+from checks.runtime.cache import cache_root
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
@@ -52,7 +53,6 @@ lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.package import Run
 
 type Keys = FrozenOrderedDict[tuple[str, str], str]
-type Probe = Callable[[str, FrozenOrderedDict[str, str]], bool]
 
 UNSTORED: Final = "passes not stored"
 UNFETCHED: Final = (
@@ -68,11 +68,8 @@ UNREAD: Final = (
 @final
 @dataclass(frozen=True, slots=True)
 class Host:
-    environment: FrozenOrderedDict[str, str]
     interpreter: str | None
     clock: Callable[[], float]
-    present: Probe
-    execute: Callable[[Command, str], int]
     write: Callable[[str], object]
     tell: Callable[[str], object]
     ceiling: int = CEILING
@@ -134,21 +131,21 @@ def logged(log: str) -> str:
     return Path(log).read_bytes().decode(errors="replace")
 
 
-def missing_of(host: Host, command: Command) -> str | None:
+def missing_of(context: Context, command: Command) -> str | None:
     program, *_ = command.argv
-    found = host.present(program_path(command), command.env)
+    found = context.tools.locate(program_path(command), command.env)
     return None if found else program
 
 
 def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
-    missing = missing_of(host, command)
+    missing = missing_of(context, command)
     if missing is not None:
         return Ran(
             Verdict("skipped", f"{missing} not installed", f"install {missing}")
         )
     log = log_of(context, name)
     started = host.clock()
-    status = host.execute(command, log)
+    status = process.logged(context.tools, command, log)
     verdict = verdict_of(status)
     return Ran(explained(verdict, logged(log)), log, host.clock() - started)
 
@@ -172,7 +169,7 @@ def executed(
         case Command() as command:
             placed = replace(
                 command,
-                env=host.environment | command.env,
+                env=context.environment | command.env,
                 cwd=str(Path(context.project, command.cwd)),
             )
             return commanded(host, context, unit.check, placed)
@@ -183,7 +180,7 @@ def executed(
 
 
 def suite_command(host: Host, context: Context, suite: Suite) -> Command:
-    pinned = host.environment | context.pins
+    pinned = context.environment | context.pins
     path = pinned.get("PATH", "")
     env = (
         pinned | {"PATH": f"{host.interpreter}{os.pathsep}{path}"}
@@ -315,7 +312,8 @@ def checked(session: Session, state: State, unit: Unit) -> State:
     if planned.selected is None:
         return told
     selected = handed(unit, planned.selected)
-    with pool.granted() if unit.parallel else nullcontext(1) as jobs:
+    slots = cache_root(session.run.environment) / pool.FOLDER
+    with pool.granted(slots) if unit.parallel else nullcontext(1) as jobs:
         ran = budgeted(
             session,
             told,
@@ -376,10 +374,10 @@ def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
     _ = host.tell(told)
 
 
-def fetched(repo: Repository | None, host: Host) -> Lookup:
+def fetched(repo: Repository | None, run: Run, host: Host) -> Lookup:
     if repo is None:
         return Lookup(None)
-    failed = notes.fetch(repo, absent_ok=True)
+    failed = notes.fetch(repo, run.environment, absent_ok=True)
     complained(host, failed)
     return Lookup(notes.lookup(repo), fetched=failed is None)
 
@@ -400,7 +398,8 @@ def unread(found: Lookup, run: Run) -> FrozenList[str]:
 def stored(session: Session) -> Failure | None:
     repo = session.repo
     running = session.run.selection.mode == "run"
-    return notes.push(repo) if running and repo else None
+    environment = session.run.environment
+    return notes.push(repo, environment) if running and repo else None
 
 
 def finished(session: Session, state: State) -> int:
@@ -460,9 +459,9 @@ def carried(session: Session, state: State) -> State:
 
 def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
-    found = fetched(repo, host)
+    found = fetched(repo, started, host)
     context = context_of(started)
-    kept = durations.location(repo, started.project, started.package.language)
+    kept = durations.location(repo, started)
     session = Session(
         started,
         host,

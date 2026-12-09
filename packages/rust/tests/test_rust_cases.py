@@ -363,7 +363,7 @@ CASES: Final = FrozenOrderedDict({
 
 
 def git(directory: Path, *arguments: str) -> None:
-    done = run_git(str(directory), *arguments)
+    done = run_git({}, str(directory), *arguments)
     assert done.returncode == 0, done.stderr
 
 

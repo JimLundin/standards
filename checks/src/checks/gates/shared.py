@@ -195,8 +195,8 @@ def policed(
 def fetch(context: Context, name: str) -> None:
     pin = required(context.pins, required(FETCHED, name))
     status = captured(
+        context,
         ("uvx", "-q", "--from", f"{name}-py=={pin}", name, "--version"),
-        context.project,
         str(Path(context.logs, f"{name}.version")),
         log_of(context, "workflows"),
     )
@@ -212,6 +212,7 @@ def linted(context: Context, paths: Sequence[str]) -> str:
     errors = Path(context.logs, "actionlint.jsonl")
     _ = config.write_bytes(b"")
     status = captured(
+        context,
         (
             "uvx",
             "-q",
@@ -228,7 +229,6 @@ def linted(context: Context, paths: Sequence[str]) -> str:
             ERRORS_AS_JSON,
             *paths,
         ),
-        context.project,
         str(errors),
         log_of(context, "workflows"),
     )
@@ -556,6 +556,7 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
 def scan_report(context: Context, number: int, scan: Scan) -> str:
     output = Path(context.logs, f"ast-grep-{number}.jsonl")
     status = captured(
+        context,
         (
             *ast_grep_cli(context),
             "scan",
@@ -566,7 +567,6 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
             "--",
             *scan.files,
         ),
-        context.project,
         str(output),
         log_of(context, RULES),
     )
@@ -628,6 +628,7 @@ def tested(context: Context, config: str, rules: Sequence[str]) -> int:
     ids = "|".join(re.escape(PurePosixPath(rule).stem) for rule in rules)
     return started(
         appended(
+            context,
             (
                 *ast_grep_cli(context),
                 "test",
@@ -637,8 +638,8 @@ def tested(context: Context, config: str, rules: Sequence[str]) -> int:
                 "--filter",
                 f"^(?:{ids})$",
             ),
-            context.project,
             log_of(context, RULE_CASES),
+            context.project,
         ),
         NO_UVX,
     )
@@ -693,7 +694,7 @@ def rule_cases(context: Context) -> FrozenList[Unit]:
 
 def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
     output = str(Path(context.logs, name))
-    return captured(argv, context.project, output, log_of(context, check))
+    return captured(context, argv, output, log_of(context, check))
 
 
 def repository_units(

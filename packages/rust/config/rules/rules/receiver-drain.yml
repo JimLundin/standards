@@ -1,0 +1,36 @@
+id: receiver-drain
+language: rust
+severity: error
+message: "this `std::iter::from_fn` call is not the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`"
+note: "drain a receiver with `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(|event| ..)`, pulling inline and consuming at once; build any other iterator from a list with adapters"
+utils:
+  callee:
+    regex: ^\(*\s*(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn\s*\)*$
+  shadowed:
+    not: { regex: '^\(*\s*::' }
+    inside:
+      kind: source_file
+      stopBy: end
+      has: { kind: mod_item, stopBy: end, has: { field: name, regex: ^(r#)?std$ } }
+  drain:
+    regex: ^\(*\s*(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn\s*\)*\(\(*\s*(move\s+)?\|\|\s*\(*\s*[\w#]+(\.[\w#]+)*\.try_recv\(\)\.ok\(\)\s*\)*\s*\)$
+    inside:
+      stopBy: { not: { kind: parenthesized_expression } }
+      kind: field_expression
+      has: { field: field, regex: ^find_map$ }
+      inside:
+        kind: call_expression
+        field: function
+        has: { field: arguments, has: { nthChild: 1, kind: closure_expression }, not: { has: { nthChild: 2 } } }
+rule:
+  kind: call_expression
+  has:
+    field: function
+    any:
+      - matches: callee
+      - kind: generic_function
+        has: { field: function, matches: callee }
+  not:
+    any:
+      - matches: drain
+      - has: { field: function, matches: shadowed }
