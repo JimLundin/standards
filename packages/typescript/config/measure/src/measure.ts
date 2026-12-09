@@ -102,7 +102,7 @@ const recordWitness = (
   { config, cwd, files, proof }: WitnessRequest,
 ): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
   compiled(() => observe(snapshot, config, files)).pipe(
-    Effect.flatMap((inputs) => Effect.fromOption(inputs)),
+    Effect.flatMap(Effect.fromOption),
     Effect.flatMap((inputs) => saveWitness(inputs, cwd, proof)),
     Effect.ignoreCause,
   );

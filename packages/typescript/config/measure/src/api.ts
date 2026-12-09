@@ -170,7 +170,7 @@ const exportsOf = (project: Project) => {
   return (file: SourceFile): ReadonlyArray<Export> =>
     defined([checker.getSymbolAtLocation(file)])
       .flatMap((module) => checker.getExportsOfModule(module))
-      .map((symbol) => ({ symbol, target: targetOf(checker, symbol) }))
+      .map((symbol) => ({ symbol, target: targetOf(checker, symbol) }) as const)
       .filter(({ target }) => declaredHere(file.fileName, originOf(target).path))
       .map(({ symbol, target }) => ({
         line: lineOf(project, file, symbol),
