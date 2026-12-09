@@ -1,0 +1,106 @@
+id: closure
+language: rust
+severity: error
+message: "this closure is neither passed to a method, nor an argument of `Closure::new`, `unfold`, `ask`, a Dioxus hook or the receiver drain, nor bound by a `let` whose every use is a call of it"
+note: "pass the closure straight to an adapter such as `map`, or bind it with `let row = |value| ..;` and only call it, as `row(value)`, or pass it to an adapter; write a named fn for anything stored, returned or captured, and list another library call under `names` in an `exceptions.toml` entry"
+utils:
+  method-call:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+        - kind: generic_function
+          has: { field: function, kind: field_expression }
+  closure-call:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - regex: ^(\w+::)*(Closure::new|unfold|ask|use_signal|use_future|use_hook)$
+        - regex: ^(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn$
+        - kind: generic_function
+          has: { field: function, regex: ^(\w+::)*(Closure::new|unfold|ask|use_signal|use_future|use_hook)$ }
+  taker:
+    any:
+      - matches: closure-call
+      - matches: closure-method
+  binds:
+    any:
+      - { kind: identifier, pattern: $NAME }
+      - has: { stopBy: end, kind: identifier, pattern: $NAME }
+  binding:
+    kind: let_declaration
+    all:
+      - has: { field: pattern, kind: identifier, pattern: $NAME }
+      - has: { field: value, pattern: $VALUE }
+  outer:
+    has: { stopBy: end, matches: binding }
+  rebinding:
+    kind: let_declaration
+    has: { field: pattern, matches: binds }
+    not: { has: { field: value, pattern: $VALUE } }
+    any:
+      - follows: { stopBy: end, matches: binding }
+      - not: { inside: { kind: block, has: { matches: binding } } }
+  scope:
+    not: { matches: outer }
+    any:
+      - kind: function_item
+      - follows: { stopBy: end, matches: rebinding }
+      - kind: closure_expression
+        has: { field: parameters, matches: binds }
+      - kind: match_arm
+        has: { field: pattern, matches: binds }
+      - kind: for_expression
+        has: { field: pattern, matches: binds }
+      - kind: if_expression
+        has: { field: condition, kind: let_condition, has: { field: pattern, matches: binds } }
+      - kind: block
+        has: { kind: function_item, has: { field: name, pattern: $NAME } }
+  mention:
+    kind: identifier
+    pattern: $NAME
+    not:
+      any:
+        - inside: { kind: let_declaration, field: pattern }
+        - inside: { kind: scoped_identifier }
+        - inside: { stopBy: end, matches: scope }
+  called:
+    any:
+      - inside: { kind: call_expression, field: function }
+      - inside: { kind: parenthesized_expression, inside: { kind: call_expression, field: function } }
+      - all:
+          - inside: { kind: token_tree, stopBy: end, inside: { kind: macro_invocation, has: { field: macro, regex: ^(assert|assert_eq|assert_ne|debug_assert|debug_assert_eq|debug_assert_ne|format|print|println|eprint|eprintln|write|writeln|panic|vec)$ } } }
+          - precedes: { kind: token_tree, regex: ^\( }
+  passed:
+    any:
+      - inside: { kind: arguments, inside: { matches: taker } }
+      - inside: { kind: reference_expression, inside: { kind: arguments, inside: { matches: taker } } }
+  captured:
+    inside:
+      stopBy: end
+      any: [{ kind: closure_expression }, { kind: async_block }]
+      not: { matches: outer }
+  misuse:
+    matches: mention
+    any:
+      - not: { any: [{ matches: called }, { matches: passed }] }
+      - matches: captured
+  confined:
+    inside:
+      kind: let_declaration
+      stopBy: { not: { kind: parenthesized_expression } }
+      all:
+        - has: { field: pattern, kind: identifier, pattern: $NAME }
+        - has: { field: value, pattern: $VALUE }
+        - not: { has: { kind: mutable_specifier } }
+        - inside: { kind: block }
+        - precedes: { stopBy: end, any: [{ matches: mention }, { has: { stopBy: end, matches: mention } }] }
+        - not: { precedes: { stopBy: end, any: [{ matches: misuse }, { has: { stopBy: end, matches: misuse } }] } }
+rule:
+  kind: closure_expression
+  not:
+    any:
+      - inside: { kind: arguments, inside: { any: [{ matches: method-call }, { matches: closure-call }] } }
+      - matches: confined

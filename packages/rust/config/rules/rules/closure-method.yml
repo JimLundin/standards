@@ -1,0 +1,18 @@
+id: closure-method
+language: rust
+severity: error
+message: "this closure is passed to a method that is not a std `Iterator`, `Option` or `Result` method"
+note: "pass closures only to the std adapters such as `map`, `filter` and `and_then`; call a library method that takes a closure through a named fn, or list it under `names` in an `exceptions.toml` entry"
+rule:
+  kind: closure_expression
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        any:
+          - kind: field_expression
+          - kind: generic_function
+            has: { field: function, kind: field_expression }
+      not: { matches: closure-method }

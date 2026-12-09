@@ -1,0 +1,6 @@
+id: tokio-main
+valid:
+  - "#[tokio::main]\nasync fn main() {}"
+invalid:
+  - "#[tokio::main]\nasync fn start() {}"
+  - "#[tokio::main]\n#[allow(dead_code)]\nasync fn start() {}"

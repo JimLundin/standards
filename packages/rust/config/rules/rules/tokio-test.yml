@@ -1,0 +1,15 @@
+id: tokio-test
+language: rust
+severity: error
+message: "this `#[tokio::test]` takes arguments, or marks a fn that is not `async`"
+note: "write a bare `#[tokio::test]` on an `async fn`, and test a plain fn with `#[test]`"
+rule:
+  kind: attribute_item
+  regex: ^#\[\s*(::)?tokio::test\b
+  any:
+    - has: { kind: attribute, has: { field: arguments, kind: token_tree } }
+    - not:
+        precedes:
+          stopBy: { not: { kind: attribute_item } }
+          kind: function_item
+          has: { kind: function_modifiers, regex: \basync\b }

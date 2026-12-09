@@ -1,0 +1,7 @@
+id: tokio-test
+valid:
+  - "#[tokio::test]\nasync fn adds() { assert_eq!(1, 1); }"
+  - "#[tokio::test]\nasync fn replays() { assert_eq!(replay().await, Some(3)); }"
+invalid:
+  - "#[tokio::test(flavor = \"multi_thread\")]\nasync fn replays() { assert_eq!(replay().await, Some(3)); }"
+  - "#[tokio::test]\nfn adds() { assert_eq!(1, 1); }"
