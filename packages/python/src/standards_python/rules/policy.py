@@ -57,16 +57,16 @@ def python_docstrings(text: str, tree: ast.Module) -> Iterator[Comment]:
     for node in ast.walk(tree):
         if not isinstance(node, DOCUMENTED) or not node.body:
             continue
-        first = next(iter(node.body))
-        if (
-            not isinstance(first, ast.Expr)
-            or not isinstance(first.value, ast.Constant)
-            or not isinstance(first.value.value, str)
-        ):
-            continue
-        start, end = first.lineno - 1, (first.end_lineno or first.lineno)
-        source = "\n".join(lines[start:end])
-        yield Comment(first.lineno, "docstring", source.strip())
+        match next(iter(node.body)):
+            case ast.Expr(value=ast.Constant(value=str())) as first:
+                start, end = (
+                    first.lineno - 1,
+                    (first.end_lineno or first.lineno),
+                )
+                source = "\n".join(lines[start:end])
+                yield Comment(first.lineno, "docstring", source.strip())
+            case _:
+                pass
 
 
 def python_comments(text: str) -> Iterator[Comment]:

@@ -227,20 +227,22 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
             standard_path,
             accepted(snapshot.records, OXLINT_INSPECTION, inspection),
         )
-    resolved = snapshot.resolved.get(path)
-    if resolved is None:
-        return
-    standard = snapshot.resolved.get(standard_path)
-    yield from oxlint_drift(
-        oxlint_config_of(
-            accepted(snapshot.records, OXLINT_SETTINGS, standard), standard_path
-        )
-        if standard is not None
-        else OxlintConfig(),
-        oxlint_config_of(
-            accepted(snapshot.records, OXLINT_SETTINGS, resolved), path
-        ),
-    )
+    match snapshot.resolved.get(path):
+        case None:
+            return
+        case resolved:
+            standard = snapshot.resolved.get(standard_path)
+            yield from oxlint_drift(
+                oxlint_config_of(
+                    accepted(snapshot.records, OXLINT_SETTINGS, standard),
+                    standard_path,
+                )
+                if standard is not None
+                else OxlintConfig(),
+                oxlint_config_of(
+                    accepted(snapshot.records, OXLINT_SETTINGS, resolved), path
+                ),
+            )
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
