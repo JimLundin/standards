@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -9,15 +10,15 @@ lazy from checks.base.values import Outcome
 
 from standards_python.rules.immutability import run
 
-MUTABLE = (
+MUTABLE: Final = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
     "ordered.types, or FrozenList, FrozenOrderedSet or FrozenOrderedDict"
 )
-UNORDERED = (
+UNORDERED: Final = (
     "promises no order; fix: use OrderedSet or OrderedCollection from ordered.types, or "
     "Container for membership only"
 )
-HASHED = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
+HASHED: Final = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
 
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:

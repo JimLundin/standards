@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.plan import units
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
@@ -13,7 +15,7 @@ from standards_rust.rules.inputs import workspace_files
 from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 
-PINS_OF = units.pins_of(PINS)
+PINS_OF: Final = units.pins_of(PINS)
 
 
 def test_packages_and_suites_key_their_inputs() -> None:

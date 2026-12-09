@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
@@ -11,21 +12,21 @@ from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
 from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
-snapshot = Snapshots(KINDS, rust_wanted)
+snapshot: Final = Snapshots(KINDS, rust_wanted)
 
 
-STANDARD_CARGO = """
+STANDARD_CARGO: Final = """
 [lints.rust]
 unsafe_code = "deny"
 warnings = "forbid"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 """
-STANDARD_CLIPPY = """
+STANDARD_CLIPPY: Final = """
 disallowed-types = [{ path = "core::cell::Cell", reason = "x" }, { path = "a::B" }]
 disallowed-methods = [{ path = "a::f" }]
 """
-RUST_STANDARDS = FrozenOrderedDict({
+RUST_STANDARDS: Final = FrozenOrderedDict({
     "packages/rust/config/Cargo.fragment.toml": STANDARD_CARGO,
     "packages/rust/config/clippy.toml": STANDARD_CLIPPY,
 })
@@ -217,13 +218,13 @@ def test_rust_clippy_toml_is_checked() -> None:
     )
 
 
-DOC_LINTS_ALLOWED = """
+DOC_LINTS_ALLOWED: Final = """
 [lints.clippy]
 pedantic = { level = "deny", priority = -1 }
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 """
-DOC_LINT_STANDARDS = RUST_STANDARDS | {
+DOC_LINT_STANDARDS: Final = RUST_STANDARDS | {
     "packages/rust/config/Cargo.fragment.toml": DOC_LINTS_ALLOWED
 }
 

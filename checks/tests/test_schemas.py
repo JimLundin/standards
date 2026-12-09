@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.declarations import declared_schemas
@@ -30,10 +32,10 @@ from checks.runtime.schemas import decoded as decoded_records
 from tests.texts import known, staged
 lazy from checks.base.schema import Records
 
-CORE = (checks.base, checks.plan, checks.rules.repository)
-TABLE = '{"a": 1}'
-COMMENTED = '{"a": 1} // one'
-REFUSED = Malformed("Invalid JSON for dict (1 validation error)")
+CORE: Final = (checks.base, checks.plan, checks.rules.repository)
+TABLE: Final = '{"a": 1}'
+COMMENTED: Final = '{"a": 1} // one'
+REFUSED: Final = Malformed("Invalid JSON for dict (1 validation error)")
 
 
 def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:

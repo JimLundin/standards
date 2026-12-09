@@ -1,6 +1,6 @@
 import re
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 from checks.base.schema import Malformed
 from checks.base.sides import language_of, side_of
@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 
 type Use = Literal["runtime", "dev"]
 
-MANIFEST = "pyproject.toml"
+MANIFEST: Final = "pyproject.toml"
 
-DISTRIBUTION = re.compile(r"[-_.]+")
-REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+DISTRIBUTION: Final = re.compile(r"[-_.]+")
+REQUIREMENT: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def distribution(name: str) -> str:

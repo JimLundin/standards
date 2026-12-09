@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -7,9 +8,9 @@ from standards_testkit.helpers import load
 from checks.base.values import Finding
 from tests.texts import workflows_run as run
 
-STANDARDS = ".github/workflows/standards.yml"
-PULL_REQUEST = ".github/workflows/pull-request.yml"
-VERIFIED = """\
+STANDARDS: Final = ".github/workflows/standards.yml"
+PULL_REQUEST: Final = ".github/workflows/pull-request.yml"
+VERIFIED: Final = """\
 name: Standards
 on:
   merge_group:
@@ -22,7 +23,7 @@ jobs:
     steps:
       - run: uv run python -I -m checks verify
 """
-RAN = """\
+RAN: Final = """\
 on: [pull_request, merge_group]
 jobs:
   gate:
@@ -30,18 +31,18 @@ jobs:
     steps:
       - run: uv run python -I -m checks run
 """
-VERDICT = """\
+VERDICT: Final = """\
   verdict:
     name: gate / verdict
     runs-on: ubuntu-24.04
     steps:
       - run: echo "The merge queue verifies this pull request."
 """
-PULL_REQUEST_VERDICT = f"""\
+PULL_REQUEST_VERDICT: Final = f"""\
 on: pull_request
 jobs:
 {VERDICT}"""
-SKIPPED_VERDICT = f"""\
+SKIPPED_VERDICT: Final = f"""\
 {VERIFIED}{VERDICT}    if: github.event_name == 'pull_request'
 """
 

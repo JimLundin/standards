@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
@@ -9,21 +9,21 @@ from checks.base.values import Outcome, absolute, listing, normalized
 from ordered.types import FrozenList, FrozenOrderedSet
 
 
-class CompilerOptions(TypedDict):
+class CompilerOptions(TypedDict, extra_items=JsonValue):
     typeRoots: Sequence[str]
 
 
-class MergedConfig(TypedDict):
+class MergedConfig(TypedDict, extra_items=JsonValue):
     extends: Sequence[str]
     compilerOptions: CompilerOptions
 
 
-class Rule(TypedDict):
+class Rule(TypedDict, extra_items=JsonValue):
     name: str
     options: NotRequired[JsonValue]
 
 
-class FileRules(TypedDict):
+class FileRules(TypedDict, extra_items=JsonValue):
     file_paths: Sequence[str]
     rules: Sequence[Rule]
 
@@ -42,10 +42,11 @@ def merged(project_config: str, standard_config: str, type_roots: str) -> str:
     return json.dumps(config)
 
 
-class ResolvedConfig(TypedDict):
+class ResolvedConfig(TypedDict, extra_items=JsonValue):
     files: NotRequired[Sequence[str]]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Overlay:
     merged_path: str
@@ -56,6 +57,7 @@ class Overlay:
     cwd: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Launch:
     binary: str

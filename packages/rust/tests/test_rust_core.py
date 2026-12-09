@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Outcome, required
@@ -16,9 +17,9 @@ from standards_rust.rules.rust_core import (
 )
 from tests.texts import core_run, read_metadata
 
-ROOT = "C:\\work"
-CORE_ROOT = "core/src/lib.rs"
-SHELL_ROOT = "io/src/lib.rs"
+ROOT: Final = "C:\\work"
+CORE_ROOT: Final = "core/src/lib.rs"
+SHELL_ROOT: Final = "io/src/lib.rs"
 
 
 def package(
@@ -36,7 +37,7 @@ def package(
     }
 
 
-METADATA = json.dumps({
+METADATA: Final = json.dumps({
     "workspace_root": ROOT,
     "packages": [
         package("core", "lib"),
@@ -44,8 +45,8 @@ METADATA = json.dumps({
         package("app", "bin"),
     ],
 })
-FILES = (CORE_ROOT, "core/src/a.rs", "core/README.md", SHELL_ROOT)
-CLEAN = "#![no_std]\n"
+FILES: Final = (CORE_ROOT, "core/src/a.rs", "core/README.md", SHELL_ROOT)
+CLEAN: Final = "#![no_std]\n"
 
 
 def diagnostic(

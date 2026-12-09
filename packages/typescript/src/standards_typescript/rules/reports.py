@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
@@ -6,11 +7,11 @@ from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
 from ordered.types import FrozenList, FrozenOrderedDict
 
-UNSCORED = FrozenOrderedDict({
+UNSCORED: Final = FrozenOrderedDict({
     "Survived": "survived",
     "NoCoverage": "ran under no test",
 })
-STRYKER_FATES: FrozenOrderedDict[str, Fate] = FrozenOrderedDict({
+STRYKER_FATES: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
     "Killed": "killed",
     "Timeout": "killed",
     "Survived": "survived",
@@ -26,11 +27,13 @@ def stryker_tally(statuses: Sequence[str]) -> Tally:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Line:
     line: int
 
 
+@final
 @camel_record
 @dataclass(frozen=True, slots=True)
 class VitestCase:
@@ -40,6 +43,7 @@ class VitestCase:
     location: Line | None = None
 
 
+@final
 @camel_record
 @dataclass(frozen=True, slots=True)
 class VitestFile:
@@ -49,17 +53,20 @@ class VitestFile:
     message: str = ""
 
 
+@final
 @camel_record
 @dataclass(frozen=True, slots=True)
 class VitestReport:
     test_results: Sequence[VitestFile]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StrykerLocation:
     start: Line
 
 
+@final
 @camel_record
 @dataclass(frozen=True, slots=True)
 class StrykerMutant:
@@ -69,11 +76,13 @@ class StrykerMutant:
     replacement: str = ""
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StrykerFile:
     mutants: Sequence[StrykerMutant]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class StrykerReport:
     files: Mapping[str, StrykerFile]

@@ -1,5 +1,5 @@
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
 from checks.base.schema import JsonValue, Wanted
@@ -15,12 +15,12 @@ from tests.texts import read_metadata
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-ONLY_DATA = (
+ONLY_DATA: Final = (
     "; fix: take the plain values it would give, and keep the trait, closure"
     " or future in the shell, or, if it can't apply, an `api` exception with"
     " its reason"
 )
-PATHS = FrozenOrderedDict({
+PATHS: Final = FrozenOrderedDict({
     "1": {"path": ["demo", "Store"], "crate_id": 0},
     "2": {"path": ["core", "clone", "Clone"], "crate_id": 1},
     "3": {"path": ["core", "ops", "function", "Fn"], "crate_id": 1},
@@ -103,7 +103,7 @@ def document(index: Mapping[str, object], version: int = 61) -> str:
     })
 
 
-METADATA = json.dumps({
+METADATA: Final = json.dumps({
     "target_directory": "C:\\work\\target",
     "packages": [
         {
@@ -114,7 +114,7 @@ METADATA = json.dumps({
         {"name": "app", "targets": [{"name": "app", "kind": ["bin"]}]},
     ],
 })
-DOC = "C:/work/target/doc/demo_core.json"
+DOC: Final = "C:/work/target/doc/demo_core.json"
 
 
 def check(
@@ -317,7 +317,7 @@ def test_missing_spans_and_names() -> None:
     )
 
 
-EXCEPTED_INDEX = FrozenOrderedDict({
+EXCEPTED_INDEX: Final = FrozenOrderedDict({
     "80": function("a", span(1), [pointer()]),
     "81": function("b", span(2, "core/src/other.rs"), [pointer()]),
 })

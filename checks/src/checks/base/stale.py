@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -12,9 +13,10 @@ from checks.base.exceptions import (
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
 
-STALE = "stale-exception"
+STALE: Final = "stale-exception"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     path: str

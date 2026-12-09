@@ -1,0 +1,28 @@
+id: too-few-public-methods
+language: python
+severity: error
+message: a class holds an `__init__` and one other method, so it is a function with extra steps
+note: "write a function that takes the constructor's arguments with the method's"
+utils:
+  method:
+    any:
+      - kind: function_definition
+      - kind: decorated_definition
+        has: { field: definition, kind: function_definition }
+  initializer:
+    matches: method
+    regex: "def __init__[(]"
+  other-method:
+    matches: method
+    not: { matches: initializer }
+rule:
+  kind: class_definition
+  has:
+    field: body
+    all:
+      - has: { matches: initializer }
+      - has: { matches: other-method }
+      - not:
+          has:
+            matches: other-method
+            follows: { matches: other-method, stopBy: end }

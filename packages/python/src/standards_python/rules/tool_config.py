@@ -1,9 +1,9 @@
 import json
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import Malformed, valid
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
@@ -14,12 +14,12 @@ from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import concluded, stale_found
 
-TEST_IGNORES = FrozenList((
+TEST_IGNORES: Final = FrozenList((
     "assert",
     "implicit-namespace-package",
     "magic-value-comparison",
 ))
-EFFECTS = FrozenList(("TID251", "S404", "S603"))
+EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
 
 
 def ruff_config(
@@ -41,12 +41,13 @@ def ruff_config(
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
 
 
-class RuffFinding(TypedDict):
+class RuffFinding(TypedDict, extra_items=JsonValue):
     code: str | None
     name: str | None
     filename: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RuffRun:
     files: str

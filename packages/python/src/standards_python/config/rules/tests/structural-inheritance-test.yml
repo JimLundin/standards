@@ -1,0 +1,91 @@
+id: structural-inheritance
+valid:
+  - |
+    from typing import Protocol
+
+    class Renderer(Protocol):
+        root: str
+
+        def render(self) -> bytes: ...
+
+    class CsvRenderer(Renderer):
+        def render(self) -> bytes: ...
+  - |
+    class OrdersError(Exception):
+        pass
+
+    class OrderNotFoundError(OrdersError):
+        pass
+  - |
+    from enum import StrEnum
+
+    class Status(StrEnum):
+        OPEN = auto()
+  - |
+    import typing
+
+    class Reader[T](typing.Protocol[T], metaclass=Registry):
+        def read(self) -> T: ...
+  - |
+    class Plain:
+        pass
+  - |
+    from pydantic import BaseModel, RootModel
+
+    class Project(BaseModel, frozen=True):
+        name: str
+
+    class Lines(RootModel[tuple[str, ...]]):
+        pass
+  - |
+    from abc import ABCMeta
+    from collections.abc import Collection, Reversible, Set
+
+    class OrderedCollection[T](Reversible[T], Collection[T], metaclass=ABCMeta):
+        pass
+
+    class OrderedSet[T](Set[T], OrderedCollection[T], metaclass=ABCMeta):
+        pass
+
+    class FrozenOrderedSet[T](OrderedSet[T]):
+        pass
+invalid:
+  - |
+    class BaseExporter:
+        def __init__(self, root: str) -> None:
+            self._root = root
+
+    class CsvExporter(BaseExporter):
+        def render(self) -> bytes: ...
+  - |
+    from pylint.checkers import BaseChecker
+
+    class HouseChecker(BaseChecker):
+        name = "house"
+  - |
+    class CsvExporter(make_base()):
+        def render(self) -> bytes: ...
+  - |
+    class Weird(dict):
+        pass
+  - |
+    from typing import Generic, TypeVar
+
+    T = TypeVar("T")
+
+    class Base(Generic[T]):
+        def read(self) -> T: ...
+  - |
+    class CsvExporter(Matcher, Exception):
+        pass
+  - |
+    class Root:
+        root: str
+
+    class Middle(Root):
+        def render(self) -> bytes: ...
+  - |
+    from abc import ABCMeta
+
+    class ExporterMeta(ABCMeta):
+        pass

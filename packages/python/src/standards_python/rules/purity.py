@@ -1,6 +1,6 @@
 import ast
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from checks.base.exceptions import Exceptions
     from checks.base.values import Outcome
 
-PURE_MODULES = FrozenOrderedSet((
+PURE_MODULES: Final = FrozenOrderedSet((
     "__future__",
     "abc",
     "ast",
@@ -82,7 +82,7 @@ PURE_MODULES = FrozenOrderedSet((
     "xml.parsers.expat",
     "zlib",
 ))
-PURE_NAMES = FrozenOrderedSet((
+PURE_NAMES: Final = FrozenOrderedSet((
     "io.StringIO",
     "pathlib.PurePath",
     "pathlib.PurePosixPath",
@@ -91,7 +91,7 @@ PURE_NAMES = FrozenOrderedSet((
     "tokenize.TokenError",
     "tokenize.generate_tokens",
 ))
-EFFECT_BUILTINS = FrozenOrderedSet((
+EFFECT_BUILTINS: Final = FrozenOrderedSet((
     "__import__",
     "breakpoint",
     "compile",
@@ -104,7 +104,7 @@ EFFECT_BUILTINS = FrozenOrderedSet((
     "open",
     "quit",
 ))
-EFFECT_TYPES = FrozenOrderedSet((
+EFFECT_TYPES: Final = FrozenOrderedSet((
     "AsyncGenerator",
     "AsyncIterable",
     "AsyncIterator",
@@ -120,11 +120,11 @@ EFFECT_TYPES = FrozenOrderedSet((
     "Type",
     "type",
 ))
-PORT_BASES = FrozenOrderedSet(("ABC", "Protocol"))
-LAYER = re.compile(r"[\w.]+")
-AWAIT_IN_THE_SHELL = "make it a plain `def` and await in the shell"
-SHELL_EFFECT = "call it in the shell and pass its result into the core"
-ONLY_DATA = (
+PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
+LAYER: Final = re.compile(r"[\w.]+")
+AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
+SHELL_EFFECT: Final = "call it in the shell and pass its result into the core"
+ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"
 )

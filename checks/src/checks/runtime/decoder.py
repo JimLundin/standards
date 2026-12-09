@@ -1,7 +1,7 @@
 import re
 import tomllib
 from functools import cache
-from typing import cast
+from typing import Final, cast
 lazy from collections.abc import Callable
 
 from ordered.types import FrozenList
@@ -17,9 +17,9 @@ from checks.base.schema import (
     refusal_message,
 )
 
-NON_JSON_NUMBER = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
-BOOL = "tag:yaml.org,2002:bool"
-CORE_BOOL = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
+NON_JSON_NUMBER: Final = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
+BOOL: Final = "tag:yaml.org,2002:bool"
+CORE_BOOL: Final = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
 
 
 @cache

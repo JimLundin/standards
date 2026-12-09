@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -28,10 +29,10 @@ from standards_rust.rules.unused_public import (
     workspace,
 )
 
-LIBRARY = "a/src/lib.rs"
-APP = "b/src/main.rs"
-ROOTS = FrozenOrderedDict({"a": "a", "b": "b"})
-TEXTS = FrozenOrderedDict({
+LIBRARY: Final = "a/src/lib.rs"
+APP: Final = "b/src/main.rs"
+ROOTS: Final = FrozenOrderedDict({"a": "a", "b": "b"})
+TEXTS: Final = FrozenOrderedDict({
     APP: (
         "let w = a::Wrap (4);\nlet tt: a::Tuple = x;\n"
         "let p = b::Tuple(1);\nlet q = a::Tuple(2);\n"
@@ -49,7 +50,7 @@ def at(
     return Occurrence(line, column, name(descriptors), roles)
 
 
-DOCUMENTS = (
+DOCUMENTS: Final = (
     Document(
         LIBRARY,
         FrozenList((
@@ -115,7 +116,7 @@ def item(
     )
 
 
-ITEMS = FrozenList((
+ITEMS: Final = FrozenList((
     item("only_tests", 1),
     item("Point", 2),
     item("x", 2, "Point"),
@@ -264,7 +265,7 @@ def resolved(path: str, *arguments: object) -> object:
     return {"resolved_path": {"path": path, "id": 9, "args": angle}}
 
 
-RUSTDOC = FrozenOrderedDict({
+RUSTDOC: Final = FrozenOrderedDict({
     "1": entry_of("function", {}, "free"),
     "2": entry_of(
         "struct", {"kind": {"plain": {"fields": [3, 4]}}, "impls": []}, "Point"

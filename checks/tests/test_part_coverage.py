@@ -1,3 +1,5 @@
+from typing import Final
+
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
 
@@ -5,12 +7,12 @@ from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Finding, Outcome
 from checks.rules.repository.part_coverage import Gated, checked, gates
 
-ADVICE = (
+ADVICE: Final = (
     "is python source that no `[[part]]` in checks.toml gates; fix: declare a"
     " part of that language whose `path` holds it, or move it into one"
 )
-STALE = "matches no finding; fix: remove the entry"
-ISSUE = "Found 1 issues"
+STALE: Final = "matches no finding; fix: remove the entry"
+ISSUE: Final = "Found 1 issues"
 
 
 def test_the_root_part_gates_its_language_everywhere() -> None:

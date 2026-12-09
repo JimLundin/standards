@@ -1,9 +1,9 @@
 import json
 import re
 from dataclasses import dataclass, replace
-from enum import StrEnum
+from enum import StrEnum, auto
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Final, TypedDict, final
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.schema import Malformed, valid
@@ -24,17 +24,17 @@ if TYPE_CHECKING:
 
 
 class Layer(StrEnum):
-    CORE = "core"
-    SHELL = "shell"
-    UI = "ui"
+    CORE = auto()
+    SHELL = auto()
+    UI = auto()
 
 
-UNDECLARED = Layer.CORE
-LAYER = "standards.layer"
-USE = f'use "{Layer.CORE}", "{Layer.SHELL}" or "{Layer.UI}"'
-OUTER_LAYERS = FrozenOrderedSet((Layer.SHELL, Layer.UI))
+UNDECLARED: Final = Layer.CORE
+LAYER: Final = "standards.layer"
+USE: Final = f'use "{Layer.CORE}", "{Layer.SHELL}" or "{Layer.UI}"'
+OUTER_LAYERS: Final = FrozenOrderedSet((Layer.SHELL, Layer.UI))
 
-PURE = FrozenList((
+PURE: Final = FrozenList((
     "Array",
     "Data",
     "Equal",
@@ -49,9 +49,9 @@ PURE = FrozenList((
     "String",
     "Struct",
 ))
-FUNCTIONS = FrozenList(("flow", "pipe"))
-HASHED = FrozenList(("HashMap", "HashSet"))
-CONTRACTS = FrozenOrderedDict({
+FUNCTIONS: Final = FrozenList(("flow", "pipe"))
+HASHED: Final = FrozenList(("HashMap", "HashSet"))
+CONTRACTS: Final = FrozenOrderedDict({
     "effect/http-api": FrozenList((
         "HttpApi",
         "HttpApiEndpoint",
@@ -63,21 +63,30 @@ CONTRACTS = FrozenOrderedDict({
     )),
     "effect/rpc": FrozenList(("Rpc", "RpcGroup", "RpcMiddleware", "RpcSchema")),
 })
-TOOLING = FrozenList(("**/*.config.{ts,tsx,mts,js,mjs}", "**/vitest.setup.ts"))
-CODE_EXCLUSIONS = tests_of("typescript") + TOOLING
-LINT_EXCLUSIONS = FrozenList(("**/*.test.{ts,tsx}", "**/test/**", *TOOLING))
-CORE = (
+TOOLING: Final = FrozenList((
+    "**/*.config.{ts,tsx,mts,js,mjs}",
+    "**/vitest.setup.ts",
+))
+CODE_EXCLUSIONS: Final = tests_of("typescript") + TOOLING
+LINT_EXCLUSIONS: Final = FrozenList((
+    "**/*.test.{ts,tsx}",
+    "**/test/**",
+    *TOOLING,
+))
+CORE: Final = (
     "the core imports only core packages, Effect's pure data modules and"
     " HTTP API and RPC definitions; another module takes a purity:<module>"
     " exception"
 )
-UNORDERED = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
-EFFECT_HOOKS = FrozenList(("useEffect", "useLayoutEffect"))
-IN_ATOMS = "an effect in a component: run it in an atom of effect/reactivity"
-BROWSER = FrozenList(("window", "document", "localStorage"))
-MOUNT = "src/main.tsx"
-IN_BROWSER = "a browser global in a component: reach it in an atom over @effect/platform-browser"
-APART = FrozenOrderedDict({
+UNORDERED: Final = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
+EFFECT_HOOKS: Final = FrozenList(("useEffect", "useLayoutEffect"))
+IN_ATOMS: Final = (
+    "an effect in a component: run it in an atom of effect/reactivity"
+)
+BROWSER: Final = FrozenList(("window", "document", "localStorage"))
+MOUNT: Final = "src/main.tsx"
+IN_BROWSER: Final = "a browser global in a component: reach it in an atom over @effect/platform-browser"
+APART: Final = FrozenOrderedDict({
     Layer.SHELL: (
         Layer.UI,
         "the shell meets the UI only through contracts in core",
@@ -89,12 +98,14 @@ APART = FrozenOrderedDict({
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Unknown:
     folder: str
     written: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Package:
     folder: str
@@ -102,19 +113,21 @@ class Package:
     layer: Layer
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Placement:
     file: str
     package: Package
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Placed:
     placements: FrozenList[Placement]
     unknown: FrozenOrderedSet[Unknown]
 
 
-class Mapped(TypedDict):
+class Mapped(TypedDict, closed=True):
     layer: Layer
     folder: str
     path: str
@@ -191,7 +204,7 @@ def layer_issues(unknown: FrozenOrderedSet[Unknown]) -> FrozenList[str]:
     )
 
 
-BRACES = re.compile(r"\{([^{}]*)\}")
+BRACES: Final = re.compile(r"\{([^{}]*)\}")
 
 
 def alternatives(glob: str) -> FrozenList[str]:
@@ -343,11 +356,11 @@ def scoped(files: Sequence[str], excluded: Sequence[str], rules: str) -> str:
     )
 
 
-IMPORT_RULE = "no-restricted-imports"
-GLOBAL_RULE = "no-restricted-globals"
-PROPERTY_RULE = "no-restricted-properties"
-NODE_MODULES_RULE = "import/no-nodejs-modules"
-LAYER_LINT_RULES = FrozenOrderedSet(
+IMPORT_RULE: Final = "no-restricted-imports"
+GLOBAL_RULE: Final = "no-restricted-globals"
+PROPERTY_RULE: Final = "no-restricted-properties"
+NODE_MODULES_RULE: Final = "import/no-nodejs-modules"
+LAYER_LINT_RULES: Final = FrozenOrderedSet(
     f"eslint/{rule}" for rule in (IMPORT_RULE, GLOBAL_RULE, PROPERTY_RULE)
 )
 
@@ -513,6 +526,7 @@ def allowed_imports(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class FileRules:
     package: Package

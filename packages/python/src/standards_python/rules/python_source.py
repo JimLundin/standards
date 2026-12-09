@@ -1,7 +1,7 @@
 import ast
 from dataclasses import dataclass, replace
 from itertools import starmap
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final
 
 from checks.base.exceptions import (
     EXCEPTIONS,
@@ -24,12 +24,14 @@ if TYPE_CHECKING:
     from checks.base.exceptions import ExceptionKey
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Rule:
     code: str
     advice: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Finding:
     line: int

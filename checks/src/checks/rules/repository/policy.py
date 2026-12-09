@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, final
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from checks.base.comments import Source
     from checks.base.git_index import Snapshot as Taken
 
-DEBUG_TAG = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
+DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, file: str) -> bool:
@@ -52,6 +52,7 @@ def project_paths(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Policy:
     configuration: Configuration
@@ -199,6 +200,7 @@ def wanted(
     return asked + rule_wanted(definition_files(policy, exceptions), texts)
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Judged:
     drifted: FrozenList[Issue]
