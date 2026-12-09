@@ -10,10 +10,13 @@ from standards_testkit.helpers import decode_json
 from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from checks.plan.results import (
+    Logged,
+    Reason,
     RunResult,
     Status,
     UnitResult,
     exit_code,
+    reason_of,
     run_status,
 )
 from checks.runtime.stream import emit
@@ -21,8 +24,9 @@ from checks.runtime.stream import emit
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
     '"scope":".","key":"3f9c","status":"skipped",'
-    '"reason":"cargo-machete not installed","fix":"install cargo-machete",'
-    '"log":null,"seconds":null,"findings":[],"record":"unit"}'
+    '"reason":{"text":"cargo-machete not installed",'
+    '"fix":"install cargo-machete"},"logged":null,"findings":[],'
+    '"record":"unit"}'
 )
 
 
@@ -34,10 +38,10 @@ def unit(status: Status, *findings: Finding) -> UnitResult:
         scope=".",
         key="3f9c",
         status=status,
-        reason="cargo-machete not installed",
-        fix="install cargo-machete",
-        log=None,
-        seconds=None,
+        reason=Reason(
+            text="cargo-machete not installed", fix="install cargo-machete"
+        ),
+        logged=None,
         findings=findings,
     )
 
@@ -85,35 +89,22 @@ def test_the_record_field_marks_a_unit_line() -> None:
 
 
 def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
-    ran = replace(unit("passed"), log="/logs/lint.log", seconds=1.5)
+    logged = Logged(log="/logs/lint.log", seconds=1.5)
+    ran = replace(unit("passed"), logged=logged)
     assert compact(decode_json(compact(ran), schema=UnitResult)) == compact(ran)
-    with pytest.raises(
-        ValueError, match=r"^a unit that ran has both a log and its seconds$"
-    ):
-        _ = replace(unit("passed"), log="/logs/lint.log")
-    with pytest.raises(
-        ValueError, match=r"^a unit that ran has both a log and its seconds$"
-    ):
-        _ = replace(unit("passed"), seconds=0.0)
     with pytest.raises(InvalidInputError):
         _ = decode_json(
-            SKIPPED.replace('"seconds":null', '"seconds":1.5'),
+            SKIPPED.replace('"logged":null', '"logged":{"log":"/logs/a.log"}'),
             schema=UnitResult,
         )
 
 
 def test_a_fix_stands_only_beside_a_reason() -> None:
-    assert replace(unit("passed"), fix=None, reason=None).reason is None
-    assert replace(unit("skipped"), fix=None).reason is not None
-    with pytest.raises(
-        ValueError, match=r"^a fix stands beside the reason it answers$"
-    ):
-        _ = replace(unit("skipped"), reason=None)
-    with pytest.raises(InvalidInputError):
-        _ = decode_json(
-            SKIPPED.replace('"cargo-machete not installed"', "null"),
-            schema=UnitResult,
-        )
+    assert reason_of(None, fix="install it") is None
+    assert reason_of("missing", fix=None) == Reason(text="missing", fix=None)
+    assert reason_of("missing", fix="install it") == Reason(
+        text="missing", fix="install it"
+    )
 
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:

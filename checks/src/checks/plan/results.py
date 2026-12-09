@@ -28,6 +28,26 @@ EXIT_CODES: Final[FrozenList[RunStatus]] = FrozenList((
 @final
 @closed_record
 @record
+class Logged:
+    log: str
+    seconds: float
+
+
+@final
+@closed_record
+@record
+class Reason:
+    text: str
+    fix: str | None
+
+
+def reason_of(reason: str | None, *, fix: str | None) -> Reason | None:
+    return None if reason is None else Reason(text=reason, fix=fix)
+
+
+@final
+@closed_record
+@record
 class UnitResult:
     language: str
     kind: Kind
@@ -35,20 +55,10 @@ class UnitResult:
     scope: str
     key: str | None
     status: Status
-    reason: str | None
-    fix: str | None
-    log: str | None
-    seconds: float | None
+    reason: Reason | None
+    logged: Logged | None
     findings: Sequence[Finding]
     record: Literal["unit"] = "unit"
-
-    def __post_init__(self) -> None:
-        if (self.log is None) != (self.seconds is None):
-            message = "a unit that ran has both a log and its seconds"
-            raise ValueError(message)
-        if self.fix is not None and self.reason is None:
-            message = "a fix stands beside the reason it answers"
-            raise ValueError(message)
 
 
 @final

@@ -146,13 +146,13 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     assert decode_json(last, schema=RunResult).status == "passed"
     lint = decode_json(first, schema=UnitResult)
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
-    assert lint.seconds is not None
-    assert Path(lint.log or "").read_text(encoding="utf-8") == (
+    assert lint.logged is not None
+    assert Path(lint.logged.log).read_text(encoding="utf-8") == (
         f"{(tmp_path / 'part').resolve()} {read_pins(STANDARDS).python}\n"
     )
     assert decode_json(second, schema=UnitResult).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
-        status="passed", errors=[], logs=str(Path(lint.log or "").parent)
+        status="passed", errors=[], logs=str(Path(lint.logged.log).parent)
     )
 
 

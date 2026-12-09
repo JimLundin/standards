@@ -11,7 +11,7 @@ from standards_runtime.records import record
 
 from checks.base.values import Verdict, required
 from checks.plan.declaration import Context, Unit
-from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.results import Kind, Reason, Status, UnitResult, reason_of
 from checks.plan.suites import Suite, Suites
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 
@@ -209,9 +209,7 @@ def settled(
             key=scoped.key,
             status=status,
             reason=None,
-            fix=None,
-            log=None,
-            seconds=None,
+            logged=None,
             findings=(),
         )
         for scoped in scopes
@@ -229,10 +227,8 @@ def declared_check(
         scope=PROJECT,
         key=None,
         status=declared_status(verdict),
-        reason=verdict.reason,
-        fix=verdict.fix,
-        log=None,
-        seconds=None,
+        reason=reason_of(verdict.reason, fix=verdict.fix),
+        logged=None,
         findings=FrozenList(verdict.findings),
     )
     return Planned(
@@ -306,14 +302,22 @@ def unkeyed(
     )
 
 
+def explanation(reason: Reason | None) -> str:
+    return "no reason given" if reason is None else reason.text
+
+
+def fix_of(reason: Reason | None) -> str:
+    fix = None if reason is None else reason.fix
+    return fix or "repair what the unit names, then verify again"
+
+
 def undecided(
     planned: Sequence[Planned[Unit] | Planned[Suite]],
 ) -> FrozenList[str]:
     return FrozenList(
         (
             f"{result.unit} failed without running, so no recorded pass can"
-            f" prove it: {result.reason or 'no reason given'}; fix:"
-            f" {result.fix or 'repair what the unit names, then verify again'}"
+            f" prove it: {explanation(result.reason)}; fix: {fix_of(result.reason)}"
         )
         for unit in planned
         for result in unit.results

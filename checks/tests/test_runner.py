@@ -38,7 +38,7 @@ from checks.base.sides import LANGUAGES
 from checks.base.values import Verdict
 from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
+from checks.plan.results import Logged, Reason, RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
@@ -97,12 +97,11 @@ def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
         key=passing.key,
         status="passed",
         reason=None,
-        fix=None,
-        log=str(work / "logs/format.log"),
-        seconds=1.0,
+        logged=Logged(log=str(work / "logs/format.log"), seconds=1.0),
         findings=[],
     )
-    assert failing.log == str(work / "logs/lint.log")
+    assert failing.logged is not None
+    assert failing.logged.log == str(work / "logs/lint.log")
     assert failing.key != passing.key
     assert found.run == RunResult(
         status="failed", errors=[], logs=str(work / "logs")
@@ -116,9 +115,7 @@ def test_a_recorded_pass_is_not_run_again(work: Path) -> None:
     (first,) = gated(work, gate=(unit("lint"),)).units
     assert calls(work) == ("pass",)
     again = gated(work, gate=(unit("lint"),))
-    assert again.units == (
-        replace(first, status="recorded", log=None, seconds=None),
-    )
+    assert again.units == (replace(first, status="recorded", logged=None),)
     assert (again.status, again.run.status) == (0, "passed")
     assert not calls(work)
 
@@ -195,8 +192,9 @@ def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
         ("lint", "a", "passed"),
         ("lint", "b", "passed"),
     )
-    assert (first.log, first.seconds) == (second.log, second.seconds)
-    assert read(first.log) == "wrote the log\n"
+    assert first.logged == second.logged
+    assert first.logged is not None
+    assert read(first.logged.log) == "wrote the log\n"
     assert recorded(work) == {second.key: "python lint b"}
     assert found.status == 0
 
@@ -214,7 +212,7 @@ def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
     found = gated(work, gate=(tests,))
     (result,) = found.units
     assert result.status == "flaky"
-    assert (result.log, result.seconds) == (str(work / "logs/test.log"), 1.0)
+    assert result.logged == Logged(log=str(work / "logs/test.log"), seconds=1.0)
     assert (found.status, found.run.status) == (0, "passed")
     assert recorded(work) == {result.key: "python test ."}
 
@@ -223,12 +221,11 @@ def test_a_missing_tool_fails_the_check(work: Path) -> None:
     lint = unit("lint", command=Command(argv=FrozenList((ABSENT, "check"))))
     found = gated(work, gate=(lint,))
     (failed,) = found.units
-    assert (failed.status, failed.reason, failed.fix) == (
+    assert (failed.status, failed.reason) == (
         "failed",
-        f"{ABSENT} not installed",
-        f"install {ABSENT}",
+        Reason(text=f"{ABSENT} not installed", fix=f"install {ABSENT}"),
     )
-    assert (failed.log, failed.seconds) == (None, None)
+    assert failed.logged is None
     assert failed.key is not None
     assert (found.status, found.run.status) == (1, "failed")
     assert not recorded(work)
@@ -257,7 +254,7 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
         ("mutation", ".", "failed"),
         ("unused", ".", "skipped"),
     )
-    assert FrozenList(told.log for told in in_ci.units) == (None, None)
+    assert FrozenList(told.logged for told in in_ci.units) == (None, None)
     assert not recorded(work)
 
 
@@ -314,7 +311,9 @@ def test_a_package_with_a_recorded_pass_is_left_out_of_the_next_run(
         ("lint", "a", "passed"),
     )
     recorded_b, ran_a = again.units
-    assert (recorded_b.log, ran_a.log) == (None, str(work / "logs/lint.log"))
+    assert recorded_b.logged is None
+    assert ran_a.logged is not None
+    assert ran_a.logged.log == str(work / "logs/lint.log")
     assert FrozenList(sorted(recorded(work).values())) == (
         "python lint a",
         "python lint b",
@@ -331,7 +330,7 @@ def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
     (result,) = found.units
     assert (result.status, result.reason, result.key) == (
         "skipped",
-        "no uv.lock",
+        Reason(text="no uv.lock", fix=None),
         None,
     )
     assert found.status == 0
@@ -530,8 +529,11 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
         "scrub",
         "passed",
     )
-    assert scrub.log == str(work / "logs/scrub.log")
-    assert read(scrub.log) == "scrub --check --at=26.13.1\n/pinned/bin\n\n"
+    assert scrub.logged is not None
+    assert scrub.logged.log == str(work / "logs/scrub.log")
+    assert (
+        read(scrub.logged.log) == "scrub --check --at=26.13.1\n/pinned/bin\n\n"
+    )
     _, suite = seen
     assert suite.cwd == str(work / "project")
     assert suite.env == {
@@ -560,10 +562,9 @@ def test_a_declared_check_whose_program_is_missing_fails(work: Path) -> None:
     )
     found = gated(work, gate=())
     (scrub,) = found.units
-    assert (scrub.status, scrub.reason, scrub.fix) == (
+    assert (scrub.status, scrub.reason) == (
         "failed",
-        f"{ABSENT} not installed",
-        f"install {ABSENT}",
+        Reason(text=f"{ABSENT} not installed", fix=f"install {ABSENT}"),
     )
     assert not calls(work)
 
@@ -843,7 +844,8 @@ def mode_run(
 
 def mode_log(found: Told) -> str:
     (result,) = found.of("mode")
-    return read(result.log)
+    assert result.logged is not None
+    return read(result.logged.log)
 
 
 def staged_script(project: Path) -> Path:
@@ -946,8 +948,8 @@ def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
     assert result.status == "failed"
     log = str(work / "logs/slow.log")
     assert result.reason is not None
-    assert result.reason.startswith("over budget: ")
-    assert result.reason.endswith(f"s of 1s; log: {log}")
+    assert result.reason.text.startswith("over budget: ")
+    assert result.reason.text.endswith(f"s of 1s; log: {log}")
     assert not recorded(work)
 
 
@@ -955,7 +957,7 @@ def test_a_failed_command_without_a_reason_names_its_last_line(
     work: Path,
 ) -> None:
     (failing,) = gated(work, gate=(unit("lint", command=FAIL),)).units
-    assert failing.reason == "/usr/bin"
+    assert failing.reason == Reason(text="/usr/bin", fix=None)
 
 
 @final

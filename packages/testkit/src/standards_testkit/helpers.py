@@ -42,7 +42,8 @@ class Gated:
 
     def log(self, unit: str) -> str:
         (result,) = (found for found in self.units if found.unit == unit)
-        return Path(result.log or "").read_text(encoding="utf-8")
+        log = result.logged.log if result.logged else ""
+        return Path(log).read_text(encoding="utf-8")
 
 
 def gated(

@@ -16,7 +16,7 @@ from checks.base.values import Finding, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
-from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.results import Kind, Reason, Status, UnitResult
 from checks.plan.selection import (
     Passes,
     Plan,
@@ -158,9 +158,7 @@ def result(
         key=key,
         status=status,
         reason=None,
-        fix=None,
-        log=None,
-        seconds=None,
+        logged=None,
         findings=(),
     )
 
@@ -469,7 +467,10 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
         assert actions(found) == (("types", ".", None, "declared"),)
         assert running(found) == ()
         assert results(found) == (
-            replace(result("types", ".", None, "skipped"), reason="no uv.lock"),
+            replace(
+                result("types", ".", None, "skipped"),
+                reason=Reason(text="no uv.lock", fix=None),
+            ),
         )
 
 
@@ -493,7 +494,7 @@ def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
     )
     assert declared(verdict) == replace(
         result("types", ".", None, "failed"),
-        reason="cargo metadata failed",
+        reason=Reason(text="cargo metadata failed", fix=None),
         findings=(finding,),
     )
 
