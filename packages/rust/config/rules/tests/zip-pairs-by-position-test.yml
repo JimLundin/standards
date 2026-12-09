@@ -1,0 +1,11 @@
+id: zip-pairs-by-position
+valid:
+  - "fn f(points: &[Point]) { for p in points { g(p.x, p.y); } }"
+  - "fn f(scores: &HashMap<String, u32>) { for (name, score) in scores { g(name, score); } }"
+  - "fn f() { let zip = 1; }"
+  - "use std::iter::once;"
+invalid:
+  - "fn f(xs: &[u8], ys: &[u8]) { for (x, y) in xs.iter().zip(ys) { g(x, y); } }"
+  - "fn f(xs: &[u8], ys: &[u8]) { for (x, y) in std::iter::zip(xs, ys) { g(x, y); } }"
+  - "use std::iter::zip;"
+  - "use core::iter::{once, zip};"

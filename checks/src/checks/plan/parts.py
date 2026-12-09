@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TypedDict
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -161,14 +161,8 @@ RERUN = (
 )
 
 
-def failures(
-    mode: Mode, parts: Sequence[Part], statuses: Sequence[int]
-) -> FrozenList[str]:
-    failed = FrozenList(
-        part.path
-        for part, status in zip(parts, statuses, strict=True)
-        if status
-    )
+def failures(mode: Mode, statuses: Mapping[str, int]) -> FrozenList[str]:
+    failed = FrozenList(path for path, status in statuses.items() if status)
     if not failed:
         return FrozenList()
     told = f"checks {mode}: failed in {', '.join(failed)}"
