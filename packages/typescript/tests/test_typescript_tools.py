@@ -63,7 +63,7 @@ class Npm:
             tools=gates.faked(
                 partial(self.run, cache.parent / CALLS), *missing
             ),
-            XDG_CACHE_HOME=str(cache),
+            environment={"XDG_CACHE_HOME": str(cache)},
         )
         return replace(found, standards=str(home))
 
@@ -252,7 +252,9 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     (tmp_path / "project").mkdir()
     pins = (home / "tools.env").read_text(encoding="utf-8")
     write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
-    shell = gates.shell(tmp_path / "project", UV_PYTHON="unset")
+    shell = gates.shell(
+        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+    )
     found = checked(
         Part("typescript", "."),
         Selection(),

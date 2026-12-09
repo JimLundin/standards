@@ -422,7 +422,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     ) == ("rule .", "tool .", "suite cases", "suite own")
 
 
-def stepped(_: Context, _names: FrozenList[str]) -> Verdict:
+def stepped(_: Context, _names: Sequence[str]) -> Verdict:
     return Verdict("passed")
 
 

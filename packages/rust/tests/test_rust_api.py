@@ -31,7 +31,7 @@ PATHS: Final = FrozenOrderedDict({
 })
 
 
-def pointer() -> dict[str, object]:
+def pointer() -> Mapping[str, object]:
     return {"function_pointer": {}}
 
 

@@ -1,0 +1,53 @@
+id: name-the-fields
+valid:
+  - |
+    def split(raw: str) -> tuple[str, str]:
+        return (raw, raw)
+  - |
+    def digits() -> tuple[int, ...]:
+        return tuple(range(3))
+  - |
+    def digits() -> tuple[int, int, ...]:
+        return tuple(range(3))
+  - |
+    from typing import NamedTuple
+
+    class Priority(NamedTuple):
+        major: int
+        minor: int
+        patch: int
+
+    def ranked() -> Priority:
+        return Priority(1, 0, 0)
+  - |
+    from collections.abc import Callable
+
+    def wired() -> Callable[[int, str, bool], None]:
+        return print
+  - |
+    def with_tag(tags: tuple[str, ...]) -> tuple[str, ...]:
+        return (*tags, "reviewed", "kept")
+invalid:
+  - |
+    def field_of(raw: str) -> tuple[str, str, str]:
+        return raw
+  - |
+    def field_of(raw: str) -> str:
+        return (raw, raw, raw)
+  - |
+    def field_of(raw: str) -> str:
+        return raw, raw, raw
+  - |
+    from collections.abc import Sequence
+
+    def held(rows: Sequence[tuple[str, int, bool]]) -> int:
+        return len(rows)
+  - |
+    def read() -> None:
+        found: tuple[int, int, int, int] = (0, 0, 0, 0)
+        print(found)
+  - |
+    from typing import Tuple
+
+    def field_of(raw: str) -> Tuple[str, str, str]:
+        return raw

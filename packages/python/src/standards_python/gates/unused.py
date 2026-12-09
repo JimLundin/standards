@@ -11,7 +11,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
 
-from standards_python.rules.keyed import keyed
+from standards_python.rules.keyed import KeyedField, keyed
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
 
 
@@ -156,7 +156,7 @@ def findings(
         for item in scan.get_unused_code()
         if (found := normalized(str(item.filename))) in reported
         and (found, item.name) not in entered
-        and (found, item.first_lineno, item.name) not in fields
+        and KeyedField(found, item.first_lineno, item.name) not in fields
         and not unused_argument(item)
     )
 

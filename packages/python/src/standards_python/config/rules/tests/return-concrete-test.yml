@@ -1,0 +1,44 @@
+id: return-concrete
+valid:
+  - |
+    from collections.abc import Iterable
+
+    Row = tuple
+
+    def ranked(rows: Iterable[Row]) -> tuple[Row, ...]:
+        return tuple(sorted(rows))
+  - |
+    from collections.abc import Iterable, Iterator
+
+    def doubled(rows: Iterable[int]) -> Iterator[int]:
+        return (row * 2 for row in rows)
+  - |
+    from ordered.types import FrozenOrderedDict
+
+    def indexed(rows: Iterable[str]) -> FrozenOrderedDict[str, int]:
+        return FrozenOrderedDict((row, 1) for row in rows)
+  - |
+    from typing import Protocol
+
+    class Scan(Protocol):
+        def get_unused_code(self) -> list[str]: ...
+invalid:
+  - |
+    from collections.abc import Iterable
+
+    Row = tuple
+
+    def ranked(rows: Iterable[Row]) -> list[Row]:
+        return sorted(rows)
+  - |
+    from collections.abc import Iterable
+
+    def indexed(rows: Iterable[str]) -> dict[str, int]:
+        return frozendict((row, 1) for row in rows)
+  - |
+    def with_tag(tags: list[str]) -> list[str]:
+        tags.append("reviewed")
+        return tags
+  - |
+    def seen() -> set:
+        return set()

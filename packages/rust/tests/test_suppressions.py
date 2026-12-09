@@ -1,4 +1,5 @@
 from typing import Final
+lazy from collections.abc import Mapping
 
 from checks.base.comments import Attribute
 from checks.base.exceptions import Exceptions, Issue
@@ -20,7 +21,7 @@ ALLOW: Final = (
 
 
 def found(
-    texts: FrozenOrderedDict[str, str], exceptions: Exceptions
+    texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
         suppressions(sources_of(STANDARD_POLICY, texts), exceptions)

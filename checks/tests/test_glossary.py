@@ -1,5 +1,5 @@
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from markdown_it.token import Token
@@ -293,7 +293,7 @@ def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
     ],
 )
 def test_svg_labels_are_whole_text_elements(
-    svg: str, found: FrozenList[str]
+    svg: str, found: Sequence[str]
 ) -> None:
     assert checked(COMMAND, inputs(svg=svg)).lines == found
 

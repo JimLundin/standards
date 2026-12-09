@@ -1,4 +1,5 @@
 from typing import Final
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ NEXTEST: Final = (
 )
 
 
-def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
+def nextest(_: Context, selected: Sequence[str]) -> Verdict:
     credited = passed(
         "test",
         "1",

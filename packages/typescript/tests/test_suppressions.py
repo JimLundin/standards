@@ -1,3 +1,5 @@
+lazy from collections.abc import Mapping
+
 import pytest
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
@@ -22,7 +24,7 @@ def silences(marker: str, tool: str) -> str:
 
 
 def found(
-    texts: FrozenOrderedDict[str, str], exceptions: Exceptions
+    texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
         suppressions(sources_of(STANDARD_POLICY, texts), exceptions)

@@ -13,9 +13,7 @@ from checks.runtime.process import run
 lazy from checks.runtime.process import ProcessResult
 
 type Repository = pygit2.Repository
-type Sides = tuple[
-    pygit2.IndexEntry | None, pygit2.IndexEntry | None, pygit2.IndexEntry | None
-]
+type Sides = Sequence[pygit2.IndexEntry | None]
 
 NAME: Final = "standards"
 EMAIL: Final = "checks@standards.invalid"
@@ -158,13 +156,13 @@ def entries(index: pygit2.Index) -> FrozenList[Entry]:
 
 
 def staged(
-    index: Iterable[pygit2.IndexEntry], sides: FrozenList[Entry]
+    index: Iterable[pygit2.IndexEntry], sides: Sequence[Entry]
 ) -> FrozenList[Entry]:
     split = FrozenOrderedSet(side.path for side in sides)
     merged = FrozenList(entry(item) for item in index if item.path not in split)
     return FrozenList(
         sorted(
-            merged + sides,
+            (*merged, *sides),
             key=lambda listed: (path_bytes(listed.path), listed.stage),
         )
     )

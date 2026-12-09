@@ -166,8 +166,10 @@ class Cargo:
             self.root,
             None,
             faked(self.run, *self.missing),
-            XDG_CACHE_HOME=str(self.root.parent / "cache"),
-            **self.environment,
+            environment={
+                "XDG_CACHE_HOME": str(self.root.parent / "cache"),
+                **self.environment,
+            },
         )
 
     def ran(self, check: str, selected: Sequence[str] = ()) -> Verdict:
@@ -268,10 +270,12 @@ def real(project: Path) -> Context:
     return context(
         project,
         tools=SUBPROCESSES,
-        PATH=getenv("PATH", ""),
-        HOME=str(Path.home()),
-        XDG_CACHE_HOME=str(project.parent / "cache"),
-        CARGO_TERM_COLOR="never",
+        environment={
+            "PATH": getenv("PATH", ""),
+            "HOME": str(Path.home()),
+            "XDG_CACHE_HOME": str(project.parent / "cache"),
+            "CARGO_TERM_COLOR": "never",
+        },
     )
 
 
@@ -1031,7 +1035,7 @@ MISSED_FILE: Final = "app/src/main.rs"
 MISSED_NAME: Final = "replace main with ()"
 
 
-def missed() -> dict[str, str]:
+def missed() -> Mapping[str, str]:
     return {"file": MISSED_FILE, "name": MISSED_NAME, "package": "app"}
 
 

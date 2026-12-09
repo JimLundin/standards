@@ -246,7 +246,7 @@ def given(project: Path, node: Node | None = None) -> Context:
 
 def nowhere(project: Path, tools: Tools = NO_TOOLS) -> Context:
     cache = str(project.parent / "cache")
-    return context(project, tools=tools, XDG_CACHE_HOME=cache)
+    return context(project, tools=tools, environment={"XDG_CACHE_HOME": cache})
 
 
 @pytest.fixture
@@ -264,7 +264,7 @@ def unit(context: Context, check: str) -> Unit:
     return next(found for found in units(context) if found.check == check)
 
 
-def ran(context: Context, check: str, selected: FrozenList[str]) -> Verdict:
+def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
     return verdicts.ran(unit(context, check), context, selected)
 
 
@@ -551,7 +551,7 @@ def test_the_standards_own_check_leaves_out_their_parts() -> None:
     assert unit(own, "format").scope == "project"
 
 
-def summed(root: Path, names: FrozenList[str]) -> str:
+def summed(root: Path, names: Sequence[str]) -> str:
     return sha256(
         b"".join(
             f"{sha256((root / name).read_bytes()).hexdigest()}  {name}".encode()

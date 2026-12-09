@@ -1,5 +1,6 @@
 from os import pathsep
 from typing import Final
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pygit2
@@ -130,8 +131,14 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
         "XDG_CACHE_HOME": str(work / "cache"),
     }
     chosen = Selection("verify")
-    assert started(work, gate, chosen, LANG="sv").selection == chosen
-    assert started(work, gate, LANG="sv").environment.get("LANG") == "sv"
+    assert (
+        started(work, gate, chosen, environment={"LANG": "sv"}).selection
+        == chosen
+    )
+    assert (
+        started(work, gate, environment={"LANG": "sv"}).environment.get("LANG")
+        == "sv"
+    )
 
 
 def invocation(work: Path, *argv: str, **env: str) -> Invocation:
@@ -197,7 +204,7 @@ def test_a_gated_run_takes_a_gate_a_selection_and_the_environment(
     work: Path,
 ) -> None:
     gate = FakeGate(FrozenList((unit("lint"),)), "rust")
-    found = gated(work, gate, Selection(), 3600, EXTRA="given")
+    found = gated(work, gate, Selection(), 3600, environment={"EXTRA": "given"})
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.units
@@ -210,7 +217,7 @@ def test_units_run_their_check_over_the_project() -> None:
     assert unit("lint") == Unit("lint", "project", PASS)
     assert unit("bad", FAIL).run == FAIL
 
-    def step(_: Context, _selected: FrozenList[str]) -> Verdict:
+    def step(_: Context, _selected: Sequence[str]) -> Verdict:
         return Verdict("passed")
 
     assert batch("test", step, "a", "b") == Unit(

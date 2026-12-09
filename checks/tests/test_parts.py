@@ -1,4 +1,4 @@
-from typing import Final
+from typing import Final, NamedTuple
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
@@ -99,12 +99,18 @@ def test_each_declared_part_is_a_folder() -> None:
     assert all((STANDARDS / part.path).is_dir() for part in declared().entries)
 
 
+class Invoked(NamedTuple):
+    status: int
+    out: str
+    err: str
+
+
 def invoke(
     folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
-) -> tuple[int, str, str]:
+) -> Invoked:
     status = commanded(shell(folder, known=KNOWN), arguments)
     captured = capsysbinary.readouterr()
-    return status, captured.out.decode(), captured.err.decode()
+    return Invoked(status, captured.out.decode(), captured.err.decode())
 
 
 def test_run_and_verify_refuse_a_declaration_with_problems(

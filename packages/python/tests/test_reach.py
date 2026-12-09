@@ -29,7 +29,7 @@ def modules(files: Mapping[str, str]) -> FrozenList[Module]:
     )
 
 
-def reach_of(tests: Mapping[str, str]) -> dict[str, FrozenList[str]]:
+def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     found = reached(modules({**FILES, **tests}), SOURCES, FrozenList(tests))
     return {path: closure for path, closure in found.items() if path in tests}
 

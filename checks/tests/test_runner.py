@@ -3,7 +3,7 @@ from os import defpath, devnull, pathsep
 from pathlib import Path
 from sys import executable
 from typing import Final, final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
@@ -123,7 +123,7 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
         "a",
     )
     gate = FakeGate(FrozenList((unit("lint", command),)))
-    begun = started(work, gate, HOME="/home/me", LANG="sv")
+    begun = started(work, gate, environment={"HOME": "/home/me", "LANG": "sv"})
     tools, seen = watched(work)
     status = run(replace(begun, tools=tools), host(work))
     assert status == 0
@@ -164,7 +164,7 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
     assert calls(work) == ("edit", "pass")
 
 
-def editing(context: Context, selected: FrozenList[str]) -> Verdict:
+def editing(context: Context, selected: Sequence[str]) -> Verdict:
     assert selected == ("a", "b")
     appended(Path(context.project, "a/lib.py"), "# edited\n")
     appended(Path(context.logs, "lint.log"), "wrote the log\n")
@@ -189,7 +189,7 @@ def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
     assert found.status == 0
 
 
-def flaky(context: Context, selected: FrozenList[str]) -> Verdict:
+def flaky(context: Context, selected: Sequence[str]) -> Verdict:
     assert not selected
     assert context.snapshot is not None
     return Verdict("flaky")
@@ -247,7 +247,7 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
     assert not recorded(work)
 
 
-def unselected(_: Context, selected: FrozenList[str]) -> Verdict:
+def unselected(_: Context, selected: Sequence[str]) -> Verdict:
     return Verdict("failed" if selected else "passed")
 
 
@@ -270,7 +270,7 @@ def test_a_package_check_runs_over_the_packages_without_a_pass(
     assert not recorded(work)
 
 
-def remaining(_: Context, selected: FrozenList[str]) -> Verdict:
+def remaining(_: Context, selected: Sequence[str]) -> Verdict:
     rest = FrozenList(selected[1:])
     return Verdict("failed", passed=rest) if rest else Verdict("passed")
 
@@ -470,7 +470,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
 ) -> None:
     write(work / "project/checks.toml", SUITE)
     gate = FakeGate(FrozenList((unit("lint"),)))
-    begun = started(work, gate, NODE="0.0.1", LANG="sv")
+    begun = started(work, gate, environment={"NODE": "0.0.1", "LANG": "sv"})
     tools, seen = watched(work)
     assert run(replace(begun, tools=tools), host(work)) == 0
     lint, scrub = told(work, 0).units
@@ -845,7 +845,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert mode_run(work, nested).status == 1
 
 
-def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
+def sleeping(context: Context, _: Sequence[str]) -> Verdict:
     argv = FrozenList((executable, "-c", "import time; time.sleep(30)"))
     log = str(Path(context.logs, "slow.log"))
     done = logged(SUBPROCESSES, Command(argv), log)
@@ -910,7 +910,7 @@ class FixtureLanguage:
         return FrozenList((batch("lint", linted),))
 
 
-def linted(_: Context, selected: FrozenList[str]) -> Verdict:
+def linted(_: Context, selected: Sequence[str]) -> Verdict:
     return Verdict("passed" if selected else "failed")
 
 
@@ -985,7 +985,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
 ) -> None:
     given: list[int] = []
 
-    def seen(context: Context, _: FrozenList[str]) -> Verdict:
+    def seen(context: Context, _: Sequence[str]) -> Verdict:
         given.append(context.jobs)
         return Verdict("passed")
 

@@ -69,7 +69,7 @@ def test_the_members_are_the_manifests_the_workspaces_match(
     ],
 )
 def test_files_formatting_cannot_name_safely_leave_no_members(
-    files: FrozenList[File],
+    files: Sequence[File],
 ) -> None:
     assert member_manifests(files, workspaces(["packages/*"])) == ()
 

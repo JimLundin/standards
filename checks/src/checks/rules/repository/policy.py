@@ -65,14 +65,14 @@ def asked(
     configuration: Configuration,
     standards: str,
     files: Sequence[str],
-    resolved: FrozenOrderedDict[str, str] | None,
+    resolved: Mapping[str, str] | None,
     taken: Taken | None,
 ) -> Policy:
     return Policy(
         configuration,
         standards,
         FrozenList(files),
-        resolved or FrozenOrderedDict(),
+        FrozenOrderedDict(resolved or {}),
         project_ignored(taken) if taken else FrozenList(),
     )
 

@@ -18,13 +18,19 @@ from ast import (
     stmt,
     walk,
 )
+from dataclasses import dataclass
 from re import compile as regex
-from typing import Final
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.values import within
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
@@ -213,20 +219,21 @@ def import_findings(
     typed = typing_only(tree)
     yield from (
         Finding(
-            node.lineno,
-            node.col_offset,
+            found.statement.lineno,
+            found.statement.col_offset,
             "PUR001",
             (
-                f"the core imports `{name}`; fix: import it in the shell and"
-                f" pass its results into the core, or, if `{name}` is pure, a"
-                f" `PUR001:{name}` exception with its reason"
+                f"the core imports `{found.module}`; fix: import it in the"
+                " shell and pass its results into the core, or, if"
+                f" `{found.module}` is pure, a `PUR001:{found.module}`"
+                " exception with its reason"
             ),
-            scope=name,
+            scope=found.module,
         )
-        for node, name, members in imported(tree, origin)
-        if (node.lineno, node.col_offset) not in typed
-        and not within(name, pure)
-        and not pure_members(members, pure)
+        for found in imported(tree, origin)
+        if (found.statement.lineno, found.statement.col_offset) not in typed
+        and not within(found.module, pure)
+        and not pure_members(found.members, pure)
     )
 
 
@@ -302,7 +309,12 @@ def bounds(node: FunctionDef | ClassDef) -> Iterator[expr | None]:
             yield parameter.bound
 
 
-type ApiInput = tuple[str, stmt, Iterator[expr | None]]
+@final
+@dataclass(frozen=True, slots=True)
+class ApiInput:
+    name: str
+    node: stmt
+    annotations: FrozenList[expr | None]
 
 
 def api_inputs(
@@ -314,13 +326,13 @@ def api_inputs(
 
 def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
     if isinstance(node, FunctionDef) and is_public(node.name):
-        yield (
+        yield ApiInput(
             node.name,
             node,
-            iter((*parameter_annotations(node), *bounds(node))),
+            FrozenList((*parameter_annotations(node), *bounds(node))),
         )
     elif isinstance(node, ClassDef) and is_public(node.name):
-        yield node.name, node, bounds(node)
+        yield ApiInput(node.name, node, FrozenList(bounds(node)))
         yield from api_inputs(node.body, in_class=True)
     elif (
         in_class
@@ -328,26 +340,26 @@ def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
         and isinstance(node.target, Name)
         and is_public(node.target.id)
     ):
-        yield node.target.id, node, iter((node.annotation,))
+        yield ApiInput(node.target.id, node, FrozenList((node.annotation,)))
 
 
 def api_findings(
-    tree: Module, local_ports: FrozenOrderedSet[str]
+    tree: Module, local_ports: OrderedSet[str]
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
-    for name, node, annotations in api_inputs(tree.body):
+    for given in api_inputs(tree.body):
         taken = dict.fromkeys(
             found
-            for annotation in annotations
+            for annotation in given.annotations
             for found in names(annotation)
             if found in forbidden
         )
         yield from (
             Finding(
-                node.lineno,
-                node.col_offset,
+                given.node.lineno,
+                given.node.col_offset,
                 "PUR003",
-                f"`{name}` takes `{found}`; {ONLY_DATA}",
+                f"`{given.name}` takes `{found}`; {ONLY_DATA}",
             )
             for found in taken
         )

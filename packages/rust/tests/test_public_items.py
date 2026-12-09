@@ -1,5 +1,5 @@
 from json import dumps
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import Records, Wanted
@@ -18,7 +18,7 @@ from standards_rust.rules.rustdoc import RUSTDOC_ENVELOPE, RustdocEnvelope
 
 def entry(
     kind: str, details: object, name: str | None = None, **extra: object
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return {
         "crate_id": 0,
         "name": name,
@@ -29,7 +29,7 @@ def entry(
     }
 
 
-def listed(index: Mapping[str, object]) -> FrozenList[PublicItem]:
+def listed(index: Mapping[str, object]) -> Sequence[PublicItem]:
     document = decode_json(dumps({"index": {**index}}), PublicDocument)
     assert isinstance(document, PublicDocument)
     return FrozenList(public_items(document.index))

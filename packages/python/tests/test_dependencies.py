@@ -1,4 +1,5 @@
 from typing import Final
+lazy from collections.abc import Sequence
 
 from checks.base.git_index import Entry, Snapshot
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -119,7 +120,7 @@ def snapshot(prefix: str) -> Snapshot:
     )
 
 
-def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+def paths(entries: Sequence[Entry]) -> FrozenList[str]:
     return FrozenList(entry.path for entry in entries)
 
 

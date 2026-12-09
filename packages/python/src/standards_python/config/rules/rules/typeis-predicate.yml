@@ -1,0 +1,60 @@
+id: typeis-predicate
+language: python
+severity: error
+message: "a `-> bool` function returns `isinstance` of its parameter, so the caller learns the answer but not the type"
+note: "annotate it `-> TypeIs[T]`, where `T` is the class it tests or the union of the classes"
+metadata:
+  category: banned
+utils:
+  subject:
+    kind: identifier
+    regex: "^(self|cls)$"
+  first-subject:
+    not: { matches: subject }
+    all:
+      - any:
+          - kind: identifier
+            pattern: $NAME
+          - has: { nthChild: 1, kind: identifier, pattern: $NAME }
+      - any:
+          - nthChild: 1
+          - nthChild: 2
+            follows: { stopBy: end, matches: subject }
+  class-parameter:
+    kind: identifier
+    pattern: $KIND
+    not: { nthChild: 1, inside: { kind: argument_list } }
+    inside:
+      kind: function_definition
+      stopBy: end
+      has:
+        field: parameters
+        has:
+          any:
+            - kind: identifier
+              pattern: $KIND
+            - has: { nthChild: 1, kind: identifier, pattern: $KIND }
+rule:
+  kind: function_definition
+  not: { regex: "^async" }
+  has:
+    field: return_type
+    regex: "^bool$"
+  all:
+    - has:
+        field: body
+        not: { has: { nthChild: 2 } }
+        has:
+          pattern: return isinstance($NAME, $CLASS)
+          not: { has: { stopBy: end, matches: class-parameter } }
+    - has:
+        field: parameters
+        has: { matches: first-subject }
+constraints:
+  NAME: { kind: identifier }
+  CLASS:
+    any:
+      - kind: identifier
+      - kind: attribute
+      - kind: tuple
+        regex: "^[(]\\s*[\\w.]+(\\s*,\\s*[\\w.]+)*\\s*,?\\s*[)]$"

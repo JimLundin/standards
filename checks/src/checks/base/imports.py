@@ -68,33 +68,35 @@ def resolve(node: ImportFrom, origin: Source) -> str:
     return ".".join(part for part in (base, node.module) if part)
 
 
-def parent(module: str, _step: int) -> str:
-    enclosing, _, _ = module.rpartition(".")
-    return enclosing
+@final
+@dataclass(frozen=True, slots=True)
+class ImportStatement:
+    statement: stmt
+    module: str
+    members: FrozenList[str]
 
 
 def statements(
     nodes: Sequence[AST], origin: Source
-) -> Iterator[tuple[stmt, str, FrozenList[str]]]:
+) -> Iterator[ImportStatement]:
     for node in nodes:
         match node:
             case Import():
                 yield from (
-                    (node, alias.name, FrozenList()) for alias in node.names
+                    ImportStatement(node, alias.name, FrozenList())
+                    for alias in node.names
                 )
             case ImportFrom():
                 module = resolve(node, origin)
                 members = FrozenList(
                     f"{module}.{alias.name}" for alias in node.names
                 )
-                yield node, module, members
+                yield ImportStatement(node, module, members)
             case _:
                 pass
 
 
-def imported(
-    tree: ParsedModule, origin: Source
-) -> Iterator[tuple[stmt, str, FrozenList[str]]]:
+def imported(tree: ParsedModule, origin: Source) -> Iterator[ImportStatement]:
     return statements(FrozenList(walk(tree)), origin)
 
 
@@ -104,9 +106,9 @@ def enclosing(name: str) -> Iterator[str]:
 
 
 def named(nodes: Sequence[AST], origin: Source) -> Iterator[str]:
-    for _, module, members in statements(nodes, origin):
-        yield from enclosing(module)
-        yield from members
+    for found in statements(nodes, origin):
+        yield from enclosing(found.module)
+        yield from found.members
 
 
 def launches(node: AST) -> bool:
@@ -118,8 +120,8 @@ def launches(node: AST) -> bool:
 def importing(nodes: Sequence[AST], origin: Source) -> bool:
     return any(
         top in DYNAMIC
-        for _, module, _ in statements(nodes, origin)
-        for top, _, _ in (module.partition("."),)
+        for found in statements(nodes, origin)
+        for top, _, _ in (found.module.partition("."),)
     )
 
 

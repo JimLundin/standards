@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedSet, OrderedSet
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):
@@ -94,7 +94,7 @@ def scoped(
 
 
 def partition(
-    payload: HeadlessPayload, root_files: FrozenOrderedSet[str], cwd: str
+    payload: HeadlessPayload, root_files: OrderedSet[str], cwd: str
 ) -> tuple[FrozenList[FileRules], FrozenList[FileRules]]:
     return (
         scoped(payload, root_files, cwd, inside=True),

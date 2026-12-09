@@ -1,4 +1,5 @@
 from re import compile as regex
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -47,7 +48,7 @@ def failed(found: Source) -> FrozenList[Issue]:
     ],
 )
 def test_a_licence_header_and_kept_comments_pass(
-    text: str, lines: FrozenList[str]
+    text: str, lines: Sequence[str]
 ) -> None:
     assert FrozenList(issue.path for issue in failed(source(text))) == lines
 

@@ -20,6 +20,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
+NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
 STANDARDS: Final = next(
     folder
     for folder in Path(__file__).resolve().parents

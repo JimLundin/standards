@@ -3,6 +3,7 @@ from ast import Expr, If, ImportFrom, expr, parse, walk
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.imports import (
+    ImportStatement,
     Module,
     Parsed,
     Source,
@@ -56,9 +57,9 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     assert isinstance(nested, If)
     (inner,) = nested.body
     assert FrozenList(imported(tree, Source("app.core"))) == (
-        (plain, "a.b", FrozenList()),
-        (plain, "c", FrozenList()),
-        (inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
+        ImportStatement(plain, "a.b", FrozenList()),
+        ImportStatement(plain, "c", FrozenList()),
+        ImportStatement(inner, "app.d", FrozenList(("app.d.e", "app.d.f"))),
     )
 
 

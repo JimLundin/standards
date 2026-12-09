@@ -2,7 +2,7 @@ from dataclasses import replace
 from functools import partial
 from re import compile as regex
 from typing import Final
-lazy from collections.abc import Container, Iterator, Mapping
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
@@ -140,10 +140,10 @@ def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
 
 
 def checked(
-    texts: Mapping[str, str], files: FrozenList[str] | None = None
+    texts: Mapping[str, str], files: Sequence[str] | None = None
 ) -> FrozenList[str]:
     listed = FrozenList(path for path in texts if path != "exceptions.toml")
-    return lines(run(Policy(FAKE, STD, files or listed), texts))
+    return lines(run(Policy(FAKE, STD, FrozenList(files or listed)), texts))
 
 
 def stale(path: str, rule: str) -> str:

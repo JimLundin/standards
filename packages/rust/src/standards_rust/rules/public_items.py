@@ -13,7 +13,15 @@ from standards_rust.rules.rustdoc import (
 )
 
 type Identifier = int | str
-type Member = tuple[Identifier, str, bool, bool]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Member:
+    identifier: Identifier
+    owner: str
+    trait_item: bool = False
+    tuple_field: bool = False
 
 
 @final
@@ -201,7 +209,7 @@ def field_members(
     for field in found:
         entry = index.get(str(field))
         if entry is not None and entry.visibility == "public":
-            yield field, name, False, tuple_field
+            yield Member(field, name, tuple_field=tuple_field)
 
 
 def members(
@@ -211,9 +219,9 @@ def members(
         if owned is not None:
             yield from field_members(index, name, owned)
     variants = inner.enum.variants if inner.enum is not None else ()
-    yield from ((variant, name, False, False) for variant in variants)
+    yield from (Member(variant, name) for variant in variants)
     items = inner.trait.items if inner.trait is not None else ()
-    yield from ((member, name, True, False) for member in items)
+    yield from (Member(member, name, trait_item=True) for member in items)
 
 
 def impl_members(
@@ -223,7 +231,7 @@ def impl_members(
     for member in implementation.get("items", ()):
         entry = index.get(str(member))
         if entry is not None and entry.visibility == "public":
-            yield member, owner, False, False
+            yield Member(member, owner)
 
 
 def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
@@ -239,7 +247,7 @@ def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
 
 def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     owned = FrozenList(owned_items(index))
-    nested = FrozenOrderedSet(str(member) for member, *_ in owned)
+    nested = FrozenOrderedSet(str(member.identifier) for member in owned)
     top = (
         item_of(entry)
         for identifier, entry in index.items()
@@ -249,9 +257,14 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
         and declares(entry.inner)
     )
     inner = (
-        item_of(entry, owner, trait_item=trait_item, tuple_field=tuple_field)
-        for member, owner, trait_item, tuple_field in owned
-        if (entry := index.get(str(member))) is not None
+        item_of(
+            entry,
+            member.owner,
+            trait_item=member.trait_item,
+            tuple_field=member.tuple_field,
+        )
+        for member in owned
+        if (entry := index.get(str(member.identifier))) is not None
     )
     return FrozenList(
         FrozenOrderedSet(item for item in (*top, *inner) if item is not None)

@@ -116,7 +116,7 @@ def test_nextest_does_not_use_a_skipped_suite_as_evidence() -> None:
     assert flaky(texts, ("old_*", "report.json")).status == 0
 
 
-def mutation_report(file: str, name: str, summary: str) -> dict[str, object]:
+def mutation_report(file: str, name: str, summary: str) -> Mapping[str, object]:
     return {
         "scenario": {"Mutant": {"file": file, "name": name, "package": "app"}},
         "summary": summary,

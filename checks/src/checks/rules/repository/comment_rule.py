@@ -22,12 +22,12 @@ def run_start(pair: tuple[int, Comment]) -> int:
     return comment.line - index
 
 
-def blocks(found: FrozenList[Comment]) -> Iterator[FrozenList[Comment]]:
+def blocks(found: Sequence[Comment]) -> Iterator[FrozenList[Comment]]:
     for _, run in groupby(enumerate(found), run_start):
         yield FrozenList(comment for _, comment in run)
 
 
-def opens_file(lines: FrozenList[str], block: FrozenList[Comment]) -> bool:
+def opens_file(lines: Sequence[str], block: Sequence[Comment]) -> bool:
     first = next(iter(block))
     return all(
         not line.strip() or (number == 0 and line.startswith("#!"))
@@ -42,7 +42,7 @@ def is_whole_line(comment: Comment, line: str) -> bool:
     return line.strip() == first
 
 
-def licence(text: str, found: FrozenList[Comment]) -> FrozenList[Comment]:
+def licence(text: str, found: Sequence[Comment]) -> FrozenList[Comment]:
     lines = FrozenList(text.splitlines())
     numbered = FrozenOrderedDict(enumerate(lines, 1))
     if not found:

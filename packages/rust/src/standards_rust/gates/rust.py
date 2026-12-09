@@ -4,7 +4,7 @@ from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
 from typing import Final
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
@@ -182,6 +182,9 @@ STANDARD_POLICY: Final = Standard(
 )
 
 
+NO_EXTRA: Final = FrozenOrderedDict[str, str]()
+
+
 def known(wanted: Sequence[Wanted]) -> Records:
     return schemas.known(KINDS, wanted)
 
@@ -287,7 +290,9 @@ def toolchain(context: Context) -> str:
     return f"{RUST_PIN}={required(context.pins, RUST_PIN)}"
 
 
-def environment(context: Context, **extra: str) -> FrozenOrderedDict[str, str]:
+def environment(
+    context: Context, extra: Mapping[str, str] = NO_EXTRA
+) -> FrozenOrderedDict[str, str]:
     current = context.environment
     if (
         not wraps_sccache(current)
@@ -473,7 +478,7 @@ def linted(context: Context, selected: Sequence[str]) -> Verdict:
             ),
             str(report),
             log_of(context, "lint"),
-            environment(context, CLIPPY_CONF_DIR=folder.as_posix()),
+            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
         ),
         NO_CARGO,
     )
@@ -561,7 +566,7 @@ def cored(
             ),
             str(messages),
             log,
-            environment(context, CLIPPY_CONF_DIR=folder.as_posix()),
+            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
         ),
         NO_CARGO,
     )
@@ -606,7 +611,7 @@ def api_of(
 
 def documented(
     context: Context,
-    environ: FrozenOrderedDict[str, str],
+    environ: Mapping[str, str],
     library: str,
     check: str = "api",
 ) -> int:
@@ -794,7 +799,7 @@ def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
                 str(context.jobs),
             ),
             log_of(context, check),
-            env=environment(context, **PROPTEST_CASES),
+            env=environment(context, PROPTEST_CASES),
         ),
         NO_CARGO,
     )
@@ -817,7 +822,7 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
             f"--test-threads={context.jobs}",
         ),
         log_of(context, "doctest"),
-        env=environment(context, **PROPTEST_CASES),
+        env=environment(context, PROPTEST_CASES),
     )
     return exited(status, NO_CARGO)
 
@@ -920,7 +925,7 @@ def mutants_run(
 ) -> Verdict:
     log = log_of(context, "mutation")
     output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
-    environ = environment(context, **{PROPTEST: "32"})
+    environ = environment(context, {PROPTEST: "32"})
     status = ran(
         appended(
             context,

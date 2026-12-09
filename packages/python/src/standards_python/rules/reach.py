@@ -4,7 +4,12 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.imports import Module, edges_of, parsings, source
 from checks.base.values import reach
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 lazy from checks.base.imports import Parsed
 
 CONFTEST: Final = "conftest.py"
@@ -39,8 +44,8 @@ def located(root: str, found: Sequence[Located]) -> FrozenList[Module]:
 
 
 def unbounded(
-    closure: FrozenOrderedSet[str],
-    tests: FrozenOrderedSet[str],
+    closure: OrderedSet[str],
+    tests: OrderedSet[str],
     found: Mapping[str, Parsed | None],
 ) -> bool:
     return any(

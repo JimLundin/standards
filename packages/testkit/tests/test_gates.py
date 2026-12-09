@@ -1,4 +1,5 @@
 from pathlib import Path
+lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.values import Verdict
@@ -28,7 +29,7 @@ def work(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def selected(given: Context, chosen: FrozenList[str]) -> Verdict:
+def selected(given: Context, chosen: Sequence[str]) -> Verdict:
     return Verdict("passed", f"{given.project} {','.join(chosen)}")
 
 

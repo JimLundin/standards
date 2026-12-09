@@ -6,7 +6,12 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Side, side_of
@@ -145,7 +150,7 @@ def code(
 
 
 def code_inputs(
-    code: Code, names: Sequence[str], always: FrozenOrderedSet[str]
+    code: Code, names: Sequence[str], always: OrderedSet[str]
 ) -> str:
     if not code.modules:
         return ""

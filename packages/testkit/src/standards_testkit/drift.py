@@ -1,4 +1,5 @@
 from itertools import starmap
+from typing import NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Issue
@@ -8,7 +9,13 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 
 
-def issues(*entries: tuple[str, str, str]) -> FrozenList[Issue]:
+class Drift(NamedTuple):
+    path: str
+    key: str
+    problem: str
+
+
+def issues(*entries: Drift) -> FrozenList[Issue]:
     found = FrozenList(
         Issue(
             path,

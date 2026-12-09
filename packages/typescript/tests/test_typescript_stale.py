@@ -1,6 +1,6 @@
 from json import dumps
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.mutation import Tally
@@ -369,7 +369,7 @@ def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
     [((), ("src/y.ts",)), ((EXCEPTIONS,), ()), ((None,), ())],
 )
 def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
-    paths: FrozenList[str | None], passed: FrozenList[str]
+    paths: Sequence[str | None], passed: Sequence[str]
 ) -> None:
     scores = {"src/x.ts": Tally(killed=3, survived=1), "src/y.ts": Tally(4, 1)}
     findings = FrozenList(Finding("stale", "x", path) for path in paths)

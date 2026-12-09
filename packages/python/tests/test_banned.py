@@ -20,7 +20,7 @@ def fields(
     rule: str = SENTINEL,
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return {
         "file": path,
         "range": {"start": {"line": line, "column": 4}},

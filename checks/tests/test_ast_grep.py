@@ -1,5 +1,6 @@
 from json import dumps
 from typing import Final
+lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -15,7 +16,7 @@ MESSAGE: Final = "a `pub` field on a private struct reaches no further"
 NO_FILES: Final = FrozenList[str]()
 
 
-def fields(**changed: object) -> dict[str, object]:
+def fields(**changed: object) -> Mapping[str, object]:
     return {
         "file": "src/a.rs",
         "range": {"start": {"line": 2, "column": 4}},
@@ -42,13 +43,11 @@ def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
 
 
 def judged(
-    *lines: str,
-    files: FrozenList[str] = NO_FILES,
-    exceptions: str | None = None,
+    *lines: str, files: Sequence[str] = NO_FILES, exceptions: str | None = None
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.run(
-        ast_grep.Scanned(report, files, FrozenOrderedSet((RULE,))),
+        ast_grep.Scanned(report, FrozenList(files), FrozenOrderedSet((RULE,))),
         load(exceptions),
         known(KINDS, ast_grep.wanted(report)),
     ).findings

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from os import defpath, devnull, fsdecode, fsencode
 from pathlib import Path
 from typing import Final, final
+lazy from collections.abc import Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -206,11 +207,11 @@ def names(text: bytes) -> FrozenList[str]:
     return FrozenList(path for path in text.decode().split("\0") if path)
 
 
-def paths(entries: FrozenList[Entry]) -> FrozenList[str]:
+def paths(entries: Sequence[Entry]) -> FrozenList[str]:
     return FrozenList(entry.path for entry in entries)
 
 
-def at(entries: FrozenList[Entry], path: str) -> Entry:
+def at(entries: Sequence[Entry], path: str) -> Entry:
     return next(entry for entry in entries if entry.path == path)
 
 

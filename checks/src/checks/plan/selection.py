@@ -336,8 +336,8 @@ def plan(
     return Plan(checks, suites)
 
 
-def handed(unit: Unit, selected: FrozenList[str]) -> FrozenList[str]:
-    return FrozenList() if unit.scope == "project" else selected
+def handed(unit: Unit, selected: Sequence[str]) -> FrozenList[str]:
+    return FrozenList() if unit.scope == "project" else FrozenList(selected)
 
 
 def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
