@@ -2,6 +2,7 @@ import fcntl
 import os
 import time
 from contextlib import contextmanager
+from typing import Final
 lazy from collections.abc import Callable, Generator, Sequence
 lazy from pathlib import Path
 
@@ -9,8 +10,8 @@ from ordered.types import FrozenList
 
 from checks.runtime.cache import cache_root
 
-FOLDER = "slots"
-PAUSE = 0.1
+FOLDER: Final = "slots"
+PAUSE: Final = 0.1
 
 
 def cores() -> int:
