@@ -9,8 +9,8 @@ import pygit2
 from checks import cli
 from checks.base.schema import valid
 from checks.plan.parts import Part
-from checks.plan.selection import Selection
 from checks.plan.results import RunResult
+from checks.plan.selection import Selection
 from checks.runtime.decoder import decode_json
 from checks.runtime.pins import read_pins
 from ordered.types import FrozenList, FrozenOrderedDict

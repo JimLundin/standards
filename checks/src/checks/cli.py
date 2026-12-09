@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
-from checks.plan.parts import PartDocument, failures
+from checks.plan.parts import PartDocument, failures, staged
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
@@ -167,22 +167,25 @@ def every(mode: Mode, given: Sequence[str]) -> int:
     return all_checked(mode, parts) if parts is not None else 2
 
 
+def stages(
+    mode: Mode, parts: Sequence[Part], home: Path, pins: Pins
+) -> Iterator[FrozenList[int]]:
+    for stage in required(STAGES, mode):
+        yield FrozenList(
+            checked(
+                part, Selection(mode, part.checks or None, stage), home, pins
+            )
+            for part in parts
+        )
+
+
 def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     home = standards()
     pins = pinned(mode, home)
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = FrozenList[int]()
-    for stage in required(STAGES, mode):
-        statuses = FrozenList(
-            checked(
-                part, Selection(mode, part.checks or None, stage), home, pins
-            )
-            for part in parts
-        )
-        if any(statuses):
-            break
+    statuses = staged(stages(mode, parts, home, pins))
     complain(failures(mode, parts, statuses))
     return max(statuses, default=0)
 

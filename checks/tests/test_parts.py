@@ -1,6 +1,6 @@
 import io
 import sys
-lazy from collections.abc import Sequence
+lazy from collections.abc import Iterator, Sequence
 lazy from pathlib import Path
 
 import pytest
@@ -9,7 +9,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import STANDARDS, load_suites
 
 from checks.cli import main
-from checks.plan.parts import Part, PartDocument, Parts, load
+from checks.plan.parts import Part, PartDocument, Parts, load, staged
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.process import run as spawned
 from tests.test_gate import register
@@ -214,3 +214,14 @@ def test_run_names_a_part_that_is_not_declared(
         "checks run: gone is no part of checks.toml; fix: name one of"
         " checks, .\n"
     )
+
+
+def unreached() -> Iterator[FrozenList[int]]:
+    yield FrozenList((0, 1))
+    raise AssertionError
+
+
+def test_the_stages_stop_after_the_first_that_fails() -> None:
+    assert staged(unreached()) == (0, 1)
+    assert staged((FrozenList((0, 0)), FrozenList((0, 2)))) == (0, 2)
+    assert staged(()) == ()

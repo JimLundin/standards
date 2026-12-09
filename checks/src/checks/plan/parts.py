@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TypedDict
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterable, Iterator, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -159,6 +159,14 @@ RERUN = (
     "checks verify: a check has no pass; fix: run `checks run` on this tree"
     " and push"
 )
+
+
+def staged(runs: Iterable[FrozenList[int]]) -> FrozenList[int]:
+    statuses = FrozenList[int]()
+    for statuses in runs:
+        if any(statuses):
+            break
+    return statuses
 
 
 def failures(
