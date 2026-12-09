@@ -5,7 +5,7 @@ from checks.rules.repository.markdown import FIX, budgeted
 
 OTHER: Final = (
     "is Markdown, which only AGENTS.md, CLAUDE.md, README.md, PRINCIPLES.md,"
-    f" GLOSSARY.md may be; {FIX}"
+    f" GLOSSARY.md may be, besides a skill's files in .agents/skills/<name>/; {FIX}"
 )
 
 
@@ -69,3 +69,29 @@ def test_a_failure_reports_the_rule_and_a_count() -> None:
     assert outcome.status == 1
     assert [finding.rule for finding in outcome.findings] == ["markdown"]
     assert outcome.lines == (f"guide.md: {OTHER}", "Found 1 issues")
+
+
+def test_a_skill_and_the_markdown_beside_it_pass() -> None:
+    assert not found({
+        ".agents/skills/build/SKILL.md": lines(100),
+        ".agents/skills/build/WORKER.md": lines(100),
+        ".agents/skills/land/queue.markdown": "",
+    })
+
+
+def test_markdown_outside_a_skill_folder_still_fails() -> None:
+    assert found({
+        ".agents/notes.md": "",
+        ".agents/skills/SKILL.md": "",
+        ".claude/skills/land/SKILL.md": "",
+        ".agents/skills/build/references/guide.md": "",
+        "skills/build/SKILL.md": "",
+        "docs/.agents/skills/build/SKILL.md": "",
+    }) == [
+        (".agents/notes.md", OTHER),
+        (".agents/skills/SKILL.md", OTHER),
+        (".claude/skills/land/SKILL.md", OTHER),
+        (".agents/skills/build/references/guide.md", OTHER),
+        ("skills/build/SKILL.md", OTHER),
+        ("docs/.agents/skills/build/SKILL.md", OTHER),
+    ]

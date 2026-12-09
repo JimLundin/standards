@@ -17,6 +17,7 @@ BUDGETS: Final = FrozenOrderedDict[str, int]((
     ("PRINCIPLES.md", 30),
     ("GLOSSARY.md", 40),
 ))
+SKILLS: Final = PurePosixPath(".agents/skills")
 FIX: Final = "fix: put behaviour in tests, names or types, and research in a research issue"
 
 
@@ -27,12 +28,21 @@ def over(text: str, budget: int) -> str | None:
     return None
 
 
+def in_skill(path: str) -> bool:
+    return PurePosixPath(path).parent.parent == SKILLS
+
+
 def problem(path: str, text: str) -> str | None:
+    if in_skill(path):
+        return None
     name = PurePosixPath(path).name
     for allowed, budget in BUDGETS.items():
         if allowed == name:
             return over(text, budget)
-    return f"is Markdown, which only {', '.join(BUDGETS)} may be; {FIX}"
+    return (
+        f"is Markdown, which only {', '.join(BUDGETS)} may be,"
+        f" besides a skill's files in .agents/skills/<name>/; {FIX}"
+    )
 
 
 def budgeted(texts: Mapping[str, str]) -> Outcome:

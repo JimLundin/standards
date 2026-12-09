@@ -339,7 +339,8 @@ def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
     assert log(given, "markdown").splitlines() == [
         (
             "docs/guide.md: is Markdown, which only AGENTS.md, CLAUDE.md,"
-            " README.md, PRINCIPLES.md, GLOSSARY.md may be; fix: put"
+            " README.md, PRINCIPLES.md, GLOSSARY.md may be, besides a"
+            " skill's files in .agents/skills/<name>/; fix: put"
             " behaviour in tests, names or types, and research in a research"
             " issue"
         ),
