@@ -12,7 +12,8 @@ def found(file: str, text: str) -> FrozenList[Comment]:
 
 
 @pytest.mark.parametrize(
-    ("file", "expected"), [("a.py", True), ("a.pyw", True), ("a.pyi", False)]
+    ("file", "expected"),
+    FrozenList((("a.py", True), ("a.pyw", True), ("a.pyi", False))),
 )
 def test_is_source(file: str, *, expected: bool) -> None:
     assert is_source(PYTHON, file=file) is expected

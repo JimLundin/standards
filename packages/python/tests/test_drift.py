@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import EMPTY_MAPPING, InvalidInputError
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.snapshots import Snapshots
@@ -58,16 +58,20 @@ PYTHON_STANDARDS: Final = FrozenOrderedDict({
 
 
 def test_python_project_matching_the_standard_has_no_drift() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT,
         "tests/conftest.py": STANDARD_CONFTEST,
-    }
+    })
     assert FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS))) == ()
 
 
 def test_python_project_without_sections_reports_what_it_needs() -> None:
     found = FrozenList(
-        python_drift(snapshot({"pyproject.toml": ""}, PYTHON_STANDARDS))
+        python_drift(
+            snapshot(
+                FrozenOrderedDict({"pyproject.toml": ""}), PYTHON_STANDARDS
+            )
+        )
     )
     assert found == issues(
         Drift(
@@ -149,10 +153,10 @@ settings.register_profile("full", max_examples=5000)
 
 
 def test_python_project_that_weakens_every_check() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": WEAK_PYPROJECT,
         "pkg/tests/conftest.py": WEAK_CONFTEST,
-    }
+    })
     found = FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
     lint = "tool.ruff.lint"
     pyright = "tool.basedpyright"
@@ -267,11 +271,11 @@ def test_python_project_that_weakens_every_check() -> None:
 
 
 def test_a_python_project_s_vulture_config_is_drift() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT
         + '[tool.vulture]\nignore_names = ["_never_called"]\n',
         "tests/conftest.py": STANDARD_CONFTEST,
-    }
+    })
     assert FrozenList(
         python_drift(snapshot(project, PYTHON_STANDARDS))
     ) == refused((
@@ -281,13 +285,13 @@ def test_a_python_project_s_vulture_config_is_drift() -> None:
 
 
 def test_a_python_file_s_all_is_drift() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT,
         "tests/conftest.py": STANDARD_CONFTEST,
         "src/ordered/extra.py": (
             'def never_called():\n    return 1\n\n\n__all__ = ("never_called",)\n'
         ),
-    }
+    })
     assert FrozenList(
         python_drift(snapshot(project, PYTHON_STANDARDS))
     ) == refused((
@@ -297,28 +301,32 @@ def test_a_python_file_s_all_is_drift() -> None:
 
 
 def alias_drift(path: str, imports: str) -> FrozenList[Issue]:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT,
         "tests/conftest.py": STANDARD_CONFTEST,
         path: imports,
-    }
+    })
     return FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS)))
 
 
 def test_python_drift_ignores_layers_when_the_standard_has_none() -> None:
-    standards = {PYTHON_STANDARD: "", CONFTEST_STANDARD: ""}
+    standards = FrozenOrderedDict({PYTHON_STANDARD: "", CONFTEST_STANDARD: ""})
     assert (
-        FrozenList(python_drift(snapshot({"pyproject.toml": ""}, standards)))
+        FrozenList(
+            python_drift(
+                snapshot(FrozenOrderedDict({"pyproject.toml": ""}), standards)
+            )
+        )
         == ()
     )
 
 
 def test_python_profiles_merge_across_conftests() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT,
         "a/conftest.py": WEAK_CONFTEST,
         "b/conftest.py": STANDARD_CONFTEST,
-    }
+    })
     assert FrozenList(python_drift(snapshot(project, PYTHON_STANDARDS))) == ()
 
 
@@ -333,13 +341,13 @@ def test_hypothesis_profiles() -> None:
         "register_profile('d', max_examples=6)\n"
         "other.thing('e', max_examples=7)\n"
     )
-    assert hypothesis_profiles(text) == {"a": 3}
-    assert hypothesis_profiles(None) == {}
+    assert hypothesis_profiles(text) == FrozenOrderedDict({"a": 3})
+    assert hypothesis_profiles(None) == EMPTY_MAPPING
 
 
 @pytest.mark.parametrize(
     ("project", "expected"),
-    [
+    FrozenList((
         ("[tool.ruff]\nline-length = 100\n", ()),
         (
             '[tool.ruff]\nline-length = 100\n[tool.ruff.lint.per-file-ignores]\n"t/**" = ["S101"]\n',
@@ -351,30 +359,38 @@ def test_hypothesis_profiles() -> None:
                 ),
             ),
         ),
-    ],
+    )),
 )
 def test_ruff_settings_either_side_leaves_out_are_empty(
     project: str, expected: Sequence[Drift]
 ) -> None:
-    standards = {PYTHON_STANDARD: "[tool.ruff]\nline-length = 88\n"}
-    found = python_drift(snapshot({"pyproject.toml": project}, standards))
+    standards = FrozenOrderedDict({
+        PYTHON_STANDARD: "[tool.ruff]\nline-length = 88\n"
+    })
+    found = python_drift(
+        snapshot(FrozenOrderedDict({"pyproject.toml": project}), standards)
+    )
     assert FrozenList(found) == issues(*expected)
 
 
 def test_a_malformed_python_standard_is_named() -> None:
-    standards = {PYTHON_STANDARD: "[tool.ruff]\npreview = 1\n"}
+    standards = FrozenOrderedDict({
+        PYTHON_STANDARD: "[tool.ruff]\npreview = 1\n"
+    })
     with pytest.raises(InvalidInputError, match=r"config/pyproject\.toml"):
         _ = FrozenList(
-            python_drift(snapshot({"pyproject.toml": ""}, standards))
+            python_drift(
+                snapshot(FrozenOrderedDict({"pyproject.toml": ""}), standards)
+            )
         )
 
 
 def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "pyproject.toml": STANDARD_PYPROJECT,
         "tests/conftest.py": STANDARD_CONFTEST,
         "tools/run.pyw": "import os as os\n__all__ = ()\n",
-    }
+    })
     found = python_drift(snapshot(project, PYTHON_STANDARDS))
     assert FrozenList(issue.path for issue in found) == (
         "tools/run.pyw",
@@ -383,8 +399,12 @@ def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:
 
 
 def test_ruff_lists_one_side_leaves_out_are_empty() -> None:
-    standards = {PYTHON_STANDARD: '[tool.ruff.lint]\nselect = ["E"]\n'}
-    project = {"pyproject.toml": '[tool.ruff.lint]\nignore = ["D"]\n'}
+    standards = FrozenOrderedDict({
+        PYTHON_STANDARD: '[tool.ruff.lint]\nselect = ["E"]\n'
+    })
+    project = FrozenOrderedDict({
+        "pyproject.toml": '[tool.ruff.lint]\nignore = ["D"]\n'
+    })
     assert FrozenList(python_drift(snapshot(project, standards))) == issues(
         Drift(
             "pyproject.toml",

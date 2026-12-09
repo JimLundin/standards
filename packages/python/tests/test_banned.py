@@ -3,7 +3,8 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.exceptions import RULES
-from standards_runtime.collections import FrozenList
+from checks.base.schema import EMPTY_MAPPING
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
@@ -21,14 +22,18 @@ def fields(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "file": path,
-        "range": {"start": {"line": line, "column": 4}},
+        "range": FrozenOrderedDict({
+            "start": FrozenOrderedDict({"line": line, "column": 4})
+        }),
         "ruleId": rule,
         "severity": severity,
         "message": MESSAGE,
-        "metadata": metadata if metadata is not None else {"min_file_count": 2},
-    }
+        "metadata": metadata
+        if metadata is not None
+        else FrozenOrderedDict({"min_file_count": 2}),
+    })
 
 
 def finding(
@@ -38,7 +43,7 @@ def finding(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> str:
-    return dumps(fields(path, line, rule, metadata, severity))
+    return dumps(fields(path, line, rule, metadata, severity), default=dict)
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
@@ -84,7 +89,7 @@ def test_a_rule_gates_whatever_its_severity() -> None:
 
 
 def test_a_rule_without_a_file_count_reports_its_first_finding() -> None:
-    outcome = scanned(finding("src/a.py", 0, "for-range-len", {}))
+    outcome = scanned(finding("src/a.py", 0, "for-range-len", EMPTY_MAPPING))
     assert outcome.lines == (
         f"src/a.py:1:5: for-range-len {MESSAGE}",
         "Found 1 issues",
@@ -95,7 +100,12 @@ def test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding() -> (
     None
 ):
     outcome = scanned(
-        finding("src/a.py", 0, "for-range-len", {"category": "banned"})
+        finding(
+            "src/a.py",
+            0,
+            "for-range-len",
+            FrozenOrderedDict({"category": "banned"}),
+        )
     )
     assert outcome.lines == (
         f"src/a.py:1:5: for-range-len {MESSAGE}",

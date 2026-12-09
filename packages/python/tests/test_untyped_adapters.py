@@ -1,8 +1,9 @@
 from typing import Final
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository.policy import Policy
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON
@@ -19,10 +20,14 @@ from typing import Annotated, Any, Final
 
 
 def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
-    texts = {
+    texts = FrozenOrderedDict({
         PATH: source,
-        **({"exceptions.toml": exceptions} if exceptions else {}),
-    }
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions
+            else EMPTY_MAPPING
+        ),
+    })
     outcome = run(
         Policy(
             configuration=PYTHON,
@@ -36,7 +41,7 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
 
 @pytest.mark.parametrize(
     ("schema", "flagged"),
-    [
+    FrozenList((
         ("int | None", False),
         ("int | dict", True),
         ("dict | int", True),
@@ -49,7 +54,7 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
         ("t.Mapping[str, int]", False),
         ("list[int]", False),
         ("factory()", False),
-    ],
+    )),
 )
 def test_a_schema_is_untyped_when_any_part_is_a_bare_type(
     schema: str, *, flagged: bool
@@ -102,7 +107,7 @@ typed = Adapter(dict[str, list[int]])
             standards="standards",
             files=FrozenList((path,)),
         ),
-        {path: source},
+        FrozenOrderedDict({path: source}),
     )
     assert outcome.status == 1
     assert FrozenList(
@@ -129,7 +134,7 @@ adapter = pd.TypeAdapter(Settings)
             standards="standards",
             files=FrozenList((path,)),
         ),
-        {path: source},
+        FrozenOrderedDict({path: source}),
     )
     assert outcome.status == 0
 
@@ -150,7 +155,7 @@ reader = Reader(Settings)
             standards="standards",
             files=FrozenList((path,)),
         ),
-        {path: source},
+        FrozenOrderedDict({path: source}),
     )
     assert FrozenList(
         location

@@ -6,7 +6,7 @@ from checks.gates.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
@@ -31,10 +31,16 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
 ) -> None:
     home = tmp_path / "standards"
     pins = (STANDARDS / "tools.env").read_text(encoding="utf-8")
-    write(home, files={"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    write(
+        home,
+        files=FrozenOrderedDict({
+            "tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")
+        }),
+    )
     (tmp_path / "project").mkdir()
     shell = gates.shell(
-        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+        tmp_path / "project",
+        environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
     )
     found = checked(
         Part(language="python", path="."),

@@ -2,6 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -31,7 +32,11 @@ def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
 def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
     texts = FrozenOrderedDict({
         "m.py": source,
-        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions is not None
+            else EMPTY_MAPPING
+        ),
     })
     outcome = checked(("m.py",), texts)
     assert_lines_name_the_fix(
@@ -50,7 +55,7 @@ def test_clean_file() -> None:
 
 @pytest.mark.parametrize(
     ("source", "name", "column"),
-    [
+    FrozenList((
         ("def f(x: list[int]) -> None: ...\n", "list", 10),
         ("def f(*, x: dict[str, int]) -> None: ...\n", "dict", 13),
         ("def f(x, /, y: bytearray) -> None: ...\n", "bytearray", 16),
@@ -59,7 +64,7 @@ def test_clean_file() -> None:
         ("async def f(x: MutableMapping) -> None: ...\n", "MutableMapping", 16),
         ("class A:\n    x: Counter[str]\n", "Counter", 8),
         ("def f(x: Sequence[defaultdict]) -> None: ...\n", "defaultdict", 19),
-    ],
+    )),
 )
 def test_mutable_annotations(source: str, name: str, column: int) -> None:
     line = source.count("\n", 0, source.index(name)) + 1
@@ -80,12 +85,12 @@ def test_mutable_annotations_skip_returns_and_locals() -> None:
 
 @pytest.mark.parametrize(
     ("source", "built"),
-    [
+    FrozenList((
         ("x = {1, 2}\n", "a set literal"),
         ("x = {a for a in b}\n", "a set comprehension"),
         ("x = set(y)\n", "`set()`"),
         ("x = frozenset()\n", "`frozenset()`"),
-    ],
+    )),
 )
 def test_hash_ordered_sets(source: str, built: str) -> None:
     assert findings(source) == (f"1:5: IMM004 {built} {HASHED}",)
@@ -93,13 +98,13 @@ def test_hash_ordered_sets(source: str, built: str) -> None:
 
 @pytest.mark.parametrize(
     "source",
-    [
+    FrozenList((
         "ok = x in {1, 2}\n",
         "ok = x not in {1, 2}\n",
         "ok = a < b in {1}\n",
         "x = obj.set()\n",
         "x = FrozenOrderedSet((1,))\n",
-    ],
+    )),
 )
 def test_membership_sets_and_other_calls(source: str) -> None:
     assert findings(source) == ()
@@ -119,14 +124,14 @@ def test_a_set_compared_by_equality_still_counts() -> None:
 
 @pytest.mark.parametrize(
     ("source", "name", "column"),
-    [
+    FrozenList((
         ("def f(x: set[int]) -> None: ...\n", "set", 10),
         ("def f(x) -> frozenset[int]: ...\n", "frozenset", 13),
         ("x: AbstractSet[int] = y\n", "AbstractSet", 4),
         ("type X = typing.FrozenSet[int]\n", "FrozenSet", 10),
         ("def f[T: Collection[int]](x: T) -> T: ...\n", "Collection", 10),
         ("def f(x: 'Set[int]') -> None: ...\n", "Set", 10),
-    ],
+    )),
 )
 def test_unordered_annotations(source: str, name: str, column: int) -> None:
     assert f"1:{column}: IMM005 `{name}` {UNORDERED}" in findings(source)
@@ -134,7 +139,7 @@ def test_unordered_annotations(source: str, name: str, column: int) -> None:
 
 @pytest.mark.parametrize(
     ("source", "spelled", "wanted", "column"),
-    [
+    FrozenList((
         (
             "def f(x: tuple[int, ...]) -> None: ...\n",
             "tuple[T, ...]",
@@ -153,7 +158,7 @@ def test_unordered_annotations(source: str, name: str, column: int) -> None:
             "FrozenOrderedDict[K, V]",
             4,
         ),
-    ],
+    )),
 )
 def test_unnamed_collections(
     source: str, spelled: str, wanted: str, column: int
@@ -165,7 +170,7 @@ def test_unnamed_collections(
 
 @pytest.mark.parametrize(
     "source",
-    [
+    FrozenList((
         "def f(x: tuple[int, str]) -> tuple[int]: ...\n",
         "def f(x: tuple[int, int, ...]) -> None: ...\n",
         "def f(x: tuple[...]) -> None: ...\n",
@@ -175,7 +180,7 @@ def test_unnamed_collections(
         "def f(x: 'not valid(') -> None: ...\n",
         "def f(x: Sequence[int], y: Mapping[str, int], z: Container[int]) -> None: ...\n",
         "def f[T](x: T) -> T: ...\n",
-    ],
+    )),
 )
 def test_allowed_annotations(source: str) -> None:
     assert findings(source) == ()
@@ -197,7 +202,8 @@ def test_an_exception_covers_its_rule_in_matching_paths() -> None:
 
 
 @pytest.mark.parametrize(
-    "exceptions", [entry("other.py", rule="IMM004"), "", "[[exception]\n", None]
+    "exceptions",
+    FrozenList((entry("other.py", rule="IMM004"), "", "[[exception]\n", None)),
 )
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
@@ -248,7 +254,7 @@ def test_exception_globs_may_contain_colons() -> None:
 
 @pytest.mark.parametrize(
     ("source", "count"),
-    [
+    FrozenList((
         ("return {'foo': 1}['foo']", 1),
         ("return (1, 2)[-1]", 1),
         ("return [1, 2][position]", 1),
@@ -256,7 +262,7 @@ def test_exception_globs_may_contain_colons() -> None:
         ("data[key] = 1", 1),
         ("del data[key]", 1),
         ("data[key] += 1", 1),
-    ],
+    )),
 )
 def test_runtime_element_access(source: str, count: int) -> None:
     code = f"def read(data, position, key, Config):\n    {source}\n"
@@ -265,7 +271,7 @@ def test_runtime_element_access(source: str, count: int) -> None:
 
 @pytest.mark.parametrize(
     "source",
-    [
+    FrozenList((
         "def read(items: Sequence[int]) -> Sequence[int]:\n    return items[1:]\n",
         "from typing import cast as convert\nvalue = convert(list[int], data)\n",
         "from pkg import Box\nvalue = Box[int | tuple[str, int]]()\n",
@@ -279,7 +285,7 @@ def test_runtime_element_access(source: str, count: int) -> None:
         "from enum import Enum\nclass Color(Enum):\n    RED = 1\nvalue = Color['RED']\n",
         "from re import search as find\nif match := find('a', text):\n    word = match[0]\n",
         "import re as regex\nfor match in regex.finditer('a', text):\n    word = match[0]\n",
-    ],
+    )),
 )
 def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
     assert findings(source) == ()
@@ -287,7 +293,7 @@ def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
 
 @pytest.mark.parametrize(
     ("source", "where"),
-    [
+    FrozenList((
         (
             "from typing import TypedDict\nclass Row(TypedDict):\n    value: str\ndef read(row: Row):\n    return row['value']\n",
             "5:12",
@@ -325,7 +331,7 @@ def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
             "def subclass(bases, key):\n    class Child(bases[key]): ...\n",
             "2:17",
         ),
-    ],
+    )),
 )
 def test_element_access_for_typed_and_shadowed_receivers(
     source: str, where: str
@@ -342,13 +348,13 @@ def test_a_container_looks_up_its_own_field_in_getitem() -> None:
 
 @pytest.mark.parametrize(
     "source",
-    [
+    FrozenList((
         "class Box:\n    def __getitem__(self, key):\n        return other._items[key]\n",
         "class Box:\n    def __getitem__(self, key):\n        return key[0]\n",
         "class Box:\n    def __getitem__(self, key):\n        return self.x.y[key]\n",
         "class Box:\n    def lookup(self, key):\n        return self._items[key]\n",
         "def __getitem__(self, key):\n    return self._items[key]\n",
-    ],
+    )),
 )
 def test_other_subscripts_near_getitem_are_raw_element_access(
     source: str,

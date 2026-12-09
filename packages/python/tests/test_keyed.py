@@ -1,6 +1,6 @@
 from typing import Final
 
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.keyed import KeyedField, keyed
 
@@ -32,18 +32,21 @@ class Empty(TypedDict):
 
 
 def test_a_typed_dict_field_named_by_a_string_is_keyed() -> None:
-    sources = {"a.py": RECORD, "b.py": 'value = record.get("read")\n'}
+    sources = FrozenOrderedDict({
+        "a.py": RECORD,
+        "b.py": 'value = record.get("read")\n',
+    })
     assert FrozenList(keyed(sources)) == (
         KeyedField(path="a.py", line=6, name="read"),
     )
 
 
 def test_a_field_of_a_qualified_typed_dict_is_keyed() -> None:
-    sources = {"a.py": RECORD + 'key = "named"\n'}
+    sources = FrozenOrderedDict({"a.py": RECORD + 'key = "named"\n'})
     assert FrozenList(keyed(sources)) == (
         KeyedField(path="a.py", line=11, name="named"),
     )
 
 
 def test_a_field_named_nowhere_is_not_keyed() -> None:
-    assert not keyed({"a.py": RECORD})
+    assert not keyed(FrozenOrderedDict({"a.py": RECORD}))

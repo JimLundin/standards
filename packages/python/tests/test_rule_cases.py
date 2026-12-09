@@ -209,7 +209,7 @@ def judged(case: Case, project: Project) -> Outcome:
 
 
 @pytest.mark.parametrize(
-    "case", CASES, ids=[case.record or case.name for case in CASES]
+    "case", CASES, ids=FrozenList(case.record or case.name for case in CASES)
 )
 def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
     found = ran(

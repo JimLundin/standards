@@ -2,6 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
@@ -25,7 +26,11 @@ def findings(
 ) -> FrozenList[str]:
     files = FrozenOrderedDict({
         **texts,
-        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions is not None
+            else EMPTY_MAPPING
+        ),
     })
     *found, _ = checked(FrozenList(texts), files).lines
     return FrozenList(found)
@@ -110,21 +115,25 @@ KEPT_WRAPPERS: Final = (
 
 @pytest.mark.parametrize("source", KEPT_WRAPPERS)
 def test_a_wrapper_with_a_reason_to_exist_is_not_reported(source: str) -> None:
-    assert findings({"m.py": source}) == ()
+    assert findings(FrozenOrderedDict({"m.py": source})) == ()
 
 
 WRAPPER: Final = "def f(x):\n    return x\n"
 
 
 def test_an_exception_drops_the_findings_in_its_paths() -> None:
-    sources = {"a.py": WRAPPER, "b.py": TARGET, "c.py": WRAPPER}
+    sources = FrozenOrderedDict({
+        "a.py": WRAPPER,
+        "b.py": TARGET,
+        "c.py": WRAPPER,
+    })
     assert findings(sources, entry("a.py", rule="STR001")) == (
         f"c.py:1:1: {WRAPS}",
     )
 
 
 def test_an_exception_for_another_rule_drops_nothing() -> None:
-    sources = {"a.py": WRAPPER}
+    sources = FrozenOrderedDict({"a.py": WRAPPER})
     assert findings(sources, entry("a.py", rule="STR002")) == (
         f"a.py:1:1: {WRAPS}",
         "exceptions.toml (a.py, STR002): matches no finding; fix: remove the entry",
@@ -217,19 +226,19 @@ AT_THE_LIMIT: Final = (
 def test_a_function_above_the_cognitive_limit_is_reported(
     source: str, score: int
 ) -> None:
-    assert findings({"m.py": source}) == (
+    assert findings(FrozenOrderedDict({"m.py": source})) == (
         f"m.py:1:1: {complex_function(score)}",
     )
 
 
 @pytest.mark.parametrize("source", AT_THE_LIMIT)
 def test_a_function_at_the_cognitive_limit_is_not_reported(source: str) -> None:
-    assert findings({"m.py": source}) == ()
+    assert findings(FrozenOrderedDict({"m.py": source})) == ()
 
 
 def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
     source, score = next(iter(ABOVE_THE_LIMIT))
-    sources = {"a.py": source, "b.py": source}
+    sources = FrozenOrderedDict({"a.py": source, "b.py": source})
     assert findings(sources, entry("a.py", rule="STR002")) == (
         f"b.py:1:1: {complex_function(score)}",
     )
@@ -237,7 +246,9 @@ def test_an_exception_drops_the_cognitive_findings_in_its_paths() -> None:
 
 def test_a_function_exception_drops_that_function_alone() -> None:
     source, score = next(iter(ABOVE_THE_LIMIT))
-    sources = {"a.py": f"{source}\n\n{source.replace('def f', 'def g')}"}
+    sources = FrozenOrderedDict({
+        "a.py": f"{source}\n\n{source.replace('def f', 'def g')}"
+    })
     assert findings(sources, entry("a.py", rule="STR002:f")) == (
         f"a.py:13:1: {complex_function(score).replace('`f`', '`g`')}",
     )
@@ -247,7 +258,7 @@ def test_a_method_exception_names_the_method_by_its_class() -> None:
     source, score = next(iter(ABOVE_THE_LIMIT))
     body = "".join(f"    {line}\n" for line in source.splitlines())
     method = f"class C:\n{body}"
-    sources = {"a.py": method, "b.py": method}
+    sources = FrozenOrderedDict({"a.py": method, "b.py": method})
     assert findings(sources, entry("a.py", rule="STR002:C.f")) == (
         f"b.py:2:5: {complex_function(score)}",
     )
@@ -255,19 +266,24 @@ def test_a_method_exception_names_the_method_by_its_class() -> None:
 
 def test_a_wrapper_exception_only_covers_its_named_function() -> None:
     source = f"{WRAPPER}\n{WRAPPER.replace('def f', 'def sibling')}"
-    assert findings({"a.py": source}, entry("a.py", rule="STR001:f")) == (
-        "a.py:4:1: STR001 `sibling` adds no behaviour; inline it",
-    )
+    assert findings(
+        FrozenOrderedDict({"a.py": source}), entry("a.py", rule="STR001:f")
+    ) == ("a.py:4:1: STR001 `sibling` adds no behaviour; inline it",)
 
 
 def test_completed_structure_reports_stale_exceptions() -> None:
     entries = entry("*.py", rule="STR001") + entry("a.py", rule="STR001:f")
-    assert findings({"a.py": WRAPPER, "b.py": TARGET}, entries) == ()
-    found = findings({"a.py": TARGET, "b.py": TARGET}, entries)
+    assert (
+        findings(FrozenOrderedDict({"a.py": WRAPPER, "b.py": TARGET}), entries)
+        == ()
+    )
+    found = findings(
+        FrozenOrderedDict({"a.py": TARGET, "b.py": TARGET}), entries
+    )
     assert len(found) == 2
     assert any("exceptions.toml (*.py, STR001)" in line for line in found)
     assert any("exceptions.toml (a.py, STR001:f)" in line for line in found)
-    assert findings({"a.py": TARGET, "b.py": TARGET}) == ()
+    assert findings(FrozenOrderedDict({"a.py": TARGET, "b.py": TARGET})) == ()
 
 
 def test_a_completed_stale_exception_is_reported_under_structure() -> None:
@@ -286,19 +302,39 @@ def test_a_completed_stale_exception_is_reported_under_structure() -> None:
 ALIASED: Final = "import a.b.c as alias\n\ndef f(x):\n    return alias.g(x)\n"
 DOTTED: Final = "import a.b.c\n\ndef f(x):\n    return a.b.c.g(x)\n"
 RESOLVED_CALLS: Final = (
-    ({"src/a/b/c.py": TARGET, "src/m.py": ALIASED}, ("src/m.py:3:1",)),
-    ({"src/a/b/c.py": TARGET, "src/m.py": DOTTED}, ("src/m.py:3:1",)),
     (
-        {
+        FrozenOrderedDict({"src/a/b/c.py": TARGET, "src/m.py": ALIASED}),
+        ("src/m.py:3:1",),
+    ),
+    (
+        FrozenOrderedDict({"src/a/b/c.py": TARGET, "src/m.py": DOTTED}),
+        ("src/m.py:3:1",),
+    ),
+    (
+        FrozenOrderedDict({
             "g.py": "def h(x):\n    return x + 1\n",
             "m.py": "from . import g\n\ndef f(x):\n    return g.h(x)\n",
-        },
+        }),
         ("m.py:3:1",),
     ),
-    ({"m.py": f"{TARGET}def f(x):\n    return g()(x)\n"}, ()),
-    ({"m.py": f"{TARGET}def __f(x):\n    return g(x)\n"}, ("m.py:4:1",)),
-    ({"m.py": f"{TARGET}def f__(x):\n    return g(x)\n"}, ("m.py:4:1",)),
-    ({"m.py": f"{TARGET}def f(self):\n    return g(self)\n"}, ("m.py:4:1",)),
+    (
+        FrozenOrderedDict({"m.py": f"{TARGET}def f(x):\n    return g()(x)\n"}),
+        (),
+    ),
+    (
+        FrozenOrderedDict({"m.py": f"{TARGET}def __f(x):\n    return g(x)\n"}),
+        ("m.py:4:1",),
+    ),
+    (
+        FrozenOrderedDict({"m.py": f"{TARGET}def f__(x):\n    return g(x)\n"}),
+        ("m.py:4:1",),
+    ),
+    (
+        FrozenOrderedDict({
+            "m.py": f"{TARGET}def f(self):\n    return g(self)\n"
+        }),
+        ("m.py:4:1",),
+    ),
 )
 
 
@@ -320,13 +356,15 @@ REDEFINED: Final = (
     "import g.h\n\ndef g(x):\n    return x + 1\n\ndef f(x):\n    return g(x)\n"
 )
 LAST_BINDING: Final = (
-    ({"m.py": f"{TARGET}{SHADOWED}"}, ()),
+    (FrozenOrderedDict({"m.py": f"{TARGET}{SHADOWED}"}), ()),
     (
-        {"m.py": f"{TARGET}from ext import g\n\ndef f(x):\n    return g(x)\n"},
+        FrozenOrderedDict({
+            "m.py": f"{TARGET}from ext import g\n\ndef f(x):\n    return g(x)\n"
+        }),
         (),
     ),
-    ({"m.py": REDEFINED}, ("m.py:6:1",)),
-    ({"m.py": SHADOWED}, ()),
+    (FrozenOrderedDict({"m.py": REDEFINED}), ("m.py:6:1",)),
+    (FrozenOrderedDict({"m.py": SHADOWED}), ()),
 )
 
 
@@ -345,7 +383,13 @@ def test_a_name_resolves_to_its_last_module_level_binding(
 
 def test_a_nested_wrapper_exception_names_its_enclosing_function() -> None:
     source = f"{TARGET}def h():\n    def f(x):\n        return g(x)\n"
-    assert findings({"a.py": source}, entry("a.py", rule="STR001:h.f")) == ()
+    assert (
+        findings(
+            FrozenOrderedDict({"a.py": source}),
+            entry("a.py", rule="STR001:h.f"),
+        )
+        == ()
+    )
 
 
 def test_an_unparsable_source_names_its_file() -> None:
@@ -383,7 +427,9 @@ NESTED_CLAUSES: Final = (
 
 @pytest.mark.parametrize("source", NESTED_CLAUSES)
 def test_a_clause_body_nests_below_its_clause(source: str) -> None:
-    assert findings({"m.py": source}) == (f"m.py:1:1: {complex_function(15)}",)
+    assert findings(FrozenOrderedDict({"m.py": source})) == (
+        f"m.py:1:1: {complex_function(15)}",
+    )
 
 
 def test_a_boolean_operand_keeps_its_nesting() -> None:
@@ -394,4 +440,6 @@ def f(x):
             if h:  # 1 + 2
                 return c and (d if e else g)  # 1, and 1 + 3
 """
-    assert findings({"m.py": source}) == (f"m.py:1:1: {complex_function(11)}",)
+    assert findings(FrozenOrderedDict({"m.py": source})) == (
+        f"m.py:1:1: {complex_function(11)}",
+    )

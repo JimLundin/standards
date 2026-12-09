@@ -3,6 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.imports import source
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -50,7 +51,11 @@ def findings(
     texts = FrozenOrderedDict({
         "pyproject.toml": PYPROJECT,
         path: code,
-        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions is not None
+            else EMPTY_MAPPING
+        ),
     })
     outcome = checked((path,), texts)
     assert_lines_name_the_fix(
@@ -65,7 +70,7 @@ def findings(
 
 @pytest.mark.parametrize(
     ("pyproject", "expected"),
-    [
+    FrozenList((
         (PYPROJECT, ("app.core",)),
         (
             '[[tool.importlinter.contracts]]\ntype = "layers"\ncontainers = ["a", "b"]\nlayers = ["x", "(c | d : e)"]\n',
@@ -80,7 +85,7 @@ def findings(
             (),
         ),
         (None, ()),
-    ],
+    )),
 )
 def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
     assert core_modules(pyproject) == expected
@@ -93,13 +98,13 @@ def test_shell_paths_are_the_layered_modules_outside_the_core() -> None:
 
 @pytest.mark.parametrize(
     ("path", "module", "package"),
-    [
+    FrozenList((
         ("src/app/core/m.py", "app.core.m", False),
         ("app/core/__init__.py", "app.core", True),
         ("src/app.py", "app", False),
         ("src/__init__.py", "", True),
         ("lib/src/app.py", "lib.src.app", False),
-    ],
+    )),
 )
 def test_source(path: str, module: str, *, package: bool) -> None:
     found = source(path)
@@ -116,7 +121,7 @@ def test_only_core_files_are_checked() -> None:
 
 @pytest.mark.parametrize(
     "code",
-    [
+    FrozenList((
         "import json\nimport collections.abc\nfrom typing import cast\n",
         "from standards_runtime.collections import FrozenList\n",
         "import ast\nimport tomllib\nfrom urllib.parse import quote\n",
@@ -130,7 +135,7 @@ def test_only_core_files_are_checked() -> None:
         "from app import core\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import os\n",
         "import typing\nif typing.TYPE_CHECKING:\n    from os import path\n",
-    ],
+    )),
 )
 def test_pure_imports(code: str) -> None:
     assert findings(code) == ()
@@ -138,7 +143,7 @@ def test_pure_imports(code: str) -> None:
 
 @pytest.mark.parametrize(
     ("code", "module"),
-    [
+    FrozenList((
         ("import os\n", "os"),
         ("import urllib.request\n", "urllib.request"),
         ("from pathlib import Path\n", "pathlib"),
@@ -155,7 +160,7 @@ def test_pure_imports(code: str) -> None:
         ("import xml.parsers\n", "xml.parsers"),
         ("import markdown_itx\n", "markdown_itx"),
         ("from random import choice\n", "random"),
-    ],
+    )),
 )
 def test_impure_imports(code: str, module: str) -> None:
     assert findings(code) == (f"1:1: PUR001 {imports(module)}",)
@@ -179,7 +184,7 @@ def test_relative_imports_from_a_package() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    [
+    FrozenList((
         "open",
         "input",
         "eval",
@@ -191,7 +196,7 @@ def test_relative_imports_from_a_package() -> None:
         "quit",
         "help",
         "globals",
-    ],
+    )),
 )
 def test_effect_builtins(name: str) -> None:
     assert findings(f"x = {name}\n") == (
@@ -205,7 +210,7 @@ def test_assigning_a_builtin_name_is_not_a_use() -> None:
 
 @pytest.mark.parametrize(
     ("code", "taken"),
-    [
+    FrozenList((
         ("def f(x: Callable[[], int]) -> None: ...\n", "Callable"),
         ("def f(*, x: Iterable[int]) -> None: ...\n", "Iterable"),
         ("def f(x, /, y: typing.Iterator[int]) -> None: ...\n", "Iterator"),
@@ -214,7 +219,7 @@ def test_assigning_a_builtin_name_is_not_a_use() -> None:
         ("def f(x: 'type[int]') -> None: ...\n", "type"),
         ("def f[T: AsyncIterable[int]](x: T) -> None: ...\n", "AsyncIterable"),
         ("def __init__(x: Awaitable[int]) -> None: ...\n", "Awaitable"),
-    ],
+    )),
 )
 def test_functions_take_only_data(code: str, taken: str) -> None:
     declaration, _, _ = code.partition("(")
@@ -345,13 +350,13 @@ def test_no_exceptions_file_covers_nothing() -> None:
 
 @pytest.mark.parametrize(
     ("path", "rule", "kept"),
-    [
+    FrozenList((
         ("src/app/core/m.py", "PUR001:attrs", ("attrsx", "os")),
         ("src/app/core/*.py", "PUR001:attrs.x", ("attrs", "attrsx", "os")),
         ("src/app/core/*.py", "PUR001", ()),
         ("other.py", "PUR001:attrs", ("attrs", "attrs.x", "attrsx", "os")),
         ("src/**", "PUR002:attrs", ("attrs", "attrs.x", "attrsx", "os")),
-    ],
+    )),
 )
 def test_a_module_exception_covers_the_module_and_its_submodules(
     path: str, rule: str, kept: Sequence[str]
@@ -361,12 +366,12 @@ def test_a_module_exception_covers_the_module_and_its_submodules(
 
 @pytest.mark.parametrize(
     ("path", "rule", "kept"),
-    [
+    FrozenList((
         ("src/**", "PUR003", ()),
         ("tests/**", "PUR003", ("PUR003", "PUR003")),
         ("src/**", "PUR003:f", ("PUR003", "PUR003")),
         ("src/**", "PUR001", ("PUR003", "PUR003")),
-    ],
+    )),
 )
 def test_a_bare_rule_covers_its_findings_in_matching_paths(
     path: str, rule: str, kept: Sequence[str]
@@ -391,7 +396,10 @@ def test_summary() -> None:
     *_, summary = outcome.lines
     assert summary == "Found 1 issues"
     assert outcome.status == 1
-    clean = checked(("src/app/core/m.py",), texts | {"src/app/core/m.py": ""})
+    clean = checked(
+        ("src/app/core/m.py",),
+        texts | FrozenOrderedDict({"src/app/core/m.py": ""}),
+    )
     assert FrozenList(clean.lines) == ("All checks passed",)
     assert clean.status == 0
 
