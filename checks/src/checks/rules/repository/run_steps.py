@@ -80,7 +80,6 @@ class Runs(TypedDict, total=False):
 
 
 class Trigger(TypedDict, total=False):
-    branches: str | Sequence[str]
     workflows: str | Sequence[str]
 
 

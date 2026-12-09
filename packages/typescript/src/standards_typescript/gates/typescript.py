@@ -3,7 +3,7 @@ import os
 import platform
 import sys
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
@@ -968,11 +968,10 @@ def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
 
 
 def launcher_of(context: Context, launch: Launch, program: str) -> str:
-    settings = Path(context.logs, "tsgolint.json")
-    _ = settings.write_text(json.dumps(launch), encoding="utf-8")
     launcher = Path(context.logs, "tsgolint")
-    shebang = f"#!/usr/bin/env -S {program} {settings.as_posix()}\n"
-    _ = launcher.write_text(shebang, encoding="utf-8")
+    settings = Path(f"{launcher}.json")
+    _ = settings.write_text(json.dumps(asdict(launch)), encoding="utf-8")
+    _ = launcher.write_text(f"#!{program}\n", encoding="utf-8")
     launcher.chmod(0o755)
     return launcher.as_posix()
 
@@ -991,12 +990,9 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
         ),
     )
     included, resolved = compiler_scope(oxlint)
-    launch: Launch = {
-        "binary": tsgolint,
-        "merged": compiler_config(context).as_posix(),
-        "included": included,
-        "resolved": resolved,
-    }
+    launch = Launch(
+        tsgolint, compiler_config(context).as_posix(), included, resolved
+    )
     return environment | FrozenOrderedDict({
         TSGOLINT_PATH: launcher_of(context, launch, launcher)
     })

@@ -23,10 +23,10 @@ from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT, Manifest
 from standards_python.rules import (
+    banned,
     immutability,
     purity,
     shell,
-    banned,
     structure,
 )
 from standards_python.rules.pyproject import Pyproject

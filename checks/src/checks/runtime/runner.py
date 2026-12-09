@@ -405,6 +405,19 @@ def surveyed(session: Session, state: State) -> Plan:
     )
 
 
+def unproven(
+    errors: Sequence[str], results: Sequence[UnitResult]
+) -> FrozenList[str]:
+    return FrozenList((
+        *(f"{error}\n" for error in errors),
+        *(
+            f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
+            for result in results
+            if result.status == "unproven"
+        ),
+    ))
+
+
 def verified(session: Session, state: State) -> int:
     planned = surveyed(session, state)
     results = FrozenList(
@@ -412,12 +425,8 @@ def verified(session: Session, state: State) -> int:
         for unit in (*planned.checks, *planned.suites)
         for result in unit.results
     )
-    for error in planned.errors:
-        _ = session.host.tell(f"{error}\n")
-    for result in results:
-        if result.status == "unproven":
-            where = f"{result.unit} in {result.scope}"
-            _ = session.host.tell(f"no pass for {where} at key {result.key}\n")
+    for line in unproven(planned.errors, results):
+        _ = session.host.tell(line)
     checked = replace(state, errors=planned.errors)
     return finished(session, reported(session, checked, results))
 

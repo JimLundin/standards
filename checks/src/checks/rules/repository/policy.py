@@ -110,11 +110,12 @@ def definition_files(
     rules = policy.configuration.rule_folder
     if not rules:
         return FrozenOrderedDict()
-    return rule_files(
-        shared_path(policy, rules),
-        exceptions,
-        lambda rule: policy.configuration.rules.kind(rule) == RULES,
+    banned = FrozenList(
+        entry.rule
+        for entry in exceptions.entries
+        if policy.configuration.rules.kind(entry.rule) == RULES
     )
+    return rule_files(shared_path(policy, rules), banned)
 
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:

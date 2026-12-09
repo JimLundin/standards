@@ -28,8 +28,8 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
 
 
 def overlaid(launch: Launch, original: str) -> Overlay:
-    config = launch["merged"]
-    included, resolved = launch["included"], launch["resolved"]
+    config = launch.merged
+    included, resolved = launch.included, launch.resolved
     found = read(FrozenList((config, original, included, resolved)))
     return Overlay(
         merged_path=config,
@@ -51,15 +51,15 @@ def tsgolint(launch: Launch, flags: Sequence[str]) -> int:
         _ = sys.stderr.write(f"{TSGOLINT}: {error}\n")
         return 1
     for payload in outcome.lines:
-        if status := process.pipe(payload.encode(), launch["binary"], *flags):
+        if status := process.pipe(payload.encode(), launch.binary, *flags):
             return status
     return outcome.status
 
 
 def launched(given: Sequence[str]) -> int:
     match given:
-        case [settings, *flags] if Path(settings).is_file():
-            text = Path(settings).read_text(encoding="utf-8")
+        case [launcher, *flags] if Path(f"{launcher}.json").is_file():
+            text = Path(f"{launcher}.json").read_text(encoding="utf-8")
             return tsgolint(valid(decode_json(text, Launch)), flags)
         case _:
             told = (

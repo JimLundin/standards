@@ -69,7 +69,8 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
     _ = included.write_text(f"{source}\n")
     resolved = project / "resolved.json"
     _ = resolved.write_text('{"files": []}')
-    settings = project / "tsgolint.json"
+    launcher = project / "launcher"
+    settings = project / "launcher.json"
     _ = settings.write_text(
         json.dumps({
             "binary": str(binary),
@@ -86,7 +87,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         "report_semantic": True,
     }
     monkeypatch.setattr(
-        sys, "argv", [f"{root}/bin/checks-tsgolint", str(settings), "headless"]
+        sys, "argv", [f"{root}/bin/checks-tsgolint", str(launcher), "headless"]
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert main() == 0

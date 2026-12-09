@@ -56,7 +56,8 @@ class Overlay:
     cwd: str
 
 
-class Launch(TypedDict):
+@dataclass(frozen=True, slots=True)
+class Launch:
     binary: str
     merged: str
     included: str

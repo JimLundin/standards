@@ -49,11 +49,6 @@ command = ["uv", "run", "--frozen", "-q", "--project", "packages/typescript", "p
 tools = ["NODE", "AST_GREP"]
 
 [[check]]
-name = "duplication-fixtures"
-command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_duplication_fixtures.py"]
-tools = ["NODE", "JSCPD"]
-
-[[check]]
 name = "workflow-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
 tools = ["ACTIONLINT", "SHELLCHECK"]

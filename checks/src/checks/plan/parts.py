@@ -18,6 +18,7 @@ from checks.plan.suites import (
 from checks.rules.repository import part_coverage
 from checks.rules.repository.part_coverage import Gated
 lazy from checks.base.exceptions import Exceptions
+lazy from checks.plan.selection import Mode
 
 PART_KEYS = FrozenOrderedSet(("language", "path", "checks"))
 PART_KEY_NAMES = ", ".join(f"`{key}`" for key in PART_KEYS)
@@ -152,3 +153,23 @@ def coverage(
         ),
         exceptions,
     )
+
+
+RERUN = (
+    "checks verify: a check has no pass; fix: run `checks run` on this tree"
+    " and push"
+)
+
+
+def failures(
+    mode: Mode, parts: Sequence[Part], statuses: Sequence[int]
+) -> FrozenList[str]:
+    failed = FrozenList(
+        part.path
+        for part, status in zip(parts, statuses, strict=True)
+        if status
+    )
+    if not failed:
+        return FrozenList()
+    told = f"checks {mode}: failed in {', '.join(failed)}"
+    return FrozenList((told, *((RERUN,) if mode == "verify" else ())))

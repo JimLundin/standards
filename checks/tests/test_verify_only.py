@@ -1,3 +1,5 @@
+lazy from collections.abc import Mapping
+
 import pytest
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import load
@@ -52,7 +54,7 @@ SKIPPED_VERDICT = f"""\
         {STANDARDS: VERIFIED + VERDICT},
     ],
 )
-def test_ci_that_only_verifies_passes(files: dict[str, str]) -> None:
+def test_ci_that_only_verifies_passes(files: Mapping[str, str]) -> None:
     assert run("", load(None), files).lines == ("All checks passed",)
 
 

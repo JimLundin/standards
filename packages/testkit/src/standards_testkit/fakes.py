@@ -36,8 +36,11 @@ class Told:
 
     def missing(self) -> FrozenList[str]:
         return FrozenList(
-            line.removeprefix("no pass for ").partition(" at key ")[0]
+            where
             for line in self.stderr.splitlines()
+            for where, _, _ in (
+                line.removeprefix("no pass for ").partition(" at key "),
+            )
         )
 
 

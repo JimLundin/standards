@@ -642,9 +642,7 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     wrapper = tools.parent / "logs/tsgolint"
     settings = tools.parent / "logs/tsgolint.json"
     assert lint_env(tools) == (wrapper.as_posix(),)
-    assert wrapper.read_text(encoding="utf-8") == (
-        f"#!/usr/bin/env -S {launcher} {settings.as_posix()}\n"
-    )
+    assert wrapper.read_text(encoding="utf-8") == f"#!{launcher}\n"
     assert '"binary": "/tools/tsgolint"' in settings.read_text(encoding="utf-8")
     assert (tools.parent / "logs/tsconfig.json").is_file()
     assert not any(

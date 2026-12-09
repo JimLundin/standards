@@ -129,7 +129,6 @@ def test_run_and_verify_refuse_a_declaration_with_problems(
         assert "no known language" in err
 
 
-PROVEN = '{"status":"proven","missing":[],"checks":[],"suites":[]}'
 MISSING = (
     '{"status":"missing","missing":[{"scope":"checks","unit":"mutation",'
     '"key":"-"}],"checks":["mutation"],"suites":[]}'

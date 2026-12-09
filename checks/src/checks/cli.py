@@ -14,7 +14,7 @@ lazy from collections.abc import Callable, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
-from checks.plan.parts import PartDocument
+from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection
 from checks.plan.suites import SUITES
@@ -36,10 +36,6 @@ lazy from checks.plan.selection import Mode
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES = "standards.languages"
-RERUN = (
-    "checks verify: a check has no pass; fix: run `checks run` on this tree"
-    " and push"
-)
 
 
 def languages() -> FrozenList[str]:
@@ -87,12 +83,9 @@ def unready(found: Package, home: Path, pins: Pins, project: str) -> str | None:
     )
 
 
-def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
-    try:
-        found = package_of(part.language)
-    except InvalidInputError as error:
-        complain((f"{part.path}: {error}",))
-        return 2
+def launched(
+    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+) -> int:
     with chdir(part.path):
         project = str(Path.cwd())
         if mode == "run" and (message := unready(found, home, pins, project)):
@@ -107,6 +100,15 @@ def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
             logs=tempfile.mkdtemp(),
         )
         return run_part(started, host(pins))
+
+
+def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
+    try:
+        found = package_of(part.language)
+    except InvalidInputError as error:
+        complain((f"{part.path}: {error}",))
+        return 2
+    return launched(found, part, mode, home, pins)
 
 
 def read_parts() -> Parts | None:
@@ -138,31 +140,29 @@ def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
     )
 
 
-def every(mode: Mode, given: Sequence[str]) -> int:
+def declared_parts(given: Sequence[str]) -> FrozenList[Part] | None:
     loaded = read_parts()
-    parts = chosen(loaded, given) if loaded is not None else None
-    if parts is None:
-        return 2
-    home = standards()
+    return chosen(loaded, given) if loaded is not None else None
+
+
+def pinned(mode: Mode, home: Path) -> Pins | None:
     try:
-        pins = read_pins(home)
+        return read_pins(home)
     except InvalidInputError as error:
         complain((f"checks {mode}: {error}",))
+        return None
+
+
+def every(mode: Mode, given: Sequence[str]) -> int:
+    parts = declared_parts(given)
+    home = standards()
+    pins = pinned(mode, home) if parts is not None else None
+    if parts is None or pins is None:
         return 2
     os.environ.update(selected(pins))
     statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
-    failed = FrozenList(
-        part.path
-        for part, status in zip(parts, statuses, strict=True)
-        if status
-    )
-    if not failed:
-        return 0
-    complain((
-        f"checks {mode}: failed in {', '.join(failed)}",
-        *((RERUN,) if mode == "verify" else ()),
-    ))
-    return max(statuses)
+    complain(failures(mode, parts, statuses))
+    return max(statuses, default=0)
 
 
 def parser() -> ArgumentParser:

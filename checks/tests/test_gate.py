@@ -82,12 +82,11 @@ def test_an_entry_point_that_is_no_package_stops_the_gate(
     monkeypatch.setattr("checks.cli.package_of", package_of)
     monkeypatch.setattr("checks.cli.entry_points", partial(points, point))
     assert ran(project, "run", 'path = "."') == 2
-    assert capsys.readouterr().err.startswith(
-        (
-            ".: checks.gates.shared:SCC is no language package; fix:"
-            " register a Package under standards.languages\n"
-        )
+    told = (
+        ".: checks.gates.shared:SCC is no language package; fix:"
+        " register a Package under standards.languages\n"
     )
+    assert capsys.readouterr().err.startswith(told)
 
 
 def points(point: EntryPoint, **_: str) -> EntryPoints:
@@ -199,12 +198,11 @@ def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
     monkeypatch.setattr(runtime_pins, "run", probe)
     pin = required(read_pins(STANDARDS).versions, "UV")
     assert ran(Path.cwd(), "run", 'path = "."') == 2
-    assert capsys.readouterr().err.startswith(
-        (
-            f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
-            f" install it with: uv self update {pin}\n"
-        )
+    told = (
+        f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
+        f" install it with: uv self update {pin}\n"
     )
+    assert capsys.readouterr().err.startswith(told)
 
 
 @pytest.mark.usefixtures("project")

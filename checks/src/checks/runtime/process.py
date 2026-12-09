@@ -56,10 +56,6 @@ def output(
     return subprocess.run(arguments, capture_output=True, env=env, check=False)
 
 
-def streamed(*arguments: str) -> int:
-    return subprocess.run(arguments, check=False).returncode
-
-
 def pipe(payload: bytes, *arguments: str) -> int:
     return subprocess.run(arguments, input=payload, check=False).returncode
 
