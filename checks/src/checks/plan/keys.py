@@ -3,7 +3,7 @@ from functools import partial
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project
@@ -37,12 +37,14 @@ class Facts:
     exceptions: ExceptionDocument | Malformed | None
     code: units.Code = field(default_factory=units.Code)
     gate: FrozenList[str] = field(default_factory=FrozenList)
+    claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Listed:
     files: FrozenList[File]
+    read: FrozenList[File]
     repository: FrozenList[File]
     shared: FrozenList[str]
     paired_unused: bool
@@ -63,11 +65,24 @@ def filed(entries: Sequence[Entry]) -> FrozenList[File]:
     )
 
 
+def claimed(
+    context: Context, declared: Sequence[Unit]
+) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(
+        path
+        for unit in declared
+        if unit.scope == "files"
+        for name, reached in reached_of(context, unit).items()
+        for path in (name, *reached)
+    )
+
+
 def listed(facts: Facts, snapshot: Snapshot) -> Listed:
     files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
         files,
+        FrozenList(file for file in files if file.path not in facts.claimed),
         filed(snapshot.worktree),
         FrozenList(entry.path for entry in named(entries)),
         mixed_unused(entries, FrozenList(file.path for file in files)),
@@ -89,7 +104,7 @@ def inputs_of(context: Context, unit: Unit, found: Listed) -> str | None:
         return unit.inputs(context)
     if unit.paths:
         return units.read_by_globs(found.files, unit.paths)
-    return units.project_inputs(found.files, side_of(unit, found), found.shared)
+    return units.project_inputs(found.read, side_of(unit, found), found.shared)
 
 
 def modules_of(found: object) -> Iterator[str]:
@@ -190,7 +205,7 @@ def module_keys(
     facts: Facts, context: Context, unit: Unit, tool: str, found: Listed
 ) -> FrozenList[Keyed]:
     inputs = units.module_inputs(
-        found.files, unit.packages, reached_of(context, unit)
+        found.read, unit.packages, reached_of(context, unit)
     )
     return FrozenList(
         (
@@ -200,6 +215,31 @@ def module_keys(
                 unit.check,
                 name,
                 required(inputs, name),
+            ),
+        )
+        for name in unit.packages
+    )
+
+
+def file_keys(
+    facts: Facts, context: Context, unit: Unit, tool: str, found: Listed
+) -> FrozenList[Keyed]:
+    reached = reached_of(context, unit)
+    return FrozenList(
+        (
+            (unit.check, name),
+            units.key(
+                tool_keying(facts, unit, tool),
+                unit.check,
+                name,
+                units.fingerprint(
+                    FrozenList(
+                        file
+                        for file in found.files
+                        if file.path == name
+                        or file.path in reached.get(name, ())
+                    )
+                ),
             ),
         )
         for name in unit.packages
@@ -232,6 +272,8 @@ def keys_of(
             return package_keys(facts, unit, tool)
         case "modules":
             return module_keys(facts, context, unit, tool, found)
+        case "files":
+            return file_keys(facts, context, unit, tool, found)
         case _:
             return project_keys(facts, context, unit, found, tool)
 

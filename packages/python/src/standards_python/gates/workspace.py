@@ -2,8 +2,10 @@ import hashlib
 from pathlib import Path
 lazy from collections.abc import Sequence
 
+from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
 from checks.base.schema import InvalidInputError
+from checks.base.sides import language_of
 from checks.gates.judging import exceptions_at, texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
@@ -52,13 +54,26 @@ def trusted_cores(context: Context) -> FrozenList[str]:
     )
 
 
+def python_inputs(context: Context) -> str:
+    return fingerprint(
+        filed(
+            FrozenList(
+                entry
+                for entry in project_entries(context.snapshot)
+                if language_of(entry.path) == "python"
+                or entry.path in {PYPROJECT, EXCEPTIONS}
+            )
+        )
+    )
+
+
 def purity_inputs(context: Context) -> str | None:
     try:
         found = dependencies(context)
     except InvalidInputError:
         return None
     return digest((
-        fingerprint(filed(project_entries(context.snapshot))),
+        python_inputs(context),
         *(
             hashlib.sha256(pyproject.read_bytes()).hexdigest()
             for dependency in found

@@ -10,7 +10,7 @@ lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
 
-type Scope = Literal["project", "packages", "modules"]
+type Scope = Literal["project", "packages", "modules", "files"]
 type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]

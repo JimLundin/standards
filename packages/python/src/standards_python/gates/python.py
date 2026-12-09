@@ -71,7 +71,12 @@ from standards_python.gates.sourced import (
     pyproject_at,
     sourced,
 )
-from standards_python.gates.workspace import dependencies, pure, purity_inputs
+from standards_python.gates.workspace import (
+    dependencies,
+    pure,
+    purity_inputs,
+    python_inputs,
+)
 from standards_python.rules import (
     banned,
     immutability,
@@ -757,7 +762,7 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
             if posixpath.basename(entry.path) == PYPROJECT
         )
         return digest((
-            fingerprint(indexed(project_entries(context.snapshot))),
+            python_inputs(context),
             fingerprint(indexed(found)),
             fingerprint(indexed(manifests)),
         ))

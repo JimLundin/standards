@@ -1,4 +1,5 @@
 import hashlib
+import re
 from dataclasses import dataclass
 from functools import partial, wraps
 from pathlib import Path, PurePosixPath
@@ -43,7 +44,7 @@ from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import scripts, shebangs, tracks_modes
-from checks.runtime.process import captured
+from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
 lazy from checks.base.comments import Source
@@ -78,6 +79,7 @@ STEP_FILES: Final = WORKFLOWS + ACTIONS
 NO_WORKFLOWS: Final = Verdict("skipped", "no workflows in .github/workflows")
 NO_WORKTREE: Final = Verdict("skipped", "no Git worktree")
 NO_UVX: Final = Verdict("skipped", "uvx not installed", "install uvx")
+RULE_CASES: Final = "rule-cases"
 FETCHED: Final = FrozenOrderedDict({
     "actionlint": "ACTIONLINT",
     "shellcheck": "SHELLCHECK",
@@ -362,15 +364,31 @@ def tracked(taken: Snapshot) -> FrozenList[Entry]:
     return taken.worktree if tracks_modes(taken.root) else FrozenList()
 
 
+def modes_of(taken: Snapshot) -> Modes:
+    scope = scoped(taken)
+    index = owned(scope, taken.index)
+    worktree = owned(scope, tracked(taken))
+    staged = shebangs(taken.root, index)
+    return Modes(
+        files(index),
+        FrozenOrderedSet(staged),
+        files(worktree),
+        scripts(taken.root, worktree),
+        staged,
+    )
+
+
 def mode_key(context: Context) -> str | None:
     taken = context.snapshot
     if taken is None:
         return None
-    scope = scoped(taken)
+    found = script_mode.flagged(modes_of(taken))
     return digest((
-        fingerprint(files(owned(scope, taken.index))),
-        fingerprint(files(owned(scope, tracked(taken)))),
         read_by_globs(files(taken.worktree), (EXCEPTIONS,)),
+        *(f"staged {path}" for path in found.staged),
+        *(f"unstaged {path}" for path in found.unstaged),
+        *(f"shell {path}" for path in found.shells),
+        *(f"yaml {path}" for path in found.yamls),
     ))
 
 
@@ -384,22 +402,11 @@ def executable(context: Context, _: Sequence[str]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    scope = scoped(taken)
-    index = owned(scope, taken.index)
-    worktree = owned(scope, tracked(taken))
-    staged = shebangs(taken.root, index)
-    modes = Modes(
-        files(index),
-        FrozenOrderedSet(staged),
-        files(worktree),
-        scripts(taken.root, worktree),
-        staged,
-    )
     try:
         excepted = exceptions_at(taken.root)
     except InvalidInputError as error:
         return undecoded(context, "mode", error)
-    return told(context, "mode", script_mode.checked(modes, excepted))
+    return told(context, "mode", script_mode.checked(modes_of(taken), excepted))
 
 
 def project_paths(taken: Snapshot) -> FrozenList[str]:
@@ -536,16 +543,22 @@ def written_in(context: Context, language: Language) -> FrozenList[str]:
     )
 
 
+def ast_grep_cli(context: Context) -> FrozenList[str]:
+    return FrozenList((
+        "uvx",
+        "-q",
+        "--from",
+        f"ast-grep-cli=={required(context.pins, 'AST_GREP')}",
+        "ast-grep",
+    ))
+
+
 def scan_report(context: Context, number: int, scan: Scan) -> str:
     output = Path(context.logs, f"ast-grep-{number}.jsonl")
     status = captured(
         context,
         (
-            "uvx",
-            "-q",
-            "--from",
-            f"ast-grep-cli=={required(context.pins, 'AST_GREP')}",
-            "ast-grep",
+            *ast_grep_cli(context),
             "scan",
             "--config",
             scan.config,
@@ -593,6 +606,92 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
     )
 
 
+def ruled_files(context: Context) -> ast_grep.Rules:
+    taken = context.snapshot
+    if taken is None:
+        return ast_grep.rules(())
+    scope = scoped(taken)
+    return ast_grep.rules(
+        FrozenList(
+            entry.path.removeprefix(taken.prefix)
+            for entry in owned(scope, taken.worktree)
+            if entry.path.startswith(taken.prefix)
+        )
+    )
+
+
+def rule_reads(context: Context) -> FrozenOrderedDict[str, FrozenList[str]]:
+    return ruled_files(context).reads
+
+
+def tested(context: Context, config: str, rules: Sequence[str]) -> int:
+    ids = "|".join(re.escape(PurePosixPath(rule).stem) for rule in rules)
+    return started(
+        appended(
+            context,
+            (
+                *ast_grep_cli(context),
+                "test",
+                "--config",
+                config,
+                "--skip-snapshot-tests",
+                "--filter",
+                f"^(?:{ids})$",
+            ),
+            log_of(context, RULE_CASES),
+            context.project,
+        ),
+        NO_UVX,
+    )
+
+
+@stopping
+def cased(context: Context, selected: Sequence[str]) -> Verdict:
+    configs = ruled_files(context).configs
+    grouped = FrozenOrderedDict(
+        (
+            config,
+            FrozenList(
+                rule for rule in selected if configs.get(rule) == config
+            ),
+        )
+        for config in FrozenOrderedSet(configs.get(rule) for rule in selected)
+        if config is not None
+    )
+    failed = FrozenList(
+        config
+        for config, rules in grouped.items()
+        if tested(context, config, rules)
+    )
+    if not failed:
+        return Verdict("passed")
+    return Verdict(
+        "failed",
+        passed=FrozenList(
+            rule
+            for config, rules in grouped.items()
+            if config not in failed
+            for rule in rules
+        ),
+    )
+
+
+def rule_cases(context: Context) -> FrozenList[Unit]:
+    rules = FrozenList(ruled_files(context).configs)
+    if not rules:
+        return FrozenList()
+    return FrozenList((
+        Unit(
+            RULE_CASES,
+            "files",
+            cased,
+            tools=FrozenList(("AST_GREP",)),
+            packages=rules,
+            reached=rule_reads,
+        ),
+    ))
+
+
 def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
     output = str(Path(context.logs, name))
     return captured(context, argv, output, log_of(context, check))
@@ -624,6 +723,7 @@ def repository_units(
             paths=FrozenList((*rules, EXCEPTIONS)),
         ),
         workflow(context),
+        *rule_cases(context),
         *(
             Unit(
                 check,

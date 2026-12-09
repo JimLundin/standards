@@ -7,14 +7,16 @@ lazy from collections.abc import Mapping
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.gates import PINS, context, faked, log
-from standards_testkit.helpers import STANDARDS, entry
-from standards_testkit.keyed import NO_SUITES
+from standards_testkit.gates import PINS, context, faked, log, printed
+from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.keyed import NO_SUITES, labelled
 from standards_testkit.planned import facts
+from standards_testkit.unit_keys import changed_keys
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 
-from checks.base.git_index import listed, project_ignored
+from checks.base.exceptions import EXCEPTIONS
+from checks.base.git_index import File, listed, project_ignored
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
@@ -25,7 +27,7 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Context, Finished, Invocation
-from checks.plan.keys import keys
+from checks.plan.keys import claimed, keys
 from checks.plan.selection import (
     Passes,
     Project,
@@ -34,6 +36,7 @@ from checks.plan.selection import (
     chosen_units,
     plan,
 )
+from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
@@ -52,6 +55,8 @@ GLOSSARY: Final = """\
 _Avoid_: pipeline
 """
 PASSED: Final = "All checks passed\n"
+RULES_CONFIG: Final = "ruleDirs:\n  - rules\ntestConfigs:\n  - testDir: tests\n"
+APPLIED: Final = '[[check]]\nname = "applied"\ncommand = ["true"]\n'
 
 
 @pytest.fixture
@@ -835,3 +840,188 @@ def test_merging_branches_that_touch_different_parts_keeps_every_pass(
     _ = checked_out(root, BRANCH_A, BRANCH_B)
     assert unproven(root, first | second) == ()
     assert FrozenOrderedSet(unproven(root, first)) == FrozenOrderedSet(("b",))
+
+
+def ruled(*names: str) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({
+        "pyproject.toml": "[project]\n",
+        "src/app.py": "VALUE = 1\n",
+        "tests/test_app.py": "def test_value() -> None:\n    pass\n",
+        "config/rules/sgconfig.yml": RULES_CONFIG,
+        **{
+            f"config/rules/rules/{name}.yml": f"id: {name}\nlanguage: rust\n"
+            for name in names
+        },
+        **{
+            f"config/rules/tests/{name}-test.yml": f"id: {name}\nvalid: []\n"
+            for name in names
+        },
+    })
+
+
+def tree_keys(
+    root: Path, trees: Mapping[str, Mapping[str, str]]
+) -> FrozenOrderedDict[str, FrozenOrderedDict[str, str]]:
+    write(
+        root,
+        {
+            "checks.toml": "".join(
+                f'[[part]]\nlanguage = "python"\npath = "{tree}"\n'
+                for tree in trees
+            ),
+            **{
+                f"{tree}/{path}": text
+                for tree, files in trees.items()
+                for path, text in files.items()
+            },
+        },
+    )
+    tracked(root)
+    suites = load_suites(APPLIED, "python", None)
+    found = FrozenOrderedDict[str, FrozenOrderedDict[str, str]]()
+    for tree in trees:
+        given = context(root / tree)
+        declared = (
+            *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
+            Unit("test", "project", unpoliced),
+            Unit(
+                "mutation",
+                "modules",
+                unpoliced,
+                packages=FrozenList(("src/app.py",)),
+            ),
+        )
+        owned = replace(facts(), claimed=claimed(given, declared))
+        keyed = labelled(keys(owned, given, declared, suites))
+        alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
+        assert alone.items() <= keyed.items()
+        found |= {tree: keyed}
+    return found
+
+
+def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(
+    root: Path,
+) -> None:
+    found = tree_keys(
+        root,
+        {
+            "main": ruled("bool"),
+            "alpha": ruled("bool", "alpha"),
+            "beta": ruled("bool", "beta"),
+            "merged": ruled("bool", "alpha", "beta"),
+        },
+    )
+    merged = required(found, "merged")
+    assert FrozenList(
+        key for key in merged if key.startswith("rule-cases")
+    ) == (
+        "rule-cases config/rules/rules/alpha.yml",
+        "rule-cases config/rules/rules/beta.yml",
+        "rule-cases config/rules/rules/bool.yml",
+    )
+    for branch in ("main", "alpha", "beta"):
+        assert changed_keys(required(found, branch), merged) == (
+            "suite applied",
+        )
+
+
+def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
+    root: Path,
+) -> None:
+    rule = "config/rules/rules/alpha.yml"
+    case = "config/rules/tests/alpha-test.yml"
+    alpha = f"rule-cases {rule}"
+    found = tree_keys(
+        root,
+        {
+            "before": ruled("alpha", "beta"),
+            "rule": {**ruled("alpha", "beta"), rule: "id: alpha\n"},
+            "case": {**ruled("alpha", "beta"), case: "id: alpha\n"},
+            "config": {
+                **ruled("alpha", "beta"),
+                "config/rules/sgconfig.yml": "ruleDirs: []\n",
+            },
+        },
+    )
+    before = required(found, "before")
+    for edited in ("rule", "case"):
+        assert changed_keys(before, required(found, edited)) == (
+            alpha,
+            "suite applied",
+        )
+    assert changed_keys(before, required(found, "config")) == (
+        alpha,
+        "rule-cases config/rules/rules/beta.yml",
+        "suite applied",
+    )
+
+
+def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
+    write(root, {"run.py": SCRIPT, "go.sh": "echo\n", "notes.yml": "a: 1\n"})
+    tracked(root)
+    given = context(root)
+    unit = repository_unit("mode", given)
+    assert given.snapshot is not None
+    excepted = read_by_globs(
+        FrozenList(
+            File(found.path, f"{found.mode} {found.blob}")
+            for found in given.snapshot.worktree
+        ),
+        (EXCEPTIONS,),
+    )
+    flagged = digest((
+        excepted,
+        "staged run.py",
+        "unstaged run.py",
+        "shell go.sh",
+        "yaml notes.yml",
+    ))
+    assert read(given, unit) == flagged
+    write(root, {"plain.txt": "text\n"})
+    tracked(root)
+    assert read(context(root), unit) == flagged
+
+
+def rule_tested(invocation: Invocation) -> Finished:
+    _, *arguments = invocation.argv
+    told = f"{' '.join(arguments)}\n".encode()
+    return Finished(int("b/sgconfig.yml" in arguments), told)
+
+
+def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
+    write(
+        root,
+        {
+            "a/sgconfig.yml": RULES_CONFIG,
+            "a/rules/x.y.yml": "",
+            "a/rules/w.yml": "",
+            "b/sgconfig.yml": RULES_CONFIG,
+            "b/rules/z.yml": "",
+        },
+    )
+    tracked(root)
+    given = context(root, tools=faked(rule_tested))
+    unit = repository_unit("rule-cases", given)
+    assert (unit.scope, unit.tools) == ("files", ("AST_GREP",))
+    assert unit.packages == (
+        "a/rules/w.yml",
+        "a/rules/x.y.yml",
+        "b/rules/z.yml",
+    )
+    chosen = ("a/rules/x.y.yml", "a/rules/w.yml", "b/rules/z.yml", "gone.yml")
+    assert ran(unit, given, chosen) == Verdict(
+        "failed", passed=FrozenList(chosen[:2])
+    )
+    pinned = (
+        f"-q --from ast-grep-cli=={required(PINS, 'AST_GREP')} ast-grep test"
+    )
+    tested = f"{pinned} --config {{}}/sgconfig.yml --skip-snapshot-tests"
+    assert log(given, "rule-cases").splitlines() == [
+        f"{tested.format('a')} --filter ^(?:x\\.y|w)$",
+        f"{tested.format('b')} --filter ^(?:z)$",
+    ]
+    assert ran(unit, given, chosen[:2]) == Verdict("passed")
+    missing = context(root, tools=faked(printed(status=NOT_STARTED)))
+    assert ran(unit, missing, chosen) == Verdict(
+        "skipped", "uvx not installed", "install uvx"
+    )
