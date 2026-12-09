@@ -91,7 +91,6 @@ def test_the_core_lists_the_repository_units_after_the_policy(
     assert scan == Unit(
         "rules", "project", unscanned, tools=FrozenList(("AST_GREP",))
     )
-    assert all(unit.tier == "commit" for unit in declared)
     assert all(unit.scope == "project" for unit in declared)
 
 
@@ -147,9 +146,8 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
     write(root, {".github/dependabot.yml": ""})
     unit = workflow(context(root))
     assert unit.run == Verdict("skipped", "no workflows in .github/workflows")
-    assert (unit.check, unit.tier, unit.scope) == (
+    assert (unit.check, unit.scope) == (
         "workflows",
-        "commit",
         "project",
     )
     assert unit.tools == ("ACTIONLINT", "SHELLCHECK")
@@ -282,9 +280,8 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     )
     given = context(root)
     unit = repository_unit("doc-links", given)
-    assert (unit.check, unit.tier, unit.scope) == (
+    assert (unit.check, unit.scope) == (
         "doc-links",
-        "commit",
         "project",
     )
     assert (unit.tools, unit.paths) == ((), ())
@@ -389,7 +386,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     tracked(root)
     given = context(root)
     unit = repository_unit("mode", given)
-    assert (unit.check, unit.tier, unit.scope) == ("mode", "commit", "project")
+    assert (unit.check, unit.scope) == ("mode", "project")
     assert (unit.tools, unit.paths) == ((), ("exceptions.toml",))
     assert ran(unit, given).status == "failed"
     finding, summary = log(given, "mode").splitlines()
@@ -488,50 +485,31 @@ def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
     assert line.startswith("mode: exceptions.toml is not UTF-8: ")
 
 
-def test_duplication_runs_at_release_and_at_commit_against_a_base(
-    root: Path,
-) -> None:
+def test_duplication_runs_over_the_whole_project(root: Path) -> None:
     given = context(root)
     pin = required(PINS, "JSCPD")
-    detector = (
-        "npx",
-        "-y",
-        f"jscpd@{pin}",
-        "--config",
-        (STANDARDS / "jscpd.json").as_posix(),
-        "--format",
-        "python",
-    )
     whole = duplication(given, "python")
-    assert (whole.check, whole.tier, whole.last, whole.scope) == (
-        "duplication",
-        "release",
-        "release",
-        "project",
-    )
-    assert whole.run == Command(FrozenList((*detector, "--silent", ".")))
-    assert tool(given, whole) == pin
-    based = replace(given, duplication_base="0123abc")
-    new = duplication(based, "python")
-    assert (new.tier, new.last) == ("commit", "release")
-    assert new.run == Command(
+    assert (whole.check, whole.scope) == ("duplication", "project")
+    assert whole.run == Command(
         FrozenList((
-            *detector,
-            "--baseline-from-ref",
-            "0123abc",
-            "--fail-on-new-clones=0",
-            "--no-tips",
+            "npx",
+            "-y",
+            f"jscpd@{pin}",
+            "--config",
+            (STANDARDS / "jscpd.json").as_posix(),
+            "--format",
+            "python",
+            "--silent",
             ".",
         ))
     )
-    assert tool(based, new) == f"{pin} 0123abc"
+    assert tool(given, whole) == pin
 
 
-def test_volume_counts_the_sources_at_release() -> None:
+def test_volume_counts_the_sources() -> None:
     unit = volume("py,pyw")
-    assert (unit.check, unit.tier, unit.scope) == (
+    assert (unit.check, unit.scope) == (
         "volume",
-        "release",
         "project",
     )
     assert unit.tools == ("SCC",)
@@ -719,7 +697,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     tracked(root)
     given = context(root)
     unit = repository_unit("parts", given)
-    assert (unit.check, unit.tier, unit.scope) == ("parts", "commit", "project")
+    assert (unit.check, unit.scope) == ("parts", "project")
     assert unit.paths == ("exceptions.toml", "checks.toml")
     assert ran(unit, given).status == "failed"
     web, run, summary = log(given, "parts").splitlines()

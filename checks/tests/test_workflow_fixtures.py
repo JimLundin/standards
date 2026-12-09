@@ -74,9 +74,7 @@ def verdicts(
         run = gated(
             "python",
             project,
-            "commit",
-            "--no-cache",
-            "--checks=workflows",
+            "workflows",
             environment={"PATH": path},
         )
         (result,) = run.units

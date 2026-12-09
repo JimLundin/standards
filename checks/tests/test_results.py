@@ -107,7 +107,7 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = (
-        '{"tier":"commit","status":"passed","errors":[],"logs":"/logs/run",'
+        '{"status":"passed","errors":[],"logs":"/logs/run",'
         '"record":"run"}\n'
     )
     written = ()
@@ -116,7 +116,7 @@ def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
         nonlocal written
         written += (text,)
 
-    emit(write, RunResult("commit", "passed", (), "/logs/run"))
+    emit(write, RunResult("passed", (), "/logs/run"))
     emit(write, unit("skipped"))
     assert written == (line, f"{SKIPPED}\n")
     assert decode_json(line, RunResult).record == "run"

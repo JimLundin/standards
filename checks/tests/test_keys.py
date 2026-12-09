@@ -41,18 +41,14 @@ NAMED = (
     'names = ["helper"]\nreason = "r"\n'
 )
 READING_SUITES = """
-[[suite]]
+[[check]]
 name = "cases"
 command = ["true"]
 reads = ["outside.txt"]
-[[suite.when]]
-tier = "commit"
 
-[[suite]]
+[[check]]
 name = "own"
 command = ["true"]
-[[suite.when]]
-tier = "commit"
 """
 
 
@@ -323,20 +319,12 @@ PACKAGES = FrozenOrderedDict({
     "app": "app inputs",
 })
 PACKAGE_SUITES = """
-[[suite]]
+[[check]]
 name = "wasm"
 command = ["tools/wasm.sh"]
 tools = ["NODE"]
 owns = ["web/**"]
-[[suite.when]]
-tier = "commit"
 packages = ["client"]
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-[[suite.when]]
-tier = "release"
 """
 
 
@@ -355,8 +343,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
         "rust", "tree", "uv 0.13.8", FrozenOrderedDict({"lint": "26.13.1"})
     )
     listed = files(PYTHON_FILES)
-    wasm, _ = loaded.entries
-    (trigger,) = wasm.triggers
+    (wasm,) = loaded.entries
     assert found == {
         **{
             f"lint {name}": units.key(linted, "lint", name, inputs)
@@ -368,9 +355,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             "suite tools/wasm.sh",
             "wasm",
             units.digest((
-                units.suite_inputs(
-                    (trigger,), ("web/**",), listed, PACKAGES, ("NODE=26.13.1",)
-                ),
+                units.suite_inputs(wasm, listed, PACKAGES, ("NODE=26.13.1",)),
                 units.read_by_globs(listed, ()),
             )),
         ),

@@ -343,8 +343,8 @@ def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
         tools,
         {
             "checks.toml": (
-                '[[suite]]\nname = "docs"\ncommand = ["true"]\n'
-                'owns = ["docs/**"]\n[[suite.when]]\ntier = "commit"\n'
+                '[[check]]\nname = "docs"\ncommand = ["true"]\n'
+                'owns = ["docs/**"]\n'
             ),
             "docs/a.txt": "a\n",
         },
