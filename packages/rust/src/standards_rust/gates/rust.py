@@ -24,7 +24,6 @@ from checks.gates.shared import (
     repository_units,
     scanned,
     sha256,
-    stopping,
     volume,
     written_in,
 )
@@ -32,16 +31,7 @@ from checks.plan.declaration import Command, Unit
 from checks.plan.suites import SUITES, SuiteDocument, load
 from checks.plan.tools import Tool
 from checks.plan.units import project_inputs
-from checks.plan.verdicts import (
-    FAILED,
-    NOT_STARTED,
-    StoppedError,
-    ensured,
-    exited,
-    settled,
-    started,
-    succeeded,
-)
+from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -282,17 +272,15 @@ def uninstalled(context: Context, *, program: str) -> Verdict:
     return Verdict(status="skipped", reason=f"{program} not installed", fix=fix)
 
 
-def installed(context: Context, *programs: str) -> None:
+def installed(context: Context, *programs: str) -> Verdict | None:
     absent = (
         program
         for program in ("cargo", *programs)
         if context.tools.locate(program, environment=context.environment)
         is None
     )
-    _ = settled(
-        next(
-            (uninstalled(context, program=program) for program in absent), None
-        )
+    return next(
+        (uninstalled(context, program=program) for program in absent), None
     )
 
 
@@ -327,7 +315,6 @@ def metadata_of(context: Context) -> CargoMetadata:
     )
 
 
-@stopping
 def layers(context: Context) -> Layers:
     return rust_layers.layered(
         described(context.project, environment=context.environment)
@@ -503,7 +490,6 @@ def credited(
     )
 
 
-@stopping
 def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     folder = Path(context.logs, "lint")
     report = Path(context.logs, "lint.jsonl")
@@ -512,27 +498,24 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
         configured(context, layer="lint", folder=folder)
     except InvalidInputError as error:
         return undecoded(context, check="lint", error=error)
-    status = started(
-        captured(
-            context,
-            argv=(
-                *cargo_of(context),
-                "clippy",
-                "--workspace",
-                "--keep-going",
-                "--all-targets",
-                "--message-format=json",
-                "--",
-                *flags,
-            ),
-            output=str(report),
-            log=log_of(context, name="lint"),
-            env=environment(
-                context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}
-            ),
+    status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "clippy",
+            "--workspace",
+            "--keep-going",
+            "--all-targets",
+            "--message-format=json",
+            "--",
+            *flags,
         ),
-        missing=NO_CARGO,
+        output=str(report),
+        log=log_of(context, name="lint"),
+        env=environment(context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}),
     )
+    if status == NOT_STARTED:
+        return NO_CARGO
     try:
         emitted = logged_text(str(report))
         messages = compiler_messages(emitted, records=cargo_known(emitted))
@@ -586,16 +569,16 @@ def outcome_of(
     )
 
 
-def targeted(log: str, *, status: int) -> None:
+def targeted(log: str, *, status: int) -> Verdict | None:
     fix = f"rustup target add {CORE_TARGET}"
-    if status and UNINSTALLED in logged_text(log):
-        with Path(log).open("ab") as written:
-            _ = written.write(f"{fix}\n".encode())
-        missing = f"the {CORE_TARGET} target {UNINSTALLED}"
-        raise StoppedError(Verdict(status="failed", reason=missing, fix=fix))
+    if not status or UNINSTALLED not in logged_text(log):
+        return None
+    with Path(log).open("ab") as written:
+        _ = written.write(f"{fix}\n".encode())
+    missing = f"the {CORE_TARGET} target {UNINSTALLED}"
+    return Verdict(status="failed", reason=missing, fix=fix)
 
 
-@stopping
 def cored(
     context: Context, *, libraries: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
@@ -607,32 +590,31 @@ def cored(
         return undecoded(context, check="core", error=error)
     log = log_of(context, name="core")
     messages = Path(context.logs, "core.jsonl")
-    status = started(
-        captured(
-            context,
-            argv=(
-                *cargo_of(context),
-                "clippy",
-                "--keep-going",
-                "--lib",
-                "--target",
-                CORE_TARGET,
-                "--all-features",
-                "--message-format=json",
-                *(word for library in libraries for word in ("-p", library)),
-                "--",
-                "--cap-lints",
-                "warn",
-            ),
-            output=str(messages),
-            log=log,
-            env=environment(
-                context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}
-            ),
+    status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "clippy",
+            "--keep-going",
+            "--lib",
+            "--target",
+            CORE_TARGET,
+            "--all-features",
+            "--message-format=json",
+            *(word for library in libraries for word in ("-p", library)),
+            "--",
+            "--cap-lints",
+            "warn",
         ),
-        missing=NO_CARGO,
+        output=str(messages),
+        log=log,
+        env=environment(context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}),
     )
-    targeted(log, status=status)
+    if status == NOT_STARTED:
+        return NO_CARGO
+    untargeted = targeted(log, status=status)
+    if untargeted is not None:
+        return untargeted
     tracked = listed(context.snapshot, globs=("*",))
     checked = ruled(
         context,
@@ -871,22 +853,22 @@ def unpassed(
     selected: Sequence[str],
     run: NextestRun,
     status: int,
-) -> None:
-    if status:
-        raise StoppedError(
-            Verdict(
-                status="failed",
-                findings=run.findings,
-                passed=credited(context, check=check, selected=selected),
-            )
-        )
+) -> Verdict | None:
+    if not status:
+        return None
+    return Verdict(
+        status="failed",
+        findings=run.findings,
+        passed=credited(context, check=check, selected=selected),
+    )
 
 
-@stopping
 def nextested(
     context: Context, *, check: str, selected: Sequence[str]
 ) -> Verdict:
-    installed(context, TESTER)
+    absent = installed(context, TESTER)
+    if absent is not None:
+        return absent
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
     try:
@@ -896,30 +878,32 @@ def nextested(
         config = nextest_settings(context, junit=junit)
     except InvalidInputError as error:
         return undecoded(context, check=check, error=error)
-    status = started(
-        appended(
-            context,
-            argv=(
-                *cargo_commands.nextest_argv(
-                    cargo_of(context),
-                    selected=selected,
-                    config=config.as_posix(),
-                ),
-                "--test-threads",
-                str(context.jobs),
+    status = appended(
+        context,
+        argv=(
+            *cargo_commands.nextest_argv(
+                cargo_of(context), selected=selected, config=config.as_posix()
             ),
-            log=log_of(context, name=check),
-            env=environment(context, extra=PROPTEST_CASES),
+            "--test-threads",
+            str(context.jobs),
         ),
-        missing=NO_CARGO,
+        log=log_of(context, name=check),
+        env=environment(context, extra=PROPTEST_CASES),
     )
-    run = settled(junit_run(context, check=check, junit=junit))
-    unpassed(context, check=check, selected=selected, run=run, status=status)
+    if status == NOT_STARTED:
+        return NO_CARGO
+    run = junit_run(context, check=check, junit=junit)
+    if isinstance(run, Verdict):
+        return run
+    failed = unpassed(
+        context, check=check, selected=selected, run=run, status=status
+    )
+    if failed is not None:
+        return failed
     stale = flaky_checked(context, check=check, config=config, globs=globs)
     return nextest_verdict(run.findings, stale=stale, retried=run.flaky)
 
 
-@stopping
 def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
     status = appended(
         context,
@@ -993,12 +977,6 @@ def unstarted(log: str) -> Verdict:
     return Verdict(status="failed", reason=error or None)
 
 
-def ran(status: int, *, log: str) -> int:
-    if status == NOT_STARTED:
-        raise StoppedError(unstarted(log))
-    return status
-
-
 def mutation_options(context: Context) -> FrozenList[str]:
     if Path(context.project, ".cargo", "mutants.toml").exists():
         return FrozenList()
@@ -1031,51 +1009,48 @@ def mutation_outcome(context: Context, report: Path, eligible: Path) -> Outcome:
     )
 
 
-@stopping
 def mutants_run(
     context: Context, *, options: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     log = log_of(context, name="mutation")
     output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
     environ = environment(context, extra={PROPTEST: "32"})
-    status = ran(
-        appended(
-            context,
-            argv=(
-                *cargo_of(context),
-                "mutants",
-                *options,
-                "--jobs",
-                str(context.jobs),
-                "--output",
-                output.as_posix(),
-            ),
-            log=log,
-            env=environ,
+    status = appended(
+        context,
+        argv=(
+            *cargo_of(context),
+            "mutants",
+            *options,
+            "--jobs",
+            str(context.jobs),
+            "--output",
+            output.as_posix(),
         ),
         log=log,
+        env=environ,
     )
+    if status == NOT_STARTED:
+        return unstarted(log)
     eligible = output / "eligible.json"
     report = output / "mutants.out"
-    ensured(FAILED, condition=status in MUTATED)
-    succeeded(
-        captured(
-            context,
-            argv=(
-                *cargo_of(context),
-                "mutants",
-                "--workspace",
-                "--no-config",
-                "--list",
-                "--json",
-            ),
-            output=str(eligible),
-            log=log,
-            env=environ,
+    if status not in MUTATED:
+        return FAILED
+    listed_status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "mutants",
+            "--workspace",
+            "--no-config",
+            "--list",
+            "--json",
         ),
-        failure=FAILED,
+        output=str(eligible),
+        log=log,
+        env=environ,
     )
-    ensured(FAILED, condition=(report / "mutants.json").is_file())
+    if listed_status or not (report / "mutants.json").is_file():
+        return FAILED
     checked = ruled(
         context,
         check="mutation",
@@ -1090,9 +1065,10 @@ def mutants_run(
     )
 
 
-@stopping
 def mutated(context: Context, *, selected: Sequence[str]) -> Verdict:
-    installed(context, MUTANTS, TESTER)
+    absent = installed(context, MUTANTS, TESTER)
+    if absent is not None:
+        return absent
     try:
         options = mutation_options(context)
     except InvalidInputError as error:
@@ -1104,14 +1080,14 @@ def mutated(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
 
 
-@stopping
 def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
-    installed(context, MACHETE)
+    absent = installed(context, MACHETE)
+    if absent is not None:
+        return absent
     log = log_of(context, name="unused-dependencies")
-    status = ran(
-        appended(context, argv=(*cargo_of(context), "machete"), log=log),
-        log=log,
-    )
+    status = appended(context, argv=(*cargo_of(context), "machete"), log=log)
+    if status == NOT_STARTED:
+        return unstarted(log)
     return Verdict(status="passed" if status == 0 else "failed")
 
 
@@ -1219,9 +1195,10 @@ def public_of(
     )
 
 
-@stopping
 def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
-    installed(context)
+    absent = installed(context)
+    if absent is not None:
+        return absent
     metadata = metadata_of(context)
     libraries = unpublished_libraries(metadata)
     statuses = public_documents(context, libraries=libraries)

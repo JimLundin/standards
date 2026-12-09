@@ -1,10 +1,10 @@
 from dataclasses import field
-from functools import partial, wraps
+from functools import partial
 from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
 from re import escape
 from typing import Final, Protocol, Unpack, final
-lazy from collections.abc import Callable, Iterator, Mapping, Sequence
+lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -35,14 +35,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint, read_by_globs
-from checks.plan.verdicts import (
-    FAILED,
-    StoppedError,
-    ensured,
-    settled,
-    started,
-    succeeded,
-)
+from checks.plan.verdicts import FAILED, NOT_STARTED
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import markdown, policy, script_mode, workflows
@@ -98,22 +91,22 @@ ERRORS_AS_JSON: Final = "{{range $err := .}}{{json $err}}\\n{{end}}"
 UNCOUNTED: Final = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
-def stopping[**P, T](step: Callable[P, T]) -> Callable[P, T | Verdict]:
-    @wraps(step)
-    def run(*args: P.args, **kwargs: P.kwargs) -> T | Verdict:
-        try:
-            return step(*args, **kwargs)
-        except StoppedError as stop:
-            return stop.verdict
-
-    return run
+def gathered[T](found: Iterable[T | Verdict]) -> FrozenList[T] | Verdict:
+    kept = FrozenList[T]()
+    for item in found:
+        if isinstance(item, Verdict):
+            return item
+        kept = FrozenList((*kept, item))
+    return kept
 
 
-def accepted(context: Context, *, check: str, judge: Judge) -> Outcome:
-    found = settled(applied(context, check=check, judge=judge))
-    if found.status:
-        raise StoppedError(told(context, check=check, outcome=found))
-    return found
+def accepted(
+    context: Context, *, check: str, judge: Judge
+) -> Outcome | Verdict:
+    found = applied(context, check=check, judge=judge)
+    if isinstance(found, Verdict) or not found.status:
+        return found
+    return told(context, check=check, outcome=found)
 
 
 @final
@@ -228,7 +221,7 @@ def policed(
     return checked_policy(context, standard=standard, kinds=kinds, paths=paths)
 
 
-def fetch(context: Context, *, name: str) -> None:
+def fetch(context: Context, *, name: str) -> Verdict | None:
     pin = required(context.pins, key=required(FETCHED, key=name))
     status = captured(
         context,
@@ -237,15 +230,26 @@ def fetch(context: Context, *, name: str) -> None:
         log=log_of(context, name="workflows"),
     )
     source = f"https://pypi.org/project/{name}-py/{pin}/"
-    unfetched = Verdict(
-        status="failed", reason=f"{name} {pin} not fetched from {source}"
+    if status == NOT_STARTED:
+        return NO_UVX
+    if status:
+        return Verdict(
+            status="failed", reason=f"{name} {pin} not fetched from {source}"
+        )
+    return None
+
+
+def linted(context: Context, *, paths: Sequence[str]) -> str | Verdict:
+    unfetched = next(
+        (
+            stopped
+            for name in FETCHED
+            if (stopped := fetch(context, name=name)) is not None
+        ),
+        None,
     )
-    succeeded(started(status, missing=NO_UVX), failure=unfetched)
-
-
-def linted(context: Context, *, paths: Sequence[str]) -> str:
-    for name in FETCHED:
-        fetch(context, name=name)
+    if unfetched is not None:
+        return unfetched
     config = Path(context.logs, "actionlint.yaml")
     errors = Path(context.logs, "actionlint.jsonl")
     _ = config.write_bytes(b"")
@@ -271,16 +275,16 @@ def linted(context: Context, *, paths: Sequence[str]) -> str:
         log=log_of(context, name="workflows"),
     )
     found = errors.read_bytes().decode()
-    ensured(
-        FAILED, condition=not workflows.actionlint_failed(status, errors=found)
-    )
+    if workflows.actionlint_failed(status, errors=found):
+        return FAILED
     return found
 
 
-@stopping
 def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = listed(context.snapshot, globs=WORKFLOWS)
     found = linted(context, paths=paths) if paths else ""
+    if isinstance(found, Verdict):
+        return found
     files = texts(
         context.project, paths=listed(context.snapshot, globs=STEP_FILES)
     )
@@ -616,7 +620,7 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
     ))
 
 
-def scan_report(context: Context, *, number: int, scan: Scan) -> str:
+def scan_report(context: Context, *, number: int, scan: Scan) -> str | Verdict:
     output = Path(context.logs, f"ast-grep-{number}.jsonl")
     status = captured(
         context,
@@ -633,24 +637,31 @@ def scan_report(context: Context, *, number: int, scan: Scan) -> str:
         output=str(output),
         log=log_of(context, name=RULES),
     )
-    ensured(FAILED, condition=started(status, missing=NO_UVX) <= 1)
+    if status == NOT_STARTED:
+        return NO_UVX
+    if status > 1:
+        return FAILED
     return logged_text(output.as_posix())
 
 
-def ast_grep_report(context: Context, *, scans: Sequence[Scan]) -> str:
-    return "".join(
+def ast_grep_report(
+    context: Context, *, scans: Sequence[Scan]
+) -> str | Verdict:
+    reports = gathered(
         scan_report(context, number=number, scan=scan)
         for number, scan in enumerate(scans)
         if scan.files
     )
+    return reports if isinstance(reports, Verdict) else "".join(reports)
 
 
-@stopping
 def scanned(
     context: Context, *, scans: Scans, **_: Unpack[Selected]
 ) -> Verdict:
     found = scans(context)
     report = ast_grep_report(context, scans=found)
+    if isinstance(report, Verdict):
+        return report
     judged = ast_grep.Scanned(
         report=report,
         files=FrozenList(path for scan in found for path in scan.files),
@@ -689,28 +700,29 @@ def rule_reads(context: Context) -> FrozenOrderedDict[str, FrozenList[str]]:
     return ruled_files(context).reads
 
 
-def tested(context: Context, *, config: str, rules: Sequence[str]) -> int:
+def failing(
+    context: Context, *, config: str, rules: Sequence[str]
+) -> str | Verdict | None:
     ids = "|".join(escape(PurePosixPath(rule).stem) for rule in rules)
-    return started(
-        appended(
-            context,
-            argv=(
-                *ast_grep_cli(context),
-                "test",
-                "--config",
-                config,
-                "--skip-snapshot-tests",
-                "--filter",
-                f"^(?:{ids})$",
-            ),
-            log=log_of(context, name=RULE_CASES),
-            cwd=context.project,
+    status = appended(
+        context,
+        argv=(
+            *ast_grep_cli(context),
+            "test",
+            "--config",
+            config,
+            "--skip-snapshot-tests",
+            "--filter",
+            f"^(?:{ids})$",
         ),
-        missing=NO_UVX,
+        log=log_of(context, name=RULE_CASES),
+        cwd=context.project,
     )
+    if status == NOT_STARTED:
+        return NO_UVX
+    return config if status else None
 
 
-@stopping
 def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     configs = ruled_files(context).configs
     grouped = FrozenOrderedDict(
@@ -723,11 +735,13 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
         for config in FrozenOrderedSet(configs.get(rule) for rule in selected)
         if config is not None
     )
-    failed = FrozenList(
-        config
+    found = gathered(
+        failing(context, config=config, rules=rules)
         for config, rules in grouped.items()
-        if tested(context, config=config, rules=rules)
     )
+    if isinstance(found, Verdict):
+        return found
+    failed = FrozenList(config for config in found if config is not None)
     if not failed:
         return Verdict(status="passed")
     return Verdict(

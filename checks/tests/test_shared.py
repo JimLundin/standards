@@ -26,8 +26,8 @@ from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
     duplication,
+    gathered,
     repository_units,
-    stopping,
     volume,
     workflow,
 )
@@ -42,7 +42,7 @@ from checks.plan.selection import (
     plan,
 )
 from checks.plan.units import digest, read_by_globs
-from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
+from checks.plan.verdicts import FAILED, NOT_STARTED
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.suites import Suites
@@ -544,14 +544,19 @@ def test_volume_counts_the_sources() -> None:
     )
 
 
-def test_a_stopped_step_ends_with_the_verdict_it_stopped_with() -> None:
-    @stopping
-    def step(found: int | Verdict, *, then: int) -> int:
-        return settled(found) + then
+def test_gathered_stops_at_the_first_verdict() -> None:
+    seen: list[int] = []
 
-    assert step(1, then=2) == 3
-    assert step(FAILED, then=2) is FAILED
-    assert step.__name__ == "step"
+    def counted(value: int) -> int:
+        seen.append(value)
+        return value
+
+    assert gathered(counted(value) for value in (1, 2)) == (1, 2)
+    assert (
+        gathered(FAILED if value == 3 else counted(value) for value in (3, 4))
+        is FAILED
+    )
+    assert seen == [1, 2]
 
 
 def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
@@ -569,13 +574,11 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
     )
     assert accepted(given, check="lint", judge=lambda: clean) == clean
     assert (tmp_path / "o.txt").read_text(encoding="utf-8") == "x"
-    with pytest.raises(StoppedError) as stop:
-        _ = accepted(
-            given,
-            check="lint",
-            judge=lambda: Outcome(lines=FrozenList(("bad",)), status=1),
-        )
-    assert stop.value.verdict == Verdict(status="failed")
+    assert accepted(
+        given,
+        check="lint",
+        judge=lambda: Outcome(lines=FrozenList(("bad",)), status=1),
+    ) == Verdict(status="failed")
     assert log(given, check="lint") == "bad\n"
 
 

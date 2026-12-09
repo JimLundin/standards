@@ -34,21 +34,12 @@ from checks.gates.shared import (
     into,
     policed,
     repository_units,
-    stopping,
     volume,
 )
 from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
-from checks.plan.verdicts import (
-    FAILED,
-    StoppedError,
-    ensured,
-    exited,
-    present,
-    started,
-    succeeded,
-)
+from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
@@ -302,7 +293,6 @@ def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
     return appended(context, argv=argv, log=log_of(context, name=check))
 
 
-@stopping
 def formatted(context: Context, **_: Unpack[Selected]) -> Verdict:
     try:
         excepted = config_line(context)
@@ -330,7 +320,7 @@ def logged_text(context: Context, *, name: str) -> str:
 
 def stale_ruff(
     context: Context, *, defaults: str, sources: Sequence[str]
-) -> Outcome:
+) -> Outcome | Verdict:
     probe = FrozenList((
         *ruff_of(context),
         "check",
@@ -344,14 +334,16 @@ def stale_ruff(
         name="ruff-files",
         argv=(*probe, "--show-files", "."),
     )
-    succeeded(files, failure=FAILED)
+    if files:
+        return FAILED
     status = into(
         context,
         check="lint",
         name="ruff-findings.json",
         argv=(*probe, "--output-format=json", "."),
     )
-    ensured(FAILED, condition=status <= 1)
+    if status > 1:
+        return FAILED
     ran = RuffRun(
         files=logged_text(context, name="ruff-files"),
         report=decode_json(
@@ -365,7 +357,6 @@ def stale_ruff(
     )
 
 
-@stopping
 def linted(
     context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
@@ -389,7 +380,10 @@ def linted(
             ".",
         ),
     )
-    ensured(FAILED, condition=started(status, missing=NO_UVX) <= 1)
+    if status == NOT_STARTED:
+        return NO_UVX
+    if status > 1:
+        return FAILED
     try:
         found = ruff_findings(
             decode_json(
@@ -404,6 +398,8 @@ def linted(
         )
     except InvalidInputError as error:
         return undecoded(context, check="lint", error=error)
+    if isinstance(stale, Verdict):
+        return stale
     return told(
         context,
         check="lint",
@@ -435,37 +431,40 @@ def types_config(context: Context) -> str | None:
     return Path(context.logs).as_posix()
 
 
-@stopping
 def typed(
     context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    config = present(types_config(context), missing=FAILED)
+    config = types_config(context)
+    if config is None:
+        return FAILED
     probe = into(
         context,
         check="types",
         name="environment",
         argv=("uv", "run", "--frozen", "-q", "python", "-c", ENVIRONMENT),
     )
-    succeeded(started(probe, missing=NO_UV), failure=FAILED)
-    status = started(
-        into(
-            context,
-            check="types",
-            name="basedpyright.json",
-            argv=(
-                "uvx",
-                "-q",
-                f"basedpyright@{required(context.pins, key='BASEDPYRIGHT')}",
-                "--project",
-                config,
-                "--pythonpath",
-                logged_text(context, name="environment").strip(),
-                "--outputjson",
-                *files,
-            ),
+    if probe == NOT_STARTED:
+        return NO_UV
+    if probe:
+        return FAILED
+    status = into(
+        context,
+        check="types",
+        name="basedpyright.json",
+        argv=(
+            "uvx",
+            "-q",
+            f"basedpyright@{required(context.pins, key='BASEDPYRIGHT')}",
+            "--project",
+            config,
+            "--pythonpath",
+            logged_text(context, name="environment").strip(),
+            "--outputjson",
+            *files,
         ),
-        missing=NO_UVX,
     )
+    if status == NOT_STARTED:
+        return NO_UVX
     try:
         report = decode_json(
             logged_text(context, name="basedpyright.json"),
@@ -525,7 +524,7 @@ def pytested(
     check: str,
     runner: Sequence[str],
     arguments: Sequence[str],
-) -> None:
+) -> Verdict | None:
     report = Path(context.logs, f"{check}.xml")
     report.unlink(missing_ok=True)
     status = executed(
@@ -544,18 +543,22 @@ def pytested(
             "junit_family=xunit1",
         ),
     )
-    if started(status, missing=NO_UV):
-        raise StoppedError(failed_tests(context, check=check, report=report))
+    if status == NOT_STARTED:
+        return NO_UV
+    if status:
+        return failed_tests(context, check=check, report=report)
+    return None
 
 
-@stopping
 def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
-    pytested(
+    failed = pytested(
         context,
         check="test",
         runner=("coverage", "run", "-m"),
         arguments=thorough(context),
     )
+    if failed is not None:
+        return failed
     status = executed(
         context,
         check="test",
@@ -631,7 +634,6 @@ def mutmut_run(
     ))
 
 
-@stopping
 def mutated(
     context: Context, *, sources: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
@@ -642,7 +644,10 @@ def mutated(
     probe = executed(
         context, check="mutation", argv=(*UV_RUN, "python", "-c", FORK)
     )
-    succeeded(started(probe, missing=NO_UV), failure=NO_FORK)
+    if probe == NOT_STARTED:
+        return NO_UV
+    if probe:
+        return NO_FORK
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
     status = appended(
@@ -655,14 +660,16 @@ def mutated(
         _ = log.write(told_run)
     if NOTHING_MATCHES in told_run:
         return Verdict(status="passed")
-    succeeded(status, failure=FAILED)
+    if status:
+        return FAILED
     mutable = FrozenList(path for path in selected if path not in shell)
     diffed = executed(
         context,
         check="mutation",
         argv=(*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable),
     )
-    succeeded(diffed, failure=FAILED)
+    if diffed:
+        return FAILED
     try:
         judged = survived(context, modules=mutable, log=run_log)
     except InvalidInputError as error:
@@ -756,11 +763,12 @@ def rule_scans(files: Sequence[str], *, context: Context) -> FrozenList[Scan]:
     ))
 
 
-@stopping
 def scanned(
     context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     report = ast_grep_report(context, scans=rule_scans(files, context=context))
+    if isinstance(report, Verdict):
+        return report
     return ruled(
         context,
         check="rules",
