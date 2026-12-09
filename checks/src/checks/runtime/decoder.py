@@ -1,8 +1,8 @@
 import re
 import tomllib
 from functools import cache
-from typing import Final, cast
-lazy from collections.abc import Callable
+from typing import Final
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from ordered.types import FrozenList
 from pydantic import TypeAdapter, ValidationError
@@ -80,12 +80,13 @@ def decode_toml[T](text: str, schema: type[T]) -> T | Malformed:
     return validate(contents, schema)
 
 
-@cache
-def _yaml_loader() -> type[yaml.SafeLoader]:
-    implicit = cast(
-        "dict[str, list[tuple[str, re.Pattern[str]]]]",
-        yaml.SafeLoader.yaml_implicit_resolvers,
-    )
+type Resolvers = Mapping[str, Sequence[tuple[str, re.Pattern[str]]]]
+
+
+type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
+
+
+def _core_loader(implicit: Resolvers) -> type[yaml.SafeLoader]:
     resolvers = {
         first: [
             (tag, CORE_BOOL if tag == BOOL else pattern)
@@ -98,10 +99,18 @@ def _yaml_loader() -> type[yaml.SafeLoader]:
     )
 
 
+@cache
+def _yaml_loader() -> type[yaml.SafeLoader]:
+    return _core_loader(yaml.SafeLoader.yaml_implicit_resolvers)
+
+
+def _yaml_contents(load: YamlLoad, text: str) -> object:
+    return load(text, _yaml_loader())
+
+
 def decode_yaml[T](text: str, schema: type[T]) -> T | Malformed:
     try:
-        load = cast("Callable[..., object]", yaml.load)
-        contents = load(text, Loader=_yaml_loader())
+        contents = _yaml_contents(yaml.load, text)
     except yaml.YAMLError:
         return Malformed("Invalid YAML")
     return validate(contents, schema)

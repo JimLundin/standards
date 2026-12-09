@@ -2,12 +2,13 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, pairwise, takewhile
 from pathlib import PurePosixPath
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
 from xml.parsers.expat import ErrorString
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from ordered.types import FrozenList, FrozenOrderedSet
+lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
@@ -17,13 +18,7 @@ from checks.rules.docs.doc_links import (
     is_markdown,
     parse,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Container, Iterator, Mapping, Sequence
-
-    from markdown_it.token import Token
-
-    from checks.base.values import Outcome
+lazy from checks.base.values import Outcome
 
 AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
 TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
@@ -191,41 +186,42 @@ def markdown_labels(
         )
 
 
-def svg_labels(source: str) -> FrozenList[Label]:
-    depth = 0
-    line = 1
-    parts: list[tuple[int, str]] = []
-    labels: list[Label] = []
+@final
+class SvgTarget:
+    __slots__: tuple[str, ...] = ("labels", "line", "open_tags", "parts")
 
-    def start(tag: str, _attributes: Mapping[str, str]) -> None:
-        nonlocal depth
+    def __init__(self) -> None:
+        self.line = 1
+        self.open_tags: list[str] = []
+        self.parts: list[tuple[int, str]] = []
+        self.labels: list[Label] = []
+
+    def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
-        if depth or local in SVG_LABELS:
-            depth += 1
+        if self.open_tags or local in SVG_LABELS:
+            self.open_tags.append(tag)
 
-    def end(_tag: str) -> None:
-        nonlocal depth
-        if not depth:
+    def end(self, _tag: str) -> None:
+        del self.open_tags[-1:]
+        if self.open_tags or not self.parts:
             return
-        depth -= 1
-        if depth or not parts:
-            return
-        labels.append(label_at(parts))
-        parts.clear()
+        self.labels.append(label_at(self.parts))
+        self.parts.clear()
 
-    def data(content: str) -> None:
-        if depth:
-            parts.append((line, content))
+    def data(self, content: str) -> None:
+        if self.open_tags:
+            self.parts.append((self.line, content))
 
-    parser = DefusedXMLParser(
-        target=SimpleNamespace(start=start, end=end, data=data)
-    )
+
+def svg_labels(source: str) -> FrozenList[Label]:
+    target = SvgTarget()
+    parser = DefusedXMLParser(target=target)
     for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        line = number
+        target.line = number
         parser.feed(chunk)
         parser.flush()
     _ = parser.close()
-    return FrozenList(labels)
+    return FrozenList(target.labels)
 
 
 def whole_phrase(phrase: str) -> re.Pattern[str]:

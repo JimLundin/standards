@@ -1,16 +1,13 @@
 import re
 from itertools import groupby, takewhile
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import COMMENT, Issue
 from checks.base.values import required
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.comments import Comment, Source
+lazy from checks.base.comments import Comment, Source
 
 RESHAPE: Final = (
     "fix: name, type or restructure the code so it needs none,"

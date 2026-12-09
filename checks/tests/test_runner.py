@@ -566,6 +566,18 @@ def test_a_suite_runs_on_the_plain_path_without_a_pinned_python(
     ]
 
 
+def cloned(work: Path) -> Path:
+    clone = work / "clone"
+    _ = pygit2.init_repository(str(clone))
+    write(clone / "app.py", "VALUE = 1\n")
+    write(clone / "a/lib.py", "A = 1\n")
+    write(clone / "b/lib.py", "B = 1\n")
+    repo = repository(str(clone))
+    assert repo is not None
+    _ = repo.remotes.create("origin", str(work / "origin.git"))
+    return clone
+
+
 def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     _ = pygit2.init_repository(str(work / "origin.git"), bare=True)
     repo = repository(str(work / "project"))
@@ -576,16 +588,8 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     origin = repository(str(work / "origin.git"))
     assert origin is not None
     assert notes.lookup(origin) == tuple(recorded(work))
-    clone = work / "clone"
-    _ = pygit2.init_repository(str(clone))
-    write(clone / "app.py", "VALUE = 1\n")
-    write(clone / "a/lib.py", "A = 1\n")
-    write(clone / "b/lib.py", "B = 1\n")
-    cloned = repository(str(clone))
-    assert cloned is not None
-    _ = cloned.remotes.create("origin", str(work / "origin.git"))
     gate = FakeGate(FrozenList((unit("lint"),)))
-    there = replace(started(work, gate), project=str(clone))
+    there = replace(started(work, gate), project=str(cloned(work)))
     assert run(there, host(work)) == 0
     assert told(work, 0).statuses() == (("lint", ".", "recorded"),)
 
@@ -779,16 +783,21 @@ def mode_log(found: Told) -> str:
     return read(result.log)
 
 
-def test_a_staged_script_mode_change_invalidates_the_mode_pass(
-    work: Path,
-) -> None:
-    project = work / "project"
+def staged_script(project: Path) -> Path:
     script = project / "launch now"
     write(script, "#!/usr/bin/env python3\n")
     script.chmod(0o755)
     write(project / "example.txt", "A shell script begins with\n#!/bin/sh\n")
     _ = git(GIT, str(project), "add", "--", "launch now", "example.txt")
     write(project / "untracked", "#!/usr/bin/env python3\n")
+    return script
+
+
+def test_a_staged_script_mode_change_invalidates_the_mode_pass(
+    work: Path,
+) -> None:
+    project = work / "project"
+    script = staged_script(project)
     verify = Selection("verify")
     assert mode_run(work, project).statuses() == (("mode", ".", "passed"),)
     assert mode_run(work, project, verify).status == 0
@@ -806,16 +815,21 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     assert mode_run(work, project).status == 0
 
 
-def test_a_nested_project_catches_a_mode_dropped_at_the_root(
-    work: Path,
-) -> None:
-    root = work / "project"
+def root_script(root: Path) -> Path:
     script = root / "tools/run"
     write(script, "#!/usr/bin/env python3\n")
     write(root / "package/README.md", "# Package\n")
     _ = git(GIT, str(root), "config", "core.fileMode", "true")
     script.chmod(0o755)
     _ = git(GIT, str(root), "add", "--", "tools/run", "package/README.md")
+    return script
+
+
+def test_a_nested_project_catches_a_mode_dropped_at_the_root(
+    work: Path,
+) -> None:
+    root = work / "project"
+    script = root_script(root)
     nested = root / "package"
     verify = Selection("verify")
     assert mode_run(work, nested).status == 0

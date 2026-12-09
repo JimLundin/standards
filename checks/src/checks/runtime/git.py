@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import Final, cast
+from typing import Final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
@@ -56,15 +56,12 @@ def resolved(directory: str, revision: str) -> str | None:
     return str(found.id)
 
 
+def index_paths(index: Iterable[pygit2.IndexEntry]) -> FrozenList[str]:
+    return FrozenList(FrozenOrderedSet(str(entry.path) for entry in index))
+
+
 def listed(root: str) -> FrozenList[str]:
-    return FrozenList(
-        FrozenOrderedSet(
-            str(entry.path)
-            for entry in cast(
-                "Iterable[pygit2.IndexEntry]", pygit2.Repository(root).index
-            )
-        )
-    )
+    return index_paths(pygit2.Repository(root).index)
 
 
 def top(repo: Repository) -> str:
@@ -144,9 +141,10 @@ def entry(item: pygit2.IndexEntry, stage: int = 0) -> Entry:
 
 
 def unmerged(index: pygit2.Index) -> FrozenList[Entry]:
-    conflicts: Iterable[Sides] | None = cast(
-        "Iterable[Sides] | None", index.conflicts
-    )
+    return conflicted(index.conflicts)
+
+
+def conflicted(conflicts: Iterable[Sides] | None) -> FrozenList[Entry]:
     return FrozenList(
         entry(side, stage)
         for conflict in conflicts or ()
@@ -156,13 +154,14 @@ def unmerged(index: pygit2.Index) -> FrozenList[Entry]:
 
 
 def entries(index: pygit2.Index) -> FrozenList[Entry]:
-    sides = unmerged(index)
+    return staged(index, unmerged(index))
+
+
+def staged(
+    index: Iterable[pygit2.IndexEntry], sides: FrozenList[Entry]
+) -> FrozenList[Entry]:
     split = FrozenOrderedSet(side.path for side in sides)
-    merged = FrozenList(
-        entry(item)
-        for item in cast("Iterable[pygit2.IndexEntry]", index)
-        if item.path not in split
-    )
+    merged = FrozenList(entry(item) for item in index if item.path not in split)
     return FrozenList(
         sorted(
             merged + sides,

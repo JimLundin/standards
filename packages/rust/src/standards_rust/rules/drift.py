@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Records, Wanted, accepted, decoded
@@ -11,6 +12,7 @@ from checks.rules.repository.drift import (
     present,
 )
 from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.clippy import CLIPPY, clippy_config
@@ -25,13 +27,7 @@ from standards_rust.rules.rust_config import (
     proptest_cases,
 )
 from standards_rust.rules.rust_syntax import assertion_issues, type_issues
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.comments import Source
-
-    from standards_rust.rules.rust_config import CargoLints, Lint, LintLevel
+lazy from standards_rust.rules.rust_config import CargoLints, Lint, LintLevel
 
 ALLOW_RANK: Final = 0
 DENY_RANK: Final = 2

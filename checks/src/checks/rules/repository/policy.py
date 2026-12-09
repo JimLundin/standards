@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Final, final
+from typing import Final, final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -26,12 +27,8 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, required, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.suppressions import used_attributes
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.comments import Source
-    from checks.base.git_index import Snapshot as Taken
+lazy from checks.base.comments import Source
+lazy from checks.base.git_index import Snapshot as Taken
 
 DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 

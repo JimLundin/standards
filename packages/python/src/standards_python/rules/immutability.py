@@ -1,8 +1,11 @@
 import ast
 from itertools import compress
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.values import Outcome
 
 from standards_python.rules.data_index import subscriptions
 from standards_python.rules.python_source import (
@@ -13,13 +16,6 @@ from standards_python.rules.python_source import (
     parameters,
     unquoted,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.exceptions import Exceptions
-    from checks.base.values import Outcome
-
 
 UNFROZEN_DATACLASS: Final = Rule(
     "IMM001", "dataclass is not frozen=True; fix: pass `frozen=True` to it"

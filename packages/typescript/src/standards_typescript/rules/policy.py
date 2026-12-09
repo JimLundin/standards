@@ -1,5 +1,6 @@
 import re
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 import tree_sitter_typescript
 from checks.base.comments import Comment, Source
@@ -16,14 +17,9 @@ from checks.rules.repository.record_formats import (
 from checks.rules.repository.suppressions import marker_issues
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.comments import Kind
-    from checks.base.exceptions import Exceptions
-    from checks.rules.repository.drift import Snapshot
-
+lazy from checks.base.comments import Kind
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.rules.repository.drift import Snapshot
 
 type SyntaxNode = Node
 
