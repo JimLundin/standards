@@ -891,7 +891,7 @@ def tree_keys(
                 packages=FrozenList(("src/app.py",)),
             ),
         )
-        owned = replace(facts(), claimed=claimed(given, declared))
+        owned = replace(facts(), claimed=claimed(given))
         keyed = labelled(keys(owned, given, declared, suites))
         alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
         assert alone.items() <= keyed.items()
@@ -1025,3 +1025,26 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     assert ran(unit, missing, chosen) == Verdict(
         "skipped", "uvx not installed", "install uvx"
     )
+
+
+def test_a_nested_part_s_rule_folder_leaves_the_outer_part_s_keys(
+    root: Path,
+) -> None:
+    write(
+        root,
+        {
+            "checks.toml": (
+                '[[part]]\nlanguage = "python"\npath = "outer"\n\n'
+                '[[part]]\nlanguage = "typescript"\npath = "outer/inner"\n'
+            ),
+            "outer/inner/sgconfig.yml": RULES_CONFIG,
+            "outer/inner/rules/a.yml": "id: a\n",
+            "outer/inner/tests/a-test.yml": "id: a\n",
+        },
+    )
+    tracked(root)
+    assert claimed(context(root / "outer")) == FrozenOrderedSet((
+        "inner/rules/a.yml",
+        "inner/tests/a-test.yml",
+        "inner/sgconfig.yml",
+    ))

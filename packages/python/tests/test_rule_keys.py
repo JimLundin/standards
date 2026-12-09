@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -9,10 +10,17 @@ from checks.runtime.keying import RUNNER
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_SUITES, context, files, labelled
-from standards_testkit.planned import facts
+from standards_testkit.planned import config_keys, facts
 from standards_testkit.unit_keys import changed_keys
+from standards_testkit.worktrees import repository, tracked, write
 
-from standards_python.gates.python import RULES, Sides, rule_unit
+from standards_python.gates.python import (
+    LANGUAGE,
+    PACKAGE,
+    RULES,
+    Sides,
+    rule_unit,
+)
 from standards_python.gates.workspace import python_inputs
 
 FOLDERS: Final = ("checks", "packages/python")
@@ -88,3 +96,45 @@ def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
     before = python_inputs(context({**read, **unread}))
     assert before == units.fingerprint(files(read))
     assert python_inputs(context({**read, "rules/new.yml": "b3"})) == before
+
+
+def project(tmp_path: Path) -> Path:
+    root = repository(tmp_path)
+    write(root, {"pyproject.toml": "[project]\n", "src/tally/core.py": ""})
+    tracked(root)
+    return root
+
+
+def home(*names: str) -> FrozenOrderedDict[str, str]:
+    rules = f"{PACKAGE}/config/rules"
+    return FrozenOrderedDict({
+        "checks/pyproject.toml": "c1",
+        f"{PACKAGE}/config/pyproject.toml": "c2",
+        f"{rules}/sgconfig.yml": "c3",
+        **{f"{rules}/rules/{name}.yml": f"{name}1" for name in names},
+        **{f"{rules}/tests/{name}-test.yml": f"{name}2" for name in names},
+    })
+
+
+
+def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
+    tmp_path: Path,
+) -> None:
+    root = project(tmp_path)
+    merged = config_keys(LANGUAGE, root, home("bool", "alpha", "beta"))
+    for branch in (home("bool"), home("bool", "alpha"), home("bool", "beta")):
+        assert changed_keys(config_keys(LANGUAGE, root, branch), merged) == (
+            "exceptions .",
+            "rules .",
+        )
+
+
+def test_the_ruff_profile_keys_the_checks_that_read_it(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    before = home("bool")
+    profile = {**before, f"{PACKAGE}/config/pyproject.toml": "c4"}
+    assert changed_keys(config_keys(LANGUAGE, root, before), config_keys(LANGUAGE, root, profile)) == (
+        "exceptions .",
+        "format .",
+        "lint .",
+    )

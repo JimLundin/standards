@@ -1,6 +1,6 @@
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial, wraps
 from pathlib import Path, PurePosixPath
 from typing import Final, final
@@ -105,6 +105,16 @@ def accepted(context: Context, check: str, judge: Judge) -> Outcome:
     if found.status:
         raise StoppedError(told(context, check, found))
     return found
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ConfigReads:
+    exceptions: FrozenList[str] = field(default_factory=FrozenList)
+    rules: FrozenList[str] = field(default_factory=FrozenList)
+
+
+NO_READS: Final = ConfigReads()
 
 
 @final
@@ -698,7 +708,11 @@ def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
 
 
 def repository_units(
-    context: Context, policy: Step, scan: Step, rules: Sequence[str]
+    context: Context,
+    policy: Step,
+    scan: Step,
+    rules: Sequence[str],
+    reads: ConfigReads = NO_READS,
 ) -> FrozenList[Unit]:
     worktree_checks = FrozenOrderedDict[str, tuple[Step, Fingerprint]]({
         "doc-links": (partial(documented, "doc-links", linked), links_key),
@@ -714,13 +728,14 @@ def repository_units(
         "parts": (covered, parts_key),
     })
     return FrozenList((
-        Unit("exceptions", "project", policy),
+        Unit("exceptions", "project", policy, config=reads.exceptions),
         Unit(
             RULES,
             "project",
             scan,
             tools=FrozenList(("AST_GREP",)),
             paths=FrozenList((*rules, EXCEPTIONS)),
+            config=reads.rules,
         ),
         workflow(context),
         *rule_cases(context),

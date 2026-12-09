@@ -6,7 +6,8 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
-from checks.base.git_index import File, project
+from checks.base import ast_grep
+from checks.base.git_index import File, project, project_entries
 from checks.base.values import Verdict, required
 from checks.plan import units
 from checks.plan.declaration import Command
@@ -38,6 +39,7 @@ class Facts:
     code: units.Code = field(default_factory=units.Code)
     gate: FrozenList[str] = field(default_factory=FrozenList)
     claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
+    config: FrozenList[File] = field(default_factory=FrozenList)
 
 
 @final
@@ -65,15 +67,12 @@ def filed(entries: Sequence[Entry]) -> FrozenList[File]:
     )
 
 
-def claimed(
-    context: Context, declared: Sequence[Unit]
-) -> FrozenOrderedSet[str]:
+def claimed(context: Context) -> FrozenOrderedSet[str]:
+    found = ast_grep.rules(
+        FrozenList(entry.path for entry in project_entries(context.snapshot))
+    )
     return FrozenOrderedSet(
-        path
-        for unit in declared
-        if unit.scope == "files"
-        for name, reached in reached_of(context, unit).items()
-        for path in (name, *reached)
+        path for rule, read in found.reads.items() for path in (rule, *read)
     )
 
 
@@ -140,15 +139,26 @@ def callables(unit: Unit) -> Iterator[object]:
     yield unit.sources.inputs
 
 
-def keying(facts: Facts, tools: Mapping[str, str], code: str) -> units.Context:
+def keying(
+    facts: Facts, tools: Mapping[str, str], code: str, standards: str = ""
+) -> units.Context:
     return units.Context(
         facts.language,
-        facts.standards,
+        standards or facts.standards,
         facts.toolchain,
         tools,
         facts.generated,
         code,
     )
+
+
+def standards_of(facts: Facts, unit: Unit) -> str:
+    if not unit.config:
+        return facts.standards
+    return units.digest((
+        facts.standards,
+        units.read_by_globs(facts.config, unit.config),
+    ))
 
 
 def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
@@ -160,6 +170,7 @@ def tool_keying(facts: Facts, unit: Unit, tool: str) -> units.Context:
             FrozenList(code_modules(facts, unit)),
             facts.code.runner if unit.scope == "modules" else facts.code.always,
         ),
+        standards_of(facts, unit),
     )
 
 

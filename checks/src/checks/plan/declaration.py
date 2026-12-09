@@ -112,3 +112,4 @@ class Unit:
     sources: Sources | None = None
     reached: Reach | None = None
     parallel: bool = False
+    config: FrozenList[str] = field(default_factory=FrozenList)

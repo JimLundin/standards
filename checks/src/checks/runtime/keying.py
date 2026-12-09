@@ -9,6 +9,7 @@ from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, importable, source
 from checks.base.sides import side_of
+from checks.base.values import any_match
 from checks.plan import units
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
@@ -52,6 +53,7 @@ def read(folder: str, name: str) -> str | None:
 class Standards:
     files: str
     code: units.Code
+    config: FrozenList[File]
 
 
 def text_of(root: str, path: str) -> str | None:
@@ -100,6 +102,20 @@ def gate_modules(package: Package) -> Iterator[str]:
         yield from modules_of(found)
 
 
+def config_split(
+    files: Sequence[File], globs: Sequence[str]
+) -> tuple[str, FrozenList[File]]:
+    config = FrozenList(file for file in files if any_match(file.path, globs))
+    return (
+        units.fingerprint(
+            FrozenList(
+                file for file in files if not any_match(file.path, globs)
+            )
+        ),
+        config,
+    )
+
+
 def standards_of(run: Run, context: Context) -> Standards | None:
     found = worktree(run.home)
     if found is None:
@@ -109,14 +125,16 @@ def standards_of(run: Run, context: Context) -> Standards | None:
         filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
+    files, config = config_split(owned.files, run.package.config)
     return Standards(
-        units.fingerprint(owned.files),
+        files,
         units.code(
             standard_modules(run.home, owned.modules),
             project_modules(run.project, inside),
             project_tests(inside),
             (RUNNER,),
         ),
+        config,
     )
 
 
@@ -164,7 +182,8 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         ),
         code=standards.code,
         gate=FrozenList(gate_modules(run.package)),
-        claimed=claimed(context, declared.units),
+        claimed=claimed(context),
+        config=standards.config,
     )
     found = keys(
         facts, context, chosen_units(run.selection, declared.units), suites
