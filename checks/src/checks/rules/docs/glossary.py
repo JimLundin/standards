@@ -173,7 +173,7 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
 
 
 def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
-    children = inline.children or []
+    children = inline.children or ()
     hidden = FrozenOrderedSet(
         index + 1
         for index, token in enumerate(children)
@@ -192,7 +192,7 @@ def markdown_labels(
     for token in tokens:
         if token.type != "inline":
             continue
-        start, _ = token.map or []
+        start, _ = token.map or FrozenList[int]()
         excluded = FrozenOrderedSet(
             number
             for number, line in enumerate(token.content.splitlines(), start + 1)
@@ -212,9 +212,9 @@ class SvgTarget:
 
     def __init__(self) -> None:
         self.line = 1
-        self.open_tags: list[str] = []
-        self.parts: list[tuple[int, str]] = []
-        self.labels: list[Label] = []
+        self.open_tags = FrozenList[str]()
+        self.parts = FrozenList[tuple[int, str]]()
+        self.labels = FrozenList[Label]()
 
     def at_line(self, number: int) -> None:
         self.line = number
@@ -222,18 +222,18 @@ class SvgTarget:
     def start(self, tag: str, *_attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
         if self.open_tags or local in SVG_LABELS:
-            self.open_tags.append(tag)
+            self.open_tags += (tag,)
 
     def end(self, _tag: str) -> None:
-        self.open_tags[-1:] = []
+        self.open_tags = self.open_tags[:-1]
         if self.open_tags or not self.parts:
             return
-        self.labels.append(label_at(self.parts))
-        self.parts.clear()
+        self.labels += (label_at(self.parts),)
+        self.parts = FrozenList()
 
     def data(self, content: str) -> None:
         if self.open_tags:
-            self.parts.append((self.line, content))
+            self.parts += ((self.line, content),)
 
 
 def svg_labels(source: str) -> FrozenList[Label]:

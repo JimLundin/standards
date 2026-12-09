@@ -28,11 +28,11 @@ def held(path: Path) -> FrozenList[int]:
 
 
 def taken(paths: Sequence[Path], *, wanted: int) -> Sequence[int]:
-    found: list[int] = []
+    found = FrozenList[int]()
     for path in paths:
         if len(found) == wanted:
             break
-        found.extend(held(path))
+        found += held(path)
     return found
 
 
@@ -46,7 +46,7 @@ def granted(
 ) -> Generator[int]:
     count = size or cores()
     folder.mkdir(parents=True, exist_ok=True)
-    paths = [folder / str(index) for index in range(count)]
+    paths = FrozenList(folder / str(index) for index in range(count))
     limit = min(wanted or count, count)
     while not (descriptors := taken(paths, wanted=limit)):
         _ = pause(PAUSE)

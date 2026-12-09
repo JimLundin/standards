@@ -2,7 +2,7 @@ id: immutable-literals
 language: python
 severity: error
 message: a list, dict or set display or comprehension builds a container that anyone holding it can change
-note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections; a membership test can search a tuple"
+note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections; a membership test searches a set display"
 metadata:
   category: banned
 utils:
@@ -13,7 +13,7 @@ utils:
         kind: call
         has:
           field: function
-          regex: "^Frozen(List|OrderedDict|OrderedSet)(\\[|$)"
+          regex: "^(Frozen(List|OrderedDict|OrderedSet)(\\[|$)|TypedDict$)"
   parameter-list:
     kind: list
     inside: { any: [{ kind: subscript }, { kind: type_parameter }, { kind: type }] }
@@ -24,6 +24,10 @@ utils:
       has: { regex: "^(==|!=)$" }
   needle:
     precedes: { regex: "^(in|not in)$" }
+    inside: { kind: comparison_operator }
+  set-haystack:
+    kind: set
+    follows: { regex: "^(in|not in)$" }
     inside: { kind: comparison_operator }
 rule:
   any:
@@ -39,3 +43,4 @@ rule:
       - matches: parameter-list
       - matches: compared-list
       - matches: needle
+      - matches: set-haystack

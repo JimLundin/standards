@@ -33,6 +33,11 @@ valid:
             print(left, right)
         case {"one": one}:
             print(one)
+  - |
+    Job = TypedDict("Job", {"if": str, "name": str}, total=False)
+  - |
+    def checked(row: int) -> bool:
+        return row in {1, 2} or row not in {3}
 invalid:
   - "listed = [1, 2]"
   - "mapped = {'one': 1}"
@@ -45,6 +50,9 @@ invalid:
   - |
     def checked(row: int) -> bool:
         return row in [1, 2]
+  - |
+    def checked(row: int) -> bool:
+        return row in {value for value in range(3)}
   - |
     def checked(rows: Mapping[str, int]) -> None:
         assert rows == {"one": 1}

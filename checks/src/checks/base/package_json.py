@@ -36,5 +36,5 @@ def load_package_json(
     document: PackageManifest | Malformed | None, *, path: str = MANIFEST
 ) -> PackageManifest:
     if document is None:
-        return {}
+        return PackageManifest()
     return valid(document, origin=path)

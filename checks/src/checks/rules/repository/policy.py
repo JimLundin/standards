@@ -75,7 +75,7 @@ def asked(
         configuration=configuration,
         standards=standards,
         files=FrozenList(files),
-        resolved=FrozenOrderedDict(resolved or {}),
+        resolved=FrozenOrderedDict(resolved or ()),
         ignored=project_ignored(taken) if taken else FrozenList(),
     )
 
