@@ -1,0 +1,22 @@
+id: keyed-table
+valid:
+  - "fn scan(user_agent: &str) -> Option<&Row> { DEVICES.iter().find(|row| user_agent.contains(row.marker)) }"
+  - "fn prefix(user_agent: &str) -> Option<&Row> { DEVICES.iter().find(|row| user_agent.starts_with(row.marker)) }"
+  - "fn suffix(user_agent: &str) -> Option<&Row> { DEVICES.iter().find(|row| user_agent.ends_with(row.marker)) }"
+  - "fn live(hosts: &[Host], name: &str) -> Option<&Host> { hosts.iter().find(|host| host.name == name) }"
+  - "fn sorted(name: &str) -> Vec<Row> { DEVICES.iter().filter(|row| row.name == name).collect() }"
+  - "fn device(name: &str) -> Device { match name { \"a\" => Device::A, _ => Device::Other } }"
+invalid:
+  - "fn by_name(name: &str) -> Option<&Row> { DEVICES.iter().find(|row| row.name == name) }"
+  - "fn by_eq(name: &str) -> Option<usize> { DEVICES.iter().position(|row| name.eq(row.marker)) }"
+  - "fn both(name: &str, kind: Kind) -> Option<&Row> { DEVICES.iter().find(|row| row.name == name && row.kind == kind) }"
+  - "fn any(name: &str) -> Has { Has::from(DEVICES.iter().any(|row| row.name == name)) }"
+  - "fn numbered(name: &str) -> Found { Found::from(DEVICES.iter().enumerate().find(|(_, row)| row.name == name)) }"
+  - "fn destructured(name: &str) -> Option<&Row> { DEVICES.iter().find(|Row { name: n, .. }| n.eq(&name)) }"
+  - "fn block(name: &str) -> Option<&Row> { DEVICES.iter().find(|row| { row.name == name }) }"
+  - "fn negated(name: &str) -> Option<&Row> { DEVICES.iter().find(|row| !(row.name != name)) }"
+  - "fn path(name: &str) -> Option<&Row> { DEVICES.iter().find(|row| PartialEq::eq(row.name, name)) }"
+  - "fn ordering(name: &str) -> Option<&Row> { DEVICES.iter().find(|row| row.name.cmp(name).is_eq()) }"
+  - "fn bound(name: &str) -> Option<&Row> { let rows = DEVICES; rows.iter().find(|row| row.name == name) }"
+  - "fn bare(name: &str) -> Option<usize> { NAMES.iter().position(|n| n == &name) }"
+  - "fn bare_find(name: &str) -> Option<&&str> { NAMES.iter().find(|n| n.eq(&&name)) }"
