@@ -224,10 +224,14 @@ def attribute_issue(
 def suppressions(
     sources: Mapping[str, Source], exceptions: Exceptions
 ) -> Iterator[Issue]:
-    yield from (
-        issue
+    attributes = (
+        (file, attribute)
         for file, source in sources.items()
         for attribute in source.attributes
+    )
+    yield from (
+        issue
+        for file, attribute in attributes
         for issue in attribute_issue(file, attribute, exceptions)
     )
 

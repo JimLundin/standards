@@ -210,9 +210,13 @@ RESOLVE_TSGOLINT: Final = (
 
 
 STRYKER_CONFIGS: Final = FrozenList(
-    f"{prefix}.{kind}.{extension}"
-    for prefix in ("stryker", ".stryker")
-    for kind in ("conf", "config")
+    f"{name}.{extension}"
+    for name in (
+        "stryker.conf",
+        "stryker.config",
+        ".stryker.conf",
+        ".stryker.config",
+    )
     for extension in ("json", "js", "mjs", "cjs")
 )
 STRYKER_FALLBACK: Final = f"{knip.CACHE}/stryker-fallback.json"

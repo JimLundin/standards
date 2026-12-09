@@ -96,16 +96,20 @@ class Refusal:
     count: int
 
 
+def leading(location: object) -> object:
+    return next(iter(location), None) if is_schema_sequence(location) else None
+
+
 def refusal_message(
     refusal: Refusal, fields: object, locations: Sequence[object]
 ) -> str:
+    present = (
+        fields if is_mapping(fields) else FrozenOrderedDict[object, object]()
+    )
     named_fields = dict.fromkeys(
         field
         for location in locations
-        if is_schema_sequence(location)
-        and isinstance(field := next(iter(location), None), str)
-        and is_mapping(fields)
-        and field in fields
+        if isinstance(field := leading(location), str) and field in present
     )
     location = f" in {', '.join(named_fields)}" if named_fields else ""
     noun = "error" if refusal.count == 1 else "errors"

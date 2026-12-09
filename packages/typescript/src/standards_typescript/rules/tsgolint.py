@@ -72,24 +72,35 @@ def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
     )
 
 
+def scoped(
+    scope: FileRules, root_files: FrozenOrderedSet[str], cwd: str, *, root: bool
+) -> FrozenList[FileRules]:
+    return with_files(
+        scope,
+        FrozenList(
+            file
+            for file in scope.get("file_paths")
+            if (normalized(absolute(file, cwd)) in root_files) == root
+        ),
+    )
+
+
 def partition(
     payload: HeadlessPayload, root_files: FrozenOrderedSet[str], cwd: str
 ) -> tuple[FrozenList[FileRules], FrozenList[FileRules]]:
-    root: FrozenList[FileRules] = FrozenList()
-    other: FrozenList[FileRules] = FrozenList()
-    for scope in payload.get("configs"):
-        selected: list[str] = []
-        separate: list[str] = []
-        for file in scope.get("file_paths"):
-            group = (
-                selected
-                if normalized(absolute(file, cwd)) in root_files
-                else separate
-            )
-            group.append(file)
-        root += with_files(scope, FrozenList(selected))
-        other += with_files(scope, FrozenList(separate))
-    return root, other
+    configs = payload.get("configs")
+    return (
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=True)
+        ),
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=False)
+        ),
+    )
 
 
 def overrides_for_root(

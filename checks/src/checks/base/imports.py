@@ -59,13 +59,17 @@ def source(path: str) -> Source:
     return Source(module, package=package)
 
 
+def parent(module: str, levels: int) -> str:
+    enclosing, _, _ = module.rpartition(".")
+    return parent(enclosing, levels - 1) if levels else module
+
+
 def resolve(node: ast.ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
-    enclosing, _, _ = origin.module.rpartition(".")
-    base = origin.module if origin.package else enclosing
-    for _ in range(node.level - 1):
-        base, _, _ = base.rpartition(".")
+    base = parent(
+        origin.module, node.level - 1 if origin.package else node.level
+    )
     return ".".join(part for part in (base, node.module) if part)
 
 

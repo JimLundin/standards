@@ -146,6 +146,14 @@ def named(symbol: KnipSymbol) -> str:
     return f"{namespace}.{name}" if namespace else name
 
 
+def symbol_groups(
+    kind: str, items: str | KnipIssues
+) -> FrozenList[FrozenList[KnipSymbol]]:
+    if isinstance(items, str) or kind == "owners":
+        return FrozenList()
+    return FrozenList(group for group in map(knip_symbol, items) if group)
+
+
 def knip_findings(row: KnipRow) -> FrozenList[Finding]:
     path = normalized(row.get("file"))
     return FrozenList(
@@ -156,9 +164,7 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
             next(iter(group)).get("line"),
         )
         for kind, items in row.items()
-        if not isinstance(items, str) and kind != "owners"
-        for group in map(knip_symbol, items)
-        if group
+        for group in symbol_groups(kind, items)
     )
 
 

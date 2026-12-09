@@ -52,10 +52,8 @@ class Scope:
     def sources(self) -> FrozenList[str]:
         return FrozenList(
             path
-            for path in self.files
-            if path.startswith(self.prefix)
-            and self.owns(path)
-            and is_markdown(path)
+            for path in filter(is_markdown, self.files)
+            if path.startswith(self.prefix) and self.owns(path)
         )
 
     def links(self, texts: Mapping[str, str]) -> FrozenList[tuple[str, Link]]:

@@ -3,7 +3,7 @@ from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Collection, Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix, required
@@ -87,6 +87,21 @@ def unused_argument(item: Item) -> bool:
     )
 
 
+def kept(
+    item: Item,
+    reported: Collection[str],
+    entered: Collection[tuple[str, str]],
+    fields: Collection[tuple[str, int, str]],
+) -> bool:
+    found = normalized(str(item.filename))
+    return (
+        found in reported
+        and (found, item.name) not in entered
+        and (found, item.first_lineno, item.name) not in fields
+        and not unused_argument(item)
+    )
+
+
 def scanner() -> Scan | None:
     found = entry(CORE, "Vulture")
     scan = found() if callable(found) else None
@@ -154,10 +169,7 @@ def findings(
     return FrozenList(
         item.get_report()
         for item in scan.get_unused_code()
-        if (found := normalized(str(item.filename))) in reported
-        and (found, item.name) not in entered
-        and (found, item.first_lineno, item.name) not in fields
-        and not unused_argument(item)
+        if kept(item, reported, entered, fields)
     )
 
 

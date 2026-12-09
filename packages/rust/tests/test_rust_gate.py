@@ -125,6 +125,11 @@ class Call:
     clippy_config: str
     proptest_cases: str
 
+    @property
+    def runs_tests(self) -> bool:
+        running = any(word in self.words for word in ("run", "test", "mutants"))
+        return running and "--list" not in self.words
+
 
 def recorded(line: str) -> Call:
     watched, argv = line.split("\x1f")
@@ -254,9 +259,7 @@ class Cargo:
         return FrozenList(
             call.proptest_cases
             for call in self.calls()
-            if call.program == "cargo"
-            and "--list" not in call.words
-            and any(word in call.words for word in ("run", "test", "mutants"))
+            if call.program == "cargo" and call.runs_tests
         )
 
     def last_call(self) -> str:

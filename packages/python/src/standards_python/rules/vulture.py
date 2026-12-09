@@ -224,6 +224,14 @@ def vulture_findings(
     )
 
 
+def broad_entry(entry: ExceptionEntry, checked: Sequence[str]) -> bool:
+    return (
+        entry.rule == UNUSED
+        and not entry.names
+        and any(matches(path, entry.path) for path in checked)
+    )
+
+
 def filter_vulture(
     swept: Swept, texts: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
@@ -243,11 +251,7 @@ def filter_vulture(
         if side_of(path) != swept.side and swept.other is None
     )
     broad = FrozenList(
-        entry
-        for entry in entries
-        if entry.rule == UNUSED
-        and not entry.names
-        and any(matches(path, entry.path) for path in checked)
+        entry for entry in entries if broad_entry(entry, checked)
     )
     stale_broad = stale_exceptions(
         broad,

@@ -228,6 +228,14 @@ def suite_inputs(
     ))
 
 
+def belongs(file: File, excluded: str | None, shared: Sequence[str]) -> bool:
+    return (
+        excluded is None
+        or side_of(file.path) != excluded
+        or any_match(file.path, shared)
+    )
+
+
 def project_inputs(
     files: Sequence[File], side: Side | None, shared: Sequence[str]
 ) -> str:
@@ -235,13 +243,7 @@ def project_inputs(
         (other for mine, other in OTHER.items() if mine == side), None
     )
     return fingerprint(
-        FrozenList(
-            file
-            for file in files
-            if excluded is None
-            or side_of(file.path) != excluded
-            or any_match(file.path, shared)
-        )
+        FrozenList(file for file in files if belongs(file, excluded, shared))
     )
 
 
@@ -253,12 +255,12 @@ def module_inputs(
     modules = FrozenOrderedDict(
         (file.path, file.blob) for file in files if file.path in names
     )
+    taken = FrozenOrderedSet((*modules, *reached))
     shared = fingerprint(
         FrozenList(
             file
             for file in files
-            if file.path not in modules
-            and file.path not in reached
+            if file.path not in taken
             and not any_match(file.path, READ_BY_NO_CHECK)
         )
     )

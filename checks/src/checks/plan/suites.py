@@ -2,6 +2,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -179,6 +180,16 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
     generated: Recoverable[str]
 
 
+def repeats(
+    where: str, fields: SuiteFields, earlier: Sequence[str]
+) -> tuple[str, ...]:
+    repeat = (
+        f"{where} repeats the name `{fields.get('name')}`; fix:"
+        " give each check its own name"
+    )
+    return (repeat,) if fields.get("name") in earlier else ()
+
+
 def load(
     document: SuiteDocument | Malformed | None,
     language: str,
@@ -194,26 +205,35 @@ def load(
         for key in data
         if key not in TABLES
     )
-    names: FrozenList[str] = FrozenList()
-    suites: FrozenList[Suite] = FrozenList()
-    for index, entry in enumerate(data.get("check", ())):
-        fields = entry or SuiteFields()
-        where = f"{SUITES}: check {index + 1}"
-        found = FrozenList(
-            suite_problems(where, fields, language, packages, pinned)
-        )
-        if fields.get("name") in names:
-            found += (
-                (
-                    f"{where} repeats the name `{fields.get('name')}`; fix:"
-                    " give each check its own name"
+    entries = FrozenList(
+        entry or SuiteFields() for entry in data.get("check", ())
+    )
+    names = FrozenList(str(fields.get("name")) for fields in entries)
+    checked = FrozenList(
+        (
+            fields,
+            FrozenList((
+                *suite_problems(
+                    where := f"{SUITES}: check {index + 1}",
+                    fields,
+                    language,
+                    packages,
+                    pinned,
                 ),
-            )
-        names += (str(fields.get("name")),)
-        problems += found
-        if not found:
-            suites += (parse_suite(fields),)
-    return Suites(suites, problems)
+                *repeats(where, fields, names[:index]),
+            )),
+        )
+        for index, fields in enumerate(entries)
+    )
+    return Suites(
+        FrozenList(
+            parse_suite(fields) for fields, found in checked if not found
+        ),
+        FrozenList((
+            *problems,
+            *chain.from_iterable(found for _, found in checked),
+        )),
+    )
 
 
 def line(suite: Suite) -> str:

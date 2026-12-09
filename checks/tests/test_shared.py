@@ -40,6 +40,7 @@ from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
+lazy from checks.plan.suites import Suites
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
 WORKFLOW: Final = ".github/workflows/ci.yml"
@@ -878,25 +879,28 @@ def tree_keys(
     )
     tracked(root)
     suites = load_suites(APPLIED, "python", None)
-    found = FrozenOrderedDict[str, FrozenOrderedDict[str, str]]()
-    for tree in trees:
-        given = context(root / tree)
-        declared = (
-            *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
-            Unit("test", "project", unpoliced),
-            Unit(
-                "mutation",
-                "modules",
-                unpoliced,
-                packages=FrozenList(("src/app.py",)),
-            ),
-        )
-        owned = replace(facts(), claimed=claimed(given, declared))
-        keyed = labelled(keys(owned, given, declared, suites))
-        alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
-        assert alone.items() <= keyed.items()
-        found |= {tree: keyed}
-    return found
+    return FrozenOrderedDict(
+        (tree, tree_key(root / tree, suites)) for tree in trees
+    )
+
+
+def tree_key(tree: Path, suites: Suites) -> FrozenOrderedDict[str, str]:
+    given = context(tree)
+    declared = (
+        *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
+        Unit("test", "project", unpoliced),
+        Unit(
+            "mutation",
+            "modules",
+            unpoliced,
+            packages=FrozenList(("src/app.py",)),
+        ),
+    )
+    owned = replace(facts(), claimed=claimed(given, declared))
+    keyed = labelled(keys(owned, given, declared, suites))
+    alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
+    assert alone.items() <= keyed.items()
+    return keyed
 
 
 def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(

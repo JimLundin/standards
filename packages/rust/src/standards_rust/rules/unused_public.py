@@ -58,6 +58,11 @@ class Reference:
     tested: bool
     occurrence: Occurrence
 
+    @property
+    def is_use(self) -> bool:
+        occurrence = self.occurrence
+        return not (self.tested or occurrence.defines or occurrence.imports)
+
 
 type Grouped[K] = FrozenOrderedDict[K, FrozenList[str]]
 
@@ -110,9 +115,14 @@ class Workspace:
         return FrozenList(
             reference
             for reference in required(self.references, name)
-            if not reference.occurrence.defines
-            and not reference.occurrence.imports
-            and not reference.tested
+            if reference.is_use
+        )
+
+    def in_package(self, name: str, package: str) -> Iterator[tuple[str, Symbol]]:
+        return (
+            (symbol, found)
+            for symbol in self.named.get(name, ())
+            if (found := self.symbol(symbol)).package == package
         )
 
     def called(self, reference: Reference, name: str) -> bool:
@@ -150,12 +160,16 @@ def listed_references(
 def implementing_packages(
     symbols: Mapping[str, Symbol], references: Mapping[str, Sequence[Reference]]
 ) -> Grouped[str]:
+    traits = (
+        (name, implementation.trait)
+        for name, found in symbols.items()
+        if (implementation := found.implementation) is not None
+    )
     return grouped(
         FrozenList(
-            (base(implementation.trait), reference.package)
-            for name, found in symbols.items()
-            if (implementation := found.implementation) is not None
-            and implementation.trait
+            (base(trait), reference.package)
+            for name, trait in traits
+            if trait
             for reference in required(references, name)
             if reference.occurrence.defines
         )
@@ -221,10 +235,8 @@ def expanded(
 ) -> FrozenList[str]:
     return FrozenList(
         name
-        for name in space.named.get(item.name, ())
-        if (found := space.symbol(name)).package == package
-        and found.last.suffix not in {"/", "["}
-        and owner_matches(item, found)
+        for name, found in space.in_package(item.name, package)
+        if found.last.suffix not in {"/", "["} and owner_matches(item, found)
     )
 
 
@@ -250,10 +262,8 @@ def owner_symbols(
 ) -> FrozenList[str]:
     return FrozenList(
         name
-        for name in space.named.get(item.owner, ())
-        if (found := space.symbol(name)).package == package
-        and found.implementation is None
-        and found.last.suffix == "#"
+        for name, found in space.in_package(item.owner, package)
+        if found.implementation is None and found.last.suffix == "#"
     )
 
 

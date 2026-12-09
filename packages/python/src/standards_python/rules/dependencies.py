@@ -105,8 +105,7 @@ def entry_points(
     return FrozenList(
         (module, attribute)
         for group in load_pyproject(pyproject).project.entry_points.values()
-        for target in group.values()
-        for module, attribute in (attribute_of(target),)
+        for module, attribute in map(attribute_of, group.values())
         if attribute
     )
 
@@ -122,15 +121,21 @@ def inside(folder: str, path: str) -> str | None:
     return path.removeprefix(prefix) if path.startswith(prefix) else None
 
 
+def python_on(path: str | None, side: Side) -> bool:
+    return (
+        path is not None
+        and language_of(path) == "python"
+        and side_of(path) == side
+    )
+
+
 def python_entries(
     taken: Snapshot, folder: str, side: Side
 ) -> FrozenList[Entry]:
     return FrozenList(
         entry
         for entry in taken.worktree
-        if (inner := inside(folder, entry.path)) is not None
-        and language_of(inner) == "python"
-        and side_of(inner) == side
+        if python_on(inside(folder, entry.path), side)
     )
 
 
@@ -159,9 +164,9 @@ def dependent_use(
     folder: str,
     name: str,
 ) -> Use | None:
-    if isinstance(declared, Malformed):
-        return None
-    if not reaches(declared, dependent, folder, name):
+    if isinstance(declared, Malformed) or not reaches(
+        declared, dependent, folder, name
+    ):
         return None
     return use_of(declared, name)
 

@@ -1,6 +1,6 @@
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
@@ -173,17 +173,20 @@ def nearest(file: str, manifests: Manifests) -> str:
 
 
 def placed(files: Sequence[str], manifests: Manifests) -> Placed:
-    found = Placed(FrozenList(), FrozenOrderedSet())
-    for file in files:
-        match package_at(manifests, nearest(file, manifests)):
-            case Package() as package:
-                placements = (*found.placements, Placement(file, package))
-                found = replace(found, placements=FrozenList(placements))
-            case unknown:
-                found = replace(
-                    found, unknown=found.unknown | FrozenOrderedSet((unknown,))
-                )
-    return found
+    located = FrozenList(
+        (file, package_at(manifests, nearest(file, manifests)))
+        for file in files
+    )
+    return Placed(
+        FrozenList(
+            Placement(file, found)
+            for file, found in located
+            if isinstance(found, Package)
+        ),
+        FrozenOrderedSet(
+            found for _, found in located if not isinstance(found, Package)
+        ),
+    )
 
 
 def packages_of(placed: Sequence[Placement]) -> FrozenList[Package]:
@@ -495,6 +498,10 @@ def target_layer(target: str, packages: Sequence[Package]) -> Layer:
     return package.layer if package is not None else UNDECLARED
 
 
+def escapes(target: str) -> bool:
+    return target == ".." or target.startswith("../")
+
+
 def relative_imports(
     placement: Placement, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
@@ -504,8 +511,7 @@ def relative_imports(
         FrozenOrderedSet(
             name
             for name in local_specifiers(placement.file, source)
-            if (target := normalized(f"{directory}/{name}")) != ".."
-            and not target.startswith("../")
+            if not escapes(target := normalized(f"{directory}/{name}"))
             and target_layer(target, packages) in denied
         )
     )
@@ -538,18 +544,30 @@ def adjusted(
     exceptions: Exceptions,
     texts: Mapping[str, str],
 ) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
-    grouped: FrozenOrderedDict[FileRules, FrozenList[str]] = FrozenOrderedDict()
-    for placement in placements:
-        policy = FileRules(
-            placement.package,
-            allowed_imports(placement, exceptions),
-            relative_imports(placement, packages, texts.get(placement.file)),
+    policies = FrozenList(
+        (
+            FileRules(
+                placement.package,
+                allowed_imports(placement, exceptions),
+                relative_imports(
+                    placement, packages, texts.get(placement.file)
+                ),
+            ),
+            placement.file,
         )
-        if not policy.allowed and not policy.relative:
-            continue
-        files = grouped.get(policy, FrozenList())
-        grouped |= {policy: FrozenList((*files, placement.file))}
-    return grouped
+        for placement in placements
+    )
+    return FrozenOrderedDict(
+        (
+            policy,
+            FrozenList(file for other, file in policies if other == policy),
+        )
+        for policy in FrozenOrderedSet(
+            policy
+            for policy, _ in policies
+            if policy.allowed or policy.relative
+        )
+    )
 
 
 def import_overrides(

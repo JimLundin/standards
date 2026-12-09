@@ -12,10 +12,10 @@ lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
-    SOURCE_BREAK,
     Scope,
     heading_text,
     is_markdown,
+    line_breaks,
     parse,
 )
 lazy from checks.base.values import Outcome
@@ -80,12 +80,15 @@ def glossary_path(
     )
 
 
+def is_labelled(path: str) -> bool:
+    return is_markdown(path) or path.lower().endswith(".svg")
+
+
 def sources(scope: Scope, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
-        for path in scope.files
+        for path in filter(is_labelled, scope.files)
         if scope.owns(path)
-        and (is_markdown(path) or path.lower().endswith(".svg"))
         and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
     )
 
@@ -142,28 +145,32 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
             yield Term(preferred, FrozenList())
 
 
+def markdown_part(token: Token, *, hidden: bool) -> str | None:
+    match token.type:
+        case "text" if hidden:
+            return "\x00"
+        case "text":
+            return token.content
+        case "softbreak" | "hardbreak":
+            return "\n"
+        case "code_inline" | "image":
+            return "\x00"
+        case _:
+            return None
+
+
 def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
-    line = start
     children = inline.children or []
     hidden = FrozenOrderedSet(
         index + 1
         for index, token in enumerate(children)
         if token.type == "link_open" and token.markup == AUTOLINK
     )
-    for index, token in enumerate(children):
-        match token.type:
-            case "text" if index in hidden:
-                yield line, "\x00"
-            case "text":
-                yield line, token.content
-            case "softbreak" | "hardbreak":
-                yield line, "\n"
-                line += 1
-            case "code_inline" | "image":
-                yield line, "\x00"
-            case _:
-                if token.type == SOURCE_BREAK:
-                    line += len(token.content)
+    return (
+        (start + sum(map(line_breaks, children[:index])), part)
+        for index, token in enumerate(children)
+        if (part := markdown_part(token, hidden=index in hidden)) is not None
+    )
 
 
 def markdown_labels(
@@ -229,6 +236,14 @@ def whole_phrase(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){words}(?!\w)", re.IGNORECASE)
 
 
+def term_matches(term: Term, text: str) -> Iterator[tuple[int, int, str, str]]:
+    return (
+        (match.start(), match.end(), term.preferred, match.group())
+        for avoided in term.avoided
+        for match in avoided.finditer(text)
+    )
+
+
 def findings(
     path: str,
     label: Label,
@@ -241,10 +256,7 @@ def findings(
         for match in pattern.finditer(label.text)
     )
     occurrences = sorted(
-        (match.start(), match.end(), term.preferred, match.group())
-        for term in glossary
-        for avoided in term.avoided
-        for match in avoided.finditer(label.text)
+        match for term in glossary for match in term_matches(term, label.text)
     )
     for left, right, replacement, matched in occurrences:
         if any(first <= left and right <= last for first, last in preferred):

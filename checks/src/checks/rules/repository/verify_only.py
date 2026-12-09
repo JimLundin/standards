@@ -80,10 +80,15 @@ def placeholders(path: str, file: StepFile) -> FrozenList[str]:
     return FrozenList(
         skipped(path, name, title)
         for name, job in jobs.items()
-        if MERGE_GROUP in every
+        if (title := job.get("name", "")).startswith(checks)
+        and is_placeholder(job, every)
+    )
+
+
+def is_placeholder(job: Job, every: Sequence[str]) -> bool:
+    return (
+        MERGE_GROUP in every
         and not runs(job, VERIFY)
-        and (title := job.get("name"))
-        and title.startswith(checks)
         and MERGE_GROUP not in allowed(job, every)
     )
 

@@ -162,7 +162,14 @@ def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
             f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
         )
         for file, source in sources.items()
-        for line, text in enumerate(source.text.splitlines(), start=1)
+        for line, tag in debug_tags(source.text)
+    )
+
+
+def debug_tags(source: str) -> Iterator[tuple[int, re.Match[str]]]:
+    return (
+        (line, tag)
+        for line, text in enumerate(source.splitlines(), start=1)
         for tag in DEBUG_TAG.finditer(text)
     )
 

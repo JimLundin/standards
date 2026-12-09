@@ -1,6 +1,6 @@
-from itertools import groupby
+from itertools import accumulate, dropwhile, groupby, repeat, takewhile
 from typing import Final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 import tree_sitter_rust
 from checks.base.comments import Attribute, Comment, Source
@@ -42,10 +42,21 @@ def opens_unsafe(statement: Node) -> bool:
     )
 
 
+def walked(start: Node, step: Callable[[Node], Node | None]) -> Iterator[Node]:
+    trail = accumulate(
+        repeat(None),
+        lambda node, _: None if node is None else step(node),
+        initial=step(start),
+    )
+    for node in trail:
+        if node is None:
+            return
+        yield node
+
+
 def preceded(comment: Node) -> str:
-    sibling = comment.next_named_sibling
-    while sibling is not None and sibling.type in RUST_COMMENTS:
-        sibling = sibling.next_named_sibling
+    later = walked(comment, lambda node: node.next_named_sibling)
+    sibling = next(dropwhile(lambda node: node.type in RUST_COMMENTS, later), None)
     if sibling is None:
         return ""
     if sibling.type in STATEMENTS and opens_unsafe(sibling):
@@ -108,10 +119,8 @@ def is_test_only(node: Node) -> bool:
 
 
 def outer_attributes(item: Node) -> Iterator[Node]:
-    sibling = item.prev_named_sibling
-    while sibling is not None and sibling.type in BEFORE_ITEM:
-        yield sibling
-        sibling = sibling.prev_named_sibling
+    siblings = walked(item, lambda node: node.prev_named_sibling)
+    return takewhile(lambda sibling: sibling.type in BEFORE_ITEM, siblings)
 
 
 def is_inline_test_module(node: Node) -> bool:

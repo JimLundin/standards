@@ -136,12 +136,23 @@ def layer_contracts(
     )
 
 
+def contract_cores(contract: ImportContract) -> FrozenList[str]:
+    layers = FrozenList(
+        found.group()
+        for found in LAYER.finditer(next(reversed(contract.layers), ""))
+    )
+    return FrozenList(
+        f"{container}.{layer}"
+        for container in contract.containers
+        for layer in layers
+    )
+
+
 def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     return FrozenList(
-        f"{container}.{found.group()}"
+        core
         for contract in layer_contracts(pyproject)
-        for container in contract.containers
-        for found in LAYER.finditer(next(reversed(contract.layers), ""))
+        for core in contract_cores(contract)
     )
 
 
@@ -171,14 +182,21 @@ def type_checking(test: ast.expr) -> bool:
     )
 
 
-def typing_only(tree: ast.Module) -> FrozenOrderedSet[tuple[int, int]]:
+def guarded_imports(block: ast.If) -> FrozenOrderedSet[tuple[int, int]]:
     return FrozenOrderedSet(
         (node.lineno, node.col_offset)
-        for block in ast.walk(tree)
-        if isinstance(block, ast.If) and type_checking(block.test)
         for statement in block.body
         for node in ast.walk(statement)
         if isinstance(node, ast.Import | ast.ImportFrom)
+    )
+
+
+def typing_only(tree: ast.Module) -> FrozenOrderedSet[tuple[int, int]]:
+    return FrozenOrderedSet(
+        position
+        for block in ast.walk(tree)
+        if isinstance(block, ast.If) and type_checking(block.test)
+        for position in guarded_imports(block)
     )
 
 
@@ -186,6 +204,10 @@ def pure_members(members: Sequence[str], pure: Sequence[str]) -> bool:
     return bool(members) and all(
         member in PURE_NAMES or within(member, pure) for member in members
     )
+
+
+def pure_import(name: str, members: Sequence[str], pure: Sequence[str]) -> bool:
+    return within(name, pure) or pure_members(members, pure)
 
 
 def import_findings(
@@ -206,9 +228,12 @@ def import_findings(
         )
         for node, name, members in imported(tree, origin)
         if (node.lineno, node.col_offset) not in typed
-        and not within(name, pure)
-        and not pure_members(members, pure)
+        and not pure_import(name, members, pure)
     )
+
+
+def effect_builtin(node: ast.Name) -> bool:
+    return isinstance(node.ctx, ast.Load) and node.id in EFFECT_BUILTINS
 
 
 def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
@@ -220,9 +245,7 @@ def builtin_findings(tree: ast.Module) -> Iterator[Finding]:
             f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
         )
         for node in ast.walk(tree)
-        if isinstance(node, ast.Name)
-        and isinstance(node.ctx, ast.Load)
-        and node.id in EFFECT_BUILTINS
+        if isinstance(node, ast.Name) and effect_builtin(node)
     )
 
 

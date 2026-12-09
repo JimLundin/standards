@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass, field
+from itertools import starmap
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -264,14 +265,15 @@ def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
         )
         return Exceptions(FrozenList(), FrozenList((problem,)))
     data = document if document is not None else ExceptionDocument()
-    entries: FrozenList[ExceptionEntry] = FrozenList()
-    problems: FrozenList[Issue] = FrozenList()
-    for index, exception in enumerate(data.get("exception", ())):
-        result = parse_entry(index, exception)
-        if isinstance(result, Issue):
-            problems += (result,)
-        else:
-            entries += (result,)
+    results = FrozenList(
+        starmap(parse_entry, enumerate(data.get("exception", ())))
+    )
+    entries = FrozenList(
+        result for result in results if not isinstance(result, Issue)
+    )
+    problems = FrozenList(
+        result for result in results if isinstance(result, Issue)
+    )
     unknown = FrozenList(
         Issue(EXCEPTIONS, f"unknown table `{key}`; fix: remove it")
         for key in data

@@ -363,10 +363,14 @@ def fragment_lints(lints: CargoLints) -> FrozenList[str]:
         ("", lints.get("rust", {})),
         ("clippy::", lints.get("clippy", {})),
     )
-    return FrozenList(
-        word
+    settings = (
+        (prefix, name, setting)
         for prefix, section in sections
         for name, setting in section.items()
+    )
+    return FrozenList(
+        word
+        for prefix, name, setting in settings
         if (
             flag := FLAGS.get(
                 setting if isinstance(setting, str) else setting.get("level")

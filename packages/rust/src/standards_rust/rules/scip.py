@@ -1,8 +1,8 @@
 import re
 from dataclasses import dataclass
-from itertools import dropwhile
+from itertools import accumulate, dropwhile, repeat
 from typing import Final, final
-lazy from collections.abc import Iterator
+lazy from collections.abc import Callable, Iterator
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
@@ -74,12 +74,13 @@ FIELD_END: Final = "ends inside a field"
 
 
 def varint(data: bytes, start: int) -> tuple[int, int]:
-    value = 0
-    for offset, byte in enumerate(data[start : start + LONGEST_VARINT]):
-        value |= (byte & PAYLOAD_BITS) << (7 * offset)
-        if byte < CONTINUED:
-            return value, start + offset + 1
-    raise MalformedIndexError(VARINT_END)
+    window = data[start : start + LONGEST_VARINT]
+    ends = (offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED)
+    if (end := next(ends, None)) is None:
+        raise MalformedIndexError(VARINT_END)
+    payload = enumerate(window[:end])
+    value = sum((byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload)
+    return value, start + end
 
 
 def sized(data: bytes, at: int, wire: int) -> tuple[int, int]:
@@ -101,18 +102,31 @@ def field_at(data: bytes, start: int) -> tuple[Field, int]:
     return Field(number, wire, data=data[at : at + size]), at + size
 
 
+def walked[T](
+    data: bytes, read: Callable[[bytes, int], tuple[T, int]]
+) -> Iterator[T]:
+    def following(step: tuple[T, int] | None, _: None) -> tuple[T, int] | None:
+        match step:
+            case (_, at) if at < len(data):
+                return read(data, at)
+            case _:
+                return None
+
+    first = read(data, 0) if data else None
+    for step in accumulate(repeat(None), following, initial=first):
+        match step:
+            case (found, _):
+                yield found
+            case None:
+                return
+
+
 def fields(data: bytes) -> Iterator[Field]:
-    at = 0
-    while at < len(data):
-        found, at = field_at(data, at)
-        yield found
+    return walked(data, field_at)
 
 
 def packed(data: bytes) -> Iterator[int]:
-    at = 0
-    while at < len(data):
-        value, at = varint(data, at)
-        yield value
+    return walked(data, varint)
 
 
 def positions(found: Field) -> Iterator[int]:

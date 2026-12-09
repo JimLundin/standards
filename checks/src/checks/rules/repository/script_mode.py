@@ -119,9 +119,13 @@ def yaml_files(files: Sequence[File]) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         path.as_posix()
         for path in paths
-        if path.suffix in YAML_SUFFIXES
-        and not any(fnmatchcase(path.as_posix(), glob) for glob in GITHUB_YAML)
-        and configs.isdisjoint(path.parents)
+        if is_config_yaml(path) and configs.isdisjoint(path.parents)
+    )
+
+
+def is_config_yaml(path: PurePosixPath) -> bool:
+    return path.suffix in YAML_SUFFIXES and not any(
+        fnmatchcase(path.as_posix(), glob) for glob in GITHUB_YAML
     )
 
 

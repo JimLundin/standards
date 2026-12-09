@@ -25,15 +25,23 @@ EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
 def ruff_config(
     entries: Sequence[ExceptionEntry], shell: Sequence[str] = ()
 ) -> str:
-    rules: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict((
+    base: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict((
         *((glob, TEST_IGNORES) for glob in tests_of("python")),
         *((path, EFFECTS) for path in shell),
     ))
-    for entry in entries:
-        if PYTHON_RULES.kind(entry.rule) != "ruff":
-            continue
-        known = rules.get(entry.path, FrozenList())
-        rules |= {entry.path: FrozenList((*known, entry.rule))}
+    ruff = FrozenList(
+        entry for entry in entries if PYTHON_RULES.kind(entry.rule) == "ruff"
+    )
+    rules = FrozenOrderedDict(
+        (
+            path,
+            FrozenList((
+                *base.get(path, ()),
+                *(entry.rule for entry in ruff if entry.path == path),
+            )),
+        )
+        for path in FrozenOrderedSet((*base, *(entry.path for entry in ruff)))
+    )
     pairs = ", ".join(
         f"{json.dumps(path)} = {json.dumps(list(names))}"
         for path, names in rules.items()
@@ -53,6 +61,10 @@ class RuffRun:
     files: str
     report: Sequence[RuffFinding] | Malformed
     cwd: str
+
+
+def selects(rule: str, name: str | None, code: str) -> bool:
+    return rule in {"ALL", name} or code.startswith(rule)
 
 
 def ruff_stale(
@@ -81,7 +93,7 @@ def ruff_stale(
         for item in found
         if (code := item.get("code"))
         for rule in selectors
-        if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
+        if selects(rule, item.get("name"), code)
     )
     stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
     return concluded("ruff", (), stale) if stale else Outcome()

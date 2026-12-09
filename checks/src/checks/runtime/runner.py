@@ -1,7 +1,7 @@
 import os
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import partial, reduce
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -369,13 +369,11 @@ def suited(session: Session, state: State, suite: Suite) -> State:
 
 
 def through(session: Session, state: State) -> State:
-    after = state
-    for unit in chosen_units(session.run.selection, session.declared.units):
-        after = checked(session, after, unit)
+    units = chosen_units(session.run.selection, session.declared.units)
+    after = reduce(partial(checked, session), units, state)
     suites = after.keyed.project.suites.entries
-    for suite in chosen_suites(session.run.selection, suites):
-        after = suited(session, after, suite)
-    return after
+    chosen = chosen_suites(session.run.selection, suites)
+    return reduce(partial(suited, session), chosen, after)
 
 
 def complained(
