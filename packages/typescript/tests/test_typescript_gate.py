@@ -49,7 +49,7 @@ case "$*" in
 		--output-file)
 			case $argument in
 			json=*) report=${argument#json=} ;;
-			*knip-hints.mjs=*) hints=${argument#*knip-hints.mjs=} ;;
+			*knip-hints.config.mjs=*) hints=${argument#*knip-hints.config.mjs=} ;;
 			esac ;;
 		--config) config=${argument##*/} ;;
 		esac
@@ -166,7 +166,7 @@ UNUSED_FINDINGS = FrozenList((
     Finding("knip/files", "unused file `src/dead.ts`", "src/dead.ts"),
 ))
 HINTS_REPORTER = (
-    STANDARDS / "packages/typescript/config/knip-hints.mjs"
+    STANDARDS / "packages/typescript/config/knip-hints.config.mjs"
 ).as_posix()
 HINTS = json.dumps([
     {"type": "ignoreBinaries", "identifier": "cargo", "workspace": "."},
@@ -1561,7 +1561,9 @@ def test_mutation_audits_an_exception_against_every_mutant(
         " --logLevel info --fileLogLevel off"
     )
     scope = npx / "node_modules/.cache/standards/stryker-scope.config.mjs"
-    standard = STANDARDS / "packages/typescript/config/stryker-scope.config.mjs"
+    standard = (
+        STANDARDS / "packages/typescript/config/shell/stryker-scope.config.mjs"
+    )
     assert scope.read_bytes() == standard.read_bytes()
     report = (npx.parent / "logs/stryker-audit.json").as_posix()
     config = generated_config(npx, "stryker.audit.mjs")

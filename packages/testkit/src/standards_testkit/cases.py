@@ -6,7 +6,6 @@ from ordered.types import FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
 from standards_testkit.catalogued import reported, within
-from standards_testkit.recorded import overlaid
 lazy from standards_testkit.catalogued import Case, Ran
 
 
@@ -19,10 +18,6 @@ def example_files(example: Path) -> FrozenOrderedDict[str, str]:
         (path, (example / path).read_bytes().decode())
         for path in within(folder.as_posix(), listed(repo.workdir))
     )
-
-
-def laid(example: Path, case: Case) -> FrozenOrderedDict[str, str]:
-    return overlaid(example_files(example), case.files, case.removed)
 
 
 def ran(

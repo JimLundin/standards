@@ -71,11 +71,11 @@ SLUG_PUNCTUATION = FrozenOrderedSet(" _-")
 
 
 def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
-    def apply(state: StateInline, silent: bool) -> bool:
+    def apply(state: StateInline, silent: object) -> bool:
         start = state.pos
         previous = len(state.tokens)
-        matched = rule(state, silent)
-        if matched and not silent:
+        matched = rule(state, silent is True)
+        if matched and silent is not True:
             represented = sum(
                 1
                 if token.type in {"softbreak", "hardbreak"}

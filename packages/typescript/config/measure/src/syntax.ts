@@ -97,9 +97,9 @@ const KINDS: ReadonlyMap<SyntaxKind, Exclude<Kind, "property" | "call">> = new M
 ]);
 
 const childrenOf = (node: Node): ReadonlyArray<Node> => {
-  const children: Array<Node> = [];
+  let children: ReadonlyArray<Node> = [];
   node.forEachChild((child) => {
-    children.push(child);
+    children = [...children, child];
   });
   return children;
 };

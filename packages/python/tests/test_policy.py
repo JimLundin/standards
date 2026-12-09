@@ -143,8 +143,7 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
 
 def test_policy_validates_rule_and_structure_paths() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "for-range-len")
-        + entry("src/a.py", "STR001")
+        "exceptions.toml": entry("src/a.py", "STR001")
         + entry("gone.py", "for-range-len")
         + entry("gone.py", "STR002"),
         "src/a.py": "x = 1\n",
