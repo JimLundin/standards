@@ -592,18 +592,43 @@ def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
     )
 
 
+def item_report(context: Context, files: Sequence[str]) -> str:
+    named = ast_grep.named_files(files, exceptions_at(context.project))
+    if not named:
+        return ""
+    output = Path(context.logs, "ast-grep-items.jsonl")
+    status = captured(
+        context,
+        (
+            *ast_grep_cli(context),
+            "scan",
+            "--inline-rules",
+            ast_grep.ITEM_RULES,
+            "--json=stream",
+            "--",
+            *named,
+        ),
+        str(output),
+        log_of(context, RULES),
+    )
+    ensured(FAILED, condition=started(status, NO_UVX) <= 1)
+    return logged_text(output.as_posix())
+
+
 @stopping
 def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
     found = scans(context)
     report = ast_grep_report(context, found)
+    files = FrozenList(path for scan in found for path in scan.files)
     judged = ast_grep.Scanned(
         report,
-        FrozenList(path for scan in found for path in scan.files),
+        files,
         FrozenOrderedSet(
             rule.stem
             for scan in found
             for rule in Path(scan.config).parent.glob("rules/*.yml")
         ),
+        item_report(context, files),
     )
     return ruled(
         context,
@@ -611,7 +636,7 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
         lambda: ast_grep.run(
             judged,
             exceptions_at(context.project),
-            known(KINDS, ast_grep.wanted(report)),
+            known(KINDS, ast_grep.wanted(report, judged.items)),
         ),
     )
 

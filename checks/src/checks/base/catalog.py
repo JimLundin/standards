@@ -19,6 +19,7 @@ from checks.base.exceptions import (
     RULE_KEY,
     RULES,
     SHELL_SCRIPT,
+    UNUSED,
     YAML_CONFIG,
     ExceptionEntry,
     Exceptions,
@@ -167,7 +168,7 @@ def invalidity(
     typescript = next(
         (file for file in matched if language_of(file) == "typescript"), None
     )
-    if entry.names and typescript is not None:
+    if entry.names and entry.rule == UNUSED and typescript is not None:
         return (
             "names items, which only Python's unused checks and knip's"
             f" package.json checks read, and its path covers `{typescript}`;"

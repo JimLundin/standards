@@ -150,23 +150,16 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
     assert_names_the_fix(issue.message)
 
 
-def test_only_an_unused_exception_takes_names() -> None:
+def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
     fields: TomlValue = {
         "path": "a.py",
         "rule": "E501",
         "reason": "r",
         "names": ["f"],
     }
-    issue = parse_entry(0, fields)
-    assert issue == Issue(
-        "exceptions.toml",
-        (
-            "exception 1 names items, which only rule `unused` takes; fix:"
-            " remove `names`"
-        ),
+    assert parse_entry(0, fields) == ExceptionEntry(
+        "a.py", "E501", "r", FrozenList(("f",))
     )
-    assert isinstance(issue, Issue)
-    assert_names_the_fix(issue.message)
 
 
 @pytest.mark.parametrize(
