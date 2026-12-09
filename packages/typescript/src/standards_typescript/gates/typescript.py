@@ -1,3 +1,4 @@
+import json
 import os
 import platform
 import sys
@@ -70,7 +71,13 @@ from checks.plan.verdicts import (
 )
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import decode_json, decode_jsonc, optional
+from checks.plan.suites import SUITES, SuiteDocument
+from checks.runtime.decoder import (
+    decode_json,
+    decode_jsonc,
+    decode_toml,
+    optional,
+)
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import (
     appended,
@@ -137,7 +144,7 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
-from standards_typescript.rules.tsgolint import merged
+from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
 from standards_typescript.rules.typescript_config import (
     OXLINT_INSPECTION,
@@ -196,7 +203,6 @@ TOOLS = f"{CONFIG}/tools"
 MANIFEST = PACKAGE
 LOCK = "package-lock.json"
 STANDARD = CONFIG
-GENERATED = "STANDARDS_TYPESCRIPT_GENERATED"
 OWN_PARTS = ("fixtures/", "measure/")
 LOCKS = FrozenOrderedSet((
     "package-lock.json",
@@ -234,10 +240,6 @@ LINT_TOOLS = FrozenList((
     "EFFECT_TSGO",
 ))
 TSGOLINT = "checks-tsgolint"
-TSGOLINT_BINARY = "STANDARDS_TSGOLINT"
-MERGED_COMPILER = "STANDARDS_MERGED_TSCONFIG"
-COMPILER_FILES = "STANDARDS_COMPILER_FILES"
-COMPILER_RESOLVED = "STANDARDS_COMPILER_RESOLVED"
 TSGOLINT_PATH = "OXLINT_TSGOLINT_PATH"
 RESOLVE_TSGOLINT = (
     "require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}"
@@ -952,21 +954,29 @@ def ui_mounts(context: Context, scripts: Sequence[str]) -> str:
     return measured(context, "lint", scripts).as_posix()
 
 
-def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str]:
+def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
-    scope = FrozenOrderedDict({
-        COMPILER_FILES: Path(context.logs, "compiler-files.txt"),
-        COMPILER_RESOLVED: Path(context.logs, "compiler-resolved.json"),
-    })
+    scope = FrozenList((
+        Path(context.logs, "compiler-files.txt"),
+        Path(context.logs, "compiler-resolved.json"),
+    ))
     for output, flag in zip(
-        scope.values(), ("--listFilesOnly", "--showConfig"), strict=True
+        scope, ("--listFilesOnly", "--showConfig"), strict=True
     ):
         status = started(oxlint.reported(output, (*compiler, flag)), NO_NODE)
         failing(context, oxlint.check, output, failed=status != 0)
-    return FrozenOrderedDict(
-        (name, path.as_posix()) for name, path in scope.items()
-    )
+    return FrozenList(path.as_posix() for path in scope)
+
+
+def launcher_of(context: Context, launch: Launch, program: str) -> str:
+    settings = Path(context.logs, "tsgolint.json")
+    _ = settings.write_text(json.dumps(launch), encoding="utf-8")
+    launcher = Path(context.logs, "tsgolint")
+    shebang = f"#!/usr/bin/env -S {program} {settings.as_posix()}\n"
+    _ = launcher.write_text(shebang, encoding="utf-8")
+    launcher.chmod(0o755)
+    return launcher.as_posix()
 
 
 def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
@@ -982,16 +992,16 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
             f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
         ),
     )
-    scope = compiler_scope(oxlint)
-    return (
-        environment
-        | scope
-        | FrozenOrderedDict({
-            TSGOLINT_BINARY: tsgolint,
-            MERGED_COMPILER: compiler_config(context).as_posix(),
-            TSGOLINT_PATH: launcher,
-        })
-    )
+    included, resolved = compiler_scope(oxlint)
+    launch: Launch = {
+        "binary": tsgolint,
+        "merged": compiler_config(context).as_posix(),
+        "included": included,
+        "resolved": resolved,
+    }
+    return environment | FrozenOrderedDict({
+        TSGOLINT_PATH: launcher_of(context, launch, launcher)
+    })
 
 
 def tsgolint_binary(oxlint: Oxlint) -> str:
@@ -1813,8 +1823,14 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 def generated_inputs(context: Context) -> str | None:
-    given = inherited().get(GENERATED)
-    return generated_key(context.project, given) if given is not None else ""
+    found = optional(
+        decode_toml, read(context.project, SUITES), SuiteDocument
+    )
+    match found:
+        case {"generated": str() as given} if given:
+            return generated_key(context.project, given)
+        case _:
+            return ""
 
 
 def units(context: Context) -> FrozenList[Unit]:

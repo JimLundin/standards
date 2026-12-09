@@ -1,0 +1,88 @@
+import pytest
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import load
+
+from checks.base.values import Finding
+from tests.texts import workflows_run as run
+
+STANDARDS = ".github/workflows/standards.yml"
+PULL_REQUEST = ".github/workflows/pull-request.yml"
+VERIFIED = """\
+name: Standards
+on:
+  merge_group:
+  push:
+    branches: [main]
+jobs:
+  verify:
+    name: gate
+    runs-on: ubuntu-24.04
+    steps:
+      - run: uv run python -I -m checks verify
+"""
+RAN = """\
+on: [pull_request, merge_group]
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: uv run python -I -m checks run
+"""
+VERDICT = """\
+  verdict:
+    name: gate / verdict
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "The merge queue verifies this pull request."
+"""
+PULL_REQUEST_VERDICT = f"""\
+on: pull_request
+jobs:
+{VERDICT}"""
+SKIPPED_VERDICT = f"""\
+{VERIFIED}{VERDICT}    if: github.event_name == 'pull_request'
+"""
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {STANDARDS: VERIFIED},
+        {STANDARDS: VERIFIED, PULL_REQUEST: PULL_REQUEST_VERDICT},
+        {STANDARDS: VERIFIED + VERDICT},
+    ],
+)
+def test_ci_that_only_verifies_passes(files: dict[str, str]) -> None:
+    assert run("", load(None), files).lines == ("All checks passed",)
+
+
+def test_ci_that_runs_the_checks_fails() -> None:
+    outcome = run("", load(None), {STANDARDS: RAN})
+    assert outcome.findings == (
+        Finding(
+            "workflows/verify-only",
+            (
+                "job `gate` runs `checks run`, so CI runs the checks"
+                " [workflows/verify-only]; fix: run `checks run` locally and"
+                " push its passes, and have CI run only `checks verify`, or,"
+                " if it can't apply, a `workflows/verify-only` exception with"
+                " its reason"
+            ),
+            STANDARDS,
+        ),
+    )
+    assert_findings_name_the_fix(outcome)
+
+
+def test_a_verdict_that_skips_the_merge_queue_fails() -> None:
+    outcome = run("", load(None), {STANDARDS: SKIPPED_VERDICT})
+    (finding,) = outcome.findings
+    assert finding.rule == "workflows/skipped-check"
+    assert finding.message == (
+        "job `verdict` reports `gate / verdict` but skips `merge_group`, so"
+        " the merge queue counts the skipped check as passed"
+        " [workflows/skipped-check]; fix: put the pull request's placeholder"
+        " in a workflow that triggers only on `pull_request`, or, if it can't"
+        " apply, a `workflows/skipped-check` exception with its reason"
+    )
+    assert_findings_name_the_fix(outcome)

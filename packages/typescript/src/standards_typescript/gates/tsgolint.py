@@ -1,26 +1,20 @@
-import os
 import sys
 from pathlib import Path
 lazy from collections.abc import Sequence
 
-from checks.base.schema import InvalidInputError
+from checks.base.schema import InvalidInputError, valid
 from checks.base.values import required
 from checks.runtime import process
 from checks.runtime.decoder import decode_json
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from standards_typescript.gates.typescript import (
-    COMPILER,
-    MERGED_COMPILER,
-    TSGOLINT,
-    TSGOLINT_BINARY,
-)
+from standards_typescript.gates.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (
     HeadlessPayload,
+    Launch,
     MergedConfig,
     Overlay,
     ResolvedConfig,
-    compiler_scope,
     overlay,
 )
 
@@ -33,49 +27,49 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
     )
 
 
-def overlaid(config: str, original: str) -> Overlay:
-    scope = compiler_scope(
-        os.environ.get("STANDARDS_COMPILER_FILES"),
-        os.environ.get("STANDARDS_COMPILER_RESOLVED"),
-    )
-    found = read(FrozenList((config, original, scope.included, scope.resolved)))
+def overlaid(launch: Launch, original: str) -> Overlay:
+    config = launch["merged"]
+    included, resolved = launch["included"], launch["resolved"]
+    found = read(FrozenList((config, original, included, resolved)))
     return Overlay(
         merged_path=config,
         merged=decode_json(required(found, config), MergedConfig),
         original=required(found, original),
-        included=required(found, scope.included),
-        resolved=decode_json(required(found, scope.resolved), ResolvedConfig),
+        included=required(found, included),
+        resolved=decode_json(required(found, resolved), ResolvedConfig),
         cwd=str(Path.cwd()),
     )
 
 
-def tsgolint(config: str, original: str, command: Sequence[str]) -> int:
+def tsgolint(launch: Launch, flags: Sequence[str]) -> int:
     try:
         outcome = overlay(
-            overlaid(config, original),
+            overlaid(launch, COMPILER),
             decode_json(sys.stdin.read(), HeadlessPayload),
         )
     except InvalidInputError as error:
         _ = sys.stderr.write(f"{TSGOLINT}: {error}\n")
         return 1
     for payload in outcome.lines:
-        if status := process.pipe(payload.encode(), *command):
+        if status := process.pipe(payload.encode(), launch["binary"], *flags):
             return status
     return outcome.status
 
 
-def launched(flags: Sequence[str]) -> int:
-    binary = os.environ.get(TSGOLINT_BINARY)
-    config = os.environ.get(MERGED_COMPILER)
-    if not binary or not config:
-        needed = f"{TSGOLINT_BINARY} and {MERGED_COMPILER}"
-        _ = sys.stderr.write(
-            f"{TSGOLINT}: run it through the TypeScript gate's lint, which sets {needed}\n"
-        )
-        return 2
-    return tsgolint(config, COMPILER, (binary, *flags))
+def launched(given: Sequence[str]) -> int:
+    match given:
+        case [settings, *flags] if Path(settings).is_file():
+            text = Path(settings).read_text(encoding="utf-8")
+            return tsgolint(valid(decode_json(text, Launch)), flags)
+        case _:
+            told = (
+                f"{TSGOLINT}: run it through the TypeScript lint, which gives"
+                " it the file of its settings\n"
+            )
+            _ = sys.stderr.write(told)
+            return 2
 
 
 def main() -> int:
-    _, *flags = sys.argv
-    return launched(flags)
+    _, *given = sys.argv
+    return launched(given)

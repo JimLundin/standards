@@ -1,0 +1,118 @@
+import re
+lazy from collections.abc import Mapping, Sequence
+
+from ordered.types import FrozenList, FrozenOrderedDict
+
+from checks.base.schema import Malformed
+from checks.rules.repository.run_steps import Job, StepFile
+
+RULE = "workflows/verify-only"
+SKIPPED = "workflows/skipped-check"
+MERGE_GROUP = "merge_group"
+RUN = re.compile(r"\bchecks run\b")
+VERIFY = re.compile(r"\bchecks verify\b")
+CONDITION = re.compile(
+    r"github\.event_name\s*(?P<sign>==|!=)\s*'(?P<event>[^']*)'"
+)
+FIX = (
+    "fix: run `checks run` locally and push its passes, and have CI run only"
+    " `checks verify`"
+)
+PLACEHOLDER = (
+    "fix: put the pull request's placeholder in a workflow that triggers only"
+    " on `pull_request`"
+)
+
+
+def events(file: StepFile) -> FrozenList[str]:
+    on = file.get("on", ())
+    if isinstance(on, str):
+        return FrozenList((on,))
+    return FrozenList(on)
+
+
+def allowed(job: Job, every: Sequence[str]) -> FrozenList[str]:
+    condition = job.get("if")
+    if condition is False:
+        return FrozenList()
+    found = FrozenList(
+        (match.group("sign"), match.group("event"))
+        for match in CONDITION.finditer(str(condition))
+    )
+    wanted = FrozenList(event for sign, event in found if sign == "==")
+    excluded = FrozenList(event for sign, event in found if sign == "!=")
+    return FrozenList(
+        event
+        for event in every
+        if (event in wanted or not wanted) and event not in excluded
+    )
+
+
+def runs(job: Job, command: re.Pattern[str]) -> bool:
+    return any(
+        command.search(run)
+        for step in job.get("steps", ())
+        if (run := step.get("run"))
+    )
+
+
+def ran(path: str, file: StepFile) -> FrozenList[str]:
+    return FrozenList(
+        (
+            f"{path}: job `{name}` runs `checks run`, so CI runs the checks"
+            f" [{RULE}]; {FIX}, or, if it can't apply, a `{RULE}` exception"
+            " with its reason"
+        )
+        for name, job in file.get("jobs", {}).items()
+        if runs(job, RUN)
+    )
+
+
+def placeholders(path: str, file: StepFile) -> FrozenList[str]:
+    every = events(file)
+    jobs = file.get("jobs", {})
+    checks = tuple(
+        f"{job.get('name', name)} / "
+        for name, job in jobs.items()
+        if runs(job, VERIFY)
+    )
+    return FrozenList(
+        skipped(path, name, title)
+        for name, job in jobs.items()
+        if MERGE_GROUP in every
+        and not runs(job, VERIFY)
+        and (title := job.get("name"))
+        and title.startswith(checks)
+        and MERGE_GROUP not in allowed(job, every)
+    )
+
+
+def skipped(path: str, job: str, title: str) -> str:
+    return (
+        f"{path}: job `{job}` reports `{title}` but skips `merge_group`, so"
+        f" the merge queue counts the skipped check as passed [{SKIPPED}];"
+        f" {PLACEHOLDER}, or, if it can't apply, a `{SKIPPED}` exception with"
+        " its reason"
+    )
+
+
+def findings(
+    files: Mapping[str, StepFile | Malformed],
+) -> FrozenList[tuple[str, str, str]]:
+    parsed = FrozenOrderedDict(
+        (path, file)
+        for path, file in files.items()
+        if not isinstance(file, Malformed)
+    )
+    return FrozenList((
+        *(
+            (RULE, path, found)
+            for path, file in parsed.items()
+            for found in ran(path, file)
+        ),
+        *(
+            (SKIPPED, path, found)
+            for path, file in parsed.items()
+            for found in placeholders(path, file)
+        ),
+    ))

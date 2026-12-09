@@ -23,7 +23,7 @@ SUITE_KEYS = FrozenOrderedSet((
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 PIN = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 SUITE = "[[check]]"
-TABLES = FrozenOrderedSet(("check", "part", "docs"))
+TABLES = FrozenOrderedSet(("check", "part", "docs", "generated"))
 SUITE_KEY_NAMES = ", ".join(f"`{key}`" for key in SUITE_KEYS)
 STRINGS = (
     "must be a list of strings; fix: write it as a list of non-empty strings"
@@ -175,6 +175,7 @@ class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
 
 class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
     check: Sequence[Recoverable[SuiteFields]]
+    generated: Recoverable[str]
 
 
 def load(
