@@ -1,7 +1,7 @@
 id: construct-item-static
 language: rust
 severity: error
-message: "a `static` item"
+message: "a `static` item, a global with one address where a `const` would do"
 note: "write a `const`"
 rule:
   kind: static_item

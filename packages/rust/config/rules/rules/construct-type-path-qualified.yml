@@ -1,7 +1,7 @@
 id: construct-type-path-qualified
 language: rust
 severity: error
-message: "a qualified path type, such as `<T as Trait>::Assoc`"
+message: "a qualified path type, such as `<T as Trait>::Assoc`, which names a type only through a trait impl"
 note: "name the concrete type"
 rule:
   kind: bracketed_type

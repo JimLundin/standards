@@ -7,3 +7,4 @@ invalid:
   - "fn name(host: Host) -> Name { match host { Host { ref name, .. } => name.clone() } }"
   - "fn name(open: Option<Host>) { if let Some(ref host) = open { host.ping(); } }"
   - "fn name(host: Host) -> Name { let Host { ref name, .. } = host; name.clone() }"
+  - "fn borrowed_tail(bytes: &[u8]) -> Vec<u8> { match bytes { [ref remaining @ ..] => remaining.to_vec() } }"

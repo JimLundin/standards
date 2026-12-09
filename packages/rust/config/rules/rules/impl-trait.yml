@@ -1,15 +1,15 @@
 id: impl-trait
 language: rust
 severity: error
-message: "a trait is implemented here that isn't `Drop` or `Debug`"
-note: "write an inherent method or a free function instead; a library trait the code must implement, such as serde's `Deserialize` or syn's `Visit`, takes an `exceptions.toml` entry naming the trait"
+message: "a trait is implemented here that isn't `Drop`, `Debug` or `Default`"
+note: "write an inherent method or a free function, and derive serde's and thiserror's traits instead of implementing them"
 utils:
   shared-trait:
     any:
       - kind: type_identifier
-        regex: ^(Drop|Debug)$
+        regex: ^(Drop|Debug|Default)$
       - kind: scoped_type_identifier
-        has: { field: name, regex: ^(Drop|Debug)$ }
+        has: { field: name, regex: ^(Drop|Debug|Default)$ }
 rule:
   any:
     - kind: type_identifier

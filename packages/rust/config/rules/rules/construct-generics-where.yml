@@ -1,7 +1,7 @@
 id: construct-generics-where
 language: rust
 severity: error
-message: "a `where` clause"
-note: "take a concrete type of ours"
+message: "a `where` clause, which bounds a type parameter away from where the parameter is declared"
+note: "take the concrete type in place of the bounded parameter, `fn show(value: Code)`, so no bound is needed"
 rule:
   kind: where_clause

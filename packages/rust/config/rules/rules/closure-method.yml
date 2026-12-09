@@ -1,18 +1,12 @@
 id: closure-method
 language: rust
 severity: error
-message: "this closure is passed to a method that is not a std `Iterator`, `Option` or `Result` method"
-note: "pass closures only to the std adapters such as `map`, `filter` and `and_then`; call a library method that takes a closure through a named fn, or list the fn that calls it under `names` in an `exceptions.toml` entry, by its dotted item path such as `Store.load`"
+message: "this closure is passed to a method outside the std adapters of `Iterator`, `Option` and `Result` and the collections' `retain`, so the method decides when and how often it runs"
+note: "pass closures only to the std adapters such as `map`, `filter`, `and_then` and `retain`; give a library method that takes a closure a named fn of ours, as `link.update(set_state)`"
 rule:
   kind: closure_expression
   inside:
     kind: arguments
     inside:
-      kind: call_expression
-      has:
-        field: function
-        any:
-          - kind: field_expression
-          - kind: generic_function
-            has: { field: function, kind: field_expression }
-      not: { matches: closure-method }
+      matches: method-call
+      not: { matches: adapter-call }

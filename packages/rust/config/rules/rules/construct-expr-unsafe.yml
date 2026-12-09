@@ -1,7 +1,7 @@
 id: construct-expr-unsafe
 language: rust
 severity: error
-message: "an `unsafe` block"
+message: "an `unsafe` block, whose code the compiler doesn't check for memory safety"
 note: "call a safe API that does the same"
 rule:
   kind: unsafe_block

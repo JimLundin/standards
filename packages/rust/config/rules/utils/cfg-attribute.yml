@@ -1,0 +1,6 @@
+id: cfg-attribute
+language: rust
+rule:
+  kind: attribute
+  has: { nthChild: 1, regex: ^cfg$ }
+  not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }

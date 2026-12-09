@@ -1,8 +1,8 @@
 id: construct-attribute
 language: rust
 severity: error
-message: "an attribute outside `derive`, `test`, `cfg`, `tokio::main`, `tokio::test`, `serde`, thiserror's `error`, `from` and `source`, and tracing's `instrument`"
-note: "drop the attribute; a lint level belongs in `exceptions.toml`"
+message: "this attribute is outside `derive`, `test`, `cfg`, `tokio::main`, `tokio::test`, `serde`, thiserror's `error`, `from` and `source`, and tracing's `instrument`, so it changes how the item compiles where the code doesn't show it"
+note: "drop the attribute, and fix the code that a lint attribute would silence"
 rule:
   kind: attribute
   not: { regex: '^(derive|test|cfg|serde|error|from|source|(tracing::)?instrument|(::)?tokio::(main|test))\s*(\(|$)' }

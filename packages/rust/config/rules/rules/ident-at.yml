@@ -4,7 +4,6 @@ severity: error
 message: "a `name @ pattern` binding carries `mut` or `ref`"
 note: "bind the whole value by name, `number @ 3`; borrow it with a reference pattern, `&Some(n)`, or match on a reference, and pass it on instead of changing it"
 rule:
-  any:
-    - kind: mut_pattern
-    - kind: ref_pattern
+  kind: mut_pattern
   has: { kind: captured_pattern }
+  not: { inside: { kind: ref_pattern } }

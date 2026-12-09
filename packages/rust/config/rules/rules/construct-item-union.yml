@@ -1,7 +1,7 @@
 id: construct-item-union
 language: rust
 severity: error
-message: "a union"
+message: "a union, whose fields share memory that only `unsafe` code can read"
 note: "write an enum with a variant per case"
 rule:
   kind: union_item

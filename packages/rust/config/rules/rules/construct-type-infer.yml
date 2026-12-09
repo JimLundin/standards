@@ -1,7 +1,7 @@
 id: construct-type-infer
 language: rust
 severity: error
-message: "an `_` type"
+message: "an `_` type, which leaves to inference a type the reader needs written"
 note: "write the type out"
 rule:
   kind: type_identifier

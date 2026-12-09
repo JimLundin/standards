@@ -1,7 +1,7 @@
 id: construct-item-use-glob
 language: rust
 severity: error
-message: "a glob import"
+message: "a glob import, which hides where each name comes from"
 note: "import each name the file uses"
 rule:
   kind: use_wildcard

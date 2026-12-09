@@ -3,3 +3,4 @@ valid:
   - "mod ports { pub(crate) fn first() -> u16 { 1 } }"
 invalid:
   - 'extern "C" { fn abs(input: i32) -> i32; }'
+  - 'extern "C" { static errno: i32; type Handle; }'

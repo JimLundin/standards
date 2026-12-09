@@ -1,7 +1,7 @@
 id: construct-expr-block-labeled
 language: rust
 severity: error
-message: "a labeled block"
+message: "a labeled block, which jumps out of the middle of an expression with `break 'label`"
 note: "move the block into a function and leave it with its value, or branch with `match`"
 rule:
   kind: block

@@ -1,7 +1,7 @@
 id: construct-item-fn-receiver-typed
 language: rust
 severity: error
-message: "a `self` receiver with an explicit type"
+message: "a `self` receiver with an explicit type, such as `self: Box<Self>`, which lets callers reach the method only through that type"
 note: "write `self`, `&self` or `&mut self`"
 rule:
   kind: parameter

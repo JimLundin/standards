@@ -1,7 +1,7 @@
 id: construct-item-foreign-mod
 language: rust
 severity: error
-message: "an `extern` block"
+message: "an `extern` block, whose foreign items the compiler can't check"
 note: "call a Rust crate that wraps the foreign code"
 rule:
   kind: foreign_mod_item

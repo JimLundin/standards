@@ -1,7 +1,7 @@
 id: construct-expr-path-qualified
 language: rust
 severity: error
-message: "a qualified path in an expression, such as `<T as Trait>::item`"
+message: "a qualified path in an expression, such as `<T as Trait>::item`, which picks a trait impl by hand"
 note: "call the item through its type or trait path, `Type::item` or `Trait::item`"
 rule:
   kind: bracketed_type

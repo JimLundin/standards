@@ -1,7 +1,7 @@
 id: construct-item-macro-rules
 language: rust
 severity: error
-message: "a `macro_rules!` definition"
+message: "a `macro_rules!` definition, which generates code that no type signature describes"
 note: "write a function"
 rule:
   kind: macro_definition

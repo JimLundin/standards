@@ -1,7 +1,7 @@
 id: construct-item-extern-crate
 language: rust
 severity: error
-message: "an `extern crate` declaration"
+message: "an `extern crate` declaration, an edition 2015 form that `Cargo.toml` and `use` replace"
 note: "list the crate in `Cargo.toml` and import with `use`"
 rule:
   kind: extern_crate_declaration

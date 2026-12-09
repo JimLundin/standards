@@ -1,7 +1,7 @@
 id: construct-expr-raw-addr
 language: rust
 severity: error
-message: "a raw address, `&raw const` or `&raw mut`"
+message: "a raw address, `&raw const` or `&raw mut`, which makes a pointer the borrow checker doesn't track"
 note: "borrow with `&` or `&mut`"
 rule:
   kind: reference_expression

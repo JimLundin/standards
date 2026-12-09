@@ -1,7 +1,7 @@
 id: construct-item-fn-variadic
 language: rust
 severity: error
-message: "a variadic function parameter"
+message: "a variadic parameter, a C form whose arguments Rust doesn't type check"
 note: "take a slice of the values"
 rule:
   kind: variadic_parameter

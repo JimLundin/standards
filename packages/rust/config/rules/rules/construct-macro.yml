@@ -1,14 +1,15 @@
 id: construct-macro
 language: rust
 severity: error
-message: "a macro outside `format!`, `write!`, `writeln!`, `matches!`, `env!` and `include_str!`, tracing's `trace!`, `debug!`, `info!`, `warn!`, `error!` and `span!`, and `assert_eq!` and `assert_ne!` in tests"
+message: "a macro outside `format!`, `write!`, `writeln!`, `matches!`, `env!` and `include_str!`, `tokio::select!`, tracing's `event!`, `span!`, `trace!`, `debug!`, `info!`, `warn!` and `error!` and their `_span!` forms, and `assert_eq!` and `assert_ne!` in tests, so it expands to code the file doesn't show"
 note: "call a function; report a failure as a `Result` rather than with `panic!` or `assert!`"
 rule:
   kind: macro_invocation
   not:
     any:
       - has: { field: macro, regex: '^((std|core|alloc)::)?(format|write|writeln|matches|env|include_str)$' }
-      - has: { field: macro, regex: '^(tracing::)?(trace|debug|info|warn|error|span)$' }
+      - has: { field: macro, regex: '^(::)?(tokio::)?select$' }
+      - has: { field: macro, regex: '^(tracing::)?(event|span|(trace|debug|info|warn|error)(_span)?)$' }
       - all:
           - has: { field: macro, regex: '^((std|core)::)?(assert_eq|assert_ne)$' }
           - matches: in-test

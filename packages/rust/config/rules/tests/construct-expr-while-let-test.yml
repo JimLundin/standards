@@ -3,4 +3,5 @@ valid:
   - "fn spin(flag: &Flag) { while flag.is_set() { flag.wait(); } }"
   - "fn run(jobs: Vec<Job>) { jobs.into_iter().for_each(Job::run); }"
 invalid:
+  - "async fn drain(mut rx: Inbox, open: Gate) { while let Some(job) = rx.recv().await && open.is_open() { job.run(); } }"
   - "async fn drain(mut rx: Inbox) { while let Some(job) = rx.recv().await { job.run(); } }"

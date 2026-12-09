@@ -1,7 +1,7 @@
 id: construct-type-impl-trait-ret
 language: rust
 severity: error
-message: "an `impl Trait` in a return type"
+message: "an `impl Trait` in a return type, which hides the type the function returns"
 note: "return the concrete type"
 rule:
   kind: abstract_type

@@ -1,5 +1,7 @@
 id: construct-expr-let
 valid:
   - "fn cancel(open: Option<Approval>) { if let Some(approval) = open { approval.cancel(); } }"
-invalid:
   - "fn note(name: Option<&str>, kind: Option<Kind>) { if let Some(name) = name && let Some(kind) = kind { log(name); } }"
+  - "async fn drain(mut rx: Inbox, open: Gate) { while let Some(job) = rx.recv().await && open.is_open() { job.run(); } }"
+invalid:
+  - "fn pick(open: Option<Job>, next: Option<Job>) -> Option<Job> { match open { Some(job) if let Some(other) = next && other.ready() => Some(other), found => found } }"

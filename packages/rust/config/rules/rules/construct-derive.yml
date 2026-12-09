@@ -1,7 +1,7 @@
 id: construct-derive
 language: rust
 severity: error
-message: "a derive outside `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` and `Default`, serde's `Serialize` and `Deserialize`, and thiserror's `Error`"
+message: "this derive is outside `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` and `Default`, serde's `Serialize` and `Deserialize`, and thiserror's `Error`, so it generates behaviour that no code of ours shows"
 note: "derive only those traits, and write any other behaviour as a function of ours"
 rule:
   kind: attribute

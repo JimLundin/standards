@@ -1,7 +1,7 @@
 id: construct-pat-ident-ref
 language: rust
 severity: error
-message: "a `ref` binding"
+message: "a `ref` binding, which borrows a value that the pattern seems to move"
 note: "match on a reference, `match &value`, and bind the name plainly"
 rule:
   any:

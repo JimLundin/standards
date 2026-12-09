@@ -1,10 +1,11 @@
 id: async-block
 valid:
   - "fn start(rx: Inbox) { let _ = tokio::spawn(async move { work(rx).await }); }"
+  - "fn start(rx: Inbox) { let _ = tokio::task::spawn(async move { work(rx).await }); }"
+invalid:
   - "fn events(rx: Inbox) -> Events { stream::unfold(rx, |rx| async move { next(rx).await }) }"
   - "fn replies(rx: Inbox) -> Replies { rx.then(|msg| async move { reply(msg).await }) }"
   - "fn app() -> Element { use_future(move || async move { poll().await }); render() }"
-invalid:
   - "async fn attempt() -> Result<u8, Lost> { let result = async { step().await }.await; result }"
   - "fn named_async(values: External) -> External { let next = |value| async move { value }; values.then(next) }"
   - "fn later(rx: Inbox) -> Events { stream::unfold(rx, |rx| { let next = async move { next(rx).await }; next }) }"
