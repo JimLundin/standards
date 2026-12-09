@@ -32,7 +32,6 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
-from checks.base.values import required
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -156,8 +155,8 @@ def parsed(path: str, *, text: str) -> Module:
 
 def candidates(name: str, *, module: Module) -> Iterator[str]:
     root, _, rest = name.partition(".")
-    if root in module.imports:
-        origin = required(module.imports, key=root)
+    origin = module.imports.get(root)
+    if origin is not None:
         yield f"{origin}.{rest}" if rest else origin
     else:
         yield name

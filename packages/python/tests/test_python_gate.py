@@ -8,21 +8,13 @@ from typing import Final, final
 
 import pytest
 from checks.base.schema import JsonValue
-from checks.base.values import Finding, Verdict, required
-from checks.cli import languages, package_of
+from checks.base.values import Finding, Verdict
+from checks.cli import languages
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_testkit import gates, verdicts
-from standards_testkit.gates import PINS, context, log
-from standards_testkit.helpers import STANDARDS, decode_json, entry
-from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
-
 from standards_python.gates.python import (
     HOME,
     LANGUAGE,
@@ -35,6 +27,13 @@ from standards_python.gates.python import (
     units,
 )
 from standards_python.rules.drift import PYTHON_STANDARD
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_testkit import gates, verdicts
+from standards_testkit.gates import context, log
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry
+from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
 
 JUNIT_AT: Final = "--junitxml="
 MISSING: Final = FrozenList(("uv", "uvx"))
@@ -191,7 +190,7 @@ def ran(given: Context, check: str) -> Verdict:
 
 def test_the_python_gate_is_declared() -> None:
     assert "python" in languages()
-    assert package_of("python") is LANGUAGE
+    assert languages()["python"]() is LANGUAGE
     assert LANGUAGE.language == "python"
     assert LANGUAGE.unready("home", pins=PINS) is None
 
@@ -240,7 +239,7 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
     assert unit(given, "mutation").run == NO_LOCK
     imports = unit(given, "imports").run
     assert isinstance(imports, Command)
-    pin = required(PINS, key="IMPORT_LINTER")
+    pin = PINS["IMPORT_LINTER"]
     assert imports.argv == (
         "uvx",
         "-q",
@@ -269,9 +268,7 @@ def test_the_toolchain_is_the_uv_and_python_pins_whatever_is_installed(
     )
     chain = LANGUAGE.toolchain(context(root))
     assert LANGUAGE.toolchain(faked(root, Fake(missing=MISSING))) == chain
-    assert chain == (
-        f"UV={required(PINS, key='UV')} PYTHON={required(PINS, key='PYTHON')}"
-    )
+    assert chain == (f"UV={PINS['UV']} PYTHON={PINS['PYTHON']}")
     assert not LANGUAGE.packages(context(root))
     generated = LANGUAGE.generated(context(root))
     assert generated is not None
@@ -316,7 +313,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     assert ran(faked(root, fake), "format") == Verdict(status="passed")
     (call,) = calls(root)
     standard = f"{HOME}/{PYTHON_STANDARD}"
-    ruff = f"-q ruff@{required(PINS, key='RUFF')}"
+    ruff = f"-q ruff@{PINS['RUFF']}"
     excepted = "lint.extend-per-file-ignores"
     assert call.startswith(
         f"{ruff} format --config {standard} --config {excepted}"
@@ -430,7 +427,7 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
     )
     (call,) = calls(root)
     assert call == (
-        f"-q basedpyright@{required(PINS, key='BASEDPYRIGHT')} --project"
+        f"-q basedpyright@{PINS['BASEDPYRIGHT']} --project"
         f" {Path(given.logs).as_posix()} --pythonpath /usr/bin/python3"
         " --outputjson src/a.py"
     )

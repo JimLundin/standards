@@ -1,11 +1,11 @@
 from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Sequence
 
-from checks.base.values import required
 from standards_runtime.collections import FrozenList
 lazy from checks.base.git_index import Entry
+lazy from checks.base.pins import Pins
 
 CONFTEST: Final = "conftest.py"
 FULL_PROFILE: Final = regex(r'register_profile\(\s*"full"')
@@ -35,7 +35,7 @@ def release_arguments(conftests: Sequence[str]) -> FrozenList[str]:
     ))
 
 
-def import_linter(pins: Mapping[str, str], *, locked: bool) -> FrozenList[str]:
+def import_linter(pins: Pins, *, locked: bool) -> FrozenList[str]:
     if locked:
         return FrozenList((
             "uv",
@@ -50,6 +50,6 @@ def import_linter(pins: Mapping[str, str], *, locked: bool) -> FrozenList[str]:
         "uvx",
         "-q",
         "--from",
-        f"import-linter=={required(pins, key='IMPORT_LINTER')}",
+        f"import-linter=={pins['IMPORT_LINTER']}",
         "lint-imports",
     ))

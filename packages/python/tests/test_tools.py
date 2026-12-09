@@ -6,17 +6,16 @@ from checks.gates.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
+from standards_python.gates import python
 from standards_runtime.collections import FrozenList
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
 lazy import pytest
 
-from standards_python.gates import python
-
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = read_pins(STANDARDS)
     declared = python.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)

@@ -2,13 +2,13 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from checks.rules.repository.policy import Policy, paths
+from standards_python.gates.python import HOME as PY
+from standards_python.gates.python import STANDARD_POLICY
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import entry, lines, load
 
-from standards_python.gates.python import HOME as PY
-from standards_python.gates.python import STANDARD_POLICY
 from tests.texts import policy_run as run
 
 STD: Final = "C:/standards"
@@ -136,9 +136,7 @@ def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
     policy = Policy(
         configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
     )
-    found = paths(
-        policy, exceptions=load(required(texts, key="exceptions.toml"))
-    )
+    found = paths(policy, exceptions=load(texts["exceptions.toml"]))
     assert found[-2:] == (
         f"{PY}/config/rules/rules/for-range-len.yml",
         f"{PY}/config/rules/rules/no-such-rule.yml",
