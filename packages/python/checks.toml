@@ -11,4 +11,4 @@ tools = ["AST_GREP"]
 [[check]]
 name = "python-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py"]
-reads = ["python/examples/tally/**", "packages/testkit/**"]
+reads = ["packages/testkit/**"]

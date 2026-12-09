@@ -15,7 +15,8 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.cases import laid, ran
+from standards_testkit.cases import ran
+from standards_testkit.recorded import overlaid
 from standards_testkit.helpers import STANDARDS, excepted
 lazy from standards_testkit.catalogued import Case
 
@@ -190,5 +191,5 @@ def judged(case: Case, project: Project) -> Outcome:
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
-    found = ran(case, laid(EXAMPLE, case), judged)
+    found = ran(case, overlaid(EXAMPLE, case.files, case.removed), judged)
     assert found == case.expected

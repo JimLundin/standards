@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
-from standards_testkit.helpers import STANDARDS
 from standards_testkit.recordings import recorded
 
 CORE = "src/tally/core.py"
@@ -188,18 +187,86 @@ jobs:
       - run: uv run --locked python -m pytest
 """
 PYPROJECT = "pyproject.toml"
+TALLY = """\
+[project]
+name = "tally"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = ["ordered"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff", "basedpyright", "vulture", "import-linter",
+    "pytest", "coverage", "hypothesis",
+    "mutmut; sys_platform != 'win32'",
+]
+
+[tool.uv]
+required-version = ">=0.13"
+
+[tool.importlinter]
+root_package = "tally"
+
+[[tool.importlinter.contracts]]
+name = "the shell is above the core"
+type = "layers"
+containers = ["tally"]
+layers = ["(__main__)", "shell", "core"]
+exhaustive = true
+
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+addopts = ["--hypothesis-profile=fast", "-m", "not slow"]
+markers = ["slow: runs only in the full profile"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args = ["--hypothesis-profile=mutation"]
+"""
+TALLY_SHELL = """\
+import sys
+
+from tally.core import report
+
+
+def main() -> None:
+    _ = sys.stdout.write(report(sys.stdin.read()))
+"""
+CONFTEST = """\
+from hypothesis import settings
+
+settings.register_profile("fast", max_examples=10)
+settings.register_profile("full", max_examples=1000)
+settings.register_profile(
+    "mutation", max_examples=10, deadline=None, derandomize=True
+)
+"""
 PROFILE = "--hypothesis-profile=fast"
 ADDOPTS = f"drift:tool.pytest.addopts:{PROFILE}"
 
 
+EXAMPLE = FrozenOrderedDict({
+    PYPROJECT: TALLY,
+    "src/tally/__init__.py": "",
+    "src/tally/__main__.py": "from tally.shell import main\n\nmain()\n",
+    CORE: HEAD,
+    SHELL: TALLY_SHELL,
+    "tests/conftest.py": CONFTEST,
+    "tests/test_core.py": "",
+})
+
+
 def without_profile() -> str:
-    text = (STANDARDS / "python/examples/tally" / PYPROJECT).read_text()
-    return text.replace(f'"{PROFILE}", ', "")
+    return TALLY.replace(f'"{PROFILE}", ', "")
 
 
 RECORDED = Path(__file__).parent / "recorded"
 SCANS = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
-EXAMPLE = STANDARDS / "python/examples/tally"
 
 
 def case(
