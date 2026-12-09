@@ -21,6 +21,7 @@ from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.forks import concurrently
+from checks.runtime.keying import warmed
 from checks.runtime.package import Package, Run
 from checks.runtime.pins import (
     RUNTIME,
@@ -240,6 +241,7 @@ def concluded(
     failed: Failure | None,
 ) -> int:
     placed = replace(shell, unfetched=failed)
+    warmed(str(shell.home))
     statuses = staged(mode, parts, placed, pins)
     complain(failures(mode, statuses))
     return max(statuses.values(), default=0)
