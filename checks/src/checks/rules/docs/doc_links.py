@@ -265,9 +265,9 @@ def finding(
     if link.target not in paths:
         return f"{source}: {link.destination}; fix: link to an existing project path"
     if (
-        (found := headings.get(link.target)) is not None
-        and link.anchor
-        and link.anchor not in found
+        link.anchor
+        and link.target in headings
+        and link.anchor not in headings[link.target]
     ):
         return (
             f"{source}: {link.destination}; fix: use an existing heading anchor"

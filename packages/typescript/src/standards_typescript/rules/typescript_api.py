@@ -33,7 +33,7 @@ def finding(item: Reached | Failure) -> Reported:
                 item.path,
                 item.line,
             )
-        case Failure():
+        case _:
             return Reported(API, f"cannot be judged: {item.error}", item.path)
 
 

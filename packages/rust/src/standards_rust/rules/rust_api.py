@@ -15,7 +15,6 @@ from standards_rust.rules.rustdoc import (
     Crate,
     FunctionPointer,
     Item,
-    TraitBound,
     TraitObject,
     UnsupportedFormat,
     crate_wanted,
@@ -74,8 +73,8 @@ def problems(item: Item, crate: Crate) -> Iterator[str]:
                 yield f"takes a trait object `dyn {names}`"
             case FunctionPointer():
                 yield "takes a function pointer"
-            case TraitBound(trait):
-                name = crate.trait_name(trait)
+            case _:
+                name = crate.trait_name(effect.trait)
                 if name not in ALLOWED:
                     yield f"is bounded by `{name}`"
 

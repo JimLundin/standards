@@ -1,0 +1,58 @@
+id: bind-the-match-subject
+valid:
+  - |
+    def named(raw):
+        match parse(raw):
+            case _:
+                return None
+  - |
+    def named(found):
+        match found:
+            case _:
+                return None
+  - |
+    def named(record):
+        match record.kind.tag:
+            case _:
+                return None
+  - |
+    def named(kind, count):
+        match (kind, count.total):
+            case _:
+                return None
+  - |
+    def named(raw):
+        match (found := parse(raw)):
+            case _:
+                return found
+  - |
+    def named(raw):
+        parsed = parse(raw)
+        match parsed:
+            case None:
+                print(raw)
+            case _:
+                print(raw)
+        return parsed
+  - |
+    def named(raw):
+        parsed = parse(raw)
+        print(raw)
+        match parsed:
+            case _:
+                return None
+invalid:
+  - |
+    def named(raw):
+        parsed = parse(raw)
+        match parsed:
+            case _:
+                return parsed
+  - |
+    def named(raw):
+        pair = raw[:2]
+        match pair:
+            case [first, second]:
+                return first + second
+            case _:
+                return None

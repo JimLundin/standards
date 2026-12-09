@@ -167,17 +167,18 @@ def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
 
 def record_lines(source: Source) -> Iterator[int]:
     syntax = source.syntax
-    if isinstance(syntax, Node):
-        bindings = FrozenOrderedDict(
-            binding
-            for child in syntax.named_children
-            for binding in import_bindings(child)
-        )
-        yield from (
-            node.start_point.row + 1
-            for node in named_children(syntax)
-            if matches_tree(node, bindings)
-        )
+    if not isinstance(syntax, Node):
+        return
+    bindings = FrozenOrderedDict(
+        binding
+        for child in syntax.named_children
+        for binding in import_bindings(child)
+    )
+    yield from (
+        node.start_point.row + 1
+        for node in named_children(syntax)
+        if matches_tree(node, bindings)
+    )
 
 
 def is_safety(block: FrozenList[Comment]) -> bool:

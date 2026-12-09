@@ -170,7 +170,7 @@ def placed(files: Sequence[str], manifests: Manifests) -> Placed:
             case Package() as package:
                 placements = (*found.placements, Placement(file, package))
                 found = replace(found, placements=FrozenList(placements))
-            case Unknown() as unknown:
+            case unknown:
                 found = replace(
                     found, unknown=found.unknown | FrozenOrderedSet((unknown,))
                 )
@@ -534,9 +534,10 @@ def adjusted(
             allowed_imports(placement, exceptions),
             relative_imports(placement, packages, texts.get(placement.file)),
         )
-        if policy.allowed or policy.relative:
-            files = grouped.get(policy, FrozenList())
-            grouped |= {policy: FrozenList((*files, placement.file))}
+        if not policy.allowed and not policy.relative:
+            continue
+        files = grouped.get(policy, FrozenList())
+        grouped |= {policy: FrozenList((*files, placement.file))}
     return grouped
 
 

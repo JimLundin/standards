@@ -123,8 +123,7 @@ def read_parts() -> Parts | None:
 
 def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
     paths = FrozenList(part.path for part in loaded.entries)
-    unknown = FrozenList(path for path in given if path not in paths)
-    if unknown:
+    if unknown := FrozenList(path for path in given if path not in paths):
         complain(
             FrozenList(
                 (

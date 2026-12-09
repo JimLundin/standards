@@ -353,9 +353,10 @@ def through(session: Session, state: State) -> State:
 
 
 def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
-    if failed is not None:
-        told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
-        _ = host.tell(told)
+    if failed is None:
+        return
+    told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
+    _ = host.tell(told)
 
 
 def fetched(repo: Repository | None, host: Host) -> Lookup:
@@ -432,10 +433,9 @@ def verified(session: Session, state: State) -> int:
 
 
 def carried(session: Session, state: State) -> State:
-    errors = state.errors + selection_errors(
+    if errors := state.errors + selection_errors(
         session.run.selection, state.keyed.project, session.declared.units
-    )
-    if errors:
+    ):
         return replace(state, errors=errors)
     return through(session, state)
 

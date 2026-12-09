@@ -169,21 +169,20 @@ def markdown_labels(
     tokens: Sequence[Token], *, is_glossary: bool
 ) -> Iterator[Label]:
     for token in tokens:
-        if token.type == "inline":
-            start, _ = token.map or []
-            excluded = FrozenOrderedSet(
-                number
-                for number, line in enumerate(
-                    token.content.splitlines(), start + 1
-                )
-                if is_glossary and AVOID.fullmatch(line.strip())
+        if token.type != "inline":
+            continue
+        start, _ = token.map or []
+        excluded = FrozenOrderedSet(
+            number
+            for number, line in enumerate(token.content.splitlines(), start + 1)
+            if is_glossary and AVOID.fullmatch(line.strip())
+        )
+        yield label_at(
+            FrozenList(
+                (line, "\x00" if line in excluded else content)
+                for line, content in markdown_parts(token, start + 1)
             )
-            yield label_at(
-                FrozenList(
-                    (line, "\x00" if line in excluded else content)
-                    for line, content in markdown_parts(token, start + 1)
-                )
-            )
+        )
 
 
 def svg_labels(source: str) -> FrozenList[Label]:
@@ -200,11 +199,13 @@ def svg_labels(source: str) -> FrozenList[Label]:
 
     def close_element(_name: str) -> None:
         nonlocal depth
-        if depth:
-            depth -= 1
-            if not depth and parts:
-                labels.append(label_at(parts))
-                parts.clear()
+        if not depth:
+            return
+        depth -= 1
+        if depth or not parts:
+            return
+        labels.append(label_at(parts))
+        parts.clear()
 
     def characters(content: str) -> None:
         if depth:

@@ -1,0 +1,73 @@
+id: type-tests-are-variants
+valid:
+  - |
+    def named(node):
+        if isinstance(node, Name):
+            return node.value
+        return None
+  - |
+    def named(node):
+        if isinstance(node, Name):
+            return node.value
+        if isinstance(node, Attribute):
+            return node.attr
+        if isinstance(node, Call):
+            return named(node.func)
+        return None
+  - |
+    def named(node, other):
+        if isinstance(node, Name):
+            return node.value
+        elif isinstance(other, Attribute):
+            return other.attr
+        return None
+  - |
+    def named(node):
+        if isinstance(node, Name):
+            return node.value
+        elif node.deep:
+            return node.attr
+        return None
+invalid:
+  - |
+    def named(node):
+        if isinstance(node, Name):
+            return node.value
+        elif isinstance(node, Attribute):
+            return node.attr
+        return None
+  - |
+    def named(node):
+        if isinstance(node, Name):
+            return node.value
+        elif isinstance(node, Attribute):
+            return node.attr
+        elif isinstance(node, Call):
+            return named(node.func)
+        else:
+            raise TypeError
+  - |
+    def named(node):
+        if isinstance(node.value, Name):
+            return 1
+        elif isinstance(node.value, Attribute):
+            return 2
+        return 0
+  - |
+    def named(node, flag):
+        if flag:
+            return None
+        elif isinstance(node, Name):
+            return node.value
+        elif isinstance(node, Attribute):
+            return node.attr
+        return None
+  - |
+    def named(node, other):
+        if isinstance(other, Call):
+            return 0
+        elif isinstance(node, Name):
+            return 1
+        elif isinstance(node, Attribute):
+            return 2
+        return 3

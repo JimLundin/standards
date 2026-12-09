@@ -1817,8 +1817,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 def generated_inputs(context: Context) -> str | None:
-    found = optional(decode_toml, read(context.project, SUITES), SuiteDocument)
-    match found:
+    match optional(decode_toml, read(context.project, SUITES), SuiteDocument):
         case {"generated": str() as given} if given:
             return generated_key(context.project, given)
         case _:

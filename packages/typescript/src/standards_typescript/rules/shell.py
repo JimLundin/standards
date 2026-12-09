@@ -33,7 +33,7 @@ def typescript_item(
                 if record.layer == Layer.UI
                 else Role.SHELL_FUNCTION,
             )
-        case typescript_measure.Failure():
+        case _:
             return Failure(record.path, record.error, TYPESCRIPT_MEASURE)
 
 

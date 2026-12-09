@@ -163,10 +163,9 @@ def oxlint_config(
     configs = FrozenOrderedDict({
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source
     })
-    layer = typescript_layers.import_overrides(
+    if layer := typescript_layers.import_overrides(
         placed.placements, exceptions, texts
-    ) + typescript_layers.ui_overrides(placed.placements, mounts)
-    if layer:
+    ) + typescript_layers.ui_overrides(placed.placements, mounts):
         configs |= {
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
                 oxlint_layer_config(imports, layer, exceptions)

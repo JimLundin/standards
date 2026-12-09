@@ -109,24 +109,30 @@ def weaker(
 ) -> Iterator[Issue]:
     for name, value in standard.items():
         wanted, actual = severity_of(value), severity_of(project.get(name))
-        if required(OXLINT_RANKS, actual) < required(OXLINT_RANKS, wanted):
-            label = f"{key}.{name}"
-            yield drift(
-                path,
-                label,
-                f"{label} is `{actual}`, weaker than `{wanted}`",
-                f"set it to `{wanted}`",
-            )
+        if required(OXLINT_RANKS, actual) >= required(OXLINT_RANKS, wanted):
+            continue
+        label = f"{key}.{name}"
+        yield drift(
+            path,
+            label,
+            f"{label} is `{actual}`, weaker than `{wanted}`",
+            f"set it to `{wanted}`",
+        )
 
 
 def option_names(option: JsonValue) -> Iterator[str]:
-    if isinstance(option, str):
-        yield option
-    elif isinstance(option, dict):
-        if isinstance(name := option.get("name"), str):
-            yield name
-        if isinstance(paths := option.get("paths"), list):
-            yield from (name for path in paths for name in option_names(path))
+    match option:
+        case str():
+            yield option
+        case dict():
+            if isinstance(name := option.get("name"), str):
+                yield name
+            if isinstance(paths := option.get("paths"), list):
+                yield from (
+                    name for path in paths for name in option_names(path)
+                )
+        case _:
+            pass
 
 
 def restricted(value: RuleSetting | None) -> FrozenList[str]:
@@ -222,19 +228,19 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
             accepted(snapshot.records, OXLINT_INSPECTION, inspection),
         )
     resolved = snapshot.resolved.get(path)
-    if resolved is not None:
-        standard = snapshot.resolved.get(standard_path)
-        yield from oxlint_drift(
-            oxlint_config_of(
-                accepted(snapshot.records, OXLINT_SETTINGS, standard),
-                standard_path,
-            )
-            if standard is not None
-            else OxlintConfig(),
-            oxlint_config_of(
-                accepted(snapshot.records, OXLINT_SETTINGS, resolved), path
-            ),
+    if resolved is None:
+        return
+    standard = snapshot.resolved.get(standard_path)
+    yield from oxlint_drift(
+        oxlint_config_of(
+            accepted(snapshot.records, OXLINT_SETTINGS, standard), standard_path
         )
+        if standard is not None
+        else OxlintConfig(),
+        oxlint_config_of(
+            accepted(snapshot.records, OXLINT_SETTINGS, resolved), path
+        ),
+    )
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:

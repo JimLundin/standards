@@ -54,8 +54,7 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
         and "bin" in target_kinds(package)
         and not package.shell
     )
-    issues = (*layer_issues(root, packages), *coreless)
-    if issues:
+    if issues := (*layer_issues(root, packages), *coreless):
         return Outcome(FrozenList(issues), 1)
     return listing(libraries)
 

@@ -26,9 +26,10 @@ def ruff_config(entries: Sequence[ExceptionEntry]) -> str:
         (glob, TEST_IGNORES) for glob in tests_of("python")
     )
     for entry in entries:
-        if PYTHON_RULES.kind(entry.rule) == "ruff":
-            known = rules.get(entry.path, FrozenList())
-            rules |= {entry.path: FrozenList((*known, entry.rule))}
+        if PYTHON_RULES.kind(entry.rule) != "ruff":
+            continue
+        known = rules.get(entry.path, FrozenList())
+        rules |= {entry.path: FrozenList((*known, entry.rule))}
     pairs = ", ".join(
         f"{json.dumps(path)} = {json.dumps(list(names))}"
         for path, names in rules.items()

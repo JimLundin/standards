@@ -230,13 +230,16 @@ def names(annotation: ast.expr | None) -> Iterator[str]:
 
 
 def node_names(node: ast.AST) -> Iterator[str]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        for parsed in unquoted(node.value):
-            yield from names(parsed)
-    elif isinstance(node, ast.Name):
-        yield node.id
-    elif isinstance(node, ast.Attribute):
-        yield node.attr
+    match node:
+        case ast.Constant(value=str() as text):
+            for parsed in unquoted(text):
+                yield from names(parsed)
+        case ast.Name():
+            yield node.id
+        case ast.Attribute():
+            yield node.attr
+        case _:
+            pass
 
 
 def is_public(name: str) -> bool:
