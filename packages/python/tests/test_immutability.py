@@ -79,43 +79,6 @@ def test_mutable_annotations_skip_returns_and_locals() -> None:
 
 
 @pytest.mark.parametrize(
-    "source",
-    [
-        "X = []\n",
-        "X = {}\n",
-        "X = [a for a in b]\n",
-        "X = {a: b for a in c}\n",
-        "X = list(y)\n",
-        "X = dict()\n",
-        "X: bytearray = bytearray()\n",
-    ],
-)
-def test_mutable_globals(source: str) -> None:
-    finding, *_ = findings(source)
-    assert finding.startswith("1:1: IMM003 mutable module-level value")
-
-
-def test_mutable_global_message() -> None:
-    assert findings("X = []\n") == (
-        "1:1: IMM003 mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
-    )
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "X = (1,)\n",
-        "X = f()\n",
-        "X = obj.list()\n",
-        "def f():\n    x = []\n",
-        "X: int\n",
-    ],
-)
-def test_immutable_globals(source: str) -> None:
-    assert findings(source) == ()
-
-
-@pytest.mark.parametrize(
     ("source", "built"),
     [
         ("x = {1, 2}\n", "a set literal"),
@@ -219,17 +182,17 @@ def test_allowed_annotations(source: str) -> None:
 
 
 def test_findings_sort_by_position() -> None:
-    source = "x = {1}\nY = []\nclass A:\n    y: list[int]\n"
+    source = "x = {1}\nclass A:\n    y: list[int]\n"
     assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
-    ) == ("IMM004", "IMM003", "IMM002")
+    ) == ("IMM004", "IMM002")
 
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
-    source = "x = {1}\nY = []\n"
+    source = "x = {1}\nclass A:\n    y: list[int]\n"
     assert findings(source, entry("*.py", rule="IMM004")) == (
-        "2:1: IMM003 mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
+        "3:8: IMM002 mutable type `list` in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
     )
 
 
@@ -239,7 +202,7 @@ def test_an_exception_covers_its_rule_in_matching_paths() -> None:
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
 ) -> None:
-    source = "x = {1}\nY = []\n"
+    source = "x = {1}\nclass A:\n    y: list[int]\n"
     assert len(findings(source, exceptions)) == 2
 
 
@@ -394,5 +357,5 @@ def test_other_subscripts_near_getitem_are_raw_element_access(
 
 
 def test_completed_immutability_reports_stale_exceptions() -> None:
-    found = findings("value = ()\n", entry("*.py", rule="IMM003"))
-    assert any("exceptions.toml (*.py, IMM003)" in line for line in found)
+    found = findings("value = ()\n", entry("*.py", rule="IMM004"))
+    assert any("exceptions.toml (*.py, IMM004)" in line for line in found)

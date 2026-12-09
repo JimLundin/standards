@@ -113,6 +113,7 @@ COMPANION_RULES: Final = FrozenOrderedSet((
     "IMM006",
     "PUR003",
     "immutable-constructors",
+    "immutable-literals",
     "no-dataclass",
     "variadic-tuple",
 ))

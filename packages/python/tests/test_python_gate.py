@@ -473,12 +473,12 @@ def test_types_skips_without_uv_and_fails_when_its_environment_does(
 def test_the_python_rules_run_in_process_and_report_findings(
     root: Path,
 ) -> None:
-    write(root, files={"src/a.py": "X = []\n"})
+    write(root, files={"src/a.py": "x = {1}\n"})
     given = context(root)
     verdict = ran(given, "immutability")
     assert verdict.status == "failed"
     (found,) = verdict.findings
-    assert (found.rule, found.path, found.line) == ("IMM003", "src/a.py", 1)
+    assert (found.rule, found.path, found.line) == ("IMM004", "src/a.py", 1)
     assert found.message in log(given, check="immutability")
     assert ran(given, "purity") == Verdict(status="passed")
     assert ran(given, "structure") == Verdict(status="passed")

@@ -1,0 +1,41 @@
+id: immutable-literals
+language: python
+severity: error
+message: a list, dict or set display or comprehension builds a container that anyone holding it can change
+note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections; a membership test can search a tuple"
+metadata:
+  category: banned
+utils:
+  frozen-argument:
+    inside:
+      kind: argument_list
+      inside:
+        kind: call
+        has:
+          field: function
+          regex: "^Frozen(List|OrderedDict|OrderedSet)(\\[|$)"
+  parameter-list:
+    kind: list
+    inside: { any: [{ kind: subscript }, { kind: type_parameter }, { kind: type }] }
+  compared-list:
+    any: [{ kind: list }, { kind: list_comprehension }]
+    inside:
+      kind: comparison_operator
+      has: { regex: "^(==|!=)$" }
+  needle:
+    precedes: { regex: "^(in|not in)$" }
+    inside: { kind: comparison_operator }
+rule:
+  any:
+    - kind: list
+    - kind: dictionary
+    - kind: set
+    - kind: list_comprehension
+    - kind: dictionary_comprehension
+    - kind: set_comprehension
+  not:
+    any:
+      - matches: frozen-argument
+      - matches: parameter-list
+      - matches: compared-list
+      - matches: needle

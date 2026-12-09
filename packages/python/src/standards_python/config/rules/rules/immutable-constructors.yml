@@ -6,12 +6,6 @@ note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from stan
 metadata:
   category: banned
 utils:
-  module-constant:
-    has: { field: function, regex: "^(list|dict|bytearray)$" }
-    inside:
-      kind: assignment
-      field: right
-      inside: { kind: expression_statement, inside: { kind: module } }
   frozen-argument:
     inside:
       kind: argument_list
@@ -26,10 +20,7 @@ rule:
   has:
     field: function
     regex: "^(collections[.])?(list|dict|bytearray|deque|defaultdict|OrderedDict|Counter)$"
-  not:
-    any:
-      - matches: module-constant
-      - matches: frozen-argument
+  not: { matches: frozen-argument }
 rewriters:
   - id: frozen-list
     rule: { pattern: "list($$$ARGUMENTS)" }
