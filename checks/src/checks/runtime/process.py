@@ -1,6 +1,5 @@
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
@@ -14,37 +13,21 @@ lazy from checks.plan.declaration import Command, Context
 type ProcessResult = subprocess.CompletedProcess[str]
 
 
-class TimedOutError(Exception):
-    command: str
-    seconds: float
-
-    def __init__(self, command: str, seconds: float) -> None:
-        super().__init__(f"{command} timed out after {seconds:g}s")
-        self.command = command
-        self.seconds = seconds
-
-
 def run(
     *arguments: str,
     cwd: str | None = None,
     stdin: str | None = None,
     env: Mapping[str, str] | None = None,
-    timeout: float | None = None,
 ) -> ProcessResult:
-    try:
-        return subprocess.run(
-            arguments,
-            input=stdin,
-            capture_output=True,
-            text=True,
-            cwd=cwd,
-            env=env,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
-        program, *_ = arguments
-        raise TimedOutError(program, error.timeout) from error
+    return subprocess.run(
+        arguments,
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        env=env,
+        check=False,
+    )
 
 
 def pipe(payload: bytes, *arguments: str) -> int:
@@ -78,14 +61,6 @@ def located(program: str, environment: Mapping[str, str]) -> str | None:
 
 
 SUBPROCESSES: Final = Tools(started, located)
-
-
-def script(name: str) -> str | None:
-    return located(name, {"PATH": str(Path(sys.executable).parent)})
-
-
-def present(program: str, environment: Mapping[str, str]) -> bool:
-    return located(program, environment) is not None
 
 
 def removed(path: str) -> None:

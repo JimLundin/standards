@@ -39,7 +39,7 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged, present
+from checks.runtime.process import SUBPROCESSES, logged
 from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
@@ -636,18 +636,6 @@ def test_a_logged_command_writes_both_streams_to_its_log(
     missing = replace(command, argv=FrozenList((ABSENT,)))
     assert logged(SUBPROCESSES, missing, str(log)) == NOT_STARTED
     assert ABSENT in read(log)
-
-
-def test_a_program_is_looked_for_along_the_path_it_would_run_with(
-    tmp_path: Path,
-) -> None:
-    here = FrozenOrderedDict({"PATH": str(Path(sys.executable).parent)})
-    elsewhere = FrozenOrderedDict({"PATH": str(tmp_path)})
-    name = Path(sys.executable).name
-    assert present(name, here)
-    assert not present(name, elsewhere)
-    assert present(sys.executable, FrozenOrderedDict())
-    assert not present(ABSENT, here)
 
 
 PLAN: Final = Selection("verify")
