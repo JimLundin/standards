@@ -1,4 +1,5 @@
 from ast import (
+    AST,
     Attribute,
     Call,
     Constant,
@@ -12,8 +13,9 @@ from ast import (
     walk,
 )
 from ast import alias as import_alias
+from ast import keyword as keyword_argument
 from typing import Final
-lazy from collections.abc import Iterator, Mapping
+lazy from collections.abc import Container, Iterator, Mapping
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -126,21 +128,39 @@ def basedpyright_drift(
     yield from present(path, project, FrozenList(("exclude", "ignore")), key)
 
 
+def max_examples(argument: keyword_argument) -> int | None:
+    match argument:
+        case keyword_argument(
+            arg="max_examples", value=Constant(value=int(examples))
+        ):
+            return examples
+        case _:
+            return None
+
+
+def profiles(node: AST) -> FrozenList[tuple[str, int]]:
+    match node:
+        case Call(
+            func=Attribute(attr="register_profile"),
+            args=[Constant(value=str(name)), *_],
+            keywords=keywords,
+        ):
+            return FrozenList(
+                (name, examples)
+                for keyword in keywords
+                if (examples := max_examples(keyword)) is not None
+            )
+        case _:
+            return FrozenList()
+
+
 def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
     if text is None:
         return FrozenOrderedDict()
     return FrozenOrderedDict(
-        (name.value, examples.value)
+        profile
         for node in walk(parse(text))
-        if isinstance(node, Call)
-        and isinstance(node.func, Attribute)
-        and node.func.attr == "register_profile"
-        and isinstance(name := next(iter(node.args), None), Constant)
-        and isinstance(name.value, str)
-        for keyword in node.keywords
-        if keyword.arg == "max_examples"
-        and isinstance(examples := keyword.value, Constant)
-        and isinstance(examples.value, int)
+        for profile in profiles(node)
     )
 
 
@@ -167,6 +187,12 @@ def binds_all(text: str) -> bool:
     )
 
 
+def hides(alias: import_alias, read: Container[str], *, package: bool) -> bool:
+    return alias.asname == alias.name or (
+        package and alias.asname is not None and alias.asname not in read
+    )
+
+
 def hiding_aliases(file: str, text: str) -> Iterator[import_alias]:
     module = parsed(text)
     read = FrozenOrderedSet(
@@ -181,8 +207,7 @@ def hiding_aliases(file: str, text: str) -> Iterator[import_alias]:
         for node in walk(module)
         if isinstance(node, (Import, ImportFrom))
         for alias in node.names
-        if alias.asname == alias.name
-        or (package and alias.asname and alias.asname not in read)
+        if hides(alias, read, package=package)
     )
 
 

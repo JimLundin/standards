@@ -98,10 +98,12 @@ def selected_paths(
     paths: Sequence[str], owners: Mapping[str, str], selected: Sequence[str]
 ) -> FrozenList[str]:
     wanted = FrozenOrderedSet(selected)
+    if not wanted:
+        return FrozenList(paths)
     return FrozenList(
         path
         for path in paths
-        if not wanted or path not in owners or required(owners, path) in wanted
+        if path not in owners or required(owners, path) in wanted
     )
 
 

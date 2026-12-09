@@ -48,6 +48,13 @@ def used_attributes(
     return FrozenOrderedSet(
         (file, lint)
         for file, source in sources.items()
+        for lint in expected_lints(source)
+    )
+
+
+def expected_lints(source: Source) -> Iterator[str]:
+    return (
+        lint
         for attribute in source.attributes
         if attribute.name == "expect"
         for lint in attribute_lints(attribute.arguments)

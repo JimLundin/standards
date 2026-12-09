@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -69,11 +70,12 @@ def claimed(
     context: Context, declared: Sequence[Unit]
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
-        path
-        for unit in declared
-        if unit.scope == "files"
-        for name, reached in reached_of(context, unit).items()
-        for path in (name, *reached)
+        chain.from_iterable(
+            (name, *reached)
+            for unit in declared
+            if unit.scope == "files"
+            for name, reached in reached_of(context, unit).items()
+        )
     )
 
 

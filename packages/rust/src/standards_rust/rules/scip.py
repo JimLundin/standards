@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from itertools import dropwhile
+from itertools import accumulate, dropwhile, repeat
 from re import Match
 from re import compile as regex
 from typing import Final, final
@@ -76,16 +76,16 @@ FIELD_END: Final = "ends inside a field"
 
 def varint(data: bytes, start: int) -> tuple[int, int]:
     window = data[start : start + LONGEST_VARINT]
-    last = next(
-        (offset for offset, byte in enumerate(window) if byte < CONTINUED), None
+    ends = (
+        offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED
     )
-    if last is None:
+    if not (end := next(ends, 0)):
         raise MalformedIndexError(VARINT_END)
+    payload = enumerate(window[:end])
     value = sum(
-        (byte & PAYLOAD_BITS) << (7 * offset)
-        for offset, byte in enumerate(window[: last + 1])
+        (byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload
     )
-    return value, start + last + 1
+    return value, start + end
 
 
 def sized(data: bytes, at: int, wire: int) -> tuple[int, int]:
@@ -107,18 +107,44 @@ def field_at(data: bytes, start: int) -> tuple[Field, int]:
     return Field(number, wire, data=data[at : at + size]), at + size
 
 
+def field_after(
+    step: tuple[Field, int] | None, data: bytes
+) -> tuple[Field, int] | None:
+    match step:
+        case (_, at) if at < len(data):
+            return field_at(data, at)
+        case _:
+            return None
+
+
+def varint_after(
+    step: tuple[int, int] | None, data: bytes
+) -> tuple[int, int] | None:
+    match step:
+        case (_, at) if at < len(data):
+            return varint(data, at)
+        case _:
+            return None
+
+
 def fields(data: bytes) -> Iterator[Field]:
-    at = 0
-    while at < len(data):
-        found, at = field_at(data, at)
-        yield found
+    first = field_at(data, 0) if data else None
+    for step in accumulate(repeat(data), field_after, initial=first):
+        match step:
+            case (value, _):
+                yield value
+            case None:
+                return
 
 
 def packed(data: bytes) -> Iterator[int]:
-    at = 0
-    while at < len(data):
-        value, at = varint(data, at)
-        yield value
+    first = varint(data, 0) if data else None
+    for step in accumulate(repeat(data), varint_after, initial=first):
+        match step:
+            case (value, _):
+                yield value
+            case None:
+                return
 
 
 def positions(found: Field) -> Iterator[int]:

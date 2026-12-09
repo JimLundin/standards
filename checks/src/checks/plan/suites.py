@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from functools import partial
-from itertools import islice
+from itertools import chain
 from re import Match
 from re import compile as regex
 from shlex import join
@@ -179,6 +179,16 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
     generated: Recoverable[str]
 
 
+def repeats(
+    where: str, fields: SuiteFields, earlier: Sequence[str]
+) -> FrozenList[str]:
+    repeat = (
+        f"{where} repeats the name `{fields.get('name')}`; fix:"
+        " give each check its own name"
+    )
+    return FrozenList((repeat,) if fields.get("name") in earlier else ())
+
+
 def load(
     document: SuiteDocument | Malformed | None,
     language: str,
@@ -197,48 +207,32 @@ def load(
     entries = FrozenList(
         entry or SuiteFields() for entry in data.get("check", ())
     )
-    found = FrozenList(
+    names = FrozenList(str(fields.get("name")) for fields in entries)
+    checked = FrozenList(
         (
             fields,
             FrozenList((
                 *suite_problems(
-                    f"{SUITES}: check {index + 1}",
+                    where := f"{SUITES}: check {index + 1}",
                     fields,
                     language,
                     packages,
                     pinned,
                 ),
-                *repeated_name(
-                    index,
-                    fields,
-                    FrozenList(
-                        str(entry.get("name"))
-                        for entry in islice(entries, index)
-                    ),
-                ),
+                *repeats(where, fields, names[:index]),
             )),
         )
         for index, fields in enumerate(entries)
     )
     return Suites(
         FrozenList(
-            parse_suite(fields) for fields, listed in found if not listed
+            parse_suite(fields) for fields, found in checked if not found
         ),
         FrozenList((
             *problems,
-            *(problem for _, listed in found for problem in listed),
+            *chain.from_iterable(found for _, found in checked),
         )),
     )
-
-
-def repeated_name(
-    index: int, fields: SuiteFields, earlier: Sequence[str]
-) -> Iterator[str]:
-    if fields.get("name") in earlier:
-        yield (
-            f"{SUITES}: check {index + 1} repeats the name"
-            f" `{fields.get('name')}`; fix: give each check its own name"
-        )
 
 
 def line(suite: Suite) -> str:

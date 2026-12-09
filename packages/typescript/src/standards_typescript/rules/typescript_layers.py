@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from functools import reduce
 from json import dumps
 from pathlib import PurePosixPath
 from re import compile as regex
@@ -512,6 +511,10 @@ def target_layer(target: str, packages: Sequence[Package]) -> Layer:
     return package.layer if package is not None else UNDECLARED
 
 
+def escapes(target: str) -> bool:
+    return target == ".." or target.startswith("../")
+
+
 def relative_imports(
     placement: Placement, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
@@ -521,8 +524,7 @@ def relative_imports(
         FrozenOrderedSet(
             name
             for name in local_specifiers(placement.file, source)
-            if (target := normalized(f"{directory}/{name}")) != ".."
-            and not target.startswith("../")
+            if not escapes(target := normalized(f"{directory}/{name}"))
             and target_layer(target, packages) in denied
         )
     )
@@ -568,24 +570,17 @@ def adjusted(
         )
         for placement in placements
     )
-    empty: FrozenOrderedDict[FileRules, FrozenList[str]] = FrozenOrderedDict()
-    return reduce(
-        with_file,
+    return FrozenOrderedDict(
         (
-            (policy, file)
-            for policy, file in policies
+            policy,
+            FrozenList(file for other, file in policies if other == policy),
+        )
+        for policy in FrozenOrderedSet(
+            policy
+            for policy, _ in policies
             if policy.allowed or policy.relative
-        ),
-        empty,
+        )
     )
-
-
-def with_file(
-    grouped: Mapping[FileRules, FrozenList[str]], entry: tuple[FileRules, str]
-) -> FrozenOrderedDict[FileRules, FrozenList[str]]:
-    policy, file = entry
-    files = grouped.get(policy, FrozenList())
-    return FrozenOrderedDict({**grouped, policy: FrozenList((*files, file))})
 
 
 def import_overrides(

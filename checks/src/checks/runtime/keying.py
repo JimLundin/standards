@@ -7,7 +7,7 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
-from checks.base.imports import Module, importable, source
+from checks.base.imports import Module, importable, scanned, source
 from checks.base.sides import side_of
 from checks.plan import units
 from checks.plan.declaration import Context
@@ -80,6 +80,11 @@ def project_modules(
         if importable(entry.path)
         and (text := text_of(folder, entry.path)) is not None
     )
+
+
+def warmed(folder: str) -> None:
+    for module in project_modules(folder, project_entries(worktree(folder))):
+        _ = scanned(module.text)
 
 
 def project_tests(entries: Sequence[Entry]) -> FrozenOrderedSet[str]:

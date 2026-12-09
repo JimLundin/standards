@@ -2,7 +2,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
-lazy from collections.abc import Sequence
+lazy from collections.abc import Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -77,6 +77,14 @@ def case_of(rule: PurePosixPath) -> str:
     return (rule.parent.parent / "tests" / f"{rule.stem}-test.yml").as_posix()
 
 
+def is_rule(path: PurePosixPath, folders: Container[PurePosixPath]) -> bool:
+    return (
+        path.suffix == ".yml"
+        and path.parent.name == "rules"
+        and path.parent.parent in folders
+    )
+
+
 def rules(paths: Sequence[str]) -> Rules:
     pure = FrozenList(PurePosixPath(path) for path in paths)
     folders = FrozenOrderedDict(
@@ -85,9 +93,7 @@ def rules(paths: Sequence[str]) -> Rules:
     found = FrozenList(
         (path, required(folders, path.parent.parent))
         for path in pure
-        if path.suffix == ".yml"
-        and path.parent.name == "rules"
-        and path.parent.parent in folders
+        if is_rule(path, folders)
     )
     cases = FrozenOrderedDict((rule, case_of(rule)) for rule, _ in found)
     named = FrozenOrderedSet((

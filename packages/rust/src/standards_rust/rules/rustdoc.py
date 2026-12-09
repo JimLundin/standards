@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from json import dumps
 from typing import Final, TypedDict, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -242,6 +242,13 @@ def skipped_impl(implementation: Implementation) -> bool:
     )
 
 
+def foreign(implementation: Implementation, local: Container[str]) -> bool:
+    trait = implementation.trait
+    return skipped_impl(implementation) or (
+        trait is not None and str(trait.get("id")) not in local
+    )
+
+
 def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
     local = FrozenOrderedSet(
         identifier for identifier, item in index.items() if item.crate_id == 0
@@ -249,14 +256,8 @@ def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         str(member)
         for identifier, item in index.items()
-        if identifier in local
-        for implementation in (item.inner.impl,)
-        if skipped_impl(implementation)
-        or (
-            (trait := implementation.trait) is not None
-            and str(trait.get("id")) not in local
-        )
-        for member in implementation.items
+        if identifier in local and foreign(item.inner.impl, local)
+        for member in item.inner.impl.items
     )
 
 
@@ -297,16 +298,16 @@ def crate_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
         if isinstance(document, RustdocPayload)
         else FrozenOrderedDict[str, RustdocItem]()
     )
+    parts = (part for item in index.values() for part in item_parts(item.inner))
     return FrozenList((
         envelope,
         payload,
-        *(
-            wanted
-            for item in index.values()
-            for part in item_parts(item.inner)
-            for wanted in unchecked(part)
-        ),
+        *(wanted for part in parts for wanted in unchecked(part)),
     ))
+
+
+def own_item(item: RustdocItem) -> bool:
+    return item.crate_id == 0 and not skipped_impl(item.inner.impl)
 
 
 def read_crate(
@@ -323,9 +324,7 @@ def read_crate(
         FrozenList(
             api_item(item, records)
             for identifier, item in document.index.items()
-            if item.crate_id == 0
-            and identifier not in excluded
-            and not skipped_impl(item.inner.impl)
+            if identifier not in excluded and own_item(item)
         ),
         FrozenOrderedDict(
             (

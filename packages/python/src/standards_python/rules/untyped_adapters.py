@@ -17,7 +17,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from ordered.types import FrozenOrderedDict, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
 ADVICE: Final = (
@@ -59,26 +59,26 @@ BARE_TYPES: Final = FrozenOrderedSet((
 ))
 
 
-def node_imports(node: AST) -> Iterator[tuple[str, str]]:
+def bindings(node: AST) -> FrozenList[tuple[str, str]]:
     match node:
-        case Import():
-            yield from (
+        case Import(names=aliases):
+            return FrozenList(
                 (alias.asname, alias.name)
-                for alias in node.names
+                for alias in aliases
                 if alias.asname is not None
             )
-        case ImportFrom(level=0):
-            yield from (
-                (alias.asname or alias.name, f"{node.module}.{alias.name}")
-                for alias in node.names
+        case ImportFrom(module=module, names=aliases, level=0):
+            return FrozenList(
+                (alias.asname or alias.name, f"{module}.{alias.name}")
+                for alias in aliases
             )
         case _:
-            pass
+            return FrozenList()
 
 
 def imported_names(tree: AST) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        found for node in walk(tree) for found in node_imports(node)
+        pair for node in walk(tree) for pair in bindings(node)
     )
 
 

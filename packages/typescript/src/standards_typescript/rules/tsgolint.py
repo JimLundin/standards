@@ -73,32 +73,33 @@ def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:
 
 
 def scoped(
-    payload: HeadlessPayload,
-    root_files: OrderedSet[str],
-    cwd: str,
-    *,
-    inside: bool,
+    scope: FileRules, root_files: FrozenOrderedSet[str], cwd: str, *, root: bool
 ) -> FrozenList[FileRules]:
-    return FrozenList(
-        rules
-        for scope in payload.get("configs")
-        for rules in with_files(
-            scope,
-            FrozenList(
-                file
-                for file in scope.get("file_paths")
-                if (normalized(absolute(file, cwd)) in root_files) is inside
-            ),
-        )
+    return with_files(
+        scope,
+        FrozenList(
+            file
+            for file in scope.get("file_paths")
+            if (normalized(absolute(file, cwd)) in root_files) == root
+        ),
     )
 
 
 def partition(
     payload: HeadlessPayload, root_files: OrderedSet[str], cwd: str
 ) -> tuple[FrozenList[FileRules], FrozenList[FileRules]]:
+    configs = payload.get("configs")
     return (
-        scoped(payload, root_files, cwd, inside=True),
-        scoped(payload, root_files, cwd, inside=False),
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=True)
+        ),
+        FrozenList(
+            rules
+            for scope in configs
+            for rules in scoped(scope, root_files, cwd, root=False)
+        ),
     )
 
 

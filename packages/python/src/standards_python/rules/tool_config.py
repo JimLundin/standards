@@ -64,6 +64,10 @@ class RuffRun:
     cwd: str
 
 
+def selects(rule: str, name: str | None, code: str) -> bool:
+    return rule in {"ALL", name} or code.startswith(rule)
+
+
 def ruff_stale(
     ran: RuffRun, tracked: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
@@ -90,7 +94,7 @@ def ruff_stale(
         for item in found
         if (code := item.get("code"))
         for rule in selectors
-        if rule == "ALL" or rule == item.get("name") or code.startswith(rule)
+        if selects(rule, item.get("name"), code)
     )
     stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
     return concluded("ruff", (), stale) if stale else Outcome()

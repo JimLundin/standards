@@ -22,6 +22,9 @@ class Reads:
     unread: Sequence[str]
     shared: Sequence[str]
 
+    def claims(self, path: str) -> bool:
+        return any_match(path, self.inputs) or any_match(path, self.shared)
+
 
 def unresolved(
     file: File,
@@ -33,8 +36,7 @@ def unresolved(
         file.mode != "120000"
         or file.path in targets
         or bool(owned(file.path, packages))
-        or any_match(file.path, reads.inputs)
-        or any_match(file.path, reads.shared)
+        or reads.claims(file.path)
         or not any_match(file.path, reads.unread)
     )
 
@@ -58,13 +60,13 @@ def suite_files(
         unresolved(file, targets, packages, reads) for file in files
     ):
         return FrozenOrderedSet()
-    return FrozenOrderedSet(
-        file.path
-        for file in files
-        if any_match(file.path, globs)
-        and file.path not in targets
-        and not any_match(file.path, reads.inputs)
-        and not any_match(file.path, reads.shared)
+    return (
+        FrozenOrderedSet(
+            file.path
+            for file in files
+            if any_match(file.path, globs) and not reads.claims(file.path)
+        )
+        - targets
     )
 
 

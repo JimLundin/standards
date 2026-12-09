@@ -1,3 +1,5 @@
+from sys import exception
+from traceback import print_exception
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import batched
@@ -47,6 +49,8 @@ def ended(task: Task, shell: Shell, forked: Forked) -> Never:
             )
         )
     finally:
+        if error := exception():
+            print_exception(error, file=forked.errors)
         _exit(flushed(forked, UNFINISHED))
 
 

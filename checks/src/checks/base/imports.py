@@ -1,7 +1,7 @@
 from ast import AST, Constant, Import, ImportFrom, Name, parse, stmt, walk
 from ast import Module as ParsedModule
 from dataclasses import dataclass
-from functools import cache, reduce
+from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -60,16 +60,17 @@ def source(path: str) -> Source:
     return Source(module, package=package)
 
 
-def parent(module: str, _step: int) -> str:
+def parent(module: str, levels: int) -> str:
     enclosing, _, _ = module.rpartition(".")
-    return enclosing
+    return parent(enclosing, levels - 1) if levels else module
 
 
 def resolve(node: ImportFrom, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
-    package = origin.module if origin.package else parent(origin.module, 0)
-    base = reduce(parent, range(node.level - 1), package)
+    base = parent(
+        origin.module, node.level - 1 if origin.package else node.level
+    )
     return ".".join(part for part in (base, node.module) if part)
 
 

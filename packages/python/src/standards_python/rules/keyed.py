@@ -31,14 +31,21 @@ def typed_dict(node: ClassDef) -> bool:
     )
 
 
-def key_fields(tree: Module) -> FrozenOrderedSet[tuple[int, str]]:
+def fields(node: ClassDef) -> FrozenOrderedSet[tuple[int, str]]:
     return FrozenOrderedSet(
-        (statement.lineno, statement.target.id)
-        for node in walk(tree)
-        if isinstance(node, ClassDef) and typed_dict(node)
+        (statement.lineno, target.id)
         for statement in node.body
         if isinstance(statement, AnnAssign)
-        and isinstance(statement.target, Name)
+        and isinstance(target := statement.target, Name)
+    )
+
+
+def key_fields(tree: Module) -> FrozenOrderedSet[tuple[int, str]]:
+    return FrozenOrderedSet(
+        field
+        for node in walk(tree)
+        if isinstance(node, ClassDef) and typed_dict(node)
+        for field in fields(node)
     )
 
 

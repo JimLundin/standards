@@ -245,16 +245,18 @@ def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
             yield from members(index, entry.name or "", inner)
 
 
+def exported(entry: PublicEntry) -> bool:
+    public = entry.crate_id == 0 and entry.visibility == "public"
+    return public and declares(entry.inner)
+
+
 def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     owned = FrozenList(owned_items(index))
     nested = FrozenOrderedSet(str(member.identifier) for member in owned)
     top = (
         item_of(entry)
         for identifier, entry in index.items()
-        if entry.crate_id == 0
-        and identifier not in nested
-        and entry.visibility == "public"
-        and declares(entry.inner)
+        if identifier not in nested and exported(entry)
     )
     inner = (
         item_of(
