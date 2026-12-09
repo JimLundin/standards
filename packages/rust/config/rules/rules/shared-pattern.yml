@@ -1,0 +1,11 @@
+id: shared-pattern
+language: rust
+severity: error
+message: "a pattern borrows mutably, with `&mut pat` or a `ref mut` binding"
+note: "match a shared reference, `&pat`, or bind by value; to change state, call a `&mut self` method on its owner"
+rule:
+  any:
+    - kind: reference_pattern
+      has: { kind: mutable_specifier }
+    - kind: ref_pattern
+      has: { kind: mut_pattern }

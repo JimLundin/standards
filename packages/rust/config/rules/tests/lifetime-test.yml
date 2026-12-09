@@ -1,0 +1,12 @@
+id: lifetime
+valid:
+  - "impl<'de> Deserialize<'de> for Seq { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Seq, D::Error> { u64::deserialize(d).map(Seq) } }"
+  - "impl fmt::Debug for Guard { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(\"guard\") } }"
+  - "fn first(name: &str) -> Name { Name::from(name) }"
+  - "fn wait() -> Turn { 'turns: loop { break 'turns Turn::Done; } }"
+  - "fn label(kind: Kind) -> &'static str { match kind { Kind::A => \"a\" } }"
+invalid:
+  - "fn first<'a>(name: &'a str) -> &'a str { name }"
+  - "fn show(f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(\"guard\") }"
+  - "fn keep(bytes: &'static [u8]) -> Packet { Packet::from(bytes) }"
+  - "struct Holder<T: 'static> { value: T }"

@@ -1,0 +1,27 @@
+id: slice-rest
+language: rust
+severity: error
+message: "`..` stands outside a slice, tuple, tuple-struct or struct pattern, or a name binds it outside a slice"
+note: "write `..` directly in a slice, tuple, tuple-struct or struct pattern, `(first, ..)`; bind the rest by name only in a slice, `[first, remaining @ ..]`"
+utils:
+  in-slice:
+    inside:
+      kind: slice_pattern
+      stopBy:
+        not:
+          any:
+            - kind: mut_pattern
+            - kind: ref_pattern
+rule:
+  kind: remaining_field_pattern
+  not:
+    any:
+      - inside:
+          any:
+            - kind: slice_pattern
+            - kind: tuple_pattern
+            - kind: tuple_struct_pattern
+            - kind: struct_pattern
+      - inside:
+          kind: captured_pattern
+          matches: in-slice

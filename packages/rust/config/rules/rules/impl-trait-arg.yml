@@ -1,0 +1,8 @@
+id: impl-trait-arg
+language: rust
+severity: error
+message: "`impl Trait` stands as an argument's type"
+note: "take a concrete type, an enum of ours for the cases, or a plain function the caller names; a helper a library shapes this way, such as an actor's `ask`, takes an `exceptions.toml` entry naming it"
+rule:
+  kind: abstract_type
+  inside: { stopBy: end, kind: parameter, field: type }

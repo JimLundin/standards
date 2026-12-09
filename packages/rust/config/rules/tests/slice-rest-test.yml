@@ -1,0 +1,16 @@
+id: slice-rest
+valid:
+  - "fn tuple(value: (u8, u8, u8)) -> u8 { let (first, ..) = value; first }"
+  - "fn ends(value: (u8, u8, u8), expected: u8) -> Option<u8> { match value { (first, .., last) if first == expected => Some(last), (_, ..) => None } }"
+  - "fn option(value: Option<String>) -> Option<String> { match value { whole @ Some(..) => whole, None => None } }"
+  - "fn opened(event: Event) -> Option<Event> { match event { open @ Event::Open { .. } => Some(open), Event::Closed => None } }"
+  - "fn both_ends(bytes: &[u8]) -> Option<u8> { match bytes { [first, middle @ .., last] => Some(first), _ => None } }"
+  - "fn covering_rest(bytes: &[u8]) -> Vec<u8> { match bytes { [remaining @ ..] => remaining.to_vec() } }"
+  - "fn nested_tuple_rest(value: External) -> External { match value { [whole @ (_, ..)] => whole, _ => external() } }"
+  - "fn mutable_tail(bytes: &[u8]) -> Vec<u8> { match bytes { [mut remaining @ ..] => remaining.to_vec() } }"
+  - "fn borrowed_tail(bytes: &[u8]) -> Vec<u8> { match bytes { [ref remaining @ ..] => remaining.to_vec() } }"
+invalid:
+  - "fn bound_tuple_rest(value: External) -> External { match value { (first, tail @ ..) => first } }"
+  - "fn bound_struct_rest(value: External) -> External { match value { Some(tail @ ..) => tail, None => external() } }"
+  - "fn bound_whole(value: External) -> External { match value { ref whole @ .. => whole } }"
+  - "fn nested_slice_rest(value: External) -> External { match value { [Some(tail @ ..)] => tail, _ => external() } }"

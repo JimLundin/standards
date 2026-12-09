@@ -1,0 +1,10 @@
+id: shared-pattern
+valid:
+  - "fn reference(provider: &Provider) -> u8 { match provider { &Provider::Claude => 1, &Provider::Codex => 2 } }"
+  - "fn borrowed(value: &Option<Message>) -> Option<u8> { match value { &Some(Message { code }) => Some(code), &None => None } }"
+  - "fn borrowed_binding(value: External) -> External { match value { ref whole => whole } }"
+  - "fn mutable(value: u64) -> u64 { let mut total = value; total.add(1) }"
+invalid:
+  - "fn mutable_reference(value: &mut External) -> External { match value { &mut whole => whole } }"
+  - "fn mutable_binding(value: External) -> External { match value { ref mut whole => whole.take() } }"
+  - "fn first(values: &mut [u8]) -> u8 { values.iter_mut().map(|&mut value| value).sum() }"
