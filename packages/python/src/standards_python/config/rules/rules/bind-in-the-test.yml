@@ -1,0 +1,91 @@
+id: bind-in-the-test
+language: python
+severity: error
+message: "A value bound directly above `if name:` for that `if` alone, or bound with `:=` and compared with `None`, is bound apart from the test that reads it"
+note: "Bind the value in the test and test the binding itself: `if found := parse(row):`"
+metadata:
+  category: banned
+utils:
+  walrus-against-none:
+    kind: comparison_operator
+    all:
+    - has:
+        nthChild: 1
+        kind: parenthesized_expression
+        has:
+          kind: named_expression
+    - has:
+        kind: none
+    - regex: "\\bis(\\s+not)?\\s+None$"
+  bound-above:
+    kind: if_statement
+    all:
+    - follows:
+        kind: expression_statement
+        has:
+          kind: assignment
+          not:
+            has:
+              field: type
+              kind: type
+          all:
+          - has:
+              field: left
+              kind: identifier
+              pattern: $N
+          - has:
+              field: right
+              regex: "."
+              not:
+                any:
+                - kind: identifier
+                - kind: integer
+                - kind: float
+                - kind: string
+                - kind: concatenated_string
+                - kind: "true"
+                - kind: "false"
+                - kind: none
+    - inside:
+        kind: block
+        inside:
+          kind: function_definition
+          field: body
+    - has:
+        field: condition
+        kind: identifier
+        pattern: $N
+    - any:
+      - has:
+          field: consequence
+          kind: block
+          has:
+            stopBy: end
+            kind: identifier
+            pattern: $N
+      - has:
+          field: alternative
+          regex: "."
+          has:
+            stopBy: end
+            kind: identifier
+            pattern: $N
+    - not:
+        precedes:
+          stopBy: end
+          regex: "."
+          has:
+            stopBy: end
+            kind: identifier
+            pattern: $N
+rule:
+  kind: if_statement
+  any:
+  - has:
+      field: condition
+      any:
+      - matches: walrus-against-none
+      - has:
+          stopBy: end
+          matches: walrus-against-none
+  - matches: bound-above

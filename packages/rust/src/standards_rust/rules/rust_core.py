@@ -155,10 +155,8 @@ def diagnostic_findings(
         return
     sources = FrozenList(library.source for library in found)
     for record in cargo_records(ran.diagnostics, ran.records):
-        if (
-            isinstance(record, CompilerMessage)
-            and (finding := diagnostic_finding(record, sources, root))
-            is not None
+        if isinstance(record, CompilerMessage) and (
+            finding := diagnostic_finding(record, sources, root)
         ):
             yield finding
 

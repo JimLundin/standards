@@ -71,9 +71,10 @@ def path_problems(where: str, path: str | None) -> Iterator[str]:
 def language_problems(
     where: str, language: str | None, languages: Sequence[str]
 ) -> Iterator[str]:
-    if language not in languages:
-        names = " or ".join(f"`{name}`" for name in languages)
-        yield f"{where} has no known language; fix: set `language` to {names}"
+    if language in languages:
+        return
+    names = " or ".join(f"`{name}`" for name in languages)
+    yield f"{where} has no known language; fix: set `language` to {names}"
 
 
 def names(value: Sequence[str] | None) -> bool:
@@ -92,8 +93,7 @@ def list_problems(where: str, fields: PartFields) -> Iterator[str]:
 def part_problems(
     where: str, fields: PartFields, languages: Sequence[str]
 ) -> Iterator[str]:
-    unknown = unknown_keys(fields, PART_KEYS)
-    if unknown:
+    if unknown := unknown_keys(fields, PART_KEYS):
         yield unknown_problem(where, unknown, PART_KEY_NAMES)
         return
     yield from language_problems(where, fields.get("language"), languages)

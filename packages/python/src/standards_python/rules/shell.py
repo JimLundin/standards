@@ -34,7 +34,7 @@ def item(
                 in_shell(record.path, cores),
                 Role.SHELL_FUNCTION,
             )
-        case python_decisions.Failure():
+        case _:
             return Failure(record.path, record.error, PYTHON_MEASURE)
 
 
