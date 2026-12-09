@@ -73,7 +73,9 @@ def severity(value: JsonValue) -> Severity | None:
 
 
 def rule_severity(value: RuleSetting) -> Severity | None:
-    setting = next(iter(value), None) if isinstance(value, list) else value
+    setting = (
+        next(iter(value), None) if isinstance(value, list | tuple) else value
+    )
     return severity(setting)
 
 

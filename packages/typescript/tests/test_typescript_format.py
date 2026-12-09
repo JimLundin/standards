@@ -4,11 +4,11 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.git_index import File
-from checks.base.schema import Malformed
+from checks.base.package_json import PackageManifest, WorkspacePackages
+from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.plan import units
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import manifests
-lazy from checks.base.package_json import PackageManifest, WorkspacePackages
 
 from standards_typescript.rules.typescript_format import (
     member_manifests,
@@ -37,16 +37,16 @@ FILES: Final = tracked(*PATHS)
 
 
 def workspaces(declared: Sequence[str] | WorkspacePackages) -> PackageManifest:
-    return {"workspaces": declared}
+    return PackageManifest(workspaces=declared)
 
 
 @pytest.mark.parametrize(
     "declared",
-    [
-        ["./packages/*/", "tools"],
-        ["packages/a", "packages/b"],
-        {"packages": ["packages/*"]},
-    ],
+    FrozenList((
+        FrozenList(("./packages/*/", "tools")),
+        FrozenList(("packages/a", "packages/b")),
+        FrozenOrderedDict({"packages": FrozenList(("packages/*",))}),
+    )),
 )
 def test_the_members_are_the_manifests_the_workspaces_match(
     declared: Sequence[str] | WorkspacePackages,
@@ -56,7 +56,7 @@ def test_the_members_are_the_manifests_the_workspaces_match(
 
 @pytest.mark.parametrize(
     "files",
-    [
+    FrozenList((
         FILES[1:],
         FILES + tracked("packages/a/link", mode="120000"),
         FILES + tracked(".oxfmtrc.json"),
@@ -66,7 +66,7 @@ def test_the_members_are_the_manifests_the_workspaces_match(
         FILES + tracked("-rf.ts"),
         FILES + tracked("!a.ts"),
         FILES + tracked("src\\a.ts"),
-    ],
+    )),
 )
 def test_files_formatting_cannot_name_safely_leave_no_members(
     files: Sequence[File],
@@ -83,18 +83,18 @@ def test_an_executable_file_keeps_the_members() -> None:
 
 @pytest.mark.parametrize(
     "manifest",
-    [
+    FrozenList((
         None,
         Malformed(message="bad"),
-        {},
-        workspaces([]),
-        workspaces({}),
-        workspaces(["packages/**"]),
-        workspaces(["packages/*", "packages/a*"]),
-        workspaces(["packages/*", "../shared"]),
-        workspaces(["packages/*", "packages/./a"]),
-        workspaces(["packages/*", "packages/{a,b}"]),
-    ],
+        EMPTY_MAPPING,
+        workspaces(FrozenList()),
+        workspaces(WorkspacePackages()),
+        workspaces(FrozenList(("packages/**",))),
+        workspaces(FrozenList(("packages/*", "packages/a*"))),
+        workspaces(FrozenList(("packages/*", "../shared"))),
+        workspaces(FrozenList(("packages/*", "packages/./a"))),
+        workspaces(FrozenList(("packages/*", "packages/{a,b}"))),
+    )),
 )
 def test_workspaces_formatting_cannot_follow_leave_no_members(
     manifest: PackageManifest | Malformed | None,
@@ -103,7 +103,7 @@ def test_workspaces_formatting_cannot_follow_leave_no_members(
 
 
 @pytest.mark.parametrize(
-    "pattern", ["packages/*", "@scope/a-b_c.d", "*", "packages/a"]
+    "pattern", FrozenList(("packages/*", "@scope/a-b_c.d", "*", "packages/a"))
 )
 def test_a_pattern_of_literal_or_wildcard_parts_is_supported(
     pattern: str,
@@ -113,14 +113,23 @@ def test_a_pattern_of_literal_or_wildcard_parts_is_supported(
 
 @pytest.mark.parametrize(
     "pattern",
-    ["packages/.", "../packages", "packages/a*", "packages/**", "packages//a"],
+    FrozenList((
+        "packages/.",
+        "../packages",
+        "packages/a*",
+        "packages/**",
+        "packages//a",
+    )),
 )
 def test_a_pattern_with_any_other_part_is_unsupported(pattern: str) -> None:
     assert not pattern_supported(pattern)
 
 
 NAMED: Final = FrozenOrderedDict({
-    "package.json": dumps({"workspaces": ["packages/*"]}),
+    "package.json": dumps(
+        FrozenOrderedDict({"workspaces": FrozenList(("packages/*",))}),
+        default=dict,
+    ),
     "packages/a/package.json": '{"name": "a"}',
     "packages/b/package.json": '{"name": "b"}',
 })
@@ -133,24 +142,30 @@ def test_each_uniquely_named_member_is_a_format_scope() -> None:
     )
 
 
-@pytest.mark.parametrize("member", ["{}", '{"name": ""}', '{"name": "a"}', "["])
+@pytest.mark.parametrize(
+    "member", FrozenList(("{}", '{"name": ""}', '{"name": "a"}', "["))
+)
 def test_members_without_unique_names_leave_no_scopes(member: str) -> None:
-    texts = {**NAMED, "packages/b/package.json": member}
+    texts = FrozenOrderedDict({**NAMED, "packages/b/package.json": member})
     assert scopes(FILES, manifests=manifests(texts)) == ()
 
 
 def test_a_member_missing_its_manifest_leaves_no_scopes() -> None:
-    texts = {key: value for key, value in NAMED.items() if "/b/" not in key}
+    texts = FrozenOrderedDict({
+        key: value for key, value in NAMED.items() if "/b/" not in key
+    })
     assert scopes(FILES, manifests=manifests(texts)) == ()
 
 
-@pytest.mark.parametrize("member", [".config", "node_modules"])
+@pytest.mark.parametrize("member", FrozenList((".config", "node_modules")))
 def test_a_hidden_or_installed_member_leaves_no_scopes(member: str) -> None:
     path = f"{member}/package.json"
-    texts: Mapping[str, str] = {
-        "package.json": dumps({"workspaces": ["*"]}),
+    texts: Mapping[str, str] = FrozenOrderedDict({
+        "package.json": dumps(
+            FrozenOrderedDict({"workspaces": FrozenList(("*",))}), default=dict
+        ),
         path: '{"name": "hidden"}',
-    }
+    })
     assert (
         scopes(tracked("package.json", path), manifests=manifests(texts)) == ()
     )
@@ -166,7 +181,10 @@ def test_a_path_is_owned_by_its_deepest_scope() -> None:
 
 
 WORKSPACE: Final = FrozenOrderedDict({
-    "package.json": dumps({"workspaces": ["packages/*"]}),
+    "package.json": dumps(
+        FrozenOrderedDict({"workspaces": FrozenList(("packages/*",))}),
+        default=dict,
+    ),
     "packages/a/package.json": '{"name":"a"}',
     "packages/b/package.json": '{"name":"b"}',
 })
@@ -187,15 +205,15 @@ def test_workspace_format_keys_each_scope_by_its_scripts() -> None:
     formatting = workspace_format(
         FrozenList((*common, *root, *member)), manifests=manifests(WORKSPACE)
     )
-    assert formatting.owners == {
+    assert formatting.owners == FrozenOrderedDict({
         "tools/build.ts": ".",
         "packages/a/src/x.ts": "packages/a",
-    }
-    assert formatting.scopes == {
+    })
+    assert formatting.scopes == FrozenOrderedDict({
         ".": scope_key(common, root),
         "packages/a": scope_key(common, member),
         "packages/b": scope_key(common, ()),
-    }
+    })
 
 
 def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
@@ -204,7 +222,7 @@ def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
     formatting = workspace_format(
         FrozenList((*common, *member)), manifests=manifests(WORKSPACE)
     )
-    assert formatting.scopes == {
+    assert formatting.scopes == FrozenOrderedDict({
         "packages/a": scope_key(common, member),
         "packages/b": scope_key(common, ()),
-    }
+    })

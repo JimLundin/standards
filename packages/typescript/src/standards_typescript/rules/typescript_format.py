@@ -54,7 +54,7 @@ def member_manifests(
         declared = load_package_json(manifest).get("workspaces", ())
     except InvalidInputError:
         return FrozenList()
-    if isinstance(declared, dict):
+    if isinstance(declared, Mapping):
         declared = declared.get("packages", ())
     patterns = FrozenList(
         pattern.removeprefix("./").removesuffix("/") for pattern in declared

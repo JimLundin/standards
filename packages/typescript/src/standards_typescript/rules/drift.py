@@ -134,10 +134,10 @@ def option_names(option: JsonValue) -> Iterator[str]:
     match option:
         case str():
             yield option
-        case dict():
+        case Mapping():
             if isinstance(name := option.get("name"), str):
                 yield name
-            if isinstance(paths := option.get("paths"), list):
+            if isinstance(paths := option.get("paths"), list | tuple):
                 yield from (
                     name for path in paths for name in option_names(path)
                 )
@@ -146,7 +146,7 @@ def option_names(option: JsonValue) -> Iterator[str]:
 
 
 def restricted(value: RuleSetting | None) -> FrozenList[str]:
-    options = value[1:] if isinstance(value, list) else FrozenList()
+    options = value[1:] if isinstance(value, list | tuple) else FrozenList()
     return FrozenList(
         name for option in options for name in option_names(option)
     )

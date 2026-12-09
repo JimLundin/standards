@@ -6,6 +6,7 @@ import pytest
 from checks.base.schema import JsonValue
 from checks.base.values import required
 from checks.plan.units import pins_of
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, decode_json
 
 from standards_typescript.rules.config_data import json_table
@@ -49,10 +50,10 @@ def test_package_fragment_uses_the_tool_pins() -> None:
         npm_file("package.fragment.json").read_text(encoding="utf-8"),
         schema=dict[str, JsonValue],
     )
-    assert fragment.get("dependencies") == {
+    assert fragment.get("dependencies") == FrozenOrderedDict({
         "effect": required(pins, key="EFFECT")
-    }
-    assert fragment.get("devDependencies") == {
+    })
+    assert fragment.get("devDependencies") == FrozenOrderedDict({
         "@effect/vitest": required(pins, key="EFFECT"),
         "@stryker-mutator/core": required(pins, key="STRYKER"),
         "@stryker-mutator/vitest-runner": required(pins, key="STRYKER"),
@@ -60,4 +61,4 @@ def test_package_fragment_uses_the_tool_pins() -> None:
         "knip": required(pins, key="KNIP"),
         "typescript": required(pins, key="TYPESCRIPT"),
         "vitest": required(pins, key="VITEST"),
-    }
+    })

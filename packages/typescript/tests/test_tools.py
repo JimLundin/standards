@@ -7,7 +7,7 @@ from checks.base.values import required
 from checks.cli import package_of
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, read_pins, unpinned
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS, decode_json
@@ -114,8 +114,8 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
 
 @pytest.mark.parametrize(
     ("declared", "held"),
-    [(True, True), (False, False)],
-    ids=["with-effect-vitest", "without-effect-vitest"],
+    FrozenList(((True, True), (False, False))),
+    ids=FrozenList(("with-effect-vitest", "without-effect-vitest")),
 )
 def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     tmp_path: Path, *, declared: bool, held: bool
@@ -126,11 +126,11 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     used = '{"@effect/vitest": "*"}' if declared else "{}"
     write(
         tmp_path,
-        files={
+        files=FrozenOrderedDict({
             "package.json": f'{{"devDependencies": {used}}}\n',
             "node_modules/effect/package.json": effect,
             "node_modules/@effect/vitest/package.json": bridge,
-        },
+        }),
     )
     message = probed(tmp_path, "EFFECT")
     assert ("is not EFFECT=" in message) is held, message
@@ -141,7 +141,9 @@ def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
 ) -> None:
     write(
         tmp_path,
-        files={"package.json": '{"devDependencies": {"vitest": "*"}}\n'},
+        files=FrozenOrderedDict({
+            "package.json": '{"devDependencies": {"vitest": "*"}}\n'
+        }),
     )
     vitest = required(read_pins(STANDARDS).versions, key="VITEST")
     message = probed(tmp_path, "VITEST")

@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.schema import JsonValue
+from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import Verdict, required
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
@@ -15,7 +15,7 @@ from checks.plan.selection import Selection
 from checks.plan.tools import cache_parts
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
@@ -66,7 +66,7 @@ class Npm:
             tools=gates.faked(
                 partial(self.run, cache.parent / CALLS), *missing
             ),
-            environment={"XDG_CACHE_HOME": str(cache)},
+            environment=FrozenOrderedDict({"XDG_CACHE_HOME": str(cache)}),
         )
         return replace(found, standards=str(home))
 
@@ -79,13 +79,18 @@ def real_lock() -> ToolsLock:
 
 def at_versions(declared: str, resolved: str) -> ToolsLock:
     packages = real_lock().get("packages")
-    dependencies = required(packages, key="").get("dependencies", {})
+    dependencies = required(packages, key="").get("dependencies", EMPTY_MAPPING)
     return ToolsLock(
-        packages={
+        packages=FrozenOrderedDict({
             **packages,
-            "": LockedPackage(dependencies={**dependencies, "oxfmt": declared}),
+            "": LockedPackage(
+                dependencies=FrozenOrderedDict({
+                    **dependencies,
+                    "oxfmt": declared,
+                })
+            ),
             "node_modules/oxfmt": LockedPackage(version=resolved),
-        }
+        })
     )
 
 
@@ -99,13 +104,15 @@ def home(tmp_path: Path) -> Path:
     for name in (MANIFEST, LOCK):
         write(
             folder / TOOLS,
-            files={name: (SOURCE / name).read_text(encoding="utf-8")},
+            files=FrozenOrderedDict({
+                name: (SOURCE / name).read_text(encoding="utf-8")
+            }),
         )
     write(
         folder,
-        files={
+        files=FrozenOrderedDict({
             "tools.env": (STANDARDS / "tools.env").read_text(encoding="utf-8")
-        },
+        }),
     )
     return folder
 
@@ -118,18 +125,18 @@ def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
     manifest = decode_json(
         (SOURCE / MANIFEST).read_text(encoding="utf-8"), schema=Manifest
     )
-    assert manifest.get("dependencies") == {
+    assert manifest.get("dependencies") == FrozenOrderedDict({
         package: required(PINS, key=pin) for package, pin in LOCKED.items()
-    }
+    })
 
 
 @pytest.mark.parametrize(
     ("declared", "resolved", "locked"),
-    [
+    FrozenList((
         ("0.1.0", "0.1.0", "0.1.0"),
         ("0.1.0", OXFMT, f"0.1.0 and {OXFMT}"),
         (OXFMT, "0.2.0", f"{OXFMT} and 0.2.0"),
-    ],
+    )),
 )
 def test_a_lock_off_the_pin_names_the_package_and_both_versions(
     declared: str, resolved: str, locked: str
@@ -142,11 +149,11 @@ def test_a_lock_off_the_pin_names_the_package_and_both_versions(
 def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
     packages = real_lock().get("packages")
     lock = ToolsLock(
-        packages={
+        packages=FrozenOrderedDict({
             name: package
             for name, package in packages.items()
             if name != "node_modules/knip"
-        }
+        })
     )
     assert lock_mismatch(lock, pins=PINS) == (
         f"locks knip at {KNIP} and nothing, not KNIP={KNIP}"
@@ -157,13 +164,17 @@ def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
     pin = required(PINS, key="CLOUDFLARE_OXLINT_CONFIG")
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
-    assert lock_mismatch(ToolsLock(packages={}), pins=PINS) == expected
-    rootless = ToolsLock(packages={"": LockedPackage(version="1.0.0")})
+    assert (
+        lock_mismatch(ToolsLock(packages=EMPTY_MAPPING), pins=PINS) == expected
+    )
+    rootless = ToolsLock(
+        packages=FrozenOrderedDict({"": LockedPackage(version="1.0.0")})
+    )
     assert lock_mismatch(rootless, pins=PINS) == expected
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:
-    pins = PINS | {"KNIP": "0.0.1"}
+    pins = PINS | FrozenOrderedDict({"KNIP": "0.0.1"})
     message = unlocked(str(home), pins=pins) or ""
     expected = (
         f"{home / TOOLS / LOCK} locks knip at {KNIP}, not KNIP=0.0.1"
@@ -177,7 +188,7 @@ def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:
 def test_an_unreadable_lock_is_unlocked(home: Path) -> None:
     (home / TOOLS / LOCK).unlink()
     assert str(home / TOOLS / LOCK) in (unlocked(str(home), pins=PINS) or "")
-    write(home / TOOLS, files={LOCK: "{}"})
+    write(home / TOOLS, files=FrozenOrderedDict({LOCK: "{}"}))
     assert "packages" in (unlocked(str(home), pins=PINS) or "")
 
 
@@ -245,7 +256,7 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
 def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     home: Path, tmp_path: Path
 ) -> None:
-    write(tmp_path, files={"blocked": ""})
+    write(tmp_path, files=FrozenOrderedDict({"blocked": ""}))
     npm = Npm()
     with pytest.raises(OSError, match="blocked"):
         _ = installed_tools(
@@ -259,9 +270,15 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
 ) -> None:
     (tmp_path / "project").mkdir()
     pins = (home / "tools.env").read_text(encoding="utf-8")
-    write(home, files={"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    write(
+        home,
+        files=FrozenOrderedDict({
+            "tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")
+        }),
+    )
     shell = gates.shell(
-        tmp_path / "project", environment={"UV_PYTHON": "unset"}
+        tmp_path / "project",
+        environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
     )
     found = checked(
         Part(language="typescript", path="."),
@@ -277,7 +294,10 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
 
 def test_the_cache_root_follows_the_environment(tmp_path: Path) -> None:
     xdg, local, home = (str(tmp_path / name) for name in ("xdg", "local", "h"))
-    both = {"XDG_CACHE_HOME": xdg, "LOCALAPPDATA": local}
+    both = FrozenOrderedDict({"XDG_CACHE_HOME": xdg, "LOCALAPPDATA": local})
     assert cache_root(both) == tmp_path / "xdg" / "standards"
     assert cache_parts(both, home=home, windows=True) == (local, "standards")
-    assert cache_root({"HOME": home}) == tmp_path / "h" / ".cache" / "standards"
+    assert (
+        cache_root(FrozenOrderedDict({"HOME": home}))
+        == tmp_path / "h" / ".cache" / "standards"
+    )

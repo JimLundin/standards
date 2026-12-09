@@ -14,7 +14,7 @@ from standards_typescript.rules.policy import (
 
 @pytest.mark.parametrize(
     ("file", "text", "expected"),
-    [
+    FrozenList((
         (
             "data.ts",
             """
@@ -30,8 +30,8 @@ console.log(fields.join("|"));
 result.stdout.split("|");
 """,
             FrozenList((5, 6, 7)),
-        )
-    ],
+        ),
+    )),
 )
 def test_only_flags_delimiters_at_file_io(
     file: str, text: str, expected: Sequence[int]
@@ -41,7 +41,7 @@ def test_only_flags_delimiters_at_file_io(
 
 @pytest.mark.parametrize(
     ("file", "text", "flagged"),
-    [
+    FrozenList((
         (
             "a.ts",
             (
@@ -123,7 +123,7 @@ def test_only_flags_delimiters_at_file_io(
             ),
             False,
         ),
-    ],
+    )),
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
     file: str, text: str, *, flagged: bool

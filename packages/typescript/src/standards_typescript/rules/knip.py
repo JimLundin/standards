@@ -114,7 +114,10 @@ def config_wanted(
     raw = records.get(table)
     if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
-    return FrozenList((table, Wanted(schema=KNIP_FIELDS, text=dumps(raw))))
+    return FrozenList((
+        table,
+        Wanted(schema=KNIP_FIELDS, text=dumps(raw, default=dict)),
+    ))
 
 
 def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
@@ -141,7 +144,10 @@ def config_of(texts: Mapping[str, str], *, records: Records) -> Config:
         path=path,
         table=raw,
         fields=accepted(
-            records, schema=KNIP_FIELDS, source=dumps(raw), origin=path
+            records,
+            schema=KNIP_FIELDS,
+            source=dumps(raw, default=dict),
+            origin=path,
         ),
     )
 
@@ -154,7 +160,7 @@ def shown(value: JsonValue) -> FrozenList[str]:
     match value:
         case str():
             return FrozenList((value,))
-        case list():
+        case list() | tuple():
             return FrozenList(
                 item if isinstance(item, str) else dumps(item) for item in value
             )
@@ -346,7 +352,9 @@ def tests_config(
 
 def listed(manifest: PackageManifest) -> FrozenList[str]:
     value = manifest.get("workspaces", ())
-    packages = value.get("packages", ()) if isinstance(value, dict) else value
+    packages = (
+        value.get("packages", ()) if isinstance(value, Mapping) else value
+    )
     return FrozenList(
         pattern.removeprefix("./")
         for pattern in packages

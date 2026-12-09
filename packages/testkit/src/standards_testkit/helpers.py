@@ -1,4 +1,5 @@
 import os
+from json import dumps
 from pathlib import Path
 from sys import executable
 from typing import Final, final
@@ -7,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
 from checks.base.package_json import PackageManifest
-from checks.base.schema import EMPTY_MAPPING, Malformed, valid
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, valid
 from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
@@ -109,6 +110,10 @@ def load_suites(
 
 def decode_json[T](text: str, *, schema: type[T]) -> T:
     return valid(decoder.decode_json(text, schema=schema))
+
+
+def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
+    return decode_json(dumps(value, default=dict), schema=dict[str, JsonValue])
 
 
 def decode_jsonc[T](text: str, *, schema: type[T]) -> T:

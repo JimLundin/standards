@@ -45,7 +45,7 @@ def markers(text: str) -> FrozenList[tuple[int, str]]:
 
 @pytest.mark.parametrize(
     "line",
-    [
+    FrozenList((
         "/* @ts-ignore */",
         "// @ts-expect-error",
         "//@ts-nocheck",
@@ -55,19 +55,22 @@ def markers(text: str) -> FrozenList[tuple[int, str]]:
         "/* istanbul ignore next */",
         "/* node:coverage ignore next */",
         "// prettier-ignore",
-    ],
+    )),
 )
 def test_typescript_markers(line: str) -> None:
     text = f"const a = 1;\n  {line}  \n"
     assert markers(text) == ((2, line),)
 
 
-@pytest.mark.parametrize("linter", ["oxlint", "eslint"])
+@pytest.mark.parametrize("linter", FrozenList(("oxlint", "eslint")))
 @pytest.mark.parametrize(
-    "form", ["disable", "enable", "disable-line", "disable-next-line"]
+    "form",
+    FrozenList(("disable", "enable", "disable-line", "disable-next-line")),
 )
 @pytest.mark.parametrize(
-    ("opening", "closing"), [("// ", ""), ("/* ", " */")], ids=["line", "block"]
+    ("opening", "closing"),
+    FrozenList((("// ", ""), ("/* ", " */"))),
+    ids=FrozenList(("line", "block")),
 )
 def test_typescript_markers_find_lint_disable_comments(
     linter: str, form: str, opening: str, closing: str
@@ -102,14 +105,14 @@ def test_typescript_suppressions_skip_other_files() -> None:
 
 @pytest.mark.parametrize(
     ("file", "comment", "tool"),
-    [
+    FrozenList((
         ("a.ts", "// @ts-expect-error", "tsc"),
         ("a.ts", "// Stryker disable all", "Stryker"),
         ("a.ts", "/* c8 ignore next */", "coverage"),
         ("a.ts", "/* istanbul ignore next */", "coverage"),
         ("a.ts", "// eslint-disable no-console", "oxlint"),
         ("a.ts", "// prettier-ignore", "oxfmt"),
-    ],
+    )),
 )
 def test_a_suppression_names_the_tool_it_silences(
     file: str, comment: str, tool: str

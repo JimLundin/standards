@@ -17,7 +17,7 @@ def found(file: str, text: str) -> FrozenList[Comment]:
 
 @pytest.mark.parametrize(
     ("file", "expected"),
-    [
+    FrozenList((
         ("a.ts", True),
         ("a.tsx", True),
         ("a.mts", True),
@@ -26,7 +26,7 @@ def found(file: str, text: str) -> FrozenList[Comment]:
         ("a.jsx", True),
         ("a.mjs", True),
         ("a.json", False),
-    ],
+    )),
 )
 def test_is_source(file: str, *, expected: bool) -> None:
     assert is_source(TYPESCRIPT, file=file) is expected
@@ -34,12 +34,12 @@ def test_is_source(file: str, *, expected: bool) -> None:
 
 @pytest.mark.parametrize(
     "literal",
-    [
+    FrozenList((
         '"// not a comment"',
         "'/* not a comment */'",
         "`// not ${a} a comment */`",
         "/\\/\\/ not a comment/",
-    ],
+    )),
 )
 def test_typescript_literals_hold_no_comments(literal: str) -> None:
     text = f"const a = {literal}; // real\n"
