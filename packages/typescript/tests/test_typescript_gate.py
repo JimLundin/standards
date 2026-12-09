@@ -224,10 +224,12 @@ class Node:
         program, *argv = invocation.argv
         appended(folder / CALLS, f"{' '.join(invocation.argv)}\n")
         joined = " ".join(argv)
-        if program == "npx":
-            return self.npx(invocation.cwd, argv)
-        elif program == "uvx":
-            return Finished(0)
+        if program in ("npx", "uvx"):
+            return (
+                self.npx(invocation.cwd, argv)
+                if program == "npx"
+                else Finished(0)
+            )
         if "knip.js" in joined:
             return self.knip(argv)
         key = next(
