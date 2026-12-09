@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from itertools import accumulate, dropwhile, repeat
 from typing import Final, final
-lazy from collections.abc import Callable, Iterator
+lazy from collections.abc import Iterable, Iterator
 
 from checks.base.schema import InvalidInputError
 from checks.base.values import required
@@ -106,31 +106,43 @@ def field_at(data: bytes, start: int) -> tuple[Field, int]:
     return Field(number, wire, data=data[at : at + size]), at + size
 
 
-def walked[T](
-    data: bytes, read: Callable[[bytes, int], tuple[T, int]]
-) -> Iterator[T]:
-    def following(step: tuple[T, int] | None, _: None) -> tuple[T, int] | None:
-        match step:
-            case (_, at) if at < len(data):
-                return read(data, at)
-            case _:
-                return None
+def field_after(
+    step: tuple[Field, int] | None, data: bytes
+) -> tuple[Field, int] | None:
+    match step:
+        case (_, at) if at < len(data):
+            return field_at(data, at)
+        case _:
+            return None
 
-    first = read(data, 0) if data else None
-    for step in accumulate(repeat(None), following, initial=first):
+
+def varint_after(
+    step: tuple[int, int] | None, data: bytes
+) -> tuple[int, int] | None:
+    match step:
+        case (_, at) if at < len(data):
+            return varint(data, at)
+        case _:
+            return None
+
+
+def found[T](steps: Iterable[tuple[T, int] | None]) -> Iterator[T]:
+    for step in steps:
         match step:
-            case (found, _):
-                yield found
+            case (value, _):
+                yield value
             case None:
                 return
 
 
 def fields(data: bytes) -> Iterator[Field]:
-    return walked(data, field_at)
+    first = field_at(data, 0) if data else None
+    return found(accumulate(repeat(data), field_after, initial=first))
 
 
 def packed(data: bytes) -> Iterator[int]:
-    return walked(data, varint)
+    first = varint(data, 0) if data else None
+    return found(accumulate(repeat(data), varint_after, initial=first))
 
 
 def positions(found: Field) -> Iterator[int]:

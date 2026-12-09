@@ -3,7 +3,7 @@ from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import Collection, Mapping, Sequence
+lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix, required
@@ -89,9 +89,9 @@ def unused_argument(item: Item) -> bool:
 
 def kept(
     item: Item,
-    reported: Collection[str],
-    entered: Collection[tuple[str, str]],
-    fields: Collection[tuple[str, int, str]],
+    reported: Container[str],
+    entered: Container[tuple[str, str]],
+    fields: Container[tuple[str, int, str]],
 ) -> bool:
     found = normalized(str(item.filename))
     return (

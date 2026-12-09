@@ -182,12 +182,12 @@ class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
 
 def repeats(
     where: str, fields: SuiteFields, earlier: Sequence[str]
-) -> tuple[str, ...]:
+) -> FrozenList[str]:
     repeat = (
         f"{where} repeats the name `{fields.get('name')}`; fix:"
         " give each check its own name"
     )
-    return (repeat,) if fields.get("name") in earlier else ()
+    return FrozenList((repeat,) if fields.get("name") in earlier else ())
 
 
 def load(

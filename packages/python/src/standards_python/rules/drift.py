@@ -1,6 +1,6 @@
 import ast
 from typing import Final
-lazy from collections.abc import Collection, Iterator, Mapping
+lazy from collections.abc import Container, Iterator, Mapping
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -172,7 +172,7 @@ def binds_all(text: str) -> bool:
     )
 
 
-def hides(alias: ast.alias, read: Collection[str], *, package: bool) -> bool:
+def hides(alias: ast.alias, read: Container[str], *, package: bool) -> bool:
     return alias.asname == alias.name or (
         package and alias.asname is not None and alias.asname not in read
     )
