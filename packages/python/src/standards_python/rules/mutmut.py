@@ -3,7 +3,7 @@ from difflib import SequenceMatcher
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
+from checks.base.exceptions import MUTATION, UNNAMED, ExceptionEntry, Exceptions
 from checks.base.imports import source
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, valid
@@ -226,7 +226,7 @@ def judge_mutmut(
         module_score(
             module_results(path, codes, ran.reworded),
             path,
-            excepted=exceptions.covers(MUTATION, path),
+            excepted=exceptions.covers(MUTATION, path, UNNAMED),
         )
         for path, codes in metadata.items()
     )

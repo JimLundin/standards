@@ -34,6 +34,7 @@ from checks.base.values import matches
 WORKFLOWS: Final = regex(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 DRIFT: Final = regex(r"drift:.*", DOTALL)
 UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
+NAMING: Final = FrozenOrderedSet((RULES, UNUSED))
 KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
 
 
@@ -159,6 +160,11 @@ def invalidity(
     if problem := rule_problem(catalog, entry.rule, defined):
         return problem
     rule_kind = catalog.kind(entry.rule)
+    if entry.names and rule_kind not in NAMING:
+        return (
+            "names items, but only ast-grep rules and `unused` name the item"
+            " of a finding; fix: remove `names`"
+        )
     matched = FrozenList(file for file in files if matches(file, entry.path))
     if rule_kind not in UNPATHED and not matched:
         return (
@@ -170,10 +176,9 @@ def invalidity(
     )
     if entry.names and entry.rule == UNUSED and typescript is not None:
         return (
-            "names items, which only Python's unused checks and knip's"
-            f" package.json checks read, and its path covers `{typescript}`;"
-            " fix: narrow the path to Python files or one package.json, or"
-            " remove `names`"
+            "names items, which `unused` reads only in Python files and one"
+            f" package.json, and its path covers `{typescript}`; fix: narrow"
+            " the path to Python files or one package.json, or remove `names`"
         )
     manifests = FrozenList(
         file for file in matched if PurePosixPath(file).name == MANIFEST
