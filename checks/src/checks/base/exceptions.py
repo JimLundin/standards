@@ -20,7 +20,6 @@ from checks.base.values import matches, within
 EXCEPTIONS = "exceptions.toml"
 FIELDS = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES = "names"
-SHELL = "shell"
 FLAKY = "flaky"
 MUTATION = "mutation"
 COMMENT = "comment"
@@ -38,7 +37,6 @@ RULES = "rules"
 PURITY = re.compile(r"PUR\d{3}(?::[\w.]+)?")
 STRUCTURE_KEY = re.compile(r"(STR\d{3})(?::([^:]+))?")
 NAMED = FrozenOrderedSet((
-    SHELL,
     FLAKY,
     MUTATION,
     COMMENT,
@@ -206,10 +204,9 @@ def parse_entry(
 ) -> ExceptionEntry | Issue:
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
-    unknown = sorted(
+    if unknown := sorted(
         key for key in fields if key not in FIELDS and key != NAMES
-    )
-    if unknown:
+    ):
         keys = ", ".join(unknown)
         return Issue(
             EXCEPTIONS,

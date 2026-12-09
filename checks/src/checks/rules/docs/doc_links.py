@@ -275,15 +275,13 @@ def finding(
 ) -> str:
     if link.target not in paths:
         return f"{source}: {link.destination}; fix: link to an existing project path"
-    if (
-        (found := headings.get(link.target)) is not None
-        and link.anchor
-        and link.anchor not in found
-    ):
-        return (
-            f"{source}: {link.destination}; fix: use an existing heading anchor"
-        )
-    return ""
+    match headings.get(link.target):
+        case None:
+            return ""
+        case anchors if link.anchor and link.anchor not in anchors:
+            return f"{source}: {link.destination}; fix: use an existing heading anchor"
+        case _:
+            return ""
 
 
 def span_findings(

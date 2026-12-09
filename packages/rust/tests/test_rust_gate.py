@@ -3,12 +3,10 @@ import json
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
-import pygit2
 import pytest
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context
-from checks.runtime.git import worktree
 from checks.runtime.process import run
 from ordered.types import FrozenList
 from standards_testkit import gates
@@ -39,10 +37,6 @@ def cargo_installed(program: str, pin: str) -> Verdict:
     return uninstalled(program, install)
 
 
-NO_DECIDER = uninstalled(
-    "rust-decisions",
-    f"cargo install --locked --path {STANDARDS}/packages/rust/measure",
-)
 NO_NEXTEST = cargo_installed("cargo-nextest", "NEXTEST")
 CARGO = """\
 #!/bin/sh
@@ -101,8 +95,6 @@ ORDER = (
     "lint",
     "core",
     "api",
-    "shell",
-    "shell-share",
     "test",
     "doctest",
     "mutation",
@@ -244,24 +236,19 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     scopes = {found.check: found.scope for found in declared}
     assert scopes == {
         **dict.fromkeys(ORDER[:9], "project"),
-        **dict.fromkeys(ORDER[9:13], "packages"),
-        "shell-share": "project",
+        **dict.fromkeys(ORDER[9:12], "packages"),
         "rules": "project",
         "test": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[17:], "project"),
+        **dict.fromkeys(ORDER[15:], "project"),
     }
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)
     assert unit(given, "api").packages == ("core",)
-    assert unit(given, "shell").packages == ()
     assert not any(
         found.tools for found in declared if found.check in ORDER[8:12]
     )
-    for check in ORDER[12:14]:
-        assert unit(given, check).tools == ("RUST_DECISIONS",)
-    assert unit(given, "shell-share").inputs is unit(given, "format").inputs
     assert unit(given, "rules").tools == ("AST_GREP",)
     assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
     assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
@@ -716,160 +703,6 @@ def test_core_and_api_check_a_real_workspace(
     assert "doesn't declare `#![no_std]`" in log(given, "core")
 
 
-DECIDER = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$DECISION_CALLS"
-for root; do
-	printf '{"path":"%s","root":"%s","line":1,"function":"main",' "$root" "$root"
-	printf '"decisions":%s}\\n' "${DECISIONS:-1}"
-done
-echo "measured the roots" >&2
-[ -z "${REWRITE:-}" ] || echo changed >>"$REWRITE"
-exit "${DECIDE_STATUS:-0}"
-"""
-
-
-@pytest.fixture
-def decider(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    stub = tools.parent / "bin/rust-decisions"
-    _ = stub.write_text(DECIDER, encoding="utf-8")
-    stub.chmod(0o755)
-    monkeypatch.setenv("DECISION_CALLS", str(tools.parent / "decisions"))
-    for name in ("DECISIONS", "REWRITE", "DECIDE_STATUS"):
-        monkeypatch.delenv(name, raising=False)
-    return tools
-
-
-def shell_files(given: Context) -> Path:
-    return Path(given.logs, "shell-files.json")
-
-
-def test_shell_and_shell_share_share_one_measurement_of_every_root(
-    decider: Path,
-) -> None:
-    given = context(decider)
-    assert ran(given, "shell", ("core", "app")) == Verdict("passed")
-    assert ran(given, "shell-share") == Verdict("passed")
-    assert recorded(decider, "decisions") == (
-        f"{decider}/core/src/lib.rs {decider}/app/src/main.rs",
-    )
-    for check in ("shell", "shell-share"):
-        assert log(given, check) == (
-            "measured the roots\nshell makes 1 of 2 decisions\n"
-        )
-    assert shell_files(given).read_text(encoding="utf-8") == (
-        '["app/src/main.rs"]'
-    )
-    assert not Path(given.logs, "shell-files-pending.json").exists()
-
-
-def test_shell_credits_the_packages_without_findings(
-    decider: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DECISIONS", "3")
-    given = context(decider)
-    verdict = ran(given, "shell", ("core", "app"))
-    assert (verdict.status, verdict.passed) == ("failed", ("core",))
-    assert tuple(finding.path for finding in verdict.findings) == (
-        "app/src/main.rs",
-    )
-    assert "app/src/main.rs:1: the shell function `main` makes 3" in log(
-        given, "shell"
-    )
-    assert shell_files(given).is_file()
-    assert ran(given, "shell-share") == Verdict("passed")
-
-
-def test_a_failed_measurement_fails_both_units_and_credits_nothing(
-    decider: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DECIDE_STATUS", "1")
-    given = context(decider)
-    assert ran(given, "shell", ("core", "app")) == Verdict("failed")
-    assert ran(given, "shell-share") == Verdict("failed")
-    assert len(recorded(decider, "decisions")) == 1
-    assert '"decisions":1}' in log(given, "shell-share")
-    assert not shell_files(given).exists()
-
-
-def test_inputs_changed_while_measuring_fail_the_unit(
-    decider: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    given = context(decider)
-    monkeypatch.setenv("REWRITE", str(decider / "app/src/main.rs"))
-    changed = Verdict(
-        "failed",
-        "measurement inputs changed since the check began",
-        "rerun the check",
-    )
-    assert ran(given, "shell", ("core", "app")) == changed
-    changed_line = f"error: {changed.reason}; {changed.fix}\n"
-    assert log(given, "shell").endswith(changed_line)
-    assert not shell_files(given).exists()
-    monkeypatch.delenv("REWRITE")
-    assert ran(given, "shell-share") == changed
-    assert len(recorded(decider, "decisions")) == 1
-    fresh = context(decider)
-    assert ran(fresh, "shell-share") == Verdict("passed")
-    assert len(recorded(decider, "decisions")) == 2
-
-
-def test_standards_changed_while_measuring_fail_the_unit(
-    decider: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    standards = decider.parent / "standards"
-    _ = pygit2.init_repository(str(standards))
-    write(standards, {"tools.env": "RUST_DECISIONS=0.2.1\n"})
-    given = Context(
-        str(decider),
-        str(standards),
-        PINS,
-        worktree(str(decider)),
-        str(decider.parent / "logs"),
-    )
-    monkeypatch.setenv("REWRITE", str(standards / "tools.env"))
-    shell = ran(given, "shell", ("core", "app"))
-    assert (shell.status, shell.reason, shell.passed) == (
-        "failed",
-        "measurement inputs changed since the check began",
-        (),
-    )
-    assert not shell_files(given).exists()
-    monkeypatch.delenv("REWRITE")
-    assert ran(given, "shell-share") == Verdict("passed")
-    assert len(recorded(decider, "decisions")) == 2
-
-
-def test_shell_measures_each_time_outside_a_worktree(decider: Path) -> None:
-    outside = Context(
-        str(decider), str(STANDARDS), PINS, None, str(decider.parent / "logs")
-    )
-    assert ran(outside, "shell") == Verdict("passed")
-    assert ran(outside, "shell-share") == Verdict("passed")
-    assert len(recorded(decider, "decisions")) == 2
-
-
-def test_shell_units_skip_without_rust_decisions_or_cargo_and_fail_bad_metadata(
-    decider: Path,
-) -> None:
-    write(decider, {"Cargo.toml": "not toml ["})
-    given = context(decider)
-    for check in ("shell", "shell-share"):
-        verdict = ran(given, check)
-        assert verdict.status == "failed"
-        assert log(given, check).startswith(f"{check}: ")
-    (decider.parent / "bin/cargo").unlink()
-    assert ran(given, "shell") == NO_CARGO
-    assert ran(given, "shell-share") == NO_CARGO
-    assert not recorded(decider, "decisions")
-    (decider.parent / "bin/rust-decisions").unlink()
-    assert ran(given, "shell") == NO_CARGO
-    reinstalled_cargo(decider)
-    assert ran(given, "shell") == NO_DECIDER
-    assert ran(given, "shell-share") == NO_DECIDER
-    assert not recorded(decider, "decisions")
-
-
 WOBBLY = "core tests::wobbly"
 
 
@@ -969,7 +802,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert doctest.scope == "project"
-    assert checks_of(given)[14:17] == ("test", "doctest", "mutation")
+    assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
     _ = (nextest / "core/src/lib.rs").rename(nextest / "core/lib.rs")
     write(nextest, {"target/debug/src/lib.rs": NO_STD})
     assert "doctest" not in checks_of(given)
@@ -1189,18 +1022,17 @@ def outcomes(summary: str) -> str:
     })
 
 
-def test_mutation_runs_cargo_mutants_without_the_shell_files(
+def test_mutation_runs_cargo_mutants(
     release: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given = context(release)
-    _ = shell_files(given).write_text('["app/src/main.rs"]', encoding="utf-8")
     monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
     monkeypatch.setenv("OUTCOMES", outcomes("CaughtMutant"))
     assert ran(given, "mutation") == Verdict("passed")
     options, output = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
-        " --profile test --test-tool nextest --exclude app/src/main.rs"
+        " --profile test --test-tool nextest"
     )
     assert Path(output).parent == Path(given.logs)
     assert recorded(release, "proptests") == ("32",)
@@ -1239,20 +1071,6 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
     assert options == f"{TOOLCHAIN} mutants --test-tool nextest"
-
-
-def test_mutation_measures_the_shell_files_it_lacks(
-    release: Path, decider: Path
-) -> None:
-    given = context(release)
-    assert ran(given, "mutation") == Verdict("passed")
-    assert len(recorded(decider, "decisions")) == 1
-    options, _ = mutants_call(release)
-    assert options.endswith(" --exclude app/src/main.rs")
-    _ = shell_files(given).write_text("not json", encoding="utf-8")
-    assert ran(given, "mutation") == Verdict(
-        "failed", "could not read the shell files"
-    )
 
 
 def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_start(
@@ -1309,14 +1127,7 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
     release: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given = context(release)
-    _ = shell_files(given).write_text('["app/src/main.rs"]', encoding="utf-8")
-    write(
-        release,
-        {
-            "exceptions.toml": entry("app/src/main.rs", "mutation")
-            + entry("app/src/skipped.rs", "mutation")
-        },
-    )
+    write(release, {"exceptions.toml": entry("app/src/skipped.rs", "mutation")})
     monkeypatch.setenv(
         "ELIGIBLE",
         json.dumps([
@@ -1437,7 +1248,6 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
     release: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given = context(release)
-    _ = shell_files(given).write_text("[]", encoding="utf-8")
     monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
     monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
     monkeypatch.setenv("MUTANTS_STATUS", "2")
